@@ -14,6 +14,11 @@ fields:
   push: List<String>
   guard: String?
   after: String?
+  ### Its project's check, or its team's, run before its parts' (S227).
+  check: String?
+  ### Its project's parts, in the order their checks run (S227); a team on
+  ### a branch of its own runs none's after-step.
+  parts: List<LandPart>?
   ### The team's name and its worktree's, as the settings' `teams:` name
   ### them; null for a team on its project's own.
   team: String?

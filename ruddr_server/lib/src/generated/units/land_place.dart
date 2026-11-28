@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../units/land_part.dart' as _i2ra9aj0;
 
 /// Where a land runs, as its call saw the team's settings (S164; S134):
 /// the folder it's made from and whose after-land script runs there, the
@@ -27,6 +28,8 @@ abstract class LandPlace
     required this.push,
     this.guard,
     this.after,
+    this.check,
+    this.parts,
     this.team,
     this.named,
   });
@@ -38,6 +41,8 @@ abstract class LandPlace
     required List<String> push,
     String? guard,
     String? after,
+    String? check,
+    List<_i2ra9aj0.LandPart>? parts,
     String? team,
     String? named,
   }) = _LandPlaceImpl;
@@ -52,6 +57,12 @@ abstract class LandPlace
       ),
       guard: jsonSerialization['guard'] as String?,
       after: jsonSerialization['after'] as String?,
+      check: jsonSerialization['check'] as String?,
+      parts: jsonSerialization['parts'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_i2ra9aj0.LandPart>>(
+              jsonSerialization['parts'],
+            ),
       team: jsonSerialization['team'] as String?,
       named: jsonSerialization['named'] as String?,
     );
@@ -71,6 +82,13 @@ abstract class LandPlace
 
   String? after;
 
+  /// Its project's check, or its team's, run before its parts' (S227).
+  String? check;
+
+  /// Its project's parts, in the order their checks run (S227); a team on
+  /// a branch of its own runs none's after-step.
+  List<_i2ra9aj0.LandPart>? parts;
+
   /// The team's name and its worktree's, as the settings' `teams:` name
   /// them; null for a team on its project's own.
   String? team;
@@ -87,6 +105,9 @@ abstract class LandPlace
     List<String>? push,
     String? guard,
     String? after,
+    String? check,
+    List<_i2ra9aj0.LandPart>? parts =
+        const _is.$UndefinedList<_i2ra9aj0.LandPart>(),
     String? team,
     String? named,
   });
@@ -100,6 +121,8 @@ abstract class LandPlace
       'push': push.toJson(),
       if (guard != null) 'guard': guard,
       if (after != null) 'after': after,
+      if (check != null) 'check': check,
+      if (parts != null) 'parts': parts?.toJson(valueToJson: (v) => v.toJson()),
       if (team != null) 'team': team,
       if (named != null) 'named': named,
     };
@@ -126,6 +149,8 @@ class _LandPlaceImpl extends LandPlace {
     required List<String> push,
     String? guard,
     String? after,
+    String? check,
+    List<_i2ra9aj0.LandPart>? parts,
     String? team,
     String? named,
   }) : super._(
@@ -135,6 +160,8 @@ class _LandPlaceImpl extends LandPlace {
          push: push,
          guard: guard,
          after: after,
+         check: check,
+         parts: parts,
          team: team,
          named: named,
        );
@@ -150,6 +177,9 @@ class _LandPlaceImpl extends LandPlace {
     List<String>? push,
     Object? guard = _Undefined,
     Object? after = _Undefined,
+    Object? check = _Undefined,
+    List<_i2ra9aj0.LandPart>? parts =
+        const _is.$UndefinedList<_i2ra9aj0.LandPart>(),
     Object? team = _Undefined,
     Object? named = _Undefined,
   }) {
@@ -160,6 +190,10 @@ class _LandPlaceImpl extends LandPlace {
       push: push ?? this.push.map((e0) => e0).toList(),
       guard: guard is String? ? guard : this.guard,
       after: after is String? ? after : this.after,
+      check: check is String? ? check : this.check,
+      parts: parts is _is.UndefinedSentinel
+          ? this.parts?.map((e0) => e0.copyWith()).toList()
+          : parts,
       team: team is String? ? team : this.team,
       named: named is String? ? named : this.named,
     );

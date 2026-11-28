@@ -5,7 +5,9 @@ class: UnitLine
 table: unit_line
 fields:
   chatId: int, relation(parent=chat, onDelete=Cascade)
-  unitId: int, relation(parent=team_unit, onDelete=Cascade)
+  ### The unit whose step owes it; null for a line of the coordinator's
+  ### own commit's land, which is no unit's (S227).
+  unitId: int?, relation(parent=team_unit, onDelete=Cascade)
   at: DateTime
   ### The line, its first line, and any text it carries under it.
   line: String

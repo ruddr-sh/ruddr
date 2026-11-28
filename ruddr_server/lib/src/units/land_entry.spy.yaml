@@ -1,0 +1,19 @@
+### What a land commits (S227): a unit, or its coordinator's own commit,
+### each as a commit of its own, in its land's order.
+class: LandEntry
+serverOnly: true
+fields:
+  ### The unit's row's id; null for the coordinator's own commit.
+  unit: int?
+  ### Its patch, as its pass named it or as `ruddr unit commit` kept it,
+  ### and its sha256 then.
+  patch: String
+  sha: String
+  ### Its commit's message.
+  message: String
+  ### What its land flags for you once it landed, in the order given.
+  flags: List<String>
+  ### When its unit passed, or its commit was asked: its order in a check.
+  readyAt: DateTime
+  ### The commit it landed as, once made.
+  commit: String?

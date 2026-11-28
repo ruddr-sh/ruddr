@@ -187,13 +187,14 @@ $projects''');
             });
 
             test(
-              'then the coordinator\'s wake of the failure and the ask\'s line come in the same message.',
+              'then the coordinator\'s wake of S80 gone back and the ask\'s line come in the same message.',
               () {
                 expect(
                   [
                     message.any(
                       (line) => line.startsWith(
-                        'unit S80 not landed: its check failed with exit 3',
+                        'unit S80 went back to server-implementer, round 1: '
+                        'its check failed with exit 3',
                       ),
                     ),
                     message.any(

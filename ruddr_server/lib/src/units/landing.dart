@@ -347,57 +347,11 @@ final class Landing {
     required String to,
     required Future<void> Function(List<String> kept) keeping,
   }) async {
-    final diff = await _git(tree, [
-      'diff-tree',
-      '-r',
-      '-z',
-      '--no-renames',
-      from,
-      to,
-    ]);
-    if (diff.exitCode != 0) throw LandException(_words(diff));
-    final listed = await _git(tree, ['ls-files', '-s', '-z']);
-    if (listed.exitCode != 0) throw LandException(_words(listed));
-    // Each path's entries in the index, a conflict's stages each.
-    final entries = <String, List<({String mode, String sha, String stage})>>{};
-    for (final record in '${listed.stdout}'.split('\u0000')) {
-      final tab = record.indexOf('\t');
-      if (tab < 0) continue;
-      final [mode, sha, stage] = record.substring(0, tab).split(' ');
-      (entries[record.substring(tab + 1)] ??= []).add(
-        (mode: mode, sha: sha, stage: stage),
-      );
-    }
-    final taken = <String>[];
-    final kept = <String>[];
-    final fields = '${diff.stdout}'.split('\u0000');
-    for (var at = 0; at + 1 < fields.length; at += 2) {
-      final meta = fields[at];
-      if (!meta.startsWith(':')) continue;
-      final path = fields[at + 1];
-      final [oldMode, newMode, oldSha, newSha, ...] = meta
-          .substring(1)
-          .split(' ');
-      final now = entries[path] ?? const [];
-      // Whether the entry is [mode] and [sha]'s, a path's absence the zero
-      // mode's.
-      bool isOf(String mode, String sha) => mode == '000000'
-          ? now.isEmpty
-          : now.length == 1 &&
-                now.single.stage == '0' &&
-                now.single.mode == mode &&
-                now.single.sha == sha;
-      if (isOf(newMode, newSha)) continue;
-      if (!isOf(oldMode, oldSha)) {
-        kept.add(path);
-        continue;
-      }
-      taken.add(
-        newMode == '000000'
-            ? '0 ${'0' * newSha.length}\t$path'
-            : '$newMode $newSha\t$path',
-      );
-    }
+    final (:taken, :kept, already: _) = await _sorted(
+      tree,
+      from: from,
+      to: to,
+    );
     final scratch = await Directory.systemTemp.createTemp('ruddr-index.');
     try {
       final copy = '${scratch.path}/index';
@@ -428,6 +382,134 @@ final class Landing {
       await scratch.delete(recursive: true);
     }
     return kept;
+  }
+
+  /// The paths [from] to [to] changes whose entries in [tree]'s index are
+  /// [to]'s already, as a sync leaves them ([syncIndex]; S227): your own
+  /// commit's staged files, which a land's commit holds.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<List<String>> alreadyIn(
+    String tree, {
+    required String from,
+    required String to,
+  }) async => (await _sorted(tree, from: from, to: to)).already;
+
+  /// The files [from] to [to] changes in [tree]'s index, sorted as a sync
+  /// takes them: each entry still [from]'s, as git's `--index-info` lines
+  /// giving it [to]'s, in [taken]; one already [to]'s in [already]; and
+  /// any other, a change you staged, in [kept].
+  Future<({List<String> taken, List<String> kept, List<String> already})>
+  _sorted(
+    String tree, {
+    required String from,
+    required String to,
+  }) async {
+    final diff = await _git(tree, [
+      'diff-tree',
+      '-r',
+      '-z',
+      '--no-renames',
+      from,
+      to,
+    ]);
+    if (diff.exitCode != 0) throw LandException(_words(diff));
+    final listed = await _git(tree, ['ls-files', '-s', '-z']);
+    if (listed.exitCode != 0) throw LandException(_words(listed));
+    // Each path's entries in the index, a conflict's stages each.
+    final entries = <String, List<({String mode, String sha, String stage})>>{};
+    for (final record in '${listed.stdout}'.split('\u0000')) {
+      final tab = record.indexOf('\t');
+      if (tab < 0) continue;
+      final [mode, sha, stage] = record.substring(0, tab).split(' ');
+      (entries[record.substring(tab + 1)] ??= []).add(
+        (mode: mode, sha: sha, stage: stage),
+      );
+    }
+    final taken = <String>[];
+    final kept = <String>[];
+    final already = <String>[];
+    final fields = '${diff.stdout}'.split('\u0000');
+    for (var at = 0; at + 1 < fields.length; at += 2) {
+      final meta = fields[at];
+      if (!meta.startsWith(':')) continue;
+      final path = fields[at + 1];
+      final [oldMode, newMode, oldSha, newSha, ...] = meta
+          .substring(1)
+          .split(' ');
+      final now = entries[path] ?? const [];
+      // Whether the entry is [mode] and [sha]'s, a path's absence the zero
+      // mode's.
+      bool isOf(String mode, String sha) => mode == '000000'
+          ? now.isEmpty
+          : now.length == 1 &&
+                now.single.stage == '0' &&
+                now.single.mode == mode &&
+                now.single.sha == sha;
+      if (isOf(newMode, newSha)) {
+        already.add(path);
+        continue;
+      }
+      if (!isOf(oldMode, oldSha)) {
+        kept.add(path);
+        continue;
+      }
+      taken.add(
+        newMode == '000000'
+            ? '0 ${'0' * newSha.length}\t$path'
+            : '$newMode $newSha\t$path',
+      );
+    }
+    return (taken: taken, kept: kept, already: already);
+  }
+
+  /// The files [worktree]'s index changes from [from], both sides of a
+  /// rename (S227): what the patches applied there touch, as a land's
+  /// check is chosen by.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<List<String>> stagedFrom(String worktree, String from) async {
+    final diff = await _git(worktree, [
+      'diff',
+      '--cached',
+      '--name-only',
+      '--no-renames',
+      '-z',
+      from,
+    ]);
+    if (diff.exitCode != 0) throw LandException(_words(diff));
+    return [
+      for (final path in '${diff.stdout}'.split('\u0000'))
+        if (path.isNotEmpty) path,
+    ];
+  }
+
+  /// The patch of what [tree]'s index stages against its HEAD, binary
+  /// files whole (S227), as `ruddr unit commit` keeps it; empty for none.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<List<int>> stagedPatch(String tree) async {
+    final diff = await Process.run(
+      git,
+      [
+        '-C',
+        tree,
+        'diff',
+        '--cached',
+        '--binary',
+        '--full-index',
+        '--no-color',
+        '--no-ext-diff',
+        '--no-textconv',
+        'HEAD',
+      ],
+      environment: environment,
+      stdoutEncoding: null,
+    );
+    if (diff.exitCode != 0) {
+      throw LandException('${diff.stderr}'.trim());
+    }
+    return diff.stdout as List<int>;
   }
 
   /// Pushes [sha] as [branches] to the remote of [cwd]'s repository's
@@ -533,7 +615,7 @@ final class Landing {
     if (!await status.exists()) return null;
     final exit = int.tryParse((await status.readAsString()).trim());
     if (exit == null) return null;
-    return (exit: exit, tail: await _tailOf(files.output));
+    return (exit: exit, tail: await lastLines(files.output));
   }
 
   /// Runs the shell [script] in [cwd] with [args] as [start] does, and
@@ -557,8 +639,9 @@ final class Landing {
     }
   }
 
-  /// The last [tailLines] lines of [path], trimmed; none for no file.
-  static Future<String> _tailOf(String path) async {
+  /// The last [count] lines of [path], [tailLines] unless given, trimmed;
+  /// none for no file.
+  static Future<String> lastLines(String path, [int count = tailLines]) async {
     final RandomAccessFile file;
     try {
       file = await File(path).open();
@@ -575,7 +658,7 @@ final class Landing {
       );
       final lines = const LineSplitter().convert(text);
       return lines
-          .skip(lines.length > tailLines ? lines.length - tailLines : 0)
+          .skip(lines.length > count ? lines.length - count : 0)
           .join('\n')
           .trim();
     } finally {

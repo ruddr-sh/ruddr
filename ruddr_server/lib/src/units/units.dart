@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' show Random;
 
@@ -236,6 +237,16 @@ final class Units implements OwedLines, TeamUnits {
   var _lands = Future<void>.value();
   var _landsRun = false;
 
+  /// The lands landed whose parts' after-steps are still to run or end
+  /// (S227), by their keys: they run one at a time, the first landed
+  /// first, beside the lands after them ([_runSteps]).
+  final _stepping = <String, UnitLand>{};
+
+  /// The after-steps' run, done once none is left, or it stopped at one
+  /// it couldn't write.
+  var _steps = Future<void>.value();
+  var _stepsRun = false;
+
   /// The start's delete of what deleted coordinators' lands left (S164),
   /// which [close] waits for.
   var _gone = Future<void>.value();
@@ -258,7 +269,7 @@ final class Units implements OwedLines, TeamUnits {
 
   /// Reads the units, the lines not told yet and the lands not ended.
   Future<void> start() async {
-    final (units, lines, steps, lands) = await withSession(
+    final (units, lines, steps, lands, stepping) = await withSession(
       (session) async => (
         await TeamUnit.db.find(session, orderBy: (t) => t.id),
         await UnitLine.db.find(
@@ -276,11 +287,23 @@ final class Units implements OwedLines, TeamUnits {
           }),
           orderBy: (t) => t.id,
         ),
+        // Its after-steps to run or end, once landed (S227).
+        await UnitLand.db.find(
+          session,
+          where: (t) =>
+              t.phase.equals(LandPhase.landed) &
+              t.stepsRun.notEquals(null) &
+              t.stepsEndedAt.equals(null),
+          orderBy: (t) => t.id,
+        ),
       ),
     );
     _open
       ..clear()
       ..addAll({for (final land in lands) land.key: land});
+    _stepping
+      ..clear()
+      ..addAll({for (final land in stepping) land.key: land});
     _units
       ..clear()
       ..addAll({for (final unit in units) unit.id!: unit});
@@ -330,6 +353,7 @@ final class Units implements OwedLines, TeamUnits {
       _count(land);
     }
     _runLands();
+    _runSteps();
   }
 
   /// The members' rests and the lines owed, followed once the server's
@@ -385,6 +409,7 @@ final class Units implements OwedLines, TeamUnits {
     // A land stops at its next step, writing nothing more (S164).
     await _gone;
     await _lands;
+    await _steps;
     for (final id in [..._counted.keys]) {
       _uncount(id);
     }
@@ -463,24 +488,38 @@ final class Units implements OwedLines, TeamUnits {
     Set<String> commits,
   ) async {
     if (commits.isEmpty) return const {};
+    // Each entry is a commit of its own since S227, and only a land's last
+    // is its row's: the lands that committed are read, and their entries'.
     final lands = await withSession(
       (session) => UnitLand.db.find(
         session,
-        where: (t) => t.commit.inSet(commits),
+        where: (t) => t.commit.notEquals(null),
         orderBy: (t) => t.id,
       ),
     );
-    return {
-      for (final land in lands)
-        ?land.commit: [
+    final landed = <String, List<({TeamUnit unit, String patch})>>{};
+    for (final land in lands) {
+      if (land.entries case final entries?) {
+        for (final entry in entries) {
+          final commit = entry.commit;
+          if (commit == null || !commits.contains(commit)) continue;
+          landed[commit] = [
+            if (_units[entry.unit] case final unit?)
+              (unit: unit, patch: entry.patch),
+          ];
+        }
+      } else if (land.commit case final commit? when commits.contains(commit)) {
+        landed[commit] = [
           for (final (at, id) in land.units.indexed)
             if (_units[id] case final unit?)
               (
                 unit: unit,
                 patch: at < land.patches.length ? land.patches[at] : '',
               ),
-        ],
-    };
+        ];
+      }
+    }
+    return landed;
   }
 
   @override
@@ -721,7 +760,7 @@ final class Units implements OwedLines, TeamUnits {
                   _ => false,
                 }))
           (saved.reviewer!, saved),
-      ], 'was dropped');
+      ], (_) => 'was dropped');
       return '${saved.name} · dropped';
     });
   }
@@ -1264,13 +1303,7 @@ final class Units implements OwedLines, TeamUnits {
         ),
         steps: [_stepOf(UnitStepKind.findings, by, text: text)],
         lines: [
-          ?_lineTo(
-            reviewed.member,
-            reviewed,
-            'unit ${reviewed.name} findings, round $round, from $by · fix '
-            'them, then ruddr unit done ${reviewed.name} --patch <file>\n'
-            '${text.trim()}',
-          ),
+          ?_findingsTo(reviewed, by, text),
           if (round >= 3 &&
               lane.wakesOnThirdRound &&
               reviewed.reviewer != null &&
@@ -1320,43 +1353,52 @@ final class Units implements OwedLines, TeamUnits {
     });
   }
 
-  // The land's (S80).
+  // The land's (S80; the land queue, S227).
 
-  /// Lands the caller's units [names], each passed, as one commit with
-  /// [message] on its project's branch, or its team's own ([_placeOf],
-  /// S134), as `ruddr unit land` does (design page 10, The land; the
-  /// team's settings' `projects`): it returns once
-  /// they're found ready, and the land runs on. In a scratch worktree of
-  /// the branch's tip with each unit's patch applied, the one its pass
-  /// names, those it's built over first, the project's check, then
-  /// [check], run under the project's guard; then the commit, the branch
-  /// moved only from the tip it checked, the index of the tree that has the
-  /// branch taking the commit's files, the units landed, the push, and the
-  /// project's after-land script, handed the commit and the units; then the
-  /// units that start after their land, which waited for all of it. A
-  /// failure wakes the coordinator: a check that fails, which commits
-  /// nothing and keeps its worktree and its log, a branch that moved, an
-  /// index that didn't take the commit's files, a push, or the after-land
-  /// script; once committed, what follows doesn't run, and the units that
-  /// start after their land are held, for the coordinator to release; one
-  /// that committed nothing says the coordinator's findings give a unit
-  /// back to its member ([findings], S110). A land that passes shows in
-  /// the units' items alone. Returns the CLI's
-  /// line, as `S80 · landing on
-  /// projects: its check runs, and a failure wakes you`.
+  /// Queues the caller's units [names], each passed, to land on its
+  /// project's branch, or its team's own ([_placeOf], S134), each as a
+  /// commit of its own, as `ruddr unit land` does (S227; patches/c5, area
+  /// 7 of design/patches): [message] is their messages, a line each in the
+  /// order named, or the whole of it for one unit; [flags], for one unit
+  /// alone, go to the caller's state's Flags once it landed. It returns at
+  /// once, once they're found ready, with their place, and the queue runs
+  /// on ([_runLands]): the units waiting when a check starts go into it
+  /// together ([_gathered]), in the order they passed, each after those
+  /// it's built over; in a scratch worktree of the branch's tip with their
+  /// patches applied, the project's check, then each of its parts' that
+  /// their patches touch, under the project's guard; then a commit each,
+  /// the branch moved only from the tip it checked, the index of the tree
+  /// that has the branch taking the commits' files, the units landed, the
+  /// push, and the project's after-land script for each commit, handed it
+  /// and its unit; then the units that start after their land, and the
+  /// parts' after-steps, one at a time beside the lands after it
+  /// ([_runSteps]). A check that fails is split in two, and again, until
+  /// it finds its unit, which goes back to its member with why, as
+  /// findings do, and the rest land ([_split], [_givenBack]). What else
+  /// fails wakes the coordinator: a check lost in a restart, which commits
+  /// nothing and leaves its units passed, a branch that moved, an index
+  /// that didn't take the commits' files, a push, the after-land script or
+  /// an after-step; once committed, what follows doesn't run, and the
+  /// units that start after their land are held, for the coordinator to
+  /// release. A land that passes shows in the units' items alone. Returns
+  /// the CLI's line, as `S80 · landing on projects now`, or `S80 · queued
+  /// to land on projects, behind S78 and S79`.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
-  /// chat; `invalid` for a member as caller, no message, a unit not passed
-  /// or landing now, one built over a unit not landed that the land
-  /// doesn't take, a project the team's settings have no land for, a team
-  /// they put where it can't be, a branch the repository hasn't, a patch
-  /// changed since its pass, or patches that don't apply on the branch;
-  /// `notFound` for a unit the team hasn't.
+  /// chat; `invalid` for a member as caller, no message, or not one line
+  /// for each of several units, flags for several, a unit not passed or
+  /// landing now, one built over a unit not landed that the land doesn't
+  /// take, a project the team's settings have no land for, a team they put
+  /// where it can't be, a branch the repository hasn't, a patch changed
+  /// since its pass, or a unit whose patch doesn't apply on the branch
+  /// after those it's built over; `notFound` for a unit the team hasn't.
+  /// Patches that apply each alone but not together are queued: the check
+  /// that applies them finds the unit that doesn't apply after the others.
   Future<String> land(
     String token,
     List<String> names, {
     required String message,
-    String? check,
+    List<String> flags = const [],
   }) async {
     // Nothing is read or written before the start's cleanup ended (S164).
     if (!_cleaned.isCompleted) {
@@ -1370,20 +1412,44 @@ final class Units implements OwedLines, TeamUnits {
         "pipe the commit's message in: unit land ${names.join(' ')} <<'MD'",
       );
     }
-    final place = await _placeOf(caller);
-    final land =
-        place.land ??
-        (throw _invalid(
-          'the team\'s settings say nothing of how ${place.project ?? 'your '
-                  'chat\'s project'} lands: give it projects: '
-          '${place.project ?? '<project>'}: branch: <branch>',
-        ));
     final units = _toLand(teamId, names);
+    // Each unit's message, by the order named.
+    final named = <int>[];
+    for (final name in names) {
+      final id = _unitIn(teamId, name).id!;
+      if (!named.contains(id)) named.add(id);
+    }
+    final lines = [
+      for (final line in message.trim().split('\n'))
+        if (line.trim().isNotEmpty) line.trim(),
+    ];
+    if (named.length > 1 && lines.length != named.length) {
+      throw _invalid(
+        'pipe one message for each unit, a line each, in the order named: '
+        "unit land ${names.join(' ')} <<'MD'",
+      );
+    }
+    final messages = {
+      for (final (at, id) in named.indexed)
+        id: named.length == 1 ? message.trim() : lines[at],
+    };
+    final flagged = [
+      for (final flag in flags)
+        if (flag.trim().isNotEmpty) flag.trim(),
+    ];
+    if (flagged.isNotEmpty && named.length > 1) {
+      throw _invalid(
+        'flags go with one unit: land it alone, ruddr unit land '
+        '${units.first.name} --flag <text>',
+      );
+    }
+    final place = await _placeOf(caller);
+    final land = _landOf(place);
     final cwd = place.folder;
     final tip =
         await landing.tipOf(cwd, land.branch) ??
         (throw _invalid('$cwd has no branch ${land.branch} to land on'));
-    final patches = <String>[];
+    final entries = <LandEntry>[];
     for (final unit in units) {
       final patch = files.patchOf(teamId, unit.name, unit.round);
       if (await files.shaOf(patch) != unit.patchSha) {
@@ -1391,55 +1457,193 @@ final class Units implements OwedLines, TeamUnits {
           '${unit.name}\'s patch changed since its pass: $patch',
         );
       }
-      patches.add(patch);
+      entries.add(
+        LandEntry(
+          unit: unit.id,
+          patch: patch,
+          sha: unit.patchSha ?? '',
+          message: messages[unit.id]!,
+          flags: flagged,
+          readyAt: (unit.passedAt ?? _now()).toUtc(),
+        ),
+      );
     }
-    final landed = ReviewWorktrees.landOf([
-      for (final unit in units) unit.name,
-    ]);
+    // Each unit applies on the branch after the units it's built over, as
+    // a call of its own would; what they change together is the queue's
+    // check to find, which splits it and gives back the unit that doesn't
+    // apply after the others.
+    for (final unit in units) {
+      final words = await worktrees.check(
+        cwd,
+        _patchesOf([..._overChain(unit), unit]),
+        at: tip,
+        what: ReviewWorktrees.landOf([unit.name]),
+      );
+      if (words != null) {
+        throw _invalid('${unit.name} doesn\'t apply on ${land.branch}: $words');
+      }
+    }
+    final asked = await _queued(
+      teamId,
+      place,
+      _inOrder(entries),
+      message.trim(),
+      () {
+        for (final unit in units) {
+          if (_landsNow(unit.id!)) throw _invalid('${unit.name} lands now');
+        }
+      },
+    );
+    return '${_namesOf(units)} · ${_placeLine(asked)}';
+  }
+
+  /// Queues the caller's staged files to land as a commit of its own, with
+  /// [message], as `ruddr unit commit` does (S227; patches/c5): what the
+  /// index of the tree that has its project's branch stages now, against
+  /// its HEAD, kept as a patch beside its units', lands in the queue as a
+  /// unit does ([land]), checked by the parts it touches, on the branch the
+  /// lands before it moved, so no land meets a branch that moved; once
+  /// landed, those staged files are the commit's, and what you stage later
+  /// stays staged. A check that fails wakes the caller, nothing committed,
+  /// its files staged still. Returns the CLI's line, as `your commit ·
+  /// queued to land on projects, behind S80`.
+  ///
+  /// Throws [AgentException]: `unauthorized` for a [token] of no live
+  /// chat; `invalid` for a member as caller, no message, a project the
+  /// team's settings have no land for, a team they put where it can't be,
+  /// a branch no worktree has checked out or one that isn't the caller's
+  /// folder's, nothing staged, or what's staged not applying on the
+  /// branch.
+  Future<String> commit(String token, {required String message}) async {
+    if (!_cleaned.isCompleted) await _cleaned.future;
+    final caller = await _coordinator(token);
+    final teamId = caller.id!;
+    if (message.trim().isEmpty) {
+      throw _invalid("pipe the commit's message in: unit commit <<'MD'");
+    }
+    final place = await _placeOf(caller);
+    final land = _landOf(place);
+    final cwd = place.folder;
+    final holder = await landing.holderOf(cwd, land.branch);
+    if (holder == null) {
+      throw _invalid(
+        'no worktree has ${land.branch} checked out, so your commit has no '
+        'staged files to take',
+      );
+    }
+    final tree = await Repositories.realPath(holder);
+    final here = await Repositories.realPath(cwd);
+    if (here != tree && !here.startsWith('$tree/')) {
+      throw _invalid(
+        '${land.branch} is checked out in $holder, not your folder $cwd: '
+        'stage your commit there',
+      );
+    }
+    final List<int> staged;
+    try {
+      staged = await landing.stagedPatch(holder);
+    } on LandException catch (error) {
+      throw _invalid('your staged files can\'t be read: ${error.message}');
+    }
+    if (staged.isEmpty) {
+      throw _invalid(
+        'nothing is staged in $holder: git add what your commit takes, then '
+        "unit commit <<'MD'",
+      );
+    }
+    final kept = await files.keepCommit(teamId, _newKey(), staged);
+    final tip =
+        await landing.tipOf(cwd, land.branch) ??
+        (throw _invalid('$cwd has no branch ${land.branch} to land on'));
     final words = await worktrees.check(
       cwd,
-      patches,
+      [kept.path],
       at: tip,
-      what: landed,
+      what: ReviewWorktrees.landOf(const []),
     );
     if (words != null) {
       throw _invalid(
-        '${_namesOf(units)} ${units.length > 1 ? 'don\'t' : 'doesn\'t'} '
-        'apply on ${land.branch}: $words',
+        'your staged files don\'t apply on ${land.branch}: $words',
       );
     }
-    final command = [
-      ?land.check,
-      ?check,
-    ].where((each) => each.trim().isNotEmpty).toList();
-    // The land's record, before it returns, which the queue runs (S164).
+    final asked = await _queued(
+      teamId,
+      place,
+      [
+        LandEntry(
+          patch: kept.path,
+          sha: kept.sha,
+          message: message.trim(),
+          flags: const [],
+          readyAt: _now().toUtc(),
+        ),
+      ],
+      message.trim(),
+      () {},
+    );
+    return 'your commit · ${_placeLine(asked)}';
+  }
+
+  /// How [place]'s project lands, as the team's settings say.
+  ///
+  /// Throws [AgentException] `invalid` when they say nothing of it.
+  ProjectLand _landOf(_Place place) =>
+      place.land ??
+      (throw _invalid(
+        'the team\'s settings say nothing of how ${place.project ?? 'your '
+                'chat\'s project'} lands: give it projects: '
+        '${place.project ?? '<project>'}: branch: <branch>',
+      ));
+
+  /// Queues team [teamId]'s [entries] to land at [place], [message] what
+  /// they were called with: its record, written before it returns, which
+  /// the queue runs (S164), once [ready] holds within the units' lock.
+  Future<UnitLand> _queued(
+    int teamId,
+    _Place place,
+    List<LandEntry> entries,
+    String message,
+    void Function() ready,
+  ) async {
+    final land = place.land!;
     final asked = await _locked(() async {
-      for (final unit in units) {
-        if (_landsNow(unit.id!)) throw _invalid('${unit.name} lands now');
-      }
+      ready();
       final row = await withSession(
         (session) => UnitLand.db.insertRow(
           session,
-          UnitLand(
-            key: _newKey(),
-            coordinatorChatId: teamId,
-            units: [for (final unit in units) unit.id!],
-            patches: patches,
-            shas: [for (final unit in units) unit.patchSha ?? ''],
-            message: message.trim(),
-            checks: command,
-            place: LandPlace(
-              project: place.project,
-              folder: cwd,
-              branch: land.branch,
-              push: land.push,
-              guard: land.guard,
-              after: land.after,
-              team: place.team?.name,
-              named: place.team?.named,
+          _withEntries(
+            UnitLand(
+              key: _newKey(),
+              coordinatorChatId: teamId,
+              units: const [],
+              patches: const [],
+              shas: const [],
+              message: message,
+              checks: const [],
+              place: LandPlace(
+                project: place.project,
+                folder: place.folder,
+                branch: land.branch,
+                push: land.push,
+                guard: land.guard,
+                after: land.after,
+                team: place.team?.name,
+                named: place.team?.named,
+                check: land.check,
+                parts: [
+                  for (final part in land.parts)
+                    LandPart(
+                      name: part.name,
+                      paths: part.paths,
+                      check: part.check,
+                      after: part.after,
+                    ),
+                ],
+              ),
+              phase: LandPhase.queued,
+              queuedAt: _now().toUtc(),
             ),
-            phase: LandPhase.queued,
-            queuedAt: _now().toUtc(),
+            entries,
           ),
         ),
       );
@@ -1448,13 +1652,71 @@ final class Units implements OwedLines, TeamUnits {
     });
     _count(asked);
     _runLands();
-    return '${_namesOf(units)} · landing on ${land.branch}: '
-        '${command.isEmpty ? '' : 'its check runs, and '}a failure wakes you';
+    return asked;
   }
+
+  /// Where [land], just queued, stands, as its call prints it: landing
+  /// now, or behind what lands before it on its branch.
+  String _placeLine(UnitLand land) {
+    final before = [
+      for (final each in _open.values.toList()..sort(_byTurn))
+        if (each.key != land.key &&
+            each.place.folder == land.place.folder &&
+            each.place.branch == land.place.branch &&
+            _byTurn(each, land) < 0)
+          each,
+    ];
+    final branch = land.place.branch;
+    if (before.isEmpty) return 'landing on $branch now';
+    final names = [
+      for (final each in before) ...[
+        for (final entry in _entriesOf(each))
+          entry.unit == null
+              ? 'your commit'
+              : _units[entry.unit]?.name ?? '#${entry.unit}',
+      ],
+    ];
+    return 'queued to land on $branch, behind ${switch (names) {
+      [] => 'the lands before it',
+      [final only] => only,
+      [...final rest, final last] => '${rest.join(', ')} and $last',
+    }}';
+  }
+
+  /// [land]'s entries (S227): as its row keeps them, or, for a land from
+  /// before S227, one for each of its units, with its message.
+  static List<LandEntry> _entriesOf(UnitLand land) =>
+      land.entries ??
+      [
+        for (final (at, id) in land.units.indexed)
+          LandEntry(
+            unit: id,
+            patch: at < land.patches.length ? land.patches[at] : '',
+            sha: at < land.shas.length ? land.shas[at] : '',
+            message: land.message,
+            flags: const [],
+            readyAt: land.queuedAt,
+            commit: land.commit,
+          ),
+      ];
+
+  /// [land] with [entries], its units', patches' and shas' lists from
+  /// them.
+  static UnitLand _withEntries(UnitLand land, List<LandEntry> entries) =>
+      land.copyWith(
+        entries: entries,
+        units: [for (final entry in entries) ?entry.unit],
+        patches: [for (final entry in entries) entry.patch],
+        shas: [for (final entry in entries) entry.sha],
+      );
 
   /// Completes once the lands called so far have ended, or the queue
   /// stopped at one it couldn't write (S80; S164).
   Future<void> get lands => _lands;
+
+  /// Completes once the after-steps of the lands landed so far have ended,
+  /// or their run stopped at one it couldn't write (S227).
+  Future<void> get steps => _steps;
 
   /// Whether unit [id] lands now: an open land takes it (S164).
   bool _landsNow(int id) => _open.values.any((land) => land.units.contains(id));
@@ -1489,21 +1751,37 @@ final class Units implements OwedLines, TeamUnits {
     for (final id in land.units) _units[id]?.name ?? '#$id',
   ];
 
-  /// Runs the open lands, one after another, the first first, unless they
-  /// run now (S164).
+  /// Runs the open lands, one after another, in their turn ([_byTurn]),
+  /// unless they run now (S164; S227).
   void _runLands() {
     if (_landsRun || _closed) return;
     _landsRun = true;
     _lands = () async {
       try {
         while (!_closed) {
-          final next = _open.values.firstOrNull;
+          final next = (_open.values.toList()..sort(_byTurn)).firstOrNull;
           if (next == null || !await _landRun(next)) break;
         }
       } finally {
         _landsRun = false;
       }
     }();
+  }
+
+  /// The order lands run in (S227): one under way first, as a start finds
+  /// it; then the first called first, a split's halves where the land they
+  /// split stood, the first half first.
+  static int _byTurn(UnitLand a, UnitLand b) {
+    int under(UnitLand land) => land.phase == LandPhase.queued ? 1 : 0;
+    for (final order in [
+      under(a).compareTo(under(b)),
+      (a.splitOf ?? a.id ?? 0).compareTo(b.splitOf ?? b.id ?? 0),
+      (a.half ?? '').compareTo(b.half ?? ''),
+      (a.id ?? 0).compareTo(b.id ?? 0),
+    ]) {
+      if (order != 0) return order;
+    }
+    return 0;
   }
 
   /// Where [coordinator]'s team's units are checked and land, as the
@@ -1519,8 +1797,9 @@ final class Units implements OwedLines, TeamUnits {
   /// project's guard. A team on its project's branch is in the project's
   /// own folder when it names no worktree; one on a branch of its own
   /// names its worktree, pushes and runs after its land only what it
-  /// names, its after-land script in its worktree. Without [checked], it
-  /// isn't refused.
+  /// names, its after-land script in its worktree, and its project's parts'
+  /// checks, none of their after-steps (S227). Without [checked], it isn't
+  /// refused.
   ///
   /// Throws [AgentException] `invalid` for a team on its project's branch
   /// in a worktree that isn't the project's, one on a branch of its own
@@ -1587,6 +1866,19 @@ final class Units implements OwedLines, TeamUnits {
         check: team.check ?? land.check,
         after: team.after ?? (own ? null : land.after),
         teams: const <String, TeamLand>{},
+        // Its parts' checks, and their after-steps only on the project's
+        // own branch, as its after-land script (S227).
+        parts: [
+          for (final part in land.parts)
+            own
+                ? (
+                    name: part.name,
+                    paths: part.paths,
+                    check: part.check,
+                    after: null,
+                  )
+                : part,
+        ],
       ),
       folder: worktree,
       head: '$branch\'s HEAD in $named',
@@ -1652,28 +1944,37 @@ final class Units implements OwedLines, TeamUnits {
   /// Runs [first], an open land, from where it stands to its end (S164;
   /// S80), each step's start written before it runs and its end after, so
   /// the server, started again, runs no step again that started unless
-  /// it's safe to repeat: its check, then its commit, the branch moved
+  /// it's safe to repeat: queued, a call's takes the lands waiting behind
+  /// it ([_gathered], S227); its check, then its commits, the branch moved
   /// only from the tip it checked, its units landed, the index of the tree
-  /// that has the branch taking the commit's files, the push and the
-  /// after-land script, then the units that start after its land. What
-  /// fails wakes the coordinator, and once committed, holds the units
-  /// that start after its land. A team the settings name has its worktree
-  /// on its branch still once its checks ran, or nothing is committed.
-  /// Returns whether it ended; false once the units close, or when even
-  /// its end can't be written, which leaves it open for the next land or
-  /// start to take up. One whose coordinator's chat was deleted is let go
-  /// ([_letGo]), as ended: before it starts, or at its next step once
-  /// what runs for it ended.
+  /// that has the branch taking the commits' files, the push and the
+  /// after-land script, then the units that start after its land and its
+  /// after-steps ([_runSteps]). A check that fails is split ([_split]), or,
+  /// of one entry, gives it back ([_givenBack]); what else fails wakes the
+  /// coordinator, and once committed, holds the units that start after its
+  /// land. A team the settings name has its worktree on its branch still
+  /// once its checks ran, or nothing is committed. Returns whether it
+  /// ended; false once the units close, or when even its end can't be
+  /// written, which leaves it open for the next land or start to take up.
+  /// One whose coordinator's chat was deleted is let go ([_letGo]), as
+  /// ended: before it starts, or at its next step once what runs for it
+  /// ended.
   Future<bool> _landRun(UnitLand first) async {
     var land = first;
-    final names = _landNames(land);
+    var names = _landNames(land);
     if (land.phase == LandPhase.queued && _isForgotten(land)) {
       await _letGo(land, names);
       return true;
     }
     // What failed, for the coordinator: its words and its last lines.
     ({String words, String tail})? failed;
+    // A check that failed, for its split or its entry's way back.
+    _CheckFails? refused;
     try {
+      if (land.phase == LandPhase.queued && land.half == null) {
+        land = await _gathered(land);
+        names = _landNames(land);
+      }
       land = await _landChecked(land, names);
       land = await _landCommitted(land, names);
       land = await _landSynced(land);
@@ -1685,6 +1986,8 @@ final class Units implements OwedLines, TeamUnits {
     } on _Forgotten {
       await _letGo(land, names);
       return true;
+    } on _CheckFails catch (error) {
+      refused = error;
     } on _LandEnds catch (error) {
       failed = (words: error.words, tail: error.tail);
     } on LandException catch (error) {
@@ -1714,7 +2017,23 @@ final class Units implements OwedLines, TeamUnits {
       );
     }
     try {
-      await _landEnded(_open[land.key] ?? land, failed);
+      final now = _open[land.key] ?? land;
+      if (refused != null && !_stillPassed(now)) {
+        // A unit of it dropped, or given back, while it checked: it ends
+        // as a check that fails did before S227, nothing given back.
+        await _landEnded(now, (
+          words:
+              'not landed: ${refused.words}, so nothing was committed'
+              '${_whereOf(now, refused).isEmpty ? '' : ' · ${_whereOf(now, refused)}'}',
+          tail: refused.tail,
+        ));
+      } else if (refused == null) {
+        await _landEnded(now, failed);
+      } else if (_entriesOf(now).length > 1) {
+        await _split(now, refused);
+      } else {
+        await _givenBack(now, refused);
+      }
       return true;
     } on _Stopped {
       return false;
@@ -1726,6 +2045,284 @@ final class Units implements OwedLines, TeamUnits {
       _log('the land of ${names.join(' ')} couldn\'t end: $error');
       return false;
     }
+  }
+
+  /// [land], a call's, queued, with the lands called after it that wait to
+  /// land in the same place for the same team taken into it (S227): their
+  /// entries with its own, in the order they passed ([_inOrder]), their
+  /// rows gone in the same transaction as its own is written, so a start
+  /// finds one or the other.
+  ///
+  /// Throws [_Stopped] once the units close, and [_Forgotten] once its
+  /// chat's delete began, or once its row went.
+  Future<UnitLand> _gathered(UnitLand land) async {
+    final place = jsonEncode(land.place.toJson());
+    final others = [
+      for (final each in _open.values.toList()..sort(_byTurn))
+        if (each.key != land.key &&
+            each.phase == LandPhase.queued &&
+            each.half == null &&
+            each.deletedAt == null &&
+            each.coordinatorChatId == land.coordinatorChatId &&
+            jsonEncode(each.place.toJson()) == place)
+          each,
+    ];
+    if (others.isEmpty) return land;
+    if (_closed) throw const _Stopped();
+    if (_isForgotten(land)) throw const _Forgotten();
+    final gathered = _withEntries(
+      land,
+      _inOrder([
+        ..._entriesOf(land),
+        for (final other in others) ..._entriesOf(other),
+      ]),
+    );
+    final saved = await withSession(
+      (session) => session.db.transaction((transaction) async {
+        for (final other in others) {
+          await UnitLand.db.deleteWhere(
+            session,
+            where: (t) => t.key.equals(other.key),
+            transaction: transaction,
+          );
+        }
+        return _writeByKey(session, gathered, transaction: transaction);
+      }),
+    );
+    if (saved == null) throw const _Forgotten();
+    for (final other in others) {
+      _open.remove(other.key);
+      _uncount(other.key);
+    }
+    _open[saved.key] = saved;
+    _count(saved);
+    if (_closed) throw const _Stopped();
+    return saved;
+  }
+
+  /// [entries] in the order they land (S227): the first ready first, as
+  /// its unit passed or its commit was asked, each unit after the units
+  /// among them it's built over.
+  List<LandEntry> _inOrder(List<LandEntry> entries) {
+    final ready = [...entries.indexed]
+      ..sort(
+        (a, b) => switch (a.$2.readyAt.compareTo(b.$2.readyAt)) {
+          0 => a.$1.compareTo(b.$1),
+          final order => order,
+        },
+      );
+    final ordered = <LandEntry>[];
+    void place(LandEntry entry) {
+      if (ordered.any((each) => identical(each, entry))) return;
+      if (_units[entry.unit] case final unit?) {
+        for (final over in _overChain(unit)) {
+          for (final (_, base) in ready) {
+            if (base.unit == over.id) place(base);
+          }
+        }
+      }
+      ordered.add(entry);
+    }
+
+    for (final (_, entry) in ready) {
+      place(entry);
+    }
+    return ordered;
+  }
+
+  /// Splits [land], whose check [failure] failed, into two lands of its
+  /// entries' halves, the first half first, which take its place in the
+  /// queue and are checked as they are, the lands called after it waiting
+  /// till they ended (S227): its row ends split in the same transaction as
+  /// theirs are written, and what it made for its check goes.
+  ///
+  /// Throws [_Stopped] once the units close, and [_Forgotten] once its
+  /// chat's delete began, or once its row went.
+  Future<void> _split(UnitLand land, _CheckFails failure) async {
+    if (_closed) throw const _Stopped();
+    if (_isForgotten(land)) throw const _Forgotten();
+    final names = _landNames(land);
+    final entries = _entriesOf(land);
+    final cut = entries.length ~/ 2;
+    UnitLand half(List<LandEntry> theirs, String which) => _withEntries(
+      UnitLand(
+        key: _newKey(),
+        coordinatorChatId: land.coordinatorChatId,
+        units: const [],
+        patches: const [],
+        shas: const [],
+        message: land.message,
+        checks: const [],
+        place: land.place,
+        phase: LandPhase.queued,
+        half: '${land.half ?? ''}$which',
+        splitOf: land.splitOf ?? land.id,
+        queuedAt: land.queuedAt,
+      ),
+      theirs,
+    );
+    final halves = [
+      half(entries.sublist(0, cut), '0'),
+      half(entries.sublist(cut), '1'),
+    ];
+    final ended = land.copyWith(
+      phase: LandPhase.split,
+      endedAt: _now().toUtc(),
+      words: 'split: ${failure.words}',
+    );
+    final made = await withSession(
+      (session) => session.db.transaction((transaction) async {
+        if (await _writeByKey(session, ended, transaction: transaction) ==
+            null) {
+          return null;
+        }
+        return [
+          for (final each in halves)
+            await UnitLand.db.insertRow(
+              session,
+              each,
+              transaction: transaction,
+            ),
+        ];
+      }),
+    );
+    if (made == null) throw const _Forgotten();
+    _open.remove(land.key);
+    _uncount(land.key);
+    for (final each in made) {
+      _open[each.key] = each;
+      _count(each);
+    }
+    _log(
+      'the check of ${names.join(' ')} failed: ${failure.words}; split into '
+      '${[for (final each in made) _landNames(each).join(' ')].join(' and ')}',
+    );
+    try {
+      await _removeLand(ended, names);
+    } on Object catch (error) {
+      _log('could not clear what the land of ${names.join(' ')} made: $error');
+    }
+  }
+
+  /// Ends [land], of one entry, whose check [failure] failed, which
+  /// commits nothing (S227): its unit goes back to its member with why,
+  /// as findings do, the failing lines its findings, round on, its row
+  /// ended in the same transaction, and its coordinator is woken; your own
+  /// commit wakes you, its files staged still. Its worktree and its log
+  /// stay till its unit lands or is dropped ([_isCleared]).
+  Future<void> _givenBack(UnitLand land, _CheckFails failure) async {
+    if (_closed) throw const _Stopped();
+    if (_isForgotten(land)) throw const _Forgotten();
+    final entry = _entriesOf(land).single;
+    final short = land.tip?.substring(0, 7);
+    final where = _whereOf(land, failure);
+    final words =
+        'not landed: ${failure.words}, so nothing was committed'
+        '${where.isEmpty ? '' : ' · $where'}';
+    final ended = land.copyWith(
+      phase: LandPhase.failed,
+      endedAt: _now().toUtc(),
+      words: words,
+    );
+    final unit = _units[entry.unit];
+    if (entry.unit == null || unit == null) {
+      final first = entry.message.split('\n').first;
+      await _endedWith(ended, [
+        (
+          chatId: land.coordinatorChatId,
+          line:
+              'your commit "$first" $words · its files stay staged'
+              '${failure.tail.isEmpty ? '' : '\n${failure.tail}'}',
+          wakes: true,
+        ),
+      ]);
+      return;
+    }
+    await _locked(() async {
+      final current = _units[unit.id] ?? unit;
+      final text = [
+        'blocker: ${failure.words} on ${land.place.branch}'
+            '${short == null ? '' : ' at $short'}'
+            '${where.isEmpty ? '' : ' · $where'}',
+        if (failure.lines.isNotEmpty) failure.lines,
+      ].join('\n');
+      final saved = await _write(
+        current.copyWith(
+          status: UnitStatus.fixing,
+          handedAt: _now().toUtc(),
+          landFailed: words,
+        ),
+        steps: [_stepOf(UnitStepKind.findings, 'ruddr', text: text)],
+        lines: [
+          ?_findingsTo(current, 'ruddr', text),
+          _wakeOf(
+            current,
+            'unit ${current.name} went back to ${current.member}, round '
+            '${current.round}: ${failure.words}'
+            '${where.isEmpty ? '' : ' · $where'}'
+            '${failure.tail.isEmpty ? '' : '\n${failure.tail}'}',
+          ),
+        ],
+        landEnds: (units: [current.id!], words: words, failed: true),
+        land: ended,
+      );
+      _open.remove(land.key);
+      _uncount(land.key);
+      _changed(saved);
+    });
+  }
+
+  /// Where [land]'s check that [failure] failed keeps what it left: its
+  /// log, when it ran, and its worktree.
+  static String _whereOf(UnitLand land, _CheckFails failure) => [
+    ?failure.log == null ? null : 'its log ${failure.log}',
+    ?land.worktree == null ? null : 'its worktree ${land.worktree}',
+  ].join(' · ');
+
+  /// Whether each unit [land] lands is still passed with the patch it was
+  /// called with, as its commit needs.
+  bool _stillPassed(UnitLand land) => _entriesOf(land).every(
+    (entry) => switch (entry.unit) {
+      null => true,
+      final id =>
+        _units[id]?.status == UnitStatus.passed &&
+            _units[id]?.patchSha == entry.sha,
+    },
+  );
+
+  /// Writes [ended], a land's row, with [lines], owed on no unit's step, in
+  /// one transaction, so they go once (S227): as a land of your own commit
+  /// alone ends; it leaves the queue.
+  ///
+  /// Throws [_Stopped] once the units close, and [_Forgotten] once its
+  /// chat's delete began.
+  Future<void> _endedWith(UnitLand ended, List<_Line> lines) async {
+    if (_closed) throw const _Stopped();
+    if (_isForgotten(ended)) throw const _Forgotten();
+    final at = _now().toUtc();
+    final owed = await withSession(
+      (session) => session.db.transaction((transaction) async {
+        final row = await _writeByKey(session, ended, transaction: transaction);
+        if (row == null) return const <UnitLine>[];
+        return [
+          for (final line in lines)
+            await UnitLine.db.insertRow(
+              session,
+              UnitLine(
+                chatId: line.chatId,
+                unitId: _units[ended.units.firstOrNull]?.id,
+                at: at,
+                line: line.line,
+                wakes: line.wakes,
+              ),
+              transaction: transaction,
+            ),
+        ];
+      }),
+    );
+    _open.remove(ended.key);
+    _uncount(ended.key);
+    _keep(owed);
   }
 
   /// Whether [land]'s coordinator's chat was deleted (S164): the agents
@@ -1741,7 +2338,7 @@ final class Units implements OwedLines, TeamUnits {
   /// go on.
   Future<void> _letGo(UnitLand land, List<String> names) async {
     // As it last stood, its worktree named.
-    final stood = _open.remove(land.key) ?? land;
+    final stood = _open.remove(land.key) ?? _stepping.remove(land.key) ?? land;
     _uncount(land.key);
     _log(
       'the land of ${names.join(' ')} in ${land.place.project} went with '
@@ -1791,8 +2388,11 @@ final class Units implements OwedLines, TeamUnits {
   /// takes it as they run ([_isLeftover], S177).
   Future<void> _deleteGone() async {
     // Out of the queue before anything is awaited, so no run reaches them.
-    for (final land in [..._open.values]) {
-      if (land.deletedAt != null) _open.remove(land.key);
+    for (final land in [..._open.values, ..._stepping.values]) {
+      if (land.deletedAt != null) {
+        _open.remove(land.key);
+        _stepping.remove(land.key);
+      }
     }
     final List<UnitLand> rows;
     try {
@@ -1806,7 +2406,9 @@ final class Units implements OwedLines, TeamUnits {
     final kept = <String>{};
     for (final land in rows) {
       if (land.deletedAt == null &&
-          (!_isForgotten(land) || _open.containsKey(land.key))) {
+          (!_isForgotten(land) ||
+              _open.containsKey(land.key) ||
+              _stepping.containsKey(land.key))) {
         kept.add(land.key);
         continue;
       }
@@ -1862,7 +2464,7 @@ final class Units implements OwedLines, TeamUnits {
     List<TeamUnit> units,
   ) {
     if (ReviewWorktrees.landKeyOf(name) case final key?) {
-      if (_open.values.any((land) => land.key == key)) return false;
+      if (_open.containsKey(key) || _stepping.containsKey(key)) return false;
       final land = lands[key];
       if (land == null || !kept.contains(key)) return true;
       return !name.startsWith('after-') &&
@@ -1878,10 +2480,12 @@ final class Units implements OwedLines, TeamUnits {
     return false;
   }
 
-  /// Whether what ended land [land] made for its check goes: it landed, or
-  /// it failed and one of its units landed or was dropped since.
+  /// Whether what ended land [land] made for its check goes: it landed,
+  /// or split into its halves (S227), or it failed and one of its units
+  /// landed or was dropped since.
   bool _isCleared(UnitLand land) =>
       land.phase == LandPhase.landed ||
+      land.phase == LandPhase.split ||
       (land.phase == LandPhase.failed &&
           land.units.any((id) => _units[id] != null && _isOver(_units[id]!)));
 
@@ -1948,6 +2552,7 @@ final class Units implements OwedLines, TeamUnits {
     );
     if (saved == null) throw const _Forgotten();
     if (_open.containsKey(saved.key)) _open[saved.key] = saved;
+    if (_stepping.containsKey(saved.key)) _stepping[saved.key] = saved;
     if (_closed) throw const _Stopped();
     return saved;
   }
@@ -2007,24 +2612,40 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   /// Where [land]'s after-land script's runner keeps its lock, its status
-  /// and its log, beside its worktree, named by its key.
-  LandFiles _afterFiles(UnitLand land) {
+  /// and its log for its commit [at], beside its worktree, named by its
+  /// key: `after-land-<key>.log` for its first, as before S227, and
+  /// `after-land-<key>.2.log` on for those after it.
+  LandFiles _afterFiles(UnitLand land, int at) =>
+      _filesBeside(land, at == 0 ? '' : '.${at + 1}');
+
+  /// Where [land]'s after-step [step], a part's, keeps its lock, its
+  /// status and its log (S227), named by its key and its part:
+  /// `after-land-<key>.server.log`.
+  LandFiles _stepFiles(UnitLand land, LandPart step) =>
+      _filesBeside(land, '.${step.name}');
+
+  /// The files of [land]'s after-land runs beside its worktree, named
+  /// `after-land-<key><named>`.
+  static LandFiles _filesBeside(UnitLand land, String named) {
     final worktree = land.worktree!;
     final folder = worktree.substring(0, worktree.lastIndexOf('/'));
+    final name = '$folder/after-land-${land.key}$named';
     return (
-      lock: '$folder/after-land-${land.key}.lock',
-      status: '$folder/after-land-${land.key}.exit',
-      output: '$folder/after-land-${land.key}.log',
+      lock: '$name.lock',
+      status: '$name.exit',
+      output: '$name.log',
     );
   }
 
   /// [land] checked: queued, it's made in its worktree at its branch's
   /// tip, the two written before the worktree is made, so a delete that
-  /// comes meanwhile finds it, and its check starts there under its
+  /// comes meanwhile finds it, its checks chosen by what its patches touch
+  /// there ([_checksOf], S227), and its check starts there under its
   /// project's guard; then its check's outcome, waited for while its
   /// runner runs, after a restart too. Returns it committing.
   ///
-  /// Throws [_LandEnds] for a check that failed or was lost.
+  /// Throws [_CheckFails] for a check that failed, or patches that don't
+  /// apply on the tip now; [_LandEnds] for a check that was lost.
   Future<UnitLand> _landChecked(UnitLand land, List<String> names) async {
     final place = land.place;
     if (land.phase == LandPhase.queued) {
@@ -2033,10 +2654,15 @@ final class Units implements OwedLines, TeamUnits {
           (throw LandException(
             '${place.folder} has no branch ${place.branch} now',
           ));
+      final String path;
+      try {
+        path = await worktrees.landPathOf(place.folder, land.key);
+      } on ReviewWorktreeException catch (error) {
+        throw LandException(error.message);
+      }
+      land = await _saveLand(land.copyWith(tip: tip, worktree: path));
       final String worktree;
       try {
-        final path = await worktrees.landPathOf(place.folder, land.key);
-        land = await _saveLand(land.copyWith(tip: tip, worktree: path));
         worktree = await worktrees.prepareLand(
           place.folder,
           land.key,
@@ -2045,16 +2671,24 @@ final class Units implements OwedLines, TeamUnits {
           land.patches,
         );
       } on ReviewWorktreeException catch (error) {
-        throw LandException(
-          '${names.length > 1 ? 'they don\'t' : 'it doesn\'t'} apply on '
-          '${place.branch} now: ${error.message}',
+        throw _CheckFails(
+          land.patches.length > 1
+              ? 'their patches don\'t apply'
+              : 'its patch doesn\'t apply',
+          tail: error.message,
+          lines: error.message,
         );
       }
+      // Before S227, its checks as it was called.
+      final checks = land.checks.isNotEmpty
+          ? land.checks
+          : _checksOf(place, await landing.stagedFrom(worktree, tip));
       land = await _saveLand(
         land.copyWith(
           phase: LandPhase.checking,
           checkingAt: _now().toUtc(),
           worktree: worktree,
+          checks: checks,
         ),
       );
       if (land.checks.isNotEmpty) {
@@ -2075,18 +2709,18 @@ final class Units implements OwedLines, TeamUnits {
     if (land.checks.isNotEmpty) {
       final (:log, :run) = _checkFiles(land);
       final ran = await _unlessClosed(landing.outcome(run));
-      final where = 'its log $log · its worktree ${land.worktree}';
       if (ran == null) {
         throw _LandEnds(
           'not landed: its check was lost in a restart, so nothing was '
-          'committed · $where',
+          'committed · its log $log · its worktree ${land.worktree}',
         );
       }
       if (ran.exit != 0) {
-        throw _LandEnds(
-          'not landed: its check failed with exit ${ran.exit}, so nothing '
-          'was committed · $where',
-          ran.tail,
+        throw _CheckFails(
+          'its check failed with exit ${ran.exit}',
+          tail: ran.tail,
+          lines: await Landing.lastLines(run.output, findingLines),
+          log: log,
         );
       }
     }
@@ -2098,17 +2732,33 @@ final class Units implements OwedLines, TeamUnits {
     );
   }
 
+  /// How many of a failed check's last lines the findings that give its
+  /// unit back carry (S227): under the guard, its summary and the digest
+  /// of its failures.
+  static const findingLines = 40;
+
+  /// The checks of a land at [place] whose patches touch [paths] (S227):
+  /// its project's, then each part's that one of them is in, in the order
+  /// the settings give them.
+  static List<String> _checksOf(LandPlace place, List<String> paths) => [
+    ?place.check,
+    for (final part in place.parts ?? const <LandPart>[])
+      if (part.check case final check?
+          when paths.any((path) => partHas(part.paths, path)))
+        check,
+  ].where((each) => each.trim().isNotEmpty).toList();
+
   /// [land], committing, committed and on its branch, its units landed:
-  /// the commit made once, in its worktree, unless its HEAD, on the tip,
-  /// is it already; the branch moved only from the tip it checked, unless
-  /// it holds the commit already. Each step's start and end are written,
-  /// and recovery runs only those not ended.
+  /// its commits made once, in its worktree, each entry's in turn
+  /// ([_committed], S227); the branch moved only from the tip it checked,
+  /// unless it holds the last commit already, and only when the index of
+  /// the tree that has it stages nothing a sync would keep. Each step's
+  /// start and end are written, and recovery runs only those not ended.
   Future<UnitLand> _landCommitted(UnitLand land, List<String> names) async {
     if (land.movedAt != null) return land;
     final place = land.place;
     final cwd = place.folder;
     final tip = land.tip!;
-    final worktree = land.worktree!;
     final holder = await landing.holderOf(cwd, place.branch);
     if (land.moveStartedAt == null) {
       if ((place.team, place.named) case (final team?, final named?)) {
@@ -2125,10 +2775,12 @@ final class Units implements OwedLines, TeamUnits {
     }
     return _locked(() async {
       if (land.moveStartedAt == null) {
-        for (final (at, id) in land.units.indexed) {
+        for (final entry in _entriesOf(land)) {
+          final id = entry.unit;
+          if (id == null) continue;
           final current = _units[id]!;
           if (current.status != UnitStatus.passed ||
-              current.patchSha != land.shas[at]) {
+              current.patchSha != entry.sha) {
             throw LandException(
               '${current.name} is ${_statusOf(current)} now, so nothing was '
               'committed',
@@ -2142,25 +2794,20 @@ final class Units implements OwedLines, TeamUnits {
             land.copyWith(commitStartedAt: _now().toUtc()),
           );
         }
-        // A commit made before a restart is its worktree's HEAD, on the tip.
-        final head = await landing.headOf(worktree);
-        final String made;
-        if (head == tip) {
-          made = await landing.commit(worktree, land.message);
-        } else if (await landing.parentOf(worktree, head) == tip) {
-          made = head;
-        } else {
-          throw LandException(
-            'its worktree $worktree is at ${head.substring(0, 7)}, not on '
-            '${tip.substring(0, 7)}, so nothing was committed',
-          );
-        }
-        land = await _saveLand(land.copyWith(commit: made));
+        land = await _committed(land, names);
       }
       final made = land.commit!;
       if (land.moveStartedAt == null) {
+        // Your own commit's staged files are its already (S227).
         final paths = await landing.changed(cwd, tip, made);
-        if (holder != null && await landing.staged(holder, paths)) {
+        final ours = holder == null
+            ? const <String>[]
+            : await landing.alreadyIn(holder, from: tip, to: made);
+        if (holder != null &&
+            await landing.staged(holder, [
+              for (final path in paths)
+                if (!ours.contains(path)) path,
+            ])) {
           throw LandException(
             '$holder\'s index holds staged changes to its files, so nothing '
             'was committed: commit or unstage them, then land again',
@@ -2177,13 +2824,59 @@ final class Units implements OwedLines, TeamUnits {
           );
         }
       }
-      await _markLanded(
-        land.coordinatorChatId,
-        names,
-        commit: made.substring(0, 7),
-      );
+      await _markLanded(land.coordinatorChatId, [
+        for (final entry in _entriesOf(land))
+          if (_units[entry.unit] case final unit?)
+            (name: unit.name, commit: (entry.commit ?? made).substring(0, 7)),
+      ]);
       return land = await _saveLand(land.copyWith(movedAt: _now().toUtc()));
     });
+  }
+
+  /// [land] with its commits made in its worktree (S227), each entry's in
+  /// turn, written as it's made: its patch applied alone over the one
+  /// before it, the tip for the first, then committed with its message,
+  /// as your git commits, its signing and its hooks; one made before a
+  /// restart, not written, is the worktree's HEAD, on the one before it.
+  /// Its last is the land's commit, which its branch moves to.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<UnitLand> _committed(UnitLand land, List<String> names) async {
+    final worktree = land.worktree!;
+    var entries = _entriesOf(land);
+    for (var at = 0; at < entries.length; at++) {
+      if (entries[at].commit != null) continue;
+      final before = at == 0 ? land.tip! : entries[at - 1].commit!;
+      final head = await landing.headOf(worktree);
+      final String made;
+      if (head == before) {
+        try {
+          await worktrees.prepareLand(
+            land.place.folder,
+            land.key,
+            names,
+            before,
+            [entries[at].patch],
+          );
+        } on ReviewWorktreeException catch (error) {
+          throw LandException(
+            'its commits stopped at ${before.substring(0, 7)}: '
+            '${error.message}',
+          );
+        }
+        made = await landing.commit(worktree, entries[at].message);
+      } else if (await landing.parentOf(worktree, head) == before) {
+        made = head;
+      } else {
+        throw LandException(
+          'its worktree $worktree is at ${head.substring(0, 7)}, not on '
+          '${before.substring(0, 7)}, so nothing was committed',
+        );
+      }
+      entries = [...entries]..[at] = entries[at].copyWith(commit: made);
+      land = await _saveLand(_withEntries(land, entries));
+    }
+    return _saveLand(land.copyWith(commit: entries.last.commit));
   }
 
   /// [land], on its branch, with the index of the tree that has the branch
@@ -2422,66 +3115,97 @@ final class Units implements OwedLines, TeamUnits {
     return _saveLand(land.copyWith(pushedAt: _now().toUtc()));
   }
 
-  /// [land] with its project's after-land script run in its folder, handed
-  /// the commit and the units, at most once: its runner's status is its
-  /// end, a runner still holding its lock is waited for, after a restart
-  /// too, and one that ended with no status is said, never run again.
+  /// [land] with its project's after-land script run in its folder for
+  /// each of its commits in turn, handed the commit and its unit (S227),
+  /// or, for a land from before S227, once, handed its commit and its
+  /// units; each at most once: its runner's status is its end, a runner
+  /// still holding its lock is waited for, after a restart too, and one
+  /// that ended with no status is said, never run again.
   ///
   /// Throws [_LandEnds] for a script that failed, or whose outcome is
   /// unknown.
   Future<UnitLand> _landAfter(UnitLand land, List<String> names) async {
     final after = land.place.after;
     if (after == null || land.afterEndedAt != null) return land;
-    final files = _afterFiles(land);
-    final short = land.commit!.substring(0, 7);
-    if (land.afterStartedAt == null) {
-      land = await _saveLand(land.copyWith(afterStartedAt: _now().toUtc()));
-      await landing.start(land.place.folder, '$after "\$@"', [
-        land.commit!,
-        ...names,
-      ], files);
-    }
-    final ran = await _unlessClosed(landing.outcome(files));
-    if (ran == null) {
-      throw _LandEnds(
-        'landed as $short · its after-land script\'s outcome is unknown after '
-        'a restart',
+    final runs = land.entries == null
+        ? [(commit: land.commit!, names: names)]
+        : [
+            for (final entry in land.entries!)
+              (
+                commit: entry.commit ?? land.commit!,
+                names: [?_units[entry.unit]?.name],
+              ),
+          ];
+    for (var at = land.afterRuns ?? 0; at < runs.length; at++) {
+      final (:commit, names: theirs) = runs[at];
+      final files = _afterFiles(land, at);
+      final short = commit.substring(0, 7);
+      if (land.afterStartedAt == null) {
+        land = await _saveLand(land.copyWith(afterStartedAt: _now().toUtc()));
+        await landing.start(land.place.folder, '$after "\$@"', [
+          commit,
+          ...theirs,
+        ], files);
+      }
+      final ran = await _unlessClosed(landing.outcome(files));
+      if (ran == null) {
+        throw _LandEnds(
+          'landed as $short · its after-land script\'s outcome is unknown '
+          'after a restart',
+        );
+      }
+      if (ran.exit != 0) {
+        throw _LandEnds(
+          'landed as $short · its after-land script failed with exit '
+          '${ran.exit} · its log ${files.output}',
+          ran.tail,
+        );
+      }
+      land = await _saveLand(
+        land.copyWith(afterStartedAt: null, afterRuns: at + 1),
       );
+      for (final path in [files.output, files.status, files.lock]) {
+        await _deleteIfThere(path);
+      }
     }
-    if (ran.exit != 0) {
-      throw _LandEnds(
-        'landed as $short · its after-land script failed with exit '
-        '${ran.exit} · its log ${files.output}',
-        ran.tail,
-      );
-    }
-    land = await _saveLand(land.copyWith(afterEndedAt: _now().toUtc()));
-    for (final path in [files.output, files.status, files.lock]) {
-      await _deleteIfThere(path);
-    }
-    return land;
+    return _saveLand(land.copyWith(afterEndedAt: _now().toUtc()));
   }
 
   /// Ends [land], landed unless [failed] says what failed: its row ended,
-  /// then, once committed, what waits for its land starts, or is held when
-  /// the rest of it failed, for you to release; a failure wakes the
-  /// coordinator, its row ending in the transaction of that wake, so it
-  /// goes once.
+  /// landed with the after-steps of the parts its commits touch to run
+  /// (S227); then, once committed, what waits for its land starts, or is
+  /// held when the rest of it failed, for you to release; a landed unit's
+  /// flags go to your state's Flags, and its after-steps run
+  /// ([_runSteps]); a failure wakes the coordinator, its row ending in the
+  /// transaction of that wake, so it goes once.
+  ///
+  /// Throws [_Stopped] once the units close, and [_Forgotten] once its
+  /// chat's delete began, so it's let go.
   Future<void> _landEnded(
     UnitLand land,
     ({String words, String tail})? failed,
   ) async {
     if (_closed) throw const _Stopped();
+    if (_isForgotten(land)) throw const _Forgotten();
     final units = [for (final id in land.units) ?_units[id]];
     final names = [for (final unit in units) unit.name];
     final committed = land.movedAt != null;
     if (failed == null) {
-      await _saveLand(
-        land.copyWith(phase: LandPhase.landed, endedAt: _now().toUtc()),
+      final steps = await _stepsOf(land);
+      final ended = await _saveLand(
+        land.copyWith(
+          phase: LandPhase.landed,
+          endedAt: _now().toUtc(),
+          steps: steps.isEmpty ? null : steps,
+          stepsRun: steps.isEmpty ? null : 0,
+        ),
       );
       _open.remove(land.key);
       _uncount(land.key);
+      if (steps.isNotEmpty) _stepping[ended.key] = ended;
       await _afterLandEnded(land.coordinatorChatId, units, hold: false);
+      await _flagged(ended);
+      _runSteps();
       return;
     }
     final (:words, :tail) = failed;
@@ -2494,6 +3218,20 @@ final class Units implements OwedLines, TeamUnits {
       endedAt: _now().toUtc(),
       words: words,
     );
+    // Your own commit's alone: it wakes you on no unit's step (S227).
+    if (_entriesOf(land).every((entry) => entry.unit == null)) {
+      await _endedWith(ended, [
+        (
+          chatId: land.coordinatorChatId,
+          line:
+              'your commit "${_entriesOf(land).first.message.split('\n').first}" $words'
+              '${committed ? '' : ' · its files stay staged'}'
+              '${tail.isEmpty ? '' : '\n$tail'}',
+          wakes: true,
+        ),
+      ]);
+      return;
+    }
     await _landWake(
       units,
       ended,
@@ -2524,6 +3262,183 @@ final class Units implements OwedLines, TeamUnits {
         );
       }
     }
+  }
+
+  /// The after-steps of the parts [land]'s commits touch, in the order
+  /// the settings give them (S227): none for a land from before S227, or
+  /// a team on a branch of its own ([_placeOf]).
+  Future<List<LandPart>> _stepsOf(UnitLand land) async {
+    final parts = [
+      for (final part in land.place.parts ?? const <LandPart>[])
+        if (part.after?.trim().isNotEmpty ?? false) part,
+    ];
+    final (tip, commit) = (land.tip, land.commit);
+    if (parts.isEmpty || tip == null || commit == null) return const [];
+    final List<String> paths;
+    try {
+      paths = await landing.changed(land.place.folder, tip, commit);
+    } on LandException catch (error) {
+      _log('could not read what ${commit.substring(0, 7)} changes: $error');
+      return const [];
+    }
+    return [
+      for (final part in parts)
+        if (paths.any((path) => partHas(part.paths, path))) part,
+    ];
+  }
+
+  /// [land]'s units' flags, landed, in its coordinator's state's Flags
+  /// (S227), each unit's one item, `f-<unit>`, titled by its unit, its
+  /// flags its lines in the order given, the first on its row. What fails
+  /// is logged.
+  Future<void> _flagged(UnitLand land) async {
+    for (final entry in _entriesOf(land)) {
+      final unit = _units[entry.unit];
+      if (unit == null || entry.flags.isEmpty) continue;
+      try {
+        await state?.flagFor(
+          land.coordinatorChatId,
+          'f-${unit.name.toLowerCase()}',
+          '${unit.title} (${unit.name})',
+          entry.flags,
+        );
+      } on Object catch (error) {
+        _log('could not flag ${unit.name}\'s land: $error');
+      }
+    }
+  }
+
+  /// Runs the landed lands' after-steps, one at a time, the first landed
+  /// first ([_byTurn]), unless they run now (S227), beside the lands after
+  /// them.
+  void _runSteps() {
+    if (_stepsRun || _closed) return;
+    _stepsRun = true;
+    _steps = () async {
+      try {
+        while (!_closed) {
+          final next = (_stepping.values.toList()..sort(_byTurn)).firstOrNull;
+          if (next == null || !await _stepped(next)) break;
+        }
+      } finally {
+        _stepsRun = false;
+      }
+    }();
+  }
+
+  /// Runs [first]'s after-steps from where it stands to its last (S227),
+  /// each in its folder, handed its last commit and its units, by its
+  /// runner, at most once, as its after-land script runs ([_landAfter]):
+  /// its start written before it runs and its end after, a runner still
+  /// holding its lock waited for, after a restart too, and one that ended
+  /// with no status said, never run again. One that fails wakes its
+  /// coordinator, its end written in the transaction of that wake, and the
+  /// next runs. Returns whether they ended; false once the units close, or
+  /// when an end can't be written, which leaves them for the next start.
+  Future<bool> _stepped(UnitLand first) async {
+    var land = first;
+    final names = _landNames(land);
+    final steps = land.steps ?? const <LandPart>[];
+    try {
+      for (var at = land.stepsRun ?? 0; at < steps.length; at++) {
+        final step = steps[at];
+        final files = _stepFiles(land, step);
+        final short = land.commit!.substring(0, 7);
+        String? words;
+        var tail = '';
+        if (land.stepStartedAt == null) {
+          land = await _saveLand(land.copyWith(stepStartedAt: _now().toUtc()));
+          try {
+            await landing.start(land.place.folder, '${step.after} "\$@"', [
+              land.commit!,
+              ...names,
+            ], files);
+          } on LandException catch (error) {
+            words = 'its after-step ${step.name} didn\'t run: ${error.message}';
+          }
+        }
+        if (words == null) {
+          final ran = await _unlessClosed(landing.outcome(files));
+          if (ran == null) {
+            words =
+                'its after-step ${step.name}\'s outcome is unknown after a '
+                'restart';
+          } else if (ran.exit != 0) {
+            words =
+                'its after-step ${step.name} failed with exit ${ran.exit} · '
+                'its log ${files.output}';
+            tail = ran.tail;
+          }
+        }
+        final last = at + 1 == steps.length;
+        final ended = land.copyWith(
+          stepStartedAt: null,
+          stepsRun: at + 1,
+          stepsEndedAt: last ? _now().toUtc() : null,
+        );
+        if (words == null) {
+          land = await _saveLand(ended);
+          for (final path in [files.output, files.status, files.lock]) {
+            await _deleteIfThere(path);
+          }
+        } else {
+          land = await _stepWake(ended, 'landed as $short · $words', tail);
+        }
+      }
+    } on _Stopped {
+      return false;
+    } on _Forgotten {
+      await _letGo(land, names);
+      return true;
+    } on Object catch (error) {
+      if (_isForgotten(land)) {
+        await _letGo(land, names);
+        return true;
+      }
+      _log('the after-steps of ${names.join(' ')} stopped: $error');
+      return false;
+    }
+    _stepping.remove(land.key);
+    return true;
+  }
+
+  /// Wakes [land]'s coordinator with [words] of an after-step, and [tail],
+  /// its last lines, [land] written as it stands in the same transaction,
+  /// so the wake goes once (S227). Returns it as written.
+  ///
+  /// Throws [_Stopped] once the units close, and [_Forgotten] once its
+  /// chat's delete began, or once its row went.
+  Future<UnitLand> _stepWake(UnitLand land, String words, String tail) async {
+    if (_closed) throw const _Stopped();
+    if (_isForgotten(land)) throw const _Forgotten();
+    final units = [for (final id in land.units) ?_units[id]];
+    final line =
+        '${units.isEmpty ? 'your commit' : 'unit ${_namesOf(units)}'} $words'
+        '${tail.isEmpty ? '' : '\n$tail'}';
+    final at = _now().toUtc();
+    final written = await withSession(
+      (session) => session.db.transaction((transaction) async {
+        final row = await _writeByKey(session, land, transaction: transaction);
+        if (row == null) return null;
+        final owed = await UnitLine.db.insertRow(
+          session,
+          UnitLine(
+            chatId: land.coordinatorChatId,
+            unitId: units.firstOrNull?.id,
+            at: at,
+            line: line,
+            wakes: true,
+          ),
+          transaction: transaction,
+        );
+        return (row, owed);
+      }),
+    );
+    if (written == null) throw const _Forgotten();
+    final (row, owed) = written;
+    if (_stepping.containsKey(row.key)) _stepping[row.key] = row;
+    _keep([owed]);
+    return row;
   }
 
   /// Ends team [teamId]'s land of [landed] for the units that start after
@@ -2609,19 +3524,24 @@ final class Units implements OwedLines, TeamUnits {
     int coordinatorChatId,
     List<String> names, {
     String? commit,
-  }) => _locked(() => _markLanded(coordinatorChatId, names, commit: commit));
+  }) => _locked(
+    () => _markLanded(coordinatorChatId, [
+      for (final name in names) (name: name, commit: commit),
+    ]),
+  );
 
-  /// [landed]'s work, within the units' lock: then each unit's implementer
-  /// and reviewer is asked, once, to remove what it made for them
-  /// ([_askToRemove]).
+  /// [landed]'s work, within the units' lock, each unit in the commit it
+  /// landed as (S227): then each unit's implementer and reviewer is asked,
+  /// once, to remove what it made for them ([_askToRemove]).
   Future<void> _markLanded(
     int coordinatorChatId,
-    List<String> names, {
-    String? commit,
-  }) async {
+    List<({String name, String? commit})> landed,
+  ) async {
     final marked = <TeamUnit>[];
-    for (final name in names) {
+    final commits = <int, String?>{};
+    for (final (:name, :commit) in landed) {
       final unit = _unitIn(coordinatorChatId, name);
+      commits[unit.id!] = commit;
       if (unit.status == UnitStatus.landed) continue;
       marked.add(unit);
       if (commit != null) _landedAs[unit.id!] = commit;
@@ -2656,12 +3576,28 @@ final class Units implements OwedLines, TeamUnits {
         }
       }
     }
-    await _askToRemove(coordinatorChatId, [
-      for (final unit in marked) ...[
-        (unit.member, unit),
-        if (_reviews(unit)) (unit.reviewer!, unit),
+    await _askToRemove(
+      coordinatorChatId,
+      [
+        for (final unit in marked) ...[
+          (unit.member, unit),
+          if (_reviews(unit)) (unit.reviewer!, unit),
+        ],
       ],
-    ], 'landed${commit == null ? '' : ' as $commit'}');
+      (units) => _landedWords([for (final unit in units) commits[unit.id]]),
+    );
+  }
+
+  /// What a land did of units that landed as [commits], in their order:
+  /// `landed`, `landed as 1a2b3c4`, or, each its own (S227), `landed as
+  /// 1a2b3c4 and 5d6e7f8`.
+  static String _landedWords(List<String?> commits) {
+    final named = {for (final commit in commits) ?commit}.toList();
+    return switch (named) {
+      [] => 'landed',
+      [final only] => 'landed as $only',
+      [...final rest, final last] => 'landed as ${rest.join(', ')} and $last',
+    };
   }
 
   /// Whether [unit] has a reviewer of the team's, a member: none in a
@@ -2680,7 +3616,7 @@ final class Units implements OwedLines, TeamUnits {
   Future<void> _askToRemove(
     int teamId,
     List<(String, TeamUnit)> made,
-    String happened,
+    String Function(List<TeamUnit> units) happened,
   ) async {
     final byMember = <String, List<TeamUnit>>{};
     for (final (member, unit) in made) {
@@ -2689,7 +3625,7 @@ final class Units implements OwedLines, TeamUnits {
     }
     for (final MapEntry(key: member, value: units) in byMember.entries) {
       final line =
-          '${_namesOf(units)} $happened: remove the trees and copies you '
+          '${_namesOf(units)} ${happened(units)}: remove the trees and copies you '
           'made for ${units.length == 1 ? 'it' : 'them'}, keeping what you '
           'still need.';
       final told = _lineTo(member, units.last, line);
@@ -2824,6 +3760,15 @@ final class Units implements OwedLines, TeamUnits {
   /// [line], a wake of [unit]'s coordinator.
   static _Line _wakeOf(TeamUnit unit, String line) =>
       (chatId: unit.coordinatorChatId, line: line, wakes: true);
+
+  /// [unit]'s findings [text] by [by], owed to its member, whose round
+  /// they start; null, logged, for a member the team hasn't.
+  _Line? _findingsTo(TeamUnit unit, String by, String text) => _lineTo(
+    unit.member,
+    unit,
+    'unit ${unit.name} findings, round ${unit.round}, from $by · fix them, '
+    'then ruddr unit done ${unit.name} --patch <file>\n${text.trim()}',
+  );
 
   /// [line], owed to [unit]'s team's member [name]; null, logged, for a
   /// member the team hasn't.
@@ -3610,12 +4555,13 @@ final class Units implements OwedLines, TeamUnits {
       unit.status == UnitStatus.queued ||
       (unit.status == UnitStatus.held && unit.heldFrom == UnitStatus.queued);
 
-  /// Each open land's runs, by the lock its runner holds while its check
-  /// or its after-land script runs (S163; machine.md, Server and hc's
-  /// parts), as the land's own files name them ([_checkFiles],
-  /// [_afterFiles]), beside its worktree, named by its key: the units it
-  /// lands, and the command it runs, its checks' first lines as they run,
-  /// one after another, or its after-land script.
+  /// Each open land's runs, by the lock its runner holds while its check,
+  /// its after-land script or its after-step runs (S163; machine.md,
+  /// Server and hc's parts; S227), as the land's own files name them
+  /// ([_checkFiles], [_afterFiles], [_stepFiles]), beside its worktree,
+  /// named by its key: the units it lands, and the command it runs, its
+  /// checks' first lines as they run, one after another, its after-land
+  /// script, or the after-step it's at.
   Map<String, ({List<String> units, String command})> get landRuns => {
     for (final land in _open.values)
       if (land.worktree != null) ...{
@@ -3627,8 +4573,18 @@ final class Units implements OwedLines, TeamUnits {
           ].join(' && '),
         ),
         if (land.place.after case final after?)
-          _afterFiles(land).lock: (units: _landNames(land), command: after),
+          _afterFiles(land, land.afterRuns ?? 0).lock: (
+            units: _landNames(land),
+            command: after,
+          ),
       },
+    for (final land in _stepping.values)
+      if ((land.worktree, land.steps?.elementAtOrNull(land.stepsRun ?? 0))
+          case (_?, final step?))
+        _stepFiles(land, step).lock: (
+          units: _landNames(land),
+          command: step.after ?? '',
+        ),
   };
 
   /// The unit the member in chat [chatId] has in hand, by name (S163):
@@ -4035,4 +4991,17 @@ final class _LandEnds implements Exception {
 
   final String words;
   final String tail;
+}
+
+/// A land's check that failed, its patches not applying included, in its
+/// own [words] (S227): [tail], the last lines of what failed, for the
+/// coordinator; [lines], the failing lines, for the findings that give
+/// its unit back; and [log], its log, when it ran.
+final class _CheckFails implements Exception {
+  const _CheckFails(this.words, {this.tail = '', this.lines = '', this.log});
+
+  final String words;
+  final String tail;
+  final String lines;
+  final String? log;
 }

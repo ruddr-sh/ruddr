@@ -14,13 +14,15 @@ import 'package:serverpod/serverpod.dart' as _is;
 
 /// Where a land stands (S164; S80): queued behind the lands before it,
 /// its check running, its commit and what follows it running, or ended,
-/// landed or failed.
+/// landed or failed, or split, its check failed, into two lands of its
+/// halves (S227).
 enum LandPhase implements _is.SerializableModel {
   queued,
   checking,
   committing,
   landed,
-  failed;
+  failed,
+  split;
 
   static LandPhase fromJson(String name) {
     switch (name) {
@@ -34,6 +36,8 @@ enum LandPhase implements _is.SerializableModel {
         return LandPhase.landed;
       case 'failed':
         return LandPhase.failed;
+      case 'split':
+        return LandPhase.split;
       default:
         return LandPhase.queued;
     }

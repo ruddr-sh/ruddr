@@ -9,15 +9,17 @@ import '../projects/support/folders.dart';
 import '../team/support/team_support.dart';
 import 'support/unit_world.dart';
 
-/// A unit's land (S80; design page 10, The land): `ruddr unit land` lands
-/// passed units as one commit on their project's branch, as the team's
-/// settings' `projects` give it, and returns at once while the land runs
-/// on: the check, the project's then the land's, under the project's guard
-/// in a scratch worktree with their patches applied; the commit; the
-/// branch moved only from the tip it checked; the push; and the project's
-/// after-land script, handed the commit and the units; then the units that
-/// start after its land. A failure wakes the coordinator, and once
-/// committed holds those units; a land that passes wakes it for nothing.
+/// A unit's land (S80; design page 10, The land; S227): `ruddr unit land`
+/// lands passed units on their project's branch, a commit each, as the
+/// team's settings' `projects` give it, and returns at once while the land
+/// runs on: the check, the project's then its parts' that the patches
+/// touch, under the project's guard in a scratch worktree with their
+/// patches applied; the commits; the branch moved only from the tip it
+/// checked; the push; and the project's after-land script, handed each
+/// commit and its unit; then the units that start after its land. A check
+/// that fails gives its unit back to its member; any other failure wakes
+/// the coordinator, and once committed holds those units; a land that
+/// passes wakes it for nothing.
 void main() {
   withServerpod(
     'A unit\'s land',
@@ -121,13 +123,9 @@ projects:
             });
 
             test(
-              'then it prints that S80 lands on main, its check running.',
+              'then it prints that S80 lands on main now.',
               () {
-                expect(
-                  printed,
-                  'S80 · landing on main: its check runs, and a failure wakes '
-                  'you',
-                );
+                expect(printed, 'S80 · landing on main now');
               },
             );
 
@@ -182,13 +180,14 @@ projects:
         () {
           late UnitWorld world;
           late Teammate coordinator;
+          late Teammate implementer;
           late String repository;
           late String before;
 
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
             coordinator = await world.coordinator();
-            final implementer = await world.member(
+            implementer = await world.member(
               coordinator,
               'implementer',
               name: 'server-implementer',
@@ -219,6 +218,7 @@ projects:
 
           group('when you land it,', () {
             late List<String> wake;
+            late List<String> findings;
             late String tip;
             late TeamUnit unit;
             late String log;
@@ -229,7 +229,8 @@ projects:
                 'S80',
               ], message: 'feat: Add S80\'s line');
               await world.units.lands;
-              wake = await world.lineIn(coordinator, 'unit S80 not landed');
+              wake = await world.lineIn(coordinator, 'unit S80 went back');
+              findings = await world.lineIn(implementer, 'unit S80 findings');
               tip = await world.git(repository, ['rev-parse', 'main']);
               unit = await world.unitOf(coordinator, 'S80');
               land = (await world.landsOf(coordinator)).single;
@@ -239,14 +240,28 @@ projects:
             });
 
             test(
-              'then you are woken: its check failed with exit 3, nothing committed, with its log and its worktree, named by its land, the findings that give it back and its last line.',
+              'then you are woken: S80 went back to its member, its check failed with exit 3, with its log and its worktree, named by its land, and its last line.',
               () {
                 expect(wake, [
-                  'unit S80 not landed: its check failed with exit 3, so '
-                      'nothing was committed · its log '
+                  'unit S80 went back to server-implementer, round 1: its '
+                      'check failed with exit 3 · its log '
                       '$repository/.ruddr/land-${land.key}.log · its worktree '
-                      '$repository/.ruddr/land-${land.key} · ruddr unit '
-                      'findings S80 gives it back',
+                      '$repository/.ruddr/land-${land.key}',
+                  'notes are short',
+                ]);
+              },
+            );
+
+            test(
+              'then server-implementer gets its findings, round 1, from ruddr: a blocker, the check that failed on main at its tip, and its failing lines.',
+              () {
+                expect(findings, [
+                  'unit S80 findings, round 1, from ruddr · fix them, then '
+                      'ruddr unit done S80 --patch <file>',
+                  'blocker: its check failed with exit 3 on main at '
+                      '${before.substring(0, 7)} · its log '
+                      '$repository/.ruddr/land-${land.key}.log · its worktree '
+                      '$repository/.ruddr/land-${land.key}',
                   'notes are short',
                 ]);
               },
@@ -256,8 +271,8 @@ projects:
               expect(tip, before);
             });
 
-            test('then S80 stays passed, to land again.', () {
-              expect(unit.status, UnitStatus.passed);
+            test('then S80 is its member\'s to fix.', () {
+              expect(unit.status, UnitStatus.fixing);
             });
 
             test('then its log holds what the check printed.', () {
@@ -615,7 +630,7 @@ projects:
       );
 
       group(
-        'Given a team whose project app lands on main, checked under its guard by a command that notes where it ran as "project", and S80 passed in round 1,',
+        'Given a team whose project app lands on main, checked under its guard by a command that notes where it ran as "project", with a part notes, of notes.txt, checked by one that notes it as "notes", and a part other, of other/, checked by one that notes it as "other", and S80, which writes notes.txt, passed in round 1,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -647,6 +662,13 @@ projects:
     branch: main
     guard: sh $scripts/guard.sh
     check: echo "project \$(pwd -P)" >> $scripts/ran.txt
+    parts:
+      notes:
+        paths: [notes.txt]
+        check: echo "notes \$(pwd -P)" >> $scripts/ran.txt
+      other:
+        paths: [other/]
+        check: echo "other \$(pwd -P)" >> $scripts/ran.txt
 ''');
             await world.inReview(
               coordinator,
@@ -663,7 +685,7 @@ projects:
           });
 
           group(
-            'when you land it with a check that notes where it ran as "land",',
+            'when you land it,',
             () {
               late String repository;
               late String worktree;
@@ -674,12 +696,9 @@ projects:
 
               setUpAll(() async {
                 repository = world.repositoryOf(coordinator);
-                await world.units.land(
-                  coordinator.token,
-                  ['S80'],
-                  message: 'feat: Add S80\'s line',
-                  check: 'echo "land \$(pwd -P)" >> $scripts/ran.txt',
-                );
+                await world.units.land(coordinator.token, [
+                  'S80',
+                ], message: 'feat: Add S80\'s line');
                 await world.units.lands;
                 land = (await world.landsOf(coordinator)).single;
                 worktree =
@@ -696,9 +715,9 @@ projects:
               });
 
               test(
-                'then the project\'s check ran, then yours, both in its one worktree.',
+                'then the project\'s check ran, then the notes part\'s, both in its one worktree, and the other part\'s didn\'t.',
                 () {
-                  expect(ran, 'project $worktree\nland $worktree\n');
+                  expect(ran, 'project $worktree\nnotes $worktree\n');
                 },
               );
 
@@ -711,91 +730,6 @@ projects:
 
               test('then main is one commit on, with its message.', () {
                 expect(commit, 'feat: Add S80\'s line\n$before');
-              });
-            },
-          );
-        },
-      );
-
-      group(
-        'Given a team whose project app lands on main, checked by a command that passes, and S80 passed in round 1,',
-        () {
-          late UnitWorld world;
-          late Teammate coordinator;
-          late String repository;
-          late String before;
-
-          setUpAll(() async {
-            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
-            coordinator = await world.coordinator();
-            final implementer = await world.member(
-              coordinator,
-              'implementer',
-              name: 'server-implementer',
-            );
-            final reviewer = await world.member(
-              coordinator,
-              'reviewer',
-              name: 'server-reviewer',
-            );
-            await File(world.teamYaml).writeAsString('''
-$quietTeam
-projects:
-  app:
-    branch: main
-    check: "true"
-''');
-            await world.inReview(
-              coordinator,
-              implementer,
-              reviewer,
-              'S80',
-              round: 1,
-            );
-            await world.units.pass(reviewer.token, 'S80');
-            repository = world.repositoryOf(coordinator);
-            before = await world.git(repository, ['rev-parse', 'main']);
-          });
-
-          group(
-            'when you land it with a check that prints "yours failed" and fails with exit 4,',
-            () {
-              late List<String> wake;
-              late String tip;
-              late UnitLand land;
-
-              setUpAll(() async {
-                await world.units.land(
-                  coordinator.token,
-                  ['S80'],
-                  message: 'feat: Add S80\'s line',
-                  check: 'echo "yours failed"; exit 4',
-                );
-                await world.units.lands;
-                land = (await world.landsOf(coordinator)).single;
-                wake = await world.lineIn(
-                  coordinator,
-                  'unit S80 not landed',
-                );
-                tip = await world.git(repository, ['rev-parse', 'main']);
-              });
-
-              test(
-                'then you are woken: its check failed with exit 4, nothing committed, with its log and its worktree, named by its land, the findings that give it back and its last line.',
-                () {
-                  expect(wake, [
-                    'unit S80 not landed: its check failed with exit 4, so '
-                        'nothing was committed · its log '
-                        '$repository/.ruddr/land-${land.key}.log · its worktree '
-                        '$repository/.ruddr/land-${land.key} · ruddr unit '
-                        'findings S80 gives it back',
-                    'yours failed',
-                  ]);
-                },
-              );
-
-              test('then main stays where it was.', () {
-                expect(tip, before);
               });
             },
           );

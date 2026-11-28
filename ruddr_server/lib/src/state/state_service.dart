@@ -749,6 +749,35 @@ final class StateService {
   Future<String> flag(String token, String block, String title, String line) =>
       _setAside(token, block, StateItemKind.flag, title, line);
 
+  /// Flags [block] of chat [chatId], a coordinator's, with [title] and
+  /// [lines], as its land of a unit flagged them does (S227): each line a
+  /// version of it, as [flag] writes one, the first last, so it's the one
+  /// its row shows and the others its history, in the order given.
+  ///
+  /// Throws [AgentException] as [flag] does, `invalid` for a chat in no
+  /// project, or none.
+  Future<void> flagFor(
+    int chatId,
+    String block,
+    String title,
+    List<String> lines,
+  ) async {
+    final chat = agents?.chat(chatId);
+    if (chat == null) throw _invalid('chat $chatId is gone');
+    await _read.future;
+    final projectId = chat.projectId;
+    if (projectId == null) throw _invalid('chat $chatId belongs to no project');
+    for (final line in lines.reversed) {
+      await _setAsideFor(
+        (chat: chat, projectId: projectId),
+        block,
+        StateItemKind.flag,
+        title,
+        line,
+      );
+    }
+  }
+
   /// Writes fact or flag [block], of [kind], with [title] and [line], as
   /// [fact] and [flag] do.
   Future<String> _setAside(
@@ -757,8 +786,16 @@ final class StateService {
     StateItemKind kind,
     String title,
     String line,
+  ) async => _setAsideFor(await _callerOf(token), block, kind, title, line);
+
+  /// [_setAside]'s work, for [caller].
+  Future<String> _setAsideFor(
+    _Caller caller,
+    String block,
+    StateItemKind kind,
+    String title,
+    String line,
   ) async {
-    final caller = await _callerOf(token);
     _checkId(block);
     if (block == headline) {
       throw _invalid("now is the headline: state set now <<'MD'");

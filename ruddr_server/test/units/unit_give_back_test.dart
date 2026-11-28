@@ -11,15 +11,16 @@ import 'support/unit_world.dart';
 
 /// A passed unit given back (S110): the coordinator's `ruddr unit
 /// findings` on a passed unit that isn't landing, as after a land that
-/// failed, gives it back to its member as a review's findings do, in
-/// either lane; its next round goes to its reviewer, or to the
+/// failed and left it passed, gives it back to its member as a review's
+/// findings do, in either lane (a check that fails gives it back itself,
+/// S227); its next round goes to its reviewer, or to the
 /// coordinator's gate, as any round does. One landing now is refused.
 void main() {
   withServerpod(
     'A passed unit given back',
     (sessionBuilder, _) {
       group(
-        'Given a team whose project app lands on main, checked by a command that fails, and S80, the server-implementer\'s, passed in round 3 by the server-reviewer, its land failed,',
+        'Given a team whose project app lands on main, and S80, the server-implementer\'s, passed in round 3 by the server-reviewer,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -43,7 +44,6 @@ $quietTeam
 projects:
   app:
     branch: main
-    check: echo "two tests fail"; exit 3
 ''');
             await world.inReview(
               coordinator,
@@ -53,11 +53,6 @@ projects:
               round: 3,
             );
             await world.units.pass(reviewer.token, 'S80');
-            await world.units.land(coordinator.token, [
-              'S80',
-            ], message: 'feat: Add S80\'s line');
-            await world.units.lands;
-            await world.lineIn(coordinator, 'unit S80 not landed');
           });
 
           group(
@@ -116,12 +111,9 @@ projects:
               );
 
               test(
-                'then your own findings wake you for nothing, though its round is a third: only its pass and its land did.',
+                'then your own findings wake you for nothing, though its round is a third: only its pass did.',
                 () {
-                  expect(wakes, [
-                    startsWith('unit S80 passed, round 3'),
-                    startsWith('unit S80 not landed'),
-                  ]);
+                  expect(wakes, [startsWith('unit S80 passed, round 3')]);
                 },
               );
             },
@@ -130,7 +122,7 @@ projects:
       );
 
       group(
-        'Given a team whose project app lands on main, checked by a command that fails, and S80, the server-implementer\'s, passed in round 1 by the server-reviewer, its land failed, given back by you with the findings "blocker: two tests fail.",',
+        'Given a team whose project app lands on main, and S80, the server-implementer\'s, passed in round 1 by the server-reviewer, given back by you with the findings "blocker: two tests fail.",',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -155,7 +147,6 @@ $quietTeam
 projects:
   app:
     branch: main
-    check: echo "two tests fail"; exit 3
 ''');
             await world.inReview(
               coordinator,
@@ -166,11 +157,6 @@ projects:
             );
             await world.units.pass(reviewer.token, 'S80');
             await world.endTurn(reviewer);
-            await world.units.land(coordinator.token, [
-              'S80',
-            ], message: 'feat: Add S80\'s line');
-            await world.units.lands;
-            await world.lineIn(coordinator, 'unit S80 not landed');
             await world.units.findings(
               coordinator.token,
               'S80',
@@ -226,7 +212,7 @@ projects:
       );
 
       group(
-        'Given a team whose project app lands on main, checked by a command that fails, and L81, the light-implementer\'s, passed by you in round 1, its land failed,',
+        'Given a team whose project app lands on main, and L81, the light-implementer\'s, passed by you in round 1,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -245,7 +231,6 @@ $quietTeam
 projects:
   app:
     branch: main
-    check: echo "two tests fail"; exit 3
 ''');
             await world.units.add(
               coordinator.token,
@@ -262,11 +247,6 @@ projects:
             await world.endTurn(light);
             await world.lineIn(coordinator, 'unit L81 done, light, round 1');
             await world.units.pass(coordinator.token, 'L81');
-            await world.units.land(coordinator.token, [
-              'L81',
-            ], message: 'feat: Add L81\'s line');
-            await world.units.lands;
-            await world.lineIn(coordinator, 'unit L81 not landed');
           });
 
           group(
@@ -305,7 +285,7 @@ projects:
       );
 
       group(
-        'Given a team whose project app lands on main, checked by a command that fails, and L81, the light-implementer\'s, passed by you in round 1, its land failed, given back by you with the findings "blocker: two tests fail.",',
+        'Given a team whose project app lands on main, and L81, the light-implementer\'s, passed by you in round 1, given back by you with the findings "blocker: two tests fail.",',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -324,7 +304,6 @@ $quietTeam
 projects:
   app:
     branch: main
-    check: echo "two tests fail"; exit 3
 ''');
             await world.units.add(
               coordinator.token,
@@ -341,11 +320,6 @@ projects:
             await world.endTurn(light);
             await world.lineIn(coordinator, 'unit L81 done, light, round 1');
             await world.units.pass(coordinator.token, 'L81');
-            await world.units.land(coordinator.token, [
-              'L81',
-            ], message: 'feat: Add L81\'s line');
-            await world.units.lands;
-            await world.lineIn(coordinator, 'unit L81 not landed');
             await world.units.findings(
               coordinator.token,
               'L81',

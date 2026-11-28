@@ -64,6 +64,26 @@ final class UnitFiles {
     return (path: path, sha: sha256.convert(bytes).toString());
   }
 
+  /// The patch of coordinator [chatId]'s own commit [key], as `ruddr unit
+  /// commit` kept what it staged (S227).
+  String commitPatchOf(int chatId, String key) =>
+      '${folderOf(chatId)}/commit-$key.patch';
+
+  /// Keeps [bytes], what coordinator [chatId] staged, as its own commit
+  /// [key]'s patch, whole, and returns its path and its sha256 (S227).
+  Future<({String path, String sha})> keepCommit(
+    int chatId,
+    String key,
+    List<int> bytes,
+  ) async {
+    await Directory(folderOf(chatId)).create(recursive: true);
+    final path = commitPatchOf(chatId, key);
+    final part = File('$path.part');
+    await part.writeAsBytes(bytes, flush: true);
+    await part.rename(path);
+    return (path: path, sha: sha256.convert(bytes).toString());
+  }
+
   /// The sha256 of the patch at [path], as [keepPatch] gave it; null when
   /// it can't be read.
   Future<String?> shaOf(String path) async {

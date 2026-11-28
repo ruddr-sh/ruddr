@@ -10,6 +10,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../projects/support/folders.dart';
 import '../team/support/team_support.dart';
+import 'support/land_gates.dart';
 import 'support/unit_world.dart';
 
 /// A land survives the server's restart, or fails out loud (S164): a land
@@ -25,7 +26,7 @@ void main() {
     'A land across the server\'s restart',
     (sessionBuilder, _) {
       group(
-        'Given a team whose project app lands on main, S80 landing with its own check waiting at a gate, passing once the gate says long, and S81 and S82 passed and landed after it, each writing a file of its own,',
+        'Given a team whose project app lands on main, S80 landing, its check waiting at a gate, passing once the gate says long, and S81 and S82 passed and landed after it, each writing a file of its own,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -35,15 +36,17 @@ void main() {
 
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            scripts = await gatedFolder();
             final team = await passedUnit(
               world,
               'S80',
               round: 1,
-              projects: '''
-projects:
-  app:
-    branch: main
-''',
+              projects: gatedFor(
+                scripts,
+                unit: 'S80',
+                passingWord: 'long',
+                failureExit: 3,
+              ),
             );
             coordinator = team.coordinator;
             repository = world.repositoryOf(coordinator);
@@ -59,13 +62,9 @@ projects:
                 }),
               );
             }
-            scripts = await gatedFolder();
-            await world.units.land(
-              coordinator.token,
-              ['S80'],
-              message: 'feat: Add S80',
-              check: gatedCheck(scripts, passingWord: 'long', failureExit: 3),
-            );
+            await world.units.land(coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80');
             await untilChecking(scripts);
             for (final name in ['S81', 'S82']) {
               await world.units.land(coordinator.token, [
@@ -103,7 +102,7 @@ projects:
       );
 
       group(
-        'Given a team whose project app lands on main, and S80 landing with its own check waiting at a gate, passing once the gate says long,',
+        'Given a team whose project app lands on main, and S80 landing, its check waiting at a gate, passing once the gate says long,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -113,25 +112,23 @@ projects:
 
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            scripts = await gatedFolder();
             coordinator = (await passedUnit(
               world,
               'S80',
               round: 1,
-              projects: '''
-projects:
-  app:
-    branch: main
-''',
+              projects: gatedFor(
+                scripts,
+                unit: 'S80',
+                passingWord: 'long',
+                failureExit: 3,
+              ),
             )).coordinator;
             repository = world.repositoryOf(coordinator);
             before = await world.git(repository, ['rev-parse', 'main']);
-            scripts = await gatedFolder();
-            await world.units.land(
-              coordinator.token,
-              ['S80'],
-              message: 'feat: Add S80\'s line',
-              check: gatedCheck(scripts, passingWord: 'long', failureExit: 3),
-            );
+            await world.units.land(coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80\'s line');
             await untilChecking(scripts);
           });
 
@@ -176,7 +173,7 @@ projects:
       );
 
       group(
-        'Given a team whose project app lands on main, and S80 landing with its own check waiting at a gate, passing once the gate says long,',
+        'Given a team whose project app lands on main, and S80 landing, its check waiting at a gate, passing once the gate says long,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -186,25 +183,23 @@ projects:
 
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            scripts = await gatedFolder();
             coordinator = (await passedUnit(
               world,
               'S80',
               round: 1,
-              projects: '''
-projects:
-  app:
-    branch: main
-''',
+              projects: gatedFor(
+                scripts,
+                unit: 'S80',
+                passingWord: 'long',
+                failureExit: 3,
+              ),
             )).coordinator;
             repository = world.repositoryOf(coordinator);
             before = await world.git(repository, ['rev-parse', 'main']);
-            scripts = await gatedFolder();
-            await world.units.land(
-              coordinator.token,
-              ['S80'],
-              message: 'feat: Add S80\'s line',
-              check: gatedCheck(scripts, passingWord: 'long', failureExit: 3),
-            );
+            await world.units.land(coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80\'s line');
             await untilChecking(scripts);
           });
 
@@ -250,7 +245,7 @@ projects:
       );
 
       group(
-        'Given a team whose project app lands on main, S80 landing with its own check waiting at a gate, passing once the gate says long, and the coordinator\'s ask to be woken once S80\'s land ends,',
+        'Given a team whose project app lands on main, S80 landing, its check waiting at a gate, passing once the gate says long, and the coordinator\'s ask to be woken once S80\'s land ends,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -261,25 +256,23 @@ projects:
 
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            scripts = await gatedFolder();
             coordinator = (await passedUnit(
               world,
               'S80',
               round: 1,
-              projects: '''
-projects:
-  app:
-    branch: main
-''',
+              projects: gatedFor(
+                scripts,
+                unit: 'S80',
+                passingWord: 'long',
+                failureExit: 3,
+              ),
             )).coordinator;
             repository = world.repositoryOf(coordinator);
             before = await world.git(repository, ['rev-parse', 'main']);
-            scripts = await gatedFolder();
-            await world.units.land(
-              coordinator.token,
-              ['S80'],
-              message: 'feat: Add S80\'s line',
-              check: gatedCheck(scripts, passingWord: 'long', failureExit: 3),
-            );
+            await world.units.land(coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80\'s line');
             await untilChecking(scripts);
             code = (await world.wakes.land(
               coordinator.token,
@@ -306,20 +299,19 @@ projects:
                   },
                 );
                 await world.units.lands;
-                wake = await world.lineIn(coordinator, 'unit S80 not landed');
+                wake = await world.lineIn(coordinator, 'unit S80 went back');
                 asked = await world.watchWith(coordinator, 'wake $code');
                 tip = await world.git(repository, ['rev-parse', 'main']);
               });
 
               test(
-                'then you are woken: its check failed with exit 3, nothing committed, with its log, its worktree, the findings that give it back and its last line.',
+                'then you are woken: S80 went back to its member, its check failed with exit 3, with its log, its worktree and its last line.',
                 () {
                   expect(wake, [
-                    'unit S80 not landed: its check failed with exit 3, so '
-                        'nothing was committed · its log '
+                    'unit S80 went back to server-implementer, round 1: its '
+                        'check failed with exit 3 · its log '
                         '$repository/.ruddr/land-${land.key}.log · its worktree '
-                        '$repository/.ruddr/land-${land.key} · ruddr unit '
-                        'findings S80 gives it back',
+                        '$repository/.ruddr/land-${land.key}',
                     'notes are short',
                   ]);
                 },
@@ -346,7 +338,7 @@ projects:
       );
 
       group(
-        'Given a team whose project app lands on main, and S80 landing with its own check waiting at a gate,',
+        'Given a team whose project app lands on main, and S80 landing, its check waiting at a gate,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -356,25 +348,23 @@ projects:
 
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            scripts = await gatedFolder();
             coordinator = (await passedUnit(
               world,
               'S80',
               round: 1,
-              projects: '''
-projects:
-  app:
-    branch: main
-''',
+              projects: gatedFor(
+                scripts,
+                unit: 'S80',
+                passingWord: 'long',
+                failureExit: 3,
+              ),
             )).coordinator;
             repository = world.repositoryOf(coordinator);
             before = await world.git(repository, ['rev-parse', 'main']);
-            scripts = await gatedFolder();
-            await world.units.land(
-              coordinator.token,
-              ['S80'],
-              message: 'feat: Add S80\'s line',
-              check: gatedCheck(scripts, passingWord: 'long', failureExit: 3),
-            );
+            await world.units.land(coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80\'s line');
             await untilChecking(scripts);
           });
 
@@ -417,7 +407,7 @@ projects:
       );
 
       group(
-        'Given a team whose project app lands on main, S80\'s first land failed by its own check\'s exit 3, its worktree and its files kept, and S80 landing again with its own check waiting at a gate, passing once the gate says long,',
+        'Given a team whose project app lands on main, its check waiting at a gate, passing once the gate says long, S80\'s first land failed as its gate said short, its worktree and its files kept, S80 given back, passed again in round 2, and landing again, its check waiting at the gate,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -428,33 +418,33 @@ projects:
 
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
-            coordinator = (await passedUnit(
+            scripts = await gatedFolder();
+            final team = await passedUnit(
               world,
               'S80',
               round: 1,
-              projects: '''
-projects:
-  app:
-    branch: main
-''',
-            )).coordinator;
+              projects: gatedFor(
+                scripts,
+                unit: 'S80',
+                passingWord: 'long',
+                failureExit: 3,
+              ),
+            );
+            coordinator = team.coordinator;
             repository = world.repositoryOf(coordinator);
             before = await world.git(repository, ['rev-parse', 'main']);
-            await world.units.land(
-              coordinator.token,
-              ['S80'],
-              message: 'feat: Add S80\'s line',
-              check: 'exit 3',
-            );
+            await world.units.land(coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80\'s line');
+            await untilChecking(scripts);
+            await say(scripts, 'short');
             await world.units.lands;
             first = (await world.landsOf(coordinator)).single;
-            scripts = await gatedFolder();
-            await world.units.land(
-              coordinator.token,
-              ['S80'],
-              message: 'feat: Add S80\'s line',
-              check: gatedCheck(scripts, passingWord: 'long', failureExit: 3),
-            );
+            await passedAgain(world, team, 'S80', round: 2);
+            await File('$scripts/check.pgid').delete();
+            await world.units.land(coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80\'s line');
             await untilChecking(scripts);
           });
 
@@ -484,7 +474,7 @@ projects:
               });
 
               test(
-                'then main is one commit on, with its message: its own check passed it, not the first land\'s.',
+                'then main is one commit on, with its message: its second check passed it, not the first land\'s.',
                 () {
                   expect(commit, 'feat: Add S80\'s line\n$before');
                 },
@@ -1650,33 +1640,32 @@ projects:
 
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            scripts = await gatedFolder();
             first = (await passedUnit(
               world,
               'S80',
               round: 1,
-              projects: '''
-projects:
-  app:
-    branch: main
-''',
+              projects: gatedFor(
+                scripts,
+                unit: 'S80',
+                passingWord: 'long',
+                failureExit: 3,
+              ),
             )).coordinator;
             second = (await passedUnit(
               world,
               'S81',
               round: 1,
-              projects: '''
-projects:
-  app:
-    branch: main
-''',
+              projects: gatedFor(
+                scripts,
+                unit: 'S80',
+                passingWord: 'long',
+                failureExit: 3,
+              ),
             )).coordinator;
-            scripts = await gatedFolder();
-            await world.units.land(
-              first.token,
-              ['S80'],
-              message: 'feat: Add S80',
-              check: gatedCheck(scripts, passingWord: 'long', failureExit: 3),
-            );
+            await world.units.land(first.token, [
+              'S80',
+            ], message: 'feat: Add S80');
             await untilChecking(scripts);
             firstWorktree = (await world.landsOf(first)).single.worktree!;
             await world.units.land(second.token, [
@@ -1747,37 +1736,32 @@ projects:
 
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            scripts = await gatedFolder();
             deleted = (await passedUnit(
               world,
               'S80',
               round: 1,
-              projects: '''
-projects:
-  app:
-    branch: main
-''',
+              projects: gatedFor(
+                scripts,
+                unit: 'S80',
+                passingWord: 'long',
+                failureExit: 3,
+              ),
             )).coordinator;
             remaining = (await passedUnit(
               world,
               'S81',
               round: 1,
-              projects: '''
-projects:
-  app:
-    branch: main
-''',
-            )).coordinator;
-            scripts = await gatedFolder();
-            await world.units.land(
-              deleted.token,
-              ['S80'],
-              message: 'feat: Add S80',
-              check: gatedCheck(
+              projects: gatedFor(
                 scripts,
+                unit: 'S80',
                 passingWord: 'long',
                 failureExit: 3,
               ),
-            );
+            )).coordinator;
+            await world.units.land(deleted.token, [
+              'S80',
+            ], message: 'feat: Add S80');
             await untilChecking(scripts);
             await ChatDeletes(
               agents: world.chats.agents,
@@ -1913,33 +1897,32 @@ projects:
 
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            scripts = await gatedFolder();
             other = (await passedUnit(
               world,
               'S81',
               round: 1,
-              projects: '''
-projects:
-  app:
-    branch: main
-''',
+              projects: gatedFor(
+                scripts,
+                unit: 'S81',
+                passingWord: 'long',
+                failureExit: 3,
+              ),
             )).coordinator;
             deleted = (await passedUnit(
               world,
               'S80',
               round: 1,
-              projects: '''
-projects:
-  app:
-    branch: main
-''',
+              projects: gatedFor(
+                scripts,
+                unit: 'S81',
+                passingWord: 'long',
+                failureExit: 3,
+              ),
             )).coordinator;
-            scripts = await gatedFolder();
-            await world.units.land(
-              other.token,
-              ['S81'],
-              message: 'feat: Add S81',
-              check: gatedCheck(scripts, passingWord: 'long', failureExit: 3),
-            );
+            await world.units.land(other.token, [
+              'S81',
+            ], message: 'feat: Add S81');
             await untilChecking(scripts);
             await world.units.land(deleted.token, [
               'S80',
@@ -2000,25 +1983,23 @@ projects:
 
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            scripts = await gatedFolder();
             deleted = (await passedUnit(
               world,
               'S80',
               round: 1,
-              projects: '''
-projects:
-  app:
-    branch: main
-''',
+              projects: gatedFor(
+                scripts,
+                unit: 'S80',
+                passingWord: 'long',
+                failureExit: 3,
+              ),
             )).coordinator;
             repository = world.repositoryOf(deleted);
             tip = await world.git(repository, ['rev-parse', 'main']);
-            scripts = await gatedFolder();
-            await world.units.land(
-              deleted.token,
-              ['S80'],
-              message: 'feat: Add S80',
-              check: gatedCheck(scripts, passingWord: 'long', failureExit: 3),
-            );
+            await world.units.land(deleted.token, [
+              'S80',
+            ], message: 'feat: Add S80');
             await untilChecking(scripts);
             await ChatDeletes(
               agents: world.chats.agents,
@@ -2307,16 +2288,18 @@ projects:
       );
 
       group(
-        'Given S80 passed on main, its first land failed as its patch didn\'t apply in its new worktree, which a post-checkout hook changed, that worktree left half made,',
+        'Given S80 passed on main, its first land failed as its patch didn\'t apply in its new worktree, which a post-checkout hook changed, that worktree left half made, and S80 given back,',
         () {
           late UnitWorld world;
+          late ({Teammate coordinator, Teammate implementer, Teammate reviewer})
+          team;
           late Teammate coordinator;
           late String hook;
           late UnitLand first;
 
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
-            coordinator = (await passedUnit(
+            team = await passedUnit(
               world,
               'S80',
               round: 1,
@@ -2325,7 +2308,8 @@ projects:
   app:
     branch: main
 ''',
-            )).coordinator;
+            );
+            coordinator = team.coordinator;
             final repository = world.repositoryOf(coordinator);
             hook = '$repository/.git/hooks/post-checkout';
             await File(hook).writeAsString(
@@ -2342,30 +2326,34 @@ projects:
             first = (await world.landsOf(coordinator)).single;
           });
 
-          group('when the hook is gone and S80 lands again,', () {
-            late TeamUnit unit;
-            late bool firstWorktreeStays;
+          group(
+            'when the hook is gone, S80 is passed again in round 2, and lands again,',
+            () {
+              late TeamUnit unit;
+              late bool firstWorktreeStays;
 
-            setUpAll(() async {
-              await File(hook).delete();
-              await world.units.land(coordinator.token, [
-                'S80',
-              ], message: 'feat: Add S80');
-              await world.units.lands;
-              unit = await world.unitOf(coordinator, 'S80');
-              firstWorktreeStays = Directory(
-                '${world.repositoryOf(coordinator)}/.ruddr/land-${first.key}',
-              ).existsSync();
-            });
+              setUpAll(() async {
+                await File(hook).delete();
+                await passedAgain(world, team, 'S80', round: 2);
+                await world.units.land(coordinator.token, [
+                  'S80',
+                ], message: 'feat: Add S80');
+                await world.units.lands;
+                unit = await world.unitOf(coordinator, 'S80');
+                firstWorktreeStays = Directory(
+                  '${world.repositoryOf(coordinator)}/.ruddr/land-${first.key}',
+                ).existsSync();
+              });
 
-            test('then S80 is landed.', () {
-              expect(unit.status, UnitStatus.landed);
-            });
+              test('then S80 is landed.', () {
+                expect(unit.status, UnitStatus.landed);
+              });
 
-            test('then its first land\'s half made worktree is gone.', () {
-              expect(firstWorktreeStays, isFalse);
-            });
-          });
+              test('then its first land\'s half made worktree is gone.', () {
+                expect(firstWorktreeStays, isFalse);
+              });
+            },
+          );
         },
       );
 
@@ -2386,14 +2374,12 @@ projects:
 projects:
   app:
     branch: main
+    check: exit 3
 ''',
             )).coordinator;
-            await world.units.land(
-              coordinator.token,
-              ['S80'],
-              message: 'feat: Add S80',
-              check: 'exit 3',
-            );
+            await world.units.land(coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80');
             await world.units.lands;
             failed = (await world.landsOf(coordinator)).single;
           });
@@ -2450,15 +2436,13 @@ projects:
 projects:
   app:
     branch: main
+    check: exit 3
 ''',
             )).coordinator;
             final repository = world.repositoryOf(deleted);
-            await world.units.land(
-              deleted.token,
-              ['S80'],
-              message: 'feat: Add S80',
-              check: 'exit 3',
-            );
+            await world.units.land(deleted.token, [
+              'S80',
+            ], message: 'feat: Add S80');
             await world.units.lands;
             gone = (await world.landsOf(deleted)).single;
             live = await coordinatorIn(world.chats, cwd: repository);
@@ -2479,12 +2463,9 @@ projects:
               'S81',
               await world.patchWriting(live, {'second.txt': 'S81\n'}),
             );
-            await world.units.land(
-              live.token,
-              ['S81'],
-              message: 'feat: Add S81',
-              check: 'exit 3',
-            );
+            await world.units.land(live.token, [
+              'S81',
+            ], message: 'feat: Add S81');
             await world.units.lands;
             kept = (await world.landsOf(live)).single;
             await ChatDeletes(
@@ -2556,23 +2537,21 @@ projects:
 
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            scripts = await gatedFolder();
             deleted = (await passedUnit(
               world,
               'S80',
               round: 1,
-              projects: '''
-projects:
-  app:
-    branch: main
-''',
+              projects: gatedFor(
+                scripts,
+                unit: 'S80',
+                passingWord: 'long',
+                failureExit: 3,
+              ),
             )).coordinator;
-            scripts = await gatedFolder();
-            await world.units.land(
-              deleted.token,
-              ['S80'],
-              message: 'feat: Add S80',
-              check: gatedCheck(scripts, passingWord: 'long', failureExit: 3),
-            );
+            await world.units.land(deleted.token, [
+              'S80',
+            ], message: 'feat: Add S80');
             await untilChecking(scripts);
             checking = (await world.landsOf(deleted)).single;
             await world.restartStoppingWhen(
@@ -2627,9 +2606,11 @@ projects:
       );
 
       group(
-        'Given a team whose project app lands on main, checked under a guard that writes its memory beside the check\'s log, and S80 passed in round 1, its first land failed by its check\'s exit 3,',
+        'Given a team whose project app lands on main, checked under a guard that writes its memory beside the check\'s log by a command that fails with exit 3 for S80\'s round 1, and S80 passed in round 1, its first land failed by that exit 3 and S80 given back,',
         () {
           late UnitWorld world;
+          late ({Teammate coordinator, Teammate implementer, Teammate reviewer})
+          team;
           late Teammate coordinator;
           late String repository;
 
@@ -2640,7 +2621,7 @@ projects:
               'log=\$1; shift; : > "\${log%.log}.mem.tsv"; '
               '"\$@" > "\$log" 2>&1\n',
             );
-            coordinator = (await passedUnit(
+            team = await passedUnit(
               world,
               'S80',
               round: 1,
@@ -2650,50 +2631,50 @@ projects:
   app:
     branch: main
     guard: sh $scripts/guard.sh
+    check: '! grep -q "S80 round 1" notes.txt || exit 3'
 ''',
-            )).coordinator;
-            repository = world.repositoryOf(coordinator);
-            await world.units.land(
-              coordinator.token,
-              ['S80'],
-              message: 'feat: Add S80',
-              check: 'exit 3',
             );
+            coordinator = team.coordinator;
+            repository = world.repositoryOf(coordinator);
+            await world.units.land(coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80');
             await world.units.lands;
           });
 
-          group('when S80 lands again, its check passing,', () {
-            late TeamUnit unit;
-            late List<String> left;
+          group(
+            'when S80 is passed again in round 2 and lands again, its check passing,',
+            () {
+              late TeamUnit unit;
+              late List<String> left;
 
-            setUpAll(() async {
-              await world.units.land(
-                coordinator.token,
-                ['S80'],
-                message: 'feat: Add S80',
-                check: 'true',
+              setUpAll(() async {
+                await passedAgain(world, team, 'S80', round: 2);
+                await world.units.land(coordinator.token, [
+                  'S80',
+                ], message: 'feat: Add S80');
+                await world.units.lands;
+                unit = await world.unitOf(coordinator, 'S80');
+                left = [
+                  for (final entry in Directory(
+                    '$repository/.ruddr',
+                  ).listSync())
+                    if (entry.path.contains('/.ruddr/land-')) entry.path,
+                ];
+              });
+
+              test('then S80 is landed.', () {
+                expect(unit.status, UnitStatus.landed);
+              });
+
+              test(
+                'then nothing either land made for its check is left in app\'s .ruddr, the guard\'s files too.',
+                () {
+                  expect(left, isEmpty);
+                },
               );
-              await world.units.lands;
-              unit = await world.unitOf(coordinator, 'S80');
-              left = [
-                for (final entry in Directory(
-                  '$repository/.ruddr',
-                ).listSync())
-                  if (entry.path.contains('/.ruddr/land-')) entry.path,
-              ];
-            });
-
-            test('then S80 is landed.', () {
-              expect(unit.status, UnitStatus.landed);
-            });
-
-            test(
-              'then nothing either land made for its check is left in app\'s .ruddr, the guard\'s files too.',
-              () {
-                expect(left, isEmpty);
-              },
-            );
-          });
+            },
+          );
         },
       );
 
@@ -2716,14 +2697,12 @@ projects:
 projects:
   app:
     branch: main
+    check: exit 3
 ''',
             )).coordinator;
-            await world.units.land(
-              coordinator.token,
-              ['S80'],
-              message: 'feat: Add S80',
-              check: 'exit 3',
-            );
+            await world.units.land(coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80');
             await world.units.lands;
             review = '${world.repositoryOf(coordinator)}/.ruddr/review-s80';
             land = (await world.landsOf(coordinator)).single.worktree!;
@@ -2778,17 +2757,19 @@ projects:
       );
 
       group(
-        'Given a team whose project app lands on main, S80 passed in round 1, its first land failed by its check\'s exit 3, its worktree and its log kept, '
+        'Given a team whose project app lands on main, checked by a command that fails with exit 3 for S80\'s round 1, S80 passed in round 1, its first land failed by that exit 3, its worktree and its log kept, and S80 given back, '
         'and another git holding the index of app\'s main,',
         () {
           late UnitWorld world;
+          late ({Teammate coordinator, Teammate implementer, Teammate reviewer})
+          team;
           late Teammate coordinator;
           late String land;
           late List<bool> made;
 
           setUpAll(() async {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
-            coordinator = (await passedUnit(
+            team = await passedUnit(
               world,
               'S80',
               round: 1,
@@ -2796,14 +2777,13 @@ projects:
 projects:
   app:
     branch: main
+    check: '! grep -q "S80 round 1" notes.txt || exit 3'
 ''',
-            )).coordinator;
-            await world.units.land(
-              coordinator.token,
-              ['S80'],
-              message: 'feat: Add S80',
-              check: 'exit 3',
             );
+            coordinator = team.coordinator;
+            await world.units.land(coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80');
             await world.units.lands;
             land = (await world.landsOf(coordinator)).single.worktree!;
             made = [
@@ -2817,47 +2797,51 @@ projects:
             addTearDown(lock.delete);
           });
 
-          group('when S80 lands again, its check passing,', () {
-            late TeamUnit unit;
-            late String words;
-            late List<bool> left;
+          group(
+            'when S80 is passed again in round 2 and lands again, its check passing,',
+            () {
+              late TeamUnit unit;
+              late String words;
+              late List<bool> left;
 
-            setUpAll(() async {
-              await world.units.land(
-                coordinator.token,
-                ['S80'],
-                message: 'feat: Add S80',
-                check: 'true',
+              setUpAll(() async {
+                await passedAgain(world, team, 'S80', round: 2);
+                await world.units.land(coordinator.token, [
+                  'S80',
+                ], message: 'feat: Add S80');
+                await world.units.lands;
+                unit = await world.unitOf(coordinator, 'S80');
+                words = (await world.landsOf(coordinator)).last.words!;
+                left = [
+                  Directory(land).existsSync(),
+                  File('$land.log').existsSync(),
+                ];
+              });
+
+              test(
+                'then S80 is landed, though main\'s index didn\'t take its files.',
+                () {
+                  expect(
+                    [unit.status, words],
+                    [
+                      UnitStatus.landed,
+                      contains('index didn\'t take its files'),
+                    ],
+                  );
+                },
               );
-              await world.units.lands;
-              unit = await world.unitOf(coordinator, 'S80');
-              words = (await world.landsOf(coordinator)).last.words!;
-              left = [
-                Directory(land).existsSync(),
-                File('$land.log').existsSync(),
-              ];
-            });
 
-            test(
-              'then S80 is landed, though main\'s index didn\'t take its files.',
-              () {
+              test('then its first land\'s worktree and log are gone.', () {
                 expect(
-                  [unit.status, words],
-                  [UnitStatus.landed, contains('index didn\'t take its files')],
+                  [made, left],
+                  [
+                    [true, true],
+                    [false, false],
+                  ],
                 );
-              },
-            );
-
-            test('then its first land\'s worktree and log are gone.', () {
-              expect(
-                [made, left],
-                [
-                  [true, true],
-                  [false, false],
-                ],
-              );
-            });
-          });
+              });
+            },
+          );
         },
       );
 
@@ -2877,18 +2861,16 @@ projects:
               world,
               'S80',
               round: 1,
-              projects: '''
-projects:
-  app:
-    branch: main
-''',
+              projects: gatedFor(
+                scripts,
+                unit: 'S80',
+                passingWord: 'long',
+                failureExit: 3,
+              ),
             )).coordinator;
-            await world.units.land(
-              coordinator.token,
-              ['S80'],
-              message: 'feat: Add S80',
-              check: gatedCheck(scripts, passingWord: 'long', failureExit: 3),
-            );
+            await world.units.land(coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80');
             await untilChecking(scripts);
             land = (await world.landsOf(coordinator)).single.worktree!;
             made = [
@@ -3061,15 +3043,13 @@ projects:
 projects:
   app:
     branch: main
+    check: exit 3
 ''',
             )).coordinator;
             repository = world.repositoryOf(coordinator);
-            await world.units.land(
-              coordinator.token,
-              ['S80'],
-              message: 'feat: Add S80',
-              check: 'exit 3',
-            );
+            await world.units.land(coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80');
             await world.units.lands;
             failed = (await world.landsOf(coordinator)).single;
             orphan = '$repository/.ruddr/land-0123456789abcdef';
@@ -3226,7 +3206,7 @@ projects:
         },
       );
       group(
-        'Given S80 passed on main, and the server started again with its start\'s cleanup waiting on its read of the lands,',
+        'Given S80 passed on main, checked by a command that exits 3, and the server started again with its start\'s cleanup waiting on its read of the lands,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -3243,6 +3223,7 @@ projects:
 projects:
   app:
     branch: main
+    check: exit 3
 ''',
             )).coordinator;
             final held = Completer<void>();
@@ -3262,19 +3243,16 @@ projects:
           });
 
           group(
-            'when S80 is landed with a check that exits 3 as the cleanup waits, and the cleanup then goes on,',
+            'when S80 is landed as the cleanup waits, and the cleanup then goes on,',
             () {
               late List<UnitLand> rows;
               late List<bool> made;
               late UnitLand failed;
 
               setUpAll(() async {
-                final landing = world.units.land(
-                  coordinator.token,
-                  ['S80'],
-                  message: 'feat: Add S80',
-                  check: 'exit 3',
-                );
+                final landing = world.units.land(coordinator.token, [
+                  'S80',
+                ], message: 'feat: Add S80');
                 await until(
                   () => world.logLines.contains(
                     'a land waits for the start\'s cleanup of the lands',
@@ -3343,82 +3321,43 @@ passedUnit(
   );
 }
 
-/// A scratch folder with a gate in it, `gate`, a named pipe a land's script
-/// waits at until the test writes a word to it (mechanics only).
-Future<String> gatedFolder() async {
-  final scripts = await scratchFolder('land');
-  final made = await Process.run('mkfifo', ['$scripts/gate']);
-  if (made.exitCode != 0) throw StateError('${made.stderr}');
-  return scripts;
-}
-
-/// Says [word] at [scripts]' gate, once a script waits there to read it:
-/// a pipe's word goes to its reader alone (mechanics only).
-Future<void> say(String scripts, String word) => File(
-  '$scripts/gate',
-).writeAsString('$word\n', mode: FileMode.writeOnly);
-
-/// A land's own check that notes its process group in [scripts]'
-/// `check.pgid`, waits at its gate, prints `notes are <word>` for the word
-/// the gate says, and passes for [passingWord] alone, else fails with
-/// [failureExit].
-String gatedCheck(
+/// The settings' `projects:` for a project app landing on main, checked
+/// by [gatedCheck] in [scripts] for a land whose patches add [unit]'s line
+/// to notes.txt, and passing at once for any other (mechanics only).
+String gatedFor(
   String scripts, {
+  required String unit,
   required String passingWord,
   required int failureExit,
 }) =>
-    'ps -o pgid= -p \$\$ | tr -d " " > $scripts/check.pgid; '
-    'read word < $scripts/gate; echo "notes are \$word"; '
-    '[ "\$word" = $passingWord ] || exit $failureExit';
+    '''
+projects:
+  app:
+    branch: main
+    check: 'git diff --cached HEAD -- notes.txt | grep -q "^+$unit round" || exit 0; ${gatedCheck(scripts, passingWord: passingWord, failureExit: failureExit)}'
+''';
 
-/// Waits for the check [gatedCheck] made in [scripts] to run, and kills
-/// what it runs after the test if it still runs (mechanics only).
-Future<void> untilChecking(String scripts) async {
-  await until(() => noted('$scripts/check.pgid'));
-  addTearDown(() => killGroupIfRunning('$scripts/check.pgid'));
-}
-
-/// Whether [file] holds a line, as a process group's id once its script
-/// wrote it.
-bool noted(String file) {
-  try {
-    return File(file).readAsStringSync().endsWith('\n');
-  } on FileSystemException {
-    return false;
-  }
-}
-
-/// Kills the process group [file] names, a land's runner and all it runs,
-/// by its id, as a crash does, and waits for its runner to go (mechanics
-/// only).
-Future<void> killGroupOf(String file) async {
-  final group = (await File(file).readAsString()).trim();
-  await Process.run('kill', ['-KILL', '--', '-$group']);
-  await until(() => !_runs(group));
-}
-
-/// Kills the process group [file] names when its runner, a land's, still
-/// runs (mechanics only).
-Future<void> killGroupIfRunning(String file) async {
-  final group = (await File(file).readAsString()).trim();
-  if (!_runs(group)) return;
-  try {
-    if (!File('/proc/$group/cmdline').readAsStringSync().contains('land')) {
-      return;
-    }
-  } on FileSystemException {
-    return;
-  }
-  await Process.run('kill', ['-KILL', '--', '-$group']);
-}
-
-/// Whether process [pid] runs, neither gone nor ended and waiting to be
-/// reaped.
-bool _runs(String pid) {
-  try {
-    final stat = File('/proc/$pid/stat').readAsStringSync();
-    return !stat.substring(stat.lastIndexOf(')') + 2).startsWith('Z');
-  } on FileSystemException {
-    return false;
-  }
+/// Has [team]'s implementer, given [name] back, hand its round [round] in
+/// with a patch adding the named unit and round to notes.txt, and its
+/// reviewer pass it, each resting after (mechanics only).
+Future<void> passedAgain(
+  UnitWorld world,
+  ({Teammate coordinator, Teammate implementer, Teammate reviewer}) team,
+  String name, {
+  required int round,
+}) async {
+  await world.watchWith(
+    team.implementer,
+    'unit $name findings, round ${round - 1}',
+  );
+  await world.units.done(
+    team.implementer.token,
+    name,
+    await world.patchAdding(team.coordinator, '$name round $round'),
+    '',
+  );
+  await world.endTurn(team.implementer);
+  await world.watchWith(team.reviewer, 'unit $name to review, round $round');
+  await world.units.pass(team.reviewer.token, name);
+  await world.endTurn(team.reviewer);
 }

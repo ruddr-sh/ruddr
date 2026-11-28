@@ -30,7 +30,8 @@ typedef MemberDefaults = ({String lane, String? reviewer});
 /// handed words is one a shell runs with them after its own, such as
 /// `GUARD_PROFILE=small guarded-test.sh` or `~/after-land.sh`. [teams]
 /// are the coordinators' teams that land on their own ([TeamLand]), by
-/// their coordinators' chats' names (S134).
+/// their coordinators' chats' names (S134). [parts] are what its patches
+/// touch, in the order their checks run (S227; [LandPartSetting]).
 typedef ProjectLand = ({
   String branch,
   List<String> push,
@@ -38,6 +39,28 @@ typedef ProjectLand = ({
   String? check,
   String? after,
   Map<String, TeamLand> teams,
+  List<LandPartSetting> parts,
+});
+
+/// A part of a project (S227; patches/c5): its name, a word of letters,
+/// digits and `-`; the paths that are its, each a file or a folder from
+/// the repository's root, as `ruddr_server/`; its check, a shell's
+/// script that a land runs once a patch it lands touches one of them, after
+/// the project's check; and its after-step, a command handed the land's
+/// last commit and its units, which runs once that land landed.
+typedef LandPartSetting = ({
+  String name,
+  List<String> paths,
+  String? check,
+  String? after,
+});
+
+/// Whether [path], a file from the repository's root, is one of [paths]',
+/// a part's (S227): that file, or a file in that folder, a folder with or
+/// without its `/`.
+bool partHas(List<String> paths, String path) => paths.any((each) {
+  final folder = each.endsWith('/') ? each : '$each/';
+  return path == each || path.startsWith(folder);
 });
 
 /// How one coordinator's team's units land in its project (S134;
@@ -143,6 +166,9 @@ final class TeamWorkflow {
 ///     branch: projects
 ///     push: [projects, main]
 ///     check: …
+///     parts: # by the paths a land's patches touch, in this order
+///       server: { paths: [ruddr_server/], check: …, after: … }
+///       app: { paths: [ruddr_flutter/], check: …, after: … }
 ///     teams: # by the coordinator's chat's name
 ///       Payments: { branch: cloud, worktree: herdr-cloud }
 /// ```
@@ -345,7 +371,15 @@ String _yamlKey(String name) {
 
 ProjectLand _project(YamlNode node, String name) {
   final fields = _map(node, 'project $name');
-  _known(fields, const {'branch', 'push', 'guard', 'check', 'after', 'teams'});
+  _known(fields, const {
+    'branch',
+    'push',
+    'guard',
+    'check',
+    'after',
+    'parts',
+    'teams',
+  });
   final branch = fields.nodes['branch'];
   if (branch == null) {
     throw TeamSettingsException(
@@ -367,6 +401,15 @@ ProjectLand _project(YamlNode node, String name) {
       teams[team] = _team(value, team);
     }
   }
+  final parts = <LandPartSetting>[];
+  if (fields.nodes['parts'] case final node?) {
+    for (final MapEntry(:key, :value) in _map(
+      node,
+      'project $name\'s parts',
+    ).nodes.entries) {
+      parts.add(_part(value, _partName(key)));
+    }
+  }
   return (
     branch: _branchAt(branch, 'project $name\'s branch'),
     push: _pushOf(fields.nodes['push'], 'project $name') ?? const [],
@@ -374,7 +417,51 @@ ProjectLand _project(YamlNode node, String name) {
     check: command('check'),
     after: command('after'),
     teams: teams,
+    parts: parts,
   );
+}
+
+/// A part's name, [node] (S227): letters, digits and `-`, as its
+/// after-step's log is named by it.
+String _partName(Object? node) {
+  final name = _text(node, 'a part');
+  if (!RegExp(r'^[A-Za-z0-9-]+$').hasMatch(name)) {
+    throw TeamSettingsException(
+      '${node is YamlNode ? _at(node) : 'line ?'}: a part\'s name is '
+      'letters, digits and -, as server, not $name',
+    );
+  }
+  return name;
+}
+
+/// Part [name], as its line under its project's `parts:` gives it (S227).
+LandPartSetting _part(YamlNode node, String name) {
+  final fields = _map(node, 'part $name');
+  _known(fields, const {'paths', 'check', 'after'});
+  final listed = fields.nodes['paths'];
+  if (listed is! YamlList || listed.nodes.isEmpty) {
+    throw TeamSettingsException(
+      '${_at(listed ?? node)}: part $name\'s paths are a list: '
+      '[ruddr_server/]',
+    );
+  }
+  final paths = [
+    for (final item in listed.nodes)
+      switch (_text(item, 'a path')) {
+        final path
+            when path.startsWith('/') || path.split('/').contains('..') =>
+          throw TeamSettingsException(
+            '${_at(item)}: part $name\'s paths are from the repository\'s '
+            'root, as ruddr_server/, not $path',
+          ),
+        final path => path,
+      },
+  ];
+  String? text(String key) => switch (fields.nodes[key]) {
+    final node? => _text(node, 'part $name\'s $key'),
+    null => null,
+  };
+  return (name: name, paths: paths, check: text('check'), after: text('after'));
 }
 
 /// Team [name]'s land, as its line under its project's `teams:` gives it

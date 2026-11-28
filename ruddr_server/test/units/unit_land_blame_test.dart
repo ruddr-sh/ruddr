@@ -12,7 +12,8 @@ import 'support/unit_world.dart';
 /// A commit Ruddr's team landed names the units that landed it, their
 /// members and their rounds (S199; review.md, Round 4, Blame on the
 /// cursor's line and Commits): in a review's commits, and in a line's
-/// blame, at a review's head and in Files, read from the land's commit
+/// blame, at a review's head and in Files, read from each entry's commit
+/// since S227 (LandEntry.commit), and from a land's one commit before it
 /// (UnitLand.commit).
 void main() {
   withServerpod('A landed unit in blame', (sessionBuilder, _) {
@@ -32,13 +33,14 @@ void main() {
 
     group(
       'Given a team whose project app lands on the branch "stop", its coordinator\'s folder on stop over main, whose commit "Notes" wrote notes.txt\'s line "first", '
-      'and S80, built by server-implementer, adding the line "S80 round 2" to notes.txt from its round 2, and S81, built by server-implementer too, writing other.txt from its round 1, landed as one commit, its files then checked out,',
+      'and S80, built by server-implementer, adding the line "S80 round 2" to notes.txt from its round 2, and S81, built by server-implementer too, writing other.txt from its round 1, landed together, each a commit of its own, its files then checked out,',
       () {
         late UnitWorld world;
         late Teammate coordinator;
         late String repository;
         late String notes;
-        late String landed;
+        late String s80;
+        late String s81;
 
         setUpAll(() async {
           world = await UnitWorld.start(sessionBuilder, team: quietTeam);
@@ -74,16 +76,22 @@ void main() {
             'S81',
             await world.patchWriting(coordinator, {'other.txt': 'S81\n'}),
           );
-          await world.units.land(coordinator.token, [
-            'S80',
-            'S81',
-          ], message: 'feat: Add S80\'s line and S81\'s file');
+          await world.units.land(
+            coordinator.token,
+            [
+              'S80',
+              'S81',
+            ],
+            message: 'feat: Add S80\'s line\nfeat: Add S81\'s file',
+          );
           await world.units.lands;
           // The land moves the branch and its index; its files are checked
           // out of that index here, as you'd see them.
           await world.git(repository, ['checkout', '--', '.']);
           notes = await world.git(repository, ['rev-parse', 'main']);
-          landed = (await world.landsOf(coordinator)).single.commit!;
+          final entries = (await world.landsOf(coordinator)).single.entries!;
+          s80 = entries.first.commit!;
+          s81 = entries.last.commit!;
         });
 
         group('and the coordinator\'s review of stop open,', () {
@@ -97,7 +105,7 @@ void main() {
 
           test(
             'when a device follows it, '
-            'then its one commit is the land\'s, landed by S80, server-implementer\'s, in round 2, and S81, server-implementer\'s, in round 1.',
+            'then its commits are the land\'s, S80\'s landed by S80, server-implementer\'s, in round 2, and S81\'s by S81, server-implementer\'s, in round 1.',
             () async {
               final view =
                   (await world.decisions.reviews.get(pageId).first).view!;
@@ -109,11 +117,12 @@ void main() {
                 ],
                 [
                   [
-                    landed,
-                    [
-                      ('S80', 'server-implementer', 2),
-                      ('S81', 'server-implementer', 1),
-                    ],
+                    s80,
+                    [('S80', 'server-implementer', 2)],
+                  ],
+                  [
+                    s81,
+                    [('S81', 'server-implementer', 1)],
                   ],
                 ],
               );
@@ -122,7 +131,7 @@ void main() {
 
           test(
             'when a device asks for notes.txt\'s blame, '
-            'then its line 1 names Notes, landed by none, and its line 2 the land\'s commit, landed by S80 alone, server-implementer\'s, in round 2, as S81\'s patch left notes.txt alone.',
+            'then its line 1 names Notes, landed by none, and its line 2 S80\'s commit, landed by S80, server-implementer\'s, in round 2.',
             () async {
               final blame = await world.decisions.reviews.blame(
                 pageId,
@@ -132,7 +141,7 @@ void main() {
               expect(namedIn(blame!), [
                 [notes, null],
                 [
-                  landed,
+                  s80,
                   [('S80', 'server-implementer', 2)],
                 ],
               ]);
@@ -142,7 +151,7 @@ void main() {
 
         test(
           'when Files is asked for other.txt\'s blame in the coordinator\'s folder, as it stands, '
-          'then its line 1 names the land\'s commit, landed by S81 alone, server-implementer\'s, in round 1.',
+          'then its line 1 names S81\'s commit, landed by S81, server-implementer\'s, in round 1.',
           () async {
             final FilesService files = await world.files();
             final projectId = world.chats.agents
@@ -158,7 +167,7 @@ void main() {
 
             expect(namedIn(blame!), [
               [
-                landed,
+                s81,
                 [('S81', 'server-implementer', 1)],
               ],
             ]);
@@ -169,7 +178,7 @@ void main() {
 
     group(
       'Given a team whose project app lands on the branch "stop", its coordinator\'s folder on stop over main, whose commit "chore: Number the notes" wrote notes.txt\'s 20 numbered lines, '
-      'and S80, built by server-implementer, writing notes.txt\'s line 2 over from its round 1, and S81, built by server-implementer too, its line 18 from its round 1, landed as one commit, its files then checked out,',
+      'and S80, built by server-implementer, writing notes.txt\'s line 2 over from its round 1, and S81, built by server-implementer too, its line 18 from its round 1, landed as one commit by a land from before S227, as its row keeps them, its files then checked out,',
       () {
         late UnitWorld world;
         late Teammate coordinator;
@@ -219,13 +228,13 @@ void main() {
               'notes.txt': numberedLines(20, replaced: {18: 'S81 line'}),
             }),
           );
-          await world.units.land(coordinator.token, [
-            'S80',
-            'S81',
-          ], message: 'feat: Write S80\'s and S81\'s lines');
-          await world.units.lands;
-          await world.git(repository, ['checkout', '--', '.']);
-          landed = (await world.landsOf(coordinator)).single.commit!;
+          landed = await landedBefore227(
+            world,
+            sessionBuilder,
+            coordinator,
+            ['S80', 'S81'],
+            message: 'feat: Write S80\'s and S81\'s lines',
+          );
         });
 
         test(
@@ -294,11 +303,12 @@ void main() {
 
     group(
       'Given a team whose project app lands on the branch "stop", its coordinator\'s folder on stop over main, whose commit "chore: Number the notes" wrote 20 numbered lines in "road map.txt" and in notes.txt, '
-      'and S80, built by server-implementer, writing line 2 of both over from its round 1, and S81, built by server-implementer too, their line 18 from its round 1, landed as one commit, '
+      'and S80, built by server-implementer, writing line 2 of both over from its round 1, and S81, built by server-implementer too, their line 18 from its round 1, landed together, each a commit of its own, '
       'and notes.txt then renamed history.txt on stop, and the coordinator\'s review of stop open,',
       () {
         late UnitWorld world;
-        late String landed;
+        late String s80;
+        late String s81;
         late int pageId;
 
         setUpAll(() async {
@@ -351,13 +361,19 @@ void main() {
               'notes.txt': eighteenth,
             }),
           );
-          await world.units.land(coordinator.token, [
-            'S80',
-            'S81',
-          ], message: 'feat: Write S80\'s and S81\'s lines');
+          await world.units.land(
+            coordinator.token,
+            [
+              'S80',
+              'S81',
+            ],
+            message: 'feat: Write S80\'s lines\nfeat: Write S81\'s lines',
+          );
           await world.units.lands;
           await world.git(repository, ['checkout', '--', '.']);
-          landed = (await world.landsOf(coordinator)).single.commit!;
+          final entries = (await world.landsOf(coordinator)).single.entries!;
+          s80 = entries.first.commit!;
+          s81 = entries.last.commit!;
           await commitChanges(
             repository,
             'chore: Call the notes history',
@@ -372,7 +388,7 @@ void main() {
 
         test(
           'when a device asks for "road map.txt"\'s blame, '
-          'then its line 2 names the land\'s commit, landed by S80 alone, and its line 18 the same commit, landed by S81 alone.',
+          'then its line 2 names S80\'s commit, landed by S80, and its line 18 S81\'s, landed by S81.',
           () async {
             final blame = await world.decisions.reviews.blame(
               pageId,
@@ -384,11 +400,11 @@ void main() {
               [lines[1], lines[17]],
               [
                 [
-                  landed,
+                  s80,
                   [('S80', 'server-implementer', 1)],
                 ],
                 [
-                  landed,
+                  s81,
                   [('S81', 'server-implementer', 1)],
                 ],
               ],
@@ -398,7 +414,7 @@ void main() {
 
         test(
           'when a device asks for history.txt\'s blame, '
-          'then its line 2 names the land\'s commit, landed by S80 alone, and its line 18 the same commit, landed by S81 alone, as they wrote notes.txt there.',
+          'then its line 2 names S80\'s commit, landed by S80, and its line 18 S81\'s, landed by S81, as they wrote notes.txt there.',
           () async {
             final blame = await world.decisions.reviews.blame(
               pageId,
@@ -410,11 +426,11 @@ void main() {
               [lines[1], lines[17]],
               [
                 [
-                  landed,
+                  s80,
                   [('S80', 'server-implementer', 1)],
                 ],
                 [
-                  landed,
+                  s81,
                   [('S81', 'server-implementer', 1)],
                 ],
               ],
@@ -424,4 +440,56 @@ void main() {
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);
+}
+
+/// Lands [coordinator]'s passed units [names] as a land from before S227
+/// did, its row as that land kept it: their round's patches applied in
+/// [coordinator]'s folder as one commit with [message] on its branch, and
+/// a row naming them and that commit alone (mechanics only). Returns the
+/// commit.
+Future<String> landedBefore227(
+  UnitWorld world,
+  TestSessionBuilder sessionBuilder,
+  Teammate coordinator,
+  List<String> names, {
+  required String message,
+}) async {
+  final repository = world.repositoryOf(coordinator);
+  final units = [
+    for (final name in names) await world.unitOf(coordinator, name),
+  ];
+  final patches = [
+    for (final unit in units)
+      '${world.directory}/units/${coordinator.chatId}/'
+          '${unit.name}.r${unit.round}.patch',
+  ];
+  for (final patch in patches) {
+    await world.git(repository, ['apply', '--index', patch]);
+  }
+  await world.git(repository, ['commit', '-q', '-m', message]);
+  final commit = await world.git(repository, ['rev-parse', 'HEAD']);
+  final branch = await world.git(repository, ['branch', '--show-current']);
+  await UnitLand.db.insertRow(
+    sessionBuilder.build(),
+    UnitLand(
+      key: 'b227b227b227b227',
+      coordinatorChatId: coordinator.chatId,
+      units: [for (final unit in units) unit.id!],
+      patches: patches,
+      shas: [for (final unit in units) unit.patchSha!],
+      message: message,
+      checks: const [],
+      place: LandPlace(
+        project: 'app',
+        folder: repository,
+        branch: branch,
+        push: const [],
+      ),
+      phase: LandPhase.landed,
+      queuedAt: DateTime.now().toUtc(),
+      endedAt: DateTime.now().toUtc(),
+      commit: commit,
+    ),
+  );
+  return commit;
 }

@@ -18,14 +18,27 @@ fields:
   coordinatorChatId: int, relation(parent=chat, onDelete=Cascade)
   ### Its units' rows' ids, in the order they land.
   units: List<int>
-  ### Each unit's patch, as its pass named it, and its sha256 then.
+  ### Each entry's patch, as its pass named it, and its sha256 then.
   patches: List<String>
   shas: List<String>
   message: String
-  ### Its checks, the project's then the land's own, run as one.
+  ### What it commits, in the order it lands, each its own commit (S227):
+  ### its units, and its coordinator's own commit; null on a land from
+  ### before S227, whose units land as one commit, with [message].
+  entries: List<LandEntry>?
+  ### Its checks, run as one: the project's then its parts' (S227), as its
+  ### check starts; before S227, the project's then the land's own, as it
+  ### was called.
   checks: List<String>
   place: LandPlace
   phase: LandPhase
+  ### Which half of a split check it lands (S227): `0` the first, `1` the
+  ### second, `01` the second of the first's, and on; null for a land a
+  ### call made, whose check takes the lands waiting behind it.
+  half: String?
+  ### The land a call made whose check its split halves, its own row's id;
+  ### null for that land itself.
+  splitOf: int?
   queuedAt: DateTime
   checkingAt: DateTime?
   committingAt: DateTime?
@@ -38,7 +51,8 @@ fields:
   ### it's made finds it.
   tip: String?
   worktree: String?
-  ### The commit's start, then its end, the commit itself.
+  ### The commit's start, then its end, the commit itself: its last
+  ### entry's, which its branch moves to (S227).
   commitStartedAt: DateTime?
   commit: String?
   moveStartedAt: DateTime?
@@ -54,8 +68,18 @@ fields:
   syncedAt: DateTime?
   pushStartedAt: DateTime?
   pushedAt: DateTime?
+  ### Its after-land script's run for each of its commits, in order
+  ### (S227): the current one's start, how many ended, and the last's end.
   afterStartedAt: DateTime?
+  afterRuns: int?
   afterEndedAt: DateTime?
+  ### Its parts' after-steps, once it landed (S227), run one at a time,
+  ### beside the lands after it: the current one's start, how many ended,
+  ### and the last's end.
+  steps: List<LandPart>?
+  stepStartedAt: DateTime?
+  stepsRun: int?
+  stepsEndedAt: DateTime?
   ### When its delete began, its coordinator's chat deleted: then its
   ### worktree and its files go, then its row, so a stop between finishes
   ### it at the next start.

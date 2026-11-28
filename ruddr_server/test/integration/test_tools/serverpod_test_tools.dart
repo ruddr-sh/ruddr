@@ -8888,7 +8888,7 @@ class _UnitsEndpoint {
     _ist.TestSessionBuilder sessionBuilder,
     String token,
     List<String> units,
-    String? check,
+    List<String>? flags,
     String message,
   ) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
@@ -8905,7 +8905,42 @@ class _UnitsEndpoint {
           parameters: _ist.testObjectToJson({
             'token': token,
             'units': units,
-            'check': check,
+            'flags': flags,
+            'message': message,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<String> commit(
+    _ist.TestSessionBuilder sessionBuilder,
+    String token,
+    String message,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'units',
+            method: 'commit',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'units',
+          methodName: 'commit',
+          parameters: _ist.testObjectToJson({
+            'token': token,
             'message': message,
           }),
           serializationManager: _serializationManager,

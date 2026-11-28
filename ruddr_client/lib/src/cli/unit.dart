@@ -158,20 +158,28 @@ final class UnitCommand extends RuddrFamily {
     );
     action(
       'land',
-      // --check before or after the units.
+      // The units, then --flag and its texts, to the end.
       const ArgumentShape(
         rest: 'unit',
         minimumRest: 1,
         intermixed: true,
-        options: {'check': CliOption.value},
+        options: {'flag': CliOption.names},
       ),
       (client, token, args) async => client.units.land(
         token,
         args.tail(0),
-        args.value('check'),
+        args.names('flag'),
         await context.piped(),
       ),
-      // The patches are tried on the branch's tip first; the land runs on.
+      // The patches are tried on the branch's tip first; the queue runs on.
+      timeout: (_) => const Duration(minutes: 2),
+    );
+    action(
+      'commit',
+      const ArgumentShape(),
+      (client, token, args) async =>
+          client.units.commit(token, await context.piped()),
+      // What's staged is tried on the branch's tip first; the queue runs on.
       timeout: (_) => const Duration(minutes: 2),
     );
   }

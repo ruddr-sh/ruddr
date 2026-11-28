@@ -21,7 +21,7 @@ abstract class UnitLine
   UnitLine._({
     this.id,
     required this.chatId,
-    required this.unitId,
+    this.unitId,
     required this.at,
     required this.line,
     required this.wakes,
@@ -31,7 +31,7 @@ abstract class UnitLine
   factory UnitLine({
     int? id,
     required int chatId,
-    required int unitId,
+    int? unitId,
     required DateTime at,
     required String line,
     required bool wakes,
@@ -42,7 +42,7 @@ abstract class UnitLine
     return UnitLine(
       id: jsonSerialization['id'] as int?,
       chatId: jsonSerialization['chatId'] as int,
-      unitId: jsonSerialization['unitId'] as int,
+      unitId: jsonSerialization['unitId'] as int?,
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
       line: jsonSerialization['line'] as String,
       wakes: _is.BoolJsonExtension.fromJson(jsonSerialization['wakes']),
@@ -61,7 +61,9 @@ abstract class UnitLine
 
   int chatId;
 
-  int unitId;
+  /// The unit whose step owes it; null for a line of the coordinator's
+  /// own commit's land, which is no unit's (S227).
+  int? unitId;
 
   DateTime at;
 
@@ -96,7 +98,7 @@ abstract class UnitLine
       '__className__': 'UnitLine',
       if (id != null) 'id': id,
       'chatId': chatId,
-      'unitId': unitId,
+      if (unitId != null) 'unitId': unitId,
       'at': at.toJson(),
       'line': line,
       'wakes': wakes,
@@ -110,7 +112,7 @@ abstract class UnitLine
       '__className__': 'UnitLine',
       if (id != null) 'id': id,
       'chatId': chatId,
-      'unitId': unitId,
+      if (unitId != null) 'unitId': unitId,
       'at': at.toJson(),
       'line': line,
       'wakes': wakes,
@@ -152,7 +154,7 @@ class _UnitLineImpl extends UnitLine {
   _UnitLineImpl({
     int? id,
     required int chatId,
-    required int unitId,
+    int? unitId,
     required DateTime at,
     required String line,
     required bool wakes,
@@ -174,7 +176,7 @@ class _UnitLineImpl extends UnitLine {
   UnitLine copyWith({
     Object? id = _Undefined,
     int? chatId,
-    int? unitId,
+    Object? unitId = _Undefined,
     DateTime? at,
     String? line,
     bool? wakes,
@@ -183,7 +185,7 @@ class _UnitLineImpl extends UnitLine {
     return UnitLine(
       id: id is int? ? id : this.id,
       chatId: chatId ?? this.chatId,
-      unitId: unitId ?? this.unitId,
+      unitId: unitId is int? ? unitId : this.unitId,
       at: at ?? this.at,
       line: line ?? this.line,
       wakes: wakes ?? this.wakes,
@@ -200,7 +202,7 @@ class UnitLineUpdateTable extends _is.UpdateTable<UnitLineTable> {
     value,
   );
 
-  _is.ColumnValue<int, int> unitId(int value) => _is.ColumnValue(
+  _is.ColumnValue<int, int> unitId(int? value) => _is.ColumnValue(
     table.unitId,
     value,
   );
@@ -260,6 +262,8 @@ class UnitLineTable extends _is.Table<int?> {
 
   late final _is.ColumnInt chatId;
 
+  /// The unit whose step owes it; null for a line of the coordinator's
+  /// own commit's land, which is no unit's (S227).
   late final _is.ColumnInt unitId;
 
   late final _is.ColumnDateTime at;

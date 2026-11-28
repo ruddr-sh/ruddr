@@ -111,7 +111,7 @@ void main() {
               });
 
               test('then the land goes on, on main.', () {
-                expect(line, 'S80 · landing on main: a failure wakes you');
+                expect(line, 'S80 · landing on main now');
               });
 
               test('then main in ruddlet holds S80\'s commit.', () {

@@ -1,0 +1,11 @@
+### A part of a project, as the team's settings declare it (S227): the
+### paths that are its, its check, which a land runs once any patch it
+### lands touches one of them, and its after-step, which runs once that
+### land landed.
+class: LandPart
+serverOnly: true
+fields:
+  name: String
+  paths: List<String>
+  check: String?
+  after: String?

@@ -161,8 +161,8 @@ void main() {
 
       test(
         'Given S80 and S81, each built by the server-implementer and passed, '
-        'when you land both as one commit, '
-        'then the server-implementer is typed one line naming both (L228).',
+        'when you land both, each a commit of its own, '
+        'then the server-implementer is typed one line naming both and their commits (L228).',
         () async {
           final world = await UnitWorld.start(sessionBuilder, team: quietTeam);
           final coordinator = await world.coordinator();
@@ -197,12 +197,15 @@ void main() {
           await world.units.land(coordinator.token, [
             'S80',
             'S81',
-          ], message: 'feat: Add S80 and S81');
+          ], message: 'feat: Add S80\nfeat: Add S81');
           await world.units.lands;
-          final commit = (await world.git(world.repositoryOf(coordinator), [
-            'rev-parse',
-            'main',
-          ])).substring(0, 7);
+          final commits = (await world.git(world.repositoryOf(coordinator), [
+            'log',
+            '--reverse',
+            '--format=%h',
+            '--abbrev=7',
+            'main~2..main',
+          ])).split('\n');
           await world.watchWith(implementer, 'S80 and S81 landed as');
 
           expect(
@@ -212,8 +215,9 @@ void main() {
                   if (line.contains(' landed as ')) line,
             ],
             [
-              'S80 and S81 landed as $commit: remove the trees and copies you '
-                  'made for them, keeping what you still need.',
+              'S80 and S81 landed as ${commits.first} and ${commits.last}: '
+                  'remove the trees and copies you made for them, keeping what '
+                  'you still need.',
             ],
           );
         },
@@ -443,7 +447,7 @@ projects:
             'S80',
           ], message: 'feat: Add S80\'s line');
           await world.units.lands;
-          await world.lineIn(coordinator, 'unit S80 not landed');
+          await world.lineIn(coordinator, 'unit S80 went back');
 
           expect(
             [

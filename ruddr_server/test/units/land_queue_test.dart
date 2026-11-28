@@ -1,0 +1,937 @@
+import 'dart:io';
+
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:test/test.dart';
+
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import '../projects/support/folders.dart';
+import '../team/support/team_support.dart';
+import 'support/land_gates.dart';
+import 'support/unit_world.dart';
+
+/// Units land through one queue in Ruddr's server (S227; patches/c5, area 7
+/// of design/patches): `ruddr unit land` queues them, and the units waiting
+/// when a check starts go into it together, each still a commit of its own;
+/// a check that fails is split in two, and again, until it finds its unit,
+/// which goes back to its member with why, and the rest land; the check
+/// comes from the parts a unit's patch touches, as the team's settings
+/// declare them, and each part's after-step runs once it landed; your own
+/// commit waits its turn in the same queue; and a queue the server restarts
+/// through goes on.
+void main() {
+  withServerpod(
+    'The land queue',
+    (sessionBuilder, _) {
+      group(
+        'Given a team whose project app lands on main, its check noting each run in checks.txt, with a part notes, of notes.txt, whose check waits at a gate, passing once the gate says long, '
+        'and S80, which writes notes.txt, landing, its check waiting at the gate, and S81 and S82 passed, writing s81.txt and s82.txt,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late String repository;
+          late String scripts;
+          late String before;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            final implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            final reviewer = await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            scripts = await gatedFolder();
+            await File(world.teamYaml).writeAsString('''
+$quietTeam
+projects:
+  app:
+    branch: main
+    check: echo ran >> $scripts/checks.txt
+    parts:
+      notes:
+        paths: [notes.txt]
+        check: '${gatedCheck(scripts, passingWord: 'long', failureExit: 3)}'
+''');
+            repository = world.repositoryOf(coordinator);
+            before = await world.git(repository, ['rev-parse', 'main']);
+            for (final (name, file) in [
+              ('S80', 'notes.txt'),
+              ('S81', 's81.txt'),
+              ('S82', 's82.txt'),
+            ]) {
+              await world.passedWith(
+                coordinator,
+                implementer,
+                reviewer,
+                name,
+                await world.patchWriting(coordinator, {file: '$name\n'}),
+              );
+            }
+            await world.units.land(coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80');
+            await untilChecking(scripts);
+          });
+
+          group(
+            'when you land S81, then S82, while S80\'s check waits, and the gate then says long,',
+            () {
+              late String landed;
+              late List<List<String>> checked;
+              late List<String> ran;
+
+              setUpAll(() async {
+                await world.units.land(coordinator.token, [
+                  'S81',
+                ], message: 'feat: Add S81');
+                await world.units.land(coordinator.token, [
+                  'S82',
+                ], message: 'feat: Add S82');
+                await say(scripts, 'long');
+                await world.units.lands;
+                landed = await world.git(repository, [
+                  'log',
+                  '--reverse',
+                  '--format=%s',
+                  '$before..main',
+                ]);
+                final names = {
+                  for (final unit in world.units.unitsOf(coordinator.chatId))
+                    unit.id: unit.name,
+                };
+                checked = [
+                  for (final land in await world.landsOf(coordinator))
+                    [for (final id in land.units) names[id]!],
+                ];
+                ran = await File('$scripts/checks.txt').readAsLines();
+              });
+
+              test(
+                'then main holds S80, S81 and S82, each a commit of its own, in the order they passed.',
+                () {
+                  expect(landed, 'feat: Add S80\nfeat: Add S81\nfeat: Add S82');
+                },
+              );
+
+              test(
+                'then S81 and S82 landed in one check, after S80\'s: two checks ran.',
+                () {
+                  expect(
+                    [checked, ran.length],
+                    [
+                      [
+                        ['S80'],
+                        ['S81', 'S82'],
+                      ],
+                      2,
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, with a part s83, of s83.txt, whose check prints "s83.txt is wrong" and fails with exit 3, '
+        'and S81, S82 and S83 passed, writing s81.txt, s82.txt and s83.txt,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late Teammate implementer;
+          late String repository;
+          late String before;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            final reviewer = await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            await File(world.teamYaml).writeAsString('''
+$quietTeam
+projects:
+  app:
+    branch: main
+    parts:
+      s83:
+        paths: [s83.txt]
+        check: 'echo "s83.txt is wrong"; exit 3'
+''');
+            repository = world.repositoryOf(coordinator);
+            before = await world.git(repository, ['rev-parse', 'main']);
+            for (final name in ['S81', 'S82', 'S83']) {
+              await world.passedWith(
+                coordinator,
+                implementer,
+                reviewer,
+                name,
+                await world.patchWriting(coordinator, {
+                  '${name.toLowerCase()}.txt': '$name\n',
+                }),
+              );
+            }
+          });
+
+          group('when you land the three together,', () {
+            late String landed;
+            late List<List<Object>> lands;
+            late TeamUnit failing;
+            late List<String> findings;
+            late List<String> wakes;
+
+            setUpAll(() async {
+              await world.units.land(
+                coordinator.token,
+                [
+                  'S81',
+                  'S82',
+                  'S83',
+                ],
+                message: 'feat: Add S81\nfeat: Add S82\nfeat: Add S83',
+              );
+              await world.units.lands;
+              landed = await world.git(repository, [
+                'log',
+                '--reverse',
+                '--format=%s',
+                '$before..main',
+              ]);
+              final names = {
+                for (final unit in world.units.unitsOf(coordinator.chatId))
+                  unit.id: unit.name,
+              };
+              lands = [
+                for (final land in await world.landsOf(coordinator))
+                  [
+                    [for (final id in land.units) names[id]!],
+                    land.phase,
+                  ],
+              ];
+              failing = await world.unitOf(coordinator, 'S83');
+              findings = await world.lineIn(implementer, 'unit S83 findings');
+              wakes = await world.wakesOf(coordinator);
+            });
+
+            test(
+              'then main holds S81 and S82, each a commit of its own, and not S83.',
+              () {
+                expect(landed, 'feat: Add S81\nfeat: Add S82');
+              },
+            );
+
+            test(
+              'then its check was split till it found S83: the three split, S81 landed, S82 and S83 split, S82 landed, S83 failed.',
+              () {
+                expect(lands, [
+                  [
+                    ['S81', 'S82', 'S83'],
+                    LandPhase.split,
+                  ],
+                  [
+                    ['S81'],
+                    LandPhase.landed,
+                  ],
+                  [
+                    ['S82', 'S83'],
+                    LandPhase.split,
+                  ],
+                  [
+                    ['S82'],
+                    LandPhase.landed,
+                  ],
+                  [
+                    ['S83'],
+                    LandPhase.failed,
+                  ],
+                ]);
+              },
+            );
+
+            test(
+              'then S83 went back to server-implementer, with its findings: a blocker, the check that failed, and its failing line.',
+              () {
+                expect(
+                  [
+                    failing.status,
+                    findings.first,
+                    findings[1],
+                    findings.last,
+                  ],
+                  [
+                    UnitStatus.fixing,
+                    'unit S83 findings, round 1, from ruddr · fix them, then '
+                        'ruddr unit done S83 --patch <file>',
+                    startsWith(
+                      'blocker: its check failed with exit 3 on main at ',
+                    ),
+                    's83.txt is wrong',
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then you were woken once, as S83 went back, beside the passes.',
+              () {
+                expect(
+                  [
+                    for (final wake in wakes)
+                      if (!wake.contains(' passed, round ')) wake.split('\n'),
+                  ],
+                  [
+                    [
+                      startsWith(
+                        'unit S83 went back to server-implementer, round 1: '
+                        'its check failed with exit 3 · its log ',
+                      ),
+                      's83.txt is wrong',
+                    ],
+                  ],
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, and S80 passed before S81, writing s80.txt and s81.txt,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late String repository;
+          late String before;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            final implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            final reviewer = await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            await File(world.teamYaml).writeAsString('''
+$quietTeam
+projects:
+  app:
+    branch: main
+''');
+            repository = world.repositoryOf(coordinator);
+            before = await world.git(repository, ['rev-parse', 'main']);
+            for (final name in ['S80', 'S81']) {
+              await world.passedWith(
+                coordinator,
+                implementer,
+                reviewer,
+                name,
+                await world.patchWriting(coordinator, {
+                  '${name.toLowerCase()}.txt': '$name\n',
+                }),
+              );
+            }
+          });
+
+          group('when you land S81, then S80, in one call, a line each,', () {
+            late String landed;
+
+            setUpAll(() async {
+              await world.units.land(coordinator.token, [
+                'S81',
+                'S80',
+              ], message: 'feat: Add S81\nfeat: Add S80');
+              await world.units.lands;
+              landed = await world.git(repository, [
+                'log',
+                '--reverse',
+                '--format=%s',
+                '$before..main',
+              ]);
+            });
+
+            test(
+              'then main holds S80\'s commit before S81\'s, in the order they passed.',
+              () {
+                expect(landed, 'feat: Add S80\nfeat: Add S81');
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, and S80 and S81 passed, each replacing the line of notes.txt with its own, so each applies on main alone but not after the other,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late Teammate implementer;
+          late String repository;
+          late String before;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            final reviewer = await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            await File(world.teamYaml).writeAsString('''
+$quietTeam
+projects:
+  app:
+    branch: main
+''');
+            repository = world.repositoryOf(coordinator);
+            before = await world.git(repository, ['rev-parse', 'main']);
+            for (final name in ['S80', 'S81']) {
+              await world.passedWith(
+                coordinator,
+                implementer,
+                reviewer,
+                name,
+                await world.patchWriting(coordinator, {
+                  'notes.txt': '$name\'s line\n',
+                }),
+              );
+            }
+          });
+
+          group('when you land S80 and S81 in one call, a line each,', () {
+            late String answer;
+            late String landed;
+            late TeamUnit back;
+            late List<String> findings;
+
+            setUpAll(() async {
+              answer = await world.units.land(coordinator.token, [
+                'S80',
+                'S81',
+              ], message: 'feat: Add S80\nfeat: Add S81');
+              await world.units.lands;
+              landed = await world.git(repository, [
+                'log',
+                '--reverse',
+                '--format=%s',
+                '$before..main',
+              ]);
+              back = await world.unitOf(coordinator, 'S81');
+              findings = await world.lineIn(implementer, 'unit S81 findings');
+            });
+
+            test(
+              'then the call queues them: it answers that they land on main now.',
+              () {
+                expect(answer, 'S80 and S81 · landing on main now');
+              },
+            );
+
+            test('then main holds S80 alone.', () {
+              expect(landed, 'feat: Add S80');
+            });
+
+            test(
+              'then S81 went back to server-implementer, with its findings: a blocker that its patch doesn\'t apply, and git\'s words.',
+              () {
+                expect(
+                  [back.status, findings[1], findings.last],
+                  [
+                    UnitStatus.fixing,
+                    startsWith('blocker: its patch doesn\'t apply on main at '),
+                    'error: notes.txt: patch does not apply',
+                  ],
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, and S80 passed, replacing the line of notes.txt, then main moved on to a commit of yours that replaces it too,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            final implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            final reviewer = await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            await File(world.teamYaml).writeAsString('''
+$quietTeam
+projects:
+  app:
+    branch: main
+''');
+            await world.passedWith(
+              coordinator,
+              implementer,
+              reviewer,
+              'S80',
+              await world.patchWriting(coordinator, {
+                'notes.txt': 'S80\'s line\n',
+              }),
+            );
+            final repository = world.repositoryOf(coordinator);
+            await File('$repository/notes.txt').writeAsString('Your line\n');
+            await world.git(repository, ['commit', '-q', '-am', 'Yours']);
+          });
+
+          test(
+            'when you land S80, then the call refuses it, with git\'s words, and queues nothing.',
+            () async {
+              Object? refused;
+              try {
+                await world.units.land(coordinator.token, [
+                  'S80',
+                ], message: 'feat: Add S80');
+              } on AgentException catch (error) {
+                refused = error.message;
+              }
+              final lands = await world.landsOf(coordinator);
+
+              expect(
+                [refused, lands],
+                [
+                  startsWith(
+                    'S80 doesn\'t apply on main: error: patch failed: '
+                    'notes.txt:1',
+                  ),
+                  isEmpty,
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, with a part server, of server/, checked by a command that notes "server" in ran.txt, its after-step noting "server" and what it\'s handed in after.txt, '
+        'and a part app, of app/, checked by a command that notes "app", its after-step staging the app as a script that notes "app" and what it\'s handed, '
+        'and A90 passed, writing app/main.dart,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late String repository;
+          late String scripts;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            final implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            final reviewer = await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            scripts = await scratchFolder('land');
+            await File(
+              '$scripts/stage.sh',
+            ).writeAsString('echo "app \$*" >> $scripts/after.txt\n');
+            await File(world.teamYaml).writeAsString('''
+$quietTeam
+projects:
+  app:
+    branch: main
+    parts:
+      server:
+        paths: [server/]
+        check: echo server >> $scripts/ran.txt
+        after: echo server >> $scripts/after.txt
+      app:
+        paths: [app/]
+        check: echo app >> $scripts/ran.txt
+        after: sh $scripts/stage.sh
+''');
+            repository = world.repositoryOf(coordinator);
+            await world.passedWith(
+              coordinator,
+              implementer,
+              reviewer,
+              'A90',
+              await world.patchWriting(coordinator, {
+                'app/main.dart': 'void main() {}\n',
+              }),
+            );
+          });
+
+          group('when you land it,', () {
+            late String commit;
+            late List<String> ran;
+            late List<String> after;
+
+            setUpAll(() async {
+              await world.units.land(coordinator.token, [
+                'A90',
+              ], message: 'feat: Add the app');
+              await world.units.lands;
+              await world.units.steps;
+              commit = await world.git(repository, ['rev-parse', 'main']);
+              ran = await File('$scripts/ran.txt').readAsLines();
+              after = await File('$scripts/after.txt').readAsLines();
+            });
+
+            test('then only the app\'s check ran.', () {
+              expect(ran, ['app']);
+            });
+
+            test(
+              'then only the app\'s after-step ran, staging the app, handed its commit and A90.',
+              () {
+                expect(after, ['app $commit A90']);
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, with a part notes, of notes.txt, whose check waits at a gate, passing once the gate says long, '
+        'and S80, which writes notes.txt, landing, its check waiting at the gate, and docs.txt staged in your tree,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late String repository;
+          late String scripts;
+          late String before;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            final implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            final reviewer = await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            scripts = await gatedFolder();
+            await File(world.teamYaml).writeAsString('''
+$quietTeam
+projects:
+  app:
+    branch: main
+    parts:
+      notes:
+        paths: [notes.txt]
+        check: '${gatedCheck(scripts, passingWord: 'long', failureExit: 3)}'
+''');
+            repository = world.repositoryOf(coordinator);
+            before = await world.git(repository, ['rev-parse', 'main']);
+            await world.passedWith(
+              coordinator,
+              implementer,
+              reviewer,
+              'S80',
+              await world.patchWriting(coordinator, {'notes.txt': 'S80\n'}),
+            );
+            await world.units.land(coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80');
+            await untilChecking(scripts);
+            await File('$repository/docs.txt').writeAsString('The queue\n');
+            await world.git(repository, ['add', 'docs.txt']);
+          });
+
+          group(
+            'when you commit it with the message "docs: Note the queue" while S80\'s check waits, and the gate then says long,',
+            () {
+              late String printed;
+              late String landed;
+              late String staged;
+              late String docs;
+
+              setUpAll(() async {
+                printed = await world.units.commit(
+                  coordinator.token,
+                  message: 'docs: Note the queue',
+                );
+                await say(scripts, 'long');
+                await world.units.lands;
+                landed = await world.git(repository, [
+                  'log',
+                  '--reverse',
+                  '--format=%s',
+                  '$before..main',
+                ]);
+                staged = await world.git(repository, [
+                  'diff',
+                  '--cached',
+                  '--name-only',
+                ]);
+                docs = await world.git(repository, ['show', 'main:docs.txt']);
+              });
+
+              test(
+                'then it prints that your commit lands on main behind S80.',
+                () {
+                  expect(
+                    printed,
+                    'your commit · queued to land on main, behind S80',
+                  );
+                },
+              );
+
+              test(
+                'then main holds S80\'s commit, then yours on the commit S80\'s check moved it to.',
+                () {
+                  expect(landed, 'feat: Add S80\ndocs: Note the queue');
+                },
+              );
+
+              test(
+                'then your tree stages nothing, and main holds docs.txt.',
+                () {
+                  expect([staged, docs], ['', 'The queue']);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, with a part server, of server/, whose check waits at a gate for a land that adds server/s81.txt, and whose after-step, the server\'s install, notes what it\'s handed in installs.txt and, for S80, waits at a gate of its own, '
+        'and S80 landed, its install waiting at its gate, S81 landing, its check waiting at its gate, and S82 queued behind it, each writing server/<its name>.txt,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late String repository;
+          late String checks;
+          late String installs;
+          late String before;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            final implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            final reviewer = await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            checks = await gatedFolder();
+            installs = await gatedFolder();
+            await File('$installs/install.sh').writeAsString(
+              'echo "\$*" >> $installs/installs.txt\n'
+              'case "\$*" in *S80*) read word < $installs/gate ;; esac\n',
+            );
+            await File(world.teamYaml).writeAsString('''
+$quietTeam
+projects:
+  app:
+    branch: main
+    parts:
+      server:
+        paths: [server/]
+        check: 'git diff --cached --quiet HEAD -- server/s81.txt || { ${gatedCheck(checks, passingWord: 'long', failureExit: 3)}; }'
+        after: sh $installs/install.sh
+''');
+            repository = world.repositoryOf(coordinator);
+            before = await world.git(repository, ['rev-parse', 'main']);
+            for (final name in ['S80', 'S81', 'S82']) {
+              await world.passedWith(
+                coordinator,
+                implementer,
+                reviewer,
+                name,
+                await world.patchWriting(coordinator, {
+                  'server/${name.toLowerCase()}.txt': '$name\n',
+                }),
+              );
+            }
+            await world.units.land(coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80');
+            await until(() => noted('$installs/installs.txt'));
+            await world.units.land(coordinator.token, [
+              'S81',
+            ], message: 'feat: Add S81');
+            await untilChecking(checks);
+            await world.units.land(coordinator.token, [
+              'S82',
+            ], message: 'feat: Add S82');
+          });
+
+          group(
+            'when the server restarts, as S80\'s install restarts it, and the install\'s gate then says done and the check\'s says long,',
+            () {
+              late List<String> commits;
+              late List<String> installed;
+              late List<String> wakes;
+
+              setUpAll(() async {
+                await world.restart();
+                await say(installs, 'done');
+                await say(checks, 'long');
+                await world.units.lands;
+                await world.units.steps;
+                commits = (await world.git(repository, [
+                  'log',
+                  '--reverse',
+                  '--format=%H %s',
+                  '$before..main',
+                ])).split('\n');
+                installed = await File(
+                  '$installs/installs.txt',
+                ).readAsLines();
+                wakes = await world.wakesOf(coordinator);
+              });
+
+              test(
+                'then main holds S80, S81 and S82, each a commit of its own, in their order.',
+                () {
+                  expect(
+                    [for (final commit in commits) commit.split(' ').last],
+                    ['S80', 'S81', 'S82'],
+                  );
+                },
+              );
+
+              test(
+                'then the server was installed once for each, in their order, each handed its commit and its unit.',
+                () {
+                  expect(installed, [
+                    for (final commit in commits)
+                      '${commit.split(' ').first} ${commit.split(' ').last}',
+                  ]);
+                },
+              );
+
+              test('then nothing but their passes woke you.', () {
+                expect(wakes, [
+                  startsWith('unit S80 passed, round 1'),
+                  startsWith('unit S81 passed, round 1'),
+                  startsWith('unit S82 passed, round 1'),
+                ]);
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, and S80 passed in round 1,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            final implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            final reviewer = await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            await File(world.teamYaml).writeAsString('''
+$quietTeam
+projects:
+  app:
+    branch: main
+''');
+            await world.passedWith(
+              coordinator,
+              implementer,
+              reviewer,
+              'S80',
+              await world.patchWriting(coordinator, {'notes.txt': 'S80\n'}),
+            );
+          });
+
+          group(
+            'when you land it flagging "A thread of a deleted chat stays" and "Its unread mark stays too",',
+            () {
+              late StateBlockView flag;
+
+              setUpAll(() async {
+                await world.units.land(
+                  coordinator.token,
+                  ['S80'],
+                  message: 'feat: Add S80',
+                  flags: [
+                    'A thread of a deleted chat stays',
+                    'Its unread mark stays too',
+                  ],
+                );
+                await world.units.lands;
+                flag = await world.viewOf(coordinator, 'f-s80');
+              });
+
+              test(
+                'then your Flags hold S80\'s item, titled by its unit, its first flag the line of its newest version, the second\'s after the first.',
+                () {
+                  expect(
+                    [
+                      flag.kind,
+                      flag.title,
+                      [
+                        for (final line in flag.lines)
+                          (line.version, line.text),
+                      ],
+                    ],
+                    [
+                      StateItemKind.flag,
+                      'Reviewed (S80)',
+                      [(2, 'A thread of a deleted chat stays')],
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
+}

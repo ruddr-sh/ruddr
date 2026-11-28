@@ -4157,12 +4157,12 @@ class EndpointUnits extends _isc.EndpointRef {
     },
   );
 
-  /// `ruddr unit land <unit>…`, with `--check` [check], the commit's
-  /// message [message] piped in ([Units.land], S80).
+  /// `ruddr unit land <unit>…`, with `--flag` [flags], the commits'
+  /// messages [message] piped in ([Units.land], S80; S227).
   _ida.Future<String> land(
     String token,
     List<String> units,
-    String? check,
+    List<String>? flags,
     String message,
   ) => caller.callServerEndpoint<String>(
     'units',
@@ -4170,7 +4170,21 @@ class EndpointUnits extends _isc.EndpointRef {
     {
       'token': token,
       'units': units,
-      'check': check,
+      'flags': flags,
+      'message': message,
+    },
+  );
+
+  /// `ruddr unit commit`, the commit's message [message] piped in
+  /// ([Units.commit], S227).
+  _ida.Future<String> commit(
+    String token,
+    String message,
+  ) => caller.callServerEndpoint<String>(
+    'units',
+    'commit',
+    {
+      'token': token,
       'message': message,
     },
   );

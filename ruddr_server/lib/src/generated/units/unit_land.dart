@@ -13,6 +13,8 @@
 import 'dart:async' as _ida;
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../units/land_entry.dart' as _iiwuxc51;
+import '../units/land_part.dart' as _i2ra9aj0;
 import '../units/land_phase.dart' as _izitdmjb;
 import '../units/land_place.dart' as _iwbg9ei3;
 
@@ -35,9 +37,12 @@ abstract class UnitLand
     required this.patches,
     required this.shas,
     required this.message,
+    this.entries,
     required this.checks,
     required this.place,
     required this.phase,
+    this.half,
+    this.splitOf,
     required this.queuedAt,
     this.checkingAt,
     this.committingAt,
@@ -56,7 +61,12 @@ abstract class UnitLand
     this.pushStartedAt,
     this.pushedAt,
     this.afterStartedAt,
+    this.afterRuns,
     this.afterEndedAt,
+    this.steps,
+    this.stepStartedAt,
+    this.stepsRun,
+    this.stepsEndedAt,
     this.deletedAt,
   });
 
@@ -68,9 +78,12 @@ abstract class UnitLand
     required List<String> patches,
     required List<String> shas,
     required String message,
+    List<_iiwuxc51.LandEntry>? entries,
     required List<String> checks,
     required _iwbg9ei3.LandPlace place,
     required _izitdmjb.LandPhase phase,
+    String? half,
+    int? splitOf,
     required DateTime queuedAt,
     DateTime? checkingAt,
     DateTime? committingAt,
@@ -89,7 +102,12 @@ abstract class UnitLand
     DateTime? pushStartedAt,
     DateTime? pushedAt,
     DateTime? afterStartedAt,
+    int? afterRuns,
     DateTime? afterEndedAt,
+    List<_i2ra9aj0.LandPart>? steps,
+    DateTime? stepStartedAt,
+    int? stepsRun,
+    DateTime? stepsEndedAt,
     DateTime? deletedAt,
   }) = _UnitLandImpl;
 
@@ -108,6 +126,11 @@ abstract class UnitLand
         jsonSerialization['shas'],
       ),
       message: jsonSerialization['message'] as String,
+      entries: jsonSerialization['entries'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_iiwuxc51.LandEntry>>(
+              jsonSerialization['entries'],
+            ),
       checks: _i9eg9cwp.Protocol().deserialize<List<String>>(
         jsonSerialization['checks'],
       ),
@@ -117,6 +140,8 @@ abstract class UnitLand
       phase: _izitdmjb.LandPhase.fromJson(
         (jsonSerialization['phase'] as String),
       ),
+      half: jsonSerialization['half'] as String?,
+      splitOf: jsonSerialization['splitOf'] as int?,
       queuedAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['queuedAt'],
       ),
@@ -175,10 +200,27 @@ abstract class UnitLand
           : _is.DateTimeJsonExtension.fromJson(
               jsonSerialization['afterStartedAt'],
             ),
+      afterRuns: jsonSerialization['afterRuns'] as int?,
       afterEndedAt: jsonSerialization['afterEndedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(
               jsonSerialization['afterEndedAt'],
+            ),
+      steps: jsonSerialization['steps'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_i2ra9aj0.LandPart>>(
+              jsonSerialization['steps'],
+            ),
+      stepStartedAt: jsonSerialization['stepStartedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['stepStartedAt'],
+            ),
+      stepsRun: jsonSerialization['stepsRun'] as int?,
+      stepsEndedAt: jsonSerialization['stepsEndedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['stepsEndedAt'],
             ),
       deletedAt: jsonSerialization['deletedAt'] == null
           ? null
@@ -203,19 +245,35 @@ abstract class UnitLand
   /// Its units' rows' ids, in the order they land.
   List<int> units;
 
-  /// Each unit's patch, as its pass named it, and its sha256 then.
+  /// Each entry's patch, as its pass named it, and its sha256 then.
   List<String> patches;
 
   List<String> shas;
 
   String message;
 
-  /// Its checks, the project's then the land's own, run as one.
+  /// What it commits, in the order it lands, each its own commit (S227):
+  /// its units, and its coordinator's own commit; null on a land from
+  /// before S227, whose units land as one commit, with [message].
+  List<_iiwuxc51.LandEntry>? entries;
+
+  /// Its checks, run as one: the project's then its parts' (S227), as its
+  /// check starts; before S227, the project's then the land's own, as it
+  /// was called.
   List<String> checks;
 
   _iwbg9ei3.LandPlace place;
 
   _izitdmjb.LandPhase phase;
+
+  /// Which half of a split check it lands (S227): `0` the first, `1` the
+  /// second, `01` the second of the first's, and on; null for a land a
+  /// call made, whose check takes the lands waiting behind it.
+  String? half;
+
+  /// The land a call made whose check its split halves, its own row's id;
+  /// null for that land itself.
+  int? splitOf;
 
   DateTime queuedAt;
 
@@ -236,7 +294,8 @@ abstract class UnitLand
 
   String? worktree;
 
-  /// The commit's start, then its end, the commit itself.
+  /// The commit's start, then its end, the commit itself: its last
+  /// entry's, which its branch moves to (S227).
   DateTime? commitStartedAt;
 
   String? commit;
@@ -262,9 +321,24 @@ abstract class UnitLand
 
   DateTime? pushedAt;
 
+  /// Its after-land script's run for each of its commits, in order
+  /// (S227): the current one's start, how many ended, and the last's end.
   DateTime? afterStartedAt;
 
+  int? afterRuns;
+
   DateTime? afterEndedAt;
+
+  /// Its parts' after-steps, once it landed (S227), run one at a time,
+  /// beside the lands after it: the current one's start, how many ended,
+  /// and the last's end.
+  List<_i2ra9aj0.LandPart>? steps;
+
+  DateTime? stepStartedAt;
+
+  int? stepsRun;
+
+  DateTime? stepsEndedAt;
 
   /// When its delete began, its coordinator's chat deleted: then its
   /// worktree and its files go, then its row, so a stop between finishes
@@ -285,9 +359,13 @@ abstract class UnitLand
     List<String>? patches,
     List<String>? shas,
     String? message,
+    List<_iiwuxc51.LandEntry>? entries =
+        const _is.$UndefinedList<_iiwuxc51.LandEntry>(),
     List<String>? checks,
     _iwbg9ei3.LandPlace? place,
     _izitdmjb.LandPhase? phase,
+    String? half,
+    int? splitOf,
     DateTime? queuedAt,
     DateTime? checkingAt = const _is.$UndefinedDateTime(),
     DateTime? committingAt = const _is.$UndefinedDateTime(),
@@ -306,7 +384,13 @@ abstract class UnitLand
     DateTime? pushStartedAt = const _is.$UndefinedDateTime(),
     DateTime? pushedAt = const _is.$UndefinedDateTime(),
     DateTime? afterStartedAt = const _is.$UndefinedDateTime(),
+    int? afterRuns,
     DateTime? afterEndedAt = const _is.$UndefinedDateTime(),
+    List<_i2ra9aj0.LandPart>? steps =
+        const _is.$UndefinedList<_i2ra9aj0.LandPart>(),
+    DateTime? stepStartedAt = const _is.$UndefinedDateTime(),
+    int? stepsRun,
+    DateTime? stepsEndedAt = const _is.$UndefinedDateTime(),
     DateTime? deletedAt = const _is.$UndefinedDateTime(),
   });
   @override
@@ -320,9 +404,13 @@ abstract class UnitLand
       'patches': patches.toJson(),
       'shas': shas.toJson(),
       'message': message,
+      if (entries != null)
+        'entries': entries?.toJson(valueToJson: (v) => v.toJson()),
       'checks': checks.toJson(),
       'place': place.toJson(),
       'phase': phase.toJson(),
+      if (half != null) 'half': half,
+      if (splitOf != null) 'splitOf': splitOf,
       'queuedAt': queuedAt.toJson(),
       if (checkingAt != null) 'checkingAt': checkingAt?.toJson(),
       if (committingAt != null) 'committingAt': committingAt?.toJson(),
@@ -341,7 +429,12 @@ abstract class UnitLand
       if (pushStartedAt != null) 'pushStartedAt': pushStartedAt?.toJson(),
       if (pushedAt != null) 'pushedAt': pushedAt?.toJson(),
       if (afterStartedAt != null) 'afterStartedAt': afterStartedAt?.toJson(),
+      if (afterRuns != null) 'afterRuns': afterRuns,
       if (afterEndedAt != null) 'afterEndedAt': afterEndedAt?.toJson(),
+      if (steps != null) 'steps': steps?.toJson(valueToJson: (v) => v.toJson()),
+      if (stepStartedAt != null) 'stepStartedAt': stepStartedAt?.toJson(),
+      if (stepsRun != null) 'stepsRun': stepsRun,
+      if (stepsEndedAt != null) 'stepsEndedAt': stepsEndedAt?.toJson(),
       if (deletedAt != null) 'deletedAt': deletedAt?.toJson(),
     };
   }
@@ -390,9 +483,12 @@ class _UnitLandImpl extends UnitLand {
     required List<String> patches,
     required List<String> shas,
     required String message,
+    List<_iiwuxc51.LandEntry>? entries,
     required List<String> checks,
     required _iwbg9ei3.LandPlace place,
     required _izitdmjb.LandPhase phase,
+    String? half,
+    int? splitOf,
     required DateTime queuedAt,
     DateTime? checkingAt,
     DateTime? committingAt,
@@ -411,7 +507,12 @@ class _UnitLandImpl extends UnitLand {
     DateTime? pushStartedAt,
     DateTime? pushedAt,
     DateTime? afterStartedAt,
+    int? afterRuns,
     DateTime? afterEndedAt,
+    List<_i2ra9aj0.LandPart>? steps,
+    DateTime? stepStartedAt,
+    int? stepsRun,
+    DateTime? stepsEndedAt,
     DateTime? deletedAt,
   }) : super._(
          id: id,
@@ -421,9 +522,12 @@ class _UnitLandImpl extends UnitLand {
          patches: patches,
          shas: shas,
          message: message,
+         entries: entries,
          checks: checks,
          place: place,
          phase: phase,
+         half: half,
+         splitOf: splitOf,
          queuedAt: queuedAt,
          checkingAt: checkingAt,
          committingAt: committingAt,
@@ -442,7 +546,12 @@ class _UnitLandImpl extends UnitLand {
          pushStartedAt: pushStartedAt,
          pushedAt: pushedAt,
          afterStartedAt: afterStartedAt,
+         afterRuns: afterRuns,
          afterEndedAt: afterEndedAt,
+         steps: steps,
+         stepStartedAt: stepStartedAt,
+         stepsRun: stepsRun,
+         stepsEndedAt: stepsEndedAt,
          deletedAt: deletedAt,
        );
 
@@ -458,9 +567,13 @@ class _UnitLandImpl extends UnitLand {
     List<String>? patches,
     List<String>? shas,
     String? message,
+    List<_iiwuxc51.LandEntry>? entries =
+        const _is.$UndefinedList<_iiwuxc51.LandEntry>(),
     List<String>? checks,
     _iwbg9ei3.LandPlace? place,
     _izitdmjb.LandPhase? phase,
+    Object? half = _Undefined,
+    Object? splitOf = _Undefined,
     DateTime? queuedAt,
     DateTime? checkingAt = const _is.$UndefinedDateTime(),
     DateTime? committingAt = const _is.$UndefinedDateTime(),
@@ -479,7 +592,13 @@ class _UnitLandImpl extends UnitLand {
     DateTime? pushStartedAt = const _is.$UndefinedDateTime(),
     DateTime? pushedAt = const _is.$UndefinedDateTime(),
     DateTime? afterStartedAt = const _is.$UndefinedDateTime(),
+    Object? afterRuns = _Undefined,
     DateTime? afterEndedAt = const _is.$UndefinedDateTime(),
+    List<_i2ra9aj0.LandPart>? steps =
+        const _is.$UndefinedList<_i2ra9aj0.LandPart>(),
+    DateTime? stepStartedAt = const _is.$UndefinedDateTime(),
+    Object? stepsRun = _Undefined,
+    DateTime? stepsEndedAt = const _is.$UndefinedDateTime(),
     DateTime? deletedAt = const _is.$UndefinedDateTime(),
   }) {
     return UnitLand(
@@ -490,9 +609,14 @@ class _UnitLandImpl extends UnitLand {
       patches: patches ?? this.patches.map((e0) => e0).toList(),
       shas: shas ?? this.shas.map((e0) => e0).toList(),
       message: message ?? this.message,
+      entries: entries is _is.UndefinedSentinel
+          ? this.entries?.map((e0) => e0.copyWith()).toList()
+          : entries,
       checks: checks ?? this.checks.map((e0) => e0).toList(),
       place: place ?? this.place.copyWith(),
       phase: phase ?? this.phase,
+      half: half is String? ? half : this.half,
+      splitOf: splitOf is int? ? splitOf : this.splitOf,
       queuedAt: queuedAt ?? this.queuedAt,
       checkingAt: checkingAt is _is.UndefinedSentinel
           ? this.checkingAt
@@ -527,9 +651,20 @@ class _UnitLandImpl extends UnitLand {
       afterStartedAt: afterStartedAt is _is.UndefinedSentinel
           ? this.afterStartedAt
           : afterStartedAt,
+      afterRuns: afterRuns is int? ? afterRuns : this.afterRuns,
       afterEndedAt: afterEndedAt is _is.UndefinedSentinel
           ? this.afterEndedAt
           : afterEndedAt,
+      steps: steps is _is.UndefinedSentinel
+          ? this.steps?.map((e0) => e0.copyWith()).toList()
+          : steps,
+      stepStartedAt: stepStartedAt is _is.UndefinedSentinel
+          ? this.stepStartedAt
+          : stepStartedAt,
+      stepsRun: stepsRun is int? ? stepsRun : this.stepsRun,
+      stepsEndedAt: stepsEndedAt is _is.UndefinedSentinel
+          ? this.stepsEndedAt
+          : stepsEndedAt,
       deletedAt: deletedAt is _is.UndefinedSentinel
           ? this.deletedAt
           : deletedAt,
@@ -573,6 +708,13 @@ class UnitLandUpdateTable extends _is.UpdateTable<UnitLandTable> {
     value,
   );
 
+  _is.ColumnValue<List<_iiwuxc51.LandEntry>, List<_iiwuxc51.LandEntry>> entries(
+    List<_iiwuxc51.LandEntry>? value,
+  ) => _is.ColumnValue(
+    table.entries,
+    value,
+  );
+
   _is.ColumnValue<List<String>, List<String>> checks(List<String> value) =>
       _is.ColumnValue(
         table.checks,
@@ -590,6 +732,16 @@ class UnitLandUpdateTable extends _is.UpdateTable<UnitLandTable> {
     _izitdmjb.LandPhase value,
   ) => _is.ColumnValue(
     table.phase,
+    value,
+  );
+
+  _is.ColumnValue<String, String> half(String? value) => _is.ColumnValue(
+    table.half,
+    value,
+  );
+
+  _is.ColumnValue<int, int> splitOf(int? value) => _is.ColumnValue(
+    table.splitOf,
     value,
   );
 
@@ -696,9 +848,38 @@ class UnitLandUpdateTable extends _is.UpdateTable<UnitLandTable> {
         value,
       );
 
+  _is.ColumnValue<int, int> afterRuns(int? value) => _is.ColumnValue(
+    table.afterRuns,
+    value,
+  );
+
   _is.ColumnValue<DateTime, DateTime> afterEndedAt(DateTime? value) =>
       _is.ColumnValue(
         table.afterEndedAt,
+        value,
+      );
+
+  _is.ColumnValue<List<_i2ra9aj0.LandPart>, List<_i2ra9aj0.LandPart>> steps(
+    List<_i2ra9aj0.LandPart>? value,
+  ) => _is.ColumnValue(
+    table.steps,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> stepStartedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.stepStartedAt,
+        value,
+      );
+
+  _is.ColumnValue<int, int> stepsRun(int? value) => _is.ColumnValue(
+    table.stepsRun,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> stepsEndedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.stepsEndedAt,
         value,
       );
 
@@ -736,6 +917,10 @@ class UnitLandTable extends _is.Table<int?> {
       'message',
       this,
     );
+    entries = _is.ColumnSerializable<List<_iiwuxc51.LandEntry>>(
+      'entries',
+      this,
+    );
     checks = _is.ColumnSerializable<List<String>>(
       'checks',
       this,
@@ -748,6 +933,14 @@ class UnitLandTable extends _is.Table<int?> {
       'phase',
       this,
       _is.EnumSerialization.byName,
+    );
+    half = _is.ColumnString(
+      'half',
+      this,
+    );
+    splitOf = _is.ColumnInt(
+      'splitOf',
+      this,
     );
     queuedAt = _is.ColumnDateTime(
       'queuedAt',
@@ -821,8 +1014,28 @@ class UnitLandTable extends _is.Table<int?> {
       'afterStartedAt',
       this,
     );
+    afterRuns = _is.ColumnInt(
+      'afterRuns',
+      this,
+    );
     afterEndedAt = _is.ColumnDateTime(
       'afterEndedAt',
+      this,
+    );
+    steps = _is.ColumnSerializable<List<_i2ra9aj0.LandPart>>(
+      'steps',
+      this,
+    );
+    stepStartedAt = _is.ColumnDateTime(
+      'stepStartedAt',
+      this,
+    );
+    stepsRun = _is.ColumnInt(
+      'stepsRun',
+      this,
+    );
+    stepsEndedAt = _is.ColumnDateTime(
+      'stepsEndedAt',
       this,
     );
     deletedAt = _is.ColumnDateTime(
@@ -843,19 +1056,35 @@ class UnitLandTable extends _is.Table<int?> {
   /// Its units' rows' ids, in the order they land.
   late final _is.ColumnSerializable<List<int>> units;
 
-  /// Each unit's patch, as its pass named it, and its sha256 then.
+  /// Each entry's patch, as its pass named it, and its sha256 then.
   late final _is.ColumnSerializable<List<String>> patches;
 
   late final _is.ColumnSerializable<List<String>> shas;
 
   late final _is.ColumnString message;
 
-  /// Its checks, the project's then the land's own, run as one.
+  /// What it commits, in the order it lands, each its own commit (S227):
+  /// its units, and its coordinator's own commit; null on a land from
+  /// before S227, whose units land as one commit, with [message].
+  late final _is.ColumnSerializable<List<_iiwuxc51.LandEntry>> entries;
+
+  /// Its checks, run as one: the project's then its parts' (S227), as its
+  /// check starts; before S227, the project's then the land's own, as it
+  /// was called.
   late final _is.ColumnSerializable<List<String>> checks;
 
   late final _is.ColumnSerializable<_iwbg9ei3.LandPlace> place;
 
   late final _is.ColumnEnum<_izitdmjb.LandPhase> phase;
+
+  /// Which half of a split check it lands (S227): `0` the first, `1` the
+  /// second, `01` the second of the first's, and on; null for a land a
+  /// call made, whose check takes the lands waiting behind it.
+  late final _is.ColumnString half;
+
+  /// The land a call made whose check its split halves, its own row's id;
+  /// null for that land itself.
+  late final _is.ColumnInt splitOf;
 
   late final _is.ColumnDateTime queuedAt;
 
@@ -876,7 +1105,8 @@ class UnitLandTable extends _is.Table<int?> {
 
   late final _is.ColumnString worktree;
 
-  /// The commit's start, then its end, the commit itself.
+  /// The commit's start, then its end, the commit itself: its last
+  /// entry's, which its branch moves to (S227).
   late final _is.ColumnDateTime commitStartedAt;
 
   late final _is.ColumnString commit;
@@ -902,9 +1132,24 @@ class UnitLandTable extends _is.Table<int?> {
 
   late final _is.ColumnDateTime pushedAt;
 
+  /// Its after-land script's run for each of its commits, in order
+  /// (S227): the current one's start, how many ended, and the last's end.
   late final _is.ColumnDateTime afterStartedAt;
 
+  late final _is.ColumnInt afterRuns;
+
   late final _is.ColumnDateTime afterEndedAt;
+
+  /// Its parts' after-steps, once it landed (S227), run one at a time,
+  /// beside the lands after it: the current one's start, how many ended,
+  /// and the last's end.
+  late final _is.ColumnSerializable<List<_i2ra9aj0.LandPart>> steps;
+
+  late final _is.ColumnDateTime stepStartedAt;
+
+  late final _is.ColumnInt stepsRun;
+
+  late final _is.ColumnDateTime stepsEndedAt;
 
   /// When its delete began, its coordinator's chat deleted: then its
   /// worktree and its files go, then its row, so a stop between finishes
@@ -920,9 +1165,12 @@ class UnitLandTable extends _is.Table<int?> {
     patches,
     shas,
     message,
+    entries,
     checks,
     place,
     phase,
+    half,
+    splitOf,
     queuedAt,
     checkingAt,
     committingAt,
@@ -941,7 +1189,12 @@ class UnitLandTable extends _is.Table<int?> {
     pushStartedAt,
     pushedAt,
     afterStartedAt,
+    afterRuns,
     afterEndedAt,
+    steps,
+    stepStartedAt,
+    stepsRun,
+    stepsEndedAt,
     deletedAt,
   ];
 }

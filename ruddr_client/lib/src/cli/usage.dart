@@ -361,16 +361,36 @@ const commandHelps = [
   CommandHelp(
     'unit',
     'land',
-    'Lands passed units as one commit on your project\'s branch.',
+    'Queues passed units to land on your project\'s branch, a commit each.',
     '''
-  $cliName unit land <unit>… [--check <command>] <<'MD'
-      Lands passed units as one commit, its message piped in, on your
-      project's branch, as the team's settings give it: in a scratch
-      worktree with their patches applied, the project's check, then
-      --check, under its guard; then the commit, the push, and the
-      project's after-land script. Prints `S80 · landing on <branch>` at
-      once, and the land runs on: a failure wakes you, and a land that
-      passes shows in the units' items.''',
+  $cliName unit land <unit>… [--flag <text>…] <<'MD'
+      Queues passed units to land on your project's branch, as the team's
+      settings give it, each as a commit of its own, its message piped
+      in: a line for each unit, in the order named. The units waiting
+      when a check starts go into it together, in the order they passed:
+      in a scratch worktree with their patches applied, the project's
+      check, then each of its parts' that their patches touch, under its
+      guard; then their commits, the push, the project's after-land
+      script for each, and the parts' after-steps. A check that fails is
+      split until it finds its unit, which goes back to its member with
+      why, and the rest land. --flag, for one unit, puts its texts in your
+      Flags once it landed. Prints its place at once, as `S80 · queued to
+      land on <branch>, behind S79`, and the queue runs on: anything else
+      that fails wakes you, and a land that passes shows in the units'
+      items.''',
+  ),
+  CommandHelp(
+    'unit',
+    'commit',
+    'Queues your staged files to land as a commit of their own.',
+    '''
+  $cliName unit commit <<'MD'
+      Queues what your tree stages now to land on your project's branch as
+      a commit of its own, its message piped in, in the land queue with
+      the units: checked by the parts it touches, on the branch the lands
+      before it moved, so no land meets a branch that moved. What you
+      stage after it stays staged. Prints its place at once; a check that
+      fails wakes you, your files staged still.''',
   ),
   CommandHelp('unit', 'show', 'Prints a unit of your team.', '''
   $cliName unit show <unit>

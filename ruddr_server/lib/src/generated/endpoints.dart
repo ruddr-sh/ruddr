@@ -6647,9 +6647,9 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<String>>(),
               nullable: false,
             ),
-            'check': _is.ParameterDescription(
-              name: 'check',
-              type: _is.getType<String?>(),
+            'flags': _is.ParameterDescription(
+              name: 'flags',
+              type: _is.getType<List<String>?>(),
               nullable: true,
             ),
             'message': _is.ParameterDescription(
@@ -6666,7 +6666,31 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['token'],
                 params['units'],
-                params['check'],
+                params['flags'],
+                params['message'],
+              ),
+        ),
+        'commit': _is.MethodConnector(
+          name: 'commit',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'message': _is.ParameterDescription(
+              name: 'message',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['units'] as _idwbktqj.UnitsEndpoint).commit(
+                session,
+                params['token'],
                 params['message'],
               ),
         ),

@@ -199,12 +199,11 @@ projects:
               );
 
               test(
-                'then it prints that S134 lands on cloud, its check running.',
+                'then it prints that S134 lands on cloud now.',
                 () {
                   expect(
                     landing,
-                    'S134 · landing on cloud: its check runs, and a failure '
-                    'wakes you',
+                    'S134 · landing on cloud now',
                   );
                 },
               );
@@ -460,7 +459,7 @@ projects:
             });
 
             test('then it prints that S80 lands on main.', () {
-              expect(landing, 'S80 · landing on main: a failure wakes you');
+              expect(landing, 'S80 · landing on main now');
             });
 
             test(
@@ -767,8 +766,8 @@ projects:
       );
 
       group(
-        'Given a project app landing on main, its coordinator Payments named in its teams, landing on cloud in the worktree app-cloud, '
-        'whose commit adds "cloud" to notes.txt, a branch sled from main beside it, '
+        'Given a project app landing on main, its coordinator Payments named in its teams, landing on cloud in the worktree app-cloud, whose commit adds "cloud" to notes.txt, '
+        'and a branch sled from main beside it, the project checked by a command that switches app-cloud to sled, '
         'and Payments\'s S134 passed in round 1, its patch adding "S134 round 1" after cloud\'s line,',
         () {
           late UnitWorld world;
@@ -806,6 +805,7 @@ $quietTeam
 projects:
   app:
     branch: main
+    check: git -C '$cloud' switch -q sled
     teams:
       Payments: { branch: cloud, worktree: app-cloud }
 ''');
@@ -832,19 +832,16 @@ projects:
           });
 
           group(
-            'when you land it with a check that switches app-cloud to sled,',
+            'when you land it,',
             () {
               late List<String> wake;
               late String tip;
               late TeamUnit unit;
 
               setUpAll(() async {
-                await world.units.land(
-                  coordinator.token,
-                  ['S134'],
-                  message: 'feat: Add S134\'s line',
-                  check: "git -C '$cloud' switch -q sled",
-                );
+                await world.units.land(coordinator.token, [
+                  'S134',
+                ], message: 'feat: Add S134\'s line');
                 await world.units.lands;
                 wake = await world.lineIn(coordinator, 'unit S134 not landed');
                 tip = await world.git(repository, ['rev-parse', 'cloud']);

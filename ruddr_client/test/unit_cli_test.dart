@@ -636,20 +636,17 @@ void main() {
   );
 
   test(
-    "Given a commit's message piped in, when unit land names two units with --check between them, then its request carries the units, the check and the message, and the server's line is printed.",
+    "Given two commits' messages piped in, a line each, when unit land names two units, then its request carries the units and the messages, and the server's line is printed.",
     () async {
       final result = await cli.run(
-        ["unit", "land", "S94", "--check", "dart test", "A84"],
-        replies: [
-          "S94 and A84 · landing on projects: its check runs, and a failure wakes you",
-        ],
-        input: "feat: Keep a chat's threads\n",
+        ["unit", "land", "S94", "A84"],
+        replies: ["S94 and A84 · queued to land on projects, behind S93"],
+        input: "feat: Keep a chat's threads\nfix: Show its threads\n",
       );
 
       expect(result, {
         "code": 0,
-        "out":
-            "S94 and A84 · landing on projects: its check runs, and a failure wakes you\n",
+        "out": "S94 and A84 · queued to land on projects, behind S93\n",
         "err": "",
         "requests": [
           {
@@ -657,8 +654,72 @@ void main() {
             "body": {
               "token": "test-token",
               "units": ["S94", "A84"],
-              "check": "dart test",
+              "flags": null,
+              "message": "feat: Keep a chat's threads\nfix: Show its threads",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a commit's message piped in, when unit land names a unit with --flag and two texts after it, then its request carries the unit, both flags and the message.",
+    () async {
+      final result = await cli.run(
+        [
+          "unit",
+          "land",
+          "S94",
+          "--flag",
+          "A thread of a deleted chat stays",
+          "Its unread mark stays too",
+        ],
+        replies: ["S94 · landing on projects now"],
+        input: "feat: Keep a chat's threads\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S94 · landing on projects now\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/land",
+            "body": {
+              "token": "test-token",
+              "units": ["S94"],
+              "flags": [
+                "A thread of a deleted chat stays",
+                "Its unread mark stays too",
+              ],
               "message": "feat: Keep a chat's threads",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a commit's message piped in, when unit commit is called, then its request carries the message, and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "commit"],
+        replies: ["your commit · queued to land on projects, behind S94"],
+        input: "docs: Settle the land queue\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "your commit · queued to land on projects, behind S94\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/commit",
+            "body": {
+              "token": "test-token",
+              "message": "docs: Settle the land queue",
             },
           },
         ],
