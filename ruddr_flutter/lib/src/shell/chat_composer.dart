@@ -1,0 +1,270 @@
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/chat.dart';
+import '../model/thread.dart';
+import '../theme/motion.dart';
+import 'composer.dart';
+import 'composer_images.dart';
+import 'context_donut.dart';
+import 'new_chat.dart';
+import 'pause_all.dart';
+import 'staged.dart';
+import 'staged_tab.dart';
+import 'thread_state.dart';
+import 'thread_view.dart';
+
+/// A chat's composer, wherever the chat is written to (AGENTS.md: one way a
+/// message is written): under its thread, and on its agent's screen, whose
+/// box stands for the terminal's own prompt (terminal.md, *The message box
+/// and the keys*). What you send goes through the chat's one send path, as
+/// its draft, its images, its queue and what it stages are the chat's in
+/// each place.
+class ChatComposer extends ConsumerWidget {
+  const ChatComposer({
+    super.key,
+    required this.known,
+    required this.chat,
+    this.draft,
+    this.typeIn,
+    this.onSent,
+    this.floats = false,
+  });
+
+  /// What the chat is known by, which a new chat's chat keeps, and with it
+  /// what its composer holds.
+  final Object? known;
+
+  final Chat chat;
+
+  /// The new chat it is, until its agent starts.
+  final NewChat? draft;
+
+  /// An ask to put you in its field ([Composer.typeIn]).
+  final Object? typeIn;
+
+  /// What its place does as a message goes from it, once it's on its way,
+  /// as the agent's screen's box slides back down.
+  final VoidCallback? onSent;
+
+  /// Whether it floats over what's under it ([MessageBox.floats]).
+  final bool floats;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final draft = this.draft;
+    // What you send shows in the thread at once, on its way (chat.md,
+    // *Your message shows as you send it*); a new chat's first message
+    // starts its agent, and shows once the server has it. Its images go
+    // with it.
+    Future<void> send(String text, List<YourImage> images) => draft == null
+        ? ref.read(threadProvider(chat.id).notifier).send(text, images: images)
+        : ref
+              .read(newChatProvider.notifier)
+              .send(draft.key, text, images: images);
+    return Composer(
+      draft: known,
+      hint: draft == null
+          ? 'Message ${chat.name}…'
+          : 'What should this chat work on?',
+      autofocus: draft != null,
+      typeIn: typeIn,
+      floats: floats,
+      onSend: (text, images) {
+        final sending = send(text, images);
+        onSent?.call();
+        return sending;
+      },
+      ready: draft == null ? null : ref.read(newChatProvider.notifier).ready,
+      // Ctrl+Enter's stop key goes only to an agent at work, as its Stop
+      // does ([Chat.atWork]; A162), and never cuts the turn end a pause
+      // waits on.
+      interrupt: switch (chat) {
+        Chat(atWork: true, pausing: false, paused: false) when draft == null =>
+          () => pressStopKey(ref, chat.id),
+        _ => null,
+      },
+      queued: () => ref
+          .read(threadProvider(chat.id))
+          .items
+          .any((item) => item is YourMessage && item.queued && !item.held),
+      // Up takes back what you queued (shell.md, *Up takes the queue back*),
+      // with its images.
+      pull: draft == null
+          ? () => pullBackFrom(ref.read(backendProvider), chat.id)
+          : null,
+      // What you wrote stages on the chat's list, and comes back from it
+      // (chat.md, *Stage a message, send another, bring it back*): a new
+      // chat's, kept on this device alone until its agent starts, stages
+      // nothing.
+      stage: draft == null
+          ? () => ref.read(stagedProvider.notifier).stage(chat.id)
+          : null,
+      bringBack: draft == null
+          ? () => ref.read(stagedProvider.notifier).bringBack(chat.id)
+          : null,
+      // Its agent's context, once the server knows it (SPEC §22).
+      beside: switch (chat.context) {
+        final context? when draft == null => ContextDonut(
+          chat: chat.id,
+          agentContext: context,
+        ),
+        _ => null,
+      },
+      // Paused by Pause all, it says so, and brings this chat back alone
+      // (the shell page, paused).
+      over: draft == null && chat.inPauseAll && chat.paused
+          ? PausedWithAll(chat: chat)
+          : null,
+    );
+  }
+}
+
+/// The parts [ComposerUnder] lays out: what the composer writes to, above
+/// it, the chat's thread or its agent's terminal; the composer, with what
+/// stands with it at the foot; and what's staged on its top edge.
+enum ComposerPart { above, composer, staged }
+
+/// The composer on its place's foot, as tall as it needs up to all the
+/// room, what's above in what it leaves, and what's staged standing on the
+/// composer's top edge, over the foot of what's above.
+class ComposerUnder extends MultiChildLayoutDelegate {
+  @override
+  void performLayout(Size size) {
+    final composer = layoutChild(
+      ComposerPart.composer,
+      BoxConstraints(
+        minWidth: size.width,
+        maxWidth: size.width,
+        maxHeight: size.height,
+      ),
+    );
+    final above = math.max(0.0, size.height - composer.height);
+    layoutChild(
+      ComposerPart.above,
+      BoxConstraints.tight(Size(size.width, above)),
+    );
+    positionChild(ComposerPart.composer, Offset(0, above));
+    if (hasChild(ComposerPart.staged)) {
+      final staged = layoutChild(
+        ComposerPart.staged,
+        BoxConstraints(
+          minWidth: size.width,
+          maxWidth: size.width,
+          maxHeight: above,
+        ),
+      );
+      positionChild(
+        ComposerPart.staged,
+        Offset(0, above - staged.height + StagedTab.under),
+      );
+    }
+  }
+
+  @override
+  bool shouldRelayout(ComposerUnder oldDelegate) => false;
+}
+
+/// The room [StagedOver] stands what's staged in [chat] in, above the box:
+/// the tab's height while something is staged, opening as the tab rises
+/// with the first and folding as it sinks with the last, from where it
+/// stands, on the tab's time and curve (motion.md). What holds the box
+/// keeps it that much more room as it moves, as the phone's screen does
+/// over a keyboard, so that what stands above it glides.
+double useStagedRoom(BuildContext context, WidgetRef ref, ChatId chat) {
+  final staged = ref.watch(
+    stagedProvider.select((all) => all[chat]?.isNotEmpty ?? false),
+  );
+  final end = staged ? StagedTab.heightOf(context) : 0.0;
+  final duration = Motion.of(context).medium;
+  final moving = useAnimationController(duration: duration);
+  moving.duration = duration;
+  final room = useMemoized(() => Tween(begin: end, end: end));
+  double now() => room.transform(Motion.curve.transform(moving.value));
+  useEffect(() {
+    if (room.end != end) {
+      room
+        ..begin = now()
+        ..end = end;
+      moving.forward(from: 0);
+    }
+    return null;
+  }, [end]);
+  useListenable(moving);
+  return now();
+}
+
+/// The chat's box, [child], with what's staged in [chat] waiting in its tab
+/// on the box's top edge ([StagedTab]; chat.md, *Stage a message, send
+/// another, bring it back*), where [ComposerUnder] can't stand it over
+/// what's above, as over the agent's terminal: in [room] of its own above
+/// the box ([useStagedRoom]). Given too little for both, the room gives
+/// way, and the box keeps its least ([Composer.least]).
+class StagedOver extends StatelessWidget {
+  const StagedOver({
+    super.key,
+    required this.chat,
+    required this.room,
+    required this.child,
+  });
+
+  final ChatId chat;
+  final double room;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, given) {
+      final roomy = math.max(
+        0.0,
+        math.min(room, given.maxHeight - Composer.least(context)),
+      );
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        // The box at the foot, and the room above it; the tab draws over
+        // the box's top edge.
+        verticalDirection: VerticalDirection.up,
+        children: [
+          Flexible(child: child),
+          ClipRect(
+            clipper: const _ReachingUnder(),
+            child: SizedBox(
+              height: roomy,
+              child: OverflowBox(
+                alignment: Alignment.bottomCenter,
+                minHeight: 0,
+                maxHeight: double.infinity,
+                child: Transform.translate(
+                  offset: const Offset(0, StagedTab.under),
+                  child: StagedTab(chat: chat),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// The tab's room, and how far the tab reaches under its foot, into the
+/// box's top edge: what it draws past them, as while its room gives way,
+/// goes out of sight.
+class _ReachingUnder extends CustomClipper<Rect> {
+  const _ReachingUnder();
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(0, 0, size.width, size.height + StagedTab.under);
+
+  @override
+  Rect getApproximateClipRect(Size size) => getClip(size);
+
+  @override
+  bool shouldReclip(_ReachingUnder oldClipper) => false;
+}

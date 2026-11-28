@@ -31,7 +31,8 @@ Finder screenWords(String text) => find.descendant(
   matching: find.text(text, findRichText: true),
 );
 
-Finder get typingField => find.descendant(
+/// Where you write in the screen's box, once it slid up.
+Finder get boxField => find.descendant(
   of: find.byType(ScreenView),
   matching: find.byType(EditableText),
 );
@@ -47,20 +48,19 @@ Future<void> showScreen(WidgetTester tester, ChatId chat) async {
   await tester.pump();
 }
 
-/// Opens [chat]'s screen, as [showScreen] does, and takes its keys.
-Future<void> showScreenWithKeys(WidgetTester tester, ChatId chat) async {
-  await showScreen(tester, chat);
-  await takeTheKeys(tester);
+/// Clicks the screen's sliver, and waits for its box to slide up.
+Future<void> raiseBox(WidgetTester tester) async {
+  await tester.tap(find.byType(BoxSliver));
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
 }
 
-/// Clicks into the screen's live terminal.
-Future<void> clickIntoScreen(WidgetTester tester) =>
-    clickIntoTerminal(tester, find.byType(ScreenView));
-
-Future<void> typeLine(WidgetTester tester, String text) async {
-  await tester.enterText(typingField, text);
-  await tester.testTextInput.receiveAction(TextInputAction.done);
-  await tester.pump();
+/// Opens [chat]'s screen, as [showScreen] does, and clicks into its
+/// terminal, which takes the keys.
+Future<void> showScreenWithKeys(WidgetTester tester, ChatId chat) async {
+  await showScreen(tester, chat);
+  await clickIntoTerminal(tester, find.byType(ScreenView));
 }
 
 void main() {
@@ -95,39 +95,34 @@ void main() {
     );
   });
 
-  testWidgets('Given the first key of ab is still being sent, '
-      'when you submit cd before that key returns, '
-      'then each line reaches the terminal intact and in order.', (
-    tester,
-  ) async {
+  testWidgets('Given a pressed in the screen and still being sent, '
+      'when you press b and Enter before that key returns, '
+      'then each reaches the terminal in order.', (tester) async {
     final backend = PendingKey(chats: [FailedState.blocked]);
     await pumpApp(tester, backend: backend);
     await showScreenWithKeys(tester, ChatState.retryFix.id);
-    await typeLine(tester, 'ab');
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.pump();
 
-    await typeLine(tester, 'cd');
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     backend.first.complete();
     await tester.pump();
 
-    expect(backend.pressed.map((press) => press.$2), [
-      'a',
-      'b',
-      'enter',
-      'c',
-      'd',
-      'enter',
-    ]);
+    expect(backend.pressed.map((press) => press.$2), ['a', 'b', 'enter']);
   });
 
-  testWidgets('Given the first key of no is still being sent, '
+  testWidgets('Given n pressed in the screen and still being sent, '
+      'and o and Enter pressed after it, '
       'when that key fails, '
-      'then the remainder and Enter are not sent as a different command.', (
-    tester,
-  ) async {
+      'then o and Enter are not sent as a different command.', (tester) async {
     final backend = PendingKey(chats: [FailedState.blocked]);
     await pumpApp(tester, backend: backend);
     await showScreenWithKeys(tester, ChatState.retryFix.id);
-    await typeLine(tester, 'no');
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyO);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
 
     backend.first.completeError(StateError('terminal disconnected'));
     await tester.pump();
@@ -144,7 +139,6 @@ void main() {
       ..screens[ChatState.retryFix.id] = FailedState.screen;
     await pumpApp(tester, backend: backend);
     await showScreenWithKeys(tester, ChatState.retryFix.id);
-    await clickIntoScreen(tester);
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
@@ -183,7 +177,6 @@ void main() {
       ..screens[ChatState.retryFix.id] = FailedState.screen;
     await pumpApp(tester, backend: backend);
     await showScreenWithKeys(tester, ChatState.retryFix.id);
-    await clickIntoScreen(tester);
 
     await tester.tap(screenWords('Chat'));
     await tester.pump();
@@ -203,7 +196,6 @@ void main() {
       ..screens[ChatState.retryFix.id] = FailedState.screen;
     await pumpApp(tester, backend: backend);
     await showScreenWithKeys(tester, ChatState.retryFix.id);
-    await clickIntoScreen(tester);
 
     openChat(tester, ChatState.search.id);
     await tester.pump();
@@ -216,16 +208,17 @@ void main() {
     expect(backend.pressed, isEmpty);
   });
 
-  testWidgets('Given you typed in the screen\'s field, '
+  testWidgets('Given you wrote in the screen\'s box, slid up, '
       'when you go back to Chat, '
-      'then the field has no keyboard while the screen fades out.', (
+      'then the box has no keyboard while the screen fades out.', (
     tester,
   ) async {
     final backend = FakeBackend(chats: [FailedState.blocked])
       ..screens[ChatState.retryFix.id] = FailedState.screen;
     await pumpApp(tester, backend: backend);
-    await showScreenWithKeys(tester, ChatState.retryFix.id);
-    await tester.enterText(typingField, 'yes');
+    await showScreen(tester, ChatState.retryFix.id);
+    await raiseBox(tester);
+    await tester.enterText(boxField, 'yes');
     await tester.pump();
 
     await tester.tap(screenWords('Chat'));
@@ -233,10 +226,7 @@ void main() {
     await tester.pump(midMotion);
 
     expect(find.byType(ScreenView), findsOneWidget);
-    expect(
-      tester.widget<EditableText>(typingField).focusNode.hasFocus,
-      isFalse,
-    );
+    expect(tester.widget<EditableText>(boxField).focusNode.hasFocus, isFalse);
   });
 
   testWidgets('Given the screen has keyboard focus, '
@@ -246,7 +236,6 @@ void main() {
       ..screens[ChatState.retryFix.id] = FailedState.screen;
     await pumpApp(tester, backend: backend);
     await showScreenWithKeys(tester, ChatState.retryFix.id);
-    await clickIntoScreen(tester);
 
     backend.chats = [];
     await deliver(tester);
@@ -268,7 +257,6 @@ void main() {
       ..screens[ChatState.retryFix.id] = FailedState.screen;
     await pumpApp(tester, backend: backend);
     await showScreenWithKeys(tester, ChatState.retryFix.id);
-    await clickIntoScreen(tester);
 
     await tapPlus(tester);
     await tester.pump(midMotion);
@@ -287,7 +275,6 @@ void main() {
       ..screens[ChatState.retryFix.id] = FailedState.screen;
     await pumpApp(tester, backend: backend);
     await showScreenWithKeys(tester, ChatState.retryFix.id);
-    await clickIntoScreen(tester);
 
     await tester.tap(screenWords('Chat'));
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -297,31 +284,6 @@ void main() {
     expect(backend.pressed, isEmpty);
   });
 
-  testWidgets(
-    'Given the screen accepts only characters hc can press, '
-    'when mixed supported characters, Unicode and unsupported punctuation are pasted and sent, '
-    'then only supported characters go to the agent in their order followed by Enter.',
-    (tester) async {
-      final backend = FakeBackend(chats: [FailedState.blocked])
-        ..screens[ChatState.retryFix.id] = FailedState.screen;
-      await pumpApp(tester, backend: backend);
-      await showScreenWithKeys(tester, ChatState.retryFix.id);
-      const supported = "aZ09 -.,/';=[]`\\";
-
-      await tester.enterText(typingField, '$supportedé🙂!_\n\t');
-      final filtered = tester.widget<EditableText>(typingField).controller.text;
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pump();
-
-      expect(filtered, supported);
-      expect(backend.pressed, [
-        for (final character in supported.split(''))
-          (ChatState.retryFix.id, character),
-        (ChatState.retryFix.id, 'enter'),
-      ]);
-    },
-  );
-
   testWidgets('Given the screen has keyboard focus, '
       'when its chat\'s row changes in the list, '
       'then the key you press next goes to its agent.', (tester) async {
@@ -329,7 +291,6 @@ void main() {
       ..screens[ChatState.retryFix.id] = FailedState.screen;
     await pumpApp(tester, backend: backend);
     await showScreenWithKeys(tester, ChatState.retryFix.id);
-    await clickIntoScreen(tester);
 
     backend.chats = [
       FailedState.blocked.copyWith(

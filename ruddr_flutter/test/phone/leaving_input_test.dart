@@ -37,32 +37,24 @@ void main() {
     expect(backend.sent, isEmpty);
   });
 
-  testWidgets(
-    'Given Retry fix has its emergency screen open on the phone, its keys taken, '
-    'when Retry fix leaves the list and Esc is tapped before the next frame, '
-    'then no key reaches the departed agent.',
-    (tester) async {
-      setPhoneDrawingSize(tester);
-      final backend = FakeBackend(
-        chats: [FailedState.blocked],
-        threads: {ChatState.retryFix.id: FailedState.thread},
-      )..screens[ChatState.retryFix.id] = FailedState.screen;
-      await pumpApp(tester, backend: backend);
-      await tester.tap(
-        find.widgetWithText(ChatRow, 'Retry fix · pebble_sync'),
-      );
-      await emergency.pumpThrough(tester);
-      await tester.tap(find.text('Open screen'));
-      await emergency.pumpThrough(tester);
-      await tester.tap(emergency.onScreen(find.text('Take the keys')));
-      await emergency.pumpThrough(tester);
+  testWidgets('Given Retry fix has its emergency screen open on the phone, '
+      'when Retry fix leaves the list and Esc is tapped before the next frame, '
+      'then no key reaches the departed agent.', (tester) async {
+    setPhoneDrawingSize(tester);
+    final backend = FakeBackend(
+      chats: [FailedState.blocked],
+      threads: {ChatState.retryFix.id: FailedState.thread},
+    )..screens[ChatState.retryFix.id] = FailedState.screen;
+    await pumpApp(tester, backend: backend);
+    await tester.tap(find.widgetWithText(ChatRow, 'Retry fix · pebble_sync'));
+    await emergency.pumpThrough(tester);
+    await tester.tap(find.text('Open screen'));
+    await emergency.pumpThrough(tester);
+    backend.chats = [];
+    await tester.idle();
+    await tester.tap(emergency.onScreen(find.text('Esc')));
+    await emergency.pumpThrough(tester);
 
-      backend.chats = [];
-      await tester.idle();
-      await tester.tap(emergency.onScreen(find.text('Esc')));
-      await emergency.pumpThrough(tester);
-
-      expect(backend.pressed, isEmpty);
-    },
-  );
+    expect(backend.pressed, isEmpty);
+  });
 }

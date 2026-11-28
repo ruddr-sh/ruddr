@@ -42,7 +42,7 @@ void main() {
   testWidgets(
     'Given the screen has keyboard focus, '
     'when you press Ctrl+C, '
-    'then the confirmation starts fading in and settles within the motion limit.',
+    'then the confirmation starts rising in the box\'s place and stands whole within the motion limit.',
     (tester) async {
       final backend = FakeBackend(chats: [FailedState.blocked])
         ..screens[ChatState.retryFix.id] = FailedState.screen;
@@ -53,18 +53,15 @@ void main() {
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump();
-      await takeTheKeys(tester);
+      await clickIntoTerminal(tester, find.byType(ScreenView));
 
       await ctrlC(tester);
       await tester.pump(midMotion);
-      final opening = drawnOpacity(
-        tester,
-        find.text('Send Ctrl+C to the agent?'),
-      );
+      final opening = drawnShareOf(tester, find.byType(AskCtrlCBox));
       await tester.pump(motionLimit - midMotion);
 
       expect(opening, inExclusiveRange(0, 1));
-      expect(drawnOpacity(tester, find.text('Send Ctrl+C to the agent?')), 1);
+      expect(drawnShareOf(tester, find.byType(AskCtrlCBox)), 1);
     },
   );
 
@@ -192,19 +189,19 @@ void main() {
     await tester.tap(inThread('Open screen'));
     await tester.pump();
     await tester.pump();
-    await takeTheKeys(tester);
+    await clickIntoTerminal(tester, find.byType(ScreenView));
 
     await ctrlC(tester);
 
     expect(find.text('Send Ctrl+C to the agent?'), findsOneWidget);
-    expect(drawnOpacity(tester, find.text('Send Ctrl+C to the agent?')), 1);
+    expect(drawnShareOf(tester, find.byType(AskCtrlCBox)), 1);
     expect(backend.pressed, isEmpty);
     expect(tester.hasRunningAnimations, isFalse);
   });
 
   testWidgets('Given reduced motion and the Ctrl+C confirmation open, '
       'when you cancel, '
-      'then the text field returns immediately.', (tester) async {
+      'then the box\'s sliver returns immediately.', (tester) async {
     setReducedMotion(tester);
     final backend = FakeBackend(chats: [FailedState.blocked])
       ..screens[ChatState.retryFix.id] = FailedState.screen;
@@ -213,15 +210,14 @@ void main() {
     await tester.tap(inThread('Open screen'));
     await tester.pump();
     await tester.pump();
-    await takeTheKeys(tester);
+    await clickIntoTerminal(tester, find.byType(ScreenView));
     await ctrlC(tester);
 
     await tester.tap(find.text('Cancel'));
     await tester.pump();
 
     expect(find.text('Send Ctrl+C to the agent?'), findsNothing);
-    expect(find.byType(EditableText), findsOneWidget);
-    expect(drawnOpacity(tester, find.byType(EditableText)), 1);
+    expect(drawnOpacity(tester, find.byType(BoxSliver)), 1);
     expect(tester.hasRunningAnimations, isFalse);
   });
 }

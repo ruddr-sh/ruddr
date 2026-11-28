@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/phone/emergency_screen.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,8 +27,35 @@ Finder onScreen(Finder finder) =>
 /// The agent's screen pushed over its chat.
 Finder get emergency => find.byType(EmergencyScreen);
 
-/// The field where you type to the agent.
-Finder get typeField => onScreen(find.byType(EditableText));
+/// Where you write in the chat's box at the screen's foot.
+Finder get boxField => onScreen(
+  find.descendant(
+    of: find.byType(MessageBox),
+    matching: find.byType(EditableText),
+  ),
+);
+
+/// Where the phone's keyboard types into the terminal, which no one sees.
+Finder get keyboardField => onScreen(
+  find.descendant(
+    of: find.byType(KeyboardKeys),
+    matching: find.byType(EditableText),
+  ),
+);
+
+/// The note on the terminal while the keyboard types into it.
+Finder get keysNote => onScreen(
+  find.text(
+    'Your keys go to the terminal as you type.\n'
+    'Tap the box to give the input back.',
+  ),
+);
+
+/// Taps the screen's terminal, which brings the keyboard up for it.
+Future<void> tapTerminal(WidgetTester tester) async {
+  await tester.tap(terminalIn(emergency));
+  await tester.pump(kDoubleTapTimeout);
+}
 
 /// How opaque what [finder] finds is drawn, through every fade around it.
 double shownOf(WidgetTester tester, Finder finder) {
@@ -51,6 +79,46 @@ Future<void> pumpThrough(WidgetTester tester) async {
   await tester.pump(motionLimit);
   await tester.pump();
 }
+
+/// Pumps the app on the phone on [backend], its clock at the failed
+/// state's drawing, and pushes Retry fix's chat and then its agent's
+/// screen, from Open screen on its card.
+Future<void> pushRetryFixScreen(
+  WidgetTester tester,
+  FakeBackend backend,
+) async {
+  setPhoneDrawingSize(tester);
+  final start = clock.now();
+  await pumpApp(
+    tester,
+    backend: backend,
+    clock: Clock(() => FailedState.drawnAt.add(clock.now().difference(start))),
+  );
+  await tester.tap(
+    find.ancestor(
+      of: find.text('Retry fix · pebble_sync'),
+      matching: find.byType(ChatRow),
+    ),
+  );
+  await pumpThrough(tester);
+  await tester.tap(find.text('Open screen'));
+  await pumpThrough(tester);
+}
+
+/// The stack on what's staged's tab, which shows while something is.
+Finder get stagedStack => onScreen(findGlyph(Glyphs.stack));
+
+/// What's staged, waiting in its tab on the box's top edge.
+Finder get stagedTab =>
+    find.ancestor(of: stagedStack, matching: find.byType(CustomPaint)).first;
+
+/// The keys row's ⏎, at its end, over the box's end.
+Finder get enterKey => find
+    .ancestor(of: onScreen(find.text('⏎')), matching: find.byType(Container))
+    .first;
+
+/// The chat's box at the screen's foot.
+Finder get box => onScreen(find.byType(MessageBox));
 
 void main() {
   group(
@@ -466,8 +534,31 @@ void main() {
       );
     });
 
+    testWidgets(
+      'when you drag across its terminal and back to where you touched before lifting, '
+      'then the keyboard stays down.',
+      (tester) async {
+        final backend = FakeBackend(
+          chats: FailedState.atRest(FailedState.blocked),
+          threads: {ChatState.retryFix.id: FailedState.thread},
+        )..screens[ChatState.retryFix.id] = FailedState.screen;
+        await pushRetryFixScreen(tester, backend);
+
+        final drag = await tester.startGesture(
+          terminalShows(tester, emergency).center,
+        );
+        await drag.moveBy(const Offset(120, 0));
+        await tester.pump();
+        await drag.moveBy(const Offset(-120, 0));
+        await drag.up();
+        await tester.pump();
+
+        expect(tester.testTextInput.isVisible, isFalse);
+      },
+    );
+
     testWidgets('when you tap its terminal, '
-        'then no key goes to the agent and the keyboard stays down.', (
+        'then the keyboard comes up for it, and no key goes to the agent.', (
       tester,
     ) async {
       setPhoneDrawingSize(tester);
@@ -493,16 +584,19 @@ void main() {
       await tester.tap(find.text('Open screen'));
       await pumpThrough(tester);
 
-      await tester.tap(terminalIn(emergency));
-      await tester.pump(kDoubleTapTimeout);
+      await tapTerminal(tester);
 
       expect(backend.pressed, isEmpty);
-      expect(tester.testTextInput.isVisible, isFalse);
+      expect(tester.testTextInput.isVisible, isTrue);
+      expect(
+        tester.widget<EditableText>(keyboardField).focusNode.hasFocus,
+        isTrue,
+      );
     });
 
     testWidgets(
       'when it shows, '
-      'then it watches only: Take the keys stands at its foot, with no keys and nowhere to type.',
+      'then the keys a phone lacks stand in a row above the chat\'s box, with nothing to take the keys.',
       (tester) async {
         setPhoneDrawingSize(tester);
         final backend = FakeBackend(
@@ -520,9 +614,11 @@ void main() {
         await tester.tap(find.text('Open screen'));
         await pumpThrough(tester);
 
-        expect(onScreen(find.text('Take the keys')), findsOneWidget);
-        expect(onScreen(find.text('Esc')), findsNothing);
-        expect(typeField, findsNothing);
+        expect(onScreen(find.text('Take the keys')), findsNothing);
+        expect(
+          tester.getRect(onScreen(find.text('⏎'))).bottom,
+          lessThan(tester.getRect(onScreen(find.byType(MessageBox))).top),
+        );
       },
     );
 
@@ -556,8 +652,8 @@ void main() {
     });
 
     testWidgets(
-      'when you tap Take the keys, '
-      'then the keys start opening in over where you type, as the terminal gives them room.',
+      'when it shows, '
+      'then its eight keys stand in equal columns across the phone\'s width.',
       (tester) async {
         setPhoneDrawingSize(tester);
         final backend = FakeBackend(
@@ -575,24 +671,35 @@ void main() {
         await tester.tap(find.text('Open screen'));
         await pumpThrough(tester);
 
-        final watching = terminalShows(tester, emergency).height;
-        await tester.tap(onScreen(find.text('Take the keys')));
-        await tester.pump();
-        await tester.pump(midMotion);
-        final midway = terminalShows(tester, emergency).height;
-        final shown = drawnOpacityOf(tester, typeField);
-        await settle(tester);
-        final opened = terminalShows(tester, emergency).height;
+        final keys = [
+          for (final key in ['Esc', 'Tab', '↑', '↓', '←', '→', '^C', '⏎'])
+            tester.getRect(
+              find
+                  .ancestor(
+                    of: onScreen(find.text(key)),
+                    matching: find.byType(Container),
+                  )
+                  .first,
+            ),
+        ];
+        final screen = tester.getRect(emergency);
 
-        expect(midway, lessThan(watching));
-        expect(midway, greaterThan(opened));
-        expect(shown, inExclusiveRange(0, 1));
+        for (final key in keys) {
+          expect(key.width, moreOrLessEquals(keys.first.width, epsilon: 0.5));
+        }
+        for (final (index, key) in keys.indexed.skip(1)) {
+          expect(key.left, greaterThan(keys[index - 1].right));
+        }
+        expect(
+          keys.first.left - screen.left,
+          moreOrLessEquals(screen.right - keys.last.right, epsilon: 0.5),
+        );
       },
     );
 
     testWidgets(
-      'when you tap Take the keys, '
-      'then within motion.md\'s limit the keys and where you type are in place.',
+      'when you tap its terminal, '
+      'then the keys note says to tap the box to give the input back, at the terminal\'s top right.',
       (tester) async {
         setPhoneDrawingSize(tester);
         final backend = FakeBackend(
@@ -610,19 +717,84 @@ void main() {
         await tester.tap(find.text('Open screen'));
         await pumpThrough(tester);
 
-        await tester.tap(onScreen(find.text('Take the keys')));
-        await tester.pump();
-        final moved = await settle(tester);
+        await tapTerminal(tester);
+        await settle(tester);
 
-        expect(moved, lessThanOrEqualTo(motionLimit));
-        expect(drawnOpacityOf(tester, typeField), 1);
+        final note = tester.getRect(keysNote);
+        final terminal = terminalShows(tester, emergency);
+        expect(drawnOpacityOf(tester, keysNote), 1);
+        expect(terminal.contains(note.topLeft), isTrue);
+        expect(terminal.contains(note.bottomRight), isTrue);
         expect(
-          tester.getRect(onScreen(find.text('Enter'))).bottom,
-          lessThan(tester.getRect(typeField).top),
+          terminal.right - note.right,
+          lessThan(note.left - terminal.left),
         );
-        expect(onScreen(find.text('Take the keys')), findsNothing);
+        expect(note.bottom, lessThan(terminal.center.dy));
       },
     );
+
+    testWidgets('when you tap its terminal and then the box, '
+        'then the keyboard is the box\'s, and no longer the terminal\'s.', (
+      tester,
+    ) async {
+      setPhoneDrawingSize(tester);
+      final backend = FakeBackend(
+        chats: FailedState.atRest(FailedState.blocked),
+        threads: {ChatState.retryFix.id: FailedState.thread},
+      )..screens[ChatState.retryFix.id] = FailedState.screen;
+      await pumpApp(tester, backend: backend);
+      await tester.tap(
+        find.ancestor(
+          of: find.text('Retry fix · pebble_sync'),
+          matching: find.byType(ChatRow),
+        ),
+      );
+      await pumpThrough(tester);
+      await tester.tap(find.text('Open screen'));
+      await pumpThrough(tester);
+
+      await tapTerminal(tester);
+
+      await tester.tap(boxField);
+      await tester.pump();
+      await settle(tester);
+
+      expect(tester.widget<EditableText>(boxField).focusNode.hasFocus, isTrue);
+      expect(
+        tester.widget<EditableText>(keyboardField).focusNode.hasFocus,
+        isFalse,
+      );
+      expect(keysNote, findsNothing);
+    });
+
+    testWidgets('when you tap its terminal and then the app bar\'s title, '
+        'then the terminal no longer has the keyboard.', (tester) async {
+      setPhoneDrawingSize(tester);
+      final backend = FakeBackend(
+        chats: FailedState.atRest(FailedState.blocked),
+        threads: {ChatState.retryFix.id: FailedState.thread},
+      )..screens[ChatState.retryFix.id] = FailedState.screen;
+      await pumpApp(tester, backend: backend);
+      await tester.tap(
+        find.ancestor(
+          of: find.text('Retry fix · pebble_sync'),
+          matching: find.byType(ChatRow),
+        ),
+      );
+      await pumpThrough(tester);
+      await tester.tap(find.text('Open screen'));
+      await pumpThrough(tester);
+
+      await tapTerminal(tester);
+
+      await tester.tap(onScreen(find.text('Claude · screen')));
+      await tester.pump();
+
+      expect(
+        tester.widget<EditableText>(keyboardField).focusNode.hasFocus,
+        isFalse,
+      );
+    });
   });
 
   testWidgets(
@@ -699,9 +871,9 @@ void main() {
   });
 
   group(
-    'Given Retry fix\'s agent\'s screen pushed over its chat, its keys taken,',
+    'Given Retry fix\'s agent\'s screen pushed over its chat, its keys row under its terminal,',
     () {
-      testWidgets('when you tap Esc, Tab, Enter, ↑, ←, ↓ and → in turn, '
+      testWidgets('when you tap Esc, Tab, ⏎, ↑, ←, ↓ and → in turn, '
           'then the agent gets each of those keys once, in that order.', (
         tester,
       ) async {
@@ -727,10 +899,8 @@ void main() {
         await pumpThrough(tester);
         await tester.tap(find.text('Open screen'));
         await pumpThrough(tester);
-        await takeTheKeys(tester);
-        await pumpThrough(tester);
 
-        for (final key in ['Esc', 'Tab', 'Enter', '↑', '←', '↓', '→']) {
+        for (final key in ['Esc', 'Tab', '⏎', '↑', '←', '↓', '→']) {
           await tester.tap(onScreen(find.text(key)));
           await tester.pump();
         }
@@ -746,8 +916,8 @@ void main() {
         ]);
       });
 
-      testWidgets('when you tap Ctrl+C, '
-          'then it asks first in the place where you type, pressing nothing.', (
+      testWidgets('when you tap ^C, '
+          'then it asks first in the box\'s place, pressing nothing.', (
         tester,
       ) async {
         setPhoneDrawingSize(tester);
@@ -772,21 +942,19 @@ void main() {
         await pumpThrough(tester);
         await tester.tap(find.text('Open screen'));
         await pumpThrough(tester);
-        await takeTheKeys(tester);
-        await pumpThrough(tester);
 
-        await tester.tap(onScreen(find.text('Ctrl+C')));
+        await tester.tap(onScreen(find.text('^C')));
         await pumpThrough(tester);
 
         expect(
           onScreen(find.text('Send Ctrl+C to the agent?')),
           findsOneWidget,
         );
-        expect(typeField.hitTestable(), findsNothing);
+        expect(boxField.hitTestable(), findsNothing);
         expect(backend.pressed, isEmpty);
       });
 
-      testWidgets('when you tap Ctrl+C, '
+      testWidgets('when you tap ^C, '
           'then its question starts fading in.', (tester) async {
         setPhoneDrawingSize(tester);
         final backend = FakeBackend(
@@ -810,10 +978,8 @@ void main() {
         await pumpThrough(tester);
         await tester.tap(find.text('Open screen'));
         await pumpThrough(tester);
-        await takeTheKeys(tester);
-        await pumpThrough(tester);
 
-        await tester.tap(onScreen(find.text('Ctrl+C')));
+        await tester.tap(onScreen(find.text('^C')));
         await tester.pump();
         final moving = tester.hasRunningAnimations;
         await tester.pump(midMotion);
@@ -825,7 +991,7 @@ void main() {
         );
       });
 
-      testWidgets('when you tap Ctrl+C, '
+      testWidgets('when you tap ^C, '
           'then its question is in place within motion.md\'s limit.', (
         tester,
       ) async {
@@ -851,10 +1017,8 @@ void main() {
         await pumpThrough(tester);
         await tester.tap(find.text('Open screen'));
         await pumpThrough(tester);
-        await takeTheKeys(tester);
-        await pumpThrough(tester);
 
-        await tester.tap(onScreen(find.text('Ctrl+C')));
+        await tester.tap(onScreen(find.text('^C')));
         await tester.pump();
         await tester.pump(motionLimit);
 
@@ -865,7 +1029,7 @@ void main() {
         );
       });
 
-      testWidgets('when you tap Ctrl+C and then Send, '
+      testWidgets('when you tap ^C and then Send, '
           'then the agent gets Ctrl+C.', (tester) async {
         setPhoneDrawingSize(tester);
         final backend = FakeBackend(
@@ -889,9 +1053,7 @@ void main() {
         await pumpThrough(tester);
         await tester.tap(find.text('Open screen'));
         await pumpThrough(tester);
-        await takeTheKeys(tester);
-        await pumpThrough(tester);
-        await tester.tap(onScreen(find.text('Ctrl+C')));
+        await tester.tap(onScreen(find.text('^C')));
         await pumpThrough(tester);
 
         await tester.tap(onScreen(find.text('Send')));
@@ -900,10 +1062,8 @@ void main() {
         expect(backend.pressed, [(ChatState.retryFix.id, 'ctrl+c')]);
       });
 
-      testWidgets('when you tap Ctrl+C and then Cancel, '
-          'then the agent gets nothing and where you type is back.', (
-        tester,
-      ) async {
+      testWidgets('when you tap ^C and then Cancel, '
+          'then the agent gets nothing and the box is back.', (tester) async {
         setPhoneDrawingSize(tester);
         final backend = FakeBackend(
           chats: FailedState.atRest(FailedState.blocked),
@@ -926,19 +1086,17 @@ void main() {
         await pumpThrough(tester);
         await tester.tap(find.text('Open screen'));
         await pumpThrough(tester);
-        await takeTheKeys(tester);
-        await pumpThrough(tester);
-        await tester.tap(onScreen(find.text('Ctrl+C')));
+        await tester.tap(onScreen(find.text('^C')));
         await pumpThrough(tester);
 
         await tester.tap(onScreen(find.text('Cancel')));
         await pumpThrough(tester);
 
         expect(backend.pressed, isEmpty);
-        expect(typeField.hitTestable(), findsOneWidget);
+        expect(boxField.hitTestable(), findsOneWidget);
       });
 
-      testWidgets('when you tap Ctrl+C and then Esc, '
+      testWidgets('when you tap ^C and then Esc, '
           'then Esc waits for your answer, and the agent gets nothing.', (
         tester,
       ) async {
@@ -964,9 +1122,7 @@ void main() {
         await pumpThrough(tester);
         await tester.tap(find.text('Open screen'));
         await pumpThrough(tester);
-        await takeTheKeys(tester);
-        await pumpThrough(tester);
-        await tester.tap(onScreen(find.text('Ctrl+C')));
+        await tester.tap(onScreen(find.text('^C')));
         await pumpThrough(tester);
 
         await tester.tap(onScreen(find.text('Esc')), warnIfMissed: false);
@@ -975,10 +1131,8 @@ void main() {
         expect(backend.pressed, isEmpty);
       });
 
-      testWidgets('when you type a line and tap Send, '
-          'then the agent gets its characters and Enter after them.', (
-        tester,
-      ) async {
+      testWidgets('when you write y in the box and tap Send, '
+          'then y goes to the chat, and no key to the agent.', (tester) async {
         setPhoneDrawingSize(tester);
         final backend = FakeBackend(
           chats: FailedState.atRest(FailedState.blocked),
@@ -1001,21 +1155,85 @@ void main() {
         await pumpThrough(tester);
         await tester.tap(find.text('Open screen'));
         await pumpThrough(tester);
-        await takeTheKeys(tester);
-        await pumpThrough(tester);
 
-        await tester.enterText(typeField, 'y');
+        await tester.enterText(boxField, 'y');
         await tester.tap(onScreen(find.byType(SendButton)));
         await tester.pump();
 
-        expect(backend.pressed, [
-          (ChatState.retryFix.id, 'y'),
-          (ChatState.retryFix.id, 'enter'),
-        ]);
+        expect(backend.sent, [(ChatState.retryFix.id, 'y')]);
+        expect(backend.pressed, isEmpty);
       });
 
-      testWidgets('when you type a line and press the keyboard\'s action key, '
-          'then the agent gets its characters and Enter after them.', (
+      testWidgets(
+        'when you tap its terminal, type y on the keyboard and press its action key, '
+        'then the agent gets y, then Enter.',
+        (tester) async {
+          setPhoneDrawingSize(tester);
+          final backend = FakeBackend(
+            chats: FailedState.atRest(FailedState.blocked),
+            threads: {ChatState.retryFix.id: FailedState.thread},
+          )..screens[ChatState.retryFix.id] = FailedState.screen;
+          final start = clock.now();
+          await pumpApp(
+            tester,
+            backend: backend,
+            clock: Clock(
+              () => FailedState.drawnAt.add(clock.now().difference(start)),
+            ),
+          );
+          await tester.tap(
+            find.ancestor(
+              of: find.text('Retry fix · pebble_sync'),
+              matching: find.byType(ChatRow),
+            ),
+          );
+          await pumpThrough(tester);
+          await tester.tap(find.text('Open screen'));
+          await pumpThrough(tester);
+
+          await tapTerminal(tester);
+          tester.testTextInput.enterText('  y');
+          await tester.pump();
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pump();
+
+          expect(backend.pressed, [
+            (ChatState.retryFix.id, 'y'),
+            (ChatState.retryFix.id, 'enter'),
+          ]);
+        },
+      );
+
+      testWidgets(
+        'when you tap its terminal and press the keyboard\'s backspace, '
+        'then the agent gets backspace.',
+        (tester) async {
+          setPhoneDrawingSize(tester);
+          final backend = FakeBackend(
+            chats: FailedState.atRest(FailedState.blocked),
+            threads: {ChatState.retryFix.id: FailedState.thread},
+          )..screens[ChatState.retryFix.id] = FailedState.screen;
+          await pumpApp(tester, backend: backend);
+          await tester.tap(
+            find.ancestor(
+              of: find.text('Retry fix · pebble_sync'),
+              matching: find.byType(ChatRow),
+            ),
+          );
+          await pumpThrough(tester);
+          await tester.tap(find.text('Open screen'));
+          await pumpThrough(tester);
+
+          await tapTerminal(tester);
+          tester.testTextInput.enterText(' ');
+          await tester.pump();
+
+          expect(backend.pressed, [(ChatState.retryFix.id, 'backspace')]);
+        },
+      );
+
+      testWidgets('when you tap its terminal and type go? on the keyboard, '
+          'then the agent gets g and o, ? being a character hc can\'t press.', (
         tester,
       ) async {
         setPhoneDrawingSize(tester);
@@ -1040,55 +1258,19 @@ void main() {
         await pumpThrough(tester);
         await tester.tap(find.text('Open screen'));
         await pumpThrough(tester);
-        await takeTheKeys(tester);
-        await pumpThrough(tester);
 
-        await tester.showKeyboard(typeField);
-        await tester.enterText(typeField, 'y');
-        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tapTerminal(tester);
+        tester.testTextInput.enterText('  go?');
         await tester.pump();
 
         expect(backend.pressed, [
-          (ChatState.retryFix.id, 'y'),
-          (ChatState.retryFix.id, 'enter'),
+          (ChatState.retryFix.id, 'g'),
+          (ChatState.retryFix.id, 'o'),
         ]);
       });
 
-      testWidgets('when you type a character the terminal can\'t press, '
-          'then where you type leaves it out.', (tester) async {
-        setPhoneDrawingSize(tester);
-        final backend = FakeBackend(
-          chats: FailedState.atRest(FailedState.blocked),
-          threads: {ChatState.retryFix.id: FailedState.thread},
-        )..screens[ChatState.retryFix.id] = FailedState.screen;
-        final start = clock.now();
-        await pumpApp(
-          tester,
-          backend: backend,
-          clock: Clock(
-            () => FailedState.drawnAt.add(clock.now().difference(start)),
-          ),
-        );
-        await tester.tap(
-          find.ancestor(
-            of: find.text('Retry fix · pebble_sync'),
-            matching: find.byType(ChatRow),
-          ),
-        );
-        await pumpThrough(tester);
-        await tester.tap(find.text('Open screen'));
-        await pumpThrough(tester);
-        await takeTheKeys(tester);
-        await pumpThrough(tester);
-
-        await tester.enterText(typeField, 'go?');
-        await tester.pump();
-
-        expect(tester.widget<EditableText>(typeField).controller.text, 'go');
-      });
-
       testWidgets('when the keyboard comes up, '
-          'then where you type stands on it.', (tester) async {
+          'then the box stands on it.', (tester) async {
         setPhoneDrawingSize(tester);
         final backend = FakeBackend(
           chats: FailedState.atRest(FailedState.blocked),
@@ -1110,8 +1292,6 @@ void main() {
         );
         await pumpThrough(tester);
         await tester.tap(find.text('Open screen'));
-        await pumpThrough(tester);
-        await takeTheKeys(tester);
         await pumpThrough(tester);
 
         tester.view.viewInsets = const FakeViewPadding(bottom: 300);
@@ -1125,10 +1305,101 @@ void main() {
     },
   );
 
+  group(
+    'Given Retry fix\'s agent\'s screen pushed over its chat, Run the tests. written in its box,',
+    () {
+      testWidgets('when you hold Send, '
+          'then the box empties, and its words wait in the staged tab.', (
+        tester,
+      ) async {
+        final backend = FakeBackend(
+          chats: FailedState.atRest(FailedState.blocked),
+          threads: {ChatState.retryFix.id: FailedState.thread},
+        )..screens[ChatState.retryFix.id] = FailedState.screen;
+        await pushRetryFixScreen(tester, backend);
+        await tester.enterText(boxField, 'Run the tests.');
+        await tester.pump();
+
+        await tester.longPress(onScreen(find.byType(SendButton)));
+        await settle(tester);
+
+        expect(tester.widget<EditableText>(boxField).controller.text, '');
+        expect(stagedStack, findsOneWidget);
+      });
+
+      testWidgets(
+        'when you hold Send, '
+        'then within motion.md\'s limit the staged tab stands on the box\'s top edge, the keys row lifted above it.',
+        (tester) async {
+          final backend = FakeBackend(
+            chats: FailedState.atRest(FailedState.blocked),
+            threads: {ChatState.retryFix.id: FailedState.thread},
+          )..screens[ChatState.retryFix.id] = FailedState.screen;
+          await pushRetryFixScreen(tester, backend);
+          await tester.enterText(boxField, 'Run the tests.');
+          await tester.pump();
+
+          await tester.longPress(onScreen(find.byType(SendButton)));
+          final moved = await settle(tester);
+
+          final edge = tester.getRect(box);
+          final tab = tester.getRect(stagedTab);
+          expect(moved, lessThanOrEqualTo(motionLimit));
+          expect(edge.top, inExclusiveRange(tab.top, tab.bottom));
+          expect(tester.getRect(enterKey).bottom, lessThanOrEqualTo(tab.top));
+        },
+      );
+
+      testWidgets(
+        'when you hold Send, '
+        'then the keys row glides up as the tab rises, part way at the middle of its motion.',
+        (tester) async {
+          final backend = FakeBackend(
+            chats: FailedState.atRest(FailedState.blocked),
+            threads: {ChatState.retryFix.id: FailedState.thread},
+          )..screens[ChatState.retryFix.id] = FailedState.screen;
+          await pushRetryFixScreen(tester, backend);
+          await tester.enterText(boxField, 'Run the tests.');
+          await tester.pump();
+          final before = tester.getRect(enterKey).top;
+
+          await tester.longPress(onScreen(find.byType(SendButton)));
+          await tester.pump(Motion.full.medium ~/ 2);
+          final midway = tester.getRect(enterKey).top;
+          await settle(tester);
+          final after = tester.getRect(enterKey).top;
+
+          expect(midway, inExclusiveRange(after, before));
+        },
+      );
+
+      testWidgets('when you hold Send and tap the staged tab, '
+          'then the box holds Run the tests. again.', (tester) async {
+        final backend = FakeBackend(
+          chats: FailedState.atRest(FailedState.blocked),
+          threads: {ChatState.retryFix.id: FailedState.thread},
+        )..screens[ChatState.retryFix.id] = FailedState.screen;
+        await pushRetryFixScreen(tester, backend);
+        await tester.enterText(boxField, 'Run the tests.');
+        await tester.pump();
+
+        await tester.longPress(onScreen(find.byType(SendButton)));
+        await settle(tester);
+        await tester.tap(stagedTab);
+        await settle(tester);
+
+        expect(
+          tester.widget<EditableText>(boxField).controller.text,
+          'Run the tests.',
+        );
+      });
+    },
+  );
+
   testWidgets(
     'Given reduced motion and Retry fix\'s agent\'s screen pushed over its chat, '
-    'when you tap Take the keys, '
-    'then one frame puts the keys and where you type in place, and nothing moves.',
+    'when you tap its terminal, '
+    'then one frame shows the keys note, and nothing moves.',
     (tester) async {
       setReducedMotion(tester);
       setPhoneDrawingSize(tester);
@@ -1147,21 +1418,20 @@ void main() {
       await tester.tap(find.text('Open screen'));
       await pumpThrough(tester);
 
-      await tester.tap(onScreen(find.text('Take the keys')));
+      await tester.tap(terminalIn(emergency));
       await tester.pump();
+      final shown = drawnOpacityOf(tester, keysNote);
+      final moving = tester.hasRunningAnimations;
+      // Past the terminal's wait for a second tap.
+      await tester.pump(kDoubleTapTimeout);
 
-      expect(drawnOpacityOf(tester, typeField), 1);
-      expect(
-        tester.getRect(onScreen(find.text('Enter'))).bottom,
-        lessThan(tester.getRect(typeField).top),
-      );
-      expect(onScreen(find.text('Take the keys')), findsNothing);
-      expect(tester.hasRunningAnimations, isFalse);
+      expect(shown, 1);
+      expect(moving, isFalse);
     },
   );
 
   testWidgets(
-    'Given reduced motion and Retry fix\'s agent\'s screen pushed over its chat, its keys taken, '
+    'Given reduced motion and Retry fix\'s agent\'s screen pushed over its chat, '
     'when you tap Ctrl+C, '
     'then one frame shows its question and nothing moves.',
     (tester) async {
@@ -1188,10 +1458,8 @@ void main() {
       await pumpThrough(tester);
       await tester.tap(find.text('Open screen'));
       await pumpThrough(tester);
-      await takeTheKeys(tester);
-      await pumpThrough(tester);
 
-      await tester.tap(onScreen(find.text('Ctrl+C')));
+      await tester.tap(onScreen(find.text('^C')));
       await tester.pump();
 
       expect(

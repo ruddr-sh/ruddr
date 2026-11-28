@@ -9,7 +9,6 @@ import 'package:ruddr_flutter/src/shell/info_run.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
-import 'package:ruddr_flutter/src/shell/screen_view.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
@@ -860,40 +859,6 @@ void main() {
 
         expect(backend.sent, isEmpty);
       });
-    },
-  );
-
-  testWidgets(
-    'Given where you type to the agent on the phone, 40 px tall, with "ls" typed, '
-    'when you tap 26 px right of Send\'s centre, '
-    'then "ls" is sent.',
-    (tester) async {
-      setPhoneDrawingSize(tester);
-      final sent = <String>[];
-      await pumpOnGround(
-        tester,
-        Stack(
-          children: [
-            Positioned(
-              left: 20,
-              top: 100,
-              width: 300,
-              child: ScreenTypeRow(
-                controller: TextEditingController(text: 'ls'),
-                onSend: sent.add,
-                height: 40,
-              ),
-            ),
-          ],
-        ),
-      );
-
-      await tester.tapAt(
-        tester.getCenter(find.byType(SendButton)) + const Offset(26, 0),
-      );
-      await tester.pump();
-
-      expect(sent, ['ls']);
     },
   );
 

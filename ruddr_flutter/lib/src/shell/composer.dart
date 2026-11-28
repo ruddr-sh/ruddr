@@ -117,6 +117,7 @@ class Composer extends StatelessWidget {
     this.over,
     this.autofocus = false,
     this.typeIn,
+    this.floats = false,
   });
 
   /// What the chat it writes to is known by, which keeps what it holds in
@@ -172,6 +173,9 @@ class Composer extends StatelessWidget {
   /// other one after it, takes the keys.
   final Object? typeIn;
 
+  /// Whether it floats over what's under it ([MessageBox.floats]).
+  final bool floats;
+
   /// How tall the composer is at the least, at [context]'s sizes: its edge
   /// and Send, with no room left for what you write, which then scrolls
   /// inside itself. It holds only what you write: what the agent does is the
@@ -202,6 +206,7 @@ class Composer extends StatelessWidget {
           over: over,
           autofocus: autofocus,
           typeIn: typeIn,
+          floats: floats,
         ),
       ),
     );
@@ -489,6 +494,7 @@ class MessageBox extends HookConsumerWidget {
     this.lead,
     this.trailing,
     this.ground,
+    this.floats = false,
     this.growsUp = true,
     this.focus,
     this.ready,
@@ -560,6 +566,11 @@ class MessageBox extends HookConsumerWidget {
 
   /// Its ground, the well's when null.
   final Color? ground;
+
+  /// Whether it floats over what's under it, with the shadow of what
+  /// floats (`--shadow-2`), as the chat's box slid up over its agent's
+  /// terminal (`.composer.up`).
+  final bool floats;
 
   /// Whether it grows upward, its foot standing where it is, as at a
   /// chat's or a decision's foot, or downward, its top standing, as in a
@@ -1379,6 +1390,7 @@ class MessageBox extends HookConsumerWidget {
             decoration: BoxDecoration(
               color: ground ?? palette.well,
               borderRadius: BorderRadius.circular(look.radius),
+              boxShadow: floats ? palette.shadow2 : null,
             ),
             // A line inside its edge, drawn over it as an inset shadow is, so
             // it takes no room.

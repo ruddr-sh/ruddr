@@ -10,7 +10,6 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
 import '../model/role.dart';
-import '../model/thread.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
@@ -29,13 +28,12 @@ import 'agent_card.dart';
 import 'bring_in.dart';
 import 'bring_in_view.dart';
 import 'chat_avatar.dart';
+import 'chat_composer.dart';
 import 'chat_name.dart';
 import 'chat_doors.dart';
 import 'chat_menu.dart';
 import 'chat_models.dart';
 import 'composer.dart';
-import 'composer_images.dart';
-import 'context_donut.dart';
 import 'empty_states.dart';
 import 'input_while_shown.dart';
 import 'kept_views.dart';
@@ -44,14 +42,12 @@ import 'new_chat.dart';
 import 'news.dart';
 import 'open_chat.dart';
 import 'pause.dart';
-import 'pause_all.dart';
 import 'project_rename.dart' show ChatProjectName, RenamingAfter;
 import 'project_view.dart';
 import 'rail_state.dart';
 import 'role_menu.dart';
 import 'roles_view.dart';
 import 'screen_view.dart';
-import 'staged.dart';
 import 'staged_tab.dart';
 import 'state_panel.dart';
 import 'state_strip.dart';
@@ -945,69 +941,15 @@ class ChatBody extends ConsumerWidget {
               ),
             ),
           );
-    final composer = Composer(
-      draft: known,
-      hint: draft == null
-          ? 'Message ${chat.name}…'
-          : 'What should this chat work on?',
-      autofocus: draft != null,
+    final composer = ChatComposer(
+      known: known,
+      chat: chat,
+      draft: draft,
       // Its row in the rail puts you in it on the desktop.
       typeIn: draft == null
           ? ref.watch(
               typeInProvider.select((ask) => ask?.chat == chat.id ? ask : null),
             )
-          : null,
-      // What you send shows in the thread at once, on its way (chat.md,
-      // *Your message shows as you send it*); a new chat's first message
-      // starts its agent, and shows once the server has it. Its images go
-      // with it.
-      onSend: draft == null
-          ? (text, images) => ref
-                .read(threadProvider(chat.id).notifier)
-                .send(text, images: images)
-          : (text, images) => ref
-                .read(newChatProvider.notifier)
-                .send(draft.key, text, images: images),
-      ready: draft == null ? null : ref.read(newChatProvider.notifier).ready,
-      // Ctrl+Enter's stop key goes only to an agent at work, as its Stop
-      // does ([Chat.atWork]; A162), and never cuts the turn end a pause
-      // waits on.
-      interrupt: switch (chat) {
-        Chat(atWork: true, pausing: false, paused: false) when draft == null =>
-          () => pressStopKey(ref, chat.id),
-        _ => null,
-      },
-      queued: () => ref
-          .read(threadProvider(chat.id))
-          .items
-          .any((item) => item is YourMessage && item.queued && !item.held),
-      // Up takes back what you queued (shell.md, *Up takes the queue back*),
-      // with its images.
-      pull: draft == null
-          ? () => pullBackFrom(ref.read(backendProvider), chat.id)
-          : null,
-      // What you wrote stages on the chat's list, and comes back from it
-      // (chat.md, *Stage a message, send another, bring it back*): a new
-      // chat's, kept on this device alone until its agent starts, stages
-      // nothing.
-      stage: draft == null
-          ? () => ref.read(stagedProvider.notifier).stage(chat.id)
-          : null,
-      bringBack: draft == null
-          ? () => ref.read(stagedProvider.notifier).bringBack(chat.id)
-          : null,
-      // Its agent's context, once the server knows it (SPEC §22).
-      beside: switch (chat.context) {
-        final context? when draft == null => ContextDonut(
-          chat: chat.id,
-          agentContext: context,
-        ),
-        _ => null,
-      },
-      // Paused by Pause all, it says so, and brings this chat back alone
-      // (the shell page, paused).
-      over: draft == null && chat.inPauseAll && chat.paused
-          ? PausedWithAll(chat: chat)
           : null,
     );
     // The composer grows only into the room the thread can give it, and
@@ -1087,14 +1029,14 @@ class ChatBody extends ConsumerWidget {
     return SeesChat(
       chat: draft == null ? chat.id : draft.started,
       child: CustomMultiChildLayout(
-        delegate: _ComposerUnderThread(),
+        delegate: ComposerUnder(),
         children: [
           // Its state full screen on a phone turned sideways, the composer
           // slides down out of sight as the thread's room takes its place,
           // and back up as the state comes back (L148); what it held stays
           // in its draft.
           LayoutId(
-            id: _ChatPart.composer,
+            id: ComposerPart.composer,
             child: Fold(
               cutsOpen: false,
               child: draft == null && fullStateIn(context, ref, chat.id)
@@ -1102,10 +1044,10 @@ class ChatBody extends ConsumerWidget {
                   : foot,
             ),
           ),
-          LayoutId(id: _ChatPart.thread, child: thread),
+          LayoutId(id: ComposerPart.above, child: thread),
           if (tab != null)
             LayoutId(
-              id: _ChatPart.staged,
+              id: ComposerPart.staged,
               // Dimmed in its preview with the composer, and taking nothing.
               child: IgnorePointer(
                 ignoring: inert,
@@ -1123,48 +1065,6 @@ class ChatBody extends ConsumerWidget {
       ),
     );
   }
-}
-
-enum _ChatPart { thread, composer, staged }
-
-/// The composer on the chat's foot, as tall as it needs up to all the room,
-/// the thread in what it leaves, and what's staged standing on the
-/// composer's top edge, over the thread's foot.
-class _ComposerUnderThread extends MultiChildLayoutDelegate {
-  @override
-  void performLayout(Size size) {
-    final composer = layoutChild(
-      _ChatPart.composer,
-      BoxConstraints(
-        minWidth: size.width,
-        maxWidth: size.width,
-        maxHeight: size.height,
-      ),
-    );
-    final thread = math.max(0.0, size.height - composer.height);
-    layoutChild(
-      _ChatPart.thread,
-      BoxConstraints.tight(Size(size.width, thread)),
-    );
-    positionChild(_ChatPart.composer, Offset(0, thread));
-    if (hasChild(_ChatPart.staged)) {
-      final staged = layoutChild(
-        _ChatPart.staged,
-        BoxConstraints(
-          minWidth: size.width,
-          maxWidth: size.width,
-          maxHeight: thread,
-        ),
-      );
-      positionChild(
-        _ChatPart.staged,
-        Offset(0, thread - staged.height + StagedTab.under),
-      );
-    }
-  }
-
-  @override
-  bool shouldRelayout(_ComposerUnderThread oldDelegate) => false;
 }
 
 /// Preview, by the name of a chat shown as the pointer rests on its row

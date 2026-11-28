@@ -1,8 +1,9 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
+import 'package:ruddr_flutter/src/phone/emergency_screen.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
-import 'package:ruddr_flutter/src/shell/screen_view.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -10,6 +11,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import 'emergency_test.dart' show enterKey, stagedTab;
 import 'sideways_test.dart' show setKeyboard, setSideways, sideways;
 
 /// A phone 360 px tall turned sideways, as a Galaxy S23 is: as wide as a
@@ -290,9 +292,9 @@ void main() {
   );
 
   testWidgets(
-    'Given Retry fix\'s agent\'s screen open on a phone 360 px tall turned sideways, its keys taken, '
+    'Given Retry fix\'s agent\'s screen open on a phone 360 px tall turned sideways, '
     'when a 220 px keyboard comes up, '
-    'then nothing overflows, and where you type to the agent stays whole above the keyboard.',
+    'then nothing overflows, and its box stands uncut above the keyboard, as a chat\'s composer does.',
     (tester) async {
       setShortSideways(tester);
       final backend = FakeBackend(
@@ -304,18 +306,91 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Open screen'));
       await settle(tester);
-      await tester.tap(find.text('Take the keys'));
-      await settle(tester);
-      final rowBefore = tester.getRect(find.byType(ScreenTypeRow));
+      final box = find.descendant(
+        of: find.byType(EmergencyScreen),
+        matching: find.byType(MessageBox),
+      );
 
       setKeyboard(tester, 220);
       await tester.pump();
 
       expect(tester.takeException(), isNull);
-      final row = tester.getRect(find.byType(ScreenTypeRow));
-      expect(row.height, moreOrLessEquals(rowBefore.height));
+      final row = tester.getRect(box);
+      expect(drawnShareOf(tester, box), 1);
       expect(row.top, greaterThanOrEqualTo(shortBars.top));
       expect(row.bottom, lessThanOrEqualTo(shortSideways.height - 220));
+    },
+  );
+
+  testWidgets(
+    'Given Retry fix\'s agent\'s screen open on a phone 360 px tall turned sideways, Check the logs. staged in its chat, '
+    'when a 220 px keyboard comes up, '
+    'then nothing overflows, and its box and the staged tab on it stand uncut above the keyboard.',
+    (tester) async {
+      setShortSideways(tester);
+      final backend = FakeBackend(
+        chats: FailedState.atRest(FailedState.blocked),
+        threads: {ChatState.retryFix.id: FailedState.thread},
+      )..screens[ChatState.retryFix.id] = FailedState.screen;
+      backend.stageElsewhere(ChatState.retryFix.id, 'Check the logs.');
+      await pumpApp(tester, backend: backend);
+      openChat(tester, ChatState.retryFix.id);
+      await settle(tester);
+      await tester.tap(find.text('Open screen'));
+      await settle(tester);
+      final screen = find.byType(EmergencyScreen);
+      final box = find.descendant(
+        of: screen,
+        matching: find.byType(MessageBox),
+      );
+
+      setKeyboard(tester, 220);
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+      expect(
+        [drawnShareOf(tester, box), drawnShareOf(tester, stagedTab)],
+        [1, 1],
+      );
+      expect(
+        tester.getRect(box).bottom,
+        lessThanOrEqualTo(shortSideways.height - 220),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Retry fix\'s agent\'s screen open on a phone 360 px tall turned sideways, Check the logs. staged in its chat, and a 220 px keyboard up for its box, '
+    'when you tap the staged tab, '
+    'then the keys row glides down as the tab folds, part way at the middle of its motion.',
+    (tester) async {
+      setShortSideways(tester);
+      final backend = FakeBackend(
+        chats: FailedState.atRest(FailedState.blocked),
+        threads: {ChatState.retryFix.id: FailedState.thread},
+      )..screens[ChatState.retryFix.id] = FailedState.screen;
+      backend.stageElsewhere(ChatState.retryFix.id, 'Check the logs.');
+      await pumpApp(tester, backend: backend);
+      openChat(tester, ChatState.retryFix.id);
+      await settle(tester);
+      await tester.tap(find.text('Open screen'));
+      await settle(tester);
+      final screen = find.byType(EmergencyScreen);
+      await tester.tap(
+        find.descendant(of: screen, matching: find.byType(MessageBox)),
+      );
+      setKeyboard(tester, 220);
+      await settle(tester);
+      final before = tester.getRect(enterKey).top;
+
+      await tester.tap(stagedTab);
+      await tester.pump();
+      await tester.pump(Motion.full.medium ~/ 2);
+      final midway = tester.getRect(enterKey).top;
+      await settle(tester);
+      final after = tester.getRect(enterKey).top;
+
+      expect(midway, inExclusiveRange(before, after));
     },
   );
 }

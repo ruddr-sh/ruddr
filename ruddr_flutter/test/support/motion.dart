@@ -151,6 +151,14 @@ Rect uncutOf(WidgetTester tester, Finder finder) {
   return uncut;
 }
 
+/// How much of what [finder] finds the clips around it leave to draw, of
+/// its height, as a sheet rising from under an edge shows.
+double drawnShareOf(WidgetTester tester, Finder finder) {
+  final rect = tester.getRect(finder);
+  final shown = uncutOf(tester, finder).intersect(rect);
+  return shown.height <= 0 ? 0 : shown.height / rect.height;
+}
+
 /// How many frames the app asks for while [time] passes, looking every
 /// millisecond and drawing each frame as it is asked: one a step while a
 /// working avatar moves (avatars.md, *Light on the GPU*), none while nothing

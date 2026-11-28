@@ -555,7 +555,10 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
                                     keys[chat.id] ?? chat.id,
                                     screen: true,
                                   ),
-                              child: EmergencyScreen(chat: chat),
+                              child: EmergencyScreen(
+                                known: keys[chat.id] ?? chat.id,
+                                chat: chat,
+                              ),
                             ),
                           ),
                         ),

@@ -21,10 +21,16 @@ import 'push_test.dart' show chatLeft, onChat, rowOf;
 /// changes as it crosses the phone's.
 const desktopWindow = Size(1280, 915);
 
-/// Finds where you type on [view]: a chat's composer, the agent's screen on
-/// the phone, or the desktop's screen view.
-Finder typingOn(Type view) =>
-    find.descendant(of: find.byType(view), matching: find.byType(EditableText));
+/// Finds where you write in the chat's box on [view]: a chat's composer,
+/// the agent's screen on the phone, or the desktop's screen view, once its
+/// box slid up.
+Finder typingOn(Type view) => find.descendant(
+  of: find.byType(view),
+  matching: find.descendant(
+    of: find.byType(MessageBox),
+    matching: find.byType(EditableText),
+  ),
+);
 
 /// What is typed on [view].
 String typedOn(WidgetTester tester, Type view) =>
@@ -33,12 +39,6 @@ String typedOn(WidgetTester tester, Type view) =>
 /// How far from the screen's left the agent's screen stands.
 double screenLeft(WidgetTester tester) =>
     tester.getTopLeft(find.byType(EmergencyScreen)).dx;
-
-/// Takes the keys of the agent's screen and lets them come in.
-Future<void> takeKeys(WidgetTester tester) async {
-  await tester.tap(find.text('Take the keys'));
-  await settle(tester);
-}
 
 void main() {
   testWidgets('Given Retry fix\'s agent\'s screen open in a desktop window, '
@@ -147,9 +147,9 @@ void main() {
   });
 
   testWidgets(
-    'Given Retry fix\'s agent\'s screen open in a window as narrow as a phone, its keys taken and status typed on it, '
-    'when the window widens to a desktop\'s width, '
-    'then the chat area shows the screen with status still typed, with nothing thrown.',
+    'Given Retry fix\'s agent\'s screen open in a window as narrow as a phone, status written in its box, '
+    'when the window widens to a desktop\'s width and you click the screen\'s sliver, '
+    'then the box slid up still holds status, with nothing thrown.',
     (tester) async {
       setPhoneDrawingSize(tester);
       final backend = FakeBackend(
@@ -161,12 +161,13 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Open screen'));
       await settle(tester);
-      await takeKeys(tester);
       await tester.enterText(typingOn(EmergencyScreen), 'status');
 
       tester.view.physicalSize = desktopWindow;
       await tester.pump();
       await tester.pump(motionLimit);
+      await tester.tap(find.byType(BoxSliver));
+      await settle(tester);
 
       expect(typedOn(tester, ScreenView), 'status');
       expect(backend.pressed, isEmpty);
@@ -175,9 +176,9 @@ void main() {
   );
 
   testWidgets(
-    'Given Retry fix\'s agent\'s screen open in a window as narrow as a phone, its keys taken and status typed on it, '
+    'Given Retry fix\'s agent\'s screen open in a window as narrow as a phone, status written in its box, '
     'when the window widens to a desktop\'s width and narrows back, '
-    'then the screen shows in place over its chat with status still typed, with nothing thrown.',
+    'then the screen shows in place over its chat, its box still holding status, with nothing thrown.',
     (tester) async {
       setPhoneDrawingSize(tester);
       final backend = FakeBackend(
@@ -189,7 +190,6 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Open screen'));
       await settle(tester);
-      await takeKeys(tester);
       await tester.enterText(typingOn(EmergencyScreen), 'status');
 
       tester.view.physicalSize = desktopWindow;
@@ -210,7 +210,7 @@ void main() {
   );
 
   testWidgets(
-    'Given Retry fix\'s agent\'s screen open in a window as narrow as a phone, its keys taken and status typed on it, '
+    'Given Retry fix\'s agent\'s screen open in a window as narrow as a phone, status written in its box, '
     'when the window widens to a desktop\'s width, narrows back and Back is pressed, '
     'then its chat shows without status being pressed, with nothing thrown.',
     (tester) async {
@@ -224,7 +224,6 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Open screen'));
       await settle(tester);
-      await takeKeys(tester);
       await tester.enterText(typingOn(EmergencyScreen), 'status');
 
       tester.view.physicalSize = desktopWindow;

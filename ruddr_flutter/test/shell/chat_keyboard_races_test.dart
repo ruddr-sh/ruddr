@@ -192,7 +192,6 @@ void main() {
       backend.screens[started.id] = 'The agent stopped.';
       await deliver(tester);
       await screens.showScreenWithKeys(tester, started.id);
-      await screens.clickIntoScreen(tester);
       final keyBefore = container.read(chatKeysProvider)[started.id];
 
       backend.reply.complete();

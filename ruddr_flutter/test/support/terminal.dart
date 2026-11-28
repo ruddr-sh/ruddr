@@ -4,8 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/widgets/wheel_glide.dart';
 import 'package:xterm/xterm.dart';
 
-import 'motion.dart';
-
 /// The agent's live terminal drawn in [view], a screen view or the phone's
 /// screen.
 Finder terminalIn(Finder view) =>
@@ -62,17 +60,7 @@ Rect terminalShows(WidgetTester tester, Finder view) => tester.getRect(
       .first,
 );
 
-/// Takes the keys of the agent's screen, as Take the keys at its foot does,
-/// and lets where you type come in.
-Future<void> takeTheKeys(WidgetTester tester) async {
-  await tester.tap(find.text('Take the keys'));
-  await tester.pump();
-  await tester.pump(motionLimit);
-  await tester.pump();
-}
-
-/// Clicks into [view]'s live terminal, which takes the keys once you took
-/// them ([takeTheKeys]).
+/// Clicks into [view]'s live terminal, which takes the keys.
 Future<void> clickIntoTerminal(WidgetTester tester, Finder view) async {
   await tester.tap(terminalIn(view));
   // Past the terminal's wait for a second click.

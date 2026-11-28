@@ -5,35 +5,37 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/click_beside.dart';
 import '../widgets/escape_order.dart';
+import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
-import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
+import 'chat_composer.dart';
 import 'composer.dart';
 import 'copy_button.dart';
 import 'input_while_shown.dart';
 import 'live_terminal.dart';
 import 'open_chat.dart';
 import 'window_bar.dart';
+import 'window_keys.dart';
 
-/// What each chat's screen sends its agent, and what you type there until
-/// you send it, which stays while you're away. Keys go out one at a time, in
-/// the order pressed, whether or not the screen still shows: what you type
-/// waits for the keys before it. One that fails stops what waits behind it,
-/// which would go in after only a part of what came before, and the lines
-/// typed among them come back to where you type, in their order, ahead of
-/// what you typed since.
-final screenKeysProvider = NotifierProvider.family<ScreenKeys, String, ChatId>(
+/// What each chat's screen sends its agent. Keys go out one at a time, in
+/// the order pressed, whether or not the screen still shows; one that fails
+/// drops those that waited behind it, which would go in after only a part
+/// of what came before.
+final screenKeysProvider = NotifierProvider.family<ScreenKeys, void, ChatId>(
   ScreenKeys.new,
 );
 
-class ScreenKeys extends Notifier<String> {
+class ScreenKeys extends Notifier<void> {
   ScreenKeys(this.chat);
 
   final ChatId chat;
@@ -45,146 +47,117 @@ class ScreenKeys extends Notifier<String> {
   /// it.
   var _drops = 0;
 
-  /// The lines typed whose keys haven't all gone, the oldest first.
-  var _lines = <String>[];
-
-  /// What you're typing to the agent.
   @override
-  String build() => '';
-
-  /// Keeps [text] as what you're typing.
-  void write(String text) {
-    if (state != text) state = text;
-  }
+  void build() {}
 
   /// Presses [key] in the agent, once the keys before it went.
-  void press(String key) => _send([key]);
-
-  /// Types [line] in the agent, then Enter, once the keys before it went.
-  void type(String line) => _send([...line.characters, 'enter'], line: line);
-
-  void _send(List<String> presses, {String? line}) {
+  void press(String key) {
     final backend = ref.read(backendProvider);
     final drop = _drops;
-    if (line != null) _lines.add(line);
     _out = _out.then((_) async {
       if (drop != _drops) return;
       try {
-        for (final key in presses) {
-          await backend.keys(chat, key);
-        }
-        if (line != null) _lines.removeAt(0);
+        await backend.keys(chat, key);
       } catch (error, stack) {
-        _failed(error, stack);
+        _drops++;
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'ruddr',
+            context: ErrorDescription('while pressing a key in the agent'),
+          ),
+        );
       }
     });
   }
-
-  void _failed(Object error, StackTrace stack) {
-    _drops++;
-    if (ref.mounted) {
-      state = [..._lines, state].where((line) => line.isNotEmpty).join(' ');
-    }
-    _lines = [];
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription('while pressing a key in the agent'),
-      ),
-    );
-  }
-}
-
-/// Whether you took the keys of the screen open now (shell.md, *The
-/// agent's live terminal*): it opens watching only, so no key of yours
-/// reaches its agent, and Take the keys at its foot lets you type, until it
-/// closes; opened again, it watches again. Both devices' views read it, so
-/// the one that takes the other's place as the window crosses the phone's
-/// width keeps it.
-final screenKeysTakenProvider = NotifierProvider<ScreenKeysTaken, bool>(
-  ScreenKeysTaken.new,
-);
-
-class ScreenKeysTaken extends Notifier<bool> {
-  @override
-  bool build() {
-    ref.watch(openScreenProvider);
-    return false;
-  }
-
-  /// Takes the keys: what you type goes to the agent.
-  void take() => state = true;
-}
-
-/// What you type to [chat]'s agent until you send it, which stays the
-/// chat's while you're away ([screenKeysProvider]), and into which a line
-/// that didn't go comes back.
-TextEditingController useScreenTyping(WidgetRef ref, ChatId chat) {
-  final keys = ref.read(screenKeysProvider(chat).notifier);
-  final typing = useTextEditingController(
-    text: ref.read(screenKeysProvider(chat)),
-  );
-  useEffect(() {
-    void wrote() => keys.write(typing.text);
-    typing.addListener(wrote);
-    return () => typing.removeListener(wrote);
-  }, [typing, keys]);
-  ref.listen(screenKeysProvider(chat), (_, text) {
-    if (text == typing.text) return;
-    typing.value = TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
-  });
-  return typing;
 }
 
 /// The agent's screen in place of its chat (the shell page, emergency;
-/// shell.md, *The agent's live terminal*): its live terminal, streamed as it
-/// changes ([TerminalScreen]), for whatever its card can't answer. It opens
-/// watching only; Take the keys at its foot puts your keyboard in it, and
-/// then a click into it does again, one key per press, Ctrl+C asking first,
-/// with where you type beside it, whose text goes in with Enter. Both go
-/// out in turn ([screenKeysProvider]). Esc goes back to the chat, unless the
-/// terminal has your keys, which passes it on to the agent.
+/// terminal.md): its live terminal, streamed as it changes
+/// ([TerminalScreen]), over the chat's own box, which waits docked at its
+/// foot as a sliver ([BoxSliver]). A click on the sliver slides the box up
+/// over the terminal's prompt, the same composer as the chat's
+/// ([ChatComposer]), with what's staged on its top edge ([StagedOver]), and
+/// it slides back down after a send, or Esc. A click in the terminal takes
+/// the keys, one per press, Ctrl+C asking first in the box's place, until a
+/// click anywhere else, or Ctrl+`, gives them back; they go out in turn
+/// ([screenKeysProvider]). Esc goes back to the chat, unless the terminal
+/// has your keys, which passes it on to the agent.
 class ScreenView extends HookConsumerWidget {
   const ScreenView({super.key, required this.known, required this.chat});
 
   /// What its chat is known by in the chat area, the key its new chat had
-  /// or its id, as its thread's view is.
+  /// or its id, as its thread's view is, and so its composer's draft.
   final Object? known;
 
   final Chat chat;
 
-  /// How tall it is at the least: its header, 49 px, and where you type,
-  /// 28, with the room around it, 16 above the screen's text, 12 under it
-  /// and 16 at the foot, the text then having none.
-  static const least = 49.0 + 16 + 12 + 28 + 16;
+  /// How tall it is at the least: its header, 49 px, and the room above the
+  /// screen's text, 16, and under it, where the box waits docked, the text
+  /// then having none.
+  static const least = 49.0 + 16 + _dock;
+
+  /// The room under the terminal, where the box waits docked (`.dockpad`):
+  /// its sliver, and a gap above it, so that at rest the sliver never
+  /// covers the terminal's last line (n23).
+  static const _dock = 18.0;
+
+  /// How far above the foot the box stands, slid up (`.composer.up`).
+  static const _upFoot = 10.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final taken = ref.watch(screenKeysTakenProvider);
-    final asking = useState(false);
-    // Watching, the terminal takes no focus, so no key reaches its agent.
-    final focus = useFocusNode(debugLabel: 'Screen', canRequestFocus: taken);
     final keys = ref.read(screenKeysProvider(chat.id).notifier);
-    final typing = useScreenTyping(ref, chat.id);
+    final asking = useState(false);
+    // The box slid up, by the ask that put you in it; null while it waits
+    // docked.
+    final up = useState<Object?>(null);
+    // Whether a click put your keys in the terminal, until they're given
+    // back: only then can it take the focus, so that a drag, which only
+    // selects, never does.
+    final clicked = useState(false);
+    final focus = useFocusNode(
+      debugLabel: 'Screen',
+      canRequestFocus: clicked.value,
+    );
+    useEffect(() {
+      void moved() {
+        if (focus.hasFocus || !context.mounted) return;
+        // The window going to the background keeps them: the focus comes
+        // back to the terminal with the window.
+        final life = WidgetsBinding.instance.lifecycleState;
+        if (life == null || life == AppLifecycleState.resumed) {
+          clicked.value = false;
+        }
+      }
+
+      focus.addListener(moved);
+      return () => focus.removeListener(moved);
+    }, [focus]);
+    // The terminal and Ctrl+C's question, a click on either keeping the
+    // keys where they are.
+    final keysGroup = useMemoized(Object.new);
+
+    // A click in the terminal takes the keys, the box giving way as the
+    // page's state draws it, docked.
+    void take() {
+      up.value = null;
+      clicked.value = true;
+      focus
+        ..canRequestFocus = true
+        ..requestFocus();
+    }
+
+    void giveBack() {
+      if (focus.hasFocus) focus.unfocus();
+    }
 
     void askedCtrlC(bool yes) {
       asking.value = false;
       if (yes) keys.press('ctrl+c');
       focus.requestFocus();
-    }
-
-    // Taking the keys puts them in the terminal at once.
-    void take() {
-      ref.read(screenKeysTakenProvider.notifier).take();
-      focus
-        ..canRequestFocus = true
-        ..requestFocus();
     }
 
     // Esc goes back to the chat while it shows, as ‹ Chat does: what has
@@ -197,6 +170,43 @@ class ScreenView extends HookConsumerWidget {
       }),
       [known],
     );
+    // The box slid up takes Esc before that, sliding back down.
+    final raised = up.value != null;
+    useEffect(
+      () => raised
+          ? EscapeOrder.join(() {
+              up.value = null;
+              return true;
+            })
+          : null,
+      [raised],
+    );
+
+    // The box, or Ctrl+C's question in its place, slides up from the
+    // sliver as a sheet does, and back down into it (motion.md).
+    final motion = Motion.of(context);
+    final rise = useAnimationController(duration: motion.medium);
+    rise.duration = motion.medium;
+    final rising = useMemoized(() => Motion.curved(rise), [rise]);
+    useEffect(() => rising.dispose, [rising]);
+    final shows = asking.value || raised;
+    useEffect(() {
+      shows ? rise.forward() : rise.reverse();
+      return null;
+    }, [shows]);
+    // What it showed last stays as it slides back down.
+    final question = useRef(false);
+    if (shows) question.value = asking.value;
+    // Under reduced motion it stands where it goes in the frame that asks
+    // it to.
+    final still = useMemoized(() => AlwaysStoppedAnimation(shows ? 1.0 : 0.0), [
+      shows,
+    ]);
+    final risen = motion.medium == Duration.zero ? still : rising;
+    // It's there from the frame that asks it to rise, taking keys as it
+    // moves (motion.md), until it's back down.
+    final down = useListenableSelector(risen, () => risen.value == 0);
+    final margin = Sizes.of(context).composerMargin;
 
     final word = chat.word;
     // No key or click reaches its agent once it leaves: back to its chat, to
@@ -269,83 +279,189 @@ class ScreenView extends HookConsumerWidget {
             ),
           ),
           Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: _Screen(
-                      chat: chat.id,
-                      focus: focus,
-                      onKey: (key) {
-                        if (key == 'ctrl+c') {
-                          asking.value = true;
-                        } else {
-                          keys.press(key);
-                        }
-                      },
-                      asking: asking.value,
-                      onAnswer: askedCtrlC,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  // Take the keys gives way to where you type, in its place.
-                  SizedBox(
-                    height: 28,
-                    child: KeysTakenFade(
-                      taken: taken,
-                      watching: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Button(
-                          label: 'Take the keys',
-                          small: true,
-                          onPressed: take,
-                        ),
-                      ),
-                      // Ctrl+C's question takes the place where you type,
-                      // which keeps what you typed under it.
-                      typing: StateFade(
-                        on: asking.value,
-                        builder: (context, t, _) => Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            Offstage(
-                              offstage: t == 1,
-                              child: Opacity(
-                                opacity: 1 - t,
-                                child: IgnorePointer(
-                                  ignoring: asking.value,
-                                  child: ScreenTypeRow(
-                                    controller: typing,
-                                    onSend: keys.type,
-                                    height: 28,
-                                    maxWidth: 440,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            if (asking.value || t > 0)
-                              Opacity(
-                                opacity: t,
-                                child: IgnorePointer(
-                                  ignoring: !asking.value,
-                                  child: AskCtrlC(
-                                    onAnswer: askedCtrlC,
-                                    height: 28,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
+            child: Stack(
+              clipBehavior: Clip.hardEdge,
+              children: [
+                Positioned.fill(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 16, 24, _dock),
+                    child: TapRegion(
+                      groupId: keysGroup,
+                      onTapOutside: (_) => giveBack(),
+                      child: _Screen(
+                        chat: chat.id,
+                        focus: focus,
+                        onClick: take,
+                        onGiveBack: giveBack,
+                        onKey: (key) {
+                          if (key == 'ctrl+c') {
+                            asking.value = true;
+                          } else {
+                            keys.press(key);
+                          }
+                        },
+                        asking: asking.value,
+                        onAnswer: askedCtrlC,
                       ),
                     ),
                   ),
-                ],
-              ),
+                ),
+                // The box docked, which a click slides up; it gives way to
+                // the box as that rises over it.
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: IgnorePointer(
+                    ignoring: shows,
+                    child: FadeTransition(
+                      opacity: ReverseAnimation(risen),
+                      child: ComposerColumn(
+                        child: BoxSliver(onTap: () => up.value = Object()),
+                      ),
+                    ),
+                  ),
+                ),
+                if (shows || !down)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    bottom: _upFoot - margin.bottom,
+                    // At its foot, as tall as it needs up to all the room.
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      // Going back down, it takes no key or click.
+                      child: IgnorePointer(
+                        ignoring: !shows,
+                        child: ExcludeFocus(
+                          excluding: !shows,
+                          // Cut at the foot, it comes up whole from under it,
+                          // and folds back down into it.
+                          child: FoldTransition(
+                            sizeFactor: risen,
+                            alignment: Alignment.topCenter,
+                            child: question.value
+                                ? TapRegion(
+                                    groupId: keysGroup,
+                                    child: Padding(
+                                      padding: EdgeInsets.only(
+                                        bottom: margin.bottom,
+                                      ),
+                                      child: ComposerColumn(
+                                        child: AskCtrlCBox(
+                                          onAnswer: askedCtrlC,
+                                          floats: true,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                : HookConsumer(
+                                    builder: (context, ref, composer) =>
+                                        StagedOver(
+                                          chat: chat.id,
+                                          room: useStagedRoom(
+                                            context,
+                                            ref,
+                                            chat.id,
+                                          ),
+                                          child: composer!,
+                                        ),
+                                    child: ChatComposer(
+                                      known: known,
+                                      chat: chat,
+                                      typeIn: up.value,
+                                      floats: true,
+                                      onSent: () => up.value = null,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The chat's box docked at the screen view's foot (`.sliver`): a sliver on
+/// the status bar, as wide as the box, with its grab, which a click slides
+/// up.
+class BoxSliver extends StatelessWidget {
+  const BoxSliver({super.key, required this.onTap});
+
+  final VoidCallback onTap;
+
+  /// How tall it is, its grab 4 px from its top.
+  static const height = 12.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          height: height,
+          padding: const EdgeInsets.only(top: 4),
+          alignment: Alignment.topCenter,
+          decoration: BoxDecoration(
+            color: palette.well,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
+            // A line along its top, outside it.
+            boxShadow: [
+              BoxShadow(color: palette.line, offset: const Offset(0, -1)),
+            ],
+          ),
+          child: Container(
+            width: 36,
+            height: 3,
+            decoration: BoxDecoration(
+              color: palette.ink4,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The muted note at the terminal's top right while your keys go to it
+/// (`.kmute`; terminal.md, n25), right-aligned on two lines: the second
+/// says how they come back, [giveBack]. It fades in as the terminal takes
+/// the keys and out as it gives them back, and takes no click.
+class KeysNote extends StatelessWidget {
+  const KeysNote({super.key, required this.shown, required this.giveBack});
+
+  final bool shown;
+  final String giveBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return IgnorePointer(
+      child: StateFade(
+        on: shown,
+        builder: (context, t, note) =>
+            t == 0 ? const SizedBox.shrink() : Opacity(opacity: t, child: note),
+        child: Text(
+          'Your keys go to the terminal as you type.\n$giveBack',
+          textAlign: TextAlign.right,
+          softWrap: false,
+          style: TextStyle(
+            fontSize: 11.5,
+            height: 1.5,
+            color: palette.screenDim,
+          ),
+        ),
       ),
     );
   }
@@ -370,10 +486,23 @@ TextSpan screenSpan(String text, Palette palette) {
 }
 
 /// The key [Backend.keys] presses for [event], with Shift held as
-/// [shifted]: a named key, or the character it types. Null for one it can't
-/// press, or one held with Ctrl other than Ctrl+C.
-String? keyOf(KeyEvent event, {required bool shifted, required bool ctrl}) {
+/// [shifted], Ctrl as [ctrl] and Alt as [alt]: a named key, or the
+/// character it types. Ctrl with Alt is how Windows reports AltGr, so a key
+/// that types a character with both held types that character, and is
+/// never read as a shortcut (terminal.md, n1). Null for one it can't press,
+/// one held with Ctrl alone other than Ctrl+C, and one held with Alt alone.
+String? keyOf(
+  KeyEvent event, {
+  required bool shifted,
+  required bool ctrl,
+  required bool alt,
+}) {
   final key = event.logicalKey;
+  final character = event.character;
+  if (ctrl && alt) {
+    return character != null && canPress(character) ? character : null;
+  }
+  if (alt) return null;
   if (ctrl) return key == LogicalKeyboardKey.keyC ? 'ctrl+c' : null;
   if (key == LogicalKeyboardKey.enter ||
       key == LogicalKeyboardKey.numpadEnter) {
@@ -386,62 +515,33 @@ String? keyOf(KeyEvent event, {required bool shifted, required bool ctrl}) {
   if (key == LogicalKeyboardKey.arrowDown) return 'down';
   if (key == LogicalKeyboardKey.arrowLeft) return 'left';
   if (key == LogicalKeyboardKey.arrowRight) return 'right';
-  final character = event.character;
   if (character != null && canPress(character)) return character;
   return null;
 }
 
-/// What [taken] shows at the foot of the agent's screen: [watching] while
-/// it watches only, as it opens, and once you take the keys, [typing] in
-/// its place, the one fading out as the other fades in.
-class KeysTakenFade extends StatelessWidget {
-  const KeysTakenFade({
-    super.key,
-    required this.taken,
-    required this.watching,
-    required this.typing,
-  });
-
-  final bool taken;
-  final Widget watching;
-  final Widget typing;
-
-  @override
-  Widget build(BuildContext context) => StateFade(
-    on: taken,
-    builder: (context, t, _) => Stack(
-      fit: StackFit.expand,
-      children: [
-        if (!taken || t < 1)
-          Opacity(
-            opacity: 1 - t,
-            child: IgnorePointer(ignoring: taken, child: watching),
-          ),
-        if (taken || t > 0)
-          Opacity(
-            opacity: t,
-            child: IgnorePointer(ignoring: !taken, child: typing),
-          ),
-      ],
-    ),
-  );
-}
-
 /// The agent's live terminal on its ground (app.css's `.screen`;
-/// [TerminalScreen]). Once you take the keys it takes the focus when
-/// clicked, and then each key goes to the agent; its lines never wrap, and
-/// it scrolls both ways.
+/// [TerminalScreen]), whose lines never wrap and which scrolls both ways.
+/// A click in it, [onClick], takes the keys, and then each key goes to the
+/// agent but Ctrl+`, which gives them back, [onGiveBack]; a drag only
+/// selects. The keys note stands at its top right while they're yours.
 class _Screen extends HookWidget {
   const _Screen({
     required this.chat,
     required this.focus,
+    required this.onClick,
+    required this.onGiveBack,
     required this.onKey,
     required this.asking,
     required this.onAnswer,
   });
 
   final ChatId chat;
+
+  /// The terminal's focus, which only a click lets it take.
   final FocusNode focus;
+
+  final VoidCallback onClick;
+  final VoidCallback onGiveBack;
   final void Function(String key) onKey;
 
   /// Whether Ctrl+C waits for your yes, which Enter gives and Esc takes back.
@@ -451,54 +551,65 @@ class _Screen extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final focused = useListenable(focus).hasFocus;
-    return Focus(
-      focusNode: focus,
-      onKeyEvent: (node, event) {
-        if (event is KeyUpEvent) return KeyEventResult.ignored;
-        final keyboard = HardwareKeyboard.instance;
-        // The terminal presses no key with Alt or Meta, and one held with
-        // them never goes without them.
-        if (keyboard.isAltPressed || keyboard.isMetaPressed) {
-          return KeyEventResult.ignored;
-        }
-        final key = keyOf(
-          event,
-          shifted: keyboard.isShiftPressed,
-          ctrl: keyboard.isControlPressed,
-        );
-        if (asking) {
-          if (key == 'enter') onAnswer(true);
-          if (key == 'esc') onAnswer(false);
+    final yours = useListenable(focus).hasFocus;
+    return ClickBeside(
+      onClick: onClick,
+      child: Focus(
+        focusNode: focus,
+        onKeyEvent: (node, event) {
+          if (event is KeyUpEvent) return KeyEventResult.ignored;
+          final keyboard = HardwareKeyboard.instance;
+          // Ctrl+` gives the keys back, and never reaches the agent, as in
+          // VS Code's own terminal.
+          if (Keys.terminal.accepts(event, keyboard)) {
+            onGiveBack();
+            return KeyEventResult.handled;
+          }
+          // The terminal presses no key with Meta, and one held with it
+          // never goes without it.
+          if (keyboard.isMetaPressed) return KeyEventResult.ignored;
+          final key = keyOf(
+            event,
+            shifted: keyboard.isShiftPressed,
+            ctrl: keyboard.isControlPressed,
+            alt: keyboard.isAltPressed,
+          );
+          if (asking) {
+            if (key == 'enter') onAnswer(true);
+            if (key == 'esc') onAnswer(false);
+            return KeyEventResult.handled;
+          }
+          if (key == null) return KeyEventResult.ignored;
+          onKey(key);
           return KeyEventResult.handled;
-        }
-        if (key == null) return KeyEventResult.ignored;
-        onKey(key);
-        return KeyEventResult.handled;
-      },
-      child: GestureDetector(
-        onTap: focus.requestFocus,
-        child: StateFade(
-          on: focused,
-          // app.css's focus ring: 2 px of the ink, 2 px outside.
-          builder: (context, t, screen) => CustomPaint(
-            foregroundPainter: _Ring(
-              color: palette.ink.withValues(alpha: palette.ink.a * t),
-            ),
-            child: screen,
+        },
+        child: Container(
+          clipBehavior: Clip.hardEdge,
+          decoration: BoxDecoration(
+            color: palette.screenBg,
+            borderRadius: BorderRadius.circular(Radii.card),
           ),
-          child: Container(
-            clipBehavior: Clip.hardEdge,
-            decoration: BoxDecoration(
-              color: palette.screenBg,
-              borderRadius: BorderRadius.circular(Radii.card),
-            ),
-            child: TerminalScreen(
-              chat: chat,
-              fontSize: 12.5,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              focus: focus,
-            ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              TerminalScreen(
+                chat: chat,
+                fontSize: 12.5,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                focus: focus,
+              ),
+              Positioned(
+                top: 8,
+                right: 12,
+                child: KeysNote(
+                  shown: yours,
+                  giveBack: 'Press Ctrl+` to give the input back.',
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -506,171 +617,40 @@ class _Screen extends HookWidget {
   }
 }
 
-/// A focus ring around a [Radii.card] box, 2 px outside it.
-class _Ring extends CustomPainter {
-  _Ring({required this.color});
+/// Ctrl+C's question in the box's place (terminal.md): on the box's ground
+/// and in its shape, the question with Send and Cancel, as the box [floats]
+/// on the desktop, slid up over the terminal. It stops what the agent runs.
+class AskCtrlCBox extends StatelessWidget {
+  const AskCtrlCBox({super.key, required this.onAnswer, this.floats = false});
 
-  final Color color;
+  final void Function(bool send) onAnswer;
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (color.a == 0) return;
-    final ring = BorderRadius.circular(
-      Radii.card + 3,
-    ).toRRect((Offset.zero & size).inflate(3));
-    canvas.drawRRect(
-      ring,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_Ring old) => old.color != color;
-}
-
-/// Where you type to the agent (app.css's `.sv-type`): the field, which
-/// takes only what the terminal can press, and Send, both [height] tall.
-/// Enter sends too.
-class ScreenTypeRow extends StatelessWidget {
-  const ScreenTypeRow({
-    super.key,
-    required this.controller,
-    required this.onSend,
-    required this.height,
-    this.maxWidth,
-    this.waiting = false,
-  });
-
-  final TextEditingController controller;
-  final void Function(String line) onSend;
-
-  /// How tall the field and Send are: 28 px in the window, 40 on the phone.
-  final double height;
-
-  /// How wide the field is at most, or null for all the row's width.
-  final double? maxWidth;
-
-  /// Whether it waits for an answer given elsewhere, as for Ctrl+C's
-  /// question on the phone, whose keyboard stays up meanwhile: what you
-  /// type then changes nothing, and Enter, the keyboard's action key
-  /// included, does nothing, so what you typed before stays unsent.
-  final bool waiting;
+  /// Whether it floats over the terminal, with the shadow of what floats.
+  final bool floats;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-
-    void send() {
-      final line = controller.text;
-      if (waiting || line.isEmpty) return;
-      controller.clear();
-      onSend(line);
-    }
-
-    return Row(
-      children: [
-        Flexible(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: maxWidth ?? double.infinity),
-            // A touch on the field stays its own, in Send's touch too.
-            child: TouchTarget.only(
-              child: Container(
-                height: height,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                alignment: Alignment.centerLeft,
-                decoration: BoxDecoration(
-                  color: palette.well,
-                  borderRadius: BorderRadius.circular(Radii.control),
-                ),
-                // app.css's `.inp`: a line inside its edge.
-                foregroundDecoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(Radii.control),
-                  border: PixelBorder.allOf(context, color: palette.line),
-                ),
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: TextField(
-                    controller: controller,
-                    onSubmitted: (_) => send(),
-                    // While it waits, the keyboard stays up as it is.
-                    onEditingComplete: waiting ? () {} : null,
-                    inputFormatters: [
-                      if (waiting) const _Unchanged(),
-                      // The terminal presses no other character.
-                      FilteringTextInputFormatter.allow(const _Pressable()),
-                    ],
-                    cursorColor: palette.ink,
-                    style: TextStyle(
-                      fontSize: FontSizes.m,
-                      fontWeight: FontWeight.w400,
-                      letterSpacing: 0,
-                      height: 1.2,
-                      color: palette.ink,
-                    ),
-                    decoration: InputDecoration(
-                      isCollapsed: true,
-                      contentPadding: EdgeInsets.zero,
-                      border: InputBorder.none,
-                      floatingLabelBehavior: FloatingLabelBehavior.never,
-                      hintText: 'Type to the agent',
-                      hintStyle: TextStyle(color: palette.ink3),
-                      hintFadeDuration: Duration.zero,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        SendButton(onPressed: send, size: height),
-      ],
+    const look = BoxLook.chat;
+    return Container(
+      padding: look.padding,
+      decoration: BoxDecoration(
+        color: palette.well,
+        borderRadius: BorderRadius.circular(look.radius),
+        boxShadow: floats ? palette.shadow2 : null,
+      ),
+      child: AskCtrlC(onAnswer: onAnswer, height: look.send),
     );
   }
 }
 
-/// Keeps what was typed as it was, whatever the keyboard types.
-class _Unchanged extends TextInputFormatter {
-  const _Unchanged();
-
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) => oldValue;
-}
-
-/// The characters the terminal presses, as [canPress] says, each a match of
-/// its own, which the field where you type keeps.
-class _Pressable implements Pattern {
-  const _Pressable();
-
-  /// One character, whichever it is.
-  static final _one = RegExp(r'[\s\S]');
-
-  @override
-  Iterable<Match> allMatches(String string, [int start = 0]) => [
-    for (var at = start; at < string.length; at++) ?matchAsPrefix(string, at),
-  ];
-
-  @override
-  Match? matchAsPrefix(String string, [int start = 0]) =>
-      start < string.length && canPress(string[start])
-      ? _one.matchAsPrefix(string, start)
-      : null;
-}
-
-/// Ctrl+C asks first, in place of where you type, [height] tall as that
-/// is: it stops what the agent runs.
+/// Ctrl+C asks first, [height] tall: it stops what the agent runs.
 class AskCtrlC extends StatelessWidget {
   const AskCtrlC({super.key, required this.onAnswer, required this.height});
 
   final void Function(bool send) onAnswer;
 
-  /// How tall the row where you type is, whose place it takes.
+  /// How tall its row is.
   final double height;
 
   @override
@@ -679,11 +659,15 @@ class AskCtrlC extends StatelessWidget {
       height: height,
       child: Row(
         children: [
-          Text(
-            'Send Ctrl+C to the agent?',
-            style: TextStyle(
-              fontSize: FontSizes.m,
-              color: Palette.of(context).ink2,
+          Flexible(
+            child: Text(
+              'Send Ctrl+C to the agent?',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: FontSizes.m,
+                color: Palette.of(context).ink2,
+              ),
             ),
           ),
           const SizedBox(width: 12),

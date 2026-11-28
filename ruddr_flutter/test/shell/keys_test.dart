@@ -23,6 +23,7 @@ void main() {
       down(PhysicalKeyboardKey.escape, LogicalKeyboardKey.escape),
       shifted: false,
       ctrl: false,
+      alt: false,
     );
 
     expect(key, 'esc');
@@ -35,6 +36,7 @@ void main() {
       down(PhysicalKeyboardKey.tab, LogicalKeyboardKey.tab),
       shifted: true,
       ctrl: false,
+      alt: false,
     );
 
     expect(key, 'shift+tab');
@@ -47,6 +49,7 @@ void main() {
       down(PhysicalKeyboardKey.numpadEnter, LogicalKeyboardKey.numpadEnter),
       shifted: false,
       ctrl: false,
+      alt: false,
     );
 
     expect(key, 'enter');
@@ -59,6 +62,7 @@ void main() {
       down(PhysicalKeyboardKey.keyC, LogicalKeyboardKey.keyC, character: 'c'),
       shifted: false,
       ctrl: true,
+      alt: false,
     );
 
     expect(key, 'ctrl+c');
@@ -71,6 +75,7 @@ void main() {
       down(PhysicalKeyboardKey.keyV, LogicalKeyboardKey.keyV, character: 'v'),
       shifted: false,
       ctrl: true,
+      alt: false,
     );
 
     expect(key, isNull);
@@ -83,6 +88,7 @@ void main() {
       down(PhysicalKeyboardKey.keyY, LogicalKeyboardKey.keyY, character: 'y'),
       shifted: false,
       ctrl: false,
+      alt: false,
     );
 
     expect(key, 'y');
@@ -99,6 +105,7 @@ void main() {
       ),
       shifted: true,
       ctrl: false,
+      alt: false,
     );
 
     expect(key, isNull);
@@ -144,5 +151,57 @@ void main() {
     final pressable = ['!', 'é', 'ab', 'ctrl+x'].map(canPress);
 
     expect(pressable, everyElement(isFalse));
+  });
+
+  test('Given Q with Ctrl and Alt held, typing / as AltGr+Q does on Windows, '
+      'when the screen view asks what to press, '
+      'then it presses /.', () {
+    final key = keyOf(
+      down(PhysicalKeyboardKey.keyQ, LogicalKeyboardKey.keyQ, character: '/'),
+      shifted: false,
+      ctrl: true,
+      alt: true,
+    );
+
+    expect(key, '/');
+  });
+
+  test('Given W with Ctrl and Alt held, typing ? as AltGr+W does on Windows, '
+      'when the screen view asks what to press, '
+      'then it presses nothing, as hc can\'t.', () {
+    final key = keyOf(
+      down(PhysicalKeyboardKey.keyW, LogicalKeyboardKey.keyW, character: '?'),
+      shifted: false,
+      ctrl: true,
+      alt: true,
+    );
+
+    expect(key, isNull);
+  });
+
+  test('Given C with Ctrl and Alt held, typing no character, '
+      'when the screen view asks what to press, '
+      'then it presses nothing, not ctrl+c.', () {
+    final key = keyOf(
+      down(PhysicalKeyboardKey.keyC, LogicalKeyboardKey.keyC),
+      shifted: false,
+      ctrl: true,
+      alt: true,
+    );
+
+    expect(key, isNull);
+  });
+
+  test('Given D with Alt alone held, typing d, '
+      'when the screen view asks what to press, '
+      'then it presses nothing, Alt being no key of the terminal\'s.', () {
+    final key = keyOf(
+      down(PhysicalKeyboardKey.keyD, LogicalKeyboardKey.keyD, character: 'd'),
+      shifted: false,
+      ctrl: false,
+      alt: true,
+    );
+
+    expect(key, isNull);
   });
 }

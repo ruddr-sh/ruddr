@@ -134,14 +134,15 @@ void main() {
     expect(backend.sent, isEmpty);
   });
 
-  testWidgets('Given ls typed in Retry fix\'s screen, its keys taken, '
-      'when you go back to the chat and click the screen\'s Send before the next frame, '
-      'then nothing goes to its agent.', (tester) async {
+  testWidgets('Given ls written in Retry fix\'s screen\'s box, slid up, '
+      'when you go back to the chat and click the box\'s Send before the next frame, '
+      'then nothing goes to the chat.', (tester) async {
     final backend = FakeBackend(chats: [FailedState.blocked])
       ..screens[ChatState.retryFix.id] = FailedState.screen;
     await pumpApp(tester, backend: backend);
-    await screens.showScreenWithKeys(tester, ChatState.retryFix.id);
-    await tester.enterText(screens.typingField, 'ls');
+    await screens.showScreen(tester, ChatState.retryFix.id);
+    await screens.raiseBox(tester);
+    await tester.enterText(screens.boxField, 'ls');
     await tester.pump();
 
     await tester.tap(screens.screenWords('Chat'));
@@ -149,7 +150,7 @@ void main() {
     await tester.pump();
     await tester.pump(motionLimit);
 
-    expect(backend.pressed, isEmpty);
+    expect(backend.sent, isEmpty);
   });
 
   testWidgets('Given you are writing in Search\'s composer, '
