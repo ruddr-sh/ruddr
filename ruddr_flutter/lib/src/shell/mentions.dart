@@ -926,7 +926,8 @@ class MentionRow extends StatelessWidget {
 /// agent's avatar and name in a pill, on the raised hover's ground, or on
 /// [ground], as in your bubble the page's; [onTap] opens its chat, where it
 /// opens one. Its type is the words' around it, at [fontSize] where they
-/// give none.
+/// give none. On a line ([line]), as a run's (L248), it is as tall as the
+/// line, its avatar the line's faces' size.
 class MentionChip extends ConsumerWidget {
   const MentionChip({
     super.key,
@@ -934,6 +935,7 @@ class MentionChip extends ConsumerWidget {
     this.ground,
     this.onTap,
     this.fontSize,
+    this.line,
   });
 
   final Mention mention;
@@ -941,8 +943,15 @@ class MentionChip extends ConsumerWidget {
   final VoidCallback? onTap;
   final double? fontSize;
 
+  /// The height of the line it stands on, which it takes; null in words
+  /// that wrap, as a message's.
+  final double? line;
+
   /// How tall it is, on the desktop and on the phone.
   static const height = 20.0, phoneHeight = 22.0;
+
+  /// Its avatar's size: a line's faces' on a line, else 16.
+  static const lineFace = 14.0, face = 16.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -956,7 +965,7 @@ class MentionChip extends ConsumerWidget {
     final phone = FormFactor.of(context) == FormFactor.phone;
     final pill = BorderRadius.circular(999);
     final chip = Container(
-      height: phone ? phoneHeight : height,
+      height: line ?? (phone ? phoneHeight : height),
       margin: const EdgeInsets.symmetric(horizontal: 1),
       padding: const EdgeInsets.fromLTRB(2, 0, 7, 0),
       decoration: BoxDecoration(
@@ -976,7 +985,7 @@ class MentionChip extends ConsumerWidget {
             Avatar(
               seed: chat.avatarSeed,
               colors: AvatarPalettes.of(chat.palette),
-              size: 16,
+              size: line == null ? face : lineFace,
             )
           else
             const SizedBox(width: 2),

@@ -971,7 +971,8 @@ class _Face extends StatelessWidget {
 /// `span`, and the chat page's `.info.file`). A quote, and [InfoDetail.words],
 /// are words an agent or you wrote, whose first line it draws as their
 /// bubble reads it ([MessageLine]); code and plain words are drawn as
-/// written.
+/// written. Each but code draws a chat written by its number as its chip,
+/// as a message does (L248).
 @immutable
 class InfoDetail {
   const InfoDetail.code(this.text)
@@ -1309,11 +1310,17 @@ class InfoLineRow extends StatelessWidget {
                       _Detail.quote => MessageLine(
                         detail.text,
                         style: quoted(context),
+                        chips: true,
                       ),
-                      _Detail.plain => Text(detail.text),
+                      _Detail.plain => MessageLine(
+                        detail.text,
+                        written: true,
+                        chips: true,
+                      ),
                       _Detail.words => MessageLine(
                         detail.text,
                         lead: detail.lead,
+                        chips: true,
                       ),
                     },
                   ),

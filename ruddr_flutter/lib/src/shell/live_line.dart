@@ -127,13 +127,15 @@ class LiveLine extends HookConsumerWidget {
       overflow: TextOverflow.ellipsis,
       style: style,
     );
-    // What its agent says it does, as its bubble reads it (A69).
+    // What its agent says it does, as its bubble reads it (A69), a chat
+    // written by its number its chip (L248).
     Widget says(String text) => MessageLine(
       text,
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
       style: style,
+      chips: true,
     );
     // Words that name a file's path show it as the run draws a file: the
     // verb, then the file's name and its folder, the whole path its tip on

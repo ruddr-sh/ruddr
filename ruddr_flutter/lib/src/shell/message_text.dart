@@ -29,20 +29,22 @@ import 'open_chat.dart';
 /// [_ImageToken], and each chat it lists written by its number, `chat 26`,
 /// that chat's [_ChatByNumber]. Read as a line's words ([line]), each
 /// mention written out reads its name alone ([_MentionAsName]), and each
-/// chat [chats] lists written by its number `@name`.
+/// chat [chats] lists written by its number `@name`, or its mention where
+/// the line draws [chips].
 List<md.Node> _parseMessage(
   String text, {
   MentionTargets targets = MentionTargets.none,
   ChatNames chats = ChatNames.none,
   int images = 0,
   bool line = false,
+  bool chips = false,
 }) {
   final nodes = md.Document(
     extensionSet: md.ExtensionSet.gitHubFlavored,
     encodeHtml: false,
     inlineSyntaxes: [
       if (line) _MentionAsName(),
-      if (line && !chats.isEmpty) _ChatByNumber(chats, line: true),
+      if (line && !chats.isEmpty) _ChatByNumber(chats, line: !chips),
       if (targets.names.isNotEmpty || targets.bare.isNotEmpty)
         _WrittenMention(targets),
       if (targets.bare.isNotEmpty) _Mention(targets.bare),
@@ -312,7 +314,13 @@ String firstLineOf(String text, {ChatNames chats = ChatNames.none}) =>
 ///
 /// A mention written out reads `@name` alone, and so does a chat [chats]
 /// lists written by its number, `chat 26` (L181), as the rail's line and a
-/// notification's have it.
+/// notification's have it. A line that draws [chips], as a run's and an
+/// information line's do (L248), draws each chat the app lists written by
+/// its number as its chip instead, as a message does, as tall as the line.
+///
+/// Its words read [written] are as written, Markdown's marks too, as a
+/// tool's summary is: only its chats by their numbers are read, by the
+/// same syntax.
 class MessageLine extends StatelessWidget {
   const MessageLine(
     this.text, {
@@ -326,6 +334,8 @@ class MessageLine extends StatelessWidget {
     this.first,
     this.inline = false,
     this.chats = ChatNames.none,
+    this.chips = false,
+    this.written = false,
   });
 
   final String text;
@@ -339,21 +349,62 @@ class MessageLine extends StatelessWidget {
   final bool inline;
   final ChatNames chats;
 
+  /// Whether each chat the app lists written by its number draws as its
+  /// chip, which opens it, as a message's does; [chats] is then the app's
+  /// own.
+  final bool chips;
+
+  /// Whether its words are as written, Markdown left unread.
+  final bool written;
+
   @override
   Widget build(BuildContext context) {
+    if (chips && chatNumbers.hasMatch(text)) {
+      return Consumer(
+        builder: (context, ref, _) =>
+            _line(context, ref.watch(chatNamesProvider)),
+      );
+    }
+    return _line(context, chips ? ChatNames.none : chats);
+  }
+
+  Widget _line(BuildContext context, ChatNames chats) {
     final around = DefaultTextStyle.of(context);
+    final words = around.style.merge(style);
+    final fontSize = words.fontSize ?? FontSizes.m;
+    final palette = Palette.of(context);
+    final runs = _linesOf(
+      text,
+      first: !written && (first ?? (maxLines ?? around.maxLines) == 1),
+      inline: inline,
+      chats: chats,
+      chips: chips,
+      written: written,
+    );
     return Text.rich(
       TextSpan(
         children: [
           if (lead.isNotEmpty) TextSpan(text: lead),
-          ...messageLineSpans(
-            text,
-            palette: Palette.of(context),
-            fontSize: around.style.merge(style).fontSize ?? FontSizes.m,
-            first: first ?? (maxLines ?? around.maxLines) == 1,
-            inline: inline,
-            chats: chats,
-          ),
+          for (final run in runs)
+            switch (run.chip) {
+              // As tall as the line, so that nothing around the line
+              // cuts it (L248).
+              final mention? => WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: Consumer(
+                  builder: (context, ref, _) => MentionChip(
+                    mention: mention,
+                    fontSize: fontSize,
+                    line: fontSize * (words.height ?? Fonts.height),
+                    onTap: () => openMentioned(ref, mention),
+                  ),
+                ),
+              ),
+              null => TextSpan(
+                text: run.words,
+                style: run.marks.style(palette, fontSize),
+              ),
+            },
         ],
       ),
       style: style,
@@ -384,25 +435,51 @@ List<TextSpan> messageLineSpans(
 /// The runs of [text]'s line, or of its lines, as [MessageLine] reads them,
 /// which each text keeps once read: a long message is read once, however
 /// often its row is drawn. Words that write no chat by its number read
-/// alike whatever [chats] lists.
+/// alike whatever [chats] lists; each it lists is its chip's run where the
+/// line draws [chips]. Words read [written] are a run as written, but for
+/// those chats.
 List<_Run> _linesOf(
   String text, {
   required bool first,
   bool inline = false,
   ChatNames chats = ChatNames.none,
+  bool chips = false,
+  bool written = false,
 }) {
   final named = chats.isEmpty || !chatNumbers.hasMatch(text)
       ? ChatNames.none
       : chats;
-  final key = (text, first, inline, named);
+  if (written && named.isEmpty) return [_Run(text)];
+  final key = (text, first, inline, named, chips, written);
   if (_read.remove(key) case final runs?) return _read[key] = runs;
   if (_read.length == _readMost) _read.remove(_read.keys.first);
-  return _read[key] = inline
-      ? _readCell(text, first: first, chats: named)
-      : _readLines(text, first: first, chats: named);
+  return _read[key] = written
+      ? _readWritten(text, chats: named)
+      : inline
+      ? _readCell(text, first: first, chats: named, chips: chips)
+      : _readLines(text, first: first, chats: named, chips: chips);
 }
 
-final _read = <(String, bool, bool, ChatNames), List<_Run>>{};
+final _read = <(String, bool, bool, ChatNames, bool, bool), List<_Run>>{};
+
+/// The runs of [text] as written, each chat [chats] lists by its number its
+/// chip's, read by the syntax a message reads them with ([_ChatByNumber])
+/// and no other.
+List<_Run> _readWritten(String text, {required ChatNames chats}) {
+  final runs = <_Run>[];
+  _runsOf(
+    md.Document(
+      extensionSet: md.ExtensionSet.none,
+      encodeHtml: false,
+      withDefaultInlineSyntaxes: false,
+      inlineSyntaxes: [_ChatByNumber(chats)],
+    ).parseInline(text),
+    const _Marks(),
+    runs,
+    first: false,
+  );
+  return runs;
+}
 
 /// How many texts' lines are kept read: more than a screen shows at once.
 const _readMost = 512;
@@ -412,6 +489,7 @@ List<_Run> _readCell(
   String text, {
   required bool first,
   required ChatNames chats,
+  bool chips = false,
 }) {
   final runs = <_Run>[];
   _runsOf(
@@ -421,7 +499,7 @@ List<_Run> _readCell(
         encodeHtml: false,
         inlineSyntaxes: [
           _MentionAsName(),
-          if (!chats.isEmpty) _ChatByNumber(chats, line: true),
+          if (!chats.isEmpty) _ChatByNumber(chats, line: !chips),
         ],
       ).parseInline(text),
     ),
@@ -438,6 +516,7 @@ List<_Run> _readLines(
   String text, {
   required bool first,
   required ChatNames chats,
+  bool chips = false,
 }) {
   final lines = <List<_Run>>[];
   // What the next line leads with on lines of their own: its list item's
@@ -472,7 +551,7 @@ List<_Run> _readLines(
     close();
   }
 
-  visit(_parseMessage(text, chats: chats, line: true));
+  visit(_parseMessage(text, chats: chats, line: true, chips: chips));
   if (lines.isEmpty) {
     final written = text.trim();
     return [_Run(first ? written.split('\n').first.trim() : written)];
@@ -496,15 +575,18 @@ List<_Run> _trimmed(List<_Run> line) {
     runs.removeLast();
   }
   final start = runs.first;
-  runs.first = _Run(start.words.trimLeft(), start.marks);
+  if (start.chip == null) {
+    runs.first = _Run(start.words.trimLeft(), start.marks);
+  }
   final end = runs.last;
-  runs.last = _Run(end.words.trimRight(), end.marks);
+  if (end.chip == null) runs.last = _Run(end.words.trimRight(), end.marks);
   return runs;
 }
 
 /// Adds the runs of [nodes], a block's own, with [marks] and each node's
 /// own, to [runs]: up to the first line break past its first words when
-/// [first], which it returns whether it reached.
+/// [first], which it returns whether it reached. A chat's mention adds its
+/// chip's run.
 bool _runsOf(
   List<md.Node> nodes,
   _Marks marks,
@@ -519,9 +601,15 @@ bool _runsOf(
     return end >= 0;
   }
 
+  bool chip(md.Element mention) {
+    runs.add(_Run.chip(_MentionMark.mentionOf(mention)));
+    return false;
+  }
+
   for (final node in nodes) {
     final ended = switch (node) {
       md.Text(:final text) => add(text),
+      md.Element(tag: _MentionMark.tag) => chip(node),
       md.Element(tag: 'br') => add('\n'),
       md.Element(tag: 'img') => add(node.attributes['alt'] ?? ''),
       md.Element(:final tag, :final children?) => _runsOf(
@@ -540,10 +628,18 @@ bool _runsOf(
 /// Some of a line's words, and the [marks] they are drawn with.
 @immutable
 class _Run {
-  const _Run(this.words, [this.marks = const _Marks()]);
+  const _Run(this.words, [this.marks = const _Marks()]) : chip = null;
+
+  /// A chat's chip ([chip]), its words `@name`, as a line reads it.
+  _Run.chip(Mention this.chip)
+    : words = '@${chip.name}',
+      marks = const _Marks();
 
   final String words;
   final _Marks marks;
+
+  /// The chat whose chip it draws in place of its words; null for words.
+  final Mention? chip;
 }
 
 /// The marks a line draws: bold, italic, struck and code, as the bubble's
@@ -1260,6 +1356,12 @@ class _MentionMark extends MarkdownElementBuilder {
       md.Element.text(tag, mention.name)
         ..attributes['chat'] = '${mention.chat.value}';
 
+  /// The mention [element] stands for, as [_MentionMark.element] made it.
+  static Mention mentionOf(md.Element element) => Mention(
+    ChatId(int.parse(element.attributes['chat']!)),
+    element.textContent,
+  );
+
   final Color? ground;
   final void Function(Mention mention) open;
 
@@ -1270,10 +1372,7 @@ class _MentionMark extends MarkdownElementBuilder {
     TextStyle? preferredStyle,
     TextStyle? parentStyle,
   ) {
-    final mention = Mention(
-      ChatId(int.parse(element.attributes['chat']!)),
-      element.textContent,
-    );
+    final mention = mentionOf(element);
     return Text.rich(
       TextSpan(
         children: [
