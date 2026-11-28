@@ -9,7 +9,10 @@ import 'entry.dart';
 /// mail, a notice (a job's end, hc's own) and the server's typed note,
 /// which draws no item, never are. An interrupt ends the turn it stops
 /// unanswered, with no turn end of its own, Claude's line ([isInterrupt])
-/// or Codex's [TurnAborted]: what comes after it is the next turn's.
+/// or Codex's [TurnAborted]: what comes after it is the next turn's. So
+/// does Ruddr's resume ([ChatItem.ruddrResume]; team/p22 B): the turn it
+/// starts is Ruddr's, which answers no one but a message of yours that
+/// comes in it.
 final class TurnAnswers {
   var _yours = false;
   var _answered = false;
@@ -17,7 +20,7 @@ final class TurnAnswers {
   /// Takes [item], the turn's next.
   void take(ChatItem item) {
     if (item.queued) return;
-    if (isInterrupt(item)) return reset();
+    if (isInterrupt(item) || item.ruddrResume == true) return reset();
     switch (item.kind) {
       case ChatItemKind.userText:
         _yours = true;
@@ -56,7 +59,8 @@ final class TurnAnswers {
 /// When the agent last answered you (S82), read backwards: the end of the
 /// latest turn that answered you, as [TurnAnswers] reads one, from a
 /// chat's transcript entries taken newest first. A turn not yet ended, or
-/// ended by an interrupt, answers nothing. With [readTo], the end of the
+/// ended by an interrupt, answers nothing, nor does the turn Ruddr's resume
+/// starts, but for a message of yours in it, and the one it cut short. With [readTo], the end of the
 /// latest turn read before, as a chat's row keeps it, it reads only the
 /// turns that ended after it.
 final class AnsweredReader {
@@ -103,8 +107,9 @@ final class AnsweredReader {
         _end = null;
         _replied = false;
       case ItemEntry(:final item) when !item.queued:
-        if (isInterrupt(item)) {
-          // What comes before it is a turn it ended, unanswered.
+        // What comes before it is a turn it ended, unanswered: an
+        // interrupt's, or the one Ruddr's resume goes on from (team/p22 B).
+        if (isInterrupt(item) || item.ruddrResume == true) {
           _end = null;
           _replied = false;
           return;
