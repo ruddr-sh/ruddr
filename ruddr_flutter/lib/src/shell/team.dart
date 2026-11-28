@@ -404,7 +404,7 @@ class MemberAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mark = teamMarkOf(member, const []);
-    final working = member.atWork && !member.paused;
+    final working = member.works;
     return Avatar(
       seed: member.avatarSeed,
       colors: AvatarPalettes.of(member.palette),
@@ -708,7 +708,7 @@ class StripRow extends HookConsumerWidget {
     // and one running a command how long it has run.
     // A usage limit's wait says when it goes on in its word, which changes
     // at midnight (A165).
-    final wait = member.state == AgentState.idle ? member.limitWait : null;
+    final wait = member.atWork ? null : member.limitWait;
     final now = useTime(
       ref.watch(clockProvider),
       (now) => pausedAt != null
@@ -1113,6 +1113,11 @@ enum WordLook {
   /// Working: on the raised hover.
   working,
 
+  /// Running a command it left running, with no turn of its own
+  /// (team-words/p1 A; design page 36's `.sw-runs`): outlined, in the
+  /// second ink.
+  running,
+
   /// Idle, paused or ended: outlined, muted.
   resting,
 
@@ -1130,10 +1135,13 @@ enum WordLook {
   stopped,
 }
 
-/// hc's word for [member], `ended` once its chat has, in its look (app.css's
+/// The word for [member], `ended` once its chat has, in its look (app.css's
 /// `.sw`): what it is doing, whether it waits on you, and whether it stopped.
-/// With [waits], one of its units waits on you, which its word says in an
-/// Allow?'s look unless [waitsShow] says otherwise.
+/// Working and running are its machine's, as its avatar moves for them
+/// ([Chat.works]; team-words/p1 A), with running's command and its time in
+/// its tip; the rest are hc's. With [waits], one of its units waits on you,
+/// which its word says in an Allow?'s look unless [waitsShow] says
+/// otherwise.
 class StatusWord extends StatelessWidget {
   const StatusWord({
     super.key,
@@ -1148,7 +1156,7 @@ class StatusWord extends StatelessWidget {
   final bool waits;
 
   /// The time a usage limit's wait is read at, which names when it goes on
-  /// ([limitWaitWord]).
+  /// ([limitWaitWord]), and running's tip how long its command has run.
   final DateTime? now;
 
   /// Whether [member]'s word can say a unit of its waits on you: not while
@@ -1164,7 +1172,10 @@ class StatusWord extends StatelessWidget {
       !member.resuming;
 
   /// [member]'s word and its look; with [waits], one of its units waits on
-  /// you. A usage limit's wait reads "waits", and when it goes on as of
+  /// you. Working and running are its machine's alone, as its avatar
+  /// moves for them ([Chat.works]); at rest, its machine's word for what it
+  /// does, compacting or switching, else hc's for which rest, never hc's
+  /// working. A usage limit's wait reads "waits", and when it goes on as of
   /// [now] when given, "waits · 11:00", never hc's word (A165; the limits
   /// page's `#wait`, pin 1).
   static (String, WordLook) of(
@@ -1176,23 +1187,34 @@ class StatusWord extends StatelessWidget {
     if (waits && waitsShow(member, ended: ended)) {
       return ('waits on you', WordLook.asking);
     }
-    if (member.limitWait case final wait?
-        when !ended && member.state == AgentState.idle) {
+    if (member.limitWait case final wait? when !ended && !member.atWork) {
       return switch (now) {
         final now? => (limitWaitWord(wait, now), WordLook.waiting),
         null => ('waits', WordLook.waiting),
       };
     }
+    // What its machine says it does at rest, when it says (team-words/p1
+    // A): a compaction the server typed, or a switch at a limit. Another
+    // move begun at rest has no word of its own, and reads as at rest.
+    final busy = member.compactingSince != null
+        ? 'compacting'
+        : member.switchingTo != null
+        ? 'switching'
+        : null;
     final look = switch (member) {
       Chat(state: AgentState.stopped) => WordLook.stopped,
       Chat(approvals: [_, ...]) => WordLook.asking,
       _ when ended => WordLook.resting,
       Chat(paused: true) => WordLook.resting,
       // One pausing works its turn out first.
-      Chat(pausing: true, state: AgentState.working) => WordLook.working,
+      Chat(pausing: true, atWork: true) => WordLook.working,
       Chat(pausing: true) => WordLook.resting,
+      // Working or running, from its machine, never hc's: the word and the
+      // avatar read one status (team-words/p1 A).
+      Chat(atWork: true) => WordLook.working,
+      Chat(runsInBackground: true) => WordLook.running,
+      _ when busy != null => WordLook.resting,
       Chat(word: 'done') => WordLook.done,
-      Chat(state: AgentState.working) => WordLook.working,
       _ => WordLook.resting,
     };
     // Paused is the app's word, since hc no longer has the terminal (the
@@ -1206,11 +1228,17 @@ class StatusWord extends StatelessWidget {
         ? 'paused'
         : member.pausing
         ? 'pausing'
-        : member.word ??
-              switch (member.state) {
-                AgentState.working => 'working',
-                AgentState.stopped => 'stopped',
-                AgentState.idle => 'idle',
+        : member.atWork
+        ? 'working'
+        : member.runsInBackground
+        ? 'running'
+        : busy ??
+              // At rest, hc's word for which rest, never its working,
+              // which its machine alone says.
+              switch (member.word) {
+                final word? when word != 'working' => word,
+                _ when member.state == AgentState.stopped => 'stopped',
+                _ => 'idle',
               };
     return (word, look);
   }
@@ -1235,7 +1263,9 @@ class StatusWord extends StatelessWidget {
 
   /// Whether a word in [look] is outlined.
   static bool _outlined(WordLook look) =>
-      look == WordLook.resting || look == WordLook.waiting;
+      look == WordLook.resting ||
+      look == WordLook.running ||
+      look == WordLook.waiting;
 
   /// Its outline, in [color].
   static Border _outline(BuildContext context, Color color) =>
@@ -1278,13 +1308,14 @@ class StatusWord extends StatelessWidget {
     final (word, look) = of(member, ended: ended, waits: waits, now: now);
     final (ground, ink, dot) = switch (look) {
       WordLook.working => (palette.hoverRaised, palette.ink2, null),
+      WordLook.running => (null, palette.ink2, null),
       WordLook.resting => (null, palette.ink3, null),
       WordLook.done => (palette.positiveSoft, palette.ink2, palette.positive),
       WordLook.asking => (palette.accentSoft, palette.ink, palette.accent),
       WordLook.waiting => (null, palette.ink2, palette.ink3),
       WordLook.stopped => (palette.negativeSoft, palette.negative, null),
     };
-    return Container(
+    final box = Container(
       height: 18,
       padding: const EdgeInsets.symmetric(horizontal: _inset),
       decoration: BoxDecoration(
@@ -1315,6 +1346,18 @@ class StatusWord extends StatelessWidget {
           ),
         ],
       ),
+    );
+    // Running's tip names the command and how long it has run, on the word
+    // itself, since its step gives way on a narrow strip (team-words/p1 A).
+    final command = member.command;
+    if (look != WordLook.running || command == null) return box;
+    final (since, at) = (member.commandSince, now);
+    return Tip(
+      tip: runningLabel(
+        command,
+        since == null || at == null ? null : spanLabel(at.difference(since)),
+      ),
+      child: box,
     );
   }
 }

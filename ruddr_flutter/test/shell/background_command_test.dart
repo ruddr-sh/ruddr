@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/live_line.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
+import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,6 +13,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import 'agent_card_test.dart' show agentAvatar;
 import 'live_line_test.dart' show inThread, lineStop, onLine, openOf;
 import 'queue_test.dart' as queue;
 import 'screen_view_test.dart' show inScreenView, openScreen;
@@ -27,136 +29,196 @@ List<String?> stripTextsOf(WidgetTester tester, String name) => [
 ];
 
 void main() {
-  group("Given Search's reviewer done, with dart test test/integration "
-      'left running in the background since 14:19, '
-      '12 minutes before the drawing,', () {
-    final reviewer = TeamState.reviewer.copyWith(
-      running: true,
-      command: 'dart test test/integration',
-      commandSince: DateTime(2026, 11, 6, 14, 19),
-    );
-    final chats = withMember(TeamState.atRest, reviewer);
-    final threads = {
-      reviewer.id: [
-        AgentMessage(
-          id: 'opinion',
-          at: DateTime(2026, 11, 6, 14, 20),
-          messageId: 'opinion-reply',
-          text: 'B reads better; the integration tests run on.',
-        ),
-      ],
-    };
+  group(
+    "Given Search's reviewer at rest as its machine tells it, while hc still says it works, "
+    'and dart test test/integration left running in the background since 14:19, 12 minutes before the drawing,',
+    () {
+      final reviewer = TeamState.reviewer.copyWith(
+        state: AgentState.working,
+        word: 'working',
+        machineAtWork: false,
+        running: true,
+        command: 'dart test test/integration',
+        commandSince: DateTime(2026, 11, 6, 14, 19),
+      );
+      final chats = withMember(TeamState.atRest, reviewer);
+      final threads = {
+        reviewer.id: [
+          AgentMessage(
+            id: 'opinion',
+            at: DateTime(2026, 11, 6, 14, 20),
+            messageId: 'opinion-reply',
+            text: 'B reads better; the integration tests run on.',
+          ),
+        ],
+      };
 
-    testWidgets("when Search's strip opens, "
-        "then the reviewer's row reads its name, Codex, done, "
-        'and the command with the 12 minutes it has run.', (tester) async {
-      await openStrip(
+      testWidgets("when Search's strip opens, "
+          "then the reviewer's row reads its name, Codex, running, "
+          'and the command with the 12 minutes it has run.', (tester) async {
+        await openStrip(
+          tester,
+          TeamState.search.id,
+          backend: FakeBackend(chats: chats),
+        );
+
+        expect(stripTextsOf(tester, 'reviewer'), [
+          'reviewer',
+          'Codex',
+          'running',
+          'dart test test/integration · 12 min',
+        ]);
+      });
+
+      test('when its word shows, '
+          'then it reads running, in the running look.', () {
+        expect(StatusWord.of(reviewer, ended: false), (
+          'running',
+          WordLook.running,
+        ));
+      });
+
+      testWidgets(
+        "when Search's strip opens, "
+        'then the tip of its word running names the command and the 12 minutes it has run.',
+        (tester) async {
+          await openStrip(
+            tester,
+            TeamState.search.id,
+            backend: FakeBackend(chats: chats),
+          );
+
+          expect(
+            find.ancestor(
+              of: find.descendant(
+                of: stripRowOf('reviewer'),
+                matching: find.text('running'),
+              ),
+              matching: find.byTooltip('dart test test/integration · 12 min'),
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets("when Search's strip opens, "
+          "then the reviewer's avatar moves.", (tester) async {
+        await openStrip(
+          tester,
+          TeamState.search.id,
+          backend: FakeBackend(chats: chats),
+        );
+
+        expect(stripAvatarOf(tester, 'reviewer').working, isTrue);
+      });
+
+      testWidgets("when the list shows Search's row, "
+          'then it shows the reviewer among its members working.', (
         tester,
-        TeamState.search.id,
-        backend: FakeBackend(chats: chats),
-      );
+      ) async {
+        await pumpApp(tester, backend: FakeBackend(chats: chats));
 
-      expect(stripTextsOf(tester, 'reviewer'), [
-        'reviewer',
-        'Codex',
-        'done',
-        'dart test test/integration · 12 min',
-      ]);
-    });
+        expect(
+          [
+            for (final member
+                in tester
+                    .widget<TeamAvatars>(minisOf(TeamState.search.id))
+                    .members)
+              member.id,
+          ],
+          [reviewer.id],
+        );
+      });
 
-    test("when hc's word for it shows, "
-        'then it reads done, in the done look.', () {
-      expect(StatusWord.of(reviewer, ended: false), ('done', WordLook.done));
-    });
+      testWidgets("when the reviewer's chat opens, "
+          'then the avatar in its header moves.', (tester) async {
+        await pumpApp(
+          tester,
+          backend: FakeBackend(chats: chats, threads: threads),
+        );
 
-    testWidgets("when Search's strip opens, "
-        "then the reviewer's avatar rests.", (tester) async {
-      await openStrip(
-        tester,
-        TeamState.search.id,
-        backend: FakeBackend(chats: chats),
-      );
+        await queue.showChat(tester, reviewer.id);
 
-      expect(stripAvatarOf(tester, 'reviewer').working, isFalse);
-    });
-
-    testWidgets("when the list shows Search's row, "
-        'then it shows none of its members working.', (tester) async {
-      await pumpApp(tester, backend: FakeBackend(chats: chats));
-
-      expect(
-        tester.widget<TeamAvatars>(minisOf(TeamState.search.id)).members,
-        isEmpty,
-      );
-    });
-
-    testWidgets("when Search's team sheet opens on the phone, "
-        "then the reviewer's row reads its name, Codex, done, "
-        'and the command with the 12 minutes it has run.', (tester) async {
-      setPhoneDrawingSize(tester);
-
-      await openTeamSheet(tester, row: 'Search · Larch', chats: chats);
-
-      expect(stripTextsOf(tester, 'reviewer'), [
-        'reviewer',
-        'Codex',
-        'done',
-        'dart test test/integration · 12 min',
-      ]);
-    });
-
-    testWidgets("when the reviewer's chat opens, "
-        'then its thread ends, under its last words, '
-        'on a line naming the command.', (tester) async {
-      await pumpApp(
-        tester,
-        backend: FakeBackend(chats: chats, threads: threads),
-      );
-
-      await queue.showChat(tester, reviewer.id);
-
-      expect(
-        tester.getRect(onLine('dart test test/integration')).top,
-        greaterThan(
+        expect(
           tester
-              .getRect(
-                inThread('B reads better; the integration tests run on.'),
+              .widget<Avatar>(
+                find.descendant(of: agentAvatar, matching: find.byType(Avatar)),
               )
-              .bottom,
-        ),
-      );
-    });
+              .working,
+          isTrue,
+        );
+      });
 
-    testWidgets("when the reviewer's chat opens, "
-        'then the line counts the 12 minutes the command has run.', (
-      tester,
-    ) async {
-      await pumpApp(
+      testWidgets("when Search's team sheet opens on the phone, "
+          "then the reviewer's row reads its name, Codex, running, "
+          'and the command with the 12 minutes it has run.', (tester) async {
+        setPhoneDrawingSize(tester);
+
+        await openTeamSheet(tester, row: 'Search · Larch', chats: chats);
+
+        expect(stripTextsOf(tester, 'reviewer'), [
+          'reviewer',
+          'Codex',
+          'running',
+          'dart test test/integration · 12 min',
+        ]);
+      });
+
+      testWidgets(
+        "when the reviewer's chat opens, "
+        'then its thread ends, under its last words, on a line naming the command.',
+        (tester) async {
+          await pumpApp(
+            tester,
+            backend: FakeBackend(chats: chats, threads: threads),
+          );
+
+          await queue.showChat(tester, reviewer.id);
+
+          expect(
+            tester.getRect(onLine('dart test test/integration')).top,
+            greaterThan(
+              tester
+                  .getRect(
+                    inThread('B reads better; the integration tests run on.'),
+                  )
+                  .bottom,
+            ),
+          );
+        },
+      );
+
+      testWidgets("when the reviewer's chat opens, "
+          'then the line counts the 12 minutes the command has run.', (
         tester,
-        backend: FakeBackend(chats: chats, threads: threads),
-      );
+      ) async {
+        await pumpApp(
+          tester,
+          backend: FakeBackend(chats: chats, threads: threads),
+        );
 
-      await queue.showChat(tester, reviewer.id);
+        await queue.showChat(tester, reviewer.id);
 
-      expect(onLine('12:00'), findsOneWidget);
-    });
+        expect(onLine('12:00'), findsOneWidget);
+      });
 
-    testWidgets("when the reviewer's chat opens, "
-        'then its time alone ends the line, with no Stop.', (tester) async {
-      await pumpApp(
-        tester,
-        backend: FakeBackend(chats: chats, threads: threads),
-      );
+      testWidgets("when the reviewer's chat opens, "
+          'then its time alone ends the line, with no Stop.', (tester) async {
+        await pumpApp(
+          tester,
+          backend: FakeBackend(chats: chats, threads: threads),
+        );
 
-      await queue.showChat(tester, reviewer.id);
+        await queue.showChat(tester, reviewer.id);
 
-      expect(lineStop, findsNothing);
-      expect(
-        tester.getRect(onLine('12:00')).right,
-        moreOrLessEquals(tester.getRect(find.byType(LiveLine)).right),
-      );
-    });
-  });
+        expect(lineStop, findsNothing);
+        expect(
+          tester.getRect(onLine('12:00')).right,
+          moreOrLessEquals(tester.getRect(find.byType(LiveLine)).right),
+        );
+      });
+    },
+  );
 
   testWidgets("Given Search's strip open, its reviewer done with dart test "
       'test/integration running in the background, '
@@ -183,7 +245,7 @@ void main() {
     expect(
       [running, stripTextsOf(tester, 'reviewer')],
       [
-        ['reviewer', 'Codex', 'done', 'dart test test/integration · 12 min'],
+        ['reviewer', 'Codex', 'running', 'dart test test/integration · 12 min'],
         ['reviewer', 'Codex', 'done', 'Second opinion sent: B'],
       ],
     );
@@ -216,39 +278,126 @@ void main() {
     },
   );
 
-  testWidgets(
-    "Given Search's prototyper at work on dart test test/shell in its turn "
-    'since 14:26, '
-    "when Search's strip opens, "
-    "then the prototyper's step reads the command and the 5 minutes it has "
-    'run.',
-    (tester) async {
-      await openStrip(
-        tester,
-        TeamState.search.id,
-        backend: FakeBackend(
-          chats: withMember(
-            TeamState.atRest,
-            TeamState.prototyper.copyWith(
-              running: true,
-              command: 'dart test test/shell',
-              commandSince: DateTime(2026, 11, 6, 14, 26),
-            ),
-          ),
+  group(
+    "Given Search's prototyper on its turn as its machine tells it, "
+    'and dart test test/shell running in it since 14:26, 5 minutes before the drawing,',
+    () {
+      final chats = withMember(
+        TeamState.atRest,
+        TeamState.prototyper.copyWith(
+          machineAtWork: true,
+          running: true,
+          command: 'dart test test/shell',
+          commandSince: DateTime(2026, 11, 6, 14, 26),
         ),
       );
 
-      expect(
-        stripTextsOf(tester, 'prototyper').last,
-        'dart test test/shell · 5 min',
+      testWidgets("when Search's strip opens, "
+          "then the prototyper's row reads working, "
+          'and the command with the 5 minutes it has run.', (tester) async {
+        await openStrip(
+          tester,
+          TeamState.search.id,
+          backend: FakeBackend(chats: chats),
+        );
+
+        expect(stripTextsOf(tester, 'prototyper').sublist(2), [
+          'working',
+          'dart test test/shell · 5 min',
+        ]);
+      });
+
+      testWidgets("when Search's strip opens, "
+          "then the prototyper's avatar moves.", (tester) async {
+        await openStrip(
+          tester,
+          TeamState.search.id,
+          backend: FakeBackend(chats: chats),
+        );
+
+        expect(stripAvatarOf(tester, 'prototyper').working, isTrue);
+      });
+    },
+  );
+
+  group(
+    "Given Search's reviewer done as its machine tells it, with nothing running,",
+    () {
+      final chats = withMember(
+        TeamState.atRest,
+        TeamState.reviewer.copyWith(machineAtWork: false),
       );
+
+      testWidgets("when Search's strip opens, "
+          "then the reviewer's row reads done, and its status.", (
+        tester,
+      ) async {
+        await openStrip(
+          tester,
+          TeamState.search.id,
+          backend: FakeBackend(chats: chats),
+        );
+
+        expect(stripTextsOf(tester, 'reviewer').sublist(2), [
+          'done',
+          'Second opinion sent: B',
+        ]);
+      });
+
+      testWidgets("when Search's strip opens, "
+          "then the reviewer's avatar rests.", (tester) async {
+        await openStrip(
+          tester,
+          TeamState.search.id,
+          backend: FakeBackend(chats: chats),
+        );
+
+        expect(stripAvatarOf(tester, 'reviewer').working, isFalse);
+      });
+    },
+  );
+
+  group(
+    "Given Search's implementer idle as its machine tells it, with nothing running,",
+    () {
+      final chats = withMember(
+        TeamState.atRest,
+        TeamState.implementer.copyWith(machineAtWork: false),
+      );
+
+      testWidgets("when Search's strip opens, "
+          "then the implementer's row reads idle, and its status.", (
+        tester,
+      ) async {
+        await openStrip(
+          tester,
+          TeamState.search.id,
+          backend: FakeBackend(chats: chats),
+        );
+
+        expect(stripTextsOf(tester, 'implementer').sublist(2), [
+          'idle',
+          'Waiting for the decision',
+        ]);
+      });
+
+      testWidgets("when Search's strip opens, "
+          "then the implementer's avatar rests.", (tester) async {
+        await openStrip(
+          tester,
+          TeamState.search.id,
+          backend: FakeBackend(chats: chats),
+        );
+
+        expect(stripAvatarOf(tester, 'implementer').working, isFalse);
+      });
     },
   );
 
   testWidgets('Given Design pages done, with flutter build web left running '
       'in the background, '
       'when the list shows it, '
-      'then its avatar rests.', (tester) async {
+      'then its avatar moves.', (tester) async {
     final designPages = ChatState.designPages.copyWith(
       state: AgentState.idle,
       word: 'done',
@@ -259,7 +408,7 @@ void main() {
 
     await pumpApp(tester, backend: FakeBackend(chats: [designPages]));
 
-    expect(rowAvatar(tester, designPages).working, isFalse);
+    expect(rowAvatar(tester, designPages).working, isTrue);
   });
 
   testWidgets(

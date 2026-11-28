@@ -47,8 +47,8 @@ bool callsYou(AvatarMark? mark) => switch (mark) {
 };
 
 /// A chat's agent as its avatar shows it: in its project's colours, moving
-/// while it's at work as its machine tells it ([Chat.atWork]), never for a
-/// command it left running in the background, quiet once
+/// while its agent works ([Chat.works]): its own turn, as its machine tells
+/// it, or a command it left running in the background, quiet once
 /// it has worked 10 minutes with nothing new and nothing running, faded and
 /// still while it is paused (the shell page, pauseone, note 2), and, with
 /// [dot], marked when it stopped, for as long as it is, or with news that
@@ -116,7 +116,7 @@ class ChatAvatar extends HookConsumerWidget {
       colors: AvatarPalettes.of(chat.palette),
       size: size,
       mark: mark,
-      working: moving ?? (chat.atWork && !chat.paused),
+      working: moving ?? chat.works,
       quiet: chat.quietAt(now),
       ring: ring,
       dim: chat.paused,

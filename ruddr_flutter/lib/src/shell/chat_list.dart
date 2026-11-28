@@ -117,7 +117,7 @@ class ChatList extends HookConsumerWidget {
         selected: identical(chat, selected),
         working: [
           for (final member in membersOf(chat, chats))
-            if (member.atWork) member,
+            if (member.works) member,
         ],
       );
       return made[key] = switch (built.value[key]) {
@@ -516,7 +516,8 @@ class ChatRow extends HookConsumerWidget {
 
   final bool selected;
 
-  /// Its team's members that are working.
+  /// Its team's members that work ([Chat.works]), a command left running
+  /// included.
   final List<Chat> working;
 
   /// Whether it draws as [other] does: the same chat, as it stands, and the
