@@ -13,7 +13,6 @@ import 'package:ruddr_flutter/src/shell/project_rename.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart' show ProjectRow;
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/beam.dart' show AvatarPalettes;
-import 'package:ruddr_flutter/src/shell/project_view.dart' show OverviewNewChat;
 
 import '../support/app.dart';
 import '../support/chat_menu.dart' show showAgentsPage;
@@ -113,17 +112,6 @@ void main() {
       await showAgentsPage(tester, backend);
       await showProject(tester, Projects.pebbleSync.id);
     }
-
-    testWidgets(
-      'when it shows, '
-      'then New chat in its head stands on the ink with round ends, as Send.',
-      (tester) async {
-        await showOverview(tester);
-
-        final newChat = find.byType(OverviewNewChat);
-        expect(faceOf(tester, newChat), inkFace(paletteOf(tester, newChat)));
-      },
-    );
 
     testWidgets(
       'when its name is clicked, sync_engine typed and Enter pressed, '

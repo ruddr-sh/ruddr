@@ -288,6 +288,9 @@ class ProjectViewRow extends HookWidget {
 /// ([RailChoices.folded]); a tap on that row brings back the rest, and folds
 /// them away again: those that leave fold away in place, and those that
 /// come open in at their place, while the open one glides to its own.
+/// New project folds with them, last (polish.md, *1*): folded, it goes,
+/// as the + menu's New project… stays; with no project row to show, as
+/// before the first project, it stands alone.
 /// Folded, the open row counts the folded projects that need you, beside
 /// its dot; unfolded, each dot is on its own project, so no dot moves.
 /// Another project's row opens it, on its Overview; on the phone, where
@@ -309,38 +312,35 @@ class ProjectList extends ConsumerWidget {
         if (needsYouIn(project.id, chats, decisions)) project.id,
     };
     final count = needing.where((id) => id != open?.id).length;
+    final shown = [
+      for (final project in projects)
+        if (!folded || project.id == open?.id) project,
+    ];
     return Semantics(
       container: true,
       label: 'Projects',
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 1,
+      child: GlideColumn(
+        gap: 1,
+        selected: open == null ? null : ValueKey(open.id),
+        selection: const _RailSelection(),
         children: [
-          GlideColumn(
-            gap: 1,
-            selected: open == null ? null : ValueKey(open.id),
-            selection: const _RailSelection(),
-            children: [
-              for (final project in projects)
-                if (!folded || project.id == open?.id)
-                  ProjectRow(
-                    key: ValueKey(project.id),
-                    project: project,
-                    open: project.id == open?.id,
-                    folded: folded,
-                    needsYou: needing.contains(project.id),
-                    foldedNeeding: project.id == open?.id && folded ? count : 0,
-                    onTap: project.id == open?.id
-                        ? ref.read(railChoicesProvider.notifier).fold
-                        : () => ref
-                              .read(railProvider.notifier)
-                              .openProject(project.id, overview: !phone),
-                  ),
-            ],
-          ),
-          // After the last, folded or not (A94).
-          const NewProjectRow(),
+          for (final project in shown)
+            ProjectRow(
+              key: ValueKey(project.id),
+              project: project,
+              open: project.id == open?.id,
+              folded: folded,
+              needsYou: needing.contains(project.id),
+              foldedNeeding: project.id == open?.id && folded ? count : 0,
+              onTap: project.id == open?.id
+                  ? ref.read(railChoicesProvider.notifier).fold
+                  : () => ref
+                        .read(railProvider.notifier)
+                        .openProject(project.id, overview: !phone),
+            ),
+          // After the last, on the projects' fold (polish.md, *1*).
+          if (!folded || shown.isEmpty)
+            const NewProjectRow(key: ValueKey(NewProjectRow)),
         ],
       ),
     );

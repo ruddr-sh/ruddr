@@ -305,7 +305,7 @@ void main() {
         expect(homeChats(tester), ['Search', 'Home']);
       });
 
-      testWidgets('when you tap Overview and its New chat, '
+      testWidgets("when you tap Overview and its app bar's + for New chat, "
           'then a new chat opens in Larch.', (tester) async {
         setPhoneDrawingSize(tester);
         await pumpApp(tester, backend: backend);
@@ -316,7 +316,7 @@ void main() {
           tester,
           find.descendant(
             of: find.byType(ProjectScreen),
-            matching: find.text('New chat'),
+            matching: find.byType(OverviewNewChat),
           ),
         );
 

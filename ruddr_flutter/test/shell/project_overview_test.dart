@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,12 +9,14 @@ import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
 import 'package:ruddr_flutter/src/theme/form_factor.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/keys.dart' show tipSays;
 import '../support/phone.dart' show setWindowSize;
 
 /// The Overview's row of the agent named [name] in its tree: a chat's name,
@@ -38,6 +41,12 @@ List<String> treeNames(WidgetTester tester) => [
 ];
 
 /// Finds [text] in [row].
+/// The + in the Overview's head that opens New chat.
+final overviewPlus = find.descendant(
+  of: find.byType(ProjectPageView),
+  matching: find.byType(OverviewNewChat),
+);
+
 Finder inRow(Finder row, String text) =>
     find.descendant(of: row, matching: find.text(text));
 
@@ -397,7 +406,7 @@ void main() {
         );
       });
 
-      testWidgets('when you click its New chat, '
+      testWidgets('when you click its + for New chat, '
           'then a new chat opens in field_notebook.', (tester) async {
         setDesktopDrawingSize(tester);
         await pumpApp(
@@ -407,18 +416,44 @@ void main() {
         );
         await showProject(tester, Projects.fieldNotebook.id);
 
-        await tester.tap(
-          find.descendant(
-            of: find.byType(ProjectPageView),
-            matching: find.text('New chat'),
-          ),
-        );
+        await tester.tap(overviewPlus);
         await tester.pump();
         await tester.pump(motionLimit);
         await tester.pump();
 
         expect(
           find.widgetWithText(HeaderChip, 'field_notebook'),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('when the pointer rests on its + for New chat, '
+          'then its tip says New chat, naming Ctrl+N.', (tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(
+          tester,
+          backend: FakeBackend(chats: ProjectState.chats),
+          clock: drawingClock(ProjectState.drawnAt),
+        );
+        await showProject(tester, Projects.fieldNotebook.id);
+
+        final pointer = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        addTearDown(pointer.removePointer);
+        await pointer.addPointer(location: Offset.zero);
+        await pointer.moveTo(tester.getCenter(overviewPlus));
+        await settle(tester);
+
+        expect(
+          tipSays(
+            find.descendant(
+              of: overviewPlus,
+              matching: find.byType(IconButtonGhost),
+            ),
+            'New chat',
+            keys: 'Ctrl+N',
+          ),
           findsOneWidget,
         );
       });

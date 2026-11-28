@@ -389,7 +389,7 @@ void main() {
       expect(railChats(tester).first, 'New chat');
     });
 
-    testWidgets('when you click its New chat, '
+    testWidgets('when you click its + for New chat, '
         'then a new chat opens in field_notebook.', (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
@@ -398,7 +398,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byType(ProjectPageView),
-          matching: find.text('New chat'),
+          matching: find.byType(OverviewNewChat),
         ),
       );
       await settle(tester);

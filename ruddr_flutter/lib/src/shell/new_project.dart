@@ -467,7 +467,7 @@ class NewProjectPopover extends ConsumerWidget {
 }
 
 /// New project at the foot of the rail's projects (`.prj.nw`), after the
-/// last, folded or not: a plus where a project's dot is, its words muted,
+/// last, folding with them ([ProjectList]): a plus where a project's dot is, its words muted,
 /// in ink on the raised hover. It opens the sheet, growing from it.
 class NewProjectRow extends HookConsumerWidget {
   const NewProjectRow({super.key});

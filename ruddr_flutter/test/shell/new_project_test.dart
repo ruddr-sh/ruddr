@@ -1085,34 +1085,43 @@ void main() {
     );
   });
 
-  group('Given the rail in Projects, its projects folded to herdr,', () {
+  group('Given the rail in Projects on herdr,', () {
     late FakeBackend backend;
 
     setUp(() => backend = ProjectOfYourOwn.backend());
 
-    testWidgets('when it shows, '
-        'then New project ends the list, after herdr.', (tester) async {
+    testWidgets('when you click herdr at the foot, unfolding the projects, '
+        'then New project ends the list, after the last project.', (
+      tester,
+    ) async {
       await showAgentsPage(tester, backend);
       await showProject(tester, Projects.herdr.id);
 
+      await tester.tap(find.widgetWithText(ProjectRow, 'herdr'));
+      await settle(tester);
+
+      final last = tester.widgetList<ProjectRow>(find.byType(ProjectRow)).last;
       expect(
         tester.getTopLeft(find.byType(NewProjectRow)).dy,
-        greaterThan(
-          tester.getBottomLeft(find.widgetWithText(ProjectRow, 'herdr')).dy - 1,
-        ),
+        greaterThan(tester.getBottomLeft(find.byWidget(last)).dy - 1),
       );
     });
 
-    testWidgets('when you click New project at its foot, '
-        "then New project's sheet opens, on weather_app.", (tester) async {
-      await showAgentsPage(tester, backend);
-      await showProject(tester, Projects.herdr.id);
+    testWidgets(
+      'when you unfold the projects and click New project at their foot, '
+      "then New project's sheet opens, on weather_app.",
+      (tester) async {
+        await showAgentsPage(tester, backend);
+        await showProject(tester, Projects.herdr.id);
+        await tester.tap(find.widgetWithText(ProjectRow, 'herdr'));
+        await settle(tester);
 
-      await tester.tap(find.byType(NewProjectRow));
-      await settle(tester);
+        await tester.tap(find.byType(NewProjectRow));
+        await settle(tester);
 
-      expect(inNewProject('weather_app'), findsOneWidget);
-    });
+        expect(inNewProject('weather_app'), findsOneWidget);
+      },
+    );
   });
 
   testWidgets('Given the phone, '

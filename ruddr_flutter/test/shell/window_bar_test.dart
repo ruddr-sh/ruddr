@@ -432,7 +432,7 @@ void main() {
             .getRect(
               find.descendant(
                 of: find.byType(ProjectPageView),
-                matching: find.text('New chat'),
+                matching: find.byType(OverviewNewChat),
               ),
             )
             .right,

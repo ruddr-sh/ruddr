@@ -55,6 +55,7 @@ import 'send_note.dart';
 import 'team.dart';
 import 'time.dart';
 import 'window_bar.dart';
+import 'window_keys.dart' show Keys;
 import 'on_its_way.dart';
 
 // A project's views in the chat area (the shell page, project and notes;
@@ -385,16 +386,16 @@ class _OverviewHeader extends ConsumerWidget {
 }
 
 /// The Overview's New chat, which opens a new chat in the project open in
-/// Projects, in its header, or in the phone's app bar over it.
+/// Projects, in its header, or in the phone's app bar over it: the + a
+/// view's head has for its new thing ([ViewPlus]), its tip "New chat" with
+/// its key (polish.md, *2*).
 class OverviewNewChat extends ConsumerWidget {
   const OverviewNewChat({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Button(
+  Widget build(BuildContext context, WidgetRef ref) => ViewPlus(
     label: 'New chat',
-    glyph: Glyphs.plus,
-    look: ButtonLook.ink,
-    small: true,
+    keys: Keys.newChat,
     onPressed: ref.read(newChatProvider.notifier).open,
   );
 }
@@ -995,27 +996,50 @@ class NotesFind extends ConsumerWidget {
   }
 }
 
+/// The + in a project's view's head for its new thing, and in the phone's
+/// app bar over it (navigation.md, *Doors, menus and keys*, rule 3): a
+/// ghost icon button named [label], its tip [label] with the [keys] that
+/// do it, if any; on the phone at its app bar's size, with no tip.
+class ViewPlus extends StatelessWidget {
+  const ViewPlus({
+    super.key,
+    required this.label,
+    this.keys,
+    required this.onPressed,
+  });
+
+  final String label;
+  final SingleActivator? keys;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Tip(
+    tip: label,
+    keys: keys,
+    child: IconButtonGhost(
+      glyph: Glyphs.plus,
+      label: label,
+      // At the phone's app bar's size there, as its other buttons.
+      small: FormFactor.of(context) != FormFactor.phone,
+      onPressed: onPressed,
+    ),
+  );
+}
+
 /// + in the head of a project's Notes, and in the phone's app bar over them
 /// (navigation.md, *Doors, menus and keys*, rule 3), as Pages' head has its
-/// own: an icon button, its tip "New note", which opens a new note at the
-/// top of the list.
+/// own: its tip "New note", which opens a new note at the top of the list.
 class NewNoteButton extends ConsumerWidget {
   const NewNoteButton({super.key, required this.project});
 
   final Project project;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Tip(
-    tip: 'New note',
-    child: IconButtonGhost(
-      glyph: Glyphs.plus,
-      label: 'New note',
-      // At the phone's app bar's size there, as its other buttons.
-      small: FormFactor.of(context) != FormFactor.phone,
-      // Read as it's pressed: Notes' own list keeps its notes while it
-      // shows, and saves what's left as it goes.
-      onPressed: () => ref.read(notesProvider(project.id).notifier).add(),
-    ),
+  Widget build(BuildContext context, WidgetRef ref) => ViewPlus(
+    label: 'New note',
+    // Read as it's pressed: Notes' own list keeps its notes while it
+    // shows, and saves what's left as it goes.
+    onPressed: () => ref.read(notesProvider(project.id).notifier).add(),
   );
 }
 
