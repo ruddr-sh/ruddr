@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show clampDouble;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:positioned_sliver_list/positioned_sliver_list.dart'
+    show ListController;
 
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
@@ -1036,6 +1037,9 @@ class FilesCode extends ConsumerStatefulWidget {
 class _FilesCodeState extends ConsumerState<FilesCode>
     with TickerProviderStateMixin, CodePeeks<FilesCode, String> {
   final _scroll = WheelGlideController();
+
+  /// What takes the code to a row, built or not ([goToCodeRow]).
+  final _list = ListController();
   final _cards = ValueNotifier<Map<String, Rect>>(const {});
   final _rested = ValueNotifier<String?>(null);
   late final _marginIn = AnimationController(vsync: this);
@@ -1073,8 +1077,6 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// the code view the review's code shares (A133).
   final _layout = CodeLayout();
   List<CodeRow> get _rows => _layout.rows;
-  List<CodeRow> get _settled => _layout.settled;
-  List<double> get _settledOffsets => _layout.settledOffsets;
 
   /// The read of the file its rows were last made of, those rows, its
   /// language, and what its head says of it ([fileHeadOf]); then what the
@@ -1306,6 +1308,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   void dispose() {
     _leaveEscapes();
     _scroll.dispose();
+    _list.dispose();
     _layout.dispose();
     _cards.dispose();
     _rested.dispose();
@@ -1381,7 +1384,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     widget.path,
     (ask) => _peekOf(row, name, ask),
     key: _peekKeyOf(row, name),
-    onShown: () => revealPeek(_layout, _scroll),
+    onShown: () => revealPeek(_layout, _scroll, _list),
   );
 
   /// Reads [name]'s peek ahead, as Ctrl+hover shows it as a link (A129):
@@ -1415,6 +1418,9 @@ class _FilesCodeState extends ConsumerState<FilesCode>
 
   @override
   ScrollController get peekScroll => _scroll;
+
+  @override
+  ListController get peekList => _list;
 
   /// The definitions of the name there, in the worktree, which Files reads
   /// at its head alone.
@@ -1577,20 +1583,22 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     ref.read(filesPlaceProvider(widget.files).notifier).focus(thread.id);
   }
 
-  /// Takes the code to [line], in sight with some room above it.
+  /// Takes the code to [line], a third down, through the one path to a
+  /// row ([goToCodeRow]; A164), by its row's id.
   void _goToLine(int line) {
-    if (!_scroll.hasClients) return;
-    final at = _settled.indexWhere(
-      (row) => row is CodeLine && row.line.newLine == line,
+    final row = _rows
+        .where((row) => row is CodeLine && row.line.newLine == line)
+        .firstOrNull;
+    if (row == null) return;
+    unawaited(
+      goToCodeRow(
+        _layout,
+        _list,
+        _scroll,
+        CodeRowOf(row.id),
+        glide: Duration.zero,
+      ),
     );
-    if (at < 0 || at >= _settledOffsets.length) return;
-    final position = _scroll.position;
-    final to = clampDouble(
-      _settledOffsets[at] - position.viewportDimension / 3,
-      0,
-      position.maxScrollExtent,
-    );
-    _scroll.jumpTo(to);
   }
 
   @override
@@ -1767,6 +1775,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
             popups: popups,
             language: language,
             scroll: _scroll,
+            list: _list,
             marked: const {},
             ringed: [?(linesOf(rested) ?? linesOf(focusedKey))],
             taken: _composing ? _new : null,

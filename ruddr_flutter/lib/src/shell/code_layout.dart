@@ -7,7 +7,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding, Ticker;
 import 'package:flutter/widgets.dart';
 
-import '../model/review.dart' show ReviewLine;
+import '../model/review.dart'
+    show ReviewChange, ReviewFile, ReviewLine, ReviewLineKind;
 import '../theme/motion.dart';
 import 'code_wrap.dart';
 import 'review_code.dart';
@@ -16,7 +17,12 @@ import 'review_code.dart';
 // rows worked out once, A118), for Files and the review alike: where each
 // starts, how tall each stands as its lines wrap (A134), and which stands
 // where, worked out once each time the rows, the wrap or the pane's width
-// change, never for a frame. A row that moves, a fold growing open, a change
+// change, never for a frame. Only the lines within a few views of the
+// code's measure their wrap (A164): those it can come to show as it
+// scrolls, measured before its list lays them out; the rest stand as many
+// rows as their length takes in the code's columns, as their own are,
+// unwrapped, until the view comes near them. A row that moves, a fold
+// growing open, a change
 // folding into its divider, a definition's card growing or a thread opening
 // inline, moves its own height alone, and the code follows it with no
 // build. The code's one list, positioned_sliver_list's, takes its heights
@@ -74,9 +80,11 @@ class CodeLayout extends ChangeNotifier {
   /// The rows as they come to rest, where a pick or a peek aims.
   List<CodeRow> get settled => _settled;
 
-  /// How its lines stand across its pane: wrapped at its width or not.
+  /// How its lines stand across its pane: wrapped at its width or not; and
+  /// how many columns of its type a row holds then ([CodeWrap.columns]).
   CodeWrap _wrap = CodeWrap.none;
   CodeWrap get wrap => _wrap;
+  int _columns = CodeWrap.none.columns;
 
   /// How tall its rows stand on the device it's drawn on, the desktop's
   /// real size or the phone's own ([wrapAt]).
@@ -140,11 +148,14 @@ class CodeLayout extends ChangeNotifier {
   final _peekRows = Expando<(CodeWrap, List<CodeRows>)>();
 
   /// Each of [rows]' own height at rest, a line's text's as its lines
-  /// wrap; how tall show diff's row of its own stands, for a line whose
-  /// room takes one ([endsRowOf]), which it takes as far as its room
-  /// stands; and, for a line growing open with the lines around it, how
-  /// tall those before it stand, and all of them together.
+  /// wrap, and whether it's measured: a line the code's view isn't near
+  /// stands as many rows as its length takes ([_rowsOfLength]) until it
+  /// comes near ([viewAt]), each time the rows stand anew. How tall show diff's row of its own stands, for a
+  /// line whose room takes one ([endsRowOf]), which it takes as far as its
+  /// room stands; and, for a line growing open with the lines around it,
+  /// how tall those before it stand, and all of them together.
   Float64List _own = Float64List(0);
+  Uint8List _measured = Uint8List(0);
   Float64List? _endsRow;
 
   /// Each line whose row past its text the same change's count takes
@@ -154,8 +165,14 @@ class CodeLayout extends ChangeNotifier {
   Float64List? _above;
   Float64List? _whole;
 
-  /// How wide its widest line stands whole, in a line's own pixels, with
-  /// what stands at its end: how far the code scrolls sideways, unwrapped.
+  /// How wide its widest line measured stands whole, in a line's own
+  /// pixels, with what stands at its end: how far the code scrolls
+  /// sideways, unwrapped. A line's width is read as it's measured, as the
+  /// code's view comes within a few views of it, as its height is (A164):
+  /// so it takes in every line the view shows or can come to show as it
+  /// scrolls, a rare character outside the code's columns drawn as wide as
+  /// its measure says (review-speed/p4 B), and grows as the view comes to
+  /// wider lines, never past the widest of them.
   double _widest = 0;
 
   /// How wide its widest line stands whole ([_widest]), the cursor's line
@@ -173,10 +190,11 @@ class CodeLayout extends ChangeNotifier {
   int _version = 0;
   int get version => _version;
 
-  /// Down the code, where each of [rows] starts but for the heights of
-  /// those that move, and, last, how tall the still ones are all together;
-  /// those that move, by their indexes in order; and what they move by.
-  List<double> _still = const [0];
+  /// The heights of the still ones of [rows], those that move counting
+  /// none, summed as they change ([_Sums]): where each starts down the code
+  /// but for the heights of those that move. Those that move, by their
+  /// indexes in order; and what they move by.
+  _Sums _still = _Sums(Float64List(0));
   List<int> _moving = const [];
   Set<Animation<double>> _motions = const {};
 
@@ -190,11 +208,26 @@ class CodeLayout extends ChangeNotifier {
   /// do as it folds into its divider.
   List<double>? _movedBy;
 
-  /// Where each of [settled] starts, and, last, how tall they all are with
-  /// the room at their foot, once asked; each row's index by its id, once
-  /// asked.
-  List<double>? _settledOffsets;
-  Map<Object, int>? _ids;
+  /// Where each of [settled] starts, and, last, where their foot is, once
+  /// asked while they aren't the rows that stand ([settledOffsetOf]); each
+  /// row's index by its id, worked out as they're placed.
+  Float64List? _settledOffsets;
+  _RowIndex _index = _RowIndex();
+
+  /// Where the code's view last stood ([viewAt]), down the code, and how
+  /// tall: none before it's laid out.
+  double? _viewTop;
+  double _viewTall = 0;
+
+  /// The rows whose heights changed as they were measured since the code's
+  /// list was last told of them ([viewAt]), by their indexes.
+  final _unsent = <int>{};
+
+  /// How many lines it has measured as its pane wraps them, each once for
+  /// each wrap (A164): those within a few views of the code's, as it
+  /// opens and as it scrolls, and those a jump goes to.
+  int _linesMeasured = 0;
+  int get linesMeasured => _linesMeasured;
 
   final _moved = _Ticks();
 
@@ -212,16 +245,38 @@ class CodeLayout extends ChangeNotifier {
   /// heights change with the wrap.
   Listenable get moved => _moved;
 
-  /// [line]'s rows as its pane wraps it now, worked out once for each wrap.
+  /// [line]'s rows as its pane wraps it now, measured once for each wrap.
   CodeRows rowsOf(ReviewLine line) {
     final kept = _lineRows[line];
-    if (kept != null && (identical(kept.$1, _wrap) || kept.$1 == _wrap)) {
-      return kept.$2;
+    if (kept != null) {
+      if (identical(kept.$1, _wrap)) return kept.$2;
+      // Kept for the same wrap as it stood before, as it's turned off and
+      // on again: kept for this one, as it's asked again.
+      if (kept.$1 == _wrap) {
+        _lineRows[line] = (_wrap, kept.$2);
+        return kept.$2;
+      }
     }
     final rows = lineRowsOf(line.text, _wrap);
     _lineRows[line] = (_wrap, rows);
+    _linesMeasured++;
     return rows;
   }
+
+  /// Whether [line] was measured as its pane wraps now: a plain line
+  /// stands as it measured then, wherever it stands, so that the rows
+  /// stand as tall once rows stand anew as before it, and a jump that
+  /// measured the rows it landed among stays where they put it (A164).
+  bool _known(ReviewLine line) => _lineRows[line]?.$1 == _wrap;
+
+  /// How many rows a line of [length] code units takes, as far as it's
+  /// known without measuring it, reading nothing of it but its length: as
+  /// many as that takes in its type's columns, which are its own
+  /// unwrapped, and theirs, or one fewer, wrapped, a row breaking where it
+  /// can.
+  int _rowsOfLength(int length) => !_wrap.wraps || length <= _columns
+      ? 1
+      : (length + _columns - 1) ~/ _columns;
 
   /// How wide [row] stands unwrapped, its line's [rows] whole, with show
   /// diff at its end, past its text, on its check's line, and the same
@@ -328,10 +383,13 @@ class CodeLayout extends ChangeNotifier {
   }
 
   /// How tall [row] stands at rest, a line as many rows as it wraps into.
+  /// A change's removed lines folding together stand outside the code's
+  /// window ([codeRowsOf]), as many rows as each is known to take.
   double restOf(CodeRow row) => switch (row) {
     final CodeLine line => rowsAt(line).count * _metrics.line,
     CodeFolding(:final lines) =>
-      lines.fold(0, (rows, line) => rows + rowsOf(line).count) * _metrics.line,
+      lines.fold(0, (rows, line) => rows + _rowsOfLength(line.text.length)) *
+          _metrics.line,
     _ => _heightOf(row),
   };
 
@@ -348,6 +406,7 @@ class CodeLayout extends ChangeNotifier {
   }) {
     if (wrap == _wrap && metrics == _metrics && ends == _ends) return false;
     _wrap = wrap;
+    _columns = wrap.columns;
     _peekWrap = peekWrapOf(wrap);
     _metrics = metrics;
     _ends = ends;
@@ -493,50 +552,45 @@ class CodeLayout extends ChangeNotifier {
   }
 
   /// [rows] stand: each one's own height, where each still one starts, and
-  /// which move.
+  /// which move. A line stands as many rows as its length takes
+  /// ([_rowsOfLength]), reading nothing more of it, unless it was measured
+  /// at this wrap ([_known]), something stands at its end or it moves,
+  /// which few do, or the code's view stands within a few views of it
+  /// ([viewAt]), which measure it.
   void _place(List<CodeRow> rows) {
     _rows = rows;
-    _ids = null;
     _version++;
-    final own = Float64List(rows.length);
-    Float64List? endsRow, sameRow, above, whole;
-    var widest = 0.0;
+    _unsent.clear();
+    _settledOffsets = null;
+    final count = rows.length;
+    final own = _own = Float64List(count);
+    final measured = _measured = Uint8List(count);
+    _endsRow = _sameRow = _above = _whole = null;
+    _widest = 0;
+    final index = _index = _RowIndex();
+    final tall = _metrics.line;
     // The lines growing open together, from the first of them, and how
     // tall those so far stand.
     var from = 0;
     var sum = 0.0;
-    for (final (at, row) in rows.indexed) {
-      // A change's removed lines folding together, as tall as their rows.
-      if (row is CodeFolding) {
-        own[at] = restOf(row);
-        continue;
-      }
+    for (var at = 0; at < count; at++) {
+      final row = rows[at];
       if (row is! CodeLine) {
-        own[at] = _heightOf(row);
+        index.other(at, row);
+        // A change's removed lines folding together, as tall as their rows.
+        own[at] = row is CodeFolding ? restOf(row) : _heightOf(row);
+        measured[at] = 1;
         continue;
       }
-      final lineRows = rowsOf(row.line);
-      own[at] = lineRows.count * _metrics.line;
-      if (endsRowOf(row)) {
-        (endsRow ??= Float64List(rows.length))[at] = 1;
-        if (row.same != null &&
-            withEndsRoom(
-                  lineRows,
-                  row.line.text,
-                  _wrap,
-                  _sameRoomOf(row),
-                ).count >
-                lineRows.count) {
-          (sameRow ??= Float64List(rows.length))[at] = 1;
-        }
+      index.line(at, row);
+      if (_plain(row) && !_known(row.line)) {
+        own[at] = _rowsOfLength(row.line.text.length) * tall;
+        continue;
       }
-      // With show diff at its end, past its text, on its check's line, and
-      // the same change's count before it.
-      final width = _widthOf(row, lineRows);
-      if (width > widest) widest = width;
+      _measureLine(at, row);
       if (row.opens case final opens?) {
-        above ??= Float64List(rows.length);
-        whole ??= Float64List(rows.length);
+        final above = _above ??= Float64List(count);
+        final whole = _whole ??= Float64List(count);
         if (opens.at == 0) {
           from = at;
           sum = 0;
@@ -550,29 +604,149 @@ class CodeLayout extends ChangeNotifier {
         }
       }
     }
-    _own = own;
-    _endsRow = endsRow;
-    _sameRow = sameRow;
-    _above = above;
-    _whole = whole;
-    _widest = widest;
-    final still = List<double>.filled(rows.length + 1, 0);
+    index.done();
+    // The cursor's lines, each standing what it ends with, and those whose
+    // row more grows or folds, which move with it.
+    final ending = <int>[];
+    for (final MapEntry(key: id, value: (:grown, lead: _))
+        in _cursorRows.entries) {
+      final at = index.of(id, rows);
+      if (at == null || rows[at] is! CodeLine) continue;
+      _measureLine(at, rows[at] as CodeLine);
+      if (grown.isAnimating) ending.add(at);
+    }
+    final still = Float64List(count);
     final moving = <int>[];
-    var y = 0.0;
-    for (final (at, row) in rows.indexed) {
-      still[at] = y;
-      // A line whose cursor's row more grows or folds moves with it.
-      final ending = _cursorRows[row.id]?.grown.isAnimating ?? false;
-      if ((row.motions.isEmpty || _motions.isEmpty) && !ending) {
-        y += heightAt(at);
-      } else {
+    final moves = _motions.isNotEmpty;
+    for (var at = 0; at < count; at++) {
+      if (moves && rows[at].moves) {
         moving.add(at);
+      } else {
+        still[at] = heightAt(at);
       }
     }
-    still[rows.length] = y;
-    _still = still;
+    for (final at in ending) {
+      // Moving already with its own motion.
+      if (moves && rows[at].moves) continue;
+      still[at] = 0;
+      moving.add(at);
+    }
+    if (ending.isNotEmpty) moving.sort();
+    _still = _Sums(still);
     _moving = moving;
     _movedBy = null;
+    // The lines within a few views of where the code's view stood, which
+    // its list lays out as it's laid out again, told of them as their
+    // estimates are read again.
+    if (_viewTop case final top?) _measureWindow(rowAt(top), _viewTall);
+    _unsent.clear();
+  }
+
+  /// Whether [row] stands as its line's rows alone, as most lines do: no
+  /// motion of its own, and nothing at its end past its text.
+  static bool _plain(CodeLine row) =>
+      row.folding == null &&
+      row.opens == null &&
+      row.endsRoom == null &&
+      row.same == null &&
+      !row.saysDiff;
+
+  /// Measures [row], row [at] of [rows], as its pane wraps it: its own
+  /// height, show diff's row and the same change's past its text, and how
+  /// wide it stands whole, with show diff at its end, past its text, on its
+  /// check's line, and the same change's count before it ([widest]).
+  void _measureLine(int at, CodeLine row) {
+    final lineRows = rowsOf(row.line);
+    _own[at] = lineRows.count * _metrics.line;
+    _measured[at] = 1;
+    if (endsRowOf(row)) {
+      (_endsRow ??= Float64List(_rows.length))[at] = 1;
+      if (row.same != null &&
+          withEndsRoom(lineRows, row.line.text, _wrap, _sameRoomOf(row)).count >
+              lineRows.count) {
+        (_sameRow ??= Float64List(_rows.length))[at] = 1;
+      }
+    }
+    final width = _widthOf(row, lineRows);
+    if (width > _widest) _widest = width;
+  }
+
+  /// Measures row [at] of [rows], a line not measured yet, as the code's
+  /// window comes to it: the rows under it stand where it leaves them, and,
+  /// with [tell], the code's list hears of it ([viewAt]). Such a line
+  /// stands still, as nothing at its end moves it ([_plain]).
+  void _measureAt(int at, {bool tell = true}) {
+    if (_measured[at] != 0) return;
+    final row = _rows[at];
+    if (row is! CodeLine) return;
+    final was = _own[at];
+    _measureLine(at, row);
+    final by = _own[at] - was;
+    if (by == 0) return;
+    _still.add(at, by);
+    _settledOffsets = null;
+    if (tell) _unsent.add(at);
+  }
+
+  /// Measures the lines within [beyond] views of [mark], each [tall]: those
+  /// above it, and those down to as many views past its view's foot.
+  void _measureWindow(int? mark, double tall, {int beyond = codeViewsBeyond}) {
+    if (mark == null || tall <= 0) return;
+    final reach = beyond * tall;
+    final first = rowAt(offsetOf(mark) - reach) ?? 0;
+    var down = 0.0;
+    double? marked;
+    for (var at = first; at < _rows.length; at++) {
+      if (at == mark) marked = down;
+      if (marked != null && down - marked >= reach + tall) return;
+      _measureAt(at);
+      down += heightAt(at);
+    }
+  }
+
+  /// The code's view stands [top] down the code, [tall]: the lines within
+  /// [codeViewsBeyond] views of it, those it can come to show as it
+  /// scrolls, are measured before its list lays them out (A164), and again
+  /// around where it stood each time the rows stand anew. The heights of
+  /// the rows that changed as they were measured since its list was last
+  /// told, by their indexes, for its estimates of those it hasn't laid out,
+  /// so that none of them is corrected as it's laid out (review-speed/p4
+  /// B).
+  Map<int, double> viewAt(double top, double tall) {
+    _viewTop = top;
+    _viewTall = tall;
+    _measureWindow(rowAt(top), tall);
+    return takeMeasured();
+  }
+
+  /// The heights of the rows that changed as they were measured since the
+  /// code's list was last told, by their indexes, for its estimates of
+  /// those it hasn't laid out: told once.
+  Map<int, double> takeMeasured() {
+    if (_unsent.isEmpty) return const {};
+    final told = {for (final at in _unsent) at: heightAt(at)};
+    _unsent.clear();
+    return told;
+  }
+
+  /// The code's view goes to row [index] of [rows], [tall], whatever moves
+  /// ([goToCodeRow]; A164): the lines within a view more of it than
+  /// [viewAt] measures are measured first, so that its list's estimates of
+  /// the rows it lands among are their heights, and where the view lands,
+  /// a little short of it, needs none more. A row that moves was measured
+  /// as it came to move ([_place]); those measured here stand still.
+  void measureAround(int index, double tall) {
+    if (index < 0 || index >= _rows.length) return;
+    _measureWindow(index, tall, beyond: codeViewsBeyond + 1);
+  }
+
+  /// How tall row [index] of [rows] stands as the code's list lays it out:
+  /// a line the code's window hasn't come to, as where a jump of the list's
+  /// own lands, measured first, so that none is drawn shorter or taller
+  /// than its rows.
+  double laidOutAt(int index) {
+    _measureAt(index, tell: false);
+    return heightAt(index);
   }
 
   /// How tall row [index] of [rows] stands now: a line as many rows as it
@@ -648,7 +822,7 @@ class CodeLayout extends ChangeNotifier {
   /// Where row [index] of [rows] starts down the code, its metrics' top in, as
   /// those above it stand now; at [index] past them, where their foot is.
   double offsetOf(int index) {
-    final y = _metrics.top + _still[index];
+    final y = _metrics.top + _still.before(index);
     if (_moving.isEmpty) return y;
     final movedBy = _movedBy ??= _movingHeights();
     // How many of the moving rows stand above [index].
@@ -677,22 +851,37 @@ class CodeLayout extends ChangeNotifier {
   /// How tall the code is, with the room at its foot, as it stands now.
   double get extent => offsetOf(_rows.length) + _metrics.foot;
 
-  /// Where each of [settled] starts, its metrics' top in, as its lines wrap, and,
-  /// last, how tall they all are with the room at their foot.
-  List<double> get settledOffsets => _settledOffsets ??= () {
-    final offsets = <double>[];
-    var y = _metrics.top;
-    for (final row in _settled) {
-      offsets.add(y);
-      y += restOf(row);
-    }
-    return offsets..add(y + _metrics.foot);
-  }();
+  /// How far down [position]'s view can stand, as the code stands now:
+  /// past its list's extent while the list hasn't laid out the lines just
+  /// measured ([measureAround]), which its next layout takes.
+  double reach(ScrollPosition position) =>
+      math.max(position.maxScrollExtent, extent - position.viewportDimension);
+
+  /// Where row [index] of [settled] starts down the code, its metrics' top
+  /// in, as its lines wrap; at [index] past them, where their foot is: as
+  /// [rows] stand while they're the same, none moving, else each line as
+  /// it was measured at this wrap ([_known]), else as its length takes at
+  /// rest ([_rowsOfLength]), as they'll stand once they settle ([_place]).
+  double settledOffsetOf(int index) {
+    if (identical(_settled, _rows) && _moving.isEmpty) return offsetOf(index);
+    final offsets = _settledOffsets ??= () {
+      final offsets = Float64List(_settled.length + 1);
+      var y = _metrics.top;
+      for (final (at, row) in _settled.indexed) {
+        offsets[at] = y;
+        y += row is CodeLine && _plain(row) && !_known(row.line)
+            ? _rowsOfLength(row.line.text.length) * _metrics.line
+            : restOf(row);
+      }
+      offsets[_settled.length] = y;
+      return offsets;
+    }();
+    return offsets[index];
+  }
 
   /// The index of the row named [id] among [rows]; none for one that
   /// isn't there.
-  int? indexOf(Object id) =>
-      (_ids ??= {for (final (at, row) in _rows.indexed) row.id: at})[id];
+  int? indexOf(Object id) => _index.of(id, _rows);
 
   /// The row [down] the code, past its top, as it stands now: the first
   /// above it, the last past them all; none for no rows.
@@ -800,6 +989,155 @@ class _Ticks extends ChangeNotifier {
   void tick() => notifyListeners();
 }
 
+/// Rows' heights summed so that the sum up to any of them, and a change of
+/// one, each take as many steps as their count has bits (a Fenwick tree,
+/// as positioned_sliver_list sums its own): the rows of a long file stand
+/// where those measured around the code's view leave them, without adding
+/// them all up again for each (A164).
+final class _Sums {
+  _Sums(Float64List heights) : _tree = Float64List(heights.length + 1) {
+    final tree = _tree;
+    for (var at = 1; at < tree.length; at++) {
+      tree[at] += heights[at - 1];
+      final up = at + (at & -at);
+      if (up < tree.length) tree[up] += tree[at];
+    }
+  }
+
+  final Float64List _tree;
+
+  /// How tall the rows before row [index] stand together.
+  double before(int index) {
+    var sum = 0.0;
+    for (var at = index; at > 0; at -= at & -at) {
+      sum += _tree[at];
+    }
+    return sum;
+  }
+
+  /// Row [index] stands [by] taller.
+  void add(int index, double by) {
+    for (var at = index + 1; at < _tree.length; at += at & -at) {
+      _tree[at] += by;
+    }
+  }
+}
+
+/// Each of a pane's rows' index among them by its id, worked out as they're
+/// placed, with no id made or hashed for each (A164): its lines by runs,
+/// each of a file's change's lines of one kind whose numbers follow on, a
+/// line's index as far past its run's first as its number stands past
+/// theirs; the rest of its rows, few, by their ids.
+final class _RowIndex {
+  final _others = <Object, int>{};
+
+  /// Each run's first row's index and number, and how many rows it holds;
+  /// and the runs of each file's change's lines of each kind, by their
+  /// file's path, their change's id and their kind, in order.
+  final _starts = <int>[];
+  final _firsts = <int>[];
+  final _counts = <int>[];
+  final _runs = <(String, String?, ReviewLineKind), List<int>>{};
+
+  /// The last line placed: its file, its change and its kind, and the
+  /// number the next of its run stands at; none past a row not a line.
+  ReviewFile? _file;
+  ReviewChange? _change;
+  ReviewLineKind? _kind;
+  int? _next;
+
+  /// How many rows the last run holds so far, told to [_counts] as the
+  /// next starts, or as the rows are all placed ([done]).
+  var _last = 0;
+
+  /// [row], not a line, stands at [at].
+  void other(int at, CodeRow row) {
+    _others[row.id] = at;
+    _next = null;
+  }
+
+  /// All the rows are placed.
+  void done() {
+    if (_starts.isNotEmpty) _counts[_counts.length - 1] = _last;
+  }
+
+  /// [row], a line, stands at [at]: the next of the run before it, or the
+  /// first of one.
+  void line(int at, CodeLine row) {
+    final line = row.line;
+    final kind = line.kind;
+    final number = identical(kind, ReviewLineKind.removed)
+        ? line.oldLine
+        : line.newLine;
+    if (number == null) return other(at, row);
+    if (identical(number, _next) &&
+        identical(kind, _kind) &&
+        identical(row.file, _file) &&
+        identical(row.change, _change)) {
+      _last++;
+      _next = number + 1;
+      return;
+    }
+    if (_starts.isNotEmpty) _counts[_counts.length - 1] = _last;
+    _last = 1;
+    (_runs[(row.file.path, row.change?.id, kind)] ??= []).add(_starts.length);
+    _starts.add(at);
+    _firsts.add(number);
+    _counts.add(1);
+    _file = row.file;
+    _change = row.change;
+    _kind = kind;
+    _next = number + 1;
+  }
+
+  /// The index of the row named [id] among [rows]: a line's in the last run
+  /// of its file's change's lines of its kind starting at its number or
+  /// before it, each of them in turn for runs out of their numbers' order;
+  /// none for one that isn't there.
+  int? of(Object id, List<CodeRow> rows) {
+    if (id case (
+      'line',
+      final String path,
+      final String? change,
+      final int? old,
+      final int? fresh,
+    )) {
+      final kind = fresh == null
+          ? ReviewLineKind.removed
+          : old == null
+          ? ReviewLineKind.added
+          : ReviewLineKind.context;
+      final number = fresh ?? old;
+      final runs = _runs[(path, change, kind)];
+      if (runs != null && number != null) {
+        var low = 0, high = runs.length - 1;
+        while (low < high) {
+          final middle = (low + high + 1) ~/ 2;
+          if (_firsts[runs[middle]] <= number) {
+            low = middle;
+          } else {
+            high = middle - 1;
+          }
+        }
+        if (_in(runs[low], number, id, rows) case final at?) return at;
+        for (final run in runs.reversed) {
+          if (_in(run, number, id, rows) case final at?) return at;
+        }
+      }
+    }
+    return _others[id];
+  }
+
+  /// The index of the line named [id], numbered [number], in [run]; none
+  /// past it.
+  int? _in(int run, int number, Object id, List<CodeRow> rows) {
+    final within = number - _firsts[run];
+    if (within < 0 || within >= _counts[run]) return null;
+    final at = _starts[run] + within;
+    return rows[at].id == id ? at : null;
+  }
+}
+
 /// A row of a pane of code in its one list, named [id] in [layout], as
 /// tall as [layout] has it now ([CodeLayout.heightAt]), its [child] laid
 /// out at that height: laid out again for each tick of its
@@ -879,7 +1217,7 @@ class RenderCodeRowBox extends RenderProxyBox {
   @override
   void performLayout() {
     final at = _layout.indexOf(_id);
-    final height = at == null ? 0.0 : _layout.heightAt(at);
+    final height = at == null ? 0.0 : _layout.laidOutAt(at);
     size = constraints.constrain(Size(constraints.maxWidth, height));
     child?.layout(BoxConstraints.tight(size));
   }

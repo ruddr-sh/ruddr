@@ -106,9 +106,11 @@ class FilesFile {
   final String? language;
   final String? wslDistro;
 
-  /// Its lines, as its numbers count them from 1; none for no text.
+  /// Its lines, as its numbers count them from 1, split once for each
+  /// read of it (A164), as its rows, its head and its colours read them;
+  /// none for no text.
   List<String> get lines => switch (text) {
-    final text? => fileLinesOf(text),
+    final text? => _lines[this] ??= fileLinesOf(text),
     null => const [],
   };
 
@@ -128,6 +130,10 @@ class FilesFile {
   int get hashCode =>
       Object.hash(worktree, path, full, size, text, hash, language, wslDistro);
 }
+
+/// Each read file's lines, once split. A file is const, as Files'
+/// fixtures are, so it can't hold them in a late field of its own.
+final _lines = Expando<List<String>>('file lines');
 
 /// [text]'s lines, as a file's numbers count them: the last one ending in
 /// a line break adds none after it.

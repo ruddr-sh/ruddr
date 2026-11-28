@@ -8,7 +8,8 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show PageBar;
-import 'package:ruddr_flutter/src/shell/code_layout.dart' show CodeRowBox;
+import 'package:ruddr_flutter/src/shell/code_layout.dart'
+    show CodeLayout, CodeRowBox;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/shell/review_list.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
@@ -89,16 +90,48 @@ Finder inReviewCode(Finder finder) =>
     find.descendant(of: reviewCode, matching: finder);
 
 /// The review's code's view, where its rows show.
-Finder get _codeView => inReviewCode(
-  find.byWidgetPredicate(
-    (widget) =>
-        widget is Scrollable && widget.axisDirection == AxisDirection.down,
-  ),
-).first;
+Finder get _codeView => _viewOf(reviewCode);
+
+/// The view of the code [code] finds, the review's or Files', where its
+/// rows show.
+Finder _viewOf(Finder code) => find
+    .descendant(
+      of: code,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      ),
+    )
+    .first;
 
 /// The scroll of the review's code, down its lines.
 ScrollPosition codeScrollOf(WidgetTester tester) =>
     tester.state<ScrollableState>(_codeView).position;
+
+/// The scroll of the code [code] finds, down its lines.
+ScrollPosition codeScrollIn(WidgetTester tester, Finder code) =>
+    tester.state<ScrollableState>(_viewOf(code)).position;
+
+/// The layout of the code [code] finds, where its rows stand and how tall.
+CodeLayout codeLayoutIn(WidgetTester tester, Finder code) => tester
+    .widget<CodeRowBox>(
+      find
+          .descendant(
+            of: code,
+            matching: find.byType(CodeRowBox, skipOffstage: false),
+            skipOffstage: false,
+          )
+          .first,
+    )
+    .layout;
+
+/// How many lines the views within [codeViewsBeyond] of the view of the
+/// code [code] finds hold, each side, a line cut at either end: as many as
+/// it measures around its view at once (A164).
+int codeWindowLines(WidgetTester tester, Finder code) =>
+    (1 + 2 * codeViewsBeyond) *
+        (codeScrollIn(tester, code).viewportDimension / codeLineHeight).ceil() +
+    2;
 
 /// How many of its rows the review's code has built, whether they show or
 /// not, and how many of its lines its view and the list's cache past it at
@@ -182,10 +215,37 @@ Future<({int built, double blank})> codeAsItMoves(WidgetTester tester) async {
   return (built: built, blank: blank);
 }
 
+/// Scrolls the code [code] finds down a view at a time, [views] times,
+/// each laid out as it comes; the most lines one of them measured (A164).
+Future<int> codeMeasuredByViews(
+  WidgetTester tester,
+  Finder code,
+  int views,
+) async {
+  var most = 0;
+  for (var view = 0; view < views; view++) {
+    final scroll = codeScrollIn(tester, code);
+    final before = codeLayoutIn(tester, code).linesMeasured;
+    scroll.jumpTo(
+      math.min(
+        scroll.pixels + scroll.viewportDimension,
+        scroll.maxScrollExtent,
+      ),
+    );
+    await tester.pump();
+    most = math.max(most, codeLayoutIn(tester, code).linesMeasured - before);
+  }
+  return most;
+}
+
 /// Takes the review's code to its foot, its list learning its height as it
 /// builds what it comes to, and waits out what that moves.
-Future<void> takeCodeToFoot(WidgetTester tester) async {
-  final scroll = codeScrollOf(tester);
+Future<void> takeCodeToFoot(WidgetTester tester) =>
+    takeCodeInToFoot(tester, reviewCode);
+
+/// Takes the code [code] finds to its foot, as [takeCodeToFoot] does.
+Future<void> takeCodeInToFoot(WidgetTester tester, Finder code) async {
+  final scroll = codeScrollIn(tester, code);
   for (
     var jumps = 0;
     jumps < 10 && scroll.pixels < scroll.maxScrollExtent;

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -118,6 +119,10 @@ sealed class CodeRow {
   /// alone, which the code follows with no build; none for a row that
   /// stands still.
   Iterable<Animation<double>> get motions => const [];
+
+  /// Whether it has any [motions], told without listing them, as asked of
+  /// each of a long file's rows.
+  bool get moves => motions.isNotEmpty;
 }
 
 /// A file's head in a lens over several files (`.sec-h`): its name and how
@@ -739,6 +744,9 @@ final class CodeLine extends CodeRow {
     ?opens?.growth,
     if (endsRoom case final _EndsRoom room) room,
   ];
+
+  @override
+  bool get moves => folding != null || opens != null || endsRoom is _EndsRoom;
 
   @override
   Object get id => ('line', file.path, change?.id, line.oldLine, line.newLine);
@@ -1495,6 +1503,7 @@ class ReviewCode extends StatefulWidget {
     required this.layout,
     required this.popups,
     required this.scroll,
+    this.list,
     required this.marked,
     required this.onMark,
     required this.onNote,
@@ -1612,6 +1621,11 @@ class ReviewCode extends StatefulWidget {
   /// What the code's language reads of it: its tokens and its symbols.
   final CodeLanguage language;
   final ScrollController scroll;
+
+  /// What takes the code to a row, built or not ([goToCodeRow]), its
+  /// pane's, as the phone's code takes its pane's.
+  final ListController? list;
+
   final Set<String> marked;
   final Set<String>? bright;
   final String? front;
@@ -1642,7 +1656,267 @@ class ReviewCode extends StatefulWidget {
   State<ReviewCode> createState() => _ReviewCodeState();
 }
 
-class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
+/// A row a jump goes to, named by what it is, never by where it stands
+/// among the code's rows (A164; team/p23 A): found again as the rows stand
+/// anew, so that a fold, a mark or a wrap before it can't move the jump
+/// off it ([goToCodeRow]).
+@immutable
+sealed class CodeRowKey {
+  const CodeRowKey();
+
+  /// Where it stands among [layout]'s rows; null for nowhere.
+  int? indexIn(CodeLayout layout);
+}
+
+/// A row by its id ([CodeRow.id]): a line's, as a link, a symbol, a note's
+/// lines, a commit's place or Files' Go to take it; the caret's
+/// ([CodeCaret.row]); the line a peek stands under ([CodePeek.under]).
+final class CodeRowOf extends CodeRowKey {
+  const CodeRowOf(this.id);
+
+  final Object id;
+
+  @override
+  int? indexIn(CodeLayout layout) => layout.indexOf(id);
+
+  @override
+  bool operator ==(Object other) => other is CodeRowOf && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
+}
+
+/// The first row of change [change] of the file at [path], as Space,
+/// next and previous, and the change picker go to it: one of its lines,
+/// its reviewed row ([CodeReviewed]) or its lines folding away
+/// ([CodeFolding]), else the divider of the folded file it's of
+/// ([CodeFoldedFile]).
+final class CodeChangeRow extends CodeRowKey {
+  const CodeChangeRow(this.path, this.change);
+
+  final String path;
+  final String change;
+
+  /// Whether [row] is one of its change's.
+  bool holds(CodeRow row) =>
+      row.file.path == path &&
+      switch (row) {
+        CodeLine(change: final of?) ||
+        CodeReviewed(change: final of) ||
+        CodeFolding(change: final of) => of.id == change,
+        CodeFoldedFile(:final changes) => changes.any((of) => of.id == change),
+        _ => false,
+      };
+
+  @override
+  int? indexIn(CodeLayout layout) => switch (layout.rows.indexWhere(holds)) {
+    < 0 => null,
+    final at => at,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is CodeChangeRow && other.path == path && other.change == change;
+
+  @override
+  int get hashCode => Object.hash(path, change);
+}
+
+/// The first row of the file at [path], as a note whose lines its code
+/// doesn't reach goes to it.
+final class CodeFileRow extends CodeRowKey {
+  const CodeFileRow(this.path);
+
+  final String path;
+
+  @override
+  int? indexIn(CodeLayout layout) =>
+      switch (layout.rows.indexWhere((row) => row.file.path == path)) {
+        < 0 => null,
+        final at => at,
+      };
+
+  @override
+  bool operator ==(Object other) => other is CodeFileRow && other.path == path;
+
+  @override
+  int get hashCode => path.hashCode;
+}
+
+/// Takes the code's view to the row [key] names among [layout]'s rows, the
+/// one way every jump to a row goes, in Files and Review, the desktop's and
+/// the phone's (A164): the lines within a few views of the row measured
+/// first, whatever else moves, and its [list] told their heights; then the
+/// list lays the row out and lands on it, its leading edge [alignment] down
+/// the view plus [offset], within the code's bounds, anchored to it as the
+/// rows above it move or are measured, so that where its rows measured
+/// decides where the view ends. From further than [jumpsFrom], a jump to
+/// [Motion.landingGlide] short of it on the side it comes from, then a
+/// glide the rest of the way over [glide] (motion.md, *The review*); at
+/// once with no [glide]. The row is found by [key] again each time the
+/// rows stand anew, the only time where it stands can change: where rows
+/// that fold away or grow open before it, or its own that become others,
+/// put it elsewhere, the landing goes on to it there, over what is left of
+/// the glide; once [key] finds none, it lands where it last found it
+/// (team/p23 A). Nothing for a [key] that finds no row. Its future ends as
+/// it lands.
+Future<void> goToCodeRow(
+  CodeLayout layout,
+  ListController list,
+  ScrollController scroll,
+  CodeRowKey key, {
+  double alignment = 1 / 3,
+  double offset = 0,
+  required Duration glide,
+  double jumpsFrom = Motion.landingGlide,
+}) async {
+  if (!list.isAttached || !scroll.hasClients) return;
+  final index = key.indexIn(layout);
+  if (index == null) return;
+  final position = scroll.position;
+  layout.measureAround(index, position.viewportDimension);
+  if (layout.takeMeasured() case final measured when measured.isNotEmpty) {
+    unawaited(list.updateEstimatedExtents(measured));
+  }
+  if (glide > Duration.zero) {
+    // Where the layout has it, its window just measured and the rows
+    // above it as estimated, which its list's estimates are once told,
+    // prepares the jump alone, short of it on the side it comes from: the
+    // glide that follows at once lands on the row as the list lays it out,
+    // wherever its rows measure.
+    final landing =
+        (layout.offsetOf(index) -
+                alignment * position.viewportDimension -
+                offset)
+            .clamp(position.minScrollExtent, layout.reach(position));
+    final from = position.pixels;
+    if ((landing - from).abs() > jumpsFrom) {
+      position.jumpTo(
+        landing > from
+            ? landing - Motion.landingGlide
+            : landing + Motion.landingGlide,
+      );
+    }
+  }
+  final began = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+  AnimationHandle landOn(int at, Duration over) => list.scrollToIndex(
+    at,
+    alignment: alignment,
+    offset: offset,
+    duration: over,
+    curve: Motion.curve,
+  );
+  var at = index;
+  var landing = landOn(at, glide);
+  void stoodAnew() {
+    final now = key.indexIn(layout);
+    if (now == null || now == at || !list.isAttached) return;
+    at = now;
+    final left =
+        glide - (SchedulerBinding.instance.currentSystemFrameTimeStamp - began);
+    landing = landOn(at, left > Duration.zero ? left : Duration.zero);
+  }
+
+  layout.addListener(stoodAnew);
+  try {
+    // Until the landing on where the row stands last has ended: one it
+    // replaced ends as it's replaced.
+    while (true) {
+      final current = landing;
+      await current;
+      if (identical(current, landing)) break;
+    }
+  } finally {
+    layout.removeListener(stoodAnew);
+  }
+}
+
+/// What keeps a code's list with its layout's heights (A164;
+/// review-speed/p4 B), the desktop's code and the phone's alike: the lines
+/// within a few views of where its view stands are measured before its
+/// list lays them out, and its estimates of the rows it hasn't laid out
+/// follow them and the rows that move, so that none is corrected as it
+/// comes into view.
+mixin CodeListFollows<T extends StatefulWidget> on State<T> {
+  /// The layout whose heights its list takes, what its view is scrolled
+  /// by, and its list.
+  CodeLayout get followed;
+  ScrollController get followedScroll;
+  ListController get followedList;
+
+  /// The version of the layout's heights its list was last built with: its
+  /// estimates are read again whole once it changes.
+  int? _builtWith;
+
+  /// How wide its widest line measured stood as its list was last built,
+  /// which its sideways scroll takes ([CodeLayout.widest]); none while a
+  /// build is asked for a wider one.
+  double? _builtWidest;
+
+  /// Its list is built, its view [tall]: the lines its view can come to
+  /// show are measured first ([viewed]), and the list reads its estimates
+  /// whole.
+  void listBuilt(double tall) {
+    viewed(tall);
+    _builtWith = followed.version;
+    _builtWidest = followed.widest;
+  }
+
+  /// The code's view stands where it's scrolled, [tall], else as tall as
+  /// it was laid out: the lines within a few views of it are measured
+  /// before its list lays them out, and the list's estimates of those it
+  /// hasn't laid out follow them, unless it's about to read them all again
+  /// for heights that changed since it was built.
+  void viewed([double? tall]) {
+    final scroll = followedScroll;
+    final position = scroll.hasClients ? scroll.position : null;
+    final height =
+        tall ??
+        (position != null && position.hasViewportDimension
+            ? position.viewportDimension
+            : null);
+    if (height == null) return;
+    final layout = followed;
+    final changed = layout.viewAt(
+      position != null && position.hasPixels ? position.pixels : 0,
+      height,
+    );
+    // A wider line come near as it scrolled widens its sideways scroll,
+    // built again once this frame is drawn: most often before the line
+    // shows, as lines are measured a few views ahead of it.
+    final built = _builtWidest;
+    if (tall == null && built != null && layout.widest != built) {
+      _builtWidest = null;
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) {
+          if (mounted) setState(() {});
+        })
+        ..ensureVisualUpdate();
+    }
+    final list = followedList;
+    if (changed.isEmpty || layout.version != _builtWith || !list.isAttached) {
+      return;
+    }
+    unawaited(list.updateEstimatedExtents(changed));
+  }
+
+  /// The rows that move moved: the list's estimates of those it hasn't
+  /// laid out follow them, as tall as the layout has them.
+  void moving() {
+    final layout = followed;
+    final list = followedList;
+    if (layout.moving.isEmpty || !list.isAttached) return;
+    unawaited(
+      list.updateEstimatedExtents({
+        for (final at in layout.moving)
+          if (at < layout.rows.length) at: layout.heightAt(at),
+      }),
+    );
+  }
+}
+
+class _ReviewCodeState extends State<ReviewCode>
+    with TickerProviderStateMixin, CodeListFollows {
   /// The clock of the cursor's end's row more, growing open and folding
   /// away ([_endCursor]).
   late final CodeClock _clock;
@@ -1669,9 +1943,18 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
   final _built = <Object, ({Object drawn, Widget widget})>{};
 
   /// What scrolls its lines sideways while they don't wrap; and its list's,
-  /// which takes the layout's heights of the rows that move ([_moving]).
+  /// its pane's, which takes the layout's heights of the rows that move
+  /// ([moving]) and every jump to a row ([goToCodeRow]).
   final _sideways = WheelGlideController();
-  final _list = ListController();
+  ListController? _own;
+  ListController get _list => widget.list ?? (_own ??= ListController());
+
+  @override
+  CodeLayout get followed => widget.layout;
+  @override
+  ScrollController get followedScroll => widget.scroll;
+  @override
+  ListController get followedList => _list;
 
   /// The width of a column of the code's type, as last measured, at the
   /// text's scale it was measured at; and the room show diff takes, at the
@@ -1686,7 +1969,7 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
     widget.scroll.addListener(_scrolled);
     _sideways.addListener(_scrolled);
     widget.layout.addListener(_laid);
-    widget.layout.moved.addListener(_moving);
+    widget.layout.moved.addListener(moving);
     widget.popups.addListener(_popped);
     widget.cursor?.addListener(_cursorMoved);
     widget.focus?.addListener(_focusMoved);
@@ -1710,9 +1993,9 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
     }
     if (oldWidget.layout != widget.layout) {
       oldWidget.layout.removeListener(_laid);
-      oldWidget.layout.moved.removeListener(_moving);
+      oldWidget.layout.moved.removeListener(moving);
       widget.layout.addListener(_laid);
-      widget.layout.moved.addListener(_moving);
+      widget.layout.moved.addListener(moving);
     }
     if (oldWidget.popups != widget.popups) {
       oldWidget.popups.removeListener(_popped);
@@ -1737,13 +2020,13 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
   void dispose() {
     widget.scroll.removeListener(_scrolled);
     widget.layout.removeListener(_laid);
-    widget.layout.moved.removeListener(_moving);
+    widget.layout.moved.removeListener(moving);
     widget.popups.removeListener(_popped);
     widget.cursor?.removeListener(_cursorMoved);
     widget.focus?.removeListener(_focusMoved);
     HardwareKeyboard.instance.removeHandler(_keyed);
     _sideways.dispose();
-    _list.dispose();
+    _own?.dispose();
     _clock.dispose();
     super.dispose();
   }
@@ -1775,27 +2058,48 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
     final layout = widget.layout;
     final index = layout.indexOf(at.row);
     if (index == null) return;
+    // Its lines around it measured first, as far as it goes.
+    layout.measureAround(index, scroll.position.viewportDimension);
     final row = layout.rows[index];
     if (row is CodeLine) _revealAcross(row, at);
     // The row of its line the caret stands on, as it wraps, not its line
     // whole, which can stand taller than the code.
     final within = row is CodeLine ? layout.rowsAt(row).rowOf(at.offset) : 0;
-    final top = layout.offsetOf(index) + within * codeLineHeight;
+    final rowTop = layout.offsetOf(index);
+    final top = rowTop + within * codeLineHeight;
     final bottom = row is CodeLine
         ? top + codeLineHeight
         : top + layout.heightAt(index);
     final position = scroll.position;
     final over = position.pixels + _keptHeight;
     final under = position.pixels + position.viewportDimension - codeFoot;
-    final double to;
+    // Through the one path to a row ([goToCodeRow]): its row anchored so
+    // that the caret's stands under the kept scopes, or over the foot.
     if (top < over) {
-      to = top - _keptHeight;
+      unawaited(
+        goToCodeRow(
+          layout,
+          _list,
+          scroll,
+          CodeRowOf(at.row),
+          alignment: 0,
+          offset: _keptHeight - (top - rowTop),
+          glide: Duration.zero,
+        ),
+      );
     } else if (bottom > under) {
-      to = bottom - position.viewportDimension + codeFoot;
-    } else {
-      return;
+      unawaited(
+        goToCodeRow(
+          layout,
+          _list,
+          scroll,
+          CodeRowOf(at.row),
+          alignment: 1,
+          offset: -codeFoot - (bottom - rowTop),
+          glide: Duration.zero,
+        ),
+      );
     }
-    scroll.jumpTo(to.clamp(position.minScrollExtent, position.maxScrollExtent));
   }
 
   /// Scrolls [at], the cursor on [row]'s line, across into sight while the
@@ -1831,20 +2135,6 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
     }
     _sideways.jumpTo(
       to.clamp(position.minScrollExtent, position.maxScrollExtent),
-    );
-  }
-
-  /// The rows that move moved: the list's estimates of those it hasn't
-  /// laid out follow them, as tall as the layout has them, so that none is
-  /// corrected as it comes into view (review-speed/p4 B).
-  void _moving() {
-    final layout = widget.layout;
-    if (layout.moving.isEmpty || !_list.isAttached) return;
-    unawaited(
-      _list.updateEstimatedExtents({
-        for (final at in layout.moving)
-          if (at < layout.rows.length) at: layout.heightAt(at),
-      }),
     );
   }
 
@@ -1917,8 +2207,9 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
 
   /// The code moved under the pointer: the tip folds away, following its
   /// name as it goes, and what the pointer rests on is read again as it
-  /// moves.
+  /// moves; the lines it comes near are measured before they're laid out.
   void _scrolled() {
+    viewed();
     _linkAt(_pointer);
     widget.popups.moved();
   }
@@ -2623,6 +2914,7 @@ class _ReviewCodeState extends State<ReviewCode> with TickerProviderStateMixin {
                     _wrapAt(room.maxWidth);
                     _endCursor();
                     _paneHeight = room.maxHeight;
+                    listBuilt(room.maxHeight);
                     final list = CustomScrollView(
                       controller: widget.scroll,
                       semanticChildCount: rows.length,
@@ -5445,7 +5737,7 @@ Color? wordsGroundOf(ReviewLine line, Palette palette) => switch (line.kind) {
 /// whose diff folded away (A150).
 List<WordRange> wordsChangedOn(CodeLine row) => switch (row.change) {
   _ when row.accepted => const [],
-  final change? => changedWordsOf(change)[row.line] ?? const [],
+  final change? => changedWordsOn(change, row.line),
   null => const [],
 };
 
@@ -5662,9 +5954,17 @@ class ReviewPhoneCode extends StatefulWidget {
   State<ReviewPhoneCode> createState() => _ReviewPhoneCodeState();
 }
 
-class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
+class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
+    with CodeListFollows {
   ListController? _own;
   ListController get _list => widget.list ?? (_own ??= ListController());
+
+  @override
+  CodeLayout get followed => widget.layout;
+  @override
+  ScrollController get followedScroll => widget.scroll;
+  @override
+  ListController get followedList => _list;
 
   /// A column of its type and its file's head's height, as measured last,
   /// at the scale and in the type they were.
@@ -5673,37 +5973,29 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
   @override
   void initState() {
     super.initState();
-    widget.layout.moved.addListener(_moving);
+    widget.layout.moved.addListener(moving);
+    widget.scroll.addListener(viewed);
   }
 
   @override
   void didUpdateWidget(ReviewPhoneCode oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.layout, widget.layout)) {
-      oldWidget.layout.moved.removeListener(_moving);
-      widget.layout.moved.addListener(_moving);
+      oldWidget.layout.moved.removeListener(moving);
+      widget.layout.moved.addListener(moving);
+    }
+    if (!identical(oldWidget.scroll, widget.scroll)) {
+      oldWidget.scroll.removeListener(viewed);
+      widget.scroll.addListener(viewed);
     }
   }
 
   @override
   void dispose() {
-    widget.layout.moved.removeListener(_moving);
+    widget.layout.moved.removeListener(moving);
+    widget.scroll.removeListener(viewed);
     _own?.dispose();
     super.dispose();
-  }
-
-  /// The rows that move moved: the list's estimates of those it hasn't laid
-  /// out follow them, as the desktop's do.
-  void _moving() {
-    final layout = widget.layout;
-    final list = _list;
-    if (layout.moving.isEmpty || !list.isAttached) return;
-    unawaited(
-      list.updateEstimatedExtents({
-        for (final at in layout.moving)
-          if (at < layout.rows.length) at: layout.heightAt(at),
-      }),
-    );
   }
 
   /// A column of the code's type at [scaler] (`1ch`), which its lines wrap
@@ -5858,6 +6150,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode> {
               metrics: CodeMetrics.phone(head: head),
               ends: ends,
             );
+            listBuilt(room.maxHeight);
             final rows = layout.rows;
             // Its lines unwrapped, it scrolls sideways as far as its
             // widest; wrapped, not at all, its list standing in the same

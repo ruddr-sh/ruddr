@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:positioned_sliver_list/positioned_sliver_list.dart'
+    show ListController;
 
 import '../backend/keyed_reads.dart';
 import '../model/code_grammar.dart' show linesRead;
@@ -551,19 +553,24 @@ class CodePopups<A> extends ChangeNotifier {
 
   /// Glides [scroll] over [glide] so that the peek stands whole in sight
   /// as [layout]'s rows come to rest, its line staying in sight above it,
-  /// as it grows open.
-  void reveal(CodeLayout layout, ScrollController scroll, Duration glide) {
+  /// as it grows open: through the one path to a row ([goToCodeRow]), its
+  /// line anchored where it stands once the code has glided, the whole way.
+  void reveal(
+    CodeLayout layout,
+    ScrollController scroll,
+    ListController list,
+    Duration glide,
+  ) {
     final held = _held;
     if (_gone || held == null || !scroll.hasClients) return;
     final settled = layout.settled;
-    final offsets = layout.settledOffsets;
     final at = settled.indexWhere(
       (row) => row is CodePeek && row.under == held.under,
     );
-    if (at < 1 || at >= offsets.length) return;
+    if (at < 1) return;
     final position = scroll.position;
-    final line = offsets[at - 1];
-    final foot = offsets[at] + layout.restOf(settled[at]);
+    final line = layout.settledOffsetOf(at - 1);
+    final foot = layout.settledOffsetOf(at) + layout.restOf(settled[at]);
     final seen = position.pixels + position.viewportDimension;
     if (foot <= seen) return;
     final double to = math.min(
@@ -571,8 +578,18 @@ class CodePopups<A> extends ChangeNotifier {
       line - codeLineHeight,
     );
     if (to <= position.pixels) return;
-    if (glide == Duration.zero) return scroll.jumpTo(to);
-    unawaited(scroll.animateTo(to, duration: glide, curve: Motion.curve));
+    unawaited(
+      goToCodeRow(
+        layout,
+        list,
+        scroll,
+        CodeRowOf(held.under),
+        alignment: 0,
+        offset: line - to,
+        glide: glide,
+        jumpsFrom: double.infinity,
+      ),
+    );
   }
 
   /// F12 opens the definition of the name the pointer rests on, as
@@ -949,9 +966,13 @@ mixin CodePeeks<W extends StatefulWidget, A> on State<W>, TickerProvider {
   CodePeekDrawn? peekSettled(CodePeekHeld<A>? held) => popups.settledOf(held);
 
   /// [CodePopups.reveal], at [context]'s pace.
-  void revealPeek(CodeLayout layout, ScrollController scroll) {
+  void revealPeek(
+    CodeLayout layout,
+    ScrollController scroll,
+    ListController list,
+  ) {
     if (!mounted) return;
-    popups.reveal(layout, scroll, Motion.of(context).medium);
+    popups.reveal(layout, scroll, list, Motion.of(context).medium);
   }
 
   /// [CodePopups.keyed].
@@ -984,12 +1005,13 @@ mixin CodePeeks<W extends StatefulWidget, A> on State<W>, TickerProvider {
   /// it opens its own places: whether it holds it.
   bool peekGoesTo(CodeUse use);
 
-  /// The code's rows as laid out, and what scrolls it, which the peek
-  /// glides into sight in.
+  /// The code's rows as laid out, what scrolls it, which the peek glides
+  /// into sight in, and its list, which takes it to a row ([goToCodeRow]).
   CodeLayout get peekLayout;
   ScrollController get peekScroll;
+  ListController get peekList;
 
-  void _revealHere() => revealPeek(peekLayout, peekScroll);
+  void _revealHere() => revealPeek(peekLayout, peekScroll, peekList);
 
   /// What the peek shows of [name], at [start] of line [line] of the file
   /// at [path], at [side]: its definition, or, where it's declared, its

@@ -329,7 +329,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// was; and the rows as they come to rest, where a pick scrolls to.
   List<CodeRow> get _rows => _layout.rows;
   List<CodeRow> get _settled => _layout.settled;
-  List<double> get _settledOffsets => _layout.settledOffsets;
 
   /// What the code's language reads of it, as the last build read it
   /// (A102), and what it was read from.
@@ -591,7 +590,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           shows: _shown,
         ),
         (ask) => peekDefinitionOf(place, ask),
-        onShown: () => revealPeek(_layout, _scroll),
+        onShown: () => revealPeek(_layout, _scroll, _list),
       ),
     );
   }
@@ -1034,6 +1033,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _leaveEscapes();
     _scroll.dispose();
     _phoneList.dispose();
+    _codeList.dispose();
     _phoneAcross.dispose();
     for (final (scroll, layout) in _scrolls) {
       scroll.dispose();
@@ -1117,7 +1117,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     ),
     (ask) => _peekOf(row, name, ask),
     key: _peekKeyOf(row, name),
-    onShown: () => revealPeek(_layout, _scroll),
+    onShown: () => revealPeek(_layout, _scroll, _list),
   );
 
   /// Reads [name]'s peek ahead, as Ctrl+hover shows it as a link (A129).
@@ -1165,6 +1165,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   @override
   ScrollController get peekScroll => _scroll;
+
+  @override
+  ListController get peekList => _list;
 
   @override
   Future<List<ReviewDefinition>> peekDefinitionsAt(
@@ -1477,33 +1480,37 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (mounted) setState(() => _refusal = reason);
   }
 
-  /// Takes the code to the first row [which] picks, or with [last] its
-  /// last, as the code comes to rest, a third down: from further than
-  /// [Motion.landingGlide], a jump to that far short of it, then a glide
-  /// the rest of the way (motion.md, *The review*: landing far down the
-  /// page jumps, then glides over the last 120 px), as the phone's does;
-  /// at once under reduced motion; once it's laid out. The phone goes to
-  /// the first.
-  void _goToRow(
-    bool Function(CodeRow row) which, {
-    VoidCallback? landed,
-    bool last = false,
-  }) {
-    if (_phone) return unawaited(_goToPhoneRow(which, landed: landed));
-    final at = last
-        ? _settled.lastIndexWhere(which)
-        : _settled.indexWhere(which);
-    if (!_scroll.hasClients || at < 0 || at >= _settledOffsets.length) return;
-    final position = _scroll.position;
-    final room =
-        position.maxScrollExtent + _settledOffsets.last - _layout.extent;
-    final double to = (_settledOffsets[at] - position.viewportDimension / 3)
-        .clamp(0.0, math.max(0.0, room));
-    unawaited(
-      jumpThenGlide(position, to, Motion.of(context).medium).then((_) {
-        if (mounted) landed?.call();
-      }),
+  /// Takes the code to the row [key] names, a third down, through the one
+  /// path to a row ([goToCodeRow]; A164), which finds it by [key] again as
+  /// the rows stand anew: its rows measured, whatever else moves, and the
+  /// list landing on it as it lays it out, from further than
+  /// [Motion.landingGlide] a jump to that far short of it, then a glide the
+  /// rest of the way (motion.md, *The review*: landing far down the page
+  /// jumps, then glides over the last 120 px); at once under reduced
+  /// motion; once the code's list is laid out.
+  void _goToRow(CodeRowKey key, {VoidCallback? landed}) =>
+      unawaited(_landOn(key, landed: landed));
+
+  Future<void> _landOn(CodeRowKey key, {VoidCallback? landed}) async {
+    if (!mounted) return;
+    final list = _list;
+    if (!list.isAttached) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _list.isAttached) {
+          unawaited(_landOn(key, landed: landed));
+        }
+      });
+      return;
+    }
+    if (key.indexIn(_layout) == null) return;
+    await goToCodeRow(
+      _layout,
+      list,
+      _scroll,
+      key,
+      glide: Motion.of(context).medium,
     );
+    if (mounted) landed?.call();
   }
 
   /// What the code went to last and its flash, for the code to draw.
@@ -1525,62 +1532,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     unawaited(_pulse.forward(from: 0));
   }
 
-  /// The phone's code's list, which goes to a row whether it's built or
-  /// not, its lines wrapping to any height, as the thread's goes to a
-  /// message (thread_view.dart).
+  /// The code's lists, the desktop's and the phone's, which go to a row
+  /// whether it's built or not, its lines wrapping to any height, as the
+  /// thread's goes to a message (thread_view.dart); the one shown.
+  final _codeList = ListController();
   final _phoneList = ListController();
+  ListController get _list => _phone ? _phoneList : _codeList;
 
   /// What scrolls the phone's code sideways while its lines don't wrap.
   final _phoneAcross = ScrollController();
-
-  /// Takes the phone's code to the first row [which] picks, its top a third
-  /// down, as [_goToRow] does the desktop's: from further than
-  /// [Motion.landingGlide], a jump to that far short of it, then a glide
-  /// the rest of the way (motion.md, *The review*: landing far down the
-  /// page jumps, then glides over the last 120 px), as the thread's way to
-  /// a message does; at once under reduced motion. Before the code is laid
-  /// out, once it is.
-  Future<void> _goToPhoneRow(
-    bool Function(CodeRow row) which, {
-    VoidCallback? landed,
-  }) async {
-    if (!mounted) return;
-    if (!_phoneList.isAttached) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _phoneList.isAttached) {
-          unawaited(_goToPhoneRow(which, landed: landed));
-        }
-      });
-      return;
-    }
-    final at = _rows.indexWhere(which);
-    if (at < 0) return;
-    const third = 1 / 3;
-    final glide = Motion.of(context).medium;
-    final position = _scroll.position;
-    // Where it lands, within the code: a row near its top or its foot
-    // lands short of a third down.
-    final landing = _phoneList
-        .estimateOffsetToReveal(at, third)
-        .clamp(position.minScrollExtent, position.maxScrollExtent);
-    final from = position.pixels;
-    if (glide > Duration.zero && (landing - from).abs() > Motion.landingGlide) {
-      await _phoneList.jumpToIndex(
-        at,
-        alignment: third,
-        // Short of it on the side it's coming from.
-        offset: landing > from ? Motion.landingGlide : -Motion.landingGlide,
-      );
-      if (!mounted || !_phoneList.isAttached) return;
-    }
-    await _phoneList.scrollToIndex(
-      at,
-      alignment: third,
-      duration: glide,
-      curve: Motion.curve,
-    );
-    if (mounted) landed?.call();
-  }
 
   /// Marks the change in front of you and goes to the next one left: in
   /// what the code shows, then the next file's, as the pill's button and
@@ -2123,8 +2083,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final top = _scroll.offset;
     final above = <String, int>{};
     final rows = _layout.rows;
-    for (var at = 0; at < rows.length; at++) {
-      final (id, lines) = switch (rows[at]) {
+    // Down the rows as they stand, to the view's top, past which none
+    // stands above it.
+    var from = _layout.offsetOf(0);
+    for (var at = 0; at < rows.length && from <= top; at++) {
+      final tall = _layout.heightAt(at);
+      final row = rows[at];
+      final (id, lines) = switch (row) {
         CodeLine(
           change: ReviewChange(:final id),
           line: ReviewLine(kind: ReviewLineKind.removed),
@@ -2136,14 +2101,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         ),
         _ => (null, 0),
       };
-      if (id == null || !ids.contains(id)) continue;
-      final from = _layout.offsetOf(at);
-      final tall = _layout.offsetOf(at + 1) - from;
-      // A row the view's top cuts stands above it as far as it reaches.
-      final over = tall <= 0
-          ? (from < top ? lines : 0)
-          : (((top - from) / tall).clamp(0.0, 1.0) * lines).floor();
-      above[id] = (above[id] ?? 0) + over;
+      if (id != null && ids.contains(id)) {
+        // A row the view's top cuts stands above it as far as it reaches.
+        final over = tall <= 0
+            ? (from < top ? lines : 0)
+            : (((top - from) / tall).clamp(0.0, 1.0) * lines).floor();
+        above[id] = (above[id] ?? 0) + over;
+      }
+      from += tall;
     }
     return above;
   }
@@ -2340,20 +2305,20 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         }
         if (byPlace) {
           final front = standing.at;
-          // Its first line, or the divider of the folded file it's of.
-          bool frontsIt(CodeRow row) => switch (row) {
-            CodeLine(:final change?) => change.id == front?.id,
-            CodeFoldedFile(:final changes) => changes.any(
-              (change) => change.id == front?.id,
-            ),
-            _ => false,
-          };
-          if (front == null || !_settled.any(frontsIt)) {
+          // Its first row, or the divider of the folded file it's of, by
+          // its file and its id (team/p23 A).
+          final fronts = [
+            for (final section in counted)
+              for (final change in section.changes)
+                if (change.id == front?.id)
+                  CodeChangeRow(section.file.path, change.id),
+          ].firstOrNull;
+          if (fronts == null || !_settled.any(fronts.holds)) {
             if (_scroll.hasClients) _scroll.jumpTo(0);
           } else {
             _goToRow(
-              frontsIt,
-              landed: opening ? null : () => _pulseOn(change: front.id),
+              fronts,
+              landed: opening ? null : () => _pulseOn(change: fronts.change),
             );
           }
         }
@@ -2539,6 +2504,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             // The server reads a file's code as it's shown (S161).
             onShown: _shownFile,
             scroll: _scroll,
+            list: _codeList,
             marked: marked,
             bright: review == null || shows == null
                 ? null
@@ -3179,9 +3145,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
     bool shows(CodeRow row) => isIn(row, lines);
     if (_settled.where(shows).firstOrNull case final CodeLine row) {
+      // Their first line, or a desktop thread's last, by its id (team/p23
+      // A); the phone goes to the first.
+      final to = toThread && !_phone
+          ? _rows.lastWhere(shows, orElse: () => row)
+          : _rows.firstWhere(shows, orElse: () => row);
       return _goToRow(
-        shows,
-        last: toThread,
+        CodeRowOf(to.id),
         landed: !pulses
             ? null
             : () => row.change == null
@@ -3194,7 +3164,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         .firstOrNull;
     if (file == null) return;
     if (_showsWhole(file)) {
-      if (toFile) _goToRow((row) => row.file.path == file.path);
+      if (toFile) _goToRow(CodeFileRow(file.path));
       return;
     }
     place.showFile(file.path);

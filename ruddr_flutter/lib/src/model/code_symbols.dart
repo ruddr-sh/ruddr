@@ -99,14 +99,60 @@ List<CodeSymbol> symbolsAround(
   final around = <CodeSymbol>[];
   var level = symbols;
   while (true) {
-    final holding = level
-        .where((symbol) => symbol.holds(line, column))
-        .lastOrNull;
+    final holding = _holdingIn(level, line, column);
     if (holding == null) return around;
     around.add(holding);
     level = holding.children;
   }
 }
+
+/// The last of [level]'s symbols holding line [line], with [column] that
+/// place of it (A164): searched for among those opening on it or above it,
+/// a level in order of their first lines, back from the last of them for
+/// as long as any before reaches it; each in turn, a level out of order.
+CodeSymbol? _holdingIn(List<CodeSymbol> level, int line, int? column) {
+  final reach = _reachOf(level);
+  if (reach == null) {
+    return level.where((symbol) => symbol.holds(line, column)).lastOrNull;
+  }
+  var low = 0, high = level.length;
+  while (low < high) {
+    final middle = (low + high) ~/ 2;
+    if (level[middle].line <= line) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  for (var at = low - 1; at >= 0 && reach[at] >= line; at--) {
+    if (level[at].holds(line, column)) return level[at];
+  }
+  return null;
+}
+
+/// How far down [level]'s symbols reach, the furthest of those up to each,
+/// in order, once worked out for each level; none for a level out of order
+/// of their first lines, or with none.
+Int32List? _reachOf(List<CodeSymbol> level) {
+  if (level.isEmpty) return null;
+  final kept = _reaches[level];
+  if (kept != null) return kept.isEmpty ? null : kept;
+  final reach = Int32List(level.length);
+  var furthest = level.first.endLine;
+  for (var at = 0; at < level.length; at++) {
+    if (at > 0 && level[at].line < level[at - 1].line) {
+      _reaches[level] = Int32List(0);
+      return null;
+    }
+    if (level[at].endLine > furthest) furthest = level[at].endLine;
+    reach[at] = furthest;
+  }
+  return _reaches[level] = reach;
+}
+
+/// Each level's reach once worked out; an empty one for a level out of
+/// order.
+final _reaches = Expando<Int32List>('symbols reach');
 
 /// The symbol of [symbols], at any depth, whose name stands at [start] of
 /// line [line]; none for none.
