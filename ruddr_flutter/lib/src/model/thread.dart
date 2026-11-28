@@ -373,9 +373,15 @@ final class Notice extends ThreadItem {
     required this.text,
     this.live = false,
     this.callId,
+    this.resume = false,
   });
 
   final String text;
+
+  /// Whether it is Ruddr's resume, "Continue where you stopped.", as the
+  /// server labels it (S146; A165): the first line of the work it starts,
+  /// with its own icon, never news.
+  final bool resume;
 
   /// Whether only the live tail brings it, as it brings the server's lines
   /// (SPEC §12.3): no page holds it, so none can bring it back.
@@ -1271,6 +1277,17 @@ List<ThreadEntry> entriesOf(
       // is a system message to the agent and already registered properly on
       // the discussion/page/thread, so there is no need to highlight it back
       // here").
+      //
+      // Ruddr's resume, "Continue where you stopped.", starts a turn of
+      // Ruddr's, never yours, whatever the turn it cut short, and a run of
+      // its own: it's the first line of the work it goes on with, which
+      // folds into it to its report, never a line of the run before it, as
+      // the answer to a limit's question (A165; the limits page's `#desk`,
+      // pin 8; quiet.md: a turn is whoever wrote its first user line).
+      case Notice(live: false, resume: true):
+        yours = false;
+        turnEnded = false;
+        entries.add(Run([item]));
       case FromAgent() ||
           Notice(live: false) ||
           DecisionLine(yours: true) ||

@@ -124,6 +124,11 @@ final class _Thread {
         turnEnded = false;
       case ChatItemKind.assistantText:
         turnEnded = true;
+      // Ruddr's resume starts a turn of Ruddr's, never yours (A165).
+      case ChatItemKind.notice
+          when item.ruddrResume == true && !item.id.startsWith('live:'):
+        yours = false;
+        turnEnded = false;
       case ChatItemKind.fromAgent:
       case ChatItemKind.notice when !item.id.startsWith('live:'):
       case ChatItemKind.decisionLine
@@ -163,8 +168,8 @@ DateTime _at(int minute) => DateTime.utc(2026, 11, 11, 10, minute);
 
 /// A made-up history of up to 30 items, a minute apart: words, calls,
 /// messages of yours and of other agents, notices of jobs that name earlier
-/// calls, unknown ones or none, notes and patches on a decision, notes on a
-/// page, and what changes no turn.
+/// calls, unknown ones or none, Ruddr's resumes, notes and patches on a
+/// decision, notes on a page, and what changes no turn.
 List<ChatItem> _history(Random random) {
   final items = <ChatItem>[];
   final calls = <String>[];
@@ -199,7 +204,7 @@ List<ChatItem> _history(Random random) {
           _ => calls[random.nextInt(calls.length)],
         },
       ),
-      10 => ChatItem(
+      10 when random.nextBool() => ChatItem(
         id: 'live:bring:$i',
         kind: ChatItemKind.notice,
         truncated: false,
@@ -207,6 +212,7 @@ List<ChatItem> _history(Random random) {
         queued: false,
         at: at,
       ),
+      10 => item(ChatItemKind.notice).copyWith(ruddrResume: true),
       11 => item(ChatItemKind.decisionLine).copyWith(
         decisionId: 7,
         entry: DecisionEntry(
@@ -247,6 +253,7 @@ List<ChatItem> _history(Random random) {
 
 /// [item], short, for a failure's reason.
 String _shown(ChatItem item) => switch (item.kind) {
+  ChatItemKind.notice when item.ruddrResume == true => 'resume',
   ChatItemKind.notice => 'notice(${item.id}, ${item.toolCallId})',
   ChatItemKind.toolCall => 'call(${item.toolCallId})',
   ChatItemKind.userText => item.queued ? 'queued' : 'yours',

@@ -52,7 +52,7 @@ final class LeadReader {
   ChatPageLead? take(ChatItem item) {
     _turnEnded ??= switch (_stepOf(item)) {
       _Step.words => true,
-      _Step.yours || _Step.mayStart || _Step.goesOn => false,
+      _Step.yours || _Step.ruddrs || _Step.mayStart || _Step.goesOn => false,
       _Step.none => null,
     };
     if (_yours == null) {
@@ -122,7 +122,9 @@ final class LeadReader {
 /// Reads whose turn an item is in from it and the items before it, taken
 /// newest first, as the app reads turns (S74; thread.dart, entriesOf).
 ///
-/// Your message starts a turn of yours. Another agent's mail, a notice of
+/// Your message starts a turn of yours, and Ruddr's resume one of Ruddr's,
+/// never yours, wherever it comes (A165; quiet.md: a turn is whoever wrote
+/// its first user line). Another agent's mail, a notice of
 /// the transcript's, or your note or answer on a decision or your note or
 /// write on a page starts one when the agent's words come right before it,
 /// past what changes nothing: one you didn't start, unless it came before
@@ -162,6 +164,9 @@ final class TurnReader {
       case _Step.yours:
         _turnStart ??= item;
         return true;
+      case _Step.ruddrs:
+        _turnStart ??= item;
+        return false;
       case _Step.words:
         if (_start case final start?) return _ownerOf(start);
       case _Step.mayStart:
@@ -202,6 +207,10 @@ enum _Step {
   /// Starts a turn of yours.
   yours,
 
+  /// Starts a turn of Ruddr's, never yours: its resume, by its label
+  /// ([ChatItem.ruddrResume]), the first line of the work it goes on with.
+  ruddrs,
+
   /// Starts a turn when the agent's words come right before it, and keeps
   /// the turn going otherwise.
   mayStart,
@@ -224,7 +233,11 @@ _Step _stepOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.fromAgent => _Step.mayStart,
   // Only the live tail brings an item whose id starts with `live:`.
   ChatItemKind.notice =>
-    item.id.startsWith('live:') ? _Step.none : _Step.mayStart,
+    item.id.startsWith('live:')
+        ? _Step.none
+        : item.ruddrResume == true
+        ? _Step.ruddrs
+        : _Step.mayStart,
   ChatItemKind.decisionLine => switch ((item.decisionId, item.entry?.kind)) {
     (_?, DecisionEntryKind.note || DecisionEntryKind.answer) => _Step.mayStart,
     _ => _Step.none,
@@ -397,6 +410,13 @@ final class ThreadFold {
             if (item.kind == ChatItemKind.toolCall && _yours) {
               if (item.toolCallId case final call?) _called(call);
             }
+          // Ruddr's resume starts Ruddr's turn, in a run of its own, as the
+          // app folds it (thread.dart, entriesOf).
+          case _Step.ruddrs:
+            _yours = false;
+            _turnEnded = false;
+            _inRun = false;
+            _joins = null;
           case _Step.yours || _Step.words || _Step.none:
         }
         _line();

@@ -338,8 +338,9 @@ class ProjectGroupName extends HookConsumerWidget {
 /// agent, [agent], by its descriptor's name (A147): how its session is
 /// coming, while it comes in (S100), from [from], where it was found, and
 /// after [coordinator], the chat it waits for, else why its agent
-/// stopped, while it is stopped, else why its turn ended short and
-/// when Ruddr tries again, while it resumes it (S146), else which thread
+/// stopped, while it is stopped, else what a usage limit that holds it
+/// waits for (A165), else why its turn ended short and when Ruddr tries
+/// again, while it resumes it (S146), else which thread
 /// has news for you until you read it (threads.md, *The list's dot*; the
 /// coordinator's p5) while that news is newer than its latest message (L187), else
 /// the command its agent left running in the background as it rests,
@@ -379,6 +380,14 @@ Widget latestOf(
   ),
   Chat(state: AgentState.stopped, :final stop?) => Text(
     '${stopReason(stop, agent, interruption: chat.interruption)}.',
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: style,
+  ),
+  // A usage limit's wait (S219, A165; the limits page's `#desk`): what it
+  // waits for, its time in the row's time's place.
+  Chat(state: AgentState.idle, limitWait: final wait?) => MessageLine(
+    limitWaitWords(wait),
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
     style: style,
@@ -535,6 +544,9 @@ class ChatRow extends HookConsumerWidget {
     // A command left running in the background says since when on its
     // line, which changes at midnight.
     final since = chat.runsInBackground ? chat.commandSince : null;
+    // A usage limit's wait says when it goes on in its time's place
+    // (A165; the limits page's `#desk`), which changes at midnight.
+    final wait = chat.state == AgentState.idle ? chat.limitWait : null;
     final now = useTime(
       ref.watch(clockProvider),
       (now) =>
@@ -545,14 +557,17 @@ class ChatRow extends HookConsumerWidget {
               (null, null) => null,
             },
             if (since != null) stampLabelChanges(since, now),
+            limitWaitChange(wait, now),
           ].nonNulls.fold<DateTime?>(
             null,
             (soonest, at) =>
                 soonest == null || at.isBefore(soonest) ? at : soonest,
           ),
     );
+    final goesOn = wait == null ? null : limitWaitTime(wait, now);
     final time = switch ((archivedAt, at)) {
       (final archived?, _) => archivedLabel(archived, now),
+      _ when goesOn != null => goesOn,
       (null, final at?) => whenLabel(at, now),
       (null, null) => '',
     };

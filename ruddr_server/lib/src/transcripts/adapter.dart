@@ -145,6 +145,7 @@ ChatItem chatItem({
   String? toName,
   String? result,
   String? stateBlock,
+  bool? ruddrResume,
 }) => ChatItem(
   id: id,
   kind: kind,
@@ -166,6 +167,7 @@ ChatItem chatItem({
   toName: toName,
   result: result,
   stateBlock: stateBlock,
+  ruddrResume: ruddrResume,
   at: at,
 );
 
@@ -470,7 +472,8 @@ ChatItem? joinedItem({
 /// ([ChatItemKind.notice]) with the text inside; the server's typed
 /// skills ([skillsNote]), an information line saying so ([skillsLine]);
 /// the server's resume ([resumeNote]), Ruddr's information line of what
-/// it asked ([resumeLine]); else yours, as written.
+/// it asked ([resumeLine]), labelled as its resume ([ChatItem.ruddrResume])
+/// so the app knows it by that label; else yours, as written.
 ChatItem messageItem({
   required String id,
   required DateTime at,
@@ -493,6 +496,7 @@ ChatItem messageItem({
       kind: ChatItemKind.notice,
       at: at,
       text: resumeLine,
+      ruddrResume: true,
     );
   }
   if (hcNoticeIn(text) case final notice?) {

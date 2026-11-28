@@ -17,7 +17,9 @@ import 'time.dart';
 /// the chat that needs you, an Allow? among it ([newsIn]), which seeing
 /// the chat clears whatever still waits (L158); then its agent's
 /// interruption, while it goes on by itself ([interruptedMarks], L217);
-/// null when none.
+/// null when none. A usage limit that holds it wears the gray dot over
+/// news, the same dot every avatar of it wears (S219, A165; the limits
+/// page's `#wait`, pin 2).
 AvatarMark? rowMarkOf(WidgetRef ref, Chat chat) {
   final stopped =
       (chat.members.isEmpty
@@ -30,6 +32,7 @@ AvatarMark? rowMarkOf(WidgetRef ref, Chat chat) {
             )) ==
       AvatarMark.stop;
   if (stopped) return AvatarMark.stop;
+  if (chat.heldByLimit) return AvatarMark.interrupted;
   if (ref.watch(chatNewsProvider(chat.id))) return AvatarMark.need;
   return interruptedMarks(chat) ? AvatarMark.interrupted : null;
 }
@@ -66,6 +69,7 @@ class ChatAvatar extends HookConsumerWidget {
     this.size = 32,
     this.dot = true,
     this.need = false,
+    this.held = false,
     this.waits = false,
     this.ring,
     this.moving,
@@ -85,6 +89,10 @@ class ChatAvatar extends HookConsumerWidget {
   /// Whether, without [dot], it carries the dot of what needs you.
   final bool need;
 
+  /// Whether, without [dot] or [need], it carries the gray dot of a usage
+  /// limit that holds it (A165), as a held chat's foot draws it.
+  final bool held;
+
   /// Whether, without [dot] or [need], it carries the ring of a pick that
   /// waits ([Chat.pickWaits]): what it runs on, or its role; it fades in
   /// and out with it.
@@ -96,7 +104,13 @@ class ChatAvatar extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = useTime(ref.watch(clockProvider), (_) => chat.quietFrom);
-    final mark = !dot ? (need ? AvatarMark.need : null) : rowMarkOf(ref, chat);
+    final mark = dot
+        ? rowMarkOf(ref, chat)
+        : need
+        ? AvatarMark.need
+        : held
+        ? AvatarMark.interrupted
+        : null;
     final avatar = Avatar(
       seed: chat.avatarSeed,
       colors: AvatarPalettes.of(chat.palette),

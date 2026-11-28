@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'chat_thread.dart';
+import 'machine.dart' show UsageWindowKind;
 import 'project.dart';
 
 /// A chat's id: the server's chat row (SPEC §6).
@@ -278,6 +279,22 @@ enum InterruptionCause {
   other,
 }
 
+/// What a chat a usage limit holds waits for, as the server decided it
+/// (S219; subscriptions.md, *The switch, at the limit*): the reset of the
+/// window that ran out where it runs; another subscription's five hours,
+/// to move there as they reset; or room, when no subscription has any.
+enum LimitWait {
+  /// Its own window's reset, where it runs: "Waits for `Second`'s 5
+  /// hours".
+  itsReset,
+
+  /// Another subscription's five hours, to move there as they reset.
+  moveAt,
+
+  /// Room, which no subscription has: "No subscription has room".
+  room,
+}
+
 /// An agent's turn that ended short and that Ruddr resumes (S146;
 /// agents.md, *Auto resume*), from its end until a later turn gets through:
 /// why, since when, how many tries went in, and when the next goes.
@@ -292,6 +309,11 @@ class Interruption {
     this.waitsForYouSince,
     this.switchingTo,
     this.answeredAt,
+    this.window,
+    this.waitsFor,
+    this.waitsOn,
+    this.waitsUntil,
+    this.waitsWindow,
   });
 
   final InterruptionCause cause;
@@ -325,6 +347,32 @@ class Interruption {
   /// was answered.
   final DateTime? answeredAt;
 
+  /// A usage limit's (S219): which window of its subscription ran out;
+  /// null for the other causes, or none known.
+  final UsageWindowKind? window;
+
+  /// A usage limit's, while it holds the chat and no move is under way
+  /// (S219): what it waits for; null while it moves, for the other causes,
+  /// and from a server before it.
+  final LimitWait? waitsFor;
+
+  /// The subscription it waits for, by its name: where it runs for
+  /// [LimitWait.itsReset], the one it moves to for [LimitWait.moveAt];
+  /// null for [LimitWait.room], which names none.
+  final String? waitsOn;
+
+  /// When it goes on, as the server decided it (S219): its window's reset
+  /// where it runs, the other subscription's five hours' reset, or the
+  /// first week known to reset; null for none known.
+  final DateTime? waitsUntil;
+
+  /// The window it waits for, of [waitsOn] (S221): for
+  /// [LimitWait.itsReset], the one that holds it out where it runs until
+  /// [waitsUntil], which can be its week where its five hours ran out; for
+  /// [LimitWait.moveAt], the other one's five hours; null for
+  /// [LimitWait.room], and while none is known.
+  final UsageWindowKind? waitsWindow;
+
   /// Whether it waits for your Resume, past its 6 hours.
   bool get waitsForYou => waitsForYouSince != null;
 
@@ -334,7 +382,10 @@ class Interruption {
 
   /// When its agent goes on, as of [now]: at the reset while it's ahead,
   /// once its limit's question was [answered], else at Ruddr's next try.
+  /// A usage limit's wait goes on as the server decided it ([waitsUntil]),
+  /// or at Ruddr's next try while it knows no time.
   DateTime? goesOnAt(DateTime now) => switch (resetsAt) {
+    _ when waitsFor != null => waitsUntil ?? nextTryAt,
     final reset? when answered && reset.isAfter(now) => reset,
     _ => nextTryAt,
   };
@@ -349,7 +400,12 @@ class Interruption {
       other.resetsAt == resetsAt &&
       other.waitsForYouSince == waitsForYouSince &&
       other.switchingTo == switchingTo &&
-      other.answeredAt == answeredAt;
+      other.answeredAt == answeredAt &&
+      other.window == window &&
+      other.waitsFor == waitsFor &&
+      other.waitsOn == waitsOn &&
+      other.waitsUntil == waitsUntil &&
+      other.waitsWindow == waitsWindow;
 
   @override
   int get hashCode => Object.hash(
@@ -361,6 +417,11 @@ class Interruption {
     waitsForYouSince,
     switchingTo,
     answeredAt,
+    window,
+    waitsFor,
+    waitsOn,
+    waitsUntil,
+    waitsWindow,
   );
 }
 
@@ -832,6 +893,25 @@ class Chat {
       paused || pausing || inPauseAll || archived || state == AgentState.working
       ? null
       : interruption;
+
+  /// Whether a usage limit holds it (S219; subscriptions.md, *The switch,
+  /// at the limit*), in a wait and in a move alike, while its interruption
+  /// shows ([interrupted]): its avatar wears the gray dot wherever it
+  /// stands, over news, and Resume all now passes it by.
+  bool get heldByLimit => interrupted?.cause == InterruptionCause.usageLimit;
+
+  /// Its [interrupted] while a usage limit holds it in a wait, as the
+  /// server decided it (S219): what it waits for and when it goes on, which
+  /// the team, the list and Interrupted say alike; none while it moves, nor
+  /// from a server before it.
+  Interruption? get limitWait => switch (interrupted) {
+    final it?
+        when it.cause == InterruptionCause.usageLimit &&
+            it.waitsFor != null &&
+            it.switchingTo == null =>
+      it,
+    _ => null,
+  };
 
   /// The subscription its agent goes on with while it switches at a limit
   /// (S204; subscriptions.md, *The switch, at the limit*), by its name:

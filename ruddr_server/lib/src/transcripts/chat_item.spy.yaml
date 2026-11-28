@@ -47,6 +47,11 @@ fields:
   ### ready (SPEC §21), which Cancel deletes while it waits: queued, not
   ### yet Claude's own.
   held: bool, default=false
+  ### Whether it is Ruddr's resume ([ChatItemKind.notice]; S146, A165):
+  ### "Continue where you stopped.", which the server typed into the agent
+  ### as its `<ruddr-resume>` note, so that the app knows it by its label,
+  ### never by its words. Null for any other item.
+  ruddrResume: bool?
   ### The chat's own images your message carried (S72), in order: their
   ### ids, the names `chat.image` serves them by. The agent got each one's
   ### path; the text keeps the words alone, and an image the transcript

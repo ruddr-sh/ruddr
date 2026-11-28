@@ -4,9 +4,12 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/machine.dart' show UsageWindowKind;
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
+import 'package:ruddr_flutter/src/shell/info_run.dart' show InfoLineRow;
 import 'package:ruddr_flutter/src/shell/live_line.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/theme/tokens.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
@@ -86,7 +89,7 @@ void main() {
 
       testWidgets(
         "when its chat is open, Claude's own words of Main's usage limit come, and the server's line of it follows in their place, "
-        "then its thread says Claude's week ran out on Main, resetting Mon 09:00, and Claude's words are gone.",
+        "then its thread says Claude's usage limit ran out on Main, its week, resetting Mon 09:00, and Claude's words are gone.",
         (tester) async {
           await pumpApp(tester, backend: backend);
           await showChat(tester, ChatState.designPages.id);
@@ -111,11 +114,48 @@ void main() {
 
           expect(
             [
-              inThread("Claude's week ran out on Main"),
-              inThread('· resets Mon 09:00'),
+              inThread("Claude's usage limit ran out on Main"),
+              inThread('· its week · resets Mon 09:00'),
               inThread("You've hit your limit"),
             ].map((finder) => finder.evaluate().length),
             [1, 1, 0],
+          );
+        },
+      );
+
+      testWidgets(
+        "when its chat is open and the server's line of Second's 5 hours comes, "
+        "then the line leads with the limit's icon, in the muted ink of the run's lines.",
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+          await showChat(tester, ChatState.designPages.id);
+
+          await writes(tester, backend, [
+            SubscriptionChange(
+              id: 'limit',
+              at: at(14, 30),
+              ranOut: true,
+              subscription: 'Second',
+              window: UsageWindowKind.fiveHours,
+              resetsAt: at(16, 0),
+            ),
+          ]);
+
+          final glyph = tester.widget<Glyph>(
+            find.descendant(
+              of: find.ancestor(
+                of: inThread("Claude's usage limit ran out on Second"),
+                matching: find.byType(InfoLineRow),
+              ),
+              matching: find.byType(Glyph),
+            ),
+          );
+          expect(
+            (glyph.data, glyph.color),
+            (
+              Glyphs.limit,
+              Palette.of(tester.element(find.byType(ThreadView))).ink4,
+            ),
           );
         },
       );

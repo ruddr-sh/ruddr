@@ -88,11 +88,14 @@ class LiveLine extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final underway = chat.underway;
+    final resting = underway == null && chat.state == AgentState.idle;
+    // A usage limit's wait (S219, A165): its avatar at rest with the gray
+    // dot, and no words: the list, the team and Interrupted say what it
+    // waits for, and its thread's line says it once the server keeps one.
+    final held = resting && chat.limitWait != null;
     // Its turn that ended short, while Ruddr resumes it and its agent
     // rests (S146): why, and when it tries again, untimed.
-    final interruption = underway == null && chat.state == AgentState.idle
-        ? chat.interrupted
-        : null;
+    final interruption = resting && !held ? chat.interrupted : null;
     // Its switch at a limit, through its restart (S204): where it goes on,
     // untimed, in place of the end and the resume its restart takes.
     final switching = chat.switchingTo;
@@ -100,7 +103,7 @@ class LiveLine extends HookConsumerWidget {
     final command = thinking || underway != null ? null : this.command;
     final call = command == null ? null : this.call;
     final since = switch (underway) {
-      _ when interruption != null || switching != null => null,
+      _ when held || interruption != null || switching != null => null,
       Underway.pauseCompacting || Underway.compacting => chat.compactingSince,
       _ when command != null => commandSince,
       _ => chat.since,
@@ -153,13 +156,20 @@ class LiveLine extends HookConsumerWidget {
       fontSize: FontSizes.s,
       child: Row(
         children: [
-          ChatAvatar(chat: chat, size: 16, dot: false, ring: palette.page),
+          ChatAvatar(
+            chat: chat,
+            size: 16,
+            dot: false,
+            held: held,
+            ring: palette.page,
+          ),
           const SizedBox(width: 8),
           // What it does takes the row, cut short as a run's line is, a
           // file's folder giving way first.
           Expanded(
             child: switch ((underway, thinking, call, command)) {
               _ when switching != null => says(switchingLabel(switching)),
+              _ when held => const SizedBox.shrink(),
               _ when interruption != null => words(
                 interruptionWords(
                   interruption,

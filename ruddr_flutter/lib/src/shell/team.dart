@@ -25,6 +25,7 @@ import '../widgets/tip.dart';
 import 'attention.dart';
 import 'chat_avatar.dart';
 import 'context_donut.dart' show ContextFigure;
+import 'interrupted.dart';
 import 'message_text.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
@@ -553,6 +554,20 @@ class TeamStrip extends HookConsumerWidget {
       return (title: unit.title, question: itemOf(unit)?.waits?.question);
     }
 
+    // Its rows' words stand in one column, as wide as the widest of them.
+    final word = [
+      for (final member in members)
+        if (!isStarting(member))
+          StatusWord.widthOf(
+            context,
+            member,
+            ended: hasEnded(member),
+            waits:
+                waitsOf(teamNameOf(member, coordinator)) != null &&
+                StatusWord.waitsShow(member, ended: hasEnded(member)),
+            now: now,
+          ),
+    ].fold(0.0, math.max);
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 8),
       decoration: BoxDecoration(
@@ -574,6 +589,7 @@ class TeamStrip extends HookConsumerWidget {
                 name: teamNameOf(member, coordinator),
                 ground: palette.surface,
                 waits: waitsOf(teamNameOf(member, coordinator)),
+                word: word,
                 queue: UnitDots(
                   team: team,
                   member: teamNameOf(member, coordinator),
@@ -633,7 +649,8 @@ class _RenderWidest extends RenderProxyBox {
 /// the server says them, else its agent, with a ring before them while a
 /// pick waits (design page 12, `.mdlv`), hc's word for it, and the
 /// command it runs and for how long, or else what it says it is doing, or
-/// why it stopped, and its context at the row's end, as the Overview's
+/// why it stopped, or what a usage limit holds it for, its word then
+/// "waits · 11:00" (A165), and its context at the row's end, as the Overview's
 /// rows say it (design page 1's `.ctxv`). One whose chat ended is faded,
 /// and one just started has no word yet. While one of its units waits on you
 /// ([waits]), its word says so, in an Allow?'s look, and its step says what,
@@ -648,12 +665,18 @@ class StripRow extends HookConsumerWidget {
     this.waits,
     this.queue,
     this.onOpened,
+    this.word = 0,
   });
 
   final Chat member;
 
   /// Its name in its team.
   final String name;
+
+  /// The widest word of its strip's rows ([StatusWord.widthOf]), which its
+  /// word's column is at least as wide as, so that the rows' columns stand
+  /// in line.
+  final double word;
 
   /// The ground the row is on, which rings its avatar until it is hovered.
   final Color ground;
@@ -683,13 +706,16 @@ class StripRow extends HookConsumerWidget {
     final commandSince = member.commandSince;
     // A paused member's step says since when, which changes at midnight,
     // and one running a command how long it has run.
+    // A usage limit's wait says when it goes on in its word, which changes
+    // at midnight (A165).
+    final wait = member.state == AgentState.idle ? member.limitWait : null;
     final now = useTime(
       ref.watch(clockProvider),
       (now) => pausedAt != null
           ? stampLabelChanges(pausedAt, now)
           : commandSince != null && member.running
           ? waitLabelChanges(commandSince, now)
-          : null,
+          : limitWaitChange(wait, now),
     );
     final step = switch (member) {
       Chat(state: AgentState.stopped, :final stop?, :final kind) => Text(
@@ -700,6 +726,8 @@ class StripRow extends HookConsumerWidget {
         ),
       ),
       _ when pausedAt != null => Text(sinceLabel(pausedAt, now)),
+      // What a usage limit holds it for, as its row in Chats says it (A165).
+      _ when wait != null => MessageLine(limitWaitWords(wait)),
       // What waits on you: its unit, and its item's question.
       _ when waits?.question != null => MessageLine(
         '${waits!.title}: ${waits.question}',
@@ -752,6 +780,7 @@ class StripRow extends HookConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                   child: _StripColumns(
                     trailing: queue == null ? 0 : UnitDots.width,
+                    word: word,
                     children: [
                       Row(
                         children: [
@@ -815,6 +844,7 @@ class StripRow extends HookConsumerWidget {
                                 member: member,
                                 ended: ended,
                                 waits: waits != null,
+                                now: now,
                               ),
                       ),
                       step,
@@ -841,17 +871,27 @@ class StripRow extends HookConsumerWidget {
 /// narrow for all of them, as on a narrow phone, the step gives way first,
 /// then the context, and then the columns, each as much as its width.
 class _StripColumns extends MultiChildRenderObjectWidget {
-  const _StripColumns({required super.children, this.trailing = 0});
+  const _StripColumns({
+    required super.children,
+    this.trailing = 0,
+    this.word = 0,
+  });
 
   final double trailing;
 
+  /// The widest word of its strip's rows, which its word's column is at
+  /// least as wide as.
+  final double word;
+
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderColumns(trailing);
+      _RenderColumns(trailing, word);
 
   @override
   void updateRenderObject(BuildContext context, _RenderColumns renderObject) =>
-      renderObject.trailing = trailing;
+      renderObject
+        ..trailing = trailing
+        ..word = word;
 }
 
 class _ColumnData extends ContainerBoxParentData<RenderBox> {}
@@ -860,15 +900,29 @@ class _RenderColumns extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _ColumnData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _ColumnData> {
-  _RenderColumns(this._trailing);
+  _RenderColumns(this._trailing, this._word);
 
   /// The columns' widths before the step's, as the page has them (design
   /// page 12's `.strip-row`, whose second says the model and effort), and
   /// in a strip that carries its units (page 8's `.strip.q .strip-row`,
-  /// whose word can say waits on you).
+  /// whose word can say waits on you); the word's as wide as its strip's
+  /// widest word, when that's wider, as a usage limit's wait with its time
+  /// (A165).
   static const _plain = [136.0, 132.0, 72.0];
   static const _queued = [136.0, 96.0, 104.0];
-  List<double> get _widths => _trailing > 0 ? _queued : _plain;
+  List<double> get _widths {
+    final widths = _trailing > 0 ? _queued : _plain;
+    return [widths[0], widths[1], math.max(widths[2], _word)];
+  }
+
+  /// The widest word of the strip's rows.
+  double _word;
+
+  set word(double word) {
+    if (word == _word) return;
+    _word = word;
+    markNeedsLayout();
+  }
 
   /// The context's column, the last, as the pages have it: page 1's
   /// `.strip-row`, and page 8's in a strip that carries its units.
@@ -1068,6 +1122,10 @@ enum WordLook {
   /// Waiting on an Allow?: on the accent's tint, after its dot.
   asking,
 
+  /// Held by a usage limit (A165; the limits page's `.sw-wait`): outlined,
+  /// in the second ink, after the gray dot its avatar wears.
+  waiting,
+
   /// Stopped: on the negative tint, in its ink.
   stopped,
 }
@@ -1082,32 +1140,48 @@ class StatusWord extends StatelessWidget {
     required this.member,
     required this.ended,
     this.waits = false,
+    this.now,
   });
 
   final Chat member;
   final bool ended;
   final bool waits;
 
+  /// The time a usage limit's wait is read at, which names when it goes on
+  /// ([limitWaitWord]).
+  final DateTime? now;
+
   /// Whether [member]'s word can say a unit of its waits on you: not while
-  /// it stopped, waits on an Allow?, ended, or is paused or on its way to
-  /// or from it, each of which keeps its own word.
+  /// it stopped, waits on an Allow?, ended, a usage limit holds it, or is
+  /// paused or on its way to or from it, each of which keeps its own word.
   static bool waitsShow(Chat member, {required bool ended}) =>
       !ended &&
       member.state != AgentState.stopped &&
       member.approvals.isEmpty &&
+      member.limitWait == null &&
       !member.paused &&
       !member.pausing &&
       !member.resuming;
 
   /// [member]'s word and its look; with [waits], one of its units waits on
-  /// you.
+  /// you. A usage limit's wait reads "waits", and when it goes on as of
+  /// [now] when given, "waits · 11:00", never hc's word (A165; the limits
+  /// page's `#wait`, pin 1).
   static (String, WordLook) of(
     Chat member, {
     required bool ended,
     bool waits = false,
+    DateTime? now,
   }) {
     if (waits && waitsShow(member, ended: ended)) {
       return ('waits on you', WordLook.asking);
+    }
+    if (member.limitWait case final wait?
+        when !ended && member.state == AgentState.idle) {
+      return switch (now) {
+        final now? => (limitWaitWord(wait, now), WordLook.waiting),
+        null => ('waits', WordLook.waiting),
+      };
     }
     final look = switch (member) {
       Chat(state: AgentState.stopped) => WordLook.stopped,
@@ -1141,26 +1215,82 @@ class StatusWord extends StatelessWidget {
     return (word, look);
   }
 
+  /// The type its words are set in, but for their ink.
+  static const _type = TextStyle(
+    fontFamily: Fonts.mono,
+    fontSize: 11,
+    fontWeight: FontWeight.w500,
+    height: 1,
+  );
+
+  /// Its room on each side, and its dot with the room after it.
+  static const _inset = 6.0;
+  static const _dot = 6.0 + 5;
+
+  /// Whether a word in [look] stands after its dot.
+  static bool _dotted(WordLook look) =>
+      look == WordLook.done ||
+      look == WordLook.asking ||
+      look == WordLook.waiting;
+
+  /// Whether a word in [look] is outlined.
+  static bool _outlined(WordLook look) =>
+      look == WordLook.resting || look == WordLook.waiting;
+
+  /// Its outline, in [color].
+  static Border _outline(BuildContext context, Color color) =>
+      PixelBorder.allOf(context, color: color);
+
+  /// How wide [member]'s word stands whole, as [of] says it: its words in
+  /// their type, as the text around it sets them, its dot, its room and
+  /// its outline (A165).
+  static double widthOf(
+    BuildContext context,
+    Chat member, {
+    required bool ended,
+    bool waits = false,
+    DateTime? now,
+  }) {
+    final (word, look) = of(member, ended: ended, waits: waits, now: now);
+    final painter = TextPainter(
+      text: TextSpan(
+        text: word,
+        style: DefaultTextStyle.of(context).style.merge(_type),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width =
+        painter.width +
+        _inset * 2 +
+        (_dotted(look) ? _dot : 0) +
+        (_outlined(look)
+            ? _outline(context, const Color(0x00000000)).dimensions.horizontal
+            : 0);
+    painter.dispose();
+    return width.ceilToDouble();
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final (word, look) = of(member, ended: ended, waits: waits);
+    final (word, look) = of(member, ended: ended, waits: waits, now: now);
     final (ground, ink, dot) = switch (look) {
       WordLook.working => (palette.hoverRaised, palette.ink2, null),
       WordLook.resting => (null, palette.ink3, null),
       WordLook.done => (palette.positiveSoft, palette.ink2, palette.positive),
       WordLook.asking => (palette.accentSoft, palette.ink, palette.accent),
+      WordLook.waiting => (null, palette.ink2, palette.ink3),
       WordLook.stopped => (palette.negativeSoft, palette.negative, null),
     };
     return Container(
       height: 18,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
+      padding: const EdgeInsets.symmetric(horizontal: _inset),
       decoration: BoxDecoration(
         color: ground,
         borderRadius: BorderRadius.circular(4),
-        border: look == WordLook.resting
-            ? PixelBorder.allOf(context, color: palette.line2)
-            : null,
+        border: _outlined(look) ? _outline(context, palette.line2) : null,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1180,13 +1310,7 @@ class StatusWord extends StatelessWidget {
               maxLines: 1,
               softWrap: false,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: Fonts.mono,
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-                height: 1,
-                color: ink,
-              ),
+              style: _type.copyWith(color: ink),
             ),
           ),
         ],

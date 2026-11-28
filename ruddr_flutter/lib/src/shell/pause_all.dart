@@ -15,6 +15,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/tip.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'interrupted.dart';
@@ -614,7 +615,11 @@ class PausingSheet extends HookConsumerWidget {
       );
       return (
         title: 'Interrupted',
-        intro: '$count. Ruddr tries each again on its own.',
+        // Each that a usage limit holds goes on at its reset, or as it
+        // moves (A165; the limits page's `#wait`).
+        intro: interrupted.every((chat) => chat.limitWait != null)
+            ? '$count. Each goes on by itself as its limit resets.'
+            : '$count. Ruddr tries each again on its own.',
         body: [
           for (final (index, (cause, answered, chats)) in _byCause(
             interrupted,
@@ -630,7 +635,12 @@ class PausingSheet extends HookConsumerWidget {
               ),
           ],
         ],
-        foot: Row(children: [const Spacer(), resume]),
+        // Only while some chat it lists would go on with it: a resume
+        // would only meet a usage limit again (S219, A165; the limits
+        // page's `#wait`, pin 4).
+        foot: interrupted.every((chat) => chat.heldByLimit)
+            ? null
+            : Row(children: [const Spacer(), resume]),
       );
     }
 
@@ -713,9 +723,10 @@ class PausingSheet extends HookConsumerWidget {
 const answeredLimitNote = 'answered: wait, then go on';
 
 /// [chats], the interrupted, by cause, in its words with its agent's name
-/// as [agents] give it, as "Claude is at capacity", and whether Ruddr
-/// answered their limit's
-/// question (S182), those it answered apart from those it didn't: a lost
+/// as [agents] give it, as "Claude is at capacity", or those a usage limit
+/// holds by their limit and their wait ([limitHead]; A165), and whether
+/// Ruddr answered their limit's question (S182), those it answered apart
+/// from those it didn't, which a limit's wait never says: a lost
 /// connection first, then capacity, a usage limit, the login and any
 /// other, the answered after the others of their cause, and in each the
 /// oldest chat first.
@@ -724,11 +735,16 @@ List<(String, bool, List<Chat>)> _byCause(List<Chat> chats, Agents agents) {
   for (final chat in chats) {
     final interruption = chat.interrupted!;
     final cause = interruption.cause;
-    final key = (
-      cause,
-      interruptionCause(cause, agents.of(chat.kind)),
-      interruption.answered,
-    );
+    final key = switch (chat.limitWait) {
+      // One limit and one wait, by its own head, with no answer's note
+      // (A165; the limits page's `#wait`, pin 3).
+      final wait? => (cause, limitHead(wait, agents.of(chat.kind)), false),
+      null => (
+        cause,
+        interruptionCause(cause, agents.of(chat.kind)),
+        interruption.answered,
+      ),
+    };
     (groups[key] ??= []).add(chat);
   }
   final ordered = groups.entries.toList()
@@ -769,7 +785,7 @@ List<(AgentKind, String, List<Chat>)> _byVersion(
 
 /// A part of Pause all's panel: its title over its intro, its rows, which
 /// scroll, and its foot.
-typedef _Part = ({String title, String intro, List<Widget> body, Widget foot});
+typedef _Part = ({String title, String intro, List<Widget> body, Widget? foot});
 
 extension on _Part {
   /// Its pieces in the panel's column, apart from the part above it unless
@@ -800,8 +816,7 @@ extension on _Part {
         ),
       ),
     ),
-    const SizedBox(height: 14),
-    foot,
+    if (foot case final foot?) ...[const SizedBox(height: 14), foot],
   ];
 }
 
@@ -869,14 +884,32 @@ class PausingRow extends HookConsumerWidget {
     final palette = Palette.of(context);
     final coordinator = this.coordinator;
     final since = chat.sessionSince;
+    // A usage limit's wait says when it goes on, which changes at midnight.
+    final wait = says == PausingRowSays.nextTry ? chat.limitWait : null;
+    // A chat a limit holds, in a wait or a move waiting to try again, can
+    // go on at once, as after a plan's change no reading shows (S219's
+    // ruling 5; A165): its Resume tries it alone, which Resume all now
+    // leaves out.
+    final resumes = says == PausingRowSays.nextTry && chat.heldByLimit;
     final now = useTime(
       ref.watch(clockProvider),
-      (now) => since == null ? null : ranLabelChanges(since, now),
+      (now) => wait != null
+          ? limitWaitChange(wait, now)
+          : since == null
+          ? null
+          : ranLabelChanges(since, now),
     );
     final muted = TextStyle(color: palette.ink3);
     // A next try or a version takes its own words, with no session's time.
     final own = says != PausingRowSays.pause;
     final Widget step = switch (chat) {
+      // When a usage limit's wait goes on (A165): "goes on 11:00".
+      _ when wait != null => Text(
+        limitWaitWhen(wait, now) ?? '',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: muted,
+      ),
       Chat(interrupted: final interruption?)
           when says == PausingRowSays.nextTry =>
         Text(
@@ -963,6 +996,26 @@ class PausingRow extends HookConsumerWidget {
             ),
           ),
         ),
+        if (resumes) ...[
+          const SizedBox(width: 6),
+          Tip(
+            tip: _resumeNow,
+            excludeFromSemantics: true,
+            child: IconButtonGhost(
+              glyph: Glyphs.resume,
+              label: _resumeNow,
+              onPressed: () => unawaited(
+                ref
+                    .read(backendProvider)
+                    .resumeInterrupted(chat.id)
+                    .catchError(
+                      (Object error, StackTrace stack) =>
+                          _report(error, stack, 'while resuming a held agent'),
+                    ),
+              ),
+            ),
+          ),
+        ],
         if (!own) ...[
           const SizedBox(width: 10),
           SizedBox(
@@ -983,6 +1036,9 @@ class PausingRow extends HookConsumerWidget {
     );
   }
 }
+
+/// What a held row's Resume says, in its tip and to screen readers.
+const _resumeNow = 'Resume now: it tries at once';
 
 /// The line over the composer of a chat Pause all holds, once its agent
 /// paused (the shell page, paused, its pin 3): it paused with everything

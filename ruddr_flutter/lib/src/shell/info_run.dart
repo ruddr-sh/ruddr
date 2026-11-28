@@ -241,32 +241,39 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
 /// high from here`.
 String runsOnLabel(RunsOn runsOn) => '${runsOn.label} from here';
 
-/// What a line of the agent's switch at a limit says (S204;
+/// What a line of the agent's switch at a limit says (S204, A165;
 /// subscriptions.md, *The switch, at the limit*), its agent by its name,
-/// [agent] (A147): "Claude's week ran out on Main", its five hours' or its
-/// usage limit's for another; or "Switched session to Second subscription".
+/// [agent] (A147): "Claude's usage limit ran out on Second", or "Switched
+/// session to Second subscription", the subscription drawn as code.
 String subscriptionLabel(SubscriptionChange change, String agent) =>
     change.ranOut
-    ? "$agent's ${switch (change.window) {
-        UsageWindowKind.week => 'week',
-        UsageWindowKind.fiveHours => 'five hours',
-        _ => 'usage limit',
-      }} ran out on ${change.subscription}"
+    ? "$agent's usage limit ran out on ${change.subscription}"
     : 'Switched session to ${change.subscription} subscription';
 
-/// What follows [change]'s words at [now], after a middle dot: when a
-/// limit resets, "· resets Mon 09:00"; what a switch came back on, "· Opus,
-/// high"; null for none known.
-String? subscriptionDetail(SubscriptionChange change, DateTime now) =>
-    change.ranOut
-    ? switch (change.resetsAt) {
-        final at? => '· resets ${tryLabel(at, now)}',
+/// What follows [change]'s words at [now], after a middle dot: which window
+/// of a limit ran out and when it resets, "· its 5 hours · resets 11:00",
+/// either alone when the other isn't known; what a switch came back on,
+/// "· Opus, high"; null for none known.
+String? subscriptionDetail(SubscriptionChange change, DateTime now) {
+  if (change.ranOut) {
+    final parts = [
+      ?switch (change.window) {
+        UsageWindowKind.fiveHours => 'its 5 hours',
+        UsageWindowKind.week => 'its week',
+        _ => null,
+      },
+      ?switch (change.resetsAt) {
+        final at? => 'resets ${tryLabel(at, now)}',
         null => null,
-      }
-    : switch (change.runsOn) {
-        final runsOn? => '· ${runsOn.model}, ${runsOn.effort}',
-        null => null,
-      };
+      },
+    ];
+    return parts.isEmpty ? null : '· ${parts.join(' · ')}';
+  }
+  return switch (change.runsOn) {
+    final runsOn? => '· ${runsOn.model}, ${runsOn.effort}',
+    null => null,
+  };
+}
 
 /// What the line where the agent moved onto a newer Claude Code or Codex
 /// says (S147; agents.md, Onto a new Claude Code or Codex): `Now on Claude
@@ -741,6 +748,8 @@ class _InfoLineState extends ConsumerState<InfoLine> {
   }
 
   static GlyphData _glyphOf(ThreadItem item) => switch (item) {
+    // Ruddr's resume, the first line of the work it starts (A165).
+    Notice(resume: true) => Glyphs.goOn,
     ToolCall() => Glyphs.terminal,
     Thinking() => Glyphs.note,
     Artifact() => Glyphs.web,
@@ -828,6 +837,8 @@ class _InfoLineState extends ConsumerState<InfoLine> {
         text,
       ),
       StateChange(line: final line?) => InfoDetail.words(line),
+      // Ruddr's, as the page has it: "Continue where you stopped. · Ruddr".
+      Notice(resume: true) => const InfoDetail.plain('· Ruddr'),
       _ => null,
     };
   }

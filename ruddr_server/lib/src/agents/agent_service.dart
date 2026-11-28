@@ -22,7 +22,6 @@ import '../transcripts/adapter.dart'
         isRoleNote,
         leadingImagePlaceholders,
         messageItem,
-        resumeLine,
         resumeNote,
         roleLine,
         roleNote,
@@ -2452,11 +2451,7 @@ final class AgentService {
   /// have; `running` for one on its way, pausing, resuming, coming in or
   /// starting fresh; `stopped` for one that has ended; `invalid` for a role
   /// neither its project nor you have, or a server that keeps no roles.
-  Future<void> setRole(
-    int chatId,
-    String? role, {
-    Asker by = Asker.you,
-  }) async {
+  Future<void> setRole(int chatId, String? role, {Asker by = Asker.you}) async {
     await _readBoth();
     final chat = _chats[chatId];
     if (chat == null) {
@@ -7436,9 +7431,7 @@ final class AgentService {
   Future<void> _keepSwitch(ChatSwitch record) async {
     final ChatSwitch kept;
     try {
-      kept = await withSession(
-        (db) => ChatSwitch.db.insertRow(db, record),
-      );
+      kept = await withSession((db) => ChatSwitch.db.insertRow(db, record));
     } on Object catch (error) {
       _log('could not record chat ${record.chatId}\'s switch line: $error');
       return;
@@ -7893,11 +7886,7 @@ final class AgentService {
     final roleHash = fresh ? _roleHashAtStart(chat.agentKind, body) : null;
     if (roleHash != null) {
       final note = roleNote(body!);
-      await _hold(
-        chatId,
-        note,
-        place: _takePlace(chatId, note, first: true),
-      );
+      await _hold(chatId, note, place: _takePlace(chatId, note, first: true));
     }
     // What it runs on and as from here, in its terminal's own write: on
     // your pick, kept as its launch's (S85); started fresh, a Codex
@@ -9359,12 +9348,12 @@ final class AgentService {
 
   /// [item]'s message as its line reads, for its record's proof (S207) and
   /// what it held ([transcriptHolds]): yours or another agent's, the
-  /// server's resume as it was typed ([resumeNote]), whose line reads
-  /// [resumeLine], or the role it typed (other-agents/p8 B), whose line
+  /// server's resume as it was typed ([resumeNote]), by its line's label
+  /// ([ChatItem.ruddrResume]), or the role it typed (other-agents/p8 B), whose line
   /// reads [roleLine], as [_lineOf] reads it typed; null for any other
   /// line.
   static String? _takenLine(ChatItem item) => switch (item) {
-    ChatItem(kind: ChatItemKind.notice, text: resumeLine) => resumeNote,
+    ChatItem(kind: ChatItemKind.notice, ruddrResume: true) => resumeNote,
     ChatItem(kind: ChatItemKind.notice, text: roleLine) => roleLine,
     ChatItem(
       kind: ChatItemKind.userText || ChatItemKind.fromAgent,

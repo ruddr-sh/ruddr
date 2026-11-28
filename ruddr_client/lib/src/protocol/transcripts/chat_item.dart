@@ -40,6 +40,7 @@ abstract class ChatItem
     required this.running,
     required this.queued,
     bool? held,
+    this.ruddrResume,
     this.images,
     this.fromTerminal,
     this.fromName,
@@ -84,6 +85,7 @@ abstract class ChatItem
     required bool running,
     required bool queued,
     bool? held,
+    bool? ruddrResume,
     List<String>? images,
     String? fromTerminal,
     String? fromName,
@@ -135,6 +137,9 @@ abstract class ChatItem
       held: jsonSerialization['held'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['held']),
+      ruddrResume: jsonSerialization['ruddrResume'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['ruddrResume']),
       images: jsonSerialization['images'] == null
           ? null
           : _iiuo4gst.Protocol().deserialize<List<String>>(
@@ -256,6 +261,12 @@ abstract class ChatItem
   /// ready (SPEC §21), which Cancel deletes while it waits: queued, not
   /// yet Claude's own.
   bool held;
+
+  /// Whether it is Ruddr's resume ([ChatItemKind.notice]; S146, A165):
+  /// "Continue where you stopped.", which the server typed into the agent
+  /// as its `<ruddr-resume>` note, so that the app knows it by its label,
+  /// never by its words. Null for any other item.
+  bool? ruddrResume;
 
   /// The chat's own images your message carried (S72), in order: their
   /// ids, the names `chat.image` serves them by. The agent got each one's
@@ -382,6 +393,7 @@ abstract class ChatItem
     bool? running,
     bool? queued,
     bool? held,
+    bool? ruddrResume,
     List<String>? images = const _isc.$UndefinedList<String>(),
     String? fromTerminal,
     String? fromName,
@@ -429,6 +441,7 @@ abstract class ChatItem
       'running': running,
       'queued': queued,
       'held': held,
+      if (ruddrResume != null) 'ruddrResume': ruddrResume,
       if (images != null) 'images': images?.toJson(),
       if (fromTerminal != null) 'fromTerminal': fromTerminal,
       if (fromName != null) 'fromName': fromName,
@@ -478,6 +491,7 @@ abstract class ChatItem
       'running': running,
       'queued': queued,
       'held': held,
+      if (ruddrResume != null) 'ruddrResume': ruddrResume,
       if (images != null) 'images': images?.toJson(),
       if (fromTerminal != null) 'fromTerminal': fromTerminal,
       if (fromName != null) 'fromName': fromName,
@@ -558,6 +572,7 @@ class _ChatItemImpl extends ChatItem {
     required bool running,
     required bool queued,
     bool? held,
+    bool? ruddrResume,
     List<String>? images,
     String? fromTerminal,
     String? fromName,
@@ -600,6 +615,7 @@ class _ChatItemImpl extends ChatItem {
          running: running,
          queued: queued,
          held: held,
+         ruddrResume: ruddrResume,
          images: images,
          fromTerminal: fromTerminal,
          fromName: fromName,
@@ -648,6 +664,7 @@ class _ChatItemImpl extends ChatItem {
     bool? running,
     bool? queued,
     bool? held,
+    Object? ruddrResume = _Undefined,
     List<String>? images = const _isc.$UndefinedList<String>(),
     Object? fromTerminal = _Undefined,
     Object? fromName = _Undefined,
@@ -694,6 +711,7 @@ class _ChatItemImpl extends ChatItem {
       running: running ?? this.running,
       queued: queued ?? this.queued,
       held: held ?? this.held,
+      ruddrResume: ruddrResume is bool? ? ruddrResume : this.ruddrResume,
       images: images is _isc.UndefinedSentinel
           ? this.images?.map((e0) => e0).toList()
           : images,

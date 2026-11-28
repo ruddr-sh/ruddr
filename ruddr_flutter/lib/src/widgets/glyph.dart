@@ -571,6 +571,22 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-lim` (the limits page): a usage limit's line, which subscription
+  /// ran out, which window, and when it resets.
+  static const limit = GlyphData([
+    PathMark(
+      'M8 2.5v11M3.2 5.2l9.6 5.6M3.2 10.8l9.6-5.6',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+    ),
+  ]);
+
+  /// `#i-goon` (the limits page): Ruddr's resume, "Continue where you
+  /// stopped.", the first line of the work it starts.
+  static const goOn = GlyphData([
+    PathMark('M5.5 3.8l6.5 4.2-6.5 4.2z', stroke: 1.3, join: StrokeJoin.round),
+  ]);
+
   static const pause = GlyphData([
     PathMark('M5.5 3.5v9M10.5 3.5v9', stroke: 1.8, cap: StrokeCap.round),
   ]);

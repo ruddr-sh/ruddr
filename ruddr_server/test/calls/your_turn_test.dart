@@ -1,5 +1,6 @@
 import 'package:ruddr_server/src/calls/your_turn.dart';
 import 'package:ruddr_server/src/claude/claude_adapter.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeNote;
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 
@@ -16,7 +17,8 @@ import '../transcripts/support/fixtures.dart' show scratchFolder, writeLines;
 /// Whose turn ended, read back from its transcript as a start reads its
 /// first end (S51's calls; S220): a message queued in a turn makes it yours
 /// only as the line it went in as says a person typed it, so Claude's own,
-/// as its `/rate-limit-options`, never does.
+/// as its `/rate-limit-options`, never does; and Ruddr's resume starts a
+/// turn of Ruddr's (A165).
 void main() {
   const claude = ClaudeAdapter();
   final at = DateTime.utc(2026, 11, 27, 14);
@@ -70,6 +72,59 @@ void main() {
       test('when the turn\'s end is read back, '
           'then it is yours.', () async {
         expect(await yourTurnEndingAt(files, claude, later(5)), isTrue);
+      });
+    },
+  );
+
+  group(
+    "Given a Claude transcript where your Check the Projects view. went in at 14:00, its turn cut short with no end, Ruddr's resume going in at 14:00:10, Claude's report at 14:00:15 and the turn ending at 14:00:20,",
+    () {
+      late List<TranscriptFile> files;
+
+      setUpAll(() async {
+        files = await transcriptOf([
+          claudePrompt('prompt-1', 'Check the Projects view.', at),
+          claudePrompt('resume', resumeNote, later(10)),
+          claudeReply(
+            'reply-1',
+            'The Projects view passes.',
+            later(15),
+            tokens: 3000,
+          ),
+          claudeTurnEnd('end-1', later(20)),
+        ]);
+      });
+
+      test('when the turn\'s end is read back, '
+          'then it isn\'t yours.', () async {
+        expect(await yourTurnEndingAt(files, claude, later(20)), isFalse);
+      });
+    },
+  );
+
+  group(
+    "Given a Claude transcript where your Check the Projects view. went in at 14:00, its turn cut short with no end, Ruddr's resume going in at 14:00:10, your Check the list too. at 14:00:12, Claude's report at 14:00:15 and the turn ending at 14:00:20,",
+    () {
+      late List<TranscriptFile> files;
+
+      setUpAll(() async {
+        files = await transcriptOf([
+          claudePrompt('prompt-1', 'Check the Projects view.', at),
+          claudePrompt('resume', resumeNote, later(10)),
+          claudePrompt('prompt-2', 'Check the list too.', later(12)),
+          claudeReply(
+            'reply-1',
+            'The Projects view and its list pass.',
+            later(15),
+            tokens: 3000,
+          ),
+          claudeTurnEnd('end-1', later(20)),
+        ]);
+      });
+
+      test('when the turn\'s end is read back, '
+          'then it is yours.', () async {
+        expect(await yourTurnEndingAt(files, claude, later(20)), isTrue);
       });
     },
   );

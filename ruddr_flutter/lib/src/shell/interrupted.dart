@@ -4,6 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
+import '../model/machine.dart' show UsageWindowKind;
 import 'time.dart';
 
 // Auto resume (S146, A127; agents.md, *Auto resume*): the words an
@@ -30,6 +31,85 @@ String interruptionCause(InterruptionCause cause, AgentDescriptor agent) =>
 /// code.
 String switchingLabel(String name) =>
     'Switching session to `$name` subscription\u2026';
+
+/// What a chat a usage limit holds waits for (S219, A165; the limits
+/// page's `#desk` and `#wait`), as its row in Chats and its team's strip say
+/// it: the window it waits for where it runs (S221), "Waits for `Second`'s
+/// 5 hours", or its week's, as where its five hours ran out while its week
+/// is out too, else the one that ran out; another subscription's five
+/// hours, to move there as they reset, "Waits for `Second`'s 5 hours to
+/// move there"; or room, which none has, "No subscription has room". The
+/// subscription is drawn as code.
+String limitWaitWords(Interruption wait) {
+  final on = switch (wait.waitsOn) {
+    final name? => "`$name`'s",
+    null => 'its',
+  };
+  return switch (wait.waitsFor) {
+    LimitWait.room => 'No subscription has room',
+    LimitWait.moveAt => 'Waits for $on 5 hours to move there',
+    _ =>
+      'Waits for $on ${_windowOf(wait.waitsWindow ?? wait.window) ?? 'reset'}',
+  };
+}
+
+/// When a chat a usage limit holds goes on (A165), as its row in Chats says
+/// it in its time's place: "goes on 11:00", "goes on Mon 11:00"; a wait for
+/// room its time alone, "Sun 01:00", as the page draws it. Null for none
+/// known.
+String? limitWaitTime(Interruption wait, DateTime now) =>
+    switch ((wait.waitsFor, wait.waitsUntil)) {
+      (_, null) => null,
+      (LimitWait.room, final at?) => tryLabel(at, now),
+      (_, final at?) => 'goes on ${tryLabel(at, now)}',
+    };
+
+/// When a chat a usage limit holds goes on (A165), as its row in
+/// Interrupted says it: "goes on 11:00", or for room "waits until Sun
+/// 01:00". Null for none known.
+String? limitWaitWhen(Interruption wait, DateTime now) =>
+    switch ((wait.waitsFor, wait.waitsUntil)) {
+      (_, null) => null,
+      (LimitWait.room, final at?) => 'waits until ${tryLabel(at, now)}',
+      (_, final at?) => 'goes on ${tryLabel(at, now)}',
+    };
+
+/// The word a chat a usage limit holds reads in its team's strip (A165; the
+/// limits page's `#wait`, pin 1): "waits · 11:00", or "waits" with no time
+/// known; never hc's "error".
+String limitWaitWord(Interruption wait, DateTime now) => [
+  'waits',
+  if (wait.waitsUntil case final at?) tryLabel(at, now),
+].join(' · ');
+
+/// When the words of a chat a usage limit holds next change after [now]
+/// ([limitWaitTime], [limitWaitWhen], [limitWaitWord]): at midnight, as its
+/// time's day names it; null with no time, or no [wait].
+DateTime? limitWaitChange(Interruption? wait, DateTime now) =>
+    wait?.waitsUntil == null ? null : nextMidnight(now);
+
+/// The head of Interrupted's group of chats that one usage limit holds
+/// alike, [agent]'s, by its descriptor's name (A165, A147; the limits
+/// page's `#wait`, pin 3): which window ran out where they run, "Claude's
+/// 5 hours ran out on Second"; for a move as another's five hours reset,
+/// which window ran out, "Claude's week ran out"; with room nowhere, "No
+/// subscription has room".
+String limitHead(Interruption wait, AgentDescriptor agent) {
+  final window = _windowOf(wait.window) ?? 'usage limit';
+  return switch ((wait.waitsFor, wait.waitsOn)) {
+    (LimitWait.room, _) => 'No subscription has room',
+    (LimitWait.itsReset, final on?) => "${agent.name}'s $window ran out on $on",
+    _ => "${agent.name}'s $window ran out",
+  };
+}
+
+/// A usage window as a limit's words name it: "5 hours", "week"; null for
+/// none known.
+String? _windowOf(UsageWindowKind? window) => switch (window) {
+  UsageWindowKind.fiveHours => '5 hours',
+  UsageWindowKind.week => 'week',
+  _ => null,
+};
 
 /// When Ruddr tries [interruption] again, as its line says it after its
 /// cause: "trying again at 17:42", from its second try on with which it is,

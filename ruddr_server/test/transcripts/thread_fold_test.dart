@@ -123,6 +123,23 @@ void main() {
     },
   );
 
+  test(
+    'Given your message and a call its limit cut short, then Ruddr\'s resume, a call and the agent\'s report, '
+    'when they are folded, '
+    'then the resume starts a run of its own, Ruddr\'s, with the call and the report in it: one bubble and two runs.',
+    () {
+      final counts = countsOf([
+        item(ChatItemKind.userText, 'p1', 0),
+        item(ChatItemKind.toolCall, 'c1', 1, toolCallId: 'failed'),
+        item(ChatItemKind.notice, 'resume', 2).copyWith(ruddrResume: true),
+        item(ChatItemKind.toolCall, 'c2', 3, toolCallId: 'check'),
+        item(ChatItemKind.assistantText, 'r1', 4, messageId: 'msg_1'),
+      ]);
+
+      expect(counts, (1, 2, 0));
+    },
+  );
+
   group(
     'Given a fold that took your message and the agent\'s first block of its reply,',
     () {

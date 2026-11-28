@@ -1,6 +1,7 @@
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/shell/info_run.dart' show InfoRun;
 
 import '../support/app.dart';
 import '../support/fake_api.dart';
@@ -247,7 +248,108 @@ Future<void> bring(WidgetTester tester, FakeApi api, wire.ChatItem item) async {
   await deliver(tester);
 }
 
+/// The agent's report in the turn Ruddr's resume started.
+const projectsPass = 'The Projects view passes.';
+
 void main() {
+  group(
+    "Given Retry fix open, its newest page on its way inside a turn Ruddr's resume started on the page before it, as the newest page's lead says: two calls and the report, and the page before it held: your message, a call its limit cut short, Ruddr's resume and a call,",
+    () {
+      late FakeApi api;
+
+      setUp(() {
+        api = FakeApi()
+          ..pages[(1, null)] = wire.ChatPage(
+            items: [
+              said(
+                'check-2',
+                wire.ChatItemKind.toolCall,
+                8,
+                command: 'git diff',
+              ),
+              said(
+                'check-3',
+                wire.ChatItemKind.toolCall,
+                9,
+                command: 'dart analyze',
+              ),
+              said(
+                'passes',
+                wire.ChatItemKind.assistantText,
+                10,
+                text: projectsPass,
+              ),
+            ],
+            before: 'older',
+            lead: wire.ChatPageLead(
+              yours: false,
+              turnEnded: false,
+              yourCalls: [],
+            ),
+          )
+          ..pages[(1, 'older')] = wire.ChatPage(
+            items: [
+              yourAsk,
+              said(
+                'failed',
+                wire.ChatItemKind.toolCall,
+                1,
+                command: 'flutter test',
+              ),
+              said(
+                'resume',
+                wire.ChatItemKind.notice,
+                6,
+                text: 'Continue where you stopped.',
+              ).copyWith(ruddrResume: true),
+              said(
+                'check-1',
+                wire.ChatItemKind.toolCall,
+                7,
+                command: 'flutter test test/projects',
+              ),
+            ],
+          )
+          ..heldPages.addAll({(1, null), (1, 'older')});
+      });
+
+      testWidgets('when the newest page comes, '
+          'then the report is the line its run rests on.', (tester) async {
+        await ended.openRetryFix(tester, api);
+
+        await letCome(tester, api, before: null);
+
+        expect(lineOf(projectsPass), findsOneWidget);
+      });
+
+      testWidgets(
+        'when the newest page comes and you scroll up to its top, which reads the page before it, '
+        "then the report's run begins with Ruddr's resume, the three calls after it and the report in it.",
+        (tester) async {
+          await ended.openRetryFix(tester, api);
+          await letCome(tester, api, before: null);
+
+          final position = threadScroll(tester);
+          position.jumpTo(position.maxScrollExtent);
+          await deliver(tester);
+          await letCome(tester, api, before: 'older');
+          await settle(tester);
+
+          final run = tester.widget<InfoRun>(
+            find.ancestor(
+              of: lineOf(projectsPass),
+              matching: find.byType(InfoRun),
+            ),
+          );
+          expect(
+            [for (final line in run.run.lines) line.id],
+            ['resume', 'check-1', 'check-2', 'check-3', 'passes'],
+          );
+        },
+      );
+    },
+  );
+
   group(
     "Given Retry fix open, its newest page on its way inside a turn the reviewer's mail started on the page before it, as the newest page's lead says, and the page before it held,",
     () {

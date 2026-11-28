@@ -11,7 +11,8 @@ import '../transcripts/pager.dart';
 /// into while it worked. Its lines are those after the turn end before it;
 /// a message of yours among them, as the agent took it or as its queue took
 /// it while it worked, makes it yours. Another agent's message, hc's notes,
-/// a job's notification and your notes the server typed in aren't yours.
+/// a job's notification and your notes the server typed in aren't yours;
+/// Ruddr's resume starts a turn of its own, Ruddr's.
 /// A queued one is yours only as the line it went in as says a person typed
 /// it (S220), as the chat's tail reads it: its enqueue names no origin, so
 /// Claude's own, as its `/rate-limit-options`, never is.
@@ -45,6 +46,10 @@ Future<bool> yourTurnEndingAt(
           case TurnFinished(:final at):
             if (inTurn) return false;
             if (!at.isAfter(end)) inTurn = true;
+          // Ruddr's resume starts a turn of Ruddr's (A165): read back to
+          // it, the turn is yours only for a message of yours after it.
+          case ItemEntry(:final item) when item.ruddrResume == true:
+            if (inTurn) return false;
           case ItemEntry(:final item)
               when item.kind == ChatItemKind.userText && !item.queued:
             if (inTurn) return true;

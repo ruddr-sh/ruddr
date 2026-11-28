@@ -59,12 +59,16 @@ Chat chatOf(
     _ => false,
   };
   final interruption = interruptionOf(row.interruption);
+  // A usage limit that holds it, in a wait or a move, owns hc's block: its
+  // question is the limit's, which Ruddr answers, never a dialog of the
+  // agent's (S219; subscriptions.md, *The switch, at the limit*).
+  final limit = interruption?.cause == InterruptionCause.usageLimit;
   final stop = switch (row.stopped) {
     wire.AgentStop.exited => AgentStop.exited,
     wire.AgentStop.noStatus => AgentStop.noStatus,
     wire.AgentStop.ownDialog => AgentStop.ownDialog,
     wire.AgentStop.error || wire.AgentStop.unknown => AgentStop.error,
-    null when dialog || blocked => AgentStop.ownDialog,
+    null when dialog || (blocked && !limit) => AgentStop.ownDialog,
     // Past its 6 hours, its interruption waits for your Resume, as a stop
     // does (S146).
     null
@@ -237,9 +241,36 @@ Interruption? interruptionOf(wire.Interruption? interruption) =>
         waitsForYouSince: interruption.waitsForYouSince,
         switchingTo: interruption.switchingTo,
         answeredAt: interruption.answeredAt,
+        // What a usage limit that holds it waits for, and when it goes on
+        // (S219), and the window it waits for (S221): a wait this app
+        // doesn't know reads as none.
+        window: limitWindowOf(interruption.window),
+        waitsFor: limitWaitOf(interruption.waitsFor),
+        waitsOn: interruption.waitsOn,
+        waitsUntil: interruption.goesOnAt,
+        waitsWindow: limitWindowOf(interruption.waitsWindow),
       ),
       null => null,
     };
+
+/// A limit's [window], as its wait and its lines name it (S219, S221): its
+/// 5 hours or its week; null for a model's own, one this app doesn't know,
+/// or none.
+UsageWindowKind? limitWindowOf(wire.UsageWindowKind? window) =>
+    switch (window) {
+      wire.UsageWindowKind.fiveHours => UsageWindowKind.fiveHours,
+      wire.UsageWindowKind.week => UsageWindowKind.week,
+      _ => null,
+    };
+
+/// What a usage limit's hold waits for (S219, S221); null for one this app
+/// doesn't know, or none.
+LimitWait? limitWaitOf(wire.LimitWait? wait) => switch (wait) {
+  wire.LimitWait.itsReset => LimitWait.itsReset,
+  wire.LimitWait.moveAt => LimitWait.moveAt,
+  wire.LimitWait.room => LimitWait.room,
+  wire.LimitWait.unknown || null => null,
+};
 
 /// [thread] as the window holds a chat's thread (S94): where it stands, as
 /// the server reads it from its row each time it sends it.
@@ -1794,6 +1825,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
       text: text ?? '',
       live: id.startsWith('live:'),
       callId: item.toolCallId,
+      // Ruddr's resume, as the server labels it (S146; A165).
+      resume: item.ruddrResume ?? false,
     ),
     wire.ChatItemKind.tooLarge => TooLarge(id: id, at: at),
     // hc names the terminal of each message it wraps (SPEC §9.4).
