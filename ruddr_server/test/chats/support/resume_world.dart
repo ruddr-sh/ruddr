@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -46,7 +48,10 @@ final class ResumeWorld {
   /// its limit question's answer (S182), are in its pages. A usage limit's
   /// question is looked for [questionWithin]. A chat's images are kept in
   /// [images] when given. The agents' own writes run through
-  /// [agentSessions] when given (S207).
+  /// [agentSessions] when given (S207). With [waitsForHc] false, it starts
+  /// before hc's first snapshot comes, as the server's services do, and
+  /// its auto resume takes up what was kept once the server's state is
+  /// whole (S216).
   static Future<ResumeWorld> start(
     TestSessionBuilder sessionBuilder, {
     required FakeClock clock,
@@ -64,6 +69,7 @@ final class ResumeWorld {
     ChatImages? images,
     Duration questionWithin = const Duration(seconds: 10),
     WithSession? agentSessions,
+    bool waitsForHc = true,
   }) async {
     final logLines = <String>[];
     final ChatWorld chats;
@@ -74,6 +80,7 @@ final class ResumeWorld {
         typesNotes: true,
         decisionSessions: decisionSessions,
         chatsNow: clock.now,
+        waitsForHc: waitsForHc,
       );
       chats = decisions.chats;
     } else {
@@ -91,6 +98,7 @@ final class ResumeWorld {
         images: images,
         recordedLines: (chatId) => started.agents.switchLinesOf(chatId),
         agentSessions: agentSessions,
+        waitsForHc: waitsForHc,
       );
     }
     final resume = AutoResume(
@@ -117,8 +125,15 @@ final class ResumeWorld {
     if (room != null) {
       chats.agents.room = room;
     }
-    await resume.start();
+    // Its start takes up what was kept once the server's state is whole
+    // (S216): with [waitsForHc] false, hc's first snapshot may come after.
+    final starting = resume.start();
     addTearDown(resume.close);
+    if (waitsForHc) {
+      await starting;
+    } else {
+      unawaited(starting);
+    }
     return ResumeWorld._(chats, clock, resume, decisions, logLines);
   }
 

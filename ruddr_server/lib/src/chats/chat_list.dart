@@ -170,7 +170,7 @@ final class ChatList {
   var _closed = false;
 
   /// The rows [start] builds, with their agents from hc's first snapshot
-  /// and their stops once the records heard it ([AgentService.recovered]),
+  /// and their stops once the server's state is whole ([AgentService.ready]),
   /// which the server can serve before: [watchList] waits for them, or for
   /// [close].
   final _ready = Completer<void>();
@@ -357,16 +357,16 @@ final class ChatList {
           }
           _setAgent(chat.id!, byChat[chat.id]);
         }
-        // The rows know their agents now, and their stops once the records
-        // heard this snapshot, its recovery stored (S213): the list can
-        // serve them then.
+        // The rows know their agents now, and their stops and choices once
+        // the server's state is whole, this snapshot's recovery stored
+        // (S213, S216): the list can serve them then.
         if (!_isReady) {
           unawaited(
-            agents.recovered.then((_) {
+            agents.ready.then((_) {
               if (_closed || _isReady) return;
               _isReady = true;
               if (!_ready.isCompleted) _ready.complete();
-            }),
+            }, onError: (Object _) {}),
           );
         }
         // Each snapshot may bring transcripts made while the server was

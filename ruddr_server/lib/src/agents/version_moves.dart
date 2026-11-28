@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../generated/protocol.dart' show AgentException;
 import 'agent_machine.dart' as m;
 import 'agent_moves.dart' show AgentMovedEvent;
 import 'agent_service.dart';
@@ -68,13 +69,22 @@ final class VersionMoves {
   var _holding = false;
 
   /// Follows the versions installed and the agents' records, once the
-  /// records are read: what's asked already, and due, from before a
-  /// restart, goes on as it stood.
+  /// server's state is whole ([AgentService.ready], S216), the records
+  /// squared with hc's first snapshot: what's asked already, and due, from
+  /// before a restart, goes on as it stood.
   Future<void> start() async {
-    await agents.loaded;
+    if (_closed) return;
+    _subscriptions.add(
+      agents.followWhole<AgentMovedEvent>(agents.moved, _onMoved),
+    );
+    try {
+      await agents.ready;
+    } on AgentException catch (error) {
+      _log('could not follow the agents\' versions: ${error.message}');
+      return;
+    }
     if (_closed) return;
     _stopFinding = versions.whenFound((_) => _askAll());
-    _subscriptions.add(agents.moved.listen(_onMoved));
     unawaited(_askAll());
     _admit();
   }

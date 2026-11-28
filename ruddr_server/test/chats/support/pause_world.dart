@@ -77,7 +77,9 @@ final class PauseWorld {
   /// [backgroundRunning] tells
   /// them whether a chat's agent's background task runs, the transcripts'
   /// by default. With [waitForCore] false, startup can finish while hc is
-  /// unavailable, as the real server's can.
+  /// unavailable, or before the server's state is whole, as the real
+  /// server's can: its pauses, relaunches and version moves start once it
+  /// is ([AgentService.ready], S216), as the server starts them.
   /// [hooksDirectory] is the folder whose settings and plugins launches load.
   /// [allMoved] is told Pause all's moves ([Pauses.allMoves]) from before
   /// its pauses start, as the server's language servers are (S161).
@@ -94,7 +96,9 @@ final class PauseWorld {
   /// its program's, and an agent on an older one moves onto it at its rest
   /// (VersionMoves), the moves a minute apart by [moveClock]; else none
   /// apart, by the clock's own, so the moves a world before it left in the
-  /// database its file's worlds share don't hold its own.
+  /// database its file's worlds share don't hold its own. Each read of a
+  /// chat's choices from its transcript waits for [launchReadWait] first,
+  /// when given, as a slow read does (S216).
   static Future<PauseWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -123,6 +127,7 @@ final class PauseWorld {
     Future<int?> Function()? startsOn,
     AgentVersions? versions,
     FakeClock? moveClock,
+    Future<void> Function()? launchReadWait,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -179,7 +184,13 @@ final class PauseWorld {
       typedByRuddr: agents.typedQueued,
     );
     agents.readTranscript = transcripts.page;
-    agents.launchInTranscript = transcripts.launchIn;
+    agents.launchInTranscript = switch (launchReadWait) {
+      null => transcripts.launchIn,
+      final wait => (chatId) async {
+        await wait();
+        return transcripts.launchIn(chatId);
+      },
+    };
     agents.forgetTranscript = transcripts.forgetSession;
     agents.installedVersion = versions?.installed;
     final list = ChatList(agents: agents, transcripts: transcripts);
@@ -259,9 +270,17 @@ final class PauseWorld {
       final moves = pauses.allMoves.listen(allMoved);
       addTearDown(moves.cancel);
     }
-    await pauses.start();
-    await world.relaunches?.start();
-    await world.versionMoves?.start();
+    Future<void> following() async {
+      await pauses.start();
+      await world.relaunches?.start();
+      await world.versionMoves?.start();
+    }
+
+    if (waitForCore) {
+      await following();
+    } else {
+      unawaited(following());
+    }
     return world;
   }
 

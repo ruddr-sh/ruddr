@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeNote;
+import 'package:ruddr_server/src/transcripts/chat_tail.dart'
+    show TailTurnFailed;
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -130,7 +134,8 @@ void main() {
           });
 
           group(
-            'when it starts again at 17:10, on the same hc and rows, and the clock comes to 17:11,',
+            'when it starts again at 17:10, on the same hc and rows, hc\'s first snapshot coming once its auto resume has started, '
+            'and the clock comes to 17:11,',
             () {
               late ResumeWorld world;
               late List<List<String>> at1710;
@@ -138,12 +143,19 @@ void main() {
 
               setUpAll(() async {
                 first.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 10));
+                final core = first.chats.core..holdSubscribeReply = true;
                 world = await ResumeWorld.start(
                   builder,
                   clock: first.clock,
-                  core: first.chats.core,
+                  core: core,
                   terminals: first.chats.terminals,
+                  waitsForHc: false,
                 );
+                await until(() => core.subscribers.isNotEmpty);
+                core.holdSubscribeReply = false;
+                for (final client in core.subscribers) {
+                  client.drop();
+                }
                 await until(() => world.typedInto(one.agentId).isNotEmpty);
                 await until(
                   () =>
@@ -304,6 +316,95 @@ void main() {
               },
             );
           });
+        },
+      );
+
+      group(
+        'Given two idle Claude agents as the server stopped at 17:00, '
+        'and the terminal of one, "restart-lost", gone with that stop,',
+        () {
+          late ResumeWorld first;
+          late ({String agentId, int chatId, String path}) lost;
+          late ({String agentId, int chatId, String path}) live;
+
+          setUpAll(() async {
+            first = await ResumeWorld.start(
+              builder,
+              clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
+            );
+            lost = await first.idleAgent('restart-lost');
+            live = await first.idleAgent('restart-live');
+            await first.close();
+            first.chats.terminals.finishedAway(
+              lost.agentId,
+              reason: 'stopped_by_restart',
+            );
+          });
+
+          group(
+            'when it starts again, its read of "restart-lost"\'s choices waiting, '
+            'and the other\'s turn ending on Claude at capacity at 17:00 before that read returns, '
+            'and the read then returning,',
+            () {
+              late ResumeWorld world;
+
+              setUpAll(() async {
+                final core = first.chats.core..holdSubscribeReply = true;
+                world = await ResumeWorld.start(
+                  builder,
+                  clock: first.clock,
+                  core: core,
+                  terminals: first.chats.terminals,
+                  waitsForHc: false,
+                );
+                final reading = Completer<void>();
+                final returns = Completer<void>();
+                addTearDown(() {
+                  if (!returns.isCompleted) returns.complete();
+                });
+                world.chats.agents.launchInTranscript = (chatId) async {
+                  if (chatId == lost.chatId) {
+                    if (!reading.isCompleted) reading.complete();
+                    await returns.future;
+                  }
+                  return world.chats.transcripts.launchIn(chatId);
+                };
+                await until(() => core.subscribers.isNotEmpty);
+                core.holdSubscribeReply = false;
+                for (final client in core.subscribers) {
+                  client.drop();
+                }
+                await reading.future;
+                await until(
+                  () => world.chats.list.transcriptsRead(live.chatId),
+                );
+                final failed = world.chats.list.tailEvents.firstWhere(
+                  (told) =>
+                      told.chatId == live.chatId &&
+                      told.event is TailTurnFailed,
+                );
+                await world.writes(live.path, [
+                  claudeApiError(
+                    'capacity',
+                    'API Error: 529 Overloaded. The API is at capacity',
+                    DateTime.utc(2026, 11, 20, 17),
+                    error: 'server_error',
+                  ),
+                ]);
+                await world.status(live.agentId, 'error');
+                await failed;
+                returns.complete();
+                await until(() => world.interruptionOf(live.chatId) != null);
+              });
+
+              test('then the other\'s next try is at 17:01.', () {
+                expect(
+                  world.interruptionOf(live.chatId)?.nextTryAt,
+                  DateTime.utc(2026, 11, 20, 17, 1),
+                );
+              });
+            },
+          );
         },
       );
     },

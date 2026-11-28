@@ -305,6 +305,10 @@ final class FakeTerminals {
         Future<void>.delayed(Duration.zero, () => onInterrupt?.call(terminal!));
         return {'key': 'esc', 'outcome': 'stopped'};
       case 'terminal.kill':
+        // One gone already isn't hc's, as two ends of one terminal find.
+        if (records[terminal] == null) {
+          throw FakeHcError('not_found', 'no $terminal');
+        }
         final record = records[terminal]!
           ..['state'] = 'finished'
           ..['reason'] = 'killed'

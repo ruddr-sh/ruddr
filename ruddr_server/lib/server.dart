@@ -275,6 +275,10 @@ Future<Serverpod> run(List<String> args) async {
     outside: OutsideSessions.ofHomes(thisMachine.homes, titles: titles),
     log: (message) => stderr.writeln('agents: $message'),
   );
+  // The server's stop stops its agents' service (S216): nothing from hc
+  // squares the records any more, each move under way is stored, and what
+  // it began reading and writing lands before the database closes.
+  pod.experimental.shutdownTasks.addTask('Agents', agents.close);
   // A rename holds its project: no process starts in its folders but the
   // rename's own moves (S129; S156, ruling 4).
   agents.renaming = projects.isRenaming;

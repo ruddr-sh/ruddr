@@ -17,6 +17,7 @@ import '../machine/subscriptions.dart';
 import '../projects/repositories.dart';
 import '../roles/roles.dart';
 import '../team/tokens.dart';
+import '../serial.dart';
 import '../transcripts/adapter.dart'
     show
         isRoleNote,
@@ -1053,11 +1054,54 @@ final class AgentService {
         null => null,
       };
 
-  /// Completes once the records have heard hc's first snapshot (S213):
-  /// its recovery applied and stored, so a stop it restores is whole
-  /// before the rows that read it are served ([ChatList.ready]).
-  Future<void> get recovered => _recovered.future;
-  final _recovered = Completer<void>();
+  /// Completes once the server's state is whole (S216): the chat rows
+  /// read, hc's first snapshot in, its recovery applied and stored (S213),
+  /// so a stop it restores is whole, and the choices the pauses it made
+  /// read from their transcripts kept. What acts on the agents as the
+  /// server starts waits for it, and so do the rows ([ChatList.ready]):
+  /// none acts on views hc hasn't told, or on choices not yet kept. Fails
+  /// as `unavailable` once the service closes first, as [loaded] does.
+  Future<void> get ready => _ready.future;
+  final _ready = Completer<void>()..future.ignore();
+
+  /// Follows [events] with [onEvent] from now on, each given to it once
+  /// the server's state is whole ([ready]): what comes before waits, in
+  /// order, after what those that await [ready] do first, so what a
+  /// restart's recovery tells, its records' moves, the rows and the
+  /// transcripts' lines, still reaches what acts on it (S216). A server
+  /// that stops first gives none of it: its stop cancels them.
+  StreamSubscription<T> followWhole<T>(
+    Stream<T> events,
+    void Function(T event) onEvent,
+  ) {
+    final subscription = events.listen(onEvent);
+    if (_closed) {
+      unawaited(subscription.cancel());
+    } else if (!_isWhole) {
+      _beforeWhole.add(subscription..pause());
+    }
+    return subscription;
+  }
+
+  /// Whether the server's state is whole ([ready]).
+  var _isWhole = false;
+
+  /// What [followWhole] holds until the state is whole.
+  final _beforeWhole = <StreamSubscription<Object?>>[];
+
+  /// Makes the server's state whole ([ready]); what [followWhole] held goes
+  /// on after what awaits it.
+  void _whole() {
+    if (_ready.isCompleted) return;
+    _ready.complete();
+    _isWhole = true;
+    scheduleMicrotask(() {
+      for (final subscription in _beforeWhole) {
+        subscription.resume();
+      }
+      _beforeWhole.clear();
+    });
+  }
 
   /// Every record's move, once it's stored, before its effects run.
   Stream<AgentMovedEvent> get moved => _moves.moved;
@@ -1174,12 +1218,17 @@ final class AgentService {
     final log = compactionLog;
     final history = log?.writesOf(chatId, moved.record, _now().toUtc());
     CompactionWrites? written;
+    // The row it writes, as memory holds it as the write goes.
+    var wrote = chat;
     var stored = true;
     try {
-      await withSession(
-        (db) => _rows.store(
+      await withSession((db) {
+        // Its row as memory holds it as the write goes, as what it runs on
+        // is written (_writeRunsOn): never older than one written meanwhile.
+        final now = wrote = _chats[chatId] ?? chat;
+        return _rows.store(
           db,
-          besides?.row(chat) ?? chat,
+          besides?.row(now) ?? now,
           moved.record,
           moved.logs,
           also: besides?.columns,
@@ -1187,13 +1236,13 @@ final class AgentService {
               ? null
               : (tx) async =>
                     written = await CompactionLog.write(db, tx, history),
-        ),
-      );
+        );
+      });
       _owedBesides.remove(chatId);
       // Its launches' own are in: none is written again; nor its session.
       besides?.launches.forEach(_launchRows.remove);
       if ((besides?.session ?? false) &&
-          chat.sessionId == _chats[chatId]?.sessionId) {
+          wrote.sessionId == _chats[chatId]?.sessionId) {
         _sessionOwed.remove(chatId);
       }
       if (written case final written?) {
@@ -1814,8 +1863,12 @@ final class AgentService {
   }
 
   /// Stops following hc, and ends the fleet streams, once what was read of
-  /// the chats' answers is written (S82).
-  Future<void> close() async {
+  /// the chats' answers is written (S82): once, as the server's stop asks
+  /// it, a close after the first awaiting it (S216).
+  Future<void> close() => _closing ??= _close();
+  Future<void>? _closing;
+
+  Future<void> _close() async {
     _closed = true;
     if (!_stopping.isCompleted) _stopping.complete();
     // Each session coming in stops waiting, its row kept for the next
@@ -1835,7 +1888,18 @@ final class AgentService {
     }
     await _changes?.cancel();
     // Nothing from hc squares the records any more.
-    if (!_recovered.isCompleted) _recovered.complete();
+    if (!_ready.isCompleted) {
+      _ready.completeError(
+        AgentException(
+          kind: AgentErrorKind.unavailable,
+          message: 'the server stopped before its state was whole',
+        ),
+      );
+    }
+    for (final subscription in _beforeWhole) {
+      await subscription.cancel();
+    }
+    _beforeWhole.clear();
     for (final timer in _readiness.values) {
       timer.cancel();
     }
@@ -1873,6 +1937,13 @@ final class AgentService {
     await _chatChanges.close();
     await _draftChanges.close();
     await _comingIn.close();
+    // What it began reading and writing is in before it stops (S216): the
+    // choices a pause reads, and the row writes nothing awaits, those a
+    // read under way makes too.
+    while (!_choiceReads.isIdle || _writes.isNotEmpty) {
+      await _choiceReads.idle;
+      await Future.wait(_writes.toList());
+    }
   }
 
   /// The fleet now, then every change, and a fresh snapshot after each hc
@@ -6771,20 +6842,15 @@ final class AgentService {
     if (chat.model == model && chat.effort == effort && chat.launchKept) {
       return;
     }
-    final kept = chat.copyWith(model: model, effort: effort, launchKept: true);
-    _chats[chatId] = kept;
+    _chats[chatId] = chat.copyWith(
+      model: model,
+      effort: effort,
+      launchKept: true,
+    );
     unawaited(
-      withSession(
-        (db) => Chat.db.updateRow(
-          db,
-          kept,
-          columns: (t) => [t.model, t.effort, t.launchKept],
-        ),
-      ).then<void>(
-        (_) {},
-        onError: (Object error) {
-          _log('could not keep what chat $chatId runs on: $error');
-        },
+      _writeRunsOn(
+        chatId,
+        failure: 'could not keep what chat $chatId runs on',
       ),
     );
     // Told once what told it is taken in.
@@ -7588,8 +7654,65 @@ final class AgentService {
   /// Codex's, from its transcript. A choice no source names stays as kept.
   /// A failed read is logged, and what was read is kept. What a session
   /// started with its model or its effort unnamed first names is its
-  /// agent's own (S98).
-  Future<void> _keepChoices(int chatId) async {
+  /// agent's own (S98). Each read follows the one before it, and a launch
+  /// of the chat waits for it ([_choiceReads]), as the start does.
+  Future<void> _keepChoices(int chatId) =>
+      _choiceReads.run(chatId, () => _readChoices(chatId));
+
+  /// The chats' reads of the choices their agents last ran with
+  /// ([_keepChoices]), one after another for each: a launch builds on what
+  /// they keep (S216).
+  final _choiceReads = KeyedSerial<int>();
+
+  /// The writes of what the chats run on ([_writeRunsOn]), one after
+  /// another for each chat (S216).
+  final _runsOnWrites = KeyedSerial<int>();
+
+  /// The writes of the chats' rows not awaited where they're made, which
+  /// [close] waits for (S216): the next start reads what this one kept.
+  final _writes = <Future<void>>{};
+
+  /// Keeps [write] among [_writes] until it's done, a failure going to
+  /// [onError]; done with it, with no error.
+  Future<void> _write(
+    Future<Object?> write, {
+    void Function(Object error)? onError,
+  }) {
+    final done = write.then<void>(
+      (_) {},
+      onError: (Object error) => onError?.call(error),
+    );
+    _writes.add(done);
+    unawaited(done.whenComplete(() => _writes.remove(done)));
+    return done;
+  }
+
+  /// Writes on [chatId]'s row what it runs on, its model, effort and
+  /// permission mode and that its launch kept them, once the write of them
+  /// before it for the chat ended, as memory holds them as the write goes
+  /// (S216): a write that waited, for its session or its turn, writes what
+  /// came meanwhile, a launch's pick among it, so it never takes back a
+  /// newer one, and the row ends on what memory holds last. [failure] is
+  /// logged with a failed write's error. Done once written, or failed,
+  /// among [_writes].
+  Future<void> _writeRunsOn(int chatId, {required String failure}) => _write(
+    _runsOnWrites.run<void>(chatId, () async {
+      if (_chats[chatId] == null) return;
+      await withSession<Chat?>((db) async {
+        final chat = _chats[chatId];
+        if (chat == null) return null;
+        return Chat.db.updateRow(
+          db,
+          chat,
+          columns: (t) => [t.model, t.effort, t.permissionMode, t.launchKept],
+        );
+      });
+    }),
+    onError: (error) => _log('$failure: $error'),
+  );
+
+  /// The read and the keep [_keepChoices] runs.
+  Future<void> _readChoices(int chatId) async {
     final chat = _chats[chatId];
     if (chat == null) return;
     final labels =
@@ -7685,17 +7808,10 @@ final class AgentService {
       return;
     }
     _chats[chatId] = kept;
-    try {
-      await withSession(
-        (db) => Chat.db.updateRow(
-          db,
-          kept,
-          columns: (t) => [t.model, t.effort, t.permissionMode, t.launchKept],
-        ),
-      );
-    } on Object catch (error) {
-      _log('could not keep chat $chatId\'s choices: $error');
-    }
+    await _writeRunsOn(
+      chatId,
+      failure: 'could not keep chat $chatId\'s choices',
+    );
   }
 
   /// Keeps on [chatId]'s row the model, effort and permission mode its
@@ -7820,26 +7936,14 @@ final class AgentService {
     required String? effort,
     required String? permissionMode,
   }) {
-    final kept = _chats[chatId]!.copyWith(
+    _chats[chatId] = _chats[chatId]!.copyWith(
       model: model,
       effort: effort,
       permissionMode: permissionMode,
       launchKept: true,
     );
-    _chats[chatId] = kept;
     unawaited(
-      withSession(
-        (db) => Chat.db.updateRow(
-          db,
-          kept,
-          columns: (t) => [t.model, t.effort, t.permissionMode, t.launchKept],
-        ),
-      ).then<void>(
-        (_) {},
-        onError: (Object error) {
-          _log('could not keep chat $chatId\'s launch: $error');
-        },
-      ),
+      _writeRunsOn(chatId, failure: 'could not keep chat $chatId\'s launch'),
     );
   }
 
@@ -7953,6 +8057,9 @@ final class AgentService {
   /// is its record's move. Its terminal is labelled with its attempt.
   Future<void> _runLaunch(int chatId, m.Launch launch) async {
     final attempt = launch.attempt;
+    // On the choices its session ran with, as a read under way keeps them
+    // (S216): a pause of a terminal hc lost reads them as it begins.
+    await _choiceReads.idleOf(chatId);
     if (_chats[chatId] == null) return;
     // As its record holds it now, with the launch it ran (S147).
     final launchLabels = _launchLabels(chatId, attempt);
@@ -8567,11 +8674,13 @@ final class AgentService {
           (_) => _moves.idle,
           onError: (Object error) => _log('could not recover: $error'),
         );
-        unawaited(
-          recovering.whenComplete(() {
-            if (!_recovered.isCompleted) _recovered.complete();
-          }),
-        );
+        // The first makes the server's state whole once the pauses it made
+        // kept their choices too.
+        if (!_ready.isCompleted) {
+          unawaited(
+            recovering.then((_) => _choiceReads.idle).whenComplete(_whole),
+          );
+        }
         _fleet.add(_snapshot());
         for (final chatId in _held.keys.toList()) {
           _settleGoing(chatId);
@@ -9625,7 +9734,7 @@ final class AgentService {
           if (!identical(each, due)) each,
       ],
     );
-    unawaited(_writeMark(chatId));
+    unawaited(_write(_writeMark(chatId)));
     return true;
   }
 
@@ -10026,16 +10135,15 @@ final class AgentService {
       }
     }
     unawaited(
-      withSession(
-        (db) => HeldMessage.db.deleteWhere(
-          db,
-          where: (t) => t.chatId.equals(chatId),
+      _write(
+        withSession(
+          (db) => HeldMessage.db.deleteWhere(
+            db,
+            where: (t) => t.chatId.equals(chatId),
+          ),
         ),
-      ).then<void>(
-        (_) {},
-        onError: (Object error) {
-          _log('could not delete chat $chatId\'s held messages: $error');
-        },
+        onError: (error) =>
+            _log('could not delete chat $chatId\'s held messages: $error'),
       ),
     );
   }

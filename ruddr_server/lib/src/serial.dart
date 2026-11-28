@@ -46,4 +46,13 @@ final class KeyedSerial<K> {
     );
     return done;
   }
+
+  /// Done once every piece given so far for [key] ended.
+  Future<void> idleOf(K key) => _last[key] ?? Future<void>.value();
+
+  /// Done once every piece given so far, for any key, ended.
+  Future<void> get idle => Future.wait(_last.values.toList());
+
+  /// Whether no piece is given or under way, for any key.
+  bool get isIdle => _last.isEmpty;
 }

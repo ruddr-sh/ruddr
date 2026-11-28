@@ -306,9 +306,12 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   /// Follows the members as they rest, and the lines owed: each member's
-  /// next is handed once it rests, and the wakes kept go once gathered.
-  /// Nothing is written again: what a unit is and where it stands, its item
-  /// included, came with its rows ([_write]).
+  /// next is handed once it rests, and the wakes kept go once gathered,
+  /// from when the server's state is whole ([AgentService.ready], S216): a
+  /// member's rest is its record's as hc runs it. Nothing is written
+  /// again: what a unit is and where it stands, its item included, came
+  /// with its rows ([_write]). The lands a stop left open go on once the
+  /// rows are read.
   Future<void> follow() async {
     try {
       await agents.loaded;
@@ -317,38 +320,7 @@ final class Units implements OwedLines, TeamUnits {
       return;
     }
     if (_closed) return;
-    _subscriptions
-      ..add(agents.chatChanges.listen((change) => _soon(change.chat.id!)))
-      ..add(
-        agents.watchFleet().listen((event) {
-          if (event.agent?.chatId case final chatId?) _soon(chatId);
-        }),
-      )
-      ..add(
-        agents.lanesAnswered.listen((agentId) {
-          if (agents.chatIdOfAgent(agentId) case final chatId?) {
-            _soon(chatId);
-          }
-        }),
-      )
-      // Its record's moves: whether it rests is its record's now (S168),
-      // which takes hc's word after the fleet shows it.
-      ..add(agents.moved.listen((event) => _soon(event.chatId)));
-    if (compactor case final compactor?) {
-      _subscriptions.add(
-        compactor.list.changes.listen((event) {
-          if (event.row case final row?) _soon(row.chatId);
-        }),
-      );
-    }
-    final chats = {for (final line in _lines.values) line.chatId};
-    for (final chatId in chats) {
-      _gatherFor(chatId);
-      if (owes(chatId) && !_owed.isClosed) _owed.add(chatId);
-    }
-    for (final chat in agents.chats.values.toList()) {
-      if (chat.coordinatorChatId != null) _soon(chat.id!);
-    }
+    unawaited(_followMembers());
     // What a deleted coordinator's lands left goes first, then the lands a
     // stop left open go on from where they stood (S164).
     await (_gone = _deleteGone());
@@ -358,6 +330,43 @@ final class Units implements OwedLines, TeamUnits {
       _count(land);
     }
     _runLands();
+  }
+
+  /// The members' rests and the lines owed, followed once the server's
+  /// state is whole ([follow]).
+  Future<void> _followMembers() async {
+    if (_closed) return;
+    void follow<T>(Stream<T> events, void Function(T event) onEvent) =>
+        _subscriptions.add(agents.followWhole<T>(events, onEvent));
+    follow(agents.chatChanges, (change) => _soon(change.chat.id!));
+    follow(agents.watchFleet(), (event) {
+      if (event.agent?.chatId case final chatId?) _soon(chatId);
+    });
+    follow(agents.lanesAnswered, (agentId) {
+      if (agents.chatIdOfAgent(agentId) case final chatId?) _soon(chatId);
+    });
+    // Its record's moves: whether it rests is its record's now (S168),
+    // which takes hc's word after the fleet shows it.
+    follow(agents.moved, (event) => _soon(event.chatId));
+    if (compactor case final compactor?) {
+      follow(compactor.list.changes, (event) {
+        if (event.row case final row?) _soon(row.chatId);
+      });
+    }
+    try {
+      await agents.ready;
+    } on Object {
+      return;
+    }
+    if (_closed) return;
+    final chats = {for (final line in _lines.values) line.chatId};
+    for (final chatId in chats) {
+      _gatherFor(chatId);
+      if (owes(chatId) && !_owed.isClosed) _owed.add(chatId);
+    }
+    for (final chat in agents.chats.values.toList()) {
+      if (chat.coordinatorChatId != null) _soon(chat.id!);
+    }
   }
 
   Future<void> close() async {
@@ -2862,8 +2871,15 @@ final class Units implements OwedLines, TeamUnits {
   };
 
   /// Hands member chat [chatId] its next unit if it has none in hand and
-  /// rests.
+  /// rests, once the server's state is whole ([AgentService.ready], S216):
+  /// a unit a land lets go as the server starts finds its member as hc
+  /// runs it.
   Future<void> _consider(int chatId) async {
+    try {
+      await agents.ready;
+    } on Object {
+      return;
+    }
     if (_closed) return;
     if (!_handing.add(chatId)) {
       _again.add(chatId);

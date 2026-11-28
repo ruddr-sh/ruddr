@@ -62,29 +62,41 @@ final class Compactor {
   final _ran = <int, DateTime>{};
 
   final _subscriptions = <StreamSubscription<Object?>>[];
+  var _closed = false;
 
+  /// Follows the rows, the fleet and the records for the idle rule from
+  /// now on, each change given once the server's state is whole
+  /// ([AgentService.ready], S216), and arms each row then: an overdue rule
+  /// fires on its agent as hc runs it.
   void start() {
-    _subscriptions
-      ..add(
-        list.changes.listen((event) {
-          if (event.row case final row?) _arm(row.chatId);
-        }),
-      )
-      ..add(
-        agents.watchFleet().listen((event) {
-          for (final agent in [...?event.agents, ?event.agent]) {
-            _arm(agent.chatId);
-          }
-        }),
-      )
-      ..add(
-        agents.moved.listen((event) {
-          _endedFirst(event);
-          _notSeen(event);
-          _showOn(event.chatId);
-          _arm(event.chatId);
-        }),
-      );
+    if (_closed) return;
+    void follow<T>(Stream<T> events, void Function(T event) onEvent) =>
+        _subscriptions.add(agents.followWhole<T>(events, onEvent));
+    follow(list.changes, (event) {
+      if (event.row case final row?) _arm(row.chatId);
+    });
+    follow(agents.watchFleet(), (event) {
+      for (final agent in [...?event.agents, ?event.agent]) {
+        _arm(agent.chatId);
+      }
+    });
+    follow(agents.moved, (event) {
+      _endedFirst(event);
+      _notSeen(event);
+      _showOn(event.chatId);
+      _arm(event.chatId);
+    });
+    unawaited(_armRows());
+  }
+
+  /// Arms each row once the server's state is whole.
+  Future<void> _armRows() async {
+    try {
+      await agents.ready;
+    } on Object {
+      return;
+    }
+    if (_closed) return;
     for (final row in list.rows) {
       _showOn(row.chatId);
       _arm(row.chatId);
@@ -92,6 +104,7 @@ final class Compactor {
   }
 
   Future<void> close() async {
+    _closed = true;
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }

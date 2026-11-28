@@ -55,22 +55,30 @@ void main() {
             await reading.future.timeout(hangAfter);
           });
 
+          // Its launch waits for that read (S216): it builds on what the
+          // read keeps.
           group(
-            'when hc reconnects and finishes the relaunch before the first read returns,',
+            'when hc reconnects while that read waits, and the read then returns,',
             () {
               late AgentView? replacement;
               late Chat stored;
 
               setUpAll(() async {
+                final connections = world.core.connections;
                 for (final client in world.core.subscribers) {
                   client.drop();
                 }
+                await until(
+                  () =>
+                      world.core.connections > connections &&
+                      world.agents.gateway.connected,
+                );
+                release.complete();
                 await until(() => world.resumedAgentOf(old) != null);
                 final resumed = world.resumedAgentOf(old)!;
                 await until(
                   () => world.stateOf(old.chatId).hcAddress == resumed.id,
                 );
-                release.complete();
                 await relaunch;
                 replacement = world.agents.agentOf(old.chatId);
                 stored = (await Chat.db.findById(builder.build(), old.chatId))!;

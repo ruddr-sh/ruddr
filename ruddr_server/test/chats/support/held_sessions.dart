@@ -5,9 +5,10 @@ import 'package:serverpod/serverpod.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 
 /// A service's database sessions from [builder], as `withSession` gives
-/// them, held from [hold] on: each action waits until [release], and
-/// [held] tells one waits. A test forces what comes while a write is under
-/// way with it.
+/// them, held from [hold] on: each action waits until [release], or with
+/// a pick only the first one asked while it holds, and [held] tells one
+/// waits. A test forces what comes while a write is under way with it,
+/// or one write that lands late (S216).
 final class HeldSessions {
   HeldSessions(this.builder);
 
@@ -15,12 +16,21 @@ final class HeldSessions {
   final _held = Completer<void>();
   final _released = Completer<void>();
   var _holding = false;
+  bool Function()? _picks;
+  var _running = 0;
 
   /// Done once an action waits.
   Future<void> get held => _held.future;
 
-  /// Holds the actions from now on.
-  void hold() => _holding = true;
+  /// How many actions are under way: asked, and not yet done.
+  int get running => _running;
+
+  /// Holds the actions from now on; with [picks], only the first one asked
+  /// while it holds.
+  void hold({bool Function()? picks}) {
+    _holding = true;
+    _picks = picks;
+  }
 
   /// Lets every action go, those waiting and those after.
   void release() {
@@ -29,10 +39,22 @@ final class HeldSessions {
 
   /// Runs [action] with a session, once released when held.
   Future<T> call<T>(Future<T> Function(Session session) action) async {
-    if (_holding && !_released.isCompleted) {
-      if (!_held.isCompleted) _held.complete();
-      await _released.future;
+    _running++;
+    try {
+      if (_holding && !_released.isCompleted && _picked()) {
+        if (!_held.isCompleted) _held.complete();
+        await _released.future;
+      }
+      return await action(builder.build());
+    } finally {
+      _running--;
     }
-    return action(builder.build());
   }
+
+  /// Whether the action asked now is one held: any, or the first one asked
+  /// while the pick holds.
+  bool _picked() => switch (_picks) {
+    null => true,
+    final picks => !_held.isCompleted && picks(),
+  };
 }

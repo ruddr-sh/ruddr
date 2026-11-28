@@ -79,68 +79,60 @@ final class Relaunches {
 
   final _subscriptions = <StreamSubscription<Object?>>[];
 
-  /// Follows the fleet once the chat rows are read: hc's first report of
-  /// the agents, as the server starts or once hc is there, and each change
-  /// after; each chat that changes, whose coordinator a member's mark going
-  /// lets go; and what else ends a turn's wait, as the compactor's does: the
-  /// chat list's rows, a turn's end read from its transcript included, and
-  /// the answers to what was typed. And the chats in a role: each written
-  /// role's, and all of them at each of [roleLooks].
+  /// Follows the fleet from now on, each change given once the server's
+  /// state is whole ([AgentService.ready], S216): hc's first report of the
+  /// agents, its records squared with it, so no member reads as up to date
+  /// before hc told its launch, and each change after; each chat that
+  /// changes, whose coordinator a member's mark going lets go; and what
+  /// else ends a turn's wait, as the compactor's does: the chat list's
+  /// rows, a turn's end read from its transcript included, and the answers
+  /// to what was typed. And the chats in a role: each written role's, and
+  /// all of them at each of [roleLooks].
   Future<void> start() async {
+    void follow<T>(Stream<T> events, void Function(T event) onEvent) =>
+        _subscriptions.add(agents.followWhole<T>(events, onEvent));
+    follow(agents.watchFleet(), _onFleet);
+    follow(agents.chatChanges, _onChat);
+    follow(compactor.list.changes, (event) {
+      if (event.row case final row?) unawaited(_consider(row.chatId));
+    });
+    follow(agents.lanesAnswered, (agentId) {
+      if (agents.agents[agentId]?.chatId case final chatId?) {
+        unawaited(_consider(chatId));
+      }
+    });
+    // Its record coming to rest: the fleet tells hc's word before the
+    // record hears it, so its idle moment is the record's (S168).
+    follow(agents.moved, (event) {
+      if (Compactor.settledIn(event.moved.record) &&
+          !Compactor.settledIn(event.before)) {
+        scheduleMicrotask(() => unawaited(_consider(event.chatId)));
+      }
+      // A member's move onto a newer version over lets its coordinator
+      // go, as its relaunch's end does (S147).
+      if (event.before.openVersionMove != null &&
+          event.moved.record.openVersionMove == null) {
+        if (agents.chat(event.chatId)?.coordinatorChatId
+            case final coordinator?) {
+          scheduleMicrotask(() => unawaited(_consider(coordinator)));
+        }
+      }
+      _roleCompaction(event);
+    });
+    follow(agents.freshesOwed, (chatId) {
+      if (_looking.contains(chatId)) {
+        _again.add(chatId);
+      } else {
+        unawaited(_consider(chatId));
+      }
+    });
+    if (rolesWritten case final written?) follow(written, _lookInRoles);
+    follow(roleLooks, (_) => _lookInRoles(null));
     try {
-      await agents.loaded;
+      await agents.ready;
     } on Object catch (error) {
       _logLine('could not look at the agents to relaunch: $error');
-      return;
     }
-    _subscriptions
-      ..add(agents.watchFleet().listen(_onFleet))
-      ..add(agents.chatChanges.listen(_onChat))
-      ..add(
-        compactor.list.changes.listen((event) {
-          if (event.row case final row?) unawaited(_consider(row.chatId));
-        }),
-      )
-      ..add(
-        agents.lanesAnswered.listen((agentId) {
-          if (agents.agents[agentId]?.chatId case final chatId?) {
-            unawaited(_consider(chatId));
-          }
-        }),
-      )
-      ..add(
-        // Its record coming to rest: the fleet tells hc's word before the
-        // record hears it, so its idle moment is the record's (S168).
-        agents.moved.listen((event) {
-          if (Compactor.settledIn(event.moved.record) &&
-              !Compactor.settledIn(event.before)) {
-            scheduleMicrotask(() => unawaited(_consider(event.chatId)));
-          }
-          // A member's move onto a newer version over lets its coordinator
-          // go, as its relaunch's end does (S147).
-          if (event.before.openVersionMove != null &&
-              event.moved.record.openVersionMove == null) {
-            if (agents.chat(event.chatId)?.coordinatorChatId
-                case final coordinator?) {
-              scheduleMicrotask(() => unawaited(_consider(coordinator)));
-            }
-          }
-          _roleCompaction(event);
-        }),
-      )
-      ..add(
-        agents.freshesOwed.listen((chatId) {
-          if (_looking.contains(chatId)) {
-            _again.add(chatId);
-          } else {
-            unawaited(_consider(chatId));
-          }
-        }),
-      );
-    if (rolesWritten case final written?) {
-      _subscriptions.add(written.listen(_lookInRoles));
-    }
-    _subscriptions.add(roleLooks.listen((_) => _lookInRoles(null)));
   }
 
   Future<void> close() async {

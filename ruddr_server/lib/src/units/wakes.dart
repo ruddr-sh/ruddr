@@ -88,34 +88,35 @@ final class Wakes implements OwedLines {
   }
 
   /// Follows the agents as they rest, for the rest asks, and owes what a
-  /// stop left owed.
+  /// stop left owed, once the server's state is whole
+  /// ([AgentService.ready], S216): an agent's rest is its record's as hc
+  /// runs it.
   Future<void> follow() async {
-    try {
-      await agents.loaded;
-    } on Object {
-      return;
-    }
     if (_closed) return;
     void moved(int? chatId) {
       if (chatId != null) _restMoved(chatId);
     }
 
-    _subscriptions
-      ..add(agents.chatChanges.listen((change) => moved(change.chat.id)))
-      ..add(agents.watchFleet().listen((event) => moved(event.agent?.chatId)))
-      ..add(
-        agents.lanesAnswered.listen(
-          (agentId) => moved(agents.chatIdOfAgent(agentId)),
-        ),
-      )
-      // Its record's moves, as the units follow them: whether it rests is
-      // its record's (S168), which can settle after the rest have shown.
-      ..add(agents.moved.listen((event) => moved(event.chatId)));
+    void follow<T>(Stream<T> events, void Function(T event) onEvent) =>
+        _subscriptions.add(agents.followWhole<T>(events, onEvent));
+    follow(agents.chatChanges, (change) => moved(change.chat.id));
+    follow(agents.watchFleet(), (event) => moved(event.agent?.chatId));
+    follow(
+      agents.lanesAnswered,
+      (agentId) => moved(agents.chatIdOfAgent(agentId)),
+    );
+    // Its record's moves, as the units follow them: whether it rests is
+    // its record's (S168), which can settle after the rest have shown.
+    follow(agents.moved, (event) => moved(event.chatId));
     if (units.compactor case final compactor?) {
-      _subscriptions.add(
-        compactor.list.changes.listen((event) => moved(event.row?.chatId)),
-      );
+      follow(compactor.list.changes, (event) => moved(event.row?.chatId));
     }
+    try {
+      await agents.ready;
+    } on Object {
+      return;
+    }
+    if (_closed) return;
     for (final ask in _asks.values.toList()) {
       if (ask.firedAt == null && ask.restChatId != null) {
         _restMoved(ask.restChatId!);

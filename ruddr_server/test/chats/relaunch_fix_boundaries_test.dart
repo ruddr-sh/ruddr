@@ -74,6 +74,8 @@ void main() {
             core: before.core,
             terminals: before.terminals,
             relaunching: true,
+            // Its state whole only once that write lands (S216).
+            waitForCore: false,
             agentSessions: <T>(Future<T> Function(Session) action) async {
               if (armed && T == Chat) {
                 armed = false;

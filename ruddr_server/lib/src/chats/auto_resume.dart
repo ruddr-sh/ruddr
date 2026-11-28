@@ -232,58 +232,55 @@ final class AutoResume {
     return done;
   }
 
-  /// Takes up what was kept: each chat's interruption, its check and its
+  /// Follows the transcripts, the chats and the fleet from now on, then
+  /// takes up what was kept: each chat's interruption, its check and its
   /// timer; a try that was going in when the server stopped is tried
-  /// again now. Then follows the transcripts, the chats and the fleet.
+  /// again now. All of it once the server's state is whole
+  /// ([AgentService.ready], S216): a try due as it starts finds its agent
+  /// as hc runs it, and a turn that failed meanwhile is taken after them.
   Future<void> start() async {
-    if (!agents.isLoaded) await agents.loaded;
-    _subscriptions
-      ..add(list.tailEvents.listen((told) => _onTail(told.chatId, told.event)))
-      ..add(agents.chatChanges.listen(_onChat))
-      ..add(list.changes.listen((event) => _readyMaybe(event.row?.chatId)))
-      ..add(
-        agents.watchFleet().listen((event) {
-          _readyMaybe(event.agent?.chatId);
-          if (event.kind == FleetEventKind.snapshot) _readyMaybe(null);
-        }),
-      )
-      // Its record decides when it's ready (S168): hc's word and the lanes
-      // show in the fleet before the record takes them.
-      ..add(
-        agents.moved.listen((event) {
-          _restartMissed(event.chatId);
-          _readyMaybe(event.chatId);
-        }),
-      )
-      ..add(
-        agents.lanesAnswered.listen(
-          (agentId) => _readyMaybe(agents.agents[agentId]?.chatId),
-        ),
-      )
-      // A limit's question on a screen hc says is blocked (S219).
-      ..add(
-        agents.limitMenus.listen(
-          (chatId) => unawaited(_inTurn(() => _menuShows(chatId))),
-        ),
-      )
-      // A subscription picked, and a pin or an unpin (S221): each hold is
-      // decided again, one picked moving there now.
-      ..add(
-        agents.subscriptionPicks.listen(
-          (_) => unawaited(_inTurn(_roomChanged)),
-        ),
-      )
-      ..add(agents.pins.listen((_) => unawaited(_inTurn(_roomChanged))));
+    if (_closed) return;
+    void follow<T>(Stream<T> events, void Function(T event) onEvent) =>
+        _subscriptions.add(agents.followWhole<T>(events, onEvent));
+    follow(list.tailEvents, (told) => _onTail(told.chatId, told.event));
+    follow(agents.chatChanges, _onChat);
+    follow(list.changes, (event) => _readyMaybe(event.row?.chatId));
+    follow(agents.watchFleet(), (event) {
+      _readyMaybe(event.agent?.chatId);
+      if (event.kind == FleetEventKind.snapshot) _readyMaybe(null);
+    });
+    // Its record decides when it's ready (S168): hc's word and the lanes
+    // show in the fleet before the record takes them.
+    follow(agents.moved, (event) {
+      _restartMissed(event.chatId);
+      _readyMaybe(event.chatId);
+    });
+    follow(
+      agents.lanesAnswered,
+      (agentId) => _readyMaybe(agents.agents[agentId]?.chatId),
+    );
+    // A limit's question on a screen hc says is blocked (S219).
+    follow(
+      agents.limitMenus,
+      (chatId) => unawaited(_inTurn(() => _menuShows(chatId))),
+    );
+    // A subscription picked, and a pin or an unpin (S221): each hold is
+    // decided again, one picked moving there now.
+    follow(agents.subscriptionPicks, (_) => unawaited(_inTurn(_roomChanged)));
+    follow(agents.pins, (_) => unawaited(_inTurn(_roomChanged)));
     if (room?.changes case final changes?) {
-      _subscriptions.add(
-        changes.listen((_) => unawaited(_inTurn(_roomChanged))),
-      );
+      follow(changes, (_) => unawaited(_inTurn(_roomChanged)));
     }
     if (decisions?.serverAnswers case final answered?) {
-      _subscriptions.add(
-        answered.listen((answer) => _checkAnswered(answer.id)),
-      );
+      follow(answered, (answer) => _checkAnswered(answer.id));
     }
+    try {
+      await agents.ready;
+    } on AgentException catch (error) {
+      _log('auto resume: ${error.message}');
+      return;
+    }
+    if (_closed) return;
     await _inTurn(_takeUp);
     _watchLogins();
   }

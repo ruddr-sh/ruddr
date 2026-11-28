@@ -3,6 +3,7 @@ import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/installed_programs.dart';
@@ -315,6 +316,60 @@ void main() {
                     (resumed, null, false, false),
                   );
                 },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a server with Claude Code 2.1.300 installed, '
+        'and hc yet to tell it its terminals,',
+        () {
+          late PauseWorld world;
+
+          setUpAll(() async {
+            final core = await FakeHcCore.start();
+            addTearDown(core.stop);
+            core.holdSubscribeReply = true;
+            final versions = await versionsOf(
+              InstalledPrograms(
+                claude: '2.1.300 (Claude Code)',
+                codex: 'codex-cli 0.169.0',
+              ),
+            );
+            world = await PauseWorld.start(
+              builder,
+              core: core,
+              versions: versions,
+              waitForCore: false,
+            );
+            await until(() => core.subscribers.isNotEmpty);
+          });
+
+          test(
+            'when its agents\' service stops, as the server\'s stop stops it, '
+            'then its moves onto a newer version say they never followed the agents.',
+            () async {
+              await world.agents.close();
+              await until(
+                () => world.logLines.any(
+                  (line) => line.startsWith(
+                    'could not follow the agents\' versions',
+                  ),
+                ),
+              );
+
+              expect(
+                world.logLines.where(
+                  (line) => line.startsWith(
+                    'could not follow the agents\' versions',
+                  ),
+                ),
+                [
+                  'could not follow the agents\' versions: '
+                      'the server stopped before its state was whole',
+                ],
               );
             },
           );

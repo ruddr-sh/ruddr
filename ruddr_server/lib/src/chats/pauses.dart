@@ -73,6 +73,7 @@ final class Pauses {
   final void Function(String message) _logLine;
 
   Timer? _auto;
+  var _closed = false;
 
   /// Whether Pause all holds the language servers (S161), as [allMoves]
   /// last told: while any chat is held by it, as its record has it
@@ -112,19 +113,24 @@ final class Pauses {
   }
 
   /// Resumes each paused chat that holds a message that wakes it, and
-  /// looks for agents to pause on their own now and every [autoEvery].
-  /// Each pause a restart cut short goes on as its record stood (S156,
-  /// After a restart); Pause all's hold is read from the records.
+  /// looks for agents to pause on their own now and every [autoEvery],
+  /// once the server's state is whole ([AgentService.ready], S216): the
+  /// records squared with hc's first snapshot, and the choices a resume
+  /// runs on kept. Each pause a restart cut short goes on as its record
+  /// stood (S156, After a restart); Pause all's hold is read from the
+  /// records.
   Future<void> start() async {
-    _auto = Timer.periodic(autoEvery, (_) => _autoPause());
+    if (_closed) return;
     _heldMoves = agents.chatChanges.listen((_) => _readHold());
-    _moved = agents.moved.listen(_onMoved);
+    _moved = agents.followWhole(agents.moved, _onMoved);
     try {
-      await agents.untilRead();
+      await agents.ready;
     } on AgentException catch (error) {
       _logLine('could not look at the paused chats: ${error.message}');
       return;
     }
+    if (_closed) return;
+    _auto = Timer.periodic(autoEvery, (_) => _autoPause());
     for (final chat in agents.chats.values.toList()) {
       final chatId = chat.id!;
       if (agents.recordOf(chatId)?.stand is m.Paused &&
@@ -141,6 +147,7 @@ final class Pauses {
   }
 
   Future<void> close() async {
+    _closed = true;
     _auto?.cancel();
     await _heldMoves?.cancel();
     await _moved?.cancel();
