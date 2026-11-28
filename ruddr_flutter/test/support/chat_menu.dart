@@ -153,8 +153,17 @@ Finder get deleteSheet => find.byType(DeleteSheet);
 Finder inDeleteSheet(Finder finder) =>
     find.descendant(of: deleteSheet, matching: finder);
 
-/// The archived chats' foot.
-Finder get archivedFoot => find.byType(ArchivedFoot);
+/// The archived chats' foot at the list's end.
+Finder get archivedFoot => find.descendant(
+  of: find.byType(ArchivedChats),
+  matching: find.byType(ArchivedFoot),
+);
+
+/// The archived chats' foot in a project's Overview.
+Finder get overviewArchivedFoot => find.descendant(
+  of: find.byType(ProjectOverview),
+  matching: find.byType(ArchivedFoot),
+);
 
 /// The archived chats' row of the chat named [name].
 Finder archivedRowOf(String name) => find.descendant(

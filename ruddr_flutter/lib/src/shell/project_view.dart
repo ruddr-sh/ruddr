@@ -22,7 +22,6 @@ import '../widgets/glide_column.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
-import '../widgets/section_label.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
@@ -403,8 +402,12 @@ class OverviewNewChat extends ConsumerWidget {
 /// A project's Overview (the shell page, project, note 5): the pause sheet's
 /// tree, each chat its coordinator's row, by activity, with its members
 /// under it, the oldest first, and a line between chats. A row that comes
-/// opens in at its place, and one that goes folds away (motion.md).
-class ProjectOverview extends ConsumerWidget {
+/// opens in at its place, and one that goes folds away (motion.md). Under
+/// them, its archived chats' foot, the list's own ([ArchivedFoot]), folded
+/// until you open it, which opens their rows under it, the latest archived
+/// first, and folds them back (polish.md, *14*); another project's starts
+/// folded.
+class ProjectOverview extends HookConsumerWidget {
   const ProjectOverview({super.key, required this.project});
 
   final Project project;
@@ -428,6 +431,10 @@ class ProjectOverview extends ConsumerWidget {
       for (final chat in all)
         if (chat.archivedAt != null) chat,
     ]..sort((a, b) => b.archivedAt!.compareTo(a.archivedAt!));
+    // The project whose archived chats are open, so that another's starts
+    // folded.
+    final openIn = useState<ProjectId?>(null);
+    final open = openIn.value == project.id;
     final palette = Palette.of(context);
     return GlideScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
@@ -456,49 +463,28 @@ class ProjectOverview extends ConsumerWidget {
                   ),
               ],
               // Its archived chats under the rest (design page 17,
-              // parchived), the latest archived first.
+              // parchived), the latest archived first, once their foot
+              // opens them.
               if (archived.isNotEmpty)
-                _ArchivedHeading(
+                Padding(
                   key: const ValueKey('archived'),
-                  count: archived.length,
+                  padding: const EdgeInsets.only(top: 8),
+                  child: ArchivedFoot(
+                    count: archived.length,
+                    open: open,
+                    onTap: () => openIn.value = open ? null : project.id,
+                  ),
                 ),
-              for (final chat in archived)
-                _ArchivedRow(
-                  key: ValueKey(('archived', chat.id)),
-                  chat: chat,
-                  members: membersOf(chat, chats).length,
-                ),
+              if (open)
+                for (final chat in archived)
+                  _ArchivedRow(
+                    key: ValueKey(('archived', chat.id)),
+                    chat: chat,
+                    members: membersOf(chat, chats).length,
+                  ),
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// The head of a project's archived chats in its Overview (design page
-/// 17's `.arc .hd`): the archive's icon, Archived and how many chats.
-class _ArchivedHeading extends StatelessWidget {
-  const _ArchivedHeading({super.key, required this.count});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 14, 10, 6),
-      child: Row(
-        spacing: 8,
-        children: [
-          Glyph(Glyphs.archive, size: 14, color: palette.ink3),
-          Flexible(
-            child: SectionLabel(
-              'Archived · $count ${count == 1 ? 'chat' : 'chats'}',
-              padding: EdgeInsets.zero,
-            ),
-          ),
-        ],
       ),
     );
   }

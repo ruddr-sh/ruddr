@@ -1,0 +1,104 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/agents_page_fixtures.dart';
+import '../support/app.dart';
+import '../support/captures.dart';
+import '../support/chat_menu.dart';
+import '../support/fixtures.dart';
+import '../support/motion.dart';
+import '../support/phone.dart';
+import '../support/system.dart';
+
+// Captures of design page 40's section 14, In place (polish.md, *14*;
+// L250): the desktop's rail with Archived the list's last row, closed and
+// open in the list's scroll; the phone's Home with it open, as it was; and
+// herdr's Overview, its Archived folded and open.
+
+void main() {
+  testWidgets(
+    "Given design page 17's chats, Design pages open, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showAgentsPage(
+        tester,
+        AgentsPage.backend(),
+        chat: ChatState.designPages.id,
+      );
+
+      final size = await captureWindow(tester, 'archived-closed.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given design page 17's chats, Design pages open, in the light theme, "
+    'when you click the archived foot and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showAgentsPage(
+        tester,
+        AgentsPage.backend(),
+        chat: ChatState.designPages.id,
+      );
+      await tester.tap(archivedFoot);
+      await settle(tester);
+
+      final size = await captureWindow(tester, 'archived-inplace.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets("Given design page 17's chats on the phone, in the light theme, "
+      'when you tap the archived foot and the window is captured, '
+      "then the capture is the size of the phone's drawing.", (tester) async {
+    setSystemBrightness(tester, Brightness.light);
+    await showAgentsPageOnPhone(tester, AgentsPage.backend());
+    await tester.tap(archivedFoot);
+    await settle(tester);
+
+    final size = await captureWindow(tester, 'phone-archived-inplace.light');
+
+    expect(size, phoneDrawing);
+  });
+
+  testWidgets(
+    "Given design page 17's chats, herdr's Overview open, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showAgentsPage(tester, AgentsPage.backend());
+      await showProject(tester, Projects.herdr.id);
+
+      final size = await captureWindow(
+        tester,
+        'overview-archived-folded.light',
+      );
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given design page 17's chats, herdr's Overview open, in the light theme, "
+    'when you click its Archived and the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showAgentsPage(tester, AgentsPage.backend());
+      await showProject(tester, Projects.herdr.id);
+      await tester.tap(overviewArchivedFoot);
+      await settle(tester);
+
+      final size = await captureWindow(tester, 'overview-archived-open.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+}

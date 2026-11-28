@@ -52,11 +52,13 @@ Future<void> showArchived(WidgetTester tester) async {
   await settle(tester);
 }
 
-/// The parchived drawing: herdr's Overview, its archived under it, Probe
-/// Claude's resume's menu open.
+/// The parchived drawing: herdr's Overview, its archived open under it
+/// (polish.md, *14*), Probe Claude's resume's menu open.
 Future<void> showProjectArchived(WidgetTester tester) async {
   await showAgentsPage(tester, AgentsPage.backend());
   await showProject(tester, Projects.herdr.id);
+  await tester.tap(overviewArchivedFoot);
+  await settle(tester);
   await tester.tap(overviewMenuOf("Probe Claude's resume"));
   await settle(tester);
 }

@@ -10,6 +10,7 @@ import '../support/app.dart' show showProject;
 import '../support/chat_menu.dart'
     show
         menuOf,
+        overviewArchivedFoot,
         overviewMenuOf,
         overviewRowOf,
         railRowOf,
@@ -224,29 +225,36 @@ void main() {
     );
   });
 
-  group("Given herdr's Overview listing the archived chat Brief, round 3,", () {
-    testWidgets('when its row is right-clicked, '
-        'then its menu holds Reopen, a line and Delete…, as its ⋯ does.', (
-      tester,
-    ) async {
-      await showAgentsPage(tester, AgentsPage.backend());
-      await showProject(tester, Projects.herdr.id);
+  group(
+    "Given herdr's Overview, its Archived open, listing the archived chat Brief, round 3,",
+    () {
+      testWidgets('when its row is right-clicked, '
+          'then its menu holds Reopen, a line and Delete…, as its ⋯ does.', (
+        tester,
+      ) async {
+        await showAgentsPage(tester, AgentsPage.backend());
+        await showProject(tester, Projects.herdr.id);
+        await tester.tap(overviewArchivedFoot);
+        await settle(tester);
 
-      await rightClick(tester, overviewRowOf('Brief, round 3'));
-      await settle(tester);
+        await rightClick(tester, overviewRowOf('Brief, round 3'));
+        await settle(tester);
 
-      expect(menuOf(tester), 'Reopen, —, Delete…');
-    });
+        expect(menuOf(tester), 'Reopen, —, Delete…');
+      });
 
-    testWidgets('when its ⋯ is clicked, '
-        'then its menu holds Reopen, a line and Delete….', (tester) async {
-      await showAgentsPage(tester, AgentsPage.backend());
-      await showProject(tester, Projects.herdr.id);
+      testWidgets('when its ⋯ is clicked, '
+          'then its menu holds Reopen, a line and Delete….', (tester) async {
+        await showAgentsPage(tester, AgentsPage.backend());
+        await showProject(tester, Projects.herdr.id);
+        await tester.tap(overviewArchivedFoot);
+        await settle(tester);
 
-      await tester.tap(overviewMenuOf('Brief, round 3'));
-      await settle(tester);
+        await tester.tap(overviewMenuOf('Brief, round 3'));
+        await settle(tester);
 
-      expect(menuOf(tester), 'Reopen, —, Delete…');
-    });
-  });
+        expect(menuOf(tester), 'Reopen, —, Delete…');
+      });
+    },
+  );
 }

@@ -474,11 +474,26 @@ class _ViewsOf extends HookConsumerWidget {
                       children: [
                         GlideScrollView(
                           controller: scroll,
-                          child: ChatList(
-                            chats: listed,
-                            project: projects ? project?.id : null,
-                            selecting: !projects || rail.page == null,
-                            grouped: !projects && choices.grouped,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              ChatList(
+                                chats: listed,
+                                project: projects ? project?.id : null,
+                                selecting: !projects || rail.page == null,
+                                grouped: !projects && choices.grouped,
+                              ),
+                              // The list ends in the archived, its last
+                              // row, which opens them under it in the
+                              // list's one scroll, as Home's does on the
+                              // phone (polish.md, *14*); in Projects, the
+                              // open project's (the owner, 2026-11-15,
+                              // L143), folded again in each.
+                              ArchivedChats(
+                                chats: listed,
+                                project: projects ? project?.id : null,
+                              ),
+                            ],
                           ),
                         ),
                         AnimatedSwitcher(
@@ -493,20 +508,6 @@ class _ViewsOf extends HookConsumerWidget {
                               : const SizedBox.shrink(),
                         ),
                       ],
-                    ),
-                  ),
-                  // The archived wait at its foot, half the room at most,
-                  // scrolling when they need more, as the projects do in
-                  // Projects (design page 17, archived); in Projects, the
-                  // open project's, at the foot of its chats (the owner,
-                  // 2026-11-15, L143), folded again in each.
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: below.maxHeight / 2),
-                    child: GlideScrollView(
-                      child: ArchivedChats(
-                        chats: listed,
-                        project: projects ? project?.id : null,
-                      ),
                     ),
                   ),
                   Fold(

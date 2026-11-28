@@ -815,10 +815,40 @@ void main() {
 
     testWidgets(
       'when it shows, '
-      "then under Archived · 2 chats stand Probe Claude's resume, archived yesterday, and Brief, round 3, its coordinator and 2 members, archived 5 days ago.",
+      'then its archived wait folded under its chats, Archived and 2, none of their rows showing.',
       (tester) async {
         await showAgentsPage(tester, backend);
         await showProject(tester, Projects.herdr.id);
+
+        expect(
+          (
+            words: find
+                .descendant(
+                  of: overviewArchivedFoot,
+                  matching: find.text('Archived'),
+                )
+                .evaluate()
+                .length,
+            count: find
+                .descendant(of: overviewArchivedFoot, matching: find.text('2'))
+                .evaluate()
+                .length,
+            rows: overviewRowOf("Probe Claude's resume").evaluate().length,
+          ),
+          (words: 1, count: 1, rows: 0),
+        );
+      },
+    );
+
+    testWidgets(
+      'when you click its Archived, '
+      "then under it stand Probe Claude's resume, archived yesterday, and Brief, round 3, its coordinator and 2 members, archived 5 days ago.",
+      (tester) async {
+        await showAgentsPage(tester, backend);
+        await showProject(tester, Projects.herdr.id);
+
+        await tester.tap(overviewArchivedFoot);
+        await settle(tester);
 
         String? rowSays(String name) => tester
             .widgetList<RichText>(
@@ -832,12 +862,10 @@ void main() {
 
         expect(
           (
-            heading: find.text('ARCHIVED · 2 CHATS').evaluate().length,
             probe: rowSays("Probe Claude's resume"),
             brief: rowSays('Brief, round 3'),
           ),
           (
-            heading: 1,
             probe:
                 "Probe Claude's resume  Claude | archived yesterday | Reopen",
             brief:
@@ -858,28 +886,35 @@ void main() {
       },
     );
 
-    testWidgets("when you click Reopen on Probe Claude's resume's row, "
-        'then the server is asked to reopen it.', (tester) async {
-      await showAgentsPage(tester, backend);
-      await showProject(tester, Projects.herdr.id);
+    testWidgets(
+      "when you open its Archived and click Reopen on Probe Claude's resume's row, "
+      'then the server is asked to reopen it.',
+      (tester) async {
+        await showAgentsPage(tester, backend);
+        await showProject(tester, Projects.herdr.id);
+        await tester.tap(overviewArchivedFoot);
+        await settle(tester);
 
-      await tester.tap(
-        find.descendant(
-          of: overviewRowOf("Probe Claude's resume"),
-          matching: find.text('Reopen'),
-        ),
-      );
-      await settle(tester);
+        await tester.tap(
+          find.descendant(
+            of: overviewRowOf("Probe Claude's resume"),
+            matching: find.text('Reopen'),
+          ),
+        );
+        await settle(tester);
 
-      expect(backend.reopens, [AgentsPage.probe.id]);
-    });
+        expect(backend.reopens, [AgentsPage.probe.id]);
+      },
+    );
 
     testWidgets(
-      "when you choose Delete… in Brief, round 3's menu, "
+      "when you open its Archived and choose Delete… in Brief, round 3's menu, "
       "then its sheet says Ruddr forgets it and its 2 members, their sessions staying Claude's and Codex's.",
       (tester) async {
         await showAgentsPage(tester, backend);
         await showProject(tester, Projects.herdr.id);
+        await tester.tap(overviewArchivedFoot);
+        await settle(tester);
 
         await tester.tap(overviewMenuOf('Brief, round 3'));
         await settle(tester);
@@ -910,7 +945,7 @@ void main() {
 
   testWidgets(
     "Given Brief, round 3 archived with its implementer alone, herdr's Overview open, "
-    "when you choose Delete… in Brief, round 3's menu, "
+    "when you open its Archived and choose Delete… in Brief, round 3's menu, "
     'then its sheet says Ruddr forgets it and its member.',
     (tester) async {
       final brief = AgentsPage.briefWith(const [
@@ -929,6 +964,8 @@ void main() {
         ),
       );
       await showProject(tester, Projects.herdr.id);
+      await tester.tap(overviewArchivedFoot);
+      await settle(tester);
 
       await tester.tap(overviewMenuOf('Brief, round 3'));
       await settle(tester);
@@ -1178,13 +1215,15 @@ void main() {
       },
     );
 
-    testWidgets("when you open herdr's Overview, "
+    testWidgets("when you open herdr's Overview and its Archived, "
         'then each archived row holds its Reopen and its ⋯ inside it.', (
       tester,
     ) async {
       await showAgentsPageOnPhone(tester, backend);
 
       await showProject(tester, Projects.herdr.id);
+      await tester.tap(overviewArchivedFoot);
+      await settle(tester);
 
       bool holds(String name, Finder control) {
         final row = tester.getRect(overviewRowOf(name));
@@ -1218,13 +1257,15 @@ void main() {
       );
     });
 
-    testWidgets("when you open herdr's Overview, "
+    testWidgets("when you open herdr's Overview and its Archived, "
         'then each archived row says when it was archived, under its name.', (
       tester,
     ) async {
       await showAgentsPageOnPhone(tester, backend);
 
       await showProject(tester, Projects.herdr.id);
+      await tester.tap(overviewArchivedFoot);
+      await settle(tester);
 
       bool under(String name, String archived) {
         final named = tester.getRect(
