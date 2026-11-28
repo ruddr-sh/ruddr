@@ -492,7 +492,7 @@ class ThreadNotifier extends Notifier<Thread> {
           // Its threads' own take theirs after it.
           heard.add(changed);
         case ChatModelWhole(:final model) when !state.loaded:
-          state = _opened(state, model, models.leftOf(chat));
+          state = _withFill(_opened(state, model, models.leftOf(chat)));
         // After a dropped stream, the chat's model whole again: what's
         // queued now, then its turn, as after the chat's stream's resync.
         case ChatModelWhole(:final model):
@@ -507,6 +507,9 @@ class ThreadNotifier extends Notifier<Thread> {
           _takeTurn(page);
         case ChatTurnMoved(:final turn):
           _takeTurn(_split(turn).page);
+        // A read of its fill ended: what landed draws, else its line goes.
+        case ChatFillRead():
+          state = _withFill(state, read: false);
         case ChatModelsDropped():
           _arrive(const ThreadChange(dropped: true));
           heard.add(const ThreadChange(dropped: true));
@@ -520,10 +523,41 @@ class ThreadNotifier extends Notifier<Thread> {
     // store keeps as where you left the chat (L191).
     listenSelf((_, now) => _leave(now));
     final first = Thread(items: _place(const [], _pieces));
-    return switch (ref.read(chatModelsProvider)[chat]) {
-      final model? => _opened(first, model, models.leftOf(chat)),
-      null => first,
-    };
+    final model = ref.read(chatModelsProvider)[chat];
+    if (model == null) return first;
+    // A member's chat draws the history above its turn as it opens, the
+    // fill that landed for its key, or its line while it's read (A170).
+    return _withFill(_opened(first, model, models.leftOf(chat)));
+  }
+
+  /// [now] with the chat's fill (A170; a team member's chat, its model
+  /// naming its key, [ChatModel.fillKey]): the history above its turn that
+  /// its model leaves out, the one that landed for its model's key, taken
+  /// in as the page before what the thread holds is ([loadOlder]), unless
+  /// the thread holds it already. With none landed, it has the store read
+  /// it, when [read] ([ChatModels.readFill]), and the history's line stands
+  /// over the turn while a read is on its way.
+  Thread _withFill(Thread now, {bool read = true}) {
+    final models = ref.read(chatModelsProvider.notifier);
+    if (models.state[chat]?.fillKey == null) return now;
+    final page = models.fillOf(chat)?.page;
+    if (page == null) {
+      if (read) models.readFill(chat);
+      final reading = models.readingFill(chat) || _pages.reading(_Page.older);
+      return now.loadingOlder == reading
+          ? now
+          : now.copyWith(loadingOlder: reading);
+    }
+    final first = page.items.firstOrNull;
+    final last = page.items.lastOrNull;
+    if (first == null || now.items.any((item) => item.id == last?.id)) {
+      return now.loadingOlder && !_pages.reading(_Page.older)
+          ? now.copyWith(loadingOlder: false)
+          : now;
+    }
+    _before = page.before;
+    _pageStarts[first.id] = (page.before, page.lead);
+    return _withOlder(now, page, const {});
   }
 
   /// [turn], a chat's model's, as a page of its thread, and the messages
@@ -603,6 +637,9 @@ class ThreadNotifier extends Notifier<Thread> {
           if (_onItsWay(item)) item.id,
       },
     );
+    // A member's thread takes the fill for its turn's key, or reads it, its
+    // turn having moved on or come whole again (A170).
+    state = _withFill(state);
   }
 
   /// The ids of the newest page the thread last took, where it ends, and
@@ -1292,6 +1329,10 @@ class ThreadNotifier extends Notifier<Thread> {
         if (!_isLeft(item, left)) item,
     ];
     final stands = {for (final item in standing) item.id};
+    // What a rest of the page stands for, which the thread held as lines,
+    // as its turn before held them, goes: the rest stands for it now
+    // (A170).
+    final covered = _coveredByRests(page.items, from.items);
     // The page's items in its order, each as the stream last brought it if
     // it did while the page was on its way, and none it took away meanwhile.
     final fresh = [
@@ -1319,10 +1360,21 @@ class ThreadNotifier extends Notifier<Thread> {
       if (anchor > 0)
         for (final item in known.take(anchor)) item.id,
     };
+    // A page that holds the first item the thread read, and items above it,
+    // as a model whose fill reaches higher after a drop (A170), is where
+    // the thread begins now: a scroll up reads on from its cursor.
+    final reachesAbove =
+        anchor == 0 &&
+        page.items.indexWhere((item) => _taken(item) == _taken(known.first)) >
+            0;
     final older = <ThreadItem>[];
     final rest = <ThreadItem>[];
     for (final item in from.items) {
-      if (stands.contains(item.id) || _isLeft(item, left)) continue;
+      if (stands.contains(item.id) ||
+          _isLeft(item, left) ||
+          covered.contains(item.id)) {
+        continue;
+      }
       if (restarts &&
           !_liveOnly(item) &&
           !heard.contains(item.id) &&
@@ -1340,7 +1392,7 @@ class ThreadNotifier extends Notifier<Thread> {
         lead: page.lead,
         untold: const {},
       );
-    } else if (!loaded || restarts) {
+    } else if (!loaded || restarts || reachesAbove) {
       _before = page.before;
     }
     final atStart = keepsFar
@@ -1409,11 +1461,56 @@ class ThreadNotifier extends Notifier<Thread> {
       // thread starts from it or had none, else as the thread had it.
       lead: keepsFar
           ? from.lead
+          : reachesAbove
+          ? _joined(page.lead, from.lead)
           : loaded && reaches && !adopts
           ? _joined(from.lead, page.lead)
           : page.lead,
       untold: untold,
     );
+  }
+
+  /// The ids of what [items] holds that a rest of [page] stands for (A170):
+  /// from the rest's first line to the next the page holds too.
+  static Set<String> _coveredByRests(
+    List<ThreadItem> page,
+    List<ThreadItem> items,
+  ) {
+    final covered = <String>{};
+    final paged = {for (final item in page) item.id};
+    for (final rest in page.whereType<RunRest>()) {
+      final from = items.indexWhere((item) => item.id == rest.firstId);
+      if (from < 0) continue;
+      for (
+        var at = from;
+        at < items.length && !paged.contains(items[at].id);
+        at++
+      ) {
+        covered.add(items[at].id);
+      }
+    }
+    return covered;
+  }
+
+  /// [page] with each stretch a rest of [items] stands for (A170) given
+  /// back to the rest: from the rest's first line to what [items] holds
+  /// after it, or to the page's end.
+  static List<ThreadItem> _withRests(
+    List<ThreadItem> page,
+    List<ThreadItem> items,
+  ) {
+    var given = page;
+    final held = {for (final item in items) item.id};
+    for (final rest in items.whereType<RunRest>()) {
+      final from = given.indexWhere((item) => item.id == rest.firstId);
+      if (from < 0) continue;
+      var to = from + 1;
+      while (to < given.length && !held.contains(given[to].id)) {
+        to++;
+      }
+      given = [...given.sublist(0, from), rest, ...given.sublist(to)];
+    }
+    return given;
   }
 
   /// Takes [change] as the live tail brings it: what is new in it opens in,
@@ -1763,11 +1860,16 @@ class ThreadNotifier extends Notifier<Thread> {
   /// reads it, or the stretches read at once that meet it ([openAt]), with
   /// the ids of what the stream brought or took away while it was on its
   /// way, [heard].
-  void _takeOlder(ThreadPage page, Set<String> heard) {
+  void _takeOlder(ThreadPage page, Set<String> heard) =>
+      state = _withOlder(state, page, heard);
+
+  /// [from] with [page], the one before what it holds, taken in as
+  /// [_takeOlder] takes it.
+  Thread _withOlder(Thread from, ThreadPage page, Set<String> heard) {
     _answers.addAll(page.answers);
     final items = _place(
       _withLines(
-        _pagedBefore(page.items, state.items, heard),
+        _pagedBefore(page.items, from.items, heard),
         atStart: page.before == null,
       ),
       _pieces,
@@ -1777,22 +1879,22 @@ class ThreadNotifier extends Notifier<Thread> {
     // where it held, past what such pages brought before what the thread
     // held, as a page that overlaps the one after it repeats some of it:
     // what was drawn from there stays as it was (A64).
-    final had = {for (final item in state.items) item.id};
-    final keepsLead = page.lead == null && state.lead != null;
+    final had = {for (final item in from.items) item.id};
+    final keepsLead = page.lead == null && from.lead != null;
     final untold = keepsLead
         ? {
-            ...state.untold,
+            ...from.untold,
             ...page.items
                 .map((item) => item.id)
                 .takeWhile((id) => !had.contains(id)),
           }
         : const <String>{};
-    state = state.copyWith(
+    return from.copyWith(
       items: items,
       atStart: page.before == null,
       loadingOlder: false,
-      pages: state.pages + 1,
-      lead: keepsLead ? state.lead : _joined(page.lead, state.lead),
+      pages: from.pages + 1,
+      lead: keepsLead ? from.lead : _joined(page.lead, from.lead),
       untold: untold,
     );
   }
@@ -1809,10 +1911,13 @@ class ThreadNotifier extends Notifier<Thread> {
   /// a take the stream brought meanwhile. The window's own pieces, which
   /// [_place] puts back, are left out.
   List<ThreadItem> _pagedBefore(
-    List<ThreadItem> page,
+    List<ThreadItem> read,
     List<ThreadItem> items,
     Set<String> heard,
   ) {
+    // What a rest of the thread stands for, which a page read over it
+    // holds, stays the rest's (A170).
+    final page = _withRests(read, items);
     // A page that moved from this chat since the chat took it leaves its
     // card, whichever of the page and the stream brought its move's line;
     // the page's take of that card is an old one, and a card the stream

@@ -1829,6 +1829,18 @@ ThreadItem? itemOf(wire.ChatItem item) {
       resume: item.ruddrResume ?? false,
     ),
     wire.ChatItemKind.tooLarge => TooLarge(id: id, at: at),
+    // A run's rest (A170): the lines a chat's model or its fill doesn't
+    // hold, read as its run shows them all.
+    wire.ChatItemKind.runRest => RunRest(
+      id: id,
+      at: at,
+      count: item.wholeLength ?? 0,
+      firstId: id.startsWith(runRestPrefix)
+          ? id.substring(runRestPrefix.length)
+          : id,
+      wholeAt: item.wholeAt,
+      lead: pageLeadOf(item.lead),
+    ),
     // hc names the terminal of each message it wraps (SPEC §9.4).
     wire.ChatItemKind.fromAgent => FromAgent(
       id: id,
@@ -2173,6 +2185,23 @@ ChatModel chatModelOf(wire.ChatModel model) => ChatModel(
     for (final thread in model.threads) chatThreadOf(thread),
   ]),
   expiry: HistoryExpiry(model.historyExpiresAt),
+  fillKey: model.turn.fillKey,
+);
+
+/// What a run's rest's id starts with, before its first line's id (A170).
+const runRestPrefix = 'rest:';
+
+/// [view], a device's largest view of a chat (A170), as the server takes
+/// it.
+wire.ChatView wireChatViewOf(LargestChatView view) => wire.ChatView(
+  form: view.form,
+  height: view.height,
+  textWidth: view.textWidth,
+  lineHeight: view.lineHeight,
+  glyphWidth: view.glyphWidth,
+  bubbleExtra: view.bubbleExtra,
+  rowHeight: view.rowHeight,
+  cardHeight: view.cardHeight,
 );
 
 /// [turn], a chat's foot, as a page of its thread: the chat's own items,
@@ -2346,6 +2375,7 @@ ChatHistory chatHistoryOf(wire.ChatHistory history) {
       ])
         held.page.id: held,
     },
+    fillKey: history.fillKey,
   );
 }
 

@@ -18,3 +18,7 @@ fields:
   decisions: List<ChatDecision>
   ### The pages whose card or line its items hold, as each stands.
   pages: List<ChatPageState>
+  ### For a fill (`chat.fill`; A170), the key it filled for, as the
+  ### server issues it now: the turn's boundary and the view it read with.
+  ### Null for a page of history.
+  fillKey: String?

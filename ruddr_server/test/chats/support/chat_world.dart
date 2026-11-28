@@ -70,7 +70,11 @@ final class ChatWorld {
       transcripts: transcripts,
       pace: warmingPace,
     );
-    transcripts.keepsNewest = warming.isKept;
+    transcripts
+      ..keepsNewest = warming.isKept
+      // A listed chat's turn keeps its fill but a member's, once a view is
+      // told (A170), as `run` has it.
+      ..fillsAbove = warming.fills;
   }
 
   /// Starts the services on a new fake core; [home] is the server's home,

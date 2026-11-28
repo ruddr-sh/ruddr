@@ -28,7 +28,9 @@ import 'chat_models.dart';
 import 'decision_card.dart';
 import 'page_card.dart';
 import 'file_place.dart';
+import 'history_wait.dart';
 import 'message_text.dart';
+import 'on_its_way.dart';
 import 'open_chat.dart';
 import 'time.dart' show stampLabel, tryLabel;
 
@@ -91,7 +93,7 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
   late final _framing = Motion.curved(_frame);
 
   /// Whether it shows more than its last line.
-  bool get _expanded => _open && widget.run.lines.length > 1;
+  bool get _expanded => _open && widget.run.count > 1;
 
   /// Whether it lies folded into the live line: its lines arrive, and you
   /// haven't opened it.
@@ -162,18 +164,27 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
   }
 
   /// Its lines, in their frame once it is open, under the room over it.
+  /// A rest among them (A170) counts as the lines it stands for, and reads
+  /// them as the run shows them all ([_RestLines]).
   Widget _framed(BuildContext context) {
     final lines = widget.run.lines;
+    final count = widget.run.count;
     final expanded = _expanded;
+    // Open, its last four, as far back as its rest.
+    final open = <ThreadItem>[];
+    for (final line in lines.reversed) {
+      if (open.length == openLines || line is RunRest) break;
+      open.insert(0, line);
+    }
     final shown = switch ((expanded, _all)) {
       (false, _) => [lines.last],
       (true, true) => lines,
-      (true, false) => lines.sublist(math.max(0, lines.length - openLines)),
+      (true, false) => open,
     };
-    final resting = !expanded && lines.length > 1;
+    final resting = !expanded && count > 1;
     // The run opens and closes from its lines. The column stays put either
     // way, so that its lines fold and open as the run does.
-    final toggles = lines.length > 1;
+    final toggles = count > 1;
     final column = TouchTarget(
       active: toggles,
       child: MouseRegion(
@@ -190,23 +201,31 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
           child: GlideColumn(
             gap: 5,
             children: [
-              if (expanded && shown.length < lines.length)
+              if (expanded && !_all && shown.length < count)
                 _Rest(
                   key: const ValueKey(_Rest),
-                  count: lines.length - shown.length,
+                  count: count - shown.length,
                   onTap: () => setState(() {
                     _open = true;
                     _all = true;
                     _frameIt();
                   }),
                 ),
-              for (final line in shown)
-                InfoLine(
-                  key: ValueKey(line.id),
-                  item: line,
-                  chat: widget.chat,
-                  resting: resting,
-                ),
+              for (final (index, line) in shown.indexed)
+                if (line is RunRest)
+                  _RestLines(
+                    key: ValueKey(line.id),
+                    rest: line,
+                    end: shown.elementAtOrNull(index + 1)?.id,
+                    chat: widget.chat,
+                  )
+                else
+                  InfoLine(
+                    key: ValueKey(line.id),
+                    item: line,
+                    chat: widget.chat,
+                    resting: resting,
+                  ),
             ],
           ),
         ),
@@ -308,6 +327,57 @@ class _Side extends CustomPainter {
 
   @override
   bool shouldRepaint(_Side old) => old.color != color;
+}
+
+/// The lines a run's rest stands for (A170), as the run shows them all:
+/// read from where it says, as a cut item's whole is ([runRestProvider]),
+/// the history's line standing where they'll come meanwhile (loading.md),
+/// and its failure said there, the line reading them again.
+class _RestLines extends ConsumerWidget {
+  const _RestLines({
+    super.key,
+    required this.rest,
+    required this.end,
+    required this.chat,
+  });
+
+  final RunRest rest;
+
+  /// The run's line after it, where its lines end; null for none.
+  final String? end;
+
+  final Chat chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cursor = rest.wholeAt;
+    if (cursor == null) return const SizedBox.shrink();
+    final of = (chat.id, rest.firstId, cursor, end);
+    final read = ref.watch(runRestProvider(of));
+    return switch (read) {
+      AsyncValue(:final value?) => GlideColumn(
+        gap: 5,
+        children: [
+          for (final line in value)
+            InfoLine(
+              key: ValueKey(line.id),
+              item: line,
+              chat: chat,
+              resting: false,
+            ),
+        ],
+      ),
+      AsyncValue(:final error?, isLoading: false) => OnItsWayLine.failed(
+        ViewFailed.of(
+          "Couldn't read ${rest.count} ${rest.count == 1 ? 'line' : 'lines'}",
+          error,
+          again: () => ref.invalidate(runRestProvider(of)),
+        ),
+        chat: chat,
+      ),
+      _ => HistoryOnItsWay(chat: chat, wait: HistoryWait.reading),
+    };
+  }
 }
 
 /// The ⋯ above the lines a run shows, standing for the rest, and how many
@@ -780,6 +850,8 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     RunsOnChange(:final runsOn) => runsOnLabel(runsOn),
     final SubscriptionChange change => subscriptionLabel(change, agent),
     NewVersion() => newVersionLabel(item),
+    // Each draws its own line.
+    RunRest() ||
     // Each draws its own line.
     DecisionCard() ||
     DecisionLine() ||

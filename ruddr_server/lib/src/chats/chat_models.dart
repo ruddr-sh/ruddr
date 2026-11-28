@@ -11,6 +11,7 @@ import '../transcripts/transcript_service.dart';
 import '../transcripts/whole_at.dart';
 import 'chat_list.dart';
 import 'chat_streams.dart' show attentionOf, mapChange;
+import 'chat_views.dart';
 import 'history_expiry.dart';
 
 /// Every listed chat as it stands (S154; chats.watchModels), for each
@@ -36,6 +37,7 @@ final class ChatModels {
     this.state,
     this.history,
     this.approvalLines,
+    this.views,
     this.screenWait = const Duration(seconds: 2),
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
@@ -61,6 +63,10 @@ final class ChatModels {
   /// The lines of the Allow?s that went (S31), each its chat's as it goes;
   /// without it, none.
   final ApprovalLines? approvalLines;
+
+  /// The devices' largest views of a chat, which each chat's fill fills
+  /// (A170); without them, none told is kept.
+  final ChatViews? views;
 
   /// How long a read of an agent's screen waits before it goes without.
   final Duration screenWait;
@@ -199,12 +205,16 @@ final class ChatModels {
   /// before its model, and none of it after it went (`gone`). While the
   /// server starts, the stream waits for the chats' rows; if the server
   /// stops first, it ends with no error, for the app to open it again.
-  Stream<ChatModelEvent> watch() {
+  /// [view], the device's largest view of a chat, joins the views each
+  /// chat's fill fills while the stream is open (A170; [ChatViews]).
+  Stream<ChatModelEvent> watch({ChatView? view}) {
     late final StreamController<ChatModelEvent> controller;
     _Client? client;
+    Object? device;
     var cancelled = false;
     controller = StreamController<ChatModelEvent>(
       onListen: () async {
+        if (view != null) device = views?.heard(view);
         try {
           if (!agents.isLoaded) await agents.loaded;
           await list.ready;
@@ -228,6 +238,7 @@ final class ChatModels {
       },
       onCancel: () async {
         cancelled = true;
+        if (device case final device?) views?.left(device);
         await client?.end();
       },
     );
@@ -309,6 +320,33 @@ final class ChatModels {
         message: 'not a page cursor of chat $chatId: ${error.message}',
       );
     }
+    return _historyOf(page);
+  }
+
+  /// The history above chat [chatId]'s turn that fills the devices' view
+  /// (A170), as `chat.fill` gives it for the fill [key] names: a member's,
+  /// whose model leaves it out, read now; its items cut as a model's are,
+  /// with the decisions and pages they hold, as [historyBefore]'s, and the
+  /// key it filled for ([ChatHistory.fillKey]). A key that isn't the one
+  /// the server issues now is answered at once with none, and that key.
+  ///
+  /// Throws [AgentException] `notFound` for a chat this server doesn't
+  /// have.
+  Future<ChatHistory> fill(int chatId, String key) async {
+    if (!agents.isLoaded) await agents.loaded;
+    if (agents.chat(chatId) == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    final filled = await transcripts.fillOf(chatId, key);
+    return (await _historyOf(filled.page)).copyWith(fillKey: filled.key);
+  }
+
+  /// [page] as a history sends it: its items cut, with the decisions and
+  /// pages they hold, each as it stands.
+  Future<ChatHistory> _historyOf(ChatPage page) async {
     final refs = _refsIn(page.items);
     final pages = <ChatPageState>[];
     final decisionIds = {...refs.decisions};

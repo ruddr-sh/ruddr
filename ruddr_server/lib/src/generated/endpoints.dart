@@ -18,6 +18,8 @@ import 'package:ruddr_server/src/generated/calls/call_type.dart' as _i88kr0rk;
 import 'package:ruddr_server/src/generated/calls/device_platform.dart'
     as _i1330vsi;
 import 'package:ruddr_server/src/generated/chats/chat_image.dart' as _iq5rt0mt;
+import 'package:ruddr_server/src/generated/chats/model/chat_view.dart'
+    as _i1qw39bd;
 import 'package:ruddr_server/src/generated/decisions/decision_kind.dart'
     as _ig9qb99z;
 import 'package:ruddr_server/src/generated/machine/subscription_plan.dart'
@@ -1069,6 +1071,30 @@ class Endpoints extends _is.EndpointDispatch {
                 params['before'],
               ),
         ),
+        'fill': _is.MethodConnector(
+          name: 'fill',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'key': _is.ParameterDescription(
+              name: 'key',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['chat'] as _islzekqx.ChatEndpoint).fill(
+                session,
+                params['chatId'],
+                params['key'],
+              ),
+        ),
         'item': _is.MethodConnector(
           name: 'item',
           params: {
@@ -1479,7 +1505,13 @@ class Endpoints extends _is.EndpointDispatch {
         ),
         'watchModels': _is.MethodStreamConnector(
           name: 'watchModels',
-          params: {},
+          params: {
+            'view': _is.ParameterDescription(
+              name: 'view',
+              type: _is.getType<_i1qw39bd.ChatView?>(),
+              nullable: true,
+            ),
+          },
           streamParams: {},
           returnType: _is.MethodStreamReturnType.streamType,
           call:
@@ -1489,6 +1521,7 @@ class Endpoints extends _is.EndpointDispatch {
                 Map<String, Stream> streamParams,
               ) => (endpoints['chats'] as _itdgmvvj.ChatsEndpoint).watchModels(
                 session,
+                params['view'],
               ),
         ),
       },

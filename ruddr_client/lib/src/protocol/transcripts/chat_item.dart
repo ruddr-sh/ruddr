@@ -18,6 +18,7 @@ import '../approvals/approval_end.dart' as _igfy4vhk;
 import '../decisions/decision_entry.dart' as _i4s7w8oo;
 import '../pages/page_entry.dart' as _i4e4nqib;
 import '../transcripts/chat_item_kind.dart' as _it44mc1y;
+import '../transcripts/chat_page_lead.dart' as _i22l2xzg;
 import '../transcripts/compaction_cause.dart' as _i2r63wp3;
 import '../transcripts/subscription_line.dart' as _iu9wy5q0;
 
@@ -66,6 +67,7 @@ abstract class ChatItem
     this.subscriptionLine,
     this.threadId,
     this.failure,
+    this.lead,
     required this.at,
   }) : held = held ?? false;
 
@@ -111,6 +113,7 @@ abstract class ChatItem
     _iu9wy5q0.SubscriptionLine? subscriptionLine,
     int? threadId,
     String? failure,
+    _i22l2xzg.ChatPageLead? lead,
     required DateTime at,
   }) = _ChatItemImpl;
 
@@ -203,6 +206,11 @@ abstract class ChatItem
             ),
       threadId: jsonSerialization['threadId'] as int?,
       failure: jsonSerialization['failure'] as String?,
+      lead: jsonSerialization['lead'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_i22l2xzg.ChatPageLead>(
+              jsonSerialization['lead'],
+            ),
       at: _isc.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
     );
   }
@@ -372,6 +380,11 @@ abstract class ChatItem
   /// was ready; null for one that came back.
   String? failure;
 
+  /// A run's rest ([ChatItemKind.runRest], A170): where the turns stand
+  /// after the lines it stands for, as a page's lead says where they stand
+  /// as it begins.
+  _i22l2xzg.ChatPageLead? lead;
+
   DateTime at;
 
   /// Returns a shallow copy of this [ChatItem]
@@ -420,6 +433,7 @@ abstract class ChatItem
         const _UndefinedChatItem$subscriptionLine(),
     int? threadId,
     String? failure,
+    _i22l2xzg.ChatPageLead? lead = const _UndefinedChatItem$lead(),
     DateTime? at,
   });
   @override
@@ -468,6 +482,7 @@ abstract class ChatItem
         'subscriptionLine': subscriptionLine?.toJson(),
       if (threadId != null) 'threadId': threadId,
       if (failure != null) 'failure': failure,
+      if (lead != null) 'lead': lead?.toJson(),
       'at': at.toJson(),
     };
   }
@@ -518,6 +533,7 @@ abstract class ChatItem
         'subscriptionLine': subscriptionLine?.toJsonForProtocol(),
       if (threadId != null) 'threadId': threadId,
       if (failure != null) 'failure': failure,
+      if (lead != null) 'lead': lead?.toJsonForProtocol(),
       'at': at.toJson(),
     };
   }
@@ -553,6 +569,11 @@ class _UndefinedChatItem$runsOn extends _isc.UndefinedSentinel
 class _UndefinedChatItem$subscriptionLine extends _isc.UndefinedSentinel
     implements _iu9wy5q0.SubscriptionLine {
   const _UndefinedChatItem$subscriptionLine();
+}
+
+class _UndefinedChatItem$lead extends _isc.UndefinedSentinel
+    implements _i22l2xzg.ChatPageLead {
+  const _UndefinedChatItem$lead();
 }
 
 class _ChatItemImpl extends ChatItem {
@@ -598,6 +619,7 @@ class _ChatItemImpl extends ChatItem {
     _iu9wy5q0.SubscriptionLine? subscriptionLine,
     int? threadId,
     String? failure,
+    _i22l2xzg.ChatPageLead? lead,
     required DateTime at,
   }) : super._(
          id: id,
@@ -641,6 +663,7 @@ class _ChatItemImpl extends ChatItem {
          subscriptionLine: subscriptionLine,
          threadId: threadId,
          failure: failure,
+         lead: lead,
          at: at,
        );
 
@@ -691,6 +714,7 @@ class _ChatItemImpl extends ChatItem {
         const _UndefinedChatItem$subscriptionLine(),
     Object? threadId = _Undefined,
     Object? failure = _Undefined,
+    _i22l2xzg.ChatPageLead? lead = const _UndefinedChatItem$lead(),
     DateTime? at,
   }) {
     return ChatItem(
@@ -757,6 +781,7 @@ class _ChatItemImpl extends ChatItem {
           : subscriptionLine,
       threadId: threadId is int? ? threadId : this.threadId,
       failure: failure is String? ? failure : this.failure,
+      lead: lead is _isc.UndefinedSentinel ? this.lead?.copyWith() : lead,
       at: at ?? this.at,
     );
   }

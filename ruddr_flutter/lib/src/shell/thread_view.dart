@@ -444,11 +444,12 @@ class ThreadView extends HookConsumerWidget {
       final (_, _, height, _) = drawn;
       final position = scroll.position;
       final short = height < position.viewportDimension;
-      // Older history loads only as you scroll above the chat's turn, off
-      // its foot, into the room above what's drawn when that's short:
-      // never as the chat opens, short or not (A131). Up there, the thread
-      // reads on whatever the pages before brought, as lines that join a
-      // folded run (L104).
+      // Older history loads only as you scroll above what the chat's
+      // model holds, its turn and the history above it that fills the view
+      // (A170), off its foot, into the room above what's drawn when that's
+      // short: never as the chat opens, short or not (A131). Up there, the
+      // thread reads on whatever the pages before brought, as lines that
+      // join a folded run (L104).
       final up = position.pixels > position.minScrollExtent + .5;
       final top = position.maxScrollExtent - position.pixels < _reach;
       // Said once it knows whether it asks for the page before, after the

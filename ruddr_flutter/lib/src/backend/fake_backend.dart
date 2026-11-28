@@ -588,13 +588,58 @@ class FakeBackend implements Backend {
     review: page.review ? _reviews[page.id] : null,
   );
 
+  /// What the history above each chat's turn that fills the devices' view
+  /// holds, as the server keeps it (A170): its model's turn holds it above
+  /// the turn, but a team member's, which leaves it for its thread to read
+  /// as it opens ([fill]). None for a chat not here.
+  final fills = <ChatId, ThreadPage>{};
+
+  /// Each chat whose fill was read, in order ([fill]).
+  final fillsRead = <ChatId>[];
+
+  /// The key each read of a fill asked for, in order ([fill]).
+  final fillKeysAsked = <String>[];
+
+  /// Each member's fill key as the server issues it now, where a test
+  /// moves it (A170): else the boundary of its turn, its `before`.
+  final fillKeys = <ChatId, String>{};
+
+  /// The views each opening of the models told, in order (A170).
+  final viewsTold = <LargestChatView?>[];
+
+  /// Whether [chat] is a team member's, whose fill its model leaves out.
+  bool _member(ChatId chat) =>
+      _chats.any((each) => each.id == chat && each.coordinator != null);
+
+  /// [chat]'s turn as its model holds it (A170): its fill above its turn,
+  /// but a member's.
+  ThreadPage _modelTurnOf(ChatId chat) {
+    final turn = turnOf(chat);
+    final fill = fills[chat];
+    if (fill == null || fill.items.isEmpty || _member(chat)) return turn;
+    return ThreadPage(
+      items: List.unmodifiable([...fill.items, ...turn.items]),
+      before: fill.before,
+      answers: {...fill.answers, ...turn.answers},
+      lead: fill.lead,
+    );
+  }
+
+  /// The key of the fill [chat]'s model leaves out (A170): a member's with
+  /// one, as [fillKeys] holds it, else its turn's boundary; null for none.
+  String? fillKeyOf(ChatId chat) {
+    if (!_member(chat) || (fills[chat]?.items.isEmpty ?? true)) return null;
+    return fillKeys[chat] ?? 'fill above ${turnOf(chat).before}';
+  }
+
   /// [chat]'s model as the server keeps it now.
   ChatModel modelOf(ChatId chat) {
-    final turn = turnOf(chat);
+    final turn = _modelTurnOf(chat);
     final pages = _pagesIn(turn.items, of: chat);
     return ChatModel(
       chat: chat,
       turn: turn,
+      fillKey: fillKeyOf(chat),
       decisions: _decisionsIn(turn.items, pages),
       pages: pages,
       draft: _drafts[chat],
@@ -627,8 +672,11 @@ class FakeBackend implements Backend {
   }
 
   @override
-  Stream<ChatModelChange> watchModels() => Stream.multi((listener) {
+  Stream<ChatModelChange> watchModels({LargestChatView? view}) => Stream.multi((
+    listener,
+  ) {
     modelWatches++;
+    viewsTold.add(view);
     var listed = <ChatId>[];
     // The decisions and pages each chat's model was told as they stood.
     final told =
@@ -693,7 +741,9 @@ class FakeBackend implements Backend {
                 ),
               );
             }
-            listener.add(ChatTurnMoved(chat, turnOf(chat)));
+            listener.add(
+              ChatTurnMoved(chat, _modelTurnOf(chat), fillKey: fillKeyOf(chat)),
+            );
             return;
           }
           tellHeld(chat);
@@ -826,6 +876,30 @@ class FakeBackend implements Backend {
       throw Refused('No such chat.');
     }
     return modelOf(chat);
+  }
+
+  /// Its fill as [fills] holds it as it's asked for (A170), with the
+  /// decisions and pages its items hold, and the key the server issues
+  /// then ([fillKeyOf]); none for a [key] that isn't that one, or a chat
+  /// not there. Read as it's asked, it answers once its wait ends, as a
+  /// reply on its way does.
+  @override
+  Future<ChatHistory> fill(ChatId chat, String key) async {
+    fillsRead.add(chat);
+    fillKeysAsked.add(key);
+    final current = fillKeyOf(chat);
+    final fill = current == key
+        ? fills[chat] ?? const ThreadPage(items: [])
+        : const ThreadPage(items: []);
+    final pages = _pagesIn(fill.items);
+    final history = ChatHistory(
+      fill,
+      decisions: _decisionsIn(fill.items, pages),
+      pages: pages,
+      fillKey: current,
+    );
+    if (threadReadsWait.remove(chat) case final wait?) await wait;
+    return history;
   }
 
   /// It reads the page that ends there ([page]), and holds the decisions

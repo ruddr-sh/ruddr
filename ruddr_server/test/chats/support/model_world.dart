@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:ruddr_server/src/chats/chat_models.dart';
+import 'package:ruddr_server/src/chats/chat_views.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/state/state_service.dart';
 import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
@@ -31,7 +33,8 @@ final class ModelWorld {
   /// Starts the services, their decisions' clock [now] and their state's
   /// [stateNow] when given, the chats' pages read by what [pager] makes
   /// when given, each read of a chat's recorded lines waiting for
-  /// [recordedLinesWait] first when given; after [after],
+  /// [recordedLinesWait] first when given, its team's [roles] when given;
+  /// after [after],
   /// stopped, as a server started again on the hc, the rows and the data
   /// it left.
   static Future<ModelWorld> start(
@@ -41,6 +44,7 @@ final class ModelWorld {
     DateTime Function()? stateNow,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     Future<void> Function()? recordedLinesWait,
+    Roles? roles,
   }) async {
     final threadsFolder = after?._threadsFolder ?? (await scratchFolder()).path;
     late final ThreadService threads;
@@ -52,6 +56,7 @@ final class ModelWorld {
       directory: after?.world.directory,
       pager: pager,
       recordedLinesWait: recordedLinesWait,
+      roles: roles,
       // Before the rows' tails, as `run` starts them.
       beforeRows: (chats) async {
         threads = ThreadService(
@@ -75,6 +80,11 @@ final class ModelWorld {
       now: stateNow,
     );
     await state.start();
+    // The devices' views each listed chat's fill fills (A170), as `run`
+    // has them.
+    final views = ChatViews();
+    world.chats.transcripts.fillView = () => views.view;
+    views.moved.listen((_) => world.chats.transcripts.fillsMoved());
     final models = ChatModels(
       agents: world.chats.agents,
       list: world.chats.list,
@@ -82,6 +92,7 @@ final class ModelWorld {
       decisions: world.decisions,
       threads: threads,
       state: state,
+      views: views,
     )..start();
     final started = ModelWorld._(world, threads, state, models, threadsFolder);
     addTearDown(started.close);
@@ -111,8 +122,9 @@ final class ModelWorld {
   }
 
   /// A device's stream of the models, what it tells kept in order from
-  /// its first event; cancelled after the test or group that opened it.
-  ModelStream watch() => ModelStream(models.watch());
+  /// its first event, [view] the device's largest view of a chat when
+  /// given (A170); cancelled after the test or group that opened it.
+  ModelStream watch({ChatView? view}) => ModelStream(models.watch(view: view));
 
   /// [chat]'s agent at rest, as hc tells it, once its record has it: one
   /// still starting isn't archived (S168).

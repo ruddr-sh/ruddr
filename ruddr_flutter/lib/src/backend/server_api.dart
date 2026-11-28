@@ -17,9 +17,10 @@ abstract interface class ServerApi {
   /// `chat.page(chatId, before)`.
   Future<wire.ChatPage> page(int chatId, {String? before});
 
-  /// `chats.watchModels()`: the chats listed, each one's model, then each
-  /// change (S154).
-  Stream<wire.ChatModelEvent> watchModels();
+  /// `chats.watchModels(view)`: the chats listed, each one's model, then
+  /// each change (S154), their fills filling [view] with the other
+  /// devices' (A170).
+  Stream<wire.ChatModelEvent> watchModels(wire.ChatView? view);
 
   /// `chat.model(chatId)`: one chat's model whole, an archived one's too
   /// (S154).
@@ -29,6 +30,10 @@ abstract interface class ServerApi {
   /// its turn or a page read before, with the decisions and pages its
   /// items hold (S154).
   Future<wire.ChatHistory> history(int chatId, String before);
+
+  /// `chat.fill(chatId, key)`: the history above a chat's turn that fills
+  /// the devices' view, for the fill [key] names (A170).
+  Future<wire.ChatHistory> fill(int chatId, String key);
 
   /// `chat.item(chatId, wholeAt)`: an item whole, from where it is (S154).
   Future<wire.ChatItem> item(int chatId, String wholeAt);
@@ -825,8 +830,8 @@ class ClientApi implements ServerApi {
       client.chat.page(chatId, before: before);
 
   @override
-  Stream<wire.ChatModelEvent> watchModels() =>
-      _watched(() => client.chats.watchModels());
+  Stream<wire.ChatModelEvent> watchModels(wire.ChatView? view) =>
+      _watched(() => client.chats.watchModels(view));
 
   @override
   Future<wire.ChatModel> model(int chatId) => client.chat.model(chatId);
@@ -834,6 +839,10 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.ChatHistory> history(int chatId, String before) =>
       client.chat.history(chatId, before);
+
+  @override
+  Future<wire.ChatHistory> fill(int chatId, String key) =>
+      client.chat.fill(chatId, key);
 
   @override
   Future<wire.ChatItem> item(int chatId, String wholeAt) =>

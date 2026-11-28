@@ -8,12 +8,13 @@ import 'entry.dart';
 const modelCutAt = 1024;
 
 /// The kinds a chat's model sends whole, however long: your words and its
-/// agent's, as their bubbles draw them, and its progress notes, as its
-/// words' lines draw them (L220).
+/// agent's, as their bubbles draw them, its progress notes, as its words'
+/// lines draw them (L220), and a run's rest, which holds no text (A170).
 const modelWholeKinds = {
   ChatItemKind.userText,
   ChatItemKind.assistantText,
   ChatItemKind.progressNote,
+  ChatItemKind.runRest,
 };
 
 /// The longest of [item]'s text, summary and result, in characters: its

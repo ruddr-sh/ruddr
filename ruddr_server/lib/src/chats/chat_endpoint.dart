@@ -26,6 +26,18 @@ class ChatEndpoint extends Endpoint {
   Future<ChatHistory> history(Session session, int chatId, String before) =>
       RuddrServices.chatModels.historyBefore(chatId, before);
 
+  /// The history above chat [chatId]'s turn that fills the first view of
+  /// the devices' chat panel (A170), as its model would hold it, for the
+  /// fill [key] names (ChatTurn.fillKey): a member's, whose model leaves
+  /// it out, read as it opens. Its items cut as a model's are, each run
+  /// held as it shows open, with the decisions and pages its cards and
+  /// lines hold; its `before` the cursor a scroll up reads on from; its
+  /// `fillKey` the key it filled for, the server's now, which a key that
+  /// isn't it gets at once with no items. `notFound` for a chat the server
+  /// doesn't have.
+  Future<ChatHistory> fill(Session session, int chatId, String key) =>
+      RuddrServices.chatModels.fill(chatId, key);
+
   /// The item of chat [chatId] whole that [wholeAt] names (S154): one its
   /// model or its history sent cut, read from its transcript's line as
   /// it's opened; take its texts, which its line alone tells whole.

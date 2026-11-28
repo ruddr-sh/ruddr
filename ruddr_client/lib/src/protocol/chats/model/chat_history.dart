@@ -29,6 +29,7 @@ abstract class ChatHistory
     this.lead,
     required this.decisions,
     required this.pages,
+    this.fillKey,
   });
 
   factory ChatHistory({
@@ -37,6 +38,7 @@ abstract class ChatHistory
     _ij49d4qn.ChatPageLead? lead,
     required List<_i7j7082w.ChatDecision> decisions,
     required List<_i6yt8h2b.ChatPageState> pages,
+    String? fillKey,
   }) = _ChatHistoryImpl;
 
   factory ChatHistory.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -56,6 +58,7 @@ abstract class ChatHistory
       pages: _iiuo4gst.Protocol().deserialize<List<_i6yt8h2b.ChatPageState>>(
         jsonSerialization['pages'],
       ),
+      fillKey: jsonSerialization['fillKey'] as String?,
     );
   }
 
@@ -78,6 +81,11 @@ abstract class ChatHistory
   /// The pages whose card or line its items hold, as each stands.
   List<_i6yt8h2b.ChatPageState> pages;
 
+  /// For a fill (`chat.fill`; A170), the key it filled for, as the
+  /// server issues it now: the turn's boundary and the view it read with.
+  /// Null for a page of history.
+  String? fillKey;
+
   /// Returns a shallow copy of this [ChatHistory]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -87,6 +95,7 @@ abstract class ChatHistory
     _ij49d4qn.ChatPageLead? lead = const _UndefinedChatHistory$lead(),
     List<_i7j7082w.ChatDecision>? decisions,
     List<_i6yt8h2b.ChatPageState>? pages,
+    String? fillKey,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -97,6 +106,7 @@ abstract class ChatHistory
       if (lead != null) 'lead': lead?.toJson(),
       'decisions': decisions.toJson(valueToJson: (v) => v.toJson()),
       'pages': pages.toJson(valueToJson: (v) => v.toJson()),
+      if (fillKey != null) 'fillKey': fillKey,
     };
   }
 
@@ -109,6 +119,7 @@ abstract class ChatHistory
       if (lead != null) 'lead': lead?.toJsonForProtocol(),
       'decisions': decisions.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'pages': pages.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (fillKey != null) 'fillKey': fillKey,
     };
   }
 
@@ -132,12 +143,14 @@ class _ChatHistoryImpl extends ChatHistory {
     _ij49d4qn.ChatPageLead? lead,
     required List<_i7j7082w.ChatDecision> decisions,
     required List<_i6yt8h2b.ChatPageState> pages,
+    String? fillKey,
   }) : super._(
          items: items,
          before: before,
          lead: lead,
          decisions: decisions,
          pages: pages,
+         fillKey: fillKey,
        );
 
   /// Returns a shallow copy of this [ChatHistory]
@@ -150,6 +163,7 @@ class _ChatHistoryImpl extends ChatHistory {
     _ij49d4qn.ChatPageLead? lead = const _UndefinedChatHistory$lead(),
     List<_i7j7082w.ChatDecision>? decisions,
     List<_i6yt8h2b.ChatPageState>? pages,
+    Object? fillKey = _Undefined,
   }) {
     return ChatHistory(
       items: items ?? this.items.map((e0) => e0.copyWith()).toList(),
@@ -158,6 +172,7 @@ class _ChatHistoryImpl extends ChatHistory {
       decisions:
           decisions ?? this.decisions.map((e0) => e0.copyWith()).toList(),
       pages: pages ?? this.pages.map((e0) => e0.copyWith()).toList(),
+      fillKey: fillKey is String? ? fillKey : this.fillKey,
     );
   }
 }

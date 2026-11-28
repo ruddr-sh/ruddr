@@ -1,0 +1,26 @@
+### A device's largest view of a chat (A170): what fills the first view
+### of its chat panel at its largest supported width, which the app tells
+### as it opens `chats.watchModels`, for the server to keep each chat's
+### history above its turn as far as it fills it. The server can't lay
+### the thread out: these are the app's own measures, from which it
+### estimates each piece's height.
+class: ChatView
+fields:
+  ### The device's form, `desktop` or `phone`: the server keeps each
+  ### form's last view, across a restart.
+  form: String
+  ### The thread's height, its view at its tallest, in logical pixels.
+  height: double
+  ### The width a bubble's text wraps at, with the chat column at its
+  ### widest.
+  textWidth: double
+  ### A line of a bubble's text.
+  lineHeight: double
+  ### A glyph of a bubble's text, on average.
+  glyphWidth: double
+  ### What a bubble adds to its lines: its padding, and the gap under it.
+  bubbleExtra: double
+  ### A run of lines, folded, or a line that stands alone, with its gap.
+  rowHeight: double
+  ### A decision's or a page's card, with its gap.
+  cardHeight: double

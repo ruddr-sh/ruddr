@@ -274,6 +274,8 @@ _Step _stepOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.runsOn ||
   ChatItemKind.newVersion ||
   ChatItemKind.threadLine ||
+  // A run's rest never comes on a page, which a lead is read from.
+  ChatItemKind.runRest ||
   ChatItemKind.unknown => _Step.none,
 };
 
@@ -297,6 +299,24 @@ typedef FoldDay = ({String day, String itemId, DateTime at});
 /// map.
 final class ThreadFold {
   ThreadFold({this.createdAt});
+
+  /// A fold that begins where [lead] says the turns stand, as entriesOf
+  /// begins a page's items (A170): at the chat's start when [fromStart];
+  /// with no lead, in a turn of yours that goes on, as entriesOf draws
+  /// what no page says.
+  factory ThreadFold.at(
+    ChatPageLead? lead, {
+    bool fromStart = false,
+    DateTime? createdAt,
+  }) {
+    final fold = ThreadFold(createdAt: createdAt);
+    if (fromStart) return fold;
+    fold
+      .._yours = lead?.yours ?? true
+      .._turnEnded = lead?.turnEnded ?? false;
+    lead?.yourCalls.forEach(fold._called);
+    return fold;
+  }
 
   /// [json]'s fold, as [toJson] wrote it; null for what it didn't.
   static ThreadFold? fromJson(Object? json, {DateTime? createdAt}) {
@@ -370,11 +390,23 @@ final class ThreadFold {
   /// Takes [items], in their order, as [take] takes each.
   void takeAll(Iterable<ChatItem> items) => items.forEach(take);
 
+  /// Whether the turn is yours, as the items taken leave it.
+  bool get yours => _yours;
+
+  /// Whether a user line now starts a turn, as the items taken leave it.
+  bool get turnEnded => _turnEnded;
+
+  /// Takes [item], newer than every item taken so far, and says what the
+  /// thread draws of it: a run's rest ([ChatItemKind.runRest], A170) joins
+  /// its run as its lines would, the turns standing after it as its lead
   /// Takes [item], newer than every item taken so far.
-  void take(ChatItem item) {
-    if (item.threadId != null && item.kind != ChatItemKind.threadLine) return;
+  FoldStep take(ChatItem item) {
+    if (item.threadId != null && item.kind != ChatItemKind.threadLine) {
+      return FoldStep.none;
+    }
     final drawn = _drawnOf(item);
-    if (drawn == _Drawn.none) return;
+    if (drawn == _Drawn.none) return FoldStep.none;
+    var step = FoldStep.none;
     switch (drawn) {
       case _Drawn.yours:
         _messages++;
@@ -382,19 +414,31 @@ final class ThreadFold {
         _joins = null;
         _yours = true;
         _turnEnded = false;
+        step = FoldStep.bubble;
       case _Drawn.words:
         if (!_yours) {
-          _line();
+          step = _line();
         } else if (item.messageId == null || item.messageId != _joins) {
           _messages++;
           _inRun = false;
           _joins = item.messageId;
+          step = FoldStep.bubble;
+        } else {
+          step = FoldStep.joinsBubble;
         }
         _turnEnded = true;
       case _Drawn.alone:
         _lines++;
         _inRun = false;
         _joins = null;
+        step = FoldStep.alone;
+      case _Drawn.line when item.kind == ChatItemKind.runRest:
+        step = _line();
+        if (item.lead case final lead?) {
+          _yours = lead.yours;
+          _turnEnded = lead.turnEnded;
+          lead.yourCalls.forEach(_called);
+        }
       case _Drawn.line:
         switch (_stepOf(item)) {
           case _Step.mayStart:
@@ -419,7 +463,7 @@ final class ThreadFold {
             _joins = null;
           case _Step.yours || _Step.words || _Step.none:
         }
-        _line();
+        step = _line();
       case _Drawn.none:
     }
     final day = _dayOf(item.at);
@@ -427,6 +471,7 @@ final class ThreadFold {
       _lastDay = day;
       _days.add((day: day, itemId: item.id, at: item.at));
     }
+    return step;
   }
 
   /// What started since the last cut: its bubbles, runs and lines alone,
@@ -445,10 +490,13 @@ final class ThreadFold {
     return counts;
   }
 
-  void _line() {
-    if (!_inRun) _runs++;
+  /// A line of a run: one that starts a run, or joins the one before.
+  FoldStep _line() {
+    final starts = !_inRun;
+    if (starts) _runs++;
     _inRun = true;
     _joins = null;
+    return starts ? FoldStep.run : FoldStep.joinsRun;
   }
 
   void _called(String call) {
@@ -542,7 +590,13 @@ _Drawn _drawnOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.pageCard => item.pageId == null ? _Drawn.none : _Drawn.alone,
   ChatItemKind.approval => item.approval == null ? _Drawn.none : _Drawn.alone,
   ChatItemKind.threadLine => item.threadId == null ? _Drawn.none : _Drawn.alone,
+  ChatItemKind.runRest => _Drawn.line,
   ChatItemKind.thinking ||
   ChatItemKind.toolResult ||
   ChatItemKind.unknown => _Drawn.none,
 };
+
+/// What the thread draws of an item, as [ThreadFold.take] tells it (A170):
+/// nothing, a bubble it starts or joins, a run's line that starts a run or
+/// joins the one before, or a line that stands alone.
+enum FoldStep { none, bubble, joinsBubble, run, joinsRun, alone }

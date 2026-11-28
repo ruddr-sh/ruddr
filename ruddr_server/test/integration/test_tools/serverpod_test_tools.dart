@@ -12,6 +12,7 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'dart:convert' as _idc;
 import 'dart:io' as _idi;
 import 'dart:typed_data' as _idt;
 import 'package:ruddr_server/src/generated/agents/agent_descriptor.dart'
@@ -61,6 +62,8 @@ import 'package:ruddr_server/src/generated/chats/model/chat_model.dart'
     as _i9stdk1s;
 import 'package:ruddr_server/src/generated/chats/model/chat_model_event.dart'
     as _ir54syxz;
+import 'package:ruddr_server/src/generated/chats/model/chat_view.dart'
+    as _i1qw39bd;
 import 'package:ruddr_server/src/generated/decisions/decision_entry.dart'
     as _iclffcjt;
 import 'package:ruddr_server/src/generated/decisions/decision_event.dart'
@@ -1844,6 +1847,41 @@ class _ChatEndpoint {
     });
   }
 
+  _ida.Future<_ihm8owap.ChatHistory> fill(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+    String key,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'chat',
+            method: 'fill',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'chat',
+          methodName: 'fill',
+          parameters: _ist.testObjectToJson({
+            'chatId': chatId,
+            'key': key,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ihm8owap.ChatHistory>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<_iykobcz9.ChatItem> item(
     _ist.TestSessionBuilder sessionBuilder,
     int chatId,
@@ -2265,6 +2303,7 @@ class _ChatsEndpoint {
 
   _ida.Stream<_ir54syxz.ChatModelEvent> watchModels(
     _ist.TestSessionBuilder sessionBuilder,
+    _i1qw39bd.ChatView? view,
   ) {
     var _localTestStreamManager =
         _ist.TestStreamManager<_ir54syxz.ChatModelEvent>();
@@ -2280,7 +2319,9 @@ class _ChatsEndpoint {
               createSessionCallback: (_) => _localUniqueSession,
               endpointPath: 'chats',
               methodName: 'watchModels',
-              arguments: {},
+              arguments: {
+                'view': _idc.jsonDecode(_is.SerializationManager.encode(view)),
+              },
               requestedInputStreams: [],
               serializationManager: _serializationManager,
             );

@@ -354,6 +354,50 @@ void main() {
     ]);
   });
 
+  test(
+    "Given your message, then a run's rest of six lines after which the turn isn't yours, a call and the agent's words, "
+    'when the thread is drawn, '
+    "then the words are a line of the rest's run, not a bubble.",
+    () {
+      final at = DateTime(2026, 11, 27, 22, 30);
+
+      final items = [
+        YourMessage(id: 'ask', at: at, text: 'Review the parser.'),
+        RunRest(
+          id: 'rest:mail',
+          at: at,
+          count: 6,
+          firstId: 'mail',
+          wholeAt: '11',
+          lead: const PageLead(yours: false, turnEnded: false),
+        ),
+        ToolCall(id: 'check', at: at, name: 'Bash', summary: 'make test'),
+        AgentMessage(id: 'said', at: at, text: 'Reviewed: two findings.'),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), ['yours: ask', 'run: rest:mail check said']);
+    },
+  );
+
+  test("Given your message, then a run's rest of six lines, and four calls, "
+      'when the thread is drawn, '
+      'then their run counts ten lines.', () {
+    final at = DateTime(2026, 11, 27, 22, 30);
+
+    final items = [
+      YourMessage(id: 'ask', at: at, text: 'Review the parser.'),
+      RunRest(id: 'rest:c1', at: at, count: 6, firstId: 'c1', wholeAt: '11'),
+      for (var n = 7; n <= 10; n++)
+        ToolCall(id: 'c$n', at: at, name: 'Bash', summary: 'make test'),
+    ];
+
+    final run = entriesOf(items).whereType<Run>().single;
+
+    expect(run.count, 10);
+  });
+
   test('Given a call, a message from another agent and another call, '
       'when the thread is drawn, '
       'then the message is a line of their run.', () {

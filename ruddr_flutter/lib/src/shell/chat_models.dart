@@ -1,15 +1,18 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 import '../model/chat_map.dart';
 import '../model/chat_model.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/thread.dart';
+import 'chat_view_size.dart';
 import 'draft_sync.dart';
 import 'open_chat.dart';
 import 'staged.dart';
@@ -102,6 +105,17 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   /// Where you left each chat, as its thread last told it.
   final _left = <ChatId, ChatLeft>{};
 
+  /// Each member's fill that landed (A170), by its chat, with the key it
+  /// was read for ([ChatModel.fillKey]): the history above its turn that
+  /// its model leaves out, the last that landed for its key, which its
+  /// thread draws as it opens with nothing read. A key that moves lets it
+  /// go.
+  final _fills = <ChatId, ({String key, ChatHistory fill})>{};
+
+  /// The reads of the members' fills on their way, one per chat (SPEC
+  /// §12.5): each one drops as its chat's key moves, or the stream drops.
+  final _fillReads = KeyedReads<ChatId>();
+
   /// The chats the stream lists now.
   final _listed = <ChatId>{};
 
@@ -117,9 +131,11 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     ref.onDispose(changes.close);
     _listing = null;
     _coming.clear();
+    // Its models' history above their turns fills this device's largest
+    // view of a chat (A170).
     final heard = ref
         .watch(backendProvider)
-        .watchModels()
+        .watchModels(view: ref.read(largestChatViewProvider))
         .listen(
           _take,
           onError: (Object error, StackTrace stack) {
@@ -136,9 +152,21 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     ref.onDispose(heard.cancel);
     _listed.clear();
     _archived = null;
-    // A chat that leaves the list lets what its history held go.
+    _fills.clear();
+    _fillReads.dropAll();
     listenSelf((was, models) {
+      // A member's fill key that moved, its turn moving on or its view,
+      // lets go of the fill read for the key before, and of its read on
+      // its way (A170).
+      for (final MapEntry(key: chat, value: model) in models.entries) {
+        if (was?[chat]?.fillKey != model.fillKey) {
+          _fills.remove(chat);
+          _fillReads.drop(chat);
+        }
+      }
+      // A chat that leaves the list lets what its history held go.
       if (was == null || was.keys.every(models.containsKey)) return;
+      _fills.removeWhere((chat, _) => !models.containsKey(chat));
       ref.read(historyHeldProvider.notifier).keepOnly(models);
     });
     ref.listen(_openArchivedProvider, (_, chat) {
@@ -191,10 +219,57 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       ChatModelGone(chat: final gone) => gone == chat,
       ChatThreadChanged(chat: final changed) => changed == chat,
       ChatTurnMoved(chat: final moved) => moved == chat,
+      ChatFillRead(chat: final read) => read == chat,
       ChatModelsDropped() => true,
       _ => false,
     },
   );
+
+  /// [chat]'s fill for its model's key, the last that landed for it
+  /// (A170); null while none did, or its model names none.
+  ChatHistory? fillOf(ChatId chat) =>
+      switch ((state[chat]?.fillKey, _fills[chat])) {
+        (final key?, (key: final read, :final fill)?) when read == key => fill,
+        _ => null,
+      };
+
+  /// Whether a read of [chat]'s fill for its model's key is on its way.
+  bool readingFill(ChatId chat) => _fillReads.reading(chat);
+
+  /// Reads [chat]'s fill for its model's key (A170; [Backend.fill]), as
+  /// its thread opens or its turn moves on while it's open, unless one
+  /// landed for that key or one is on its way. It lands only as its
+  /// chat's newest read, the key it asked for, the key the server read
+  /// for and its model's key all one; one that fails lands none. Its end,
+  /// landed or not, the chat's changes tell ([ChatFillRead]), and it stays
+  /// on its way as the thread closes, for the thread that opens next.
+  void readFill(ChatId chat) {
+    final key = state[chat]?.fillKey;
+    if (key == null || fillOf(chat) != null || _fillReads.reading(chat)) {
+      return;
+    }
+    unawaited(_readFill(chat, key, _fillReads.begin(chat)));
+  }
+
+  Future<void> _readFill(
+    ChatId chat,
+    String key,
+    KeyedRead<ChatId> read,
+  ) async {
+    ChatHistory? fill;
+    try {
+      fill = await ref.read(backendProvider).fill(chat, key);
+    } catch (_) {
+      fill = null;
+    }
+    if (!ref.mounted || !read.lands) return;
+    read.end();
+    if (fill != null && fill.fillKey == key && state[chat]?.fillKey == key) {
+      _fills[chat] = (key: key, fill: fill);
+      ref.read(historyHeldProvider.notifier).read(chat, fill);
+    }
+    _changes.add(ChatFillRead(chat));
+  }
 
   /// Where you left [chat], as its thread last told it; null for a chat
   /// you haven't opened, or one that left the list since.
@@ -229,6 +304,8 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       case ChatModelGone(:final chat):
         _listed.remove(chat);
         _left.remove(chat);
+        _fills.remove(chat);
+        _fillReads.drop(chat);
         state = {...state}..remove(chat);
         // One gone as the listing goes on leaves it, as one whose model
         // the server couldn't build.
@@ -243,9 +320,9 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       case ChatThreadChanged(:final chat, change: final changed):
         _heardDraft(chat, changed.draft);
         _change(chat, (model) => _changed(model, changed));
-      case ChatTurnMoved(:final chat, :final turn):
+      case ChatTurnMoved(:final chat, :final turn, :final fillKey):
         _change(chat, (model) {
-          final held = _held(model.copyWith(turn: turn));
+          final held = _held(model.withTurn(turn, fillKey: fillKey));
           _letGo(chat, model, held);
           return held;
         });
@@ -279,6 +356,9 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       case ChatThreadsChanged(:final chat, :final threads):
         _change(chat, (model) => model.copyWith(threads: threads));
       case ChatModelsDropped():
+        // A read on its way may not fit the models that come whole again.
+        _fillReads.dropAll();
+      case ChatFillRead():
     }
     _changes.add(change);
   }
@@ -464,6 +544,48 @@ final wholeItemProvider = FutureProvider.autoDispose
       (ref, of) => ref.read(backendProvider).item(of.$1, of.$2),
       retry: (_, _) => null,
     );
+
+/// The lines a run's rest stands for (A170; [RunRest]), read as its run
+/// shows them all, as a cut item reads its whole as it opens
+/// ([wholeItemProvider]), and kept while the run shows them: of
+/// [ChatId]'s history, the pages from the rest's cursor back to the one
+/// that holds its first line, by its id, each call with what its result
+/// answered it, up to the run's line after the rest, by its id, else to
+/// the cursor's end; the decisions and pages they hold join what the
+/// history you read holds.
+final runRestProvider = FutureProvider.autoDispose
+    .family<List<ThreadItem>, (ChatId, String, String, String?)>((
+      ref,
+      of,
+    ) async {
+      final (chat, firstId, cursor, end) = of;
+      final backend = ref.read(backendProvider);
+      final pages = <ChatHistory>[];
+      String? before = cursor;
+      while (before != null) {
+        final history = await backend.history(chat, before);
+        // A run that folded, or whose rest changed, reads no more.
+        if (!ref.mounted) return const [];
+        pages.insert(0, history);
+        if (history.page.items.any((item) => item.id == firstId)) break;
+        before = history.page.before;
+      }
+      final held = ref.read(historyHeldProvider.notifier);
+      for (final page in pages) {
+        held.read(chat, page);
+      }
+      final answers = {for (final page in pages) ...page.page.answers};
+      final items = [for (final page in pages) ...page.page.items];
+      final from = math.max(0, items.indexWhere((item) => item.id == firstId));
+      final to = switch (end) {
+        final end? => items.indexWhere((item) => item.id == end),
+        null => -1,
+      };
+      return List.unmodifiable([
+        for (final item in items.sublist(from, to < from ? items.length : to))
+          if (item is! Thinking) answeredBy(item, answers),
+      ]);
+    }, retry: (_, _) => null);
 
 /// What the pages of each chat's history you read hold (S154), by the
 /// chat: their decisions and pages as each page brought them.

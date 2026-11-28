@@ -131,4 +131,12 @@ values:
   ### has room · waits until Sun 01:00". It stays once the chat goes on or
   ### moves.
   - limitWait
+  ### The lines of a run a chat's model, or its fill, doesn't hold (A170;
+  ### chat.md, A chat opens filled): a run there holds its last four lines,
+  ### what it shows open, and this one stands for those before them, from
+  ### the run's first, which its id names after `rest:`. Its wholeLength
+  ### is how many lines it stands for; its wholeAt, the chat.history cursor
+  ### whose pages, read back, reach them all; its lead, where the turns
+  ### stand after them. Never on a page.
+  - runRest
   - unknown

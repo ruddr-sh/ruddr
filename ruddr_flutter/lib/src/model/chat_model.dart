@@ -25,13 +25,16 @@ class ChatModel {
     this.state,
     this.threads = const [],
     this.expiry,
+    this.fillKey,
   });
 
   final ChatId chat;
 
-  /// Its foot: its newest page, with where the turns stand as it begins
-  /// ([ThreadPage.lead]) and where the page above it ends, and after it the
-  /// messages queued now, which no page holds.
+  /// Its foot: its newest page, the history above its turn that fills the
+  /// first view of the devices' chat panel (A170) and its turn, with where
+  /// the turns stand as it begins ([ThreadPage.lead]) and where the page
+  /// above it ends, and after it the messages queued now, which no page
+  /// holds.
   final ThreadPage turn;
 
   /// The decisions its [turn] holds, by a card or by a line of yours, as
@@ -60,6 +63,14 @@ class ChatModel {
   /// When Claude starts deleting its history; null until the server says.
   final HistoryExpiry? expiry;
 
+  /// The fill its [turn] leaves out, the history above it that fills the
+  /// view, by the key the server issued it with: a team member's chat,
+  /// whose fill the server doesn't keep (A170; the owner, 2026-11-27,
+  /// 22:40), which its thread reads as it opens ([Backend.fill]), taking
+  /// only a reply for this key. Null when its [turn] holds its fill, or
+  /// has none to hold.
+  final String? fillKey;
+
   ChatModel copyWith({
     ThreadPage? turn,
     Map<DecisionId, ChatDecision>? decisions,
@@ -79,7 +90,66 @@ class ChatModel {
     state: state ?? this.state,
     threads: threads ?? this.threads,
     expiry: expiry ?? this.expiry,
+    fillKey: fillKey,
   );
+
+  /// It with [turn] in place of its turn, as the turn moved on or was told
+  /// again, and [fillKey] the key of the fill that turn leaves out, null
+  /// for none.
+  ChatModel withTurn(ThreadPage turn, {required String? fillKey}) => ChatModel(
+    chat: chat,
+    turn: turn,
+    decisions: decisions,
+    pages: pages,
+    draft: draft,
+    map: map,
+    state: state,
+    threads: threads,
+    expiry: expiry,
+    fillKey: fillKey,
+  );
+}
+
+/// A device's largest view of a chat (A170): what fills the first view of
+/// its chat panel at its largest supported width, which it tells the
+/// server as it opens the chats' models, for each chat's model to hold
+/// the history above its turn that fills it. The server can't lay the
+/// thread out: these are the app's own measures, its estimates of each
+/// piece's height read from them.
+@immutable
+class LargestChatView {
+  const LargestChatView({
+    required this.form,
+    required this.height,
+    required this.textWidth,
+    required this.lineHeight,
+    required this.glyphWidth,
+    required this.bubbleExtra,
+    required this.rowHeight,
+    required this.cardHeight,
+  });
+
+  /// `desktop` or `phone`: the server keeps each form's last view.
+  final String form;
+
+  /// The thread's view at its tallest, in logical pixels.
+  final double height;
+
+  /// The width a bubble's text wraps at, the chat column at its widest.
+  final double textWidth;
+
+  /// A line of a bubble's text, and a glyph of it, on average.
+  final double lineHeight;
+  final double glyphWidth;
+
+  /// What a bubble adds to its lines: its padding and the gap under it.
+  final double bubbleExtra;
+
+  /// A run, folded, or a line standing alone, with its gap.
+  final double rowHeight;
+
+  /// A decision's or a page's card, with its gap.
+  final double cardHeight;
 }
 
 /// A decision as a chat's thread draws its card or a line of yours on it:
@@ -122,11 +192,16 @@ class ChatHistory {
     this.page, {
     this.decisions = const {},
     this.pages = const {},
+    this.fillKey,
   });
 
   final ThreadPage page;
   final Map<DecisionId, ChatDecision> decisions;
   final Map<PageId, ChatPageState> pages;
+
+  /// For a fill ([Backend.fill]; A170), the key it filled for, as the
+  /// server issues it as it answers; null for a page of history.
+  final String? fillKey;
 }
 
 /// What changes in the window's chats, as their one stream tells it
@@ -171,12 +246,27 @@ final class ChatThreadChanged extends ChatModelChange {
   final ThreadChange change;
 }
 
-/// A chat's turn moved on: the turn whole, in place of the one held.
+/// A chat's turn moved on: the turn whole, in place of the one held, or
+/// told again as the server kept it anew, as when its chat joined or left
+/// a coordinator's team, or the view its fill fills moved.
 final class ChatTurnMoved extends ChatModelChange {
-  const ChatTurnMoved(this.chat, this.turn);
+  const ChatTurnMoved(this.chat, this.turn, {this.fillKey});
 
   final ChatId chat;
   final ThreadPage turn;
+
+  /// The key of the fill it leaves out ([ChatModel.fillKey]; A170); null
+  /// for none.
+  final String? fillKey;
+}
+
+/// A read of a member's fill for its chat's key ended (A170;
+/// [ChatModels.readFill]), its reply taken or not: the chat's thread
+/// takes what landed, or lets its history's line go.
+final class ChatFillRead extends ChatModelChange {
+  const ChatFillRead(this.chat);
+
+  final ChatId chat;
 }
 
 /// A decision a chat's turn holds, as it stands now.

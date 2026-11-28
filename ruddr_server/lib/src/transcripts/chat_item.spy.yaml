@@ -131,4 +131,8 @@ fields:
   ### S147): why, as hc refused its resume or its terminal ended before it
   ### was ready; null for one that came back.
   failure: String?
+  ### A run's rest ([ChatItemKind.runRest], A170): where the turns stand
+  ### after the lines it stands for, as a page's lead says where they stand
+  ### as it begins.
+  lead: ChatPageLead?
   at: DateTime

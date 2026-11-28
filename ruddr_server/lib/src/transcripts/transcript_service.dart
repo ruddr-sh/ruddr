@@ -24,6 +24,7 @@ import 'pager.dart';
 import 'summary.dart' show summaryScan;
 import 'team_calls.dart';
 import 'thread_routing.dart';
+import 'turn_fill.dart';
 import 'whole_at.dart';
 
 /// One session as its `ruddr.s.<session id>` label tells it (SPEC §9.1).
@@ -153,6 +154,22 @@ final class TranscriptService {
   /// (S151): a longer turn keeps its newest, and its newest page may go out
   /// with no lead.
   final int turnPages;
+
+  /// Whether chat `chatId`'s kept turn keeps its fill (A170): a listed
+  /// chat's but a member's (the owner, 2026-11-27, 22:40), as ChatWarming
+  /// tells them. None does without it. A kept turn built before its chat
+  /// joined or left a team is built again as it's asked for.
+  bool Function(int chatId)? fillsAbove;
+
+  /// Whether chat [chatId]'s kept turn keeps its fill ([fillsAbove]).
+  bool _fills(int chatId) => fillsAbove?.call(chatId) ?? false;
+
+  /// The view a chat's fill fills (A170; ChatViews), null before a device
+  /// told its own: none fills without it.
+  FillView? Function()? fillView;
+
+  /// How many pages each chat's fills read since the start, by chat.
+  final fillReads = <int, int>{};
 
   /// What each transcript told of its chat's artifacts and links (S103),
   /// kept where it says; in memory alone without one given.
@@ -406,17 +423,163 @@ final class TranscriptService {
       final told = _told[chatId] ?? 0;
       final page = (await _read(chat, chatId)).page;
       return (
-        turn: ChatTurn(items: page.items, lead: page.lead, before: page.before),
+        turn: ChatTurn(
+          items: page.items,
+          lead: page.lead,
+          before: page.before,
+          fillKey: _fillKeyOf(page, fillView?.call()),
+        ),
         serial: null,
         told: told,
       );
     }
     final (:page, :told) = await _servedTold(chat, chatId, kept);
+    final above = kept.above;
     return (
-      turn: ChatTurn(items: page.items, lead: page.lead, before: page.before),
+      turn: above == null || above.held.isEmpty
+          ? ChatTurn(
+              items: page.items,
+              lead: page.lead,
+              before: page.before,
+              fillKey: above == null
+                  ? _fillKeyOf(page, fillView?.call())
+                  : null,
+            )
+          : ChatTurn(
+              items: [for (final held in above.held) held.item, ...page.items],
+              lead: above.lead,
+              before: above.before,
+            ),
       serial: kept.serial,
       told: told,
     );
+  }
+
+  /// The key of the fill a turn whose newest page is [page], kept with
+  /// none, leaves for the thread to read as it opens (A170; [fillKeyOf]):
+  /// its boundary, the page's `before`, and [view]; null for a turn that
+  /// starts the chat, or before a device told its view.
+  String? _fillKeyOf(ChatPage page, FillView? view) => switch ((
+    page.before,
+    view,
+  )) {
+    (final before?, final view?) => fillKeyOf(before, view),
+    _ => null,
+  };
+
+  /// The history above chat [chatId]'s turn that fills the devices' view
+  /// (A170; `chat.fill`), for the fill [key] names: a chat whose model
+  /// leaves it out, as a member's, reads it as it opens, never kept. With
+  /// the key it filled for, as the server issues it now: the turn's
+  /// boundary and the view, both as this read took them. A key that isn't
+  /// that one, one a turn that moved on or a view that moved left behind,
+  /// is answered at once with none, nothing read. Its items as a fill
+  /// holds them, with where the turns stand as they begin and the cursor
+  /// a scroll up reads on from; none for a turn that holds its fill or
+  /// starts the chat, or before a device told its view.
+  Future<({ChatPage page, String? key})> fillOf(int chatId, String key) async {
+    final chat = chatOf(chatId);
+    final view = fillView?.call();
+    if (chat == null || view == null) {
+      return (page: ChatPage(items: []), key: null);
+    }
+    _letGoInactive();
+    final kept = await _keptNewest(chat, chatId, lagging: true);
+    final page = kept == null
+        ? (await _read(chat, chatId)).page
+        : (await _servedTold(chat, chatId, kept)).page;
+    // The key a model of this turn now carries: none for one whose fill
+    // rides in it.
+    final current = kept?.above == null ? _fillKeyOf(page, view) : null;
+    if (current == null || current != key) {
+      return (page: ChatPage(items: []), key: current);
+    }
+    final above = await _fillFor(
+      chat,
+      chatId,
+      turn: page.items,
+      lead: page.lead,
+      before: page.before,
+      view: view,
+    );
+    if (above == null || above.held.isEmpty) {
+      return (
+        page: ChatPage(items: [], lead: page.lead, before: page.before),
+        key: current,
+      );
+    }
+    return (
+      page: ChatPage(
+        items: [for (final held in above.held) held.item],
+        lead: above.lead,
+        before: above.before,
+      ),
+      key: current,
+    );
+  }
+
+  /// What fills [view] above [turn], chat [chatId]'s turn, whose items
+  /// begin where [lead] says the turns stand, [before] the cursor of the
+  /// page above it (A170; [fillAbove]): read from the turn up, a page at a
+  /// time, as far as the view and a piece more need, or to the chat's
+  /// start; null for a turn that starts the chat. A run that spans pages
+  /// is read through to the piece above it (A171 skips its middle). With
+  /// [previous], the fill the turn before it kept, and [previousTurn], that
+  /// turn's items: the turn that ended joins it, by its items' ids, and
+  /// what it held reads no page again.
+  Future<Filled?> _fillFor(
+    Chat chat,
+    int chatId, {
+    required List<ChatItem> turn,
+    required ChatPageLead? lead,
+    required String? before,
+    required FillView view,
+    Filled? previous,
+    List<ChatItem>? previousTurn,
+    List<ChatTranscript>? rows,
+  }) async {
+    if (before == null) return null;
+    final turnBefore = before;
+    var above = <Held>[];
+    String? next = before;
+    var leads = lead;
+    if (previous != null && previousTurn != null && turn.isNotEmpty) {
+      final joined = [
+        ...previous.held,
+        for (final item in previousTurn) (item: item, from: turnBefore),
+      ];
+      final at = joined.indexWhere((held) => held.item.id == turn.first.id);
+      if (at >= 0) {
+        above = joined.sublist(0, at);
+        leads = previous.lead;
+        next = previous.before;
+      }
+    }
+    var reads = 0;
+    while (true) {
+      final filled = fillAbove(
+        above: above,
+        lead: leads,
+        before: next,
+        turn: turn,
+        turnBefore: turnBefore,
+        view: view,
+        createdAt: chat.createdAt,
+      );
+      if (filled.filled || next == null) {
+        if (reads > 0) fillReads[chatId] = (fillReads[chatId] ?? 0) + reads;
+        return filled;
+      }
+      final cursor = next;
+      final read = await _read(chat, chatId, before: cursor, rows: rows);
+      reads++;
+      above = [
+        for (final item in read.page.items) (item: item, from: cursor),
+        ...above,
+      ];
+      leads = read.page.lead;
+      next = read.page.before;
+    }
   }
 
   /// The item of chat [chatId] that [wholeAt] names whole (S154): one its
@@ -631,6 +794,29 @@ final class TranscriptService {
   /// gone (S151), at once rather than at the next page asked.
   void letGoUnkept() => _letGoInactive();
 
+  /// The view a fill fills moved (A170): each kept turn is read again in
+  /// the background and told as kept anew ([turnKept]): one that keeps a
+  /// fill with its fill for the view, a member's with its turn alone,
+  /// whose model then names the key of its fill for the view, none of its
+  /// history read.
+  void fillsMoved() {
+    for (final chatId in [..._keptPages.keys]) {
+      _letGoNewest(chatId, readAgain: true);
+    }
+  }
+
+  /// Chat [chatId] keeps its fill now, or no longer does ([fillsAbove]),
+  /// as it left a coordinator's team or joined one (A170): its kept turn,
+  /// or the one being built, is let go and read again in the background,
+  /// its fill with it or without, and told as kept anew ([turnKept]).
+  void fillMoved(int chatId) {
+    if (!_keptPages.containsKey(chatId) &&
+        !_buildingPages.containsKey(chatId)) {
+      return;
+    }
+    _letGoNewest(chatId, readAgain: true);
+  }
+
   /// Lets go of the kept turns of the chats no longer kept.
   void _letGoInactive() {
     for (final chatId in {..._keptPages.keys, ..._buildingPages.keys}) {
@@ -682,7 +868,9 @@ final class TranscriptService {
       final rows = await transcriptsOf(chatId);
       final kept = _keptPages[chatId];
       if (kept != null) {
-        if (!_holdsFor(kept, chatId, rows, tail) || await _changed(kept)) {
+        if (!_holdsFor(kept, chatId, rows, tail) ||
+            kept.fills != _fills(chatId) ||
+            await _changed(kept)) {
           _letGoNewest(chatId);
         } else if (kept.items.length <= kept.most) {
           if (!kept.gone && max(kept.holdsTo, told) >= end) return kept;
@@ -752,9 +940,49 @@ final class TranscriptService {
         final read = await _read(chat, chatId, newestTo: to, rows: rows);
         if (!build.lands) return false;
         final turn = await _turnBefore(chat, chatId, read, rows);
+        if (!build.lands) return false;
+        // Its fill (A170), the turn before's joined to it when it's still
+        // there to join.
+        final view = fillView?.call();
+        final fills = _fills(chatId);
+        final previous = _keptPages[chatId];
+        final joins =
+            previous != null &&
+            !previous.gone &&
+            previous.path == kept.path &&
+            previous.above != null;
+        final above = !fills || view == null
+            ? null
+            : await _fillFor(
+                chat,
+                chatId,
+                turn: read.page.items,
+                lead: read.page.before == null
+                    ? LeadReader(
+                        read.page.items,
+                        createdAt: chat.createdAt,
+                      ).atStart()
+                    : turn.lead,
+                before: read.page.before,
+                view: view,
+                previous: joins ? previous.above : null,
+                previousTurn: joins
+                    ? (await _servedTold(chat, chatId, previous)).page.items
+                    : null,
+                rows: rows,
+              );
         // Nothing is awaited from here to its keeping: one let go, as an
         // archived chat's or a switched transcript's, is never kept.
         if (!build.lands || !_keeps(chatId)) return false;
+        kept.fills = fills;
+        kept.above = above == null
+            ? null
+            : (
+                held: [...above.held],
+                lead: above.lead,
+                before: above.before,
+                filled: above.filled,
+              );
         kept.fill(
           read,
           to: to,
@@ -2702,6 +2930,16 @@ final class _NewestPage {
   /// Its pages older than its newest, newest first (S151).
   var older = const <_OlderPage>[];
 
+  /// What fills the devices' view above it (A170), as kept: its held
+  /// items, what its tail tells of them put in place; none for a member's
+  /// chat, or before a device told its view.
+  Filled? above;
+
+  /// Whether it was built for a chat that keeps its fill (A170;
+  /// [TranscriptService.fillsAbove]): one whose chat joined or left a
+  /// coordinator's team since is built again as it's asked for.
+  var fills = false;
+
   /// The transcripts other than the newest it read from, each with its
   /// size and when it was written, as it was built.
   var touched = const <String, ({int size, DateTime modified})>{};
@@ -2782,7 +3020,7 @@ final class _NewestPage {
       }
       if (_at[item.id] case final index?) {
         items[index] = item;
-      } else if (!_putOlder(item)) {
+      } else if (!_putOlder(item) && !_putAbove(item)) {
         _at[item.id] = items.length;
         items.add(item);
       }
@@ -2799,8 +3037,19 @@ final class _NewestPage {
       for (final page in older) {
         page.read.removeWhere((item) => gone.contains(item.id));
       }
+      above?.held.removeWhere((held) => gone.contains(held.item.id));
     }
     if (to > holdsTo) holdsTo = to;
+  }
+
+  /// Puts [item] in its place in what its fill holds; false for none.
+  bool _putAbove(ChatItem item) {
+    final held = above?.held;
+    if (held == null) return false;
+    final index = held.indexWhere((each) => each.item.id == item.id);
+    if (index < 0) return false;
+    held[index] = (item: item, from: held[index].from);
+    return true;
   }
 
   /// Puts [item] in its place in the older page that holds it; false for
@@ -2819,13 +3068,22 @@ final class _NewestPage {
   /// Call [callId], whose result came, as a page read now draws it: no
   /// longer running, in whichever of its pages holds it.
   void _ended(String callId) {
+    bool ends(ChatItem item) =>
+        item.kind == ChatItemKind.toolCall &&
+        item.running &&
+        item.toolCallId == callId;
     for (final list in [items, for (final page in older) page.read]) {
       for (final (index, item) in list.indexed) {
-        if (item.kind == ChatItemKind.toolCall &&
-            item.running &&
-            item.toolCallId == callId) {
-          list[index] = item.copyWith(running: false);
-        }
+        if (ends(item)) list[index] = item.copyWith(running: false);
+      }
+    }
+    final held = above?.held ?? const <Held>[];
+    for (final (index, each) in held.indexed) {
+      if (ends(each.item)) {
+        held[index] = (
+          item: each.item.copyWith(running: false),
+          from: each.from,
+        );
       }
     }
   }

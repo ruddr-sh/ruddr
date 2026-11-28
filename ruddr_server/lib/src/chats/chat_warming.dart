@@ -39,6 +39,10 @@ final class ChatWarming {
   /// The chats archived as the rows last told.
   final _archived = <int>{};
 
+  /// The chats in a coordinator's team as the rows last told, whose turns
+  /// keep no fill ([fills]).
+  final _members = <int>{};
+
   /// Done once the warming has built what it builds.
   Future<void> get warmed => _warmed.future;
   final _warmed = Completer<void>();
@@ -57,6 +61,18 @@ final class ChatWarming {
   bool isKept(int chatId) {
     final row = list.rowOf(chatId);
     return row != null && row.archivedAt == null;
+  }
+
+  /// Whether chat [chatId]'s kept turn keeps its fill, the history above
+  /// it that fills the devices' view (A170): a kept chat's but a team
+  /// member's, which reads its own as it opens (the owner, 2026-11-27,
+  /// 22:40: "We can skip pre-loading team members and only load them when
+  /// opened, since this will be pretty rare").
+  bool fills(int chatId) {
+    final row = list.rowOf(chatId);
+    return row != null &&
+        row.archivedAt == null &&
+        row.coordinatorChatId == null;
   }
 
   /// Once the rows have read their transcripts' ends, builds the current
@@ -83,6 +99,7 @@ final class ChatWarming {
     ];
     for (final row in list.rows) {
       if (row.archivedAt != null) _archived.add(row.chatId);
+      if (row.coordinatorChatId != null) _members.add(row.chatId);
     }
     for (final chatId in kept) {
       await _pace();
@@ -95,10 +112,13 @@ final class ChatWarming {
       }
     }
     final turns = transcripts.keptTurns.values;
+    final fills = transcripts.fillReads.values;
     _log(
       'kept the turns of ${turns.length} chats: '
       '${turns.fold(0, (sum, turn) => sum + turn.pages)} pages, '
-      '${turns.fold(0, (sum, turn) => sum + turn.items)} items',
+      '${turns.fold(0, (sum, turn) => sum + turn.items)} items; '
+      'their fills read ${fills.fold(0, (sum, reads) => sum + reads)} pages '
+      'for ${fills.length} chats',
     );
   }
 
@@ -130,18 +150,25 @@ final class ChatWarming {
   }
 
   /// A row as it is now: one archived lets go of its turn at once; one
-  /// taken out of the archive has it read again.
+  /// taken out of the archive has it read again; one that joined or left
+  /// a coordinator's team has its kept turn read again, its fill with it
+  /// or without, which the chat's model takes as its turn (A170).
   void _onRow(ChatListEvent event) {
     final row = event.row;
     if (event.kind == ChatListEventKind.removed) {
       transcripts.letGoUnkept();
-    } else if (row == null) {
       return;
-    } else if (row.archivedAt != null) {
+    }
+    if (row == null) return;
+    if (row.archivedAt != null) {
       if (_archived.add(row.chatId)) transcripts.letGoUnkept();
     } else if (_archived.remove(row.chatId)) {
       _readAgain(row.chatId);
     }
+    final moved = row.coordinatorChatId != null
+        ? _members.add(row.chatId)
+        : _members.remove(row.chatId);
+    if (moved) transcripts.fillMoved(row.chatId);
   }
 
   Future<void> close() async {

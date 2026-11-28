@@ -57,6 +57,8 @@ import 'package:ruddr_client/src/protocol/chats/model/chat_model.dart'
     as _iiityp90;
 import 'package:ruddr_client/src/protocol/chats/model/chat_model_event.dart'
     as _icvr3ep7;
+import 'package:ruddr_client/src/protocol/chats/model/chat_view.dart'
+    as _isamarns;
 import 'package:ruddr_client/src/protocol/decisions/decision_entry.dart'
     as _ieyncbfw;
 import 'package:ruddr_client/src/protocol/decisions/decision_event.dart'
@@ -794,6 +796,27 @@ class EndpointChat extends _isc.EndpointRef {
     },
   );
 
+  /// The history above chat [chatId]'s turn that fills the first view of
+  /// the devices' chat panel (A170), as its model would hold it, for the
+  /// fill [key] names (ChatTurn.fillKey): a member's, whose model leaves
+  /// it out, read as it opens. Its items cut as a model's are, each run
+  /// held as it shows open, with the decisions and pages its cards and
+  /// lines hold; its `before` the cursor a scroll up reads on from; its
+  /// `fillKey` the key it filled for, the server's now, which a key that
+  /// isn't it gets at once with no items. `notFound` for a chat the server
+  /// doesn't have.
+  _ida.Future<_ie7vgn7o.ChatHistory> fill(
+    int chatId,
+    String key,
+  ) => caller.callServerEndpoint<_ie7vgn7o.ChatHistory>(
+    'chat',
+    'fill',
+    {
+      'chatId': chatId,
+      'key': key,
+    },
+  );
+
   /// The item of chat [chatId] whole that [wholeAt] names (S154): one its
   /// model or its history sent cut, read from its transcript's line as
   /// it's opened; take its texts, which its line alone tells whole.
@@ -988,15 +1011,17 @@ class EndpointChats extends _isc.EndpointRef {
   /// `listed` first, then each chat's model whole, its current turn, the
   /// decisions and pages it holds, its draft, map, state and threads; then
   /// only what changes, in order. Each opening, one after a drop included,
-  /// begins again so, for the app to replace what it held.
-  _ida.Stream<_icvr3ep7.ChatModelEvent> watchModels() =>
+  /// begins again so, for the app to replace what it held. [view], the
+  /// device's largest view of a chat, is what each chat's history above
+  /// its turn fills (A170), with the other devices'.
+  _ida.Stream<_icvr3ep7.ChatModelEvent> watchModels(_isamarns.ChatView? view) =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_icvr3ep7.ChatModelEvent>,
         _icvr3ep7.ChatModelEvent
       >(
         'chats',
         'watchModels',
-        {},
+        {'view': view},
         {},
       );
 

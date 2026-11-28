@@ -32,6 +32,7 @@ import 'src/chats/chat_deletes.dart';
 import 'src/chats/chat_images.dart';
 import 'src/chats/chat_list.dart';
 import 'src/chats/chat_models.dart';
+import 'src/chats/chat_views.dart';
 import 'src/chats/chat_streams.dart';
 import 'src/chats/chat_warming.dart';
 import 'src/chats/compactions.dart';
@@ -587,6 +588,17 @@ Future<Serverpod> run(List<String> args) async {
     log: (message) => stderr.writeln('chats: $message'),
   );
   transcripts.keepsNewest = warming.isKept;
+  // A listed chat's turn keeps the history above it that fills the
+  // devices' largest view, but a member's (A170), each form's last view
+  // kept across a restart; a view that moved fills them again.
+  final views = ChatViews(
+    path: '${pod.serverDirectory.path}/views.json',
+    log: (message) => stderr.writeln('chats: $message'),
+  );
+  transcripts
+    ..fillsAbove = warming.fills
+    ..fillView = (() => views.view);
+  views.moved.listen((_) => transcripts.fillsMoved());
   // Beside the decisions; the rows' tails tell their lines.
   final threads = RuddrServices.threads = ThreadService(
     directory: pod.serverDirectory.path,
@@ -640,6 +652,7 @@ Future<Serverpod> run(List<String> args) async {
     state: state,
     history: history,
     approvalLines: approvalLines,
+    views: views,
     log: (message) => stderr.writeln('chats: $message'),
   );
   RuddrServices.chats = ChatStreams(

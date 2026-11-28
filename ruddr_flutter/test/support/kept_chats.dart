@@ -136,3 +136,81 @@ bool threadDrawsText(ChatId chat) => find
     .descendant(of: keptThreadOf(chat), matching: find.byType(RichText))
     .evaluate()
     .isNotEmpty;
+
+// A170: a chat opens with its newest page whole, its turn and the history
+// above it that fills the view.
+
+/// A coordinator at rest, as quiet as chat 5.
+final quietCoordinator = Chat(
+  id: const ChatId(5),
+  name: 'Coordinator',
+  project: 'ruddr',
+  latestAt: ChatState.drawnAt.subtract(const Duration(minutes: 2)),
+  turnEndedAt: ChatState.drawnAt.subtract(const Duration(minutes: 2)),
+);
+
+/// A member of [quietCoordinator]'s team, at rest.
+final teamMember = Chat(
+  id: const ChatId(12),
+  name: 'app-implementer',
+  project: 'ruddr',
+  coordinator: const ChatId(5),
+  latestAt: ChatState.drawnAt.subtract(const Duration(minutes: 3)),
+  turnEndedAt: ChatState.drawnAt.subtract(const Duration(minutes: 3)),
+);
+
+/// Your message that began a quiet chat's turn.
+const runTheTests = 'Run the tests.';
+
+/// [chat]'s [count] turns, as [keptTurnsOf] gives them, then your
+/// [runTheTests] and its agent's one call of Bash, `make test`.
+List<ThreadItem> quietThread(String chat, int count) => [
+  ...keptTurnsOf(chat, count),
+  YourMessage(
+    id: '$chat-run',
+    at: _from.add(Duration(minutes: count + 1)),
+    text: runTheTests,
+  ),
+  ToolCall(
+    id: '$chat-call',
+    at: _from.add(Duration(minutes: count + 1, seconds: 10)),
+    name: 'Bash',
+    summary: 'make test',
+  ),
+];
+
+/// What [thread] holds from item [from] to item [to], as the history above
+/// a turn that fills the view (A170): the page above it read with the
+/// cursor [from], in a turn of yours that ended.
+ThreadPage fillOf(List<ThreadItem> thread, {required int from, int? to}) =>
+    ThreadPage(
+      items: List.unmodifiable(thread.sublist(from, to)),
+      before: from == 0 ? null : '$from',
+      lead: const PageLead(yours: true, turnEnded: true),
+    );
+
+/// The fake server whose chats' turns are each their thread's last
+/// [turnSize] items, each model holding the history above its turn that
+/// [fills] holds (A170), its pages [pageSize] items each.
+class FilledChats extends FakeBackend {
+  FilledChats({
+    super.chats,
+    super.threads = const {},
+    required this.turnSize,
+    super.pageSize,
+  }) : _items = threads;
+
+  final int turnSize;
+  final Map<ChatId, List<ThreadItem>> _items;
+
+  @override
+  ThreadPage turnOf(ChatId chat) {
+    final items = _items[chat] ?? const <ThreadItem>[];
+    final start = items.length < turnSize ? 0 : items.length - turnSize;
+    return ThreadPage(
+      items: List.unmodifiable(items.sublist(start)),
+      before: start == 0 ? null : '$start',
+      lead: const PageLead(yours: true, turnEnded: true),
+    );
+  }
+}

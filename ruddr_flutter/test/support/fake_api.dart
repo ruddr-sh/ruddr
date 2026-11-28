@@ -103,8 +103,12 @@ class FakeApi implements ServerApi {
   /// While [modelsHeld] is set, one opened then answers once it completes,
   /// as a server slow to answer a reconnect does; while [modelsRefused] is,
   /// each fails as it opens, as from a server that went away.
+  /// The views each opening of the models told, in order (A170).
+  final viewsTold = <wire.ChatView?>[];
+
   @override
-  Stream<wire.ChatModelEvent> watchModels() {
+  Stream<wire.ChatModelEvent> watchModels(wire.ChatView? view) {
+    viewsTold.add(view);
     if (modelsRefused) {
       return Stream.error(const wire.WebSocketClosedException());
     }
@@ -385,6 +389,17 @@ class FakeApi implements ServerApi {
   /// The pages of each chat's history, by the chat and the cursor each
   /// ends at, which [history] gives.
   final histories = <(int, String), wire.ChatHistory>{};
+
+  /// What each chat's fill holds, as `chat.fill` gives it (A170); none
+  /// for a chat not here.
+  final fills = <int, wire.ChatHistory>{};
+
+  @override
+  Future<wire.ChatHistory> fill(int chatId, String key) async {
+    calls.add(['fill', chatId, key]);
+    return fills[chatId] ??
+        wire.ChatHistory(items: [], decisions: [], pages: [], fillKey: key);
+  }
 
   /// One no history holds is the page that ends there, as [page] reads it.
   @override

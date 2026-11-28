@@ -39,8 +39,9 @@ abstract interface class Backend {
   /// A131): the chats listed now, each one's model whole, then each change
   /// in the order it happens, and again from the list after a dropped
   /// connection. A chat's views draw from its model, and opening it reads
-  /// nothing.
-  Stream<ChatModelChange> watchModels();
+  /// nothing. [view], this device's largest view of a chat, is what each
+  /// model's history above its turn fills (A170).
+  Stream<ChatModelChange> watchModels({LargestChatView? view});
 
   /// [chat]'s model whole as it stands (S154, `chat.model`), in the
   /// stream's shapes: read only as an archived chat opens, which the
@@ -53,6 +54,15 @@ abstract interface class Backend {
   /// decisions and pages its items hold, as they stand (S154): read as you
   /// scroll up to it.
   Future<ChatHistory> history(ChatId chat, String before);
+
+  /// The history above [chat]'s turn that fills the first view of the
+  /// devices' chat panel (A170, `chat.fill`), as its model would hold it,
+  /// with the decisions and pages its items hold, for the fill [key] names
+  /// ([ChatModel.fillKey]): read as a chat whose model leaves it out opens,
+  /// as a member's. It names the key it filled for, the server's as it
+  /// answers ([ChatHistory.fillKey]): one that isn't [key] comes at once,
+  /// with no items.
+  Future<ChatHistory> fill(ChatId chat, String key);
 
   /// The whole of an item of [chat]'s that its model or a page of its
   /// history holds cut, from where it is, [ThreadItem.wholeAt] (S154): its

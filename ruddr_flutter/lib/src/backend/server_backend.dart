@@ -520,16 +520,18 @@ final class ServerBackend implements Backend {
   /// whole, which take the place of those held (S154). A kind the server
   /// adds later changes nothing.
   @override
-  Stream<ChatModelChange> watchModels() {
+  Stream<ChatModelChange> watchModels({LargestChatView? view}) {
     // Each chat's state as it last stood, which its changes fold into, and
     // what each chat's results answered their calls with, which a team
     // line the stream brings after them reads.
     final states = <int, StateView>{};
     final answers = <int, Map<String, CliAnswer>>{};
     return _watched<ChatModelChange>(
-      () => _api.watchModels().expand(
-        (event) => _modelChangesOf(event, states: states, answers: answers),
-      ),
+      () => _api
+          .watchModels(view == null ? null : wireChatViewOf(view))
+          .expand(
+            (event) => _modelChangesOf(event, states: states, answers: answers),
+          ),
       dropped: () => const ChatModelsDropped(),
     );
   }
@@ -594,7 +596,7 @@ final class ServerBackend implements Backend {
         final moved = chatTurnOf(turn);
         answers[chat] = {...moved.answers};
         return [
-          ChatTurnMoved(ChatId(chat), moved),
+          ChatTurnMoved(ChatId(chat), moved, fillKey: turn.fillKey),
           ?_threadsInTurn(chat, turn, answers),
         ];
       case wire.ChatModelEventKind.decision when chat != null:
@@ -677,6 +679,16 @@ final class ServerBackend implements Backend {
   @override
   Future<ChatHistory> history(ChatId chat, String before) async =>
       chatHistoryOf(await _api.history(chat.value, before));
+
+  /// One the server refuses comes as [Refused], in its words.
+  @override
+  Future<ChatHistory> fill(ChatId chat, String key) async {
+    try {
+      return chatHistoryOf(await _api.fill(chat.value, key));
+    } on wire.AgentException catch (error) {
+      throw refusedOf(error);
+    }
+  }
 
   /// One the server refuses comes as [Refused], in its words; one it can't
   /// draw, as of a kind the app doesn't know yet, fails it.

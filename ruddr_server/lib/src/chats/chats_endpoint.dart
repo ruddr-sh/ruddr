@@ -14,9 +14,11 @@ class ChatsEndpoint extends Endpoint {
   /// `listed` first, then each chat's model whole, its current turn, the
   /// decisions and pages it holds, its draft, map, state and threads; then
   /// only what changes, in order. Each opening, one after a drop included,
-  /// begins again so, for the app to replace what it held.
-  Stream<ChatModelEvent> watchModels(Session session) =>
-      RuddrServices.chatModels.watch();
+  /// begins again so, for the app to replace what it held. [view], the
+  /// device's largest view of a chat, is what each chat's history above
+  /// its turn fills (A170), with the other devices'.
+  Stream<ChatModelEvent> watchModels(Session session, ChatView? view) =>
+      RuddrServices.chatModels.watch(view: view);
 
   /// Names chat [chatId] [name], yours: its row shows it over its agent's
   /// titles, on every device. Null or blank clears it, and the latest title

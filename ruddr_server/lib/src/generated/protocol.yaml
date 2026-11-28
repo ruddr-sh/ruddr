@@ -45,6 +45,7 @@ chat:
   - page:
   - model:
   - history:
+  - fill:
   - item:
   - map:
   - links:

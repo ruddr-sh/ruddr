@@ -398,6 +398,33 @@ final class TooLarge extends ThreadItem {
   const TooLarge({required super.id, required super.at});
 }
 
+/// The lines of a run the chat's model, or its fill, doesn't hold (A170;
+/// chat.md, *A chat opens filled*): the run there holds its last four
+/// lines, what it shows open, and this stands for the [count] lines
+/// before them, from the run's first, [firstId]. Its run counts them, and
+/// reads them as it shows them all, from its [wholeAt], as a cut item reads
+/// its whole ([runRestProvider]); the turns stand after them as [lead]
+/// says.
+final class RunRest extends ThreadItem {
+  const RunRest({
+    required super.id,
+    required super.at,
+    required this.count,
+    required this.firstId,
+    super.wholeAt,
+    this.lead,
+  });
+
+  /// How many lines it stands for.
+  final int count;
+
+  /// The id of the first of them.
+  final String firstId;
+
+  /// Where the turns stand after them; null where the server can't tell.
+  final PageLead? lead;
+}
+
 /// A message another agent sent this one through hc, such as a member's
 /// report (shell.md, *Messages from other agents*): never yours.
 final class FromAgent extends ThreadItem {
@@ -943,6 +970,13 @@ final class Run extends ThreadEntry {
 
   final List<ThreadItem> lines;
 
+  /// How many lines it has, a rest among them as many as it stands for
+  /// (A170).
+  int get count => lines.fold(
+    0,
+    (count, line) => count + (line is RunRest ? line.count : 1),
+  );
+
   @override
   List<ThreadItem> get items => lines;
 }
@@ -1301,6 +1335,15 @@ List<ThreadEntry> entriesOf(
         addLine(item);
       case Notice() || TooLarge() || DecisionLine() || PageLine():
         addLine(item);
+      // A run's rest (A170): its lines, and the turns standing after them
+      // as it says.
+      case RunRest(:final lead):
+        addLine(item);
+        if (lead != null) {
+          yours = lead.yours;
+          turnEnded = lead.turnEnded;
+          yourCalls.addAll(lead.yourCalls);
+        }
       case ToolCall() || Artifact() || TeamCall() || StateChange():
         if (!running.contains(item.id)) addLine(item);
         turnEnded = false;
