@@ -349,10 +349,10 @@ packages:
     dependency: "direct main"
     description:
       name: hc_client
-      sha256: b75b3e8aff8776853d37a05056dd10a5622e7bfa3a0e2c34e9cd00bd778982fd
+      sha256: bd1b9ee4aba3112a5405563d993ee9579afdeee551faaded36945c65402cef75
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.0"
+    version: "0.4.0"
   hooks:
     dependency: transitive
     description:

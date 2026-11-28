@@ -91,6 +91,8 @@ import 'agents/session_default.dart' as _igpz21nt;
 import 'agents/session_state.dart' as _id82vc12;
 import 'agents/terminal_event.dart' as _isqvmmse;
 import 'agents/terminal_event_kind.dart' as _ita8ab23;
+import 'agents/terminal_view.dart' as _i1klqora;
+import 'agents/terminal_view_kind.dart' as _i8fkuv63;
 import 'agents/version_move.dart' as _iwng0ffk;
 import 'approvals/approval_answer.dart' as _ie44jpe2;
 import 'approvals/approval_end.dart' as _ip0cqfke;
@@ -349,6 +351,8 @@ export 'agents/session_default.dart';
 export 'agents/session_state.dart';
 export 'agents/terminal_event.dart';
 export 'agents/terminal_event_kind.dart';
+export 'agents/terminal_view.dart';
+export 'agents/terminal_view_kind.dart';
 export 'agents/version_move.dart';
 export 'approvals/approval_answer.dart';
 export 'approvals/approval_end.dart';
@@ -621,6 +625,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_id82vc12.SessionState>,
           _is.getType<_isqvmmse.TerminalEvent>,
           _is.getType<_ita8ab23.TerminalEventKind>,
+          _is.getType<_i1klqora.TerminalView>,
+          _is.getType<_i8fkuv63.TerminalViewKind>,
           _is.getType<_iwng0ffk.VersionMove>,
           _is.getType<_ie44jpe2.ApprovalAnswer>,
           _is.getType<_ip0cqfke.ApprovalEnd>,
@@ -879,6 +885,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_id82vc12.SessionState?>,
           _is.getType<_isqvmmse.TerminalEvent?>,
           _is.getType<_ita8ab23.TerminalEventKind?>,
+          _is.getType<_i1klqora.TerminalView?>,
+          _is.getType<_i8fkuv63.TerminalViewKind?>,
           _is.getType<_iwng0ffk.VersionMove?>,
           _is.getType<_ie44jpe2.ApprovalAnswer?>,
           _is.getType<_ip0cqfke.ApprovalEnd?>,
@@ -1274,6 +1282,8 @@ class Protocol extends _is.DatabaseSerializationManager
           'SessionState',
           'TerminalEvent',
           'TerminalEventKind',
+          'TerminalView',
+          'TerminalViewKind',
           'VersionMove',
           'ApprovalAnswer',
           'ApprovalEnd',
@@ -5488,6 +5498,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ita8ab23.TerminalEventKind) {
       return _ita8ab23.TerminalEventKind.fromJson(data) as T;
     }
+    if (t == _i1klqora.TerminalView) {
+      return _i1klqora.TerminalView.fromJson(data) as T;
+    }
+    if (t == _i8fkuv63.TerminalViewKind) {
+      return _i8fkuv63.TerminalViewKind.fromJson(data) as T;
+    }
     if (t == _iwng0ffk.VersionMove) {
       return _iwng0ffk.VersionMove.fromJson(data) as T;
     }
@@ -6276,6 +6292,13 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_ita8ab23.TerminalEventKind?>()) {
       return (data != null ? _ita8ab23.TerminalEventKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i1klqora.TerminalView?>()) {
+      return (data != null ? _i1klqora.TerminalView.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i8fkuv63.TerminalViewKind?>()) {
+      return (data != null ? _i8fkuv63.TerminalViewKind.fromJson(data) : null)
           as T;
     }
     if (t == _is.getType<_iwng0ffk.VersionMove?>()) {
@@ -7947,6 +7970,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _id82vc12.SessionState => 'SessionState',
       _isqvmmse.TerminalEvent => 'TerminalEvent',
       _ita8ab23.TerminalEventKind => 'TerminalEventKind',
+      _i1klqora.TerminalView => 'TerminalView',
+      _i8fkuv63.TerminalViewKind => 'TerminalViewKind',
       _iwng0ffk.VersionMove => 'VersionMove',
       _ie44jpe2.ApprovalAnswer => 'ApprovalAnswer',
       _ip0cqfke.ApprovalEnd => 'ApprovalEnd',
@@ -8260,6 +8285,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'TerminalEvent';
       case _ita8ab23.TerminalEventKind():
         return 'TerminalEventKind';
+      case _i1klqora.TerminalView():
+        return 'TerminalView';
+      case _i8fkuv63.TerminalViewKind():
+        return 'TerminalViewKind';
       case _iwng0ffk.VersionMove():
         return 'VersionMove';
       case _ie44jpe2.ApprovalAnswer():
@@ -8830,6 +8859,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'TerminalEventKind') {
       return deserialize<_ita8ab23.TerminalEventKind>(data['data']);
+    }
+    if (dataClassName == 'TerminalView') {
+      return deserialize<_i1klqora.TerminalView>(data['data']);
+    }
+    if (dataClassName == 'TerminalViewKind') {
+      return deserialize<_i8fkuv63.TerminalViewKind>(data['data']);
     }
     if (dataClassName == 'VersionMove') {
       return deserialize<_iwng0ffk.VersionMove>(data['data']);

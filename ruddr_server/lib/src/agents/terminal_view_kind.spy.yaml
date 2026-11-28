@@ -1,0 +1,9 @@
+### What a view of a live terminal tells (S228).
+enum: TerminalViewKind
+serialized: byName
+default: unknown
+values:
+  - size
+  - drawn
+  - input
+  - unknown

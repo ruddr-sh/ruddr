@@ -1,15 +1,13 @@
 @Timeout(Duration(minutes: 2))
 library;
 
-import 'dart:async';
-
 import 'package:hc_client/hc_client.dart';
-import 'package:hc_client/testing.dart' show ScratchCore;
 import 'package:ruddr_server/src/agents/live_terminal.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
+import 'support/scratch_terminals.dart';
 import 'support/terminal_watch.dart';
 
 /// A program that prints "ready" in green, then each line it's sent in
@@ -26,54 +24,14 @@ const echoInRed =
 /// output, colours kept, as they come; never resized; its viewer let go
 /// as the view closes, the terminal running on; and its end ending it.
 void main() {
-  late ScratchCore core;
+  late ScratchTerminals terminals;
   late HcGateway gateway;
 
   setUpAll(() async {
-    core = await ScratchCore.start();
-    addTearDown(core.stop);
-    gateway = HcGateway(socketPath: core.socketPath);
-    addTearDown(gateway.stop);
-    gateway.start();
-    await gateway.firstTry;
+    terminals = await ScratchTerminals.start();
+    addTearDown(terminals.stop);
+    gateway = terminals.gateway;
   });
-
-  /// The screen of the terminal at [address] once it shows [text], waited
-  /// for up to [hangAfter].
-  Future<String> screenShows(String address, String text) async {
-    final deadline = DateTime.now().add(hangAfter);
-    while (true) {
-      final screen = (await gateway.read(address, lines: 0)).text;
-      if (screen.contains(text)) return screen;
-      if (DateTime.now().isAfter(deadline)) {
-        throw TimeoutException('waited for "$text" on $address');
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-    }
-  }
-
-  /// A terminal on the core running [script] in `sh`, at hc's size for a
-  /// program started with no viewer, 200 × 120, once its screen shows
-  /// [ready]. Returns its address.
-  Future<String> terminalOf(
-    String script, {
-    required String ready,
-  }) async {
-    final record = await gateway.call('terminal.run', {
-      'argv': ['sh', '-c', script],
-      'cwd': core.home,
-      'no_parent': true,
-    });
-    final address = (record! as Map)['address'] as String;
-    await screenShows(address, ready);
-    return address;
-  }
-
-  /// The terminal at [address]'s size, as hc has it.
-  Future<(int, int)> sizeOf(String address) async {
-    final record = await core.hc(['get', address, '--json']);
-    return (record['cols']! as int, record['rows']! as int);
-  }
 
   group(
     'Given a terminal of 200 × 120 whose program printed "ready" in green and prints each line it\'s sent in red,',
@@ -81,7 +39,7 @@ void main() {
       late String address;
 
       setUpAll(() async {
-        address = await terminalOf(
+        address = await terminals.run(
           echoInRed,
           ready: 'ready',
         );
@@ -94,8 +52,8 @@ void main() {
           late (int, int) after;
 
           setUpAll(() async {
-            watch = TerminalWatch(
-              (drawn) => watchTerminal(gateway, address, drawn: drawn),
+            watch = TerminalWatch.sized(
+              (view) => watchTerminal(gateway, address, view: view),
             );
             addTearDown(watch.close);
             await watch.untilOutputHas('ready');
@@ -103,7 +61,7 @@ void main() {
             await gateway.send(address, 'hello');
             await watch.untilOutputHas('\x1b[31mhello');
             watch.draw();
-            after = await sizeOf(address);
+            after = await terminals.sizeOf(address);
           });
 
           test('then its first event is its size, 200 × 120.', () {
@@ -154,12 +112,12 @@ void main() {
       late TerminalWatch watch;
 
       setUpAll(() async {
-        address = await terminalOf(
+        address = await terminals.run(
           echoInRed,
           ready: 'ready',
         );
-        watch = TerminalWatch(
-          (drawn) => watchTerminal(gateway, address, drawn: drawn),
+        watch = TerminalWatch.sized(
+          (view) => watchTerminal(gateway, address, view: view),
         );
         addTearDown(watch.close);
         await watch.untilOutputHas('ready');
@@ -175,7 +133,7 @@ void main() {
             await untilDone(watch.close(), 'hc to let the viewer go');
             seen = watch.events.length;
             await gateway.send(address, 'after');
-            screen = await screenShows(address, 'after');
+            screen = await terminals.screenShows(address, 'after');
           });
 
           test('then the view gets nothing after it closed.', () {
@@ -200,12 +158,12 @@ void main() {
       late TerminalWatch watch;
 
       setUpAll(() async {
-        address = await terminalOf(
+        address = await terminals.run(
           echoInRed,
           ready: 'ready',
         );
-        watch = TerminalWatch(
-          (drawn) => watchTerminal(gateway, address, drawn: drawn),
+        watch = TerminalWatch.sized(
+          (view) => watchTerminal(gateway, address, view: view),
         );
         addTearDown(watch.close);
         await watch.untilOutputHas('ready');

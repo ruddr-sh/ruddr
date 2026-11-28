@@ -5797,15 +5797,43 @@ final class AgentService {
     return ScreenView(text: screen.text, readAt: _now().toUtc());
   }
 
-  /// Chat [chatId]'s live terminal (S142; shell.md, The agent's live
-  /// terminal): its live agent's terminal, watched as [watchTerminal]
-  /// watches it, never typed into or resized, while [drawn] keeps up.
+  /// Chat [chatId]'s live terminal for an app from before S228 (S142;
+  /// shell.md, The agent's live terminal): its live agent's terminal,
+  /// watched as [watchTerminal] watches it, never typed into or resized,
+  /// while [drawn] keeps up.
+  ///
+  /// Fails as [sizedTerminal] does.
+  Stream<TerminalEvent> terminal(int chatId, Stream<int> drawn) => _terminal(
+    chatId,
+    drawn.map(
+      (count) => TerminalView(kind: TerminalViewKind.drawn, drawn: count),
+    ),
+    sized: false,
+  );
+
+  /// Chat [chatId]'s live terminal, sized by its views (S228; terminal.md,
+  /// *Its size*): its live agent's terminal, watched as [watchTerminal]
+  /// watches it while [view] keeps up; sized to the narrowest view open on
+  /// it ([terminalSizes]), [view]'s among them; typed into, through that
+  /// one sizer, with the bytes [view] types as the view that holds the keys
+  /// (terminal/p2 A).
   ///
   /// Fails with [AgentException]: `notFound` for a chat this server
   /// doesn't have, `stopped` for one with no live agent or whose terminal
   /// finished, `unavailable` while hc isn't connected, or once its
   /// connection goes.
-  Stream<TerminalEvent> terminal(int chatId, Stream<int> drawn) {
+  Stream<TerminalEvent> sizedTerminal(int chatId, Stream<TerminalView> view) =>
+      _terminal(chatId, view, sized: true);
+
+  /// The sizes of the views open on the agents' terminals, and the viewer
+  /// that sizes each to the narrowest (S228).
+  late final terminalSizes = TerminalSizes(gateway, log: _log);
+
+  Stream<TerminalEvent> _terminal(
+    int chatId,
+    Stream<TerminalView> view, {
+    required bool sized,
+  }) {
     if (chat(chatId) == null) {
       return Stream.error(
         AgentException(
@@ -5826,7 +5854,8 @@ final class AgentService {
     return watchTerminal(
       gateway,
       agent.id,
-      drawn: drawn,
+      view: view,
+      sizes: sized ? terminalSizes : null,
       failure: (error) => _agentError(error) ?? error,
     );
   }

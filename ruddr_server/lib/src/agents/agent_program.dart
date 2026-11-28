@@ -13,6 +13,18 @@ import 'outside_sessions.dart';
 import '../projects/agent_keeps.dart';
 import 'settings_file.dart';
 
+/// How many columns an agent's terminal needs for the readers of its
+/// screen (S228; terminal.md, *Its size*): the parts below that read it,
+/// its limit's question ([AgentProgram.limitQuestion]), its queue's box
+/// ([AgentProgram.queuePull]), its dialog's answer
+/// ([AgentProgram.dialogAnswer]) and the picks' question
+/// ([AgentProgram.asksToSwitch]). Their longest line, the limit
+/// question's wait with its reset, is about 68: at 56, Claude 2.1.332
+/// wraps it, its reset on the next line. Each size of a terminal the
+/// server relays says whether it's narrower than this
+/// (live_terminal.dart), and the app says so.
+const readersColumns = 100;
+
 /// The agents' contract (S180; other-agents.md, *The contract*): the eleven
 /// parts any agent offers, which Ruddr's pieces speak to, never naming an
 /// agent. Each agent's folder implements it, `lib/src/<agent>/`, with its

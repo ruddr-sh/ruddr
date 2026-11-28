@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/live_terminal.dart'
+    show terminalHistory;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -64,6 +66,49 @@ void main() {
             },
           );
         });
+
+        group(
+          'when the app watches the chat\'s live terminal from a view of 90 × 30,',
+          () {
+            late TerminalWatch watch;
+
+            setUp(() async {
+              watch = TerminalWatch.sized(
+                (view) => world.agents.sizedTerminal(agent.chatId, view),
+              )..size(90, 30);
+              addTearDown(watch.close);
+              await watch.untilOutputHas('ready');
+            });
+
+            test(
+              'then hc is asked to size its agent\'s terminal at 90 × 30, and then to watch it with hc\'s history.',
+              () {
+                expect(
+                  [
+                    for (final (method, params) in world.core.calls)
+                      if (method == 'terminal.attach')
+                        params['observe'] == false
+                            ? (
+                                params['terminal'],
+                                'sizes at',
+                                params['cols'],
+                                params['rows'],
+                              )
+                            : (
+                                params['terminal'],
+                                'watches with history',
+                                params['history'],
+                              ),
+                  ],
+                  [
+                    (agent.id, 'sizes at', 90, 30),
+                    (agent.id, 'watches with history', terminalHistory),
+                  ],
+                );
+              },
+            );
+          },
+        );
       },
     );
 

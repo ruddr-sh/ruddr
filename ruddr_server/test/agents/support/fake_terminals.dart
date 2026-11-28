@@ -43,6 +43,10 @@ final class FakeTerminals {
   /// frames its viewer gets are the core's `afterReply['terminal.attach']`.
   static const attachChannel = 7;
 
+  /// The stream channel a sizing `terminal.attach` answers with (S228),
+  /// beside a watching one's.
+  static const sizingChannel = 8;
+
   /// The writer locks the Codex agents hold, by terminal.
   final _locks = <String, ({String path, RandomAccessFile file})>{};
   var _next = 1;
@@ -335,7 +339,7 @@ final class FakeTerminals {
           throw FakeHcError('finished', '$terminal has finished');
         }
         return {
-          'channel': attachChannel,
+          'channel': params['observe'] == false ? sizingChannel : attachChannel,
           'terminal': record,
           'resize_notifications': true,
         };

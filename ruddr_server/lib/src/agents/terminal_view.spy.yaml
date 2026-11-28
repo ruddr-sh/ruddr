@@ -1,0 +1,18 @@
+### What an app's view of a chat's live terminal tells the server, on
+### agents.sizedTerminal's stream (S228; terminal.md, Its size): its size
+### first, as it opens, and again as it changes; how many bytes of the
+### output it has drawn, in all, as it draws them; and, from the view that
+### holds the keys, what it types (terminal/p2 A).
+class: TerminalView
+fields:
+  kind: TerminalViewKind
+  ### drawn: how many bytes of the stream's output it has drawn, in all.
+  drawn: int?
+  ### size: its width and height in cells, at its font: the terminal is
+  ### sized to the narrowest view open on it.
+  cols: int?
+  rows: int?
+  ### input: the bytes it types into the terminal, as a terminal sends a
+  ### key press or a paste, in the program's modes (terminal.md, Your keys
+  ### reach the program as bytes).
+  bytes: ByteData?

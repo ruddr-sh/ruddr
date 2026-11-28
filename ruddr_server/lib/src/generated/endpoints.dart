@@ -13,6 +13,8 @@
 import 'package:ruddr_server/src/generated/agents/agent_kind.dart' as _iz9qp2ye;
 import 'package:ruddr_server/src/generated/agents/launch_request.dart'
     as _iu2qilf2;
+import 'package:ruddr_server/src/generated/agents/terminal_view.dart'
+    as _ibwqvhse;
 import 'package:ruddr_server/src/generated/calls/app_place.dart' as _it3ac9iu;
 import 'package:ruddr_server/src/generated/calls/call_type.dart' as _i88kr0rk;
 import 'package:ruddr_server/src/generated/calls/device_platform.dart'
@@ -852,6 +854,34 @@ class Endpoints extends _is.EndpointDispatch {
                 params['chatId'],
                 streamParams['drawn']!.cast<int>(),
               ),
+        ),
+        'sizedTerminal': _is.MethodStreamConnector(
+          name: 'sizedTerminal',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {
+            'view': _is.StreamParameterDescription<_ibwqvhse.TerminalView>(
+              name: 'view',
+              nullable: false,
+            ),
+          },
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint)
+                  .sizedTerminal(
+                    session,
+                    params['chatId'],
+                    streamParams['view']!.cast<_ibwqvhse.TerminalView>(),
+                  ),
         ),
       },
     );

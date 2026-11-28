@@ -1,7 +1,7 @@
 ### The live terminal's stream's one envelope (SPEC §12.1; S142, shell.md,
-### The agent's live terminal; agents.terminal): its size first, then its
-### output from its current screen on, a new size before the output drawn
-### at it, and its end last when its program ends.
+### The agent's live terminal; agents.terminal and agents.sizedTerminal):
+### its size first, then its output from its current screen on, a new size
+### before the output drawn at it, and its end last when its program ends.
 class: TerminalEvent
 fields:
   kind: TerminalEventKind
@@ -9,6 +9,9 @@ fields:
   ### drawn at.
   cols: int?
   rows: int?
+  ### size: whether it's narrower than its screen's readers need
+  ### (readersColumns, S228): the app says so.
+  narrow: bool?
   ### output: the bytes for a terminal emulator, as its program printed
   ### them, colours and all. The first paints its screen; one that starts
   ### with CAN (0x18) paints it whole again, in place of what a slow app

@@ -36,6 +36,8 @@ import 'package:ruddr_client/src/protocol/agents/pulled_messages.dart'
 import 'package:ruddr_client/src/protocol/agents/screen_view.dart' as _irkpu2vd;
 import 'package:ruddr_client/src/protocol/agents/terminal_event.dart'
     as _i5kpgm5v;
+import 'package:ruddr_client/src/protocol/agents/terminal_view.dart'
+    as _iq66cojg;
 import 'package:ruddr_client/src/protocol/approvals/approval_answer.dart'
     as _i949cpe1;
 import 'package:ruddr_client/src/protocol/calls/app_place.dart' as _i0vjymfy;
@@ -313,12 +315,13 @@ class EndpointAgents extends _isc.EndpointRef {
         {'agentId': agentId},
       );
 
-  /// Chat [chatId]'s live terminal, for the screen view (S142; shell.md,
-  /// The agent's live terminal): its size, then its output from the screen
+  /// Chat [chatId]'s live terminal, for the screen view of an app from
+  /// before S228, which tells no size (S142; shell.md, The agent's live
+  /// terminal): its size, then its output from hc's history and the screen
   /// now on, raw, for a terminal emulator, a new size before the output
   /// drawn at it, and its end when its program ends. It only watches: what
-  /// you type goes by [keys] and [send], and the agent's terminal is never
-  /// resized.
+  /// you type goes by [keys] and [send], and this watch never resizes the
+  /// agent's terminal. [sizedTerminal] is the app's since.
   ///
   /// The app sends in [drawn] how many bytes of output it has drawn, in
   /// all, as it draws them: past a mebibyte sent and not drawn, the server
@@ -339,6 +342,38 @@ class EndpointAgents extends _isc.EndpointRef {
         'terminal',
         {'chatId': chatId},
         {'drawn': drawn},
+      );
+
+  /// Chat [chatId]'s live terminal, sized by the views open on it (S228;
+  /// terminal.md, *Its size*): as [terminal] streams it, each size saying
+  /// whether it's narrower than the agent's screen's readers need
+  /// (`narrow`, under 100 columns).
+  ///
+  /// [view] tells the view's size in cells at its font, first as it opens
+  /// and again as it changes, and how many bytes of output it has drawn,
+  /// as [terminal]'s `drawn` does. The terminal takes the size of the
+  /// narrowest view open on it, whole, and with none, hc's own, 200 × 120.
+  /// The watch starts once [view] told its first size, so hc's history and
+  /// the first paint come at the terminal's new size.
+  ///
+  /// The view that holds the keys tells in [view] what it types, as bytes
+  /// (`input`), as a terminal sends a key press or a paste in the program's
+  /// modes (terminal/p2 A; terminal.md, *Your keys reach the program as
+  /// bytes*). The server types them in order through the terminal's one
+  /// sizer, never [keys], so the narrowest view keeps the size. Refused,
+  /// and only the app watches and types, as [terminal].
+  _ida.Stream<_i5kpgm5v.TerminalEvent> sizedTerminal(
+    int chatId,
+    _ida.Stream<_iq66cojg.TerminalView> view,
+  ) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_i5kpgm5v.TerminalEvent>,
+        _i5kpgm5v.TerminalEvent
+      >(
+        'agents',
+        'sizedTerminal',
+        {'chatId': chatId},
+        {'view': view},
       );
 
   /// Presses one key in the agent's terminal: a character, or `enter`,

@@ -12,6 +12,7 @@ agents:
   - pullQueue:
   - screen:
   - terminal:
+  - sizedTerminal:
   - keys:
   - stop:
   - pause:

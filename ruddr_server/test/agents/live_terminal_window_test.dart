@@ -80,8 +80,8 @@ void main() {
         late int? credit;
 
         setUp(() async {
-          watch = TerminalWatch(
-            (drawn) => watchTerminal(gateway, 't1', drawn: drawn, window: 4000),
+          watch = TerminalWatch.sized(
+            (view) => watchTerminal(gateway, 't1', view: view, window: 4000),
           );
           addTearDown(watch.close);
           await until(() => watch.outputs.length >= 2);
@@ -117,9 +117,8 @@ void main() {
           late int? credit;
 
           setUp(() async {
-            watch = TerminalWatch(
-              (drawn) =>
-                  watchTerminal(gateway, 't1', drawn: drawn, window: 4000),
+            watch = TerminalWatch.sized(
+              (view) => watchTerminal(gateway, 't1', view: view, window: 4000),
             );
             addTearDown(watch.close);
             await until(() => watch.outputs.length >= 2);
@@ -142,8 +141,8 @@ void main() {
         'when the app watches it and closes its view, '
         'then hc is sent CLOSE on channel 7 alone: no viewer of it is left.',
         () async {
-          final watch = TerminalWatch(
-            (drawn) => watchTerminal(gateway, 't1', drawn: drawn, window: 4000),
+          final watch = TerminalWatch.sized(
+            (view) => watchTerminal(gateway, 't1', view: view, window: 4000),
           );
           await until(() => watch.outputs.isNotEmpty);
           await untilDone(watch.close(), 'hc to let the viewer go');

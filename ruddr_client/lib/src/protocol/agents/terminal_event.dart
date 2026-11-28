@@ -15,15 +15,16 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../agents/terminal_event_kind.dart' as _i5t9o106;
 
 /// The live terminal's stream's one envelope (SPEC §12.1; S142, shell.md,
-/// The agent's live terminal; agents.terminal): its size first, then its
-/// output from its current screen on, a new size before the output drawn
-/// at it, and its end last when its program ends.
+/// The agent's live terminal; agents.terminal and agents.sizedTerminal):
+/// its size first, then its output from its current screen on, a new size
+/// before the output drawn at it, and its end last when its program ends.
 abstract class TerminalEvent
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   TerminalEvent._({
     required this.kind,
     this.cols,
     this.rows,
+    this.narrow,
     this.bytes,
     this.reason,
     this.exitCode,
@@ -33,6 +34,7 @@ abstract class TerminalEvent
     required _i5t9o106.TerminalEventKind kind,
     int? cols,
     int? rows,
+    bool? narrow,
     _idt.ByteData? bytes,
     String? reason,
     int? exitCode,
@@ -45,6 +47,9 @@ abstract class TerminalEvent
       ),
       cols: jsonSerialization['cols'] as int?,
       rows: jsonSerialization['rows'] as int?,
+      narrow: jsonSerialization['narrow'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['narrow']),
       bytes: jsonSerialization['bytes'] == null
           ? null
           : _isc.ByteDataJsonExtension.fromJson(jsonSerialization['bytes']),
@@ -60,6 +65,10 @@ abstract class TerminalEvent
   int? cols;
 
   int? rows;
+
+  /// size: whether it's narrower than its screen's readers need
+  /// (readersColumns, S228): the app says so.
+  bool? narrow;
 
   /// output: the bytes for a terminal emulator, as its program printed
   /// them, colours and all. The first paints its screen; one that starts
@@ -79,6 +88,7 @@ abstract class TerminalEvent
     _i5t9o106.TerminalEventKind? kind,
     int? cols,
     int? rows,
+    bool? narrow,
     _idt.ByteData? bytes,
     String? reason,
     int? exitCode,
@@ -90,6 +100,7 @@ abstract class TerminalEvent
       'kind': kind.toJson(),
       if (cols != null) 'cols': cols,
       if (rows != null) 'rows': rows,
+      if (narrow != null) 'narrow': narrow,
       if (bytes != null) 'bytes': bytes?.toJson(),
       if (reason != null) 'reason': reason,
       if (exitCode != null) 'exitCode': exitCode,
@@ -103,6 +114,7 @@ abstract class TerminalEvent
       'kind': kind.toJson(),
       if (cols != null) 'cols': cols,
       if (rows != null) 'rows': rows,
+      if (narrow != null) 'narrow': narrow,
       if (bytes != null) 'bytes': bytes?.toJson(),
       if (reason != null) 'reason': reason,
       if (exitCode != null) 'exitCode': exitCode,
@@ -122,6 +134,7 @@ class _TerminalEventImpl extends TerminalEvent {
     required _i5t9o106.TerminalEventKind kind,
     int? cols,
     int? rows,
+    bool? narrow,
     _idt.ByteData? bytes,
     String? reason,
     int? exitCode,
@@ -129,6 +142,7 @@ class _TerminalEventImpl extends TerminalEvent {
          kind: kind,
          cols: cols,
          rows: rows,
+         narrow: narrow,
          bytes: bytes,
          reason: reason,
          exitCode: exitCode,
@@ -142,6 +156,7 @@ class _TerminalEventImpl extends TerminalEvent {
     _i5t9o106.TerminalEventKind? kind,
     Object? cols = _Undefined,
     Object? rows = _Undefined,
+    Object? narrow = _Undefined,
     Object? bytes = _Undefined,
     Object? reason = _Undefined,
     Object? exitCode = _Undefined,
@@ -150,6 +165,7 @@ class _TerminalEventImpl extends TerminalEvent {
       kind: kind ?? this.kind,
       cols: cols is int? ? cols : this.cols,
       rows: rows is int? ? rows : this.rows,
+      narrow: narrow is bool? ? narrow : this.narrow,
       bytes: bytes is _idt.ByteData? ? bytes : this.bytes?.clone(),
       reason: reason is String? ? reason : this.reason,
       exitCode: exitCode is int? ? exitCode : this.exitCode,
