@@ -671,8 +671,8 @@ void main() {
     });
 
     testWidgets(
-      'when you type ~/Codes/nowhere in Another folder… and create the project, '
-      "then the sheet stays, its foot saying the server's words in the negative ink.",
+      'when you type ~/Codes/nowhere in Another folder…, where no folder is, and create the project, '
+      'then the sheet stays, its foot saying there is no folder at ~/Codes/nowhere yet in the muted ink.',
       (tester) async {
         await showAgentsPage(tester, backend);
         await openNewProject(tester);
@@ -682,11 +682,117 @@ void main() {
         await settle(tester);
 
         final said = tester.widget<Text>(
-          inNewProject('no folder at ~/Codes/nowhere'),
+          inNewProject('No folder at ~/Codes/nowhere yet'),
         );
         expect(
           said.style!.color,
-          Palette.of(tester.element(find.byType(NewProjectSheet))).negative,
+          Palette.of(tester.element(find.byType(NewProjectSheet))).ink3,
+        );
+      },
+    );
+
+    testWidgets(
+      'when you type ~/Codes/nowhere in Another folder…, where no folder is, and create the project, '
+      'then its button offers to create the folder and project, and no project is made yet.',
+      (tester) async {
+        await showAgentsPage(tester, backend);
+        await openNewProject(tester);
+        await typePath(tester, '~/Codes/nowhere');
+
+        await tester.tap(buttonSaying('Create the project'));
+        await settle(tester);
+
+        expect(
+          [
+            buttonSaying('Create the folder and project').evaluate().length,
+            buttonSaying('Create the project').evaluate().length,
+            backend.foldersMade,
+            backend.projects.length,
+          ],
+          [1, 0, isEmpty, Projects.all.length],
+        );
+      },
+    );
+
+    testWidgets(
+      'when you type ~/Codes/nowhere in Another folder…, where no folder is, create the project, and then create the folder and project, '
+      'then the server makes the folder, and its project opens at the rail\'s foot, at ~/Codes/nowhere.',
+      (tester) async {
+        await showAgentsPage(tester, backend);
+        await openNewProject(tester);
+        await typePath(tester, '~/Codes/nowhere');
+        await tester.tap(buttonSaying('Create the project'));
+        await settle(tester);
+
+        await tester.tap(buttonSaying('Create the folder and project'));
+        await settle(tester);
+
+        final open = tester
+            .widgetList<ProjectRow>(find.byType(ProjectRow))
+            .where((row) => row.open)
+            .single;
+        expect(
+          [backend.foldersMade, open.project.folder],
+          [
+            ['/home/you/Codes/nowhere'],
+            '/home/you/Codes/nowhere',
+          ],
+        );
+      },
+    );
+
+    testWidgets(
+      'when you type ~/Codes/nowhere in Another folder…, where no folder is, create the project, and then type ~/Codes/sk, '
+      'then its button is Create the project again, and its foot tells of the colour.',
+      (tester) async {
+        await showAgentsPage(tester, backend);
+        await openNewProject(tester);
+        await typePath(tester, '~/Codes/nowhere');
+        await tester.tap(buttonSaying('Create the project'));
+        await settle(tester);
+
+        await tester.enterText(pathField, '~/Codes/sk');
+        await settle(tester);
+
+        expect(
+          (
+            buttonSaying('Create the project').evaluate().length,
+            buttonSaying('Create the folder and project').evaluate().length,
+            inNewProject(
+              'The colour of the project is used by its avatars and can be changed later.',
+            ).evaluate().length,
+          ),
+          (1, 0, 1),
+        );
+      },
+    );
+
+    testWidgets(
+      'when you type ~/Codes/plan/app, a folder the server can\'t make as a file is in its way, create the project, and then create the folder and project, '
+      "then the sheet stays, its foot saying why in the negative ink, and no project is made.",
+      (tester) async {
+        backend.foldersUnmade['/home/you/Codes/plan/app'] = 'Not a directory';
+        await showAgentsPage(tester, backend);
+        await openNewProject(tester);
+        await typePath(tester, '~/Codes/plan/app');
+        await tester.tap(buttonSaying('Create the project'));
+        await settle(tester);
+
+        await tester.tap(buttonSaying('Create the folder and project'));
+        await settle(tester);
+
+        final said = tester.widget<Text>(
+          inNewProject(
+            "couldn't make a folder at ~/Codes/plan/app: Not a directory",
+          ),
+        );
+        expect(
+          [said.style!.color, backend.foldersMade, backend.projects.length],
+          [
+            Palette.of(tester.element(find.byType(NewProjectSheet))).negative,
+            isEmpty,
+            Projects.all.length,
+          ],
         );
       },
     );

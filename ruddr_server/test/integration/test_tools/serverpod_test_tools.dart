@@ -5526,6 +5526,7 @@ class _ProjectsEndpoint {
     String folder,
     String name, {
     String? color,
+    bool? makeFolder,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -5542,6 +5543,7 @@ class _ProjectsEndpoint {
             'folder': folder,
             'name': name,
             'color': color,
+            'makeFolder': makeFolder,
           }),
           serializationManager: _serializationManager,
         );

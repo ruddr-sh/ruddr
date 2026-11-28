@@ -3853,6 +3853,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'makeFolder': _is.ParameterDescription(
+              name: 'makeFolder',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -3864,6 +3869,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['folder'],
                     params['name'],
                     color: params['color'],
+                    makeFolder: params['makeFolder'],
                   ),
         ),
         'setColor': _is.MethodConnector(

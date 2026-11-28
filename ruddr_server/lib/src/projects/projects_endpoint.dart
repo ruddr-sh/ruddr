@@ -35,14 +35,23 @@ class ProjectsEndpoint extends Endpoint {
   /// any agent runs there, named [name], its folder's when blank, in
   /// [color], `#rrggbb`, or none. A folder a project holds already, or a
   /// worktree or a clone of its repository, answers that project as it
-  /// is. An agent's process is refused (§20, Only the app speaks for you).
+  /// is. A folder that isn't there is made first with [makeFolder], as you
+  /// confirmed it (L243), and refused without it, as an app from before
+  /// sends none. An agent's process is refused (§20, Only the app speaks
+  /// for you).
   Future<ProjectView> make(
     Session session,
     String folder,
     String name, {
     String? color,
+    bool? makeFolder,
   }) => RuddrServices.ownerVoice.speak(session, () async {
-    return RuddrServices.projects.make(folder, name: name, color: color);
+    return RuddrServices.projects.make(
+      folder,
+      name: name,
+      color: color,
+      makeFolder: makeFolder ?? false,
+    );
   });
 
   /// Gives project [projectId] [color], `#rrggbb`, every avatar of its

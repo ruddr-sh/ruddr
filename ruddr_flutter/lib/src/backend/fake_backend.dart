@@ -3191,6 +3191,14 @@ class FakeBackend implements Backend {
   /// chosen, its name and its colour.
   final madeProjects = <(String, String, Color)>[];
 
+  /// Each folder New project made, as you confirmed it (L243), by its
+  /// path under [home], in order.
+  final foldersMade = <String>[];
+
+  /// The folders New project can't make, by their path under [home], with
+  /// why, in the system's words, as for a file in their way.
+  final foldersUnmade = <String, String>{};
+
   /// Each colour picked for a project, in order.
   final coloursPicked = <(ProjectId, Color)>[];
 
@@ -3282,12 +3290,14 @@ class FakeBackend implements Backend {
   /// As the server makes it: the project holding [folder], or one it is
   /// in, as it is; else a new one at [folder], named [name] or after it, in
   /// [colour]'s shades, at the end of the list. A folder that isn't there
-  /// is refused, in the server's words.
+  /// is [NoFolder], in the server's words, or with [makeFolder] made first,
+  /// unless it's one of [foldersUnmade], refused with why.
   @override
   Future<Project> makeProject(
     String folder, {
     required String name,
     required Color colour,
+    bool makeFolder = false,
   }) async {
     madeProjects.add((folder, name, colour));
     if (makesWait.isNotEmpty) await makesWait.removeAt(0);
@@ -3299,7 +3309,13 @@ class FakeBackend implements Backend {
         case final project?) {
       return project;
     }
-    if (!_foldersThere.contains(path)) throw Refused('no folder at $folder');
+    if (!_foldersThere.contains(path)) {
+      if (!makeFolder) throw NoFolder('no folder at $folder');
+      if (foldersUnmade[path] case final why?) {
+        throw Refused("couldn't make a folder at $folder: $why");
+      }
+      foldersMade.add(path);
+    }
     final made = Project(
       id: ProjectId(
         _projects.fold(0, (last, p) => math.max(last, p.id.value)) + 1,

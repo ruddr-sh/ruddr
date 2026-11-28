@@ -411,11 +411,15 @@ abstract interface class Backend {
   /// [name], its folder's when blank, in [colour]'s five shades. A folder a
   /// project holds already, or a worktree or a clone of its repository,
   /// answers that project as it is. The projects tell it as they change.
-  /// A path with no folder there is [Refused], in the server's words.
+  /// A path with no folder there is [NoFolder], unless [makeFolder], as you
+  /// confirmed it (L243): then the server makes it, with any folders it's
+  /// in that aren't there either, and one it can't make is [Refused], in
+  /// its words.
   Future<Project> makeProject(
     String folder, {
     required String name,
     required Color colour,
+    bool makeFolder = false,
   });
 
   /// Gives [project] [colour], every avatar of its agents drawn in its five
@@ -1113,6 +1117,13 @@ class Refused implements Exception {
 
   @override
   String toString() => 'Refused: $reason';
+}
+
+/// New project's folder that isn't there (L243), in the server's words:
+/// the sheet offers to make it, which [Backend.makeProject]'s `makeFolder`
+/// does once you confirm.
+class NoFolder extends Refused {
+  const NoFolder(super.reason);
 }
 
 /// The keys that aren't characters, by the name [Backend.keys] takes.

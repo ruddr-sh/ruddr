@@ -974,8 +974,15 @@ class FakeApi implements ServerApi {
     String folder,
     String name, {
     String? color,
+    bool? makeFolder,
   }) async {
-    calls.add(['makeProject', folder, name, color]);
+    calls.add([
+      'makeProject',
+      folder,
+      name,
+      color,
+      if (makeFolder != null) 'makeFolder: $makeFolder',
+    ]);
     if (makeRefusal case final refusal?) throw refusal;
     return madeViews[folder]!;
   }

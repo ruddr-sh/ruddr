@@ -55,6 +55,7 @@ class NewProject {
     this.hovered,
     this.creating = false,
     this.refusal,
+    this.noFolder = false,
   });
 
   /// The repositories on this machine with no project yet, as the server
@@ -111,6 +112,11 @@ class NewProject {
   final bool creating;
   final String? refusal;
 
+  /// Whether Create found no folder at the one [chosen] (L243): the sheet
+  /// offers to make it, and Create, pressed again, confirms it. Choosing
+  /// or typing another folder takes it back.
+  final bool noFolder;
+
   /// The folder Create the project takes: the one chosen, or while you
   /// type, the folder highlighted, else the path as typed.
   String? get chosen => switch ((typing, folder)) {
@@ -161,6 +167,7 @@ class NewProject {
     int? draw,
     bool? creating,
     Object? refusal = _same,
+    bool? noFolder,
   }) => NewProject(
     folders: identical(folders, _same)
         ? this.folders
@@ -178,6 +185,7 @@ class NewProject {
     draw: draw ?? this.draw,
     creating: creating ?? this.creating,
     refusal: identical(refusal, _same) ? this.refusal : refusal as String?,
+    noFolder: noFolder ?? this.noFolder,
   );
 }
 
@@ -261,7 +269,12 @@ class NewProjectNotifier extends Notifier<NewProject?> {
   /// nowhere.
   void choose(ProjectFolder folder) {
     _reads.drop(_NewProjectRead.completions);
-    state = state?.copyWith(folder: folder, typing: false, refusal: null);
+    state = state?.copyWith(
+      folder: folder,
+      typing: false,
+      refusal: null,
+      noFolder: false,
+    );
   }
 
   /// Another folder…: the field turns into a path you type.
@@ -271,6 +284,7 @@ class NewProjectNotifier extends Notifier<NewProject?> {
     completions: const [],
     highlighted: 0,
     refusal: null,
+    noFolder: false,
   );
 
   /// Takes [typed] as the path, and asks for the folders that complete it.
@@ -295,6 +309,7 @@ class NewProjectNotifier extends Notifier<NewProject?> {
       completions: still,
       highlighted: math.max(0, highlighted),
       refusal: null,
+      noFolder: false,
     );
     if (typed.isEmpty) return _reads.drop(_NewProjectRead.completions);
     unawaited(_complete(typed));
@@ -361,7 +376,7 @@ class NewProjectNotifier extends Notifier<NewProject?> {
   void back() {
     final now = state;
     if (now == null || now.folder == null) return;
-    state = now.copyWith(typing: false, refusal: null);
+    state = now.copyWith(typing: false, refusal: null, noFolder: false);
   }
 
   /// Names it [name]; blank, it takes its folder's.
@@ -379,7 +394,9 @@ class NewProjectNotifier extends Notifier<NewProject?> {
   }
 
   /// Create the project: the server makes it, or answers the project that
-  /// holds its folder already. Null when it refuses, its words kept for the
+  /// holds its folder already. A folder that isn't there is offered to be
+  /// made ([NewProject.noFolder]), and made, then the project, as Create
+  /// is pressed again (L243). Null when it refuses, its words kept for the
   /// sheet's foot, and null too once the sheet that asked has closed, for
   /// nothing to open: the project made comes at the rail's foot all the
   /// same. Anything else the server answers, as a dropped connection, lets
@@ -400,8 +417,12 @@ class NewProjectNotifier extends Notifier<NewProject?> {
             folder,
             name: name.isEmpty ? now.folderName : name,
             colour: now.colour,
+            makeFolder: now.noFolder,
           );
       return asking() ? project : null;
+    } on NoFolder {
+      if (asking()) state = state?.copyWith(creating: false, noFolder: true);
+      return null;
     } on Refused catch (refused) {
       if (asking()) {
         state = state?.copyWith(creating: false, refusal: refused.reason);
@@ -667,8 +688,10 @@ class NewProjectSheet extends ConsumerWidget {
                       constraints: const BoxConstraints(maxWidth: 260),
                       child: Text(
                         refusal ??
-                            'The colour of the project is used by its avatars '
-                                'and can be changed later.',
+                            (shown.noFolder
+                                ? 'No folder at ${shown.chosen} yet'
+                                : 'The colour of the project is used by its '
+                                      'avatars and can be changed later.'),
                         style: TextStyle(
                           fontSize: FontSizes.xs,
                           height: 1.4,
@@ -686,7 +709,9 @@ class NewProjectSheet extends ConsumerWidget {
                   onPressed: close,
                 ),
                 Button(
-                  label: 'Create the project',
+                  label: shown.noFolder
+                      ? 'Create the folder and project'
+                      : 'Create the project',
                   look: ButtonLook.ink,
                   onPressed: shown.chosen == null || shown.creating
                       ? null

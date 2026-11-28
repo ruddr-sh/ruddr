@@ -427,6 +427,94 @@ void main() {
       },
     );
 
+    group('Given a home holding a folder "Codes", with no "abcd" in it,', () {
+      late ProjectService projects;
+      late String home;
+
+      setUpAll(() async {
+        home = await scratchFolder('home');
+        await Directory('$home/Codes').create();
+        projects = projectsOn(home: home);
+        await projects.start();
+      });
+
+      group(
+        'when New project is asked for "~/Codes/abcd/app" with a blank name, making its folder, as you confirmed it,',
+        () {
+          late ProjectView made;
+          late bool there;
+
+          setUpAll(() async {
+            made = await projects.make(
+              '~/Codes/abcd/app',
+              name: '',
+              makeFolder: true,
+            );
+            there = await FileSystemEntity.isDirectory('$home/Codes/abcd/app');
+          });
+
+          test('then the folder is there, in a new "abcd".', () {
+            expect(there, isTrue);
+          });
+
+          test('then it answers a project of that folder, named "app".', () {
+            expect((made.folder, made.name), ('$home/Codes/abcd/app', 'app'));
+          });
+        },
+      );
+    });
+
+    group('Given a home whose "plan" is a file,', () {
+      late ProjectService projects;
+      late String home;
+
+      setUpAll(() async {
+        home = await scratchFolder('home');
+        await File('$home/plan').writeAsString('notes');
+        projects = projectsOn(home: home);
+        await projects.start();
+      });
+
+      group(
+        'when New project is asked for "~/plan/app", making its folder, as you confirmed it,',
+        () {
+          late Object? error;
+          late List<ProjectView> listed;
+
+          setUpAll(() async {
+            try {
+              await projects.make(
+                '~/plan/app',
+                name: 'app',
+                makeFolder: true,
+              );
+              error = null;
+            } on AgentException catch (refusal) {
+              error = refusal;
+            }
+            listed = [
+              for (final project in await projects.list())
+                if (project.folder.startsWith('$home/plan')) project,
+            ];
+          });
+
+          test('then it is refused as invalid, in the system\'s words.', () {
+            expect(
+              error,
+              agentError(
+                AgentErrorKind.invalid,
+                'couldn\'t make a folder at ~/plan/app: Not a directory',
+              ),
+            );
+          });
+
+          test('then no project of it is made.', () {
+            expect(listed, isEmpty);
+          });
+        },
+      );
+    });
+
     group(
       'Given a project of a folder "palette" made by New project with no colour, and two watchers of the projects, each past its snapshot,',
       () {

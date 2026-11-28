@@ -81,8 +81,9 @@ Future<void> showFolders(WidgetTester tester) async {
   await settle(tester);
 }
 
-/// The page's `path` state: Another folder…, `~/Codes/sk` typed.
-Future<void> showPath(WidgetTester tester) async {
+/// The page's `path` state: Another folder…, [typed] typed, as
+/// `~/Codes/sk`.
+Future<void> showPath(WidgetTester tester, String typed) async {
   await showFolders(tester);
   await tester.tap(
     find.byWidgetPredicate(
@@ -97,7 +98,7 @@ Future<void> showPath(WidgetTester tester) async {
           matching: find.byType(EditableText),
         )
         .first,
-    '~/Codes/sk',
+    typed,
   );
   await settle(tester);
 }
@@ -142,6 +143,19 @@ Future<void> showCouldntLook(WidgetTester tester) async {
   looked.completeError(TimeoutException('projectFolders'));
   await settle(tester);
   await tester.tap(inNewProject("Couldn't look for your repositories"));
+  await settle(tester);
+}
+
+/// New project's sheet once Create found no folder at `~/Codes/abcd`,
+/// offering to make it (L243).
+Future<void> showNoFolder(WidgetTester tester) async {
+  await showPath(tester, '~/Codes/abcd');
+  await tester.tap(
+    find.descendant(
+      of: find.byType(NewProjectSheet),
+      matching: find.text('Create the project'),
+    ),
+  );
   await settle(tester);
 }
 
@@ -270,7 +284,7 @@ void main() {
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
     setSystemBrightness(tester, Brightness.light);
-    await showPath(tester);
+    await showPath(tester, '~/Codes/sk');
 
     final size = await captureWindow(tester, 'project-path.light');
 
@@ -281,7 +295,7 @@ void main() {
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
     setSystemBrightness(tester, Brightness.dark);
-    await showPath(tester);
+    await showPath(tester, '~/Codes/sk');
 
     final size = await captureWindow(tester, 'project-path.dark');
 
@@ -411,6 +425,34 @@ void main() {
       await showCouldntLook(tester);
 
       final size = await captureWindow(tester, 'project-couldnt-look.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given the sheet in the light theme, Create having found no folder at ~/Codes/abcd, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showNoFolder(tester);
+
+      final size = await captureWindow(tester, 'project-no-folder.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given the sheet in the dark theme, Create having found no folder at ~/Codes/abcd, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showNoFolder(tester);
+
+      final size = await captureWindow(tester, 'project-no-folder.dark');
 
       expect(size, desktopDrawing);
     },

@@ -229,30 +229,56 @@ void main() {
       },
     );
 
-    test('when New project asks for a folder the server finds none at, '
-        "then it is refused in the server's words.", () async {
-      api.makeRefusal = wire.AgentException(
-        kind: wire.AgentErrorKind.notFound,
-        message: 'no folder at ~/Codes/nowhere',
-      );
+    test(
+      'when New project asks for a folder the server finds none at, '
+      "then it is refused as no folder there, in the server's words.",
+      () async {
+        api.makeRefusal = wire.AgentException(
+          kind: wire.AgentErrorKind.notFound,
+          message: 'no folder at ~/Codes/nowhere',
+        );
 
-      final refused = backend.makeProject(
-        '~/Codes/nowhere',
-        name: 'nowhere',
-        colour: orange,
-      );
+        final refused = backend.makeProject(
+          '~/Codes/nowhere',
+          name: 'nowhere',
+          colour: orange,
+        );
 
-      await expectLater(
-        refused,
-        throwsA(
-          isA<Refused>().having(
-            (refusal) => refusal.reason,
-            'reason',
-            'no folder at ~/Codes/nowhere',
+        await expectLater(
+          refused,
+          throwsA(
+            isA<NoFolder>().having(
+              (refusal) => refusal.reason,
+              'reason',
+              'no folder at ~/Codes/nowhere',
+            ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
+
+    test(
+      'when New project makes weather_app in orange, making its folder, as you confirmed it, '
+      'then the server is asked to make its folder too.',
+      () async {
+        await backend.makeProject(
+          '/home/you/code/weather_app',
+          name: 'weather_app',
+          colour: orange,
+          makeFolder: true,
+        );
+
+        expect(api.calls, [
+          [
+            'makeProject',
+            '/home/you/code/weather_app',
+            'weather_app',
+            '#e0773a',
+            'makeFolder: true',
+          ],
+        ]);
+      },
+    );
 
     test("when New project's folders are read, "
         "then they are the server's, each by its name and folder.", () async {

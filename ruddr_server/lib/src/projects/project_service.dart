@@ -216,14 +216,19 @@ final class ProjectService {
   /// [folder] itself outside git; named [name], or its folder's when
   /// that's blank; in [color], `#rrggbb` in any case, or none. Its palette
   /// is the one a chat's start would give it, which an app from before
-  /// draws.
+  /// draws. With [makeFolder], as you confirmed it (L243), a folder that
+  /// isn't there is made first, with any folders it's in that aren't
+  /// either.
   ///
   /// Throws [AgentException]: `invalid` for a relative folder or a colour
-  /// that isn't `#rrggbb`; `notFound` for no folder there.
+  /// that isn't `#rrggbb`, and for a folder it couldn't make, in the
+  /// system's words, as one in a folder you can't write in or a file in
+  /// its way; `notFound` for no folder there without [makeFolder].
   Future<ProjectView> make(
     String folder, {
     required String name,
     String? color,
+    bool makeFolder = false,
   }) => _find(() async {
     await _read.future;
     final colour = color == null ? null : _colorOf(color);
@@ -235,10 +240,23 @@ final class ProjectService {
       );
     }
     if (!await FileSystemEntity.isDirectory(path)) {
-      throw AgentException(
-        kind: AgentErrorKind.notFound,
-        message: 'no folder at $folder',
-      );
+      if (!makeFolder) {
+        throw AgentException(
+          kind: AgentErrorKind.notFound,
+          message: 'no folder at $folder',
+        );
+      }
+      try {
+        await Directory(path).create(recursive: true);
+      } on FileSystemException catch (error) {
+        throw AgentException(
+          kind: AgentErrorKind.invalid,
+          message:
+              'couldn\'t make a folder at $folder: '
+              '${error.osError?.message ?? error.message}',
+        );
+      }
+      _log('made the folder $path for a new project');
     }
     final id = await _projectFor(path, name: name, color: colour);
     return _counted(_project(id!));

@@ -223,11 +223,13 @@ abstract interface class ServerApi {
   /// picked (S106).
   Stream<wire.ProjectEvent> watchProjects();
 
-  /// `projects.make(folder, name, color)`: New project (S106).
+  /// `projects.make(folder, name, color, makeFolder)`: New project (S106),
+  /// making its folder first with [makeFolder] (L243).
   Future<wire.ProjectView> makeProject(
     String folder,
     String name, {
     String? color,
+    bool? makeFolder,
   });
 
   /// `projects.setColor(projectId, color)`.
@@ -1061,7 +1063,9 @@ class ClientApi implements ServerApi {
     String folder,
     String name, {
     String? color,
-  }) => client.projects.make(folder, name, color: color);
+    bool? makeFolder,
+  }) =>
+      client.projects.make(folder, name, color: color, makeFolder: makeFolder);
 
   @override
   Future<wire.ProjectView> setProjectColor(int projectId, String color) =>

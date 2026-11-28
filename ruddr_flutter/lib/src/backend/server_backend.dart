@@ -350,21 +350,32 @@ final class ServerBackend implements Backend {
     return project;
   }
 
-  /// A folder the server refuses, as one with no folder there, comes as
-  /// [Refused], in its words.
+  /// A folder the server refuses comes as [Refused], in its words, and
+  /// one with no folder there, without [makeFolder], as [NoFolder]. Only a
+  /// make of the folder names it on the wire, so a server from before
+  /// takes every other New project as it did.
   @override
   Future<Project> makeProject(
     String folder, {
     required String name,
     required Color colour,
+    bool makeFolder = false,
   }) async {
     final asked = _tellings;
     try {
       return _answered(
-        await _api.makeProject(folder, name, color: hexOfColour(colour)),
+        await _api.makeProject(
+          folder,
+          name,
+          color: hexOfColour(colour),
+          makeFolder: makeFolder ? true : null,
+        ),
         asked: asked,
       );
     } on wire.AgentException catch (error) {
+      if (!makeFolder && error.kind == wire.AgentErrorKind.notFound) {
+        throw NoFolder(error.message);
+      }
       throw refusedOf(error);
     }
   }
