@@ -75,28 +75,39 @@ void main() {
         : 'ended';
 
     group(
-      'Given Claude launched on claude-opus-5-5 at high, that ran session "s111-ran", its reply by claude-haiku-5-5, and was stopped, so it ended with that session in its transcripts alone, none on its row,',
+      'Given Claude launched on claude-opus-5-5 at high, that ran session "s111-ran", its reply by claude-haiku-5-5, and was stopped, so it ended with that session in its transcripts alone, none on its row, as a server from before S218 left it, '
+      'and the server started again since,',
       () {
         late PauseWorld world;
         late AgentView old;
         late DateTime endedAt;
 
         setUpAll(() async {
-          world = await PauseWorld.start(builder);
+          final before = await PauseWorld.start(builder);
           old = await claudeIn(
-            world,
+            before,
             session: 's111-ran',
             model: 'claude-opus-5-5',
             effort: 'high',
             replyModel: 'claude-haiku-5-5',
             state: 'idle',
           );
-          await stopped(world, old);
-          // As its row keeps it, to the millisecond.
-          endedAt = (await Chat.db.findById(
+          await stopped(before, old);
+          await before.close();
+          final chat = (await Chat.db.findById(builder.build(), old.chatId))!;
+          await Chat.db.updateRow(
             builder.build(),
-            old.chatId,
-          ))!.agentState.endedAt!;
+            chat.copyWith(sessionId: null),
+            columns: (t) => [t.sessionId],
+          );
+          // As its row keeps it, to the millisecond.
+          endedAt = chat.agentState.endedAt!;
+          world = await PauseWorld.start(
+            builder,
+            core: before.core,
+            terminals: before.terminals,
+          );
+          await until(() => world.list.rowOf(old.chatId) != null);
         });
 
         group('when you send it "Go on",', () {
@@ -107,7 +118,9 @@ void main() {
           late List<ChatItem> lines;
 
           setUpAll(() async {
-            final rows = <String>[];
+            // From how it reads as you send it, as the server's start may
+            // tell its row again meanwhile.
+            final rows = [stateOf(world.list.rowOf(old.chatId)!)];
             final listening = world.list.changes.listen((event) {
               if (event.row case final row? when row.chatId == old.chatId) {
                 final state = stateOf(row);
@@ -165,9 +178,9 @@ void main() {
           );
 
           test(
-            'then its row reads paused, resuming and live, in that order.',
+            'then its row reads ended, then paused, resuming and live, in that order.',
             () {
-              expect(states, ['paused', 'resuming', 'live']);
+              expect(states, ['ended', 'paused', 'resuming', 'live']);
             },
           );
 

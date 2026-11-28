@@ -121,6 +121,28 @@ void main() {
         return (lift: lift);
       }
 
+      /// The database refusing every chat row's write of session [session],
+      /// with "the row refuses [session]", until [lift], at the group's end
+      /// at the latest.
+      Future<({Future<void> Function() lift})> refuseSession(
+        String session,
+      ) async {
+        final trigger = 'refuse_session_${session.replaceAll('-', '_')}';
+        await builder.build().db.unsafeExecute('''
+          CREATE TRIGGER $trigger BEFORE UPDATE OF "sessionId" ON "chat"
+          WHEN NEW."sessionId" = '$session'
+          BEGIN SELECT RAISE(ABORT, 'the row refuses $session'); END;
+        ''');
+        Future<void> lift() async {
+          await builder.build().db.unsafeExecute(
+            'DROP TRIGGER IF EXISTS $trigger',
+          );
+        }
+
+        addTearDown(lift);
+        return (lift: lift);
+      }
+
       group(
         'Given a chat\'s row from before its record, with its session,',
         () {
@@ -463,7 +485,7 @@ void main() {
       );
 
       group(
-        'Given a chat on session "s170-last-session" whose terminal hc lost, paused on it in memory alone, the database having refused that pause\'s store,',
+        'Given a chat on session "s170-last-session" whose terminal hc lost, paused on it in memory alone, the database having refused its row\'s write of that session and that pause\'s store,',
         () {
           late PauseWorld world;
           late AgentView agent;
@@ -471,6 +493,7 @@ void main() {
 
           setUpAll(() async {
             world = await PauseWorld.start(builder);
+            final refusedSession = await refuseSession('s170-last-session');
             (agent, _) = await idleChat(world, 's170-last-session');
             final refused = await refuse(agent.chatId, move: 'terminalLost');
             world.terminals.finish(agent.id, reason: 'holder_lost');
@@ -480,6 +503,7 @@ void main() {
                   world.callsTo(agent.id).contains('terminal.rm'),
             );
             before = await stored(agent.chatId);
+            await refusedSession.lift();
             await refused.lift();
           });
 
@@ -525,7 +549,7 @@ void main() {
       );
 
       group(
-        'Given a Claude chat whose terminal named session "s170-only-label" before hc lost it, paused on it in memory alone, the database having refused both its transcript\'s row and that pause\'s store,',
+        'Given a Claude chat whose terminal named session "s170-only-label" before hc lost it, paused on it in memory alone, the database having refused its transcript\'s row, its row\'s write of that session and that pause\'s store,',
         () {
           const session = 's170-only-label';
           late PauseWorld world;
@@ -549,6 +573,7 @@ void main() {
               ),
             );
             final refused = await refuse(agent.chatId, move: 'terminalLost');
+            final refusedSession = await refuseSession(session);
             final path = '${(await scratchFolder()).path}/$session.jsonl';
             await writeLines(path, []);
             await world.labelSession(agent.id, sessionId: session, path: path);
@@ -566,6 +591,7 @@ void main() {
             transcripts = await world.transcripts.transcriptsOf(agent.chatId);
             before = await stored(agent.chatId);
             await builder.build().db.unsafeExecute('DROP TRIGGER $pointer');
+            await refusedSession.lift();
             await refused.lift();
           });
 

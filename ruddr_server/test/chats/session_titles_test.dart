@@ -393,7 +393,12 @@ void main() {
               _claudeTitle('Parser work'),
             ]);
             await world.labelSession(agent.id, sessionId: 'titled', path: path);
-            await until(() => rowOf(world.list, chatId).name == 'Parser work');
+            // Its session's start read too: the rail's read is the next.
+            await until(
+              () =>
+                  rowOf(world.list, chatId).name == 'Parser work' &&
+                  rowOf(world.list, chatId).sessionSince != null,
+            );
           });
 
           test(

@@ -73,12 +73,14 @@ final class ChatChange {
 }
 
 /// What a chat's row takes beside its state as its record moves
-/// (AgentService's `_besides`): its row's change, its columns, and the
-/// launches whose own it writes.
+/// (AgentService's `_besides`): its row's change, its columns, the
+/// launches whose own it writes, and whether it writes the session its
+/// launch named, whose own write failed (S218).
 typedef _Besides = ({
   Chat Function(Chat chat) row,
   List<Column> Function(ChatTable t) columns,
   List<(int, int)> launches,
+  bool session,
 });
 
 /// The chats' agents (SPEC §5.3, §8, §9.6): launch, send, interrupt and stop
@@ -520,6 +522,19 @@ final class AgentService {
   /// in what order: which of two had a session first (§8.5).
   final _sessionSeen = <String, ({String session, int at, int seq})>{};
   var _sessionSeq = 0;
+
+  /// The session each chat's live terminal named last, as [_keepNamed] kept
+  /// it, by hc address (S218).
+  final _sessionsNamed = <String, String>{};
+
+  /// Each chat's latest write of the session its launch named
+  /// ([_keepNamed]), while it goes: the next goes after it, and [close]
+  /// waits for it.
+  final _namedWrites = <int, Future<void>>{};
+
+  /// The chats whose session's write failed ([_keepNamed]): each store of
+  /// its record writes it beside ([_besides]) until one goes in.
+  final _sessionOwed = <int>{};
 
   /// The second agents on a chat or session stopped (§8.5): each stays
   /// stopped, one kill and one line, until its terminal is gone.
@@ -1175,8 +1190,12 @@ final class AgentService {
         ),
       );
       _owedBesides.remove(chatId);
-      // Its launches' own are in: none is written again.
+      // Its launches' own are in: none is written again; nor its session.
       besides?.launches.forEach(_launchRows.remove);
+      if ((besides?.session ?? false) &&
+          chat.sessionId == _chats[chatId]?.sessionId) {
+        _sessionOwed.remove(chatId);
+      }
       if (written case final written?) {
         log!.kept(written);
         // One not seen says so in its thread (compaction-path/p2 A).
@@ -1194,7 +1213,7 @@ final class AgentService {
       // happened, as an end: it moves all the same, in memory, and its
       // record's next move stores it, changed or not, or the next start
       // does, as an end did before its record, with what it took beside
-      // it then, as a pause's session, which hc may no longer tell.
+      // it then, as a launch's own.
       if (move == null || !m.AgentMachine.reports(move)) rethrow;
       stored = false;
       if (besides != null) _owedBesides[chatId] = besides;
@@ -1286,9 +1305,10 @@ final class AgentService {
   /// What chat [chatId]'s row takes beside its state as its record moves
   /// from [before], as last stored, to [after], in the same write: a
   /// launch's own once its terminal is in ([_launchRows]), kept until it's
-  /// stored ([launches]), its session once it pauses on it, or once its
-  /// terminal went with hc, as after WSL restarts: the one its terminal
-  /// named last, else its newest transcript's (§21, S99).
+  /// stored ([launches]). Its session is its live launch's, written as that
+  /// launch names it ([_keepNamed]), never read again at a stop (S218):
+  /// one whose own write failed goes in here, as memory holds it, until a
+  /// store takes it, as a pause took its session before (S170).
   Future<_Besides?> _besides(
     int chatId,
     m.AgentRecord? before,
@@ -1309,33 +1329,14 @@ final class AgentService {
         launches.add((chatId, launch.attempt));
       }
     }
-    // An ended one paused at its end took the session it ran last first
-    // (S111; [_keepLastSession]).
-    final pauses =
-        before?.stand is! m.Ended &&
-        ((after.stand is m.Paused && before?.stand is! m.Paused) ||
-            (after.pausedAt != null && before?.pausedAt == null));
-    if (pauses) {
-      // The session it pauses on: the one its terminal named last, else,
-      // its terminal gone with hc, its newest transcript's. Written with
-      // the pause whatever the row holds in memory, which a store that
-      // failed moved on alone.
-      final address = after.latestTerminal?.address;
-      final session =
-          (address == null
-              ? null
-              : gateway.terminals[address]?.labels['ruddr.session']) ??
-          await _newestSession(chatId);
-      if (session != null) {
-        rows.add((chat) => chat.copyWith(sessionId: session));
-        columns.add((t) => [t.sessionId]);
-      }
-    }
-    if (rows.isEmpty) return null;
+    final session = _sessionOwed.contains(chatId);
+    if (session) columns.add((t) => [t.sessionId]);
+    if (rows.isEmpty && !session) return null;
     return (
       row: (Chat chat) => rows.fold(chat, (row, each) => each(row)),
       columns: (ChatTable t) => [for (final each in columns) ...each(t)],
       launches: launches,
+      session: session,
     );
   }
 
@@ -1354,6 +1355,7 @@ final class AgentService {
       columns: (ChatTable t) =>
           {...owed.columns(t), ...now.columns(t)}.toList(),
       launches: [...owed.launches, ...now.launches],
+      session: owed.session || now.session,
     );
   }
 
@@ -1371,6 +1373,9 @@ final class AgentService {
   /// What shows of chat [chatId]'s record's move from [before] to [after]
   /// (S168): its pause's line once paused, its end's, its resume's.
   void _onMoved(int chatId, m.AgentRecord? before, m.AgentRecord after) {
+    // A terminal it took, as its launch's, or its recovery's after a
+    // restart, may have named its session already (S218).
+    _keepNamed(chatId);
     final was = before?.stand;
     final now = after.stand;
     // A block of its own: its screen tells whether it's a limit's (S219).
@@ -1790,20 +1795,6 @@ final class AgentService {
         when move.kind == m.MoveKind.tryAgain && move.stops == terminal) {
       await _takeQueueAlong(chatId);
     }
-    // A pause's stop, or a relaunch's, keeps the session its terminal
-    // names on the row, as its mark did: what its next launch resumes.
-    // Start fresh and its Undo keep theirs ([startFresh], [undoFresh]).
-    if (record?.openPause != null ||
-        record?.openMove?.kind == m.MoveKind.relaunch) {
-      final session = gateway.terminals[terminal]?.labels['ruddr.session'];
-      if (session != null && session != _chats[chatId]?.sessionId) {
-        await _writeRow(
-          chatId,
-          (chat) => chat.copyWith(sessionId: session),
-          (t) => [t.sessionId],
-        );
-      }
-    }
     // Gone meanwhile, as its end asked again ended it (hc back): nothing
     // left to end.
     if (gateway.terminals[terminal] == null) return;
@@ -1865,6 +1856,8 @@ final class AgentService {
     // Once nothing from hc starts one, each move under way is stored, with
     // its record (S168).
     await _moves.close();
+    // And each session a launch named is on its row (S218).
+    await Future.wait(_namedWrites.values.toList());
     await _fleet.close();
     await _liveLines.close();
     await _limitMenus.close();
@@ -3999,6 +3992,7 @@ final class AgentService {
   Future<void> _forgetNew(Chat chat) async {
     _moves.forget(chat.id!);
     _owedBesides.remove(chat.id);
+    _sessionOwed.remove(chat.id);
     compactionLog?.forget(chat.id!);
     _chats.remove(chat.id);
     await _deleteChat(chat);
@@ -5182,11 +5176,10 @@ final class AgentService {
     final wakes = <int>[];
     for (final each in named.toList()) {
       if (_moves.recordOf(each)?.stand is! m.Ended) continue;
-      await _keepLastSession(each, removes: false);
-      if (_chats[each]?.sessionId == null) {
-        named.remove(each);
-      } else {
+      if (await _keepLastSession(each, removes: false)) {
         wakes.add(each);
+      } else {
+        named.remove(each);
       }
     }
     // An ended one wakes on the session it ran last (S111), its newest
@@ -5201,8 +5194,7 @@ final class AgentService {
           message: 'chat $chatId has no agent running',
         );
       }
-      await _keepLastSession(chatId);
-      if (_chats[chatId]?.sessionId == null) {
+      if (!await _keepLastSession(chatId)) {
         throw AgentException(
           kind: AgentErrorKind.stopped,
           message:
@@ -5363,14 +5355,18 @@ final class AgentService {
 
   /// Keeps on chat [chatId]'s row the session it ran last, ended, as yours
   /// wakes it there (S111): its newest transcript's whose file is there,
-  /// else its row's, as Detach and Start fresh read an ended chat's. Its
-  /// ended terminal goes from hc, as a pause's own end removes one (S104).
-  Future<void> _keepLastSession(int chatId, {bool removes = true}) async {
+  /// else its row's, as Detach and Start fresh read an ended chat's, when
+  /// no transcript of it names that one: its row's names the one its
+  /// launch named (S218), whose file may be gone too. Its ended terminal
+  /// goes from hc, as a pause's own end removes one (S104). Returns whether
+  /// it has one to wake on.
+  Future<bool> _keepLastSession(int chatId, {bool removes = true}) async {
     final chat = _chats[chatId];
-    if (chat == null) return;
+    if (chat == null) return false;
     final ended = _stateOf(chatId).hcAddress;
     final session =
-        await _newestSession(chatId, onDisk: true) ?? chat.sessionId;
+        await _newestSession(chatId, onDisk: true) ??
+        (await _transcribed(chatId, chat.sessionId) ? null : chat.sessionId);
     if (session != null && session != chat.sessionId) {
       await _writeRow(
         chatId,
@@ -5379,6 +5375,26 @@ final class AgentService {
       );
     }
     if (removes) await _removeEnded(ended);
+    return session != null;
+  }
+
+  /// Whether a transcript of chat [chatId]'s names [session]: not for
+  /// none, nor when it can't be read, which is logged.
+  Future<bool> _transcribed(int chatId, String? session) async {
+    if (session == null) return false;
+    try {
+      return await withSession(
+            (db) => ChatTranscript.db.findFirstRow(
+              db,
+              where: (t) =>
+                  t.chatId.equals(chatId) & t.sessionId.equals(session),
+            ),
+          ) !=
+          null;
+    } on Object catch (error) {
+      _log('could not read chat $chatId\'s transcripts: $error');
+      return false;
+    }
   }
 
   /// Whether what the server types for [chatId]'s agent itself, as
@@ -6338,6 +6354,7 @@ final class AgentService {
       _settles.remove(chatId)?.cancel();
       _moves.forget(chatId);
       _owedBesides.remove(chatId);
+      _sessionOwed.remove(chatId);
       compactionLog?.forget(chatId);
       for (final key in [..._timers.keys]) {
         if (key.$1 == chatId) _timers.remove(key)?.cancel();
@@ -7721,6 +7738,80 @@ final class AgentService {
     runsOnRead(chatId, model: model, effort: effort);
   }
 
+  /// Keeps on chat [chatId]'s row the session its launch names (S218;
+  /// §8.6, a resume comes back as the session ran): its record's latest
+  /// terminal's `ruddr.session`, live or finished while hc keeps it, as
+  /// after WSL restarts, and labelled with the chat, at once as it names
+  /// one, and again as it names another, as a `/clear` does, as
+  /// [_keepLabelled] keeps what it runs on.
+  /// That's the one each launch of the chat but a fresh one resumes
+  /// ([_runLaunch]): a pause's resume, a relaunch, a move onto a newer
+  /// version, a switch to another subscription, a restart. Nothing from
+  /// the terminal a Start fresh or its Undo ends, which name the session
+  /// they go to themselves ([undoFresh]), nor from one ended before it;
+  /// nor for a second agent on a session another chat had first (§8.5).
+  /// In memory now, then on its row, each write after the one before; a
+  /// failed one is logged, and its record's next store writes it
+  /// ([_sessionOwed]).
+  void _keepNamed(int chatId) {
+    final record = _moves.recordOf(chatId);
+    final latest = record?.latestTerminal;
+    if (latest == null) return;
+    if (record!.openMove case m.MoveRec(
+      kind: m.MoveKind.fresh || m.MoveKind.undo,
+      :final stops,
+    ) when stops == latest.address || !latest.live) {
+      return;
+    }
+    // At that address, hc's terminal labelled with this chat, which a core
+    // started since may give another's.
+    final terminal = gateway.terminals[latest.address];
+    final session = terminal?.labels['ruddr.session'];
+    if (session == null ||
+        chatIdOf(terminal!) != chatId ||
+        _sessionsNamed[latest.address] == session ||
+        _secondFor(terminal) != null) {
+      return;
+    }
+    _sessionsNamed[latest.address] = session;
+    final chat = _chats[chatId];
+    if (chat == null || chat.sessionId == session) return;
+    _chats[chatId] = chat.copyWith(sessionId: session);
+    _log('chat $chatId runs session $session');
+    final write = (_namedWrites[chatId] ?? Future<void>.value()).then((
+      _,
+    ) async {
+      // As the row holds it in memory then, and again while memory moved
+      // on as it went: a write of the row's own that went in meanwhile,
+      // as Undo's, never lies under this one's.
+      String? written;
+      for (;;) {
+        final now = _chats[chatId];
+        if (now == null || now.sessionId == written) return;
+        try {
+          await withSession(
+            (db) => Chat.db.updateRow(db, now, columns: (t) => [t.sessionId]),
+          );
+          written = now.sessionId;
+          _sessionOwed.remove(chatId);
+        } on Object catch (error) {
+          // Its record's next store writes it, as memory holds it then.
+          _sessionOwed.add(chatId);
+          _log('could not keep chat $chatId\'s session $session: $error');
+          return;
+        }
+      }
+    });
+    _namedWrites[chatId] = write;
+    unawaited(
+      write.whenComplete(() {
+        if (identical(_namedWrites[chatId], write)) {
+          _namedWrites.remove(chatId);
+        }
+      }),
+    );
+  }
+
   /// Keeps [model], [effort] and [permissionMode] as [chatId]'s launch's:
   /// in memory now, then on its row.
   void _keepLaunch(
@@ -7879,7 +7970,9 @@ final class AgentService {
     final leaving = await _leavingOut(_chats[chatId]!.agentKind, role);
     final chat = _chats[chatId]!;
     final fresh = launch.kind == m.LaunchKind.fresh;
-    // Undo's is the earlier session, its row's again ([undoFresh]).
+    // The session its live launch named last, as its row keeps it
+    // ([_keepNamed]); Undo's is the earlier one, its row's again
+    // ([undoFresh]).
     final session = fresh ? null : chat.sessionId;
     final skills = _skillsFor(chat.agentKind, chat.coordinatorChatId);
     // A token of its own, made with the secret the row keeps (§20).
@@ -8502,6 +8595,7 @@ final class AgentService {
       case HcRemoved(:final terminal):
         _drop(terminal.address);
         _sessionSeen.remove(terminal.address);
+        _sessionsNamed.remove(terminal.address);
         _stoppingSeconds.remove(terminal.address);
         _strays.remove(terminal.address);
         _reportTerminal(terminal, removed: true);
@@ -8608,6 +8702,7 @@ final class AgentService {
     if (!live!.named && terminal.labels['ruddr.session'] != null) {
       _report(chatId, m.SessionKnown(address));
     }
+    _keepNamed(chatId!);
     // The version it launched on, by its label, until its transcript names
     // its own (S147).
     if (live.version == null) {
@@ -8615,7 +8710,7 @@ final class AgentService {
         _report(chatId, m.VersionRead(address, version, launched: true));
       }
     }
-    final view = _views[address] ?? _viewFor(terminal, chatId!);
+    final view = _views[address] ?? _viewFor(terminal, chatId);
     final word = (
       view.status?.state ?? AgentState.unknown,
       view.pendingApprovals.isNotEmpty,
@@ -8786,6 +8881,7 @@ final class AgentService {
     bool unlisted(String address) => !terminals.containsKey(address);
     _stoppingSeconds.removeWhere(unlisted);
     _sessionSeen.removeWhere((address, _) => unlisted(address));
+    _sessionsNamed.removeWhere((address, _) => unlisted(address));
     _strangers.removeWhere(unlisted);
     for (final address in _readiness.keys.where(unlisted).toList()) {
       _readiness.remove(address)?.cancel();

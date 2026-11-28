@@ -71,8 +71,8 @@ final class AgentMoves {
 
   /// The chats whose record moved in memory alone, its store failed (S170),
   /// each with what the store owes: the record as it was last stored, from
-  /// which the next store takes what its row writes beside it, as a pause's
-  /// session, and the log's rows that never went in. The next move taken
+  /// which the next store takes what its row writes beside it, as a
+  /// launch's own, and the log's rows that never went in. The next move taken
   /// stores it all, whether or not that move changes it.
   final _unsaved = <int, ({AgentRecord? stored, List<MoveLog> logs})>{};
   final _turns = <int, Future<void>>{};
