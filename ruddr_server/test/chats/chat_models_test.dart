@@ -596,7 +596,7 @@ void main() {
     );
 
     group(
-      'Given a paused chat whose record holds your message "Plan the parser." and its reply "Planned.", its decision shell/p1 waiting on you and your draft "Docked, I think.", '
+      'Given a paused chat whose record holds your message "Plan the parser." and its reply "Planned.", its decision shell/p1 waiting on you, your draft "Docked, I think." and its pause\'s line, '
       'and the model a device\'s stream told of it,',
       () {
         late ModelWorld world;
@@ -619,12 +619,16 @@ void main() {
           );
           await world.chats.agents.setDraft(chat.chatId, 'Docked, I think.');
           // Paused, its archive only marks it: its pause's line is in the
-          // model told (S168).
+          // model told (S168). The line is recorded after the record stands
+          // paused, so the model is read once the chat's lines hold it, as
+          // a model reads them (S247).
           await world.rests(chat);
           await world.chats.agents.ask(chat.chatId, const m.Pause());
-          await world.chats.agents.until(
-            chat.chatId,
-            (record) => record.stand is m.Paused,
+          await until(
+            () => world.chats.agents
+                .pauseLinesOf(chat.chatId)
+                .any((line) => line.kind == ChatItemKind.paused),
+            what: 'its pause\'s line',
           );
           told = await world.watch().modelOf(chat.chatId);
         });
