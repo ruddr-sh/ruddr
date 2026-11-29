@@ -24,7 +24,7 @@ import '../widgets/whole_pixels.dart';
 import '../widgets/tip.dart';
 import 'attention.dart';
 import 'chat_avatar.dart';
-import 'context_donut.dart' show ContextFigure;
+import 'context_donut.dart' show ContextFigure, tokensLabel;
 import 'interrupted.dart';
 import 'message_text.dart';
 import 'open_chat.dart';
@@ -704,6 +704,10 @@ class StripRow extends HookConsumerWidget {
         : null;
     final pausedAt = member.pausedAt;
     final commandSince = member.commandSince;
+    // What you picked for it that waits, its role and what it runs on, as
+    // the row names it until it runs on it (polish.md, *9*; L253).
+    final comes = comesOf(member);
+    final agent = ref.watch(agentProvider(member.kind)).name;
     // A paused member's step says since when, which changes at midnight,
     // and one running a command how long it has run.
     // A usage limit's wait says when it goes on in its word, which changes
@@ -739,6 +743,17 @@ class StripRow extends HookConsumerWidget {
           command,
           commandSince == null ? null : spanLabel(now.difference(commandSince)),
         ),
+      ),
+      // What it picked as it applies (polish.md, *9*; L253): its
+      // compaction first, then the switch, each naming what comes.
+      Chat(pickStep: PickStep.compacting) => Text(
+        'Compacting${switch (member.context) {
+          final context? => ' ${tokensLabel(context.tokens)}',
+          null => '',
+        }}, then switching',
+      ),
+      Chat(pickStep: PickStep.switching) when comes != null => Text(
+        'Switching to $comes',
       ),
       // What it says it does, as its bubble reads it (A69).
       _ => MessageLine(member.status ?? ''),
@@ -807,30 +822,34 @@ class StripRow extends HookConsumerWidget {
                           ),
                         ],
                       ),
+                      // While a pick waits, an arrow opens in before what
+                      // comes, in ink, and what it runs on until then is
+                      // its tip; both fold back as it runs on it
+                      // (polish.md, *9*; L253).
                       Row(
                         children: [
-                          // The ring opens in before what it runs on as a
-                          // pick comes to wait, and folds as it applies.
                           Fold(
                             axis: Axis.horizontal,
-                            child: !member.pickWaits
+                            child: comes == null
                                 ? null
                                 : const Padding(
                                     padding: EdgeInsets.only(right: 6),
-                                    child: SizedBox.square(
-                                      dimension: 7,
-                                      child: PickRing(
-                                        ground: Color(0x00000000),
-                                        stroke: 1.3,
-                                      ),
-                                    ),
+                                    child: Text('\u2192'),
                                   ),
                           ),
                           Flexible(
-                            child: Text(
-                              member.runsOn?.label ??
-                                  ref.watch(agentProvider(member.kind)).name,
-                            ),
+                            child: comes == null
+                                ? Text(member.runsOn?.label ?? agent)
+                                : Tip(
+                                    tip: waitsTip(member, agent),
+                                    child: Text(
+                                      comes,
+                                      style: TextStyle(
+                                        color: palette.ink,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
                           ),
                         ],
                       ),
@@ -1142,6 +1161,40 @@ enum WordLook {
 /// its tip; the rest are hc's. With [waits], one of its units waits on you,
 /// which its word says in an Allow?'s look unless [waitsShow] says
 /// otherwise.
+/// What waits for [member] to take, as its row names it after the arrow
+/// (polish.md, *9*; L253): the role you gave it, no role as `no role`,
+/// then what you picked for it to run on, `coordinator · astra · high`;
+/// null with none waiting.
+String? comesOf(Chat member) {
+  final taken = member.takesRole;
+  final pick = member.pick;
+  if (taken == null && pick == null) return null;
+  return [
+    if (taken != null) taken.role ?? 'no role',
+    if (pick != null) pick.label,
+  ].join(' \u00b7 ');
+}
+
+/// What [member] runs on until what waits is in, as its row's tip says
+/// it (design page 40, `#d-pick`): `Runs on astra · xhigh until its turn
+/// ends`, as its role, or with none, when one waits, [agent] standing for
+/// a model none names; until it resumes, paused, and until it switches
+/// once its turn is over.
+String waitsTip(Chat member, String agent) {
+  final until = member.paused
+      ? 'until it resumes'
+      : member.atWork
+      ? 'until its turn ends'
+      : 'until it switches';
+  return [
+    'Runs',
+    if (member.pick != null) 'on ${member.runsOn?.label ?? agent}',
+    if (member.takesRole != null)
+      member.role == null ? 'with no role' : 'as ${member.role}',
+    until,
+  ].join(' ');
+}
+
 class StatusWord extends StatelessWidget {
   const StatusWord({
     super.key,
@@ -1198,7 +1251,7 @@ class StatusWord extends StatelessWidget {
     // move begun at rest has no word of its own, and reads as at rest.
     final busy = member.compactingSince != null
         ? 'compacting'
-        : member.switchingTo != null
+        : member.switchingTo != null || member.pickStep == PickStep.switching
         ? 'switching'
         : null;
     final look = switch (member) {
@@ -1222,6 +1275,10 @@ class StatusWord extends StatelessWidget {
     // request on, and resuming on its way back, until a terminal joins.
     final word = ended
         ? 'ended'
+        // A pick or a role switching in says so over the pause and the
+        // resume its relaunch takes (polish.md, *9*; L253).
+        : member.pickStep == PickStep.switching && !member.paused
+        ? 'switching'
         : member.resuming
         ? 'resuming'
         : member.paused

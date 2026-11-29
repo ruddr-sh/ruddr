@@ -38,6 +38,43 @@ void main() {
     },
   );
 
+  test("Given Retry fix's row, Opus · high picked and its commands going in, "
+      'when the app maps it, '
+      'then the chat has Opus · high to come, switching.', () {
+    final chat = chatOf(
+      retryFixRow().copyWith(
+        runsOn: wire.RunsOn(model: 'Opus', effort: 'max'),
+        pick: wire.RunsOn(model: 'Opus', effort: 'high'),
+        pickStep: wire.PickPhase.switching,
+      ),
+    );
+
+    expect(
+      (chat.pick, chat.pickStep),
+      (const RunsOn('Opus', 'high'), PickStep.switching),
+    );
+  });
+
+  test(
+    "Given Retry fix's row, Opus · high picked and the compaction it asked for running, "
+    'when the app maps it, '
+    'then the chat has Opus · high to come, compacting.',
+    () {
+      final chat = chatOf(
+        retryFixRow().copyWith(
+          runsOn: wire.RunsOn(model: 'Opus', effort: 'max'),
+          pick: wire.RunsOn(model: 'Opus', effort: 'high'),
+          pickStep: wire.PickPhase.compacting,
+        ),
+      );
+
+      expect(
+        (chat.pick, chat.pickStep),
+        (const RunsOn('Opus', 'high'), PickStep.compacting),
+      );
+    },
+  );
+
   test("Given Retry fix's row from a server that says nothing of models, "
       'when the app maps it, '
       'then the chat has no role, runs on nothing known and has no pick.', () {

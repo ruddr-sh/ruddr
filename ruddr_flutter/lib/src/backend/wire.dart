@@ -194,6 +194,12 @@ Chat chatOf(
       final taken? => TakenRole(taken.role),
       null => null,
     },
+    // Where it stands as it applies (S237): compacting, then switching.
+    pickStep: switch (row.pickStep) {
+      wire.PickPhase.compacting => PickStep.compacting,
+      wire.PickPhase.switching => PickStep.switching,
+      wire.PickPhase.unknown || null => null,
+    },
     // Archived, at the list's foot until Reopen (S101).
     archivedAt: row.archivedAt,
     // Whether its record holds an artifact, for its Pages door with no

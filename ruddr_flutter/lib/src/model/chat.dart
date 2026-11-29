@@ -20,6 +20,17 @@ enum AgentState {
   stopped,
 }
 
+/// Where a pick of what a chat's agent runs on, or a role you gave it,
+/// stands as it applies, as its row tells it (S237; polish.md, *A model or
+/// effort on its way*).
+enum PickStep {
+  /// Its compaction runs first, asked by the pick.
+  compacting,
+
+  /// The move that applies it is open, until its session runs on it.
+  switching,
+}
+
 /// What a pause or a compaction of a chat's agent is at, as its row tells
 /// it (SPEC §21, §22; S50).
 enum Underway {
@@ -608,6 +619,7 @@ class Chat {
     this.runsOn,
     this.pick,
     this.takesRole,
+    this.pickStep,
     this.newsThread,
     this.archivedAt,
     this.comingIn,
@@ -850,6 +862,11 @@ class Chat {
   /// its role (L215), as the ring on its avatar says.
   bool get pickWaits => pick != null || takesRole != null;
 
+  /// Where what waits in [pick] or [takesRole] stands as it applies
+  /// (S237): compacting, then switching; null while it waits, and with
+  /// none.
+  final PickStep? pickStep;
+
   /// The thread its row's line names with its news until you read it
   /// (threads.md, *The list's dot*): the latest with a message of its
   /// agent's you haven't read, in a thread you wrote in or one its agent
@@ -1050,6 +1067,7 @@ class Chat {
     Object? role = _same,
     Object? pick = _same,
     Object? takesRole = _same,
+    Object? pickStep = _same,
     Object? newsThread = _same,
     Object? archivedAt = _same,
     Object? comingIn = _same,
@@ -1117,6 +1135,9 @@ class Chat {
     takesRole: identical(takesRole, _same)
         ? this.takesRole
         : takesRole as TakenRole?,
+    pickStep: identical(pickStep, _same)
+        ? this.pickStep
+        : pickStep as PickStep?,
     newsThread: identical(newsThread, _same)
         ? this.newsThread
         : newsThread as ChatThread?,
@@ -1177,6 +1198,7 @@ class Chat {
     runsOn: runsOn,
     pick: pick,
     takesRole: takesRole,
+    pickStep: pickStep,
     newsThread: newsThread,
     archivedAt: archivedAt,
     comingIn: comingIn,
