@@ -2034,6 +2034,7 @@ final class Units implements OwedLines, TeamUnits {
       } else {
         await _givenBack(now, refused);
       }
+      await _halfEnded(now);
       return true;
     } on _Stopped {
       return false;
@@ -2134,7 +2135,9 @@ final class Units implements OwedLines, TeamUnits {
   /// entries' halves, the first half first, which take its place in the
   /// queue and are checked as they are, the lands called after it waiting
   /// till they ended (S227): its row ends split in the same transaction as
-  /// theirs are written, and what it made for its check goes.
+  /// theirs are written, with its coordinator's wake, which names them and
+  /// says what failed, its failing lines and where its log is (S240). What
+  /// it made for its check stays till both its halves ended ([_halfEnded]).
   ///
   /// Throws [_Stopped] once the units close, and [_Forgotten] once its
   /// chat's delete began, or once its row went.
@@ -2165,10 +2168,24 @@ final class Units implements OwedLines, TeamUnits {
       half(entries.sublist(0, cut), '0'),
       half(entries.sublist(cut), '1'),
     ];
+    final at = _now().toUtc();
     final ended = land.copyWith(
       phase: LandPhase.split,
-      endedAt: _now().toUtc(),
+      endedAt: at,
       words: 'split: ${failure.words}',
+    );
+    final where = _whereOf(land, failure);
+    final wake = (
+      chatId: land.coordinatorChatId,
+      line:
+          '${entries.any((entry) => entry.unit != null) ? 'unit ' : ''}'
+          '${_entriesNamed(entries)} split: ${failure.words}'
+          '${where.isEmpty ? '' : ' · $where'}'
+          ' · its halves check in turn: '
+          '${_entriesNamed(entries.sublist(0, cut))}, then '
+          '${_entriesNamed(entries.sublist(cut))}'
+          '${failure.lines.isEmpty ? '' : '\n${failure.lines}'}',
+      wakes: true,
     );
     final made = await withSession(
       (session) => session.db.transaction((transaction) async {
@@ -2176,32 +2193,89 @@ final class Units implements OwedLines, TeamUnits {
             null) {
           return null;
         }
-        return [
-          for (final each in halves)
-            await UnitLand.db.insertRow(
+        return (
+          halves: [
+            for (final each in halves)
+              await UnitLand.db.insertRow(
+                session,
+                each,
+                transaction: transaction,
+              ),
+          ],
+          owed: [
+            await UnitLine.db.insertRow(
               session,
-              each,
+              _lineRow(ended, wake, at),
               transaction: transaction,
             ),
-        ];
+          ],
+        );
       }),
     );
     if (made == null) throw const _Forgotten();
     _open.remove(land.key);
     _uncount(land.key);
-    for (final each in made) {
+    for (final each in made.halves) {
       _open[each.key] = each;
       _count(each);
     }
+    _keep(made.owed);
     _log(
       'the check of ${names.join(' ')} failed: ${failure.words}; split into '
-      '${[for (final each in made) _landNames(each).join(' ')].join(' and ')}',
+      '${[for (final each in made.halves) _landNames(each).join(' ')].join(' and ')}',
     );
+  }
+
+  /// What split land [land]'s parent made for its check goes once [land],
+  /// one of its halves, ended and so did its other half (S240): till then
+  /// its log stays, for you to read as its halves check. What fails is
+  /// logged, and left for the next start ([_isLeftover]).
+  Future<void> _halfEnded(UnitLand land) async {
+    final (which, root) = (land.half, land.splitOf);
+    if (which == null || root == null) return;
+    final over = which.substring(0, which.length - 1);
     try {
-      await _removeLand(ended, names);
+      final rows = await withSession(
+        (session) => UnitLand.db.find(
+          session,
+          where: (t) => t.id.equals(root) | t.splitOf.equals(root),
+        ),
+      );
+      final split = rows
+          .where(
+            (each) => over.isEmpty
+                ? each.id == root
+                : each.splitOf == root && each.half == over,
+          )
+          .firstOrNull;
+      if (split == null ||
+          split.phase != LandPhase.split ||
+          !_halvesEnded(split, rows)) {
+        return;
+      }
+      await _removeLand(split, _landNames(split));
     } on Object catch (error) {
-      _log('could not clear what the land of ${names.join(' ')} made: $error');
+      _log(
+        'could not clear what the split of ${_landNames(land).join(' ')} '
+        'made: $error',
+      );
     }
+  }
+
+  /// Whether both halves of [split], a land whose check split, ended,
+  /// among [rows], the lands of its first land's split: a half no row
+  /// holds went with it.
+  static bool _halvesEnded(UnitLand split, Iterable<UnitLand> rows) {
+    final root = split.splitOf ?? split.id;
+    final over = split.half ?? '';
+    return rows.every(
+      (each) =>
+          each.splitOf != root ||
+          each.half == null ||
+          each.half!.length != over.length + 1 ||
+          !each.half!.startsWith(over) ||
+          each.endedAt != null,
+    );
   }
 
   /// Ends [land], of one entry, whose check [failure] failed, which
@@ -2308,13 +2382,7 @@ final class Units implements OwedLines, TeamUnits {
           for (final line in lines)
             await UnitLine.db.insertRow(
               session,
-              UnitLine(
-                chatId: line.chatId,
-                unitId: _units[ended.units.firstOrNull]?.id,
-                at: at,
-                line: line.line,
-                wakes: line.wakes,
-              ),
+              _lineRow(ended, line, at),
               transaction: transaction,
             ),
         ];
@@ -2324,6 +2392,15 @@ final class Units implements OwedLines, TeamUnits {
     _uncount(ended.key);
     _keep(owed);
   }
+
+  /// [line]'s row, owed at [at] as [land] ends, on its first unit.
+  UnitLine _lineRow(UnitLand land, _Line line, DateTime at) => UnitLine(
+    chatId: line.chatId,
+    unitId: _units[land.units.firstOrNull]?.id,
+    at: at,
+    line: line.line,
+    wakes: line.wakes,
+  );
 
   /// Whether [land]'s coordinator's chat was deleted (S164): the agents
   /// hold its row no more from its delete's start, before its units' rows
@@ -2449,7 +2526,8 @@ final class Units implements OwedLines, TeamUnits {
   /// - what an ended land made for its check, its after-land script's
   ///   left, once it landed, or once it failed and one of its units landed
   ///   or was dropped, as the land that lands it clears it
-  ///   ([_landCleared]);
+  ///   ([_landCleared]), or once it split and both its halves ended, as
+  ///   the second to end clears it ([_halfEnded], S240);
   /// - what a land made before S164, named by its units, once each is
   ///   landed or dropped;
   /// - a unit's review worktree, once the units of its name there are
@@ -2469,7 +2547,9 @@ final class Units implements OwedLines, TeamUnits {
       if (land == null || !kept.contains(key)) return true;
       return !name.startsWith('after-') &&
           land.endedAt != null &&
-          _isCleared(land);
+          (land.phase == LandPhase.split
+              ? _halvesEnded(land, lands.values)
+              : _isCleared(land));
     }
     if (ReviewWorktrees.landUnitsOf(name) case final named?) {
       return named.every((unit) => _isOverByName(unit, units));
@@ -2481,11 +2561,10 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   /// Whether what ended land [land] made for its check goes: it landed,
-  /// or split into its halves (S227), or it failed and one of its units
-  /// landed or was dropped since.
+  /// or it failed and one of its units landed or was dropped since. A
+  /// split's goes once both its halves ended ([_halvesEnded], S240).
   bool _isCleared(UnitLand land) =>
       land.phase == LandPhase.landed ||
-      land.phase == LandPhase.split ||
       (land.phase == LandPhase.failed &&
           land.units.any((id) => _units[id] != null && _isOver(_units[id]!)));
 
@@ -2719,7 +2798,7 @@ final class Units implements OwedLines, TeamUnits {
         throw _CheckFails(
           'its check failed with exit ${ran.exit}',
           tail: ran.tail,
-          lines: await Landing.lastLines(run.output, findingLines),
+          lines: await _failingLines(log, run),
           log: log,
         );
       }
@@ -2733,9 +2812,27 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   /// How many of a failed check's last lines the findings that give its
-  /// unit back carry (S227): under the guard, its summary and the digest
-  /// of its failures.
+  /// unit back and its split's wake carry (S227; S240), of its log, and
+  /// under a guard, of the guard's own words too.
   static const findingLines = 40;
+
+  /// What a check that failed said, for the findings that give its unit
+  /// back and its split's wake (S227; S240): its log's last lines, what
+  /// the check printed, a format, changelog, `pub get` or analyze failure
+  /// among them; then, under a guard, the guard's own last lines from its
+  /// [run]'s output, its summary and its digest of the failing tests, but
+  /// for those the log's already show, as the guard writes its summary to
+  /// both.
+  static Future<String> _failingLines(String log, LandFiles run) async {
+    final logged = await Landing.lastLines(log, findingLines);
+    if (run.output == log) return logged;
+    final shown = logged.split('\n').toSet();
+    final guard = (await Landing.lastLines(
+      run.output,
+      findingLines,
+    )).split('\n').where((line) => line.isNotEmpty && !shown.contains(line));
+    return [?logged.isEmpty ? null : logged, ...guard].join('\n');
+  }
 
   /// The checks of a land at [place] whose patches touch [paths] (S227):
   /// its project's, then each part's that one of them is in, in the order
@@ -4732,12 +4829,25 @@ final class Units implements OwedLines, TeamUnits {
   ];
 
   /// [chain]'s names, as `S79 and S80`.
-  static String _namesOf(List<TeamUnit> chain) => switch (chain) {
+  static String _namesOf(List<TeamUnit> chain) =>
+      _listed([for (final unit in chain) unit.name]);
+
+  /// [names] as a sentence lists them: `S80, S81 and S82`.
+  static String _listed(List<String> names) => switch (names) {
     [] => '',
-    [final only] => only.name,
-    [...final rest, final last] =>
-      '${rest.map((unit) => unit.name).join(', ')} and ${last.name}',
+    [final only] => only,
+    [...final rest, final last] => '${rest.join(', ')} and $last',
   };
+
+  /// What [entries] commit, listed ([_listed]): each unit by its name, and
+  /// your own commit by its message's first line.
+  String _entriesNamed(List<LandEntry> entries) => _listed([
+    for (final entry in entries)
+      switch (entry.unit) {
+        null => 'your commit "${entry.message.split('\n').first}"',
+        final id => _units[id]?.name ?? '#$id',
+      },
+  ]);
 
   /// Who has [unit] in hand while it's handed: its reviewer in review, else
   /// its member.
@@ -4909,7 +5019,11 @@ final class Units implements OwedLines, TeamUnits {
           session,
           where: (t) =>
               t.coordinatorChatId.inSet(ids) &
-              t.phase.inSet({LandPhase.landed, LandPhase.failed}),
+              t.phase.inSet({
+                LandPhase.landed,
+                LandPhase.failed,
+                LandPhase.split,
+              }),
         ),
       );
       for (final land in ended) {

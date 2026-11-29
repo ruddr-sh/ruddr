@@ -14,7 +14,9 @@ import 'support/unit_world.dart';
 /// of design/patches): `ruddr unit land` queues them, and the units waiting
 /// when a check starts go into it together, each still a commit of its own;
 /// a check that fails is split in two, and again, until it finds its unit,
-/// which goes back to its member with why, and the rest land; the check
+/// which goes back to its member with why, and the rest land, each split
+/// waking you with what failed and keeping its log till its halves ended
+/// (S240); the check
 /// comes from the parts a unit's patch touches, as the team's settings
 /// declare them, and each part's after-step runs once it landed; your own
 /// commit waits its turn in the same queue; and a queue the server restarts
@@ -193,6 +195,7 @@ projects:
             late TeamUnit failing;
             late List<String> findings;
             late List<String> wakes;
+            late List<String> splits;
 
             setUpAll(() async {
               await world.units.land(
@@ -225,6 +228,10 @@ projects:
               failing = await world.unitOf(coordinator, 'S83');
               findings = await world.lineIn(implementer, 'unit S83 findings');
               wakes = await world.wakesOf(coordinator);
+              splits = [
+                for (final land in await world.landsOf(coordinator))
+                  if (land.phase == LandPhase.split) land.worktree!,
+              ];
             });
 
             test(
@@ -286,7 +293,7 @@ projects:
             );
 
             test(
-              'then you were woken once, as S83 went back, beside the passes.',
+              'then you were woken as the three split, as S82 and S83 split, and as S83 went back, beside the passes, each time with its failing line.',
               () {
                 expect(
                   [
@@ -295,12 +302,432 @@ projects:
                   ],
                   [
                     [
+                      'unit S81, S82 and S83 split: its check failed with '
+                          'exit 3 · its log ${splits.first}.log · its worktree '
+                          '${splits.first} · its halves check in turn: S81, '
+                          'then S82 and S83',
+                      's83.txt is wrong',
+                    ],
+                    [
+                      'unit S82 and S83 split: its check failed with exit 3 · '
+                          'its log ${splits.last}.log · its worktree '
+                          '${splits.last} · its halves check in turn: S82, '
+                          'then S83',
+                      's83.txt is wrong',
+                    ],
+                    [
                       startsWith(
                         'unit S83 went back to server-implementer, round 1: '
                         'its check failed with exit 3 · its log ',
                       ),
                       's83.txt is wrong',
                     ],
+                  ],
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, with parts s81, of s81.txt, and s83, of s83.txt, each checked by a check that waits at a gate, passing once the gate says long, '
+        'and S81 and S83 passed, writing s81.txt and s83.txt,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late String scripts;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            final implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            final reviewer = await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            scripts = await gatedFolder();
+            final gated = gatedCheck(
+              scripts,
+              passingWord: 'long',
+              failureExit: 3,
+            );
+            await File(world.teamYaml).writeAsString('''
+$quietTeam
+projects:
+  app:
+    branch: main
+    parts:
+      s81:
+        paths: [s81.txt]
+        check: '$gated'
+      s83:
+        paths: [s83.txt]
+        check: '$gated'
+''');
+            for (final name in ['S81', 'S83']) {
+              await world.passedWith(
+                coordinator,
+                implementer,
+                reviewer,
+                name,
+                await world.patchWriting(coordinator, {
+                  '${name.toLowerCase()}.txt': '$name\n',
+                }),
+              );
+            }
+          });
+
+          group(
+            'when you land the two together, and the gate says long to s81\'s check and short to s83\'s, so their check fails,',
+            () {
+              late List<String> wake;
+              late int splitWakes;
+              late List<List<Object>> lands;
+              late UnitLand split;
+              late List<bool> kept;
+
+              setUpAll(() async {
+                await world.units.land(
+                  coordinator.token,
+                  ['S81', 'S83'],
+                  message: 'feat: Add S81\nfeat: Add S83',
+                );
+                await untilChecking(scripts);
+                await sayThenUntilNext(scripts, 'long');
+                await sayThenUntilNext(scripts, 'short');
+                wake = await world.lineIn(
+                  coordinator,
+                  'unit S81 and S83 split:',
+                );
+                splitWakes = [
+                  for (final watch in world.watchesOf(coordinator))
+                    for (final line in watch)
+                      if (line.contains(' split: ')) line,
+                ].length;
+                final names = {
+                  for (final unit in world.units.unitsOf(coordinator.chatId))
+                    unit.id: unit.name,
+                };
+                final rows = await world.landsOf(coordinator);
+                lands = [
+                  for (final land in rows)
+                    [
+                      [for (final id in land.units) names[id]!],
+                      land.phase,
+                    ],
+                ];
+                split = rows.first;
+                kept = [
+                  Directory(split.worktree!).existsSync(),
+                  File('${split.worktree}.log').existsSync(),
+                ];
+              });
+
+              test(
+                'then you were woken once, as it split, with what failed, its log, its worktree, its halves and its failing lines.',
+                () {
+                  expect(
+                    [splitWakes, wake],
+                    [
+                      1,
+                      [
+                        'unit S81 and S83 split: its check failed with exit 3 '
+                            '· its log ${split.worktree}.log · its worktree '
+                            '${split.worktree} · its halves check in turn: '
+                            'S81, then S83',
+                        'notes are long',
+                        'notes are short',
+                      ],
+                    ],
+                  );
+                },
+              );
+
+              test(
+                'then its halves took its place in the queue: S81 checks, and S83 waits.',
+                () {
+                  expect(lands, [
+                    [
+                      ['S81', 'S83'],
+                      LandPhase.split,
+                    ],
+                    [
+                      ['S81'],
+                      LandPhase.checking,
+                    ],
+                    [
+                      ['S83'],
+                      LandPhase.queued,
+                    ],
+                  ]);
+                },
+              );
+
+              test(
+                'then its worktree and its log are still there while S81 checks.',
+                () {
+                  expect(kept, [true, true]);
+                },
+              );
+
+              group(
+                'and once the gate says long to S81\'s check, so S81 lands and S83 checks,',
+                () {
+                  late List<LandPhase> phases;
+                  late List<bool> stayed;
+
+                  setUpAll(() async {
+                    await sayThenUntilNext(scripts, 'long');
+                    phases = [
+                      for (final land in await world.landsOf(coordinator))
+                        land.phase,
+                    ];
+                    stayed = [
+                      Directory(split.worktree!).existsSync(),
+                      File('${split.worktree}.log').existsSync(),
+                    ];
+                  });
+
+                  test(
+                    'then its worktree and its log are still there while S83 checks, S81 landed.',
+                    () {
+                      expect(
+                        [phases, stayed],
+                        [
+                          [
+                            LandPhase.split,
+                            LandPhase.landed,
+                            LandPhase.checking,
+                          ],
+                          [true, true],
+                        ],
+                      );
+                    },
+                  );
+
+                  group(
+                    'and once the gate says short to S83\'s check, so S83 goes back,',
+                    () {
+                      late List<LandPhase> phases;
+                      late List<bool> left;
+
+                      setUpAll(() async {
+                        await say(scripts, 'short');
+                        await world.units.lands;
+                        phases = [
+                          for (final land in await world.landsOf(coordinator))
+                            land.phase,
+                        ];
+                        left = [
+                          Directory(split.worktree!).existsSync(),
+                          File('${split.worktree}.log').existsSync(),
+                        ];
+                      });
+
+                      test(
+                        'then its worktree and its log are gone, its halves ended.',
+                        () {
+                          expect(
+                            [phases, left],
+                            [
+                              [
+                                LandPhase.split,
+                                LandPhase.landed,
+                                LandPhase.failed,
+                              ],
+                              [false, false],
+                            ],
+                          );
+                        },
+                      );
+                    },
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, with parts s81, of s81.txt, and s83, of s83.txt, each checked by a check that waits at a gate, passing once the gate says long, '
+        'and S81 and S83, landing together, their check split as the gate said long to s81\'s check and short to s83\'s, S81\'s half checking at the gate,',
+        () {
+          late UnitWorld world;
+          late UnitLand split;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            final coordinator = await world.coordinator();
+            final implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            final reviewer = await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            final scripts = await gatedFolder();
+            final gated = gatedCheck(
+              scripts,
+              passingWord: 'long',
+              failureExit: 3,
+            );
+            await File(world.teamYaml).writeAsString('''
+$quietTeam
+projects:
+  app:
+    branch: main
+    parts:
+      s81:
+        paths: [s81.txt]
+        check: '$gated'
+      s83:
+        paths: [s83.txt]
+        check: '$gated'
+''');
+            for (final name in ['S81', 'S83']) {
+              await world.passedWith(
+                coordinator,
+                implementer,
+                reviewer,
+                name,
+                await world.patchWriting(coordinator, {
+                  '${name.toLowerCase()}.txt': '$name\n',
+                }),
+              );
+            }
+            await world.units.land(
+              coordinator.token,
+              ['S81', 'S83'],
+              message: 'feat: Add S81\nfeat: Add S83',
+            );
+            await untilChecking(scripts);
+            await sayThenUntilNext(scripts, 'long');
+            await sayThenUntilNext(scripts, 'short');
+            split = (await world.landsOf(coordinator)).first;
+          });
+
+          group('when the server restarts,', () {
+            late List<bool> kept;
+
+            setUpAll(() async {
+              await world.restart();
+              kept = [
+                Directory(split.worktree!).existsSync(),
+                File('${split.worktree}.log').existsSync(),
+              ];
+            });
+
+            test(
+              'then the split\'s worktree and its log are still there while S81 checks.',
+              () {
+                expect(kept, [true, true]);
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main under the team\'s guard, its check `dart format --set-exit-if-changed`, '
+        'and S81 and S83 passed, S81 writing s81.txt and S83 writing s83.dart unformatted,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+          late Teammate implementer;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            final reviewer = await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            // The guard the team's settings name, its run held small.
+            final guard = File(
+              '../.agents/skills/design-qa-coordinator/scripts/guarded-test.sh',
+            ).absolute.path;
+            await File(world.teamYaml).writeAsString('''
+$quietTeam
+projects:
+  app:
+    branch: main
+    guard: GUARD_PROFILE=small MAX_MEMORY=512M MAX_CPUS=1 $guard
+    check: ${Platform.resolvedExecutable} format --output=none --set-exit-if-changed .
+''');
+            await world.passedWith(
+              coordinator,
+              implementer,
+              reviewer,
+              'S81',
+              await world.patchWriting(coordinator, {'s81.txt': 'S81\n'}),
+            );
+            await world.passedWith(
+              coordinator,
+              implementer,
+              reviewer,
+              'S83',
+              await world.patchWriting(coordinator, {
+                's83.dart': "void main(){print('S83');}\n",
+              }),
+            );
+          });
+
+          group('when you land the two together,', () {
+            late List<String> wake;
+            late List<String> findings;
+
+            setUpAll(() async {
+              await world.units.land(
+                coordinator.token,
+                ['S81', 'S83'],
+                message: 'feat: Add S81\nfeat: Add S83',
+              );
+              await world.units.lands;
+              wake = await world.lineIn(coordinator, 'unit S81 and S83 split:');
+              findings = await world.lineIn(implementer, 'unit S83 findings');
+            });
+
+            test(
+              'then you were woken as their check split, the file it changed among its failing lines.',
+              () {
+                expect(
+                  [wake.first, wake],
+                  [
+                    startsWith(
+                      'unit S81 and S83 split: its check failed with exit 1 · '
+                      'its log ',
+                    ),
+                    contains('Changed s83.dart'),
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then S83 went back to server-implementer, the file it changed among its findings.',
+              () {
+                expect(
+                  [findings.first, findings],
+                  [
+                    'unit S83 findings, round 1, from ruddr · fix them, then '
+                        'ruddr unit done S83 --patch <file>',
+                    contains('Changed s83.dart'),
                   ],
                 );
               },

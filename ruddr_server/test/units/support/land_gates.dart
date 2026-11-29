@@ -44,6 +44,14 @@ Future<void> untilChecking(String scripts) async {
   addTearDown(() => killGroupIfRunning('$scripts/check.pgid'));
 }
 
+/// Says [word] to the check [gatedCheck] made in [scripts], waiting at its
+/// gate, and waits for the next check to wait there (mechanics only).
+Future<void> sayThenUntilNext(String scripts, String word) async {
+  await File('$scripts/check.pgid').delete();
+  await say(scripts, word);
+  await untilChecking(scripts);
+}
+
 /// Whether [file] holds a line, as a process group's id once its script
 /// wrote it.
 bool noted(String file) {
@@ -63,19 +71,37 @@ Future<void> killGroupOf(String file) async {
   await until(() => !_runs(group));
 }
 
-/// Kills the process group [file] names when its runner, a land's, still
-/// runs (mechanics only).
+/// Kills the process group [file] names when a land's runner, or what it
+/// runs, still runs in it (mechanics only).
 Future<void> killGroupIfRunning(String file) async {
   final group = (await File(file).readAsString()).trim();
-  if (!_runs(group)) return;
-  try {
-    if (!File('/proc/$group/cmdline').readAsStringSync().contains('land')) {
-      return;
-    }
-  } on FileSystemException {
-    return;
-  }
+  if (!_landRunsIn(group)) return;
   await Process.run('kill', ['-KILL', '--', '-$group']);
+}
+
+/// Whether a process of group [group] runs whose command names a land, as
+/// its runner and its check do: by any of them, as the group's leader may
+/// have gone, the `dart` that starts a runner from its sources once it
+/// started it.
+bool _landRunsIn(String group) {
+  for (final entry in Directory('/proc').listSync()) {
+    final pid = entry.path.substring('/proc/'.length);
+    if (int.tryParse(pid) == null) continue;
+    try {
+      final stat = File('/proc/$pid/stat').readAsStringSync();
+      // After its command: its state, its parent and its group.
+      final [state, _, of, ...] = stat
+          .substring(stat.lastIndexOf(')') + 2)
+          .split(' ');
+      if (of != group || state == 'Z') continue;
+      if (File('/proc/$pid/cmdline').readAsStringSync().contains('land')) {
+        return true;
+      }
+    } on FileSystemException {
+      continue;
+    }
+  }
+  return false;
 }
 
 /// Whether process [pid] runs, neither gone nor ended and waiting to be
