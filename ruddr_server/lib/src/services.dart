@@ -17,6 +17,7 @@ import 'chats/compactions.dart';
 import 'chats/pauses.dart';
 import 'chats/picks.dart';
 import 'decisions/decision_service.dart';
+import 'machine/core_start.dart';
 import 'machine/disk_service.dart';
 import 'machine/machine_service.dart';
 import 'machine/plan_questions.dart';
@@ -315,6 +316,15 @@ abstract final class RuddrServices {
       _machine ?? (throw StateError('the machine is not watched'));
 
   static set machine(MachineService? machine) => _machine = machine;
+
+  static CoreStart? _core;
+
+  /// The start of hc's core when none answers (S232), as the foot's "start
+  /// it" asks. Throws [StateError] before `run` set it up.
+  static CoreStart get core =>
+      _core ?? (throw StateError('hc\'s core has no start set up'));
+
+  static set core(CoreStart? core) => _core = core;
 
   static DiskService? _disk;
 

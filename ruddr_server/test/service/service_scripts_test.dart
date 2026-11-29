@@ -133,6 +133,7 @@ WantedBy=default.target
               'cursor/reader.mjs',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
+              'hooks/start-core.sh',
               'migrations/20261107054943678/migration.sql',
               'migrations/migration_registry.txt',
               'restore.sh',
@@ -207,6 +208,7 @@ WantedBy=default.target
               'cursor/reader.mjs',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
+              'hooks/start-core.sh',
               'migrations/20261107054943678/migration.sql',
               'migrations/migration_registry.txt',
               'restore.sh',
@@ -1714,6 +1716,7 @@ exec /usr/bin/mv "$@"
               'cursor/reader.mjs',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
+              'hooks/start-core.sh',
               'install.sh',
               'migrations/20261107054943678/migration.sql',
               'migrations/migration_registry.txt',
@@ -1823,6 +1826,7 @@ exec /usr/bin/mv "$@"
               'cursor/reader.mjs',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
+              'hooks/start-core.sh',
               'migrations/20261107054943678/migration.sql',
               'migrations/migration_registry.txt',
               'restore.sh',
@@ -3149,12 +3153,15 @@ Around it, for your agents:
         });
 
         test(
-          'then it started hc\'s core with hc\'s own command, in your login shell.',
+          'then it asked your user manager, then started hc\'s core with hc\'s own command, both in your login shell.',
           () {
             expect(
               [scripts.loginShellCalls(), scripts.hcCalls()],
               [
-                ['-l -c exec "\$@" sh ${scripts.programs}/hc server start'],
+                [
+                  '-l -c exec "\$@" sh busctl --user --timeout=1 get-property org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager Version',
+                  '-l -c exec "\$@" sh ${scripts.programs}/hc server start',
+                ],
                 ['server start'],
               ],
             );
@@ -3244,6 +3251,44 @@ Around it, for your agents:
   );
 
   group(
+    'Given hc there, its core silent, no systemd user manager answering, and a bundle,',
+    () {
+      late _Scripts scripts;
+      late String bundle;
+
+      setUp(() async {
+        scripts = await _Scripts.create(root, 'core ${made++}');
+        await scripts.standInMachine({'hc': Tool.hc.off});
+        await scripts.has('hc');
+        await scripts.noUserManager();
+        bundle = '${scripts.root}/bundle';
+        await scripts.buildBundle(bundle);
+      });
+
+      test(
+        'when it\'s installed, '
+        'then it starts no core, saying why, and installs the service.',
+        () async {
+          final installed = await scripts.install(bundle);
+
+          expect(
+            [installed.exitCode, installed.stderr, scripts.hcCalls()],
+            [
+              0,
+              'start-core.sh: no systemd user manager answers here, so hc '
+                  'can\'t give its core a unit of its own, and the core would '
+                  'end with whatever started it: nothing started\n'
+                  'install.sh: starting hc\'s core failed; the install goes '
+                  'on.\n',
+              <String>[],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
     'Given hc there, its core silent, the server\'s check finding your login shell as settings.yaml names it, SHELL and RUDDR_SHELL naming another, and a bundle,',
     () {
       late _Scripts scripts;
@@ -3266,7 +3311,7 @@ Around it, for your agents:
 
       test(
         'when it\'s installed, '
-        'then hc\'s core starts through the shell the check found, and not the other.',
+        'then the ask of your user manager and hc\'s core\'s start go through the shell the check found, and not the other.',
         () async {
           await scripts.install(
             bundle,
@@ -3276,7 +3321,10 @@ Around it, for your agents:
           expect(
             [scripts.callsOf(configured), scripts.callsOf(other)],
             [
-              ['-l -c exec "\$@" sh ${scripts.programs}/hc server start'],
+              [
+                '-l -c exec "\$@" sh busctl --user --timeout=1 get-property org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager Version',
+                '-l -c exec "\$@" sh ${scripts.programs}/hc server start',
+              ],
               <String>[],
             ],
           );
@@ -3600,6 +3648,9 @@ final class _Scripts {
       '$source/hooks/on-permission.sh',
     ).writeAsString('#!/bin/sh\nexit 0\n');
     await Process.run('chmod', ['755', '$source/hooks/on-permission.sh']);
+    // The start of hc's core the install runs (S232), as it ships.
+    await File('hooks/start-core.sh').copy('$source/hooks/start-core.sh');
+    await Process.run('chmod', ['755', '$source/hooks/start-core.sh']);
     // Cursor's reader and the lock of the SDK it runs on, which the fake
     // npm installs as `npm ci` does.
     await File('$source/cursor/reader.mjs').writeAsString('// reads\n');
@@ -3923,6 +3974,14 @@ printf 'core\t%s\t%s\n' "$state" "$XDG_RUNTIME_DIR/herdr-core/default.sock"
           "    env > '$root/hc-env.log'; : > '$root/core-runs' ;;\n"
           'esac\n',
     );
+    // Your systemd user manager, as start-core.sh asks it in a clean
+    // environment, so its answer is named whole: it answers, unless
+    // [noUserManager] says none does.
+    await _script(
+      '$root/fakes/busctl',
+      '#!/bin/sh\n'
+          "if [ -e '$root/no-user-manager' ]; then exit 1; fi\n",
+    );
     await _script('$root/fakes/curl', r'''
 #!/bin/sh
 printf '%s\n' "$*" >> "$LOGS/curl.log"
@@ -3961,13 +4020,7 @@ mkdir -p "\$HOME/.local/bin" &&
 #!/bin/sh
 printf '%s\n' "$*" >> "$LOGS/wsl.log"
 ''');
-    await _script(
-      '$root/fakes/login-shell',
-      '#!/bin/sh\n'
-          "printf '%s\\n' \"\$*\" >> '$root/login-shell.log'\n"
-          '[ "\$1" = -l ] && shift\n'
-          'exec /bin/sh "\$@"\n',
-    );
+    await loginShell('$root/fakes/login-shell');
   }
 
   /// Makes the server's check find your login shell at [path], as
@@ -3975,12 +4028,16 @@ printf '%s\n' "$*" >> "$LOGS/wsl.log"
   Future<void> checkFindsShell(String path) =>
       File('$root/check-shell').writeAsString(path);
 
-  /// A login shell at [path] that logs its calls to [loginShellCalls]'s
-  /// file of its own name, and runs what it's given with `sh`.
+  /// A login shell at [path] that logs its calls to a file of its own
+  /// name ([callsOf]; [loginShellCalls] for the default one), and runs what
+  /// it's given with `sh`, the stand-ins first on its PATH, as a profile
+  /// puts your own tools there.
   Future<void> loginShell(String path) => _script(
     path,
     '#!/bin/sh\n'
     "printf '%s\\n' \"\$*\" >> '$path.log'\n"
+    "PATH='$root/fakes':\"\$PATH\"\n"
+    'export PATH\n'
     '[ "\$1" = -l ] && shift\n'
     'exec /bin/sh "\$@"\n',
   );
@@ -4000,6 +4057,11 @@ exit 1
   /// Makes hc's `server start` fail, as a core that can't start makes it.
   Future<void> failCoreStart() =>
       File('$root/fail-core-start').writeAsString('');
+
+  /// Makes your systemd user manager answer none of start-core.sh's asks,
+  /// as on a machine where none runs.
+  Future<void> noUserManager() =>
+      File('$root/no-user-manager').writeAsString('');
 
   /// Puts the stand-in for [tool] in [programs], as its installer would.
   Future<void> has(String tool) async {
@@ -4022,7 +4084,7 @@ exit 1
 
   List<String> hcCalls() => _lines('$root/hc.log');
 
-  List<String> loginShellCalls() => _lines('$root/login-shell.log');
+  List<String> loginShellCalls() => callsOf('$root/fakes/login-shell');
 
   /// The environment hc's `server start` ran with, by name.
   Map<String, String> hcEnvironment() => {

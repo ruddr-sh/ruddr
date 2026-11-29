@@ -154,4 +154,11 @@ An agent the server launched before the rename to Ruddr carries
 former service folder's `hooks`, a link here: each hook reads the `COMMAND_*`
 one when the `RUDDR_*` one is missing, and so does the Codex entry.
 
-Dependencies: `sh`, `jq` and `hc`; Cursor's launch also Node, the one Cursor's CLI carries.
+`start-core.sh` is no agent's hook: it starts hc's core when none answers
+(S232; `docs/features/startup.md`), with hc's own `hc server start` in your
+login shell with a clean environment, only where your systemd user manager
+answers, so hc gives the core a unit of its own. The server runs it from
+here at its start and on the foot's "start it", and the install from the
+bundle's copy; it ships and swaps with this folder.
+
+Dependencies: `sh`, `jq` and `hc`; Cursor's launch also Node, the one Cursor's CLI carries; `start-core.sh` also `busctl`.

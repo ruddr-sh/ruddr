@@ -43,6 +43,7 @@ abstract class Machine
     this.os,
     this.vm,
     this.holders,
+    this.coreAnswers,
   });
 
   factory Machine({
@@ -64,6 +65,7 @@ abstract class Machine
     String? os,
     String? vm,
     List<_ifhearcp.MachineHolder>? holders,
+    bool? coreAnswers,
   }) = _MachineImpl;
 
   factory Machine.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -104,6 +106,9 @@ abstract class Machine
           : _iiuo4gst.Protocol().deserialize<List<_ifhearcp.MachineHolder>>(
               jsonSerialization['holders'],
             ),
+      coreAnswers: jsonSerialization['coreAnswers'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['coreAnswers']),
     );
   }
 
@@ -173,6 +178,11 @@ abstract class Machine
   /// where the system's processes can't be read.
   List<_ifhearcp.MachineHolder>? holders;
 
+  /// Whether hc's core answers the server (S232; startup.md): its gateway
+  /// connected to it and given its terminals, told as the core goes and
+  /// comes. Null from a server before S232.
+  bool? coreAnswers;
+
   /// Returns a shallow copy of this [Machine]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -199,6 +209,7 @@ abstract class Machine
     String? vm,
     List<_ifhearcp.MachineHolder>? holders =
         const _isc.$UndefinedList<_ifhearcp.MachineHolder>(),
+    bool? coreAnswers,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -226,6 +237,7 @@ abstract class Machine
       if (vm != null) 'vm': vm,
       if (holders != null)
         'holders': holders?.toJson(valueToJson: (v) => v.toJson()),
+      if (coreAnswers != null) 'coreAnswers': coreAnswers,
     };
   }
 
@@ -259,6 +271,7 @@ abstract class Machine
       if (vm != null) 'vm': vm,
       if (holders != null)
         'holders': holders?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (coreAnswers != null) 'coreAnswers': coreAnswers,
     };
   }
 
@@ -290,6 +303,7 @@ class _MachineImpl extends Machine {
     String? os,
     String? vm,
     List<_ifhearcp.MachineHolder>? holders,
+    bool? coreAnswers,
   }) : super._(
          at: at,
          cpu: cpu,
@@ -309,6 +323,7 @@ class _MachineImpl extends Machine {
          os: os,
          vm: vm,
          holders: holders,
+         coreAnswers: coreAnswers,
        );
 
   /// Returns a shallow copy of this [Machine]
@@ -338,6 +353,7 @@ class _MachineImpl extends Machine {
     Object? vm = _Undefined,
     List<_ifhearcp.MachineHolder>? holders =
         const _isc.$UndefinedList<_ifhearcp.MachineHolder>(),
+    Object? coreAnswers = _Undefined,
   }) {
     return Machine(
       at: at is _isc.UndefinedSentinel ? this.at : at,
@@ -368,6 +384,7 @@ class _MachineImpl extends Machine {
       holders: holders is _isc.UndefinedSentinel
           ? this.holders?.map((e0) => e0.copyWith()).toList()
           : holders,
+      coreAnswers: coreAnswers is bool? ? coreAnswers : this.coreAnswers,
     );
   }
 }

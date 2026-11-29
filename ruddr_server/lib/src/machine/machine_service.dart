@@ -76,6 +76,8 @@ import 'wsl_distro.dart';
 ///   back. Each subscription's room, window by window, is [rooms]'s, which
 ///   a chat a limit stops is decided by (LimitRules); [changes] tells it
 ///   changed.
+/// - Whether hc's core answers (S232; startup.md): the [gateway]'s
+///   connection, told as it goes and comes.
 ///
 /// [watch] gives the whole [Machine] now, then at each change.
 final class MachineService implements SubscriptionRoom {
@@ -400,6 +402,9 @@ $out.Flush()
   StreamSubscription<HcChange>? _labels;
   StreamSubscription<void>? _subscriptionChanges;
 
+  /// The gateway's connection to hc's core as it goes and comes (S232).
+  StreamSubscription<bool>? _connected;
+
   /// Windows' figures from the loop's last line, with when it came; null
   /// while no loop runs.
   _Windows? _windows;
@@ -488,6 +493,8 @@ $out.Flush()
       // The loop's lines read the rest with Windows'; without them, this.
       if (_windows == null) unawaited(_tick(turn: true));
     });
+    // Whether hc's core answers, as the foot says it (S232).
+    _connected = gateway.connectedChanges.listen((_) => unawaited(_tick()));
     // A subscription added or removed changes Providers' rows.
     _subscriptionChanges = subscriptions?.changes.listen(
       (_) => unawaited(_tick()),
@@ -512,6 +519,7 @@ $out.Flush()
     _accountsTimer?.cancel();
     _process?.kill();
     await _labels?.cancel();
+    await _connected?.cancel();
     await _subscriptionChanges?.cancel();
     await accounts?.close();
     await _changes.close();
@@ -798,6 +806,7 @@ $out.Flush()
       os: inVm ? windows?.os : os,
       vm: vm,
       holders: holders,
+      coreAnswers: gateway.connected,
     );
     _tellRoom();
     final encoded = jsonEncode(machine.toJson());

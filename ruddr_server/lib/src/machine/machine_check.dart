@@ -1,5 +1,6 @@
 import 'package:hc_client/hc_client.dart';
 
+import 'core_start.dart';
 import 'this_machine.dart';
 
 /// The argument that runs the server's binary as the installer's check.
@@ -25,8 +26,8 @@ const checkArgument = '--check';
 ///
 /// The service runs with systemd's environment, which names no hc session,
 /// so the socket asked is the default session's in `XDG_RUNTIME_DIR` (SPEC
-/// §7.1), whatever session [environment] names. A core that answers in
-/// another protocol still answers: another one would find it there.
+/// §7.1), whatever session [environment] names, asked as the server's
+/// start of the core asks it ([coreAnswers]).
 Future<List<String>> machineCheck({
   required Map<String, String> environment,
   required String serverFolder,
@@ -59,7 +60,7 @@ Future<List<String>> machineCheck({
     ..._linesOf(machine),
     _line([
       'core',
-      if (await _answers(socket, coreWait)) 'answers' else 'silent',
+      if (await coreAnswers(socket, wait: coreWait)) 'answers' else 'silent',
       socket,
     ]),
   ];
@@ -79,19 +80,6 @@ List<String> _linesOf(ThisMachine machine) => [
     ]),
   _line(['shell', machine.shell ?? '']),
 ];
-
-/// Whether an hc core shakes hands at [socket] within [wait].
-Future<bool> _answers(String socket, Duration wait) async {
-  try {
-    final connection = await HcConnection.open(socket, timeout: wait);
-    connection.close();
-    return true;
-  } on HcProtocolException {
-    return true;
-  } on HcUnavailableException {
-    return false;
-  }
-}
 
 /// [fields] as one line, split by tabs; a tab or a line break inside a
 /// field reads as a space.

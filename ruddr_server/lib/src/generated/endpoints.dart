@@ -3037,6 +3037,16 @@ class Endpoints extends _is.EndpointDispatch {
       name: 'machine',
       endpoint: endpoints['machine']!,
       methodConnectors: {
+        'startCore': _is.MethodConnector(
+          name: 'startCore',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['machine'] as _ir192hjv.MachineEndpoint)
+                  .startCore(session),
+        ),
         'measureDisk': _is.MethodConnector(
           name: 'measureDisk',
           params: {},

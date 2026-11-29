@@ -67,7 +67,9 @@
 #   goes on without any you decline.
 # - hc's core is made sure to run: when nothing answers on its socket, hc's
 #   own `hc server start` runs in a login shell of yours with a clean
-#   environment, never this shell's, which may be an agent's (SPEC §9.1).
+#   environment, never this shell's, which may be an agent's (SPEC §9.1),
+#   through the bundle's hooks/start-core.sh, which the server runs too
+#   (S232): where no systemd user manager answers, it starts nothing.
 #
 # It ends with what's still missing, each with what it turns off and what
 # to do. Offers are asked only in a terminal, and with none, each is named
@@ -359,22 +361,6 @@ installer_of() {
   esac
 }
 
-# Runs $@ in your login shell, as the check found it (sh when it found
-# none), with a clean environment: your home, your name, a bare PATH and
-# the runtime folder hc keeps its socket in go in, and your profile adds
-# the rest. Nothing of this shell's, which may be an agent's, reaches it.
-in_own_shell() {
-  login_shell=$(shell_found)
-  [ -n "$login_shell" ] || login_shell=/bin/sh
-  case $login_shell in
-    *fish) set -- -l -c 'exec $argv' "$@" ;;
-    *) set -- -l -c 'exec "$@"' sh "$@" ;;
-  esac
-  env -i HOME="$HOME" USER="$user" LOGNAME="$user" PATH=/usr/bin:/bin \
-    ${XDG_RUNTIME_DIR:+"XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR"} \
-    "$login_shell" "$@"
-}
-
 # Each tool missing, offered one at a time with its installer; the check
 # runs again after any you take, for what's still missing.
 check
@@ -399,11 +385,12 @@ done
 if [ -n "$took" ]; then check; fi
 
 # hc's core: asked on its socket by the check, and when it's silent, started
-# by hc's own command in a login shell of yours.
+# by hc's own command in a login shell of yours, with a clean environment,
+# by the bundle's hooks/start-core.sh, as the server starts it (S232).
 hc=$(found_at hc)
 if [ -n "$hc" ] && ! core_answers; then
   printf '%s\n' "Starting hc's core with $hc server start, in a login shell of yours"
-  if in_own_shell "$hc" server start > /dev/null; then
+  if "$bundle/hooks/start-core.sh" "$hc" "$(shell_found)" > /dev/null; then
     check
   else
     printf '%s\n' "install.sh: starting hc's core failed; the install goes on." >&2

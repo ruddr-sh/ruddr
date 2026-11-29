@@ -235,14 +235,27 @@ class StartedServer {
   /// What the server printed so far, for failure messages.
   String get output => _output.toString();
 
+  /// Waits until what it printed holds [line].
+  Future<void> untilSaid(String line) => until(
+    () => output.contains(line),
+    within: const Duration(seconds: 60),
+    what: 'the server to say "$line"',
+  );
+
   /// Starts [entrypoint]'s server, which listens on [listeners] ports once
   /// it serves; [environment] adds to its environment, or replaces a
-  /// variable of it, such as `HC_SOCKET`.
+  /// variable of it, such as `HC_SOCKET`. Without [inherits], it takes none
+  /// of this test's variables, nor its scratch HOME or the socket no core
+  /// answers on: [environment] alone names them, as the service's clean
+  /// environment does (S232). [hooks] are scripts its hooks folder holds,
+  /// by name: copies of the paths given, to run.
   static Future<StartedServer> start({
     String entrypoint = 'bin/main.dart',
     int listeners = 1,
     String extraConfiguration = '',
     Map<String, String> environment = const {},
+    bool inherits = true,
+    Map<String, String> hooks = const {},
   }) async {
     final package = Directory.current.path;
     final executable = await compiledServer(target: entrypoint);
@@ -257,25 +270,36 @@ class StartedServer {
         '$configuration\n$extraConfiguration',
       );
       await Link('${directory.path}/migrations').create('$package/migrations');
+      if (hooks.isNotEmpty) {
+        await Directory('${directory.path}/hooks').create();
+        for (final MapEntry(key: name, value: source) in hooks.entries) {
+          await File(source).copy('${directory.path}/hooks/$name');
+          await Process.run('chmod', ['755', '${directory.path}/hooks/$name']);
+        }
+      }
 
       process = await Process.start(
         executable,
         ['--mode', 'development', '--apply-migrations'],
         workingDirectory: directory.path,
         environment: {
-          for (final entry in Platform.environment.entries)
-            // Nor the agents' homes: the server would read them (§8.5).
-            if (!entry.key.startsWith('SERVERPOD_') &&
-                entry.key != 'CLAUDE_CONFIG_DIR' &&
-                entry.key != 'CODEX_HOME')
-              entry.key: entry.value,
+          if (inherits)
+            for (final entry in Platform.environment.entries)
+              // Nor the agents' homes: the server would read them (§8.5).
+              if (!entry.key.startsWith('SERVERPOD_') &&
+                  entry.key != 'CLAUDE_CONFIG_DIR' &&
+                  entry.key != 'CODEX_HOME')
+                entry.key: entry.value,
           'SERVERPOD_API_SERVER_PORT': '0',
           'SERVERPOD_SERVICE_SECRET': 'ruddr-test-only-service-secret',
-          // A scratch HOME: the server reads Claude's settings there, never
-          // the owner's (SPEC §9.1).
-          'HOME': '${directory.path}/home',
-          // No core answers here, so the server never reaches the owner's.
-          'HC_SOCKET': '${directory.path}/no-core.sock',
+          if (inherits) ...{
+            // A scratch HOME: the server reads Claude's settings there,
+            // never the owner's (SPEC §9.1).
+            'HOME': '${directory.path}/home',
+            // No core answers here, so the server never reaches the
+            // owner's.
+            'HC_SOCKET': '${directory.path}/no-core.sock',
+          },
           ...environment,
         },
         includeParentEnvironment: false,

@@ -114,6 +114,7 @@ files:
   - notes:
 machine:
   - watch:
+  - startCore:
   - watchDisk:
   - measureDisk:
   - readProviders:

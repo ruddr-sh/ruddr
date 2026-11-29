@@ -2013,6 +2013,21 @@ class EndpointMachine extends _isc.EndpointRef {
         {},
       );
 
+  /// Starts hc's core when none answers (S232; startup.md, The server
+  /// starts hc's default core), as the foot's "start it" asks, for the
+  /// owner alone: hc's own start of its default core, in your login shell
+  /// with a clean environment, where your systemd user manager answers. A
+  /// core that answers is left as it is. Returns once one answers, as
+  /// [watch]'s `coreAnswers` then tells.
+  ///
+  /// Throws [AgentException] `unauthorized` for an agent's process, and
+  /// `unavailable` when no core was started, in its words.
+  _ida.Future<void> startCore() => caller.callServerEndpoint<void>(
+    'machine',
+    'startCore',
+    {},
+  );
+
   /// Where the disk goes, by project (S144): the last reading, first, with
   /// a walk at once when there's none or it's over ten minutes old, as
   /// when Disk opens; then each new reading.

@@ -53,3 +53,7 @@ fields:
   ### (S143): each agent, Ruddr's parts, the rest, and WSL's cache; null
   ### where the system's processes can't be read.
   holders: List<MachineHolder>?
+  ### Whether hc's core answers the server (S232; startup.md): its gateway
+  ### connected to it and given its terminals, told as the core goes and
+  ### comes. Null from a server before S232.
+  coreAnswers: bool?

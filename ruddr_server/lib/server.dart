@@ -51,6 +51,7 @@ import 'src/projects/agent_keeps.dart';
 import 'src/projects/project_renames.dart';
 import 'src/projects/project_service.dart';
 import 'src/loopback.dart';
+import 'src/machine/core_start.dart';
 import 'src/machine/disk_service.dart';
 import 'src/machine/machine_holders.dart';
 import 'src/machine/machine_service.dart';
@@ -95,8 +96,11 @@ import 'src/units/wakes.dart';
 /// that folder ([portFileName]), for the agents' CLI and the app.
 ///
 /// hc's socket is the one the `hc` CLI would reach: `HC_SOCKET`, else the
-/// session's in `XDG_RUNTIME_DIR` (SPEC §7.1). The server never starts a
-/// core, and serves while none answers.
+/// session's in `XDG_RUNTIME_DIR` (SPEC §7.1). Before its gateway connects,
+/// the server starts hc's core for that session when none answers, hc's
+/// default for the service, through a clean login shell and only where
+/// hc gives it a unit of its own (S232; CoreStart); it serves while none
+/// answers.
 ///
 /// Returns the started [Serverpod], whose API port is `pod.server.port`.
 Future<Serverpod> run(List<String> args) async {
@@ -153,6 +157,16 @@ Future<Serverpod> run(List<String> args) async {
     socketPath: hcSocketPath(Platform.environment),
     filter: ServerHc.filter,
     requiredFeatures: ServerHc.requiredFeatures,
+    log: (message) => stderr.writeln('hc: $message'),
+  );
+  // hc's core, the one the gateway connects to, started when none answers
+  // (S232; startup.md): by the script beside the hooks, which the install
+  // runs too, in your login shell with a clean environment.
+  final core = RuddrServices.core = CoreStart(
+    script: '${pod.serverDirectory.path}/hooks/start-core.sh',
+    hc: thisMachine[Tool.hc],
+    shell: thisMachine.shell,
+    environment: environment,
     log: (message) => stderr.writeln('hc: $message'),
   );
   // Its time counts as the call's database time (S155).
@@ -921,6 +935,13 @@ Future<Serverpod> run(List<String> args) async {
   }
   // Before the chats load, whose sessions' words it takes (S98).
   await own.start();
+  // Before the gateway connects (S232): hc's core, started when none
+  // answers. One that isn't is said here, and the gateway tries as ever.
+  try {
+    await core.start();
+  } on CoreStartException catch (error) {
+    stderr.writeln('hc: no core started: $error');
+  }
   await agents.start();
   // Before the rows' tails, whose first lines find their threads.
   await threads.start();

@@ -4,6 +4,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import '../services.dart';
+import 'core_start.dart';
 
 /// The machine and each vendor's remaining (SPEC §23), for the status bar
 /// and the Machine and Providers panels.
@@ -12,6 +13,27 @@ class MachineEndpoint extends Endpoint {
   /// WSL's use, who holds the memory and the CPU (S143), the machine's
   /// head, and each vendor's windows.
   Stream<MachineEvent> watch(Session session) => RuddrServices.machine.watch();
+
+  /// Starts hc's core when none answers (S232; startup.md, The server
+  /// starts hc's default core), as the foot's "start it" asks, for the
+  /// owner alone: hc's own start of its default core, in your login shell
+  /// with a clean environment, where your systemd user manager answers. A
+  /// core that answers is left as it is. Returns once one answers, as
+  /// [watch]'s `coreAnswers` then tells.
+  ///
+  /// Throws [AgentException] `unauthorized` for an agent's process, and
+  /// `unavailable` when no core was started, in its words.
+  Future<void> startCore(Session session) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        try {
+          await RuddrServices.core.start();
+        } on CoreStartException catch (error) {
+          throw AgentException(
+            kind: AgentErrorKind.unavailable,
+            message: error.message,
+          );
+        }
+      });
 
   /// Where the disk goes, by project (S144): the last reading, first, with
   /// a walk at once when there's none or it's over ten minutes old, as
