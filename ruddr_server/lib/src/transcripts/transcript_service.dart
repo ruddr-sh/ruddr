@@ -387,6 +387,9 @@ final class TranscriptService {
   /// are read again once its transcript's end moved. Its recorded lines
   /// are taken anew each time. Any other page is read as it always was.
   ///
+  /// Each place of a run on it carries its run and its place there (S238;
+  /// [_stampedMerge]).
+  ///
   /// Throws [FormatException] for a cursor this server did not make.
   Future<ChatPage> page(int chatId, {String? before}) async {
     final chat = chatOf(chatId);
@@ -402,6 +405,31 @@ final class TranscriptService {
     return (await _read(chat, chatId, before: before)).page;
   }
 
+  /// [items], a page's transcript's, each place of a run with its run's
+  /// stamp from where [run] is open (S238; [RunStamper]), and [recorded],
+  /// the chat's lines of the page's time, among them by time ([_merged]):
+  /// Ruddr's own lines, which carry none, but one under an item's id, which
+  /// takes that item's stamp as it takes its place.
+  static List<ChatItem> _stampedMerge(
+    List<ChatItem> items,
+    List<ChatItem> recorded,
+    OpenRun? run,
+  ) {
+    final stamped = RunStamper(run).stampAll(items);
+    if (recorded.isEmpty) return stamped;
+    final placed = {
+      for (final item in stamped)
+        if (item.runAt != null) item.id: item,
+    };
+    return _merged(stamped, [
+      for (final line in recorded)
+        if (placed[line.id] case final item?)
+          line.copyWith(runId: item.runId, runAt: item.runAt)
+        else
+          line,
+    ]);
+  }
+
   /// Chat [chatId]'s turn's foot, as its model holds it (S154): its kept
   /// turn's newest page ([page]'s, its recorded lines among its items by
   /// their time) with its lead and the cursor of the page above it, when
@@ -411,17 +439,28 @@ final class TranscriptService {
   /// for a page read now. Every item is whole.
   ///
   /// With how many of its rail's tail's [newestItems] it holds: those
-  /// told after are what it doesn't. A page read now holds them all.
-  Future<({ChatTurn turn, int? serial, int told})> turn(int chatId) async {
+  /// told after are what it doesn't. A page read now holds them all. Each
+  /// place of a run in it carries its run and its place there (S238). With
+  /// the ids of the chat's recorded lines as it was read, Ruddr's own,
+  /// which are no run's places but one under a transcript line's id.
+  Future<({ChatTurn turn, int? serial, int told, Set<String> recorded})> turn(
+    int chatId,
+  ) async {
     final chat = chatOf(chatId);
     if (chat == null) {
-      return (turn: ChatTurn(items: [], before: null), serial: null, told: 0);
+      return (
+        turn: ChatTurn(items: [], before: null),
+        serial: null,
+        told: 0,
+        recorded: const <String>{},
+      );
     }
     _letGoInactive();
     final kept = await _keptNewest(chat, chatId, lagging: true);
     if (kept == null) {
       final told = _told[chatId] ?? 0;
-      final page = (await _read(chat, chatId)).page;
+      final read = await _read(chat, chatId);
+      final page = read.page;
       return (
         turn: ChatTurn(
           items: page.items,
@@ -431,9 +470,10 @@ final class TranscriptService {
         ),
         serial: null,
         told: told,
+        recorded: read.recorded,
       );
     }
-    final (:page, :told) = await _servedTold(chat, chatId, kept);
+    final (:page, :told, :recorded) = await _servedTold(chat, chatId, kept);
     final above = kept.above;
     return (
       turn: above == null || above.held.isEmpty
@@ -452,6 +492,7 @@ final class TranscriptService {
             ),
       serial: kept.serial,
       told: told,
+      recorded: recorded,
     );
   }
 
@@ -476,7 +517,8 @@ final class TranscriptService {
   /// is answered at once with none, nothing read. Its items as a fill
   /// holds them, with where the turns stand as they begin and the cursor
   /// a scroll up reads on from; none for a turn that holds its fill or
-  /// starts the chat, or before a device told its view.
+  /// starts the chat, or before a device told its view. Each line of a
+  /// run in it, and each rest, carries its run and its place there (S238).
   Future<({ChatPage page, String? key})> fillOf(int chatId, String key) async {
     final chat = chatOf(chatId);
     final view = fillView?.call();
@@ -485,9 +527,13 @@ final class TranscriptService {
     }
     _letGoInactive();
     final kept = await _keptNewest(chat, chatId, lagging: true);
-    final page = kept == null
-        ? (await _read(chat, chatId)).page
-        : (await _servedTold(chat, chatId, kept)).page;
+    final (page, recorded) = kept == null
+        ? await _read(chat, chatId).then((read) => (read.page, read.recorded))
+        : await _servedTold(
+            chat,
+            chatId,
+            kept,
+          ).then((told) => (told.page, told.recorded));
     // The key a model of this turn now carries: none for one whose fill
     // rides in it.
     final current = kept?.above == null ? _fillKeyOf(page, view) : null;
@@ -501,6 +547,7 @@ final class TranscriptService {
       lead: page.lead,
       before: page.before,
       view: view,
+      recorded: recorded,
     );
     if (above == null || above.held.isEmpty) {
       return (
@@ -537,8 +584,10 @@ final class TranscriptService {
     Filled? previous,
     List<ChatItem>? previousTurn,
     List<ChatTranscript>? rows,
+    Set<String> recorded = const {},
   }) async {
     if (before == null) return null;
+    final ruddrs = {...recorded};
     final turnBefore = before;
     var above = <Held>[];
     String? next = before;
@@ -565,6 +614,7 @@ final class TranscriptService {
         turnBefore: turnBefore,
         view: view,
         createdAt: chat.createdAt,
+        recorded: ruddrs,
       );
       if (filled.filled || next == null) {
         if (reads > 0) fillReads[chatId] = (fillReads[chatId] ?? 0) + reads;
@@ -573,6 +623,7 @@ final class TranscriptService {
       final cursor = next;
       final read = await _read(chat, chatId, before: cursor, rows: rows);
       reads++;
+      ruddrs.addAll(read.recorded);
       above = [
         for (final item in read.page.items) (item: item, from: cursor),
         ...above,
@@ -692,10 +743,14 @@ final class TranscriptService {
           line,
     ]);
     final items = recorded.isEmpty ? page.items : _merged(page.items, recorded);
-    // What the app's thread holds as it reaches the page (S74).
+    // What the app's thread holds as it reaches the page (S74), and the run
+    // open there (S238).
     final lead = switch (page.before) {
       null => (
-        lead: LeadReader(items, createdAt: chat.createdAt).atStart(),
+        lead: withRun(
+          LeadReader(items, createdAt: chat.createdAt).atStart(),
+          noRun,
+        ),
         turn: null,
       ),
       final next => await _leadBefore(
@@ -703,7 +758,9 @@ final class TranscriptService {
         files,
         next,
         items,
+        transcript: page.items,
         told: cursor?.turn,
+        runAfter: cursor?.run,
         lines: _byTime([
           for (final line in lines)
             if (from != null && line.at.isBefore(from)) line,
@@ -718,16 +775,26 @@ final class TranscriptService {
         path.sublist(path.length - 1 - next.index),
         until: from,
         turn: lead.turn,
+        run: runOfLead(lead.lead),
       ),
       null => null,
     };
     return (
-      page: ChatPage(items: items, lead: lead.lead, before: next),
+      page: ChatPage(
+        items: _stampedMerge(
+          page.items,
+          recorded,
+          page.before == null ? noRun : runOfLead(lead.lead),
+        ),
+        lead: lead.lead,
+        before: next,
+      ),
       read: page.items,
       lead: page.before == null ? null : lead.lead,
       from: from,
       until: until,
       minItems: pager.minItems,
+      recorded: {for (final line in lines) line.id},
     );
   }
 
@@ -970,6 +1037,7 @@ final class TranscriptService {
                     ? (await _servedTold(chat, chatId, previous)).page.items
                     : null,
                 rows: rows,
+                recorded: read.recorded,
               );
         // Nothing is awaited from here to its keeping: one let go, as an
         // archived chat's or a switched transcript's, is never kept.
@@ -1036,21 +1104,25 @@ final class TranscriptService {
     if (before == null) return (pages: pages, lead: null);
     // Each page's lead, the newest's first, and a reader for each untold.
     final leads = <ChatPageLead?>[newest.lead];
-    final readers = <int, LeadReader>{
+    final readers = <int, _LeadRead>{
       if (newest.lead == null)
-        0: LeadReader(newest.page.items, createdAt: chat.createdAt),
+        0: _LeadRead(
+          newest.page.items,
+          transcript: newest.read,
+          createdAt: chat.createdAt,
+        ),
     };
     while (readers.isNotEmpty && before != null && pages.length < turnPages) {
       final read = await _read(chat, chatId, before: before, rows: rows);
-      // Each untold lead takes the older page's items, newest first.
+      // Each untold lead takes the older page's items, newest first: its
+      // run the transcript's alone (S238).
       for (final index in [...readers.keys]) {
         final reader = readers[index]!;
-        for (final item in read.page.items.reversed) {
-          if (reader.take(item) case final lead?) {
-            leads[index] = lead;
-            readers.remove(index);
-            break;
-          }
+        read.page.items.reversed.forEach(reader.takeTurns);
+        read.read.reversed.forEach(reader.takeRun);
+        if (reader.lead case final lead? when reader.told) {
+          leads[index] = lead;
+          readers.remove(index);
         }
       }
       pages.add(
@@ -1065,18 +1137,18 @@ final class TranscriptService {
       );
       leads.add(read.page.lead);
       if (read.page.lead == null) {
-        readers[pages.length] = LeadReader(
+        readers[pages.length] = _LeadRead(
           read.page.items,
+          transcript: read.read,
           createdAt: chat.createdAt,
         );
       }
       before = read.page.before;
     }
-    // Read to the chat's start: nothing before tells otherwise.
-    if (before == null) {
-      for (final MapEntry(key: index, value: reader) in readers.entries) {
-        leads[index] = reader.atStart();
-      }
+    // Read to the chat's start: nothing before tells otherwise. Else one
+    // whose run alone is untold is told without it (S238).
+    for (final MapEntry(key: index, value: reader) in readers.entries) {
+      leads[index] = before == null ? reader.atStart() : reader.lead;
     }
     for (final (index, page) in pages.indexed) {
       page.lead = leads[index + 1];
@@ -1129,9 +1201,7 @@ final class TranscriptService {
           line,
     ]);
     return ChatPage(
-      items: recorded.isEmpty
-          ? List.of(older.read)
-          : _merged(older.read, recorded),
+      items: _stampedMerge(older.read, recorded, runOfLead(older.lead)),
       lead: older.lead,
       before: older.before,
     );
@@ -1180,8 +1250,9 @@ final class TranscriptService {
       (await _servedTold(chat, chatId, kept)).page;
 
   /// [_served]'s page, and how many of [newestItems] it holds: taken at
-  /// once with its items, so that none told after is in them.
-  Future<({ChatPage page, int told})> _servedTold(
+  /// once with its items, so that none told after is in them. With the ids
+  /// of the chat's recorded lines read for it.
+  Future<({ChatPage page, int told, Set<String> recorded})> _servedTold(
     Chat chat,
     int chatId,
     _NewestPage kept,
@@ -1196,17 +1267,23 @@ final class TranscriptService {
     final items = recorded.isEmpty
         ? List.of(kept.items)
         : _merged(kept.items, recorded);
+    // One that starts the chat reads its lead from its items, as [page]
+    // does; another's was read before it as it was built.
+    final lead = kept.cursor == null
+        ? withRun(LeadReader(items, createdAt: chat.createdAt).atStart(), noRun)
+        : kept.lead;
     return (
       page: ChatPage(
-        items: items,
-        // One that starts the chat reads its lead from its items, as [page]
-        // does; another's was read before it as it was built.
-        lead: kept.cursor == null
-            ? LeadReader(items, createdAt: chat.createdAt).atStart()
-            : kept.lead,
+        items: _stampedMerge(
+          kept.items,
+          recorded,
+          kept.cursor == null ? noRun : runOfLead(lead),
+        ),
+        lead: lead,
         before: kept.cursor,
       ),
       told: told,
+      recorded: {for (final line in lines) line.id},
     );
   }
 
@@ -1725,6 +1802,7 @@ final class TranscriptService {
         item.threadId == null ? item.copyWith(threadId: threadId) : item,
     ];
     final items = inRange.isEmpty ? read : _merged(read, inRange);
+    // A thread's own items are no chat's runs: its page tells none (S238).
     final lead = switch (page.before) {
       null => (
         lead: LeadReader(items, createdAt: chat.createdAt).atStart(),
@@ -1882,6 +1960,13 @@ final class TranscriptService {
   /// time, oldest first. Null when it stops as a page does, once it has
   /// scanned the most a page scans (§9.2), before they tell it.
   ///
+  /// With the page's [transcript], its items as its transcripts gave them,
+  /// also the run open there (S238; [RunReader]), read from the
+  /// transcripts' items alone, untold when only the run's bound lies
+  /// further back; the run open where the newer page begins, [runAfter],
+  /// tells it while the page holds no bound. With none, as a thread's
+  /// page, it tells no run.
+  ///
   /// Also the [turn] that page's lead is in, which the next older page
   /// takes from its cursor, read here or [told] by the newer page's: the
   /// newer page's holds while this page doesn't hold the item that started
@@ -1893,38 +1978,48 @@ final class TranscriptService {
     List<ChatItem> items, {
     required _Told? told,
     required List<ChatItem> lines,
+    List<ChatItem>? transcript,
+    OpenRun? runAfter,
   }) async {
     final held =
         told != null &&
         (told.start == null || !items.any((item) => item.id == told.start));
-    final reader = LeadReader(
+    final reader = _LeadRead(
       items,
+      transcript: transcript,
       createdAt: chat.createdAt,
       yours: held ? told.yours : null,
+      runAfter: runAfter,
     );
     var next = lines.length - 1;
-    ChatPageLead? lead;
-    // A recorded line comes after the items of its time, as on a page.
-    bool takeLinesFrom(DateTime? at) {
+    // A recorded line comes after the items of its time, as on a page; it
+    // tells where the turns stand, never a run.
+    void takeLinesFrom(DateTime? at) {
       while (next >= 0 && (at == null || !lines[next].at.isBefore(at))) {
-        if ((lead = reader.take(lines[next--])) != null) return true;
+        reader.takeTurns(lines[next--]);
       }
-      return false;
     }
 
     final read = await _pager(adapterFor(chat.agentKind)).readOn(
       files,
       before,
-      (items) {
-        for (final item in items.reversed) {
-          if (takeLinesFrom(item.at)) return true;
-          if ((lead = reader.take(item)) != null) return true;
+      (read) {
+        for (final item in read.reversed) {
+          takeLinesFrom(item.at);
+          reader
+            ..takeTurns(item)
+            ..takeRun(item);
+          if (reader.told) return true;
         }
         return false;
       },
     );
-    if (read == ReadOn.atStart && !takeLinesFrom(null)) {
+    final ChatPageLead? lead;
+    if (read == ReadOn.atStart && !reader.told) {
+      takeLinesFrom(null);
       lead = reader.atStart();
+    } else {
+      lead = reader.lead;
     }
     return (
       lead: lead,
@@ -2349,20 +2444,48 @@ final class TranscriptService {
   /// lines began at; then, when the next page takes it (S74), the turn the
   /// newer page's lead is in, [turn]: `y` for yours or `n`, then the id of
   /// the item that started it in base64url, none for the turn before the
-  /// chat's first.
+  /// chat's first; then, when told, the run open where the newer page
+  /// begins (S238), [run]: the places it reached, then `.` and its first
+  /// line's id in base64url, none when no run is open.
   static String _encode(
     int? offset,
     List<ChatTranscript> path, {
     DateTime? until,
     _Told? turn,
+    OpenRun? run,
   }) {
     final parts = [
       offset ?? 'end',
       [for (final row in path) row.id].join(','),
-      if (until != null || turn != null) until?.millisecondsSinceEpoch ?? '',
-      if (turn != null) _toldText(turn),
+      if (until != null || turn != null || run != null)
+        until?.millisecondsSinceEpoch ?? '',
+      if (turn != null || run != null) turn == null ? '' : _toldText(turn),
+      if (run != null) _runText(run),
     ];
     return base64Url.encode(utf8.encode(parts.join(':')));
+  }
+
+  /// [run] in a cursor: the places it reached, then `.` and its first
+  /// line's id in base64url, none when no run is open.
+  static String _runText(OpenRun run) =>
+      '${run.at}'
+      '${run.id == null ? '' : '.${base64Url.encode(utf8.encode(run.id!))}'}';
+
+  /// The run [text] tells in a cursor ([_runText]); throws [refused]'s
+  /// exception for one it doesn't.
+  static OpenRun _runOfText(String text, FormatException Function() refused) {
+    final dot = text.indexOf('.');
+    final at = int.tryParse(dot < 0 ? text : text.substring(0, dot));
+    if (at == null || at < 0) throw refused();
+    if (dot < 0) return (id: null, at: at);
+    try {
+      return (
+        id: utf8.decode(base64Url.decode(text.substring(dot + 1))),
+        at: at,
+      );
+    } on FormatException {
+      throw refused();
+    }
   }
 
   /// [turn] in a cursor: `y` for yours or `n`, then the id of the item that
@@ -2453,6 +2576,7 @@ final class TranscriptService {
     List<ChatTranscript> path,
     DateTime? until,
     _Told? turn,
+    OpenRun? run,
   })
   _decode(String cursor, List<ChatTranscript> rows) {
     FormatException refused() =>
@@ -2464,7 +2588,7 @@ final class TranscriptService {
       throw refused();
     }
     final parts = text.split(':');
-    if (parts.length < 2 || parts.length > 4) throw refused();
+    if (parts.length < 2 || parts.length > 5) throw refused();
     final DateTime? until;
     if (parts.length >= 3 && (parts.length == 3 || parts[2].isNotEmpty)) {
       final ms = int.tryParse(parts[2]) ?? (throw refused());
@@ -2472,7 +2596,11 @@ final class TranscriptService {
     } else {
       until = null;
     }
-    final turn = parts.length == 4 ? _toldOf(parts[3], refused) : null;
+    // A run's cursor may carry no turn.
+    final turn = parts.length == 4 || (parts.length == 5 && parts[3].isNotEmpty)
+        ? _toldOf(parts[3], refused)
+        : null;
+    final run = parts.length == 5 ? _runOfText(parts[4], refused) : null;
     final offset = int.tryParse(parts[0]);
     if (offset == null && parts[0] != 'end') throw refused();
     final byId = {for (final row in rows) row.id: row};
@@ -2481,7 +2609,7 @@ final class TranscriptService {
         byId[int.tryParse(id)] ?? (throw refused()),
     ];
     if (path.isEmpty) throw refused();
-    return (offset: offset, path: path, until: until, turn: turn);
+    return (offset: offset, path: path, until: until, turn: turn, run: run);
   }
 }
 
@@ -2847,7 +2975,59 @@ typedef _ReadPage = ({
   DateTime? from,
   DateTime? until,
   int minItems,
+  Set<String> recorded,
 });
+
+/// What reads a page's lead back from the items before it, newest first:
+/// where the turns stand ([LeadReader]), from the chat's items and its
+/// recorded lines among them, and, given the page's [transcript] items, the
+/// run open there (S238; [RunReader]), from the transcripts' items alone.
+final class _LeadRead {
+  _LeadRead(
+    List<ChatItem> page, {
+    List<ChatItem>? transcript,
+    DateTime? createdAt,
+    bool? yours,
+    OpenRun? runAfter,
+  }) : _turns = LeadReader(page, createdAt: createdAt, yours: yours),
+       _runs = transcript == null
+           ? null
+           : RunReader(transcript, runAfter: runAfter);
+
+  final LeadReader _turns;
+  final RunReader? _runs;
+  ChatPageLead? _lead;
+
+  /// The turn the lead is in, as [LeadReader.turn] tells it.
+  ({bool yours, ChatItem? start})? get turn => _turns.turn;
+
+  /// Takes [item], older than every item taken so far, for where the turns
+  /// stand: the transcripts' or a recorded line.
+  void takeTurns(ChatItem item) => _lead ??= _turns.take(item);
+
+  /// Takes [item], the transcripts', older than every one taken so far, for
+  /// the run.
+  void takeRun(ChatItem item) => _runs?.take(item);
+
+  /// Whether the items taken tell the lead whole.
+  bool get told => _lead != null && (_runs == null || _runs.run != null);
+
+  /// The lead as far as the items taken tell it: null while where the turns
+  /// stand is untold, its run untold while that is.
+  ChatPageLead? get lead => switch ((_lead, _runs)) {
+    (final lead?, final runs?) => withRun(lead, runs.run),
+    (final lead, _) => lead,
+  };
+
+  /// The lead once the chat's start comes after the items taken.
+  ChatPageLead atStart() {
+    final lead = _lead ??= _turns.atStart();
+    return switch (_runs) {
+      final runs? => withRun(lead, runs.atStart()),
+      null => lead,
+    };
+  }
+}
 
 /// A page of a kept chat's turn older than its newest (S151): the cursor
 /// that asks for it, the newer page's; the items its transcripts gave,

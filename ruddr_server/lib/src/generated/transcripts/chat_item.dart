@@ -70,6 +70,8 @@ abstract class ChatItem
     this.threadId,
     this.failure,
     this.lead,
+    this.runId,
+    this.runAt,
     required this.at,
   }) : held = held ?? false;
 
@@ -118,6 +120,8 @@ abstract class ChatItem
     int? threadId,
     String? failure,
     _i22l2xzg.ChatPageLead? lead,
+    String? runId,
+    int? runAt,
     required DateTime at,
   }) = _ChatItemImpl;
 
@@ -213,6 +217,8 @@ abstract class ChatItem
           : _i9eg9cwp.Protocol().deserialize<_i22l2xzg.ChatPageLead>(
               jsonSerialization['lead'],
             ),
+      runId: jsonSerialization['runId'] as String?,
+      runAt: jsonSerialization['runAt'] as int?,
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
     );
   }
@@ -395,6 +401,18 @@ abstract class ChatItem
   /// as it begins.
   _i22l2xzg.ChatPageLead? lead;
 
+  /// A line of a run, as the thread folds the chat's items (S238; A174):
+  /// its run, by the id of the run's first line, and its place in it from
+  /// 0, [runAt]. A rest's are its run's and the place of the first line it
+  /// stands for; each line it stands for is a place, [wholeLength] of
+  /// them. The same line has the same run and place on every page, in the
+  /// turn, the fill and the live tail. Null for an item that is no run's
+  /// line, a thread's own, and a line of a run whose start lies further
+  /// back than its page's lead could read (§9.2).
+  String? runId;
+
+  int? runAt;
+
   DateTime at;
 
   /// Returns a shallow copy of this [ChatItem]
@@ -446,6 +464,8 @@ abstract class ChatItem
     int? threadId,
     String? failure,
     _i22l2xzg.ChatPageLead? lead = const _UndefinedChatItem$lead(),
+    String? runId,
+    int? runAt,
     DateTime? at,
   });
   @override
@@ -497,6 +517,8 @@ abstract class ChatItem
       if (threadId != null) 'threadId': threadId,
       if (failure != null) 'failure': failure,
       if (lead != null) 'lead': lead?.toJson(),
+      if (runId != null) 'runId': runId,
+      if (runAt != null) 'runAt': runAt,
       'at': at.toJson(),
     };
   }
@@ -548,6 +570,8 @@ abstract class ChatItem
       if (threadId != null) 'threadId': threadId,
       if (failure != null) 'failure': failure,
       if (lead != null) 'lead': lead?.toJsonForProtocol(),
+      if (runId != null) 'runId': runId,
+      if (runAt != null) 'runAt': runAt,
       'at': at.toJson(),
     };
   }
@@ -636,6 +660,8 @@ class _ChatItemImpl extends ChatItem {
     int? threadId,
     String? failure,
     _i22l2xzg.ChatPageLead? lead,
+    String? runId,
+    int? runAt,
     required DateTime at,
   }) : super._(
          id: id,
@@ -682,6 +708,8 @@ class _ChatItemImpl extends ChatItem {
          threadId: threadId,
          failure: failure,
          lead: lead,
+         runId: runId,
+         runAt: runAt,
          at: at,
        );
 
@@ -735,6 +763,8 @@ class _ChatItemImpl extends ChatItem {
     Object? threadId = _Undefined,
     Object? failure = _Undefined,
     _i22l2xzg.ChatPageLead? lead = const _UndefinedChatItem$lead(),
+    Object? runId = _Undefined,
+    Object? runAt = _Undefined,
     DateTime? at,
   }) {
     return ChatItem(
@@ -806,6 +836,8 @@ class _ChatItemImpl extends ChatItem {
       threadId: threadId is int? ? threadId : this.threadId,
       failure: failure is String? ? failure : this.failure,
       lead: lead is _is.UndefinedSentinel ? this.lead?.copyWith() : lead,
+      runId: runId is String? ? runId : this.runId,
+      runAt: runAt is int? ? runAt : this.runAt,
       at: at ?? this.at,
     );
   }

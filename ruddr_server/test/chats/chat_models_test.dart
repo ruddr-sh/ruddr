@@ -132,8 +132,7 @@ void main() {
           });
 
           test(
-            'then the chat\'s model holds its turn: your message, its reply, then the decision\'s card, '
-            'with the lead of the chat\'s start, your turn ended, and no history above it.',
+            'then the chat\'s model holds its turn: your message, its reply, then the decision\'s card, with the lead of the chat\'s start, your turn ended, no run open, and no history above it.',
             () {
               expect(
                 [for (final item in model.turn.items) (item.id, item.kind)],
@@ -149,6 +148,7 @@ void main() {
                   yours: true,
                   turnEnded: true,
                   yourCalls: [],
+                  runAt: 0,
                 ).toJson(),
               );
               expect(model.turn.before, isNull);

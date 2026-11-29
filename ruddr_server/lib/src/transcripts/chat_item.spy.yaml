@@ -135,4 +135,14 @@ fields:
   ### after the lines it stands for, as a page's lead says where they stand
   ### as it begins.
   lead: ChatPageLead?
+  ### A line of a run, as the thread folds the chat's items (S238; A174):
+  ### its run, by the id of the run's first line, and its place in it from
+  ### 0, [runAt]. A rest's are its run's and the place of the first line it
+  ### stands for; each line it stands for is a place, [wholeLength] of
+  ### them. The same line has the same run and place on every page, in the
+  ### turn, the fill and the live tail. Null for an item that is no run's
+  ### line, a thread's own, and a line of a run whose start lies further
+  ### back than its page's lead could read (§9.2).
+  runId: String?
+  runAt: int?
   at: DateTime

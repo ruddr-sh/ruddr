@@ -23,12 +23,16 @@ abstract class ChatPageLead
     required this.yours,
     required this.turnEnded,
     required this.yourCalls,
+    this.runId,
+    this.runAt,
   });
 
   factory ChatPageLead({
     required bool yours,
     required bool turnEnded,
     required List<String> yourCalls,
+    String? runId,
+    int? runAt,
   }) = _ChatPageLeadImpl;
 
   factory ChatPageLead.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -40,6 +44,8 @@ abstract class ChatPageLead
       yourCalls: _iiuo4gst.Protocol().deserialize<List<String>>(
         jsonSerialization['yourCalls'],
       ),
+      runId: jsonSerialization['runId'] as String?,
+      runAt: jsonSerialization['runAt'] as int?,
     );
   }
 
@@ -54,6 +60,16 @@ abstract class ChatPageLead
   /// notices name, in the order the notices name them.
   List<String> yourCalls;
 
+  /// The run open as the page begins (S238), whose line its first line
+  /// of a run may be: the id of the run's first line, and how many places
+  /// it reached before the page, the place its next line takes, [runAt]. No
+  /// id and 0 places when the thread's last piece before the page is no
+  /// run. Both null when untold: the run's start lies further back than
+  /// the lead reads (§9.2), and a thread's page tells none.
+  String? runId;
+
+  int? runAt;
+
   /// Returns a shallow copy of this [ChatPageLead]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -61,6 +77,8 @@ abstract class ChatPageLead
     bool? yours,
     bool? turnEnded,
     List<String>? yourCalls,
+    String? runId,
+    int? runAt,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -69,6 +87,8 @@ abstract class ChatPageLead
       'yours': yours,
       'turnEnded': turnEnded,
       'yourCalls': yourCalls.toJson(),
+      if (runId != null) 'runId': runId,
+      if (runAt != null) 'runAt': runAt,
     };
   }
 
@@ -79,6 +99,8 @@ abstract class ChatPageLead
       'yours': yours,
       'turnEnded': turnEnded,
       'yourCalls': yourCalls.toJson(),
+      if (runId != null) 'runId': runId,
+      if (runAt != null) 'runAt': runAt,
     };
   }
 
@@ -88,15 +110,21 @@ abstract class ChatPageLead
   }
 }
 
+class _Undefined {}
+
 class _ChatPageLeadImpl extends ChatPageLead {
   _ChatPageLeadImpl({
     required bool yours,
     required bool turnEnded,
     required List<String> yourCalls,
+    String? runId,
+    int? runAt,
   }) : super._(
          yours: yours,
          turnEnded: turnEnded,
          yourCalls: yourCalls,
+         runId: runId,
+         runAt: runAt,
        );
 
   /// Returns a shallow copy of this [ChatPageLead]
@@ -107,11 +135,15 @@ class _ChatPageLeadImpl extends ChatPageLead {
     bool? yours,
     bool? turnEnded,
     List<String>? yourCalls,
+    Object? runId = _Undefined,
+    Object? runAt = _Undefined,
   }) {
     return ChatPageLead(
       yours: yours ?? this.yours,
       turnEnded: turnEnded ?? this.turnEnded,
       yourCalls: yourCalls ?? this.yourCalls.map((e0) => e0).toList(),
+      runId: runId is String? ? runId : this.runId,
+      runAt: runAt is int? ? runAt : this.runAt,
     );
   }
 }

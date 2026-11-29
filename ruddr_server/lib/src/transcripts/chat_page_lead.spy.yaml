@@ -12,3 +12,11 @@ fields:
   ### The calls made in turns of yours, by their toolCallId, that the page's
   ### notices name, in the order the notices name them.
   yourCalls: List<String>
+  ### The run open as the page begins (S238), whose line its first line
+  ### of a run may be: the id of the run's first line, and how many places
+  ### it reached before the page, the place its next line takes, [runAt]. No
+  ### id and 0 places when the thread's last piece before the page is no
+  ### run. Both null when untold: the run's start lies further back than
+  ### the lead reads (§9.2), and a thread's page tells none.
+  runId: String?
+  runAt: int?

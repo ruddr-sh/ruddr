@@ -144,6 +144,13 @@ const runOpenLines = 4;
 /// from the page that holds the item above the first held, which reaches
 /// what the fill left out above it. With none held, the turn's lead is
 /// where the turns stand as it begins, [turnBefore] the cursor above it.
+///
+/// Each item it holds carries its run's stamp (S238; [RunStamper]), from
+/// where [lead] says the run is open, Ruddr's own lines, [recorded] by
+/// their ids, none; and a rest, a slice of a run's places, the stamp of the
+/// first line it stands for. Ruddr's own lines among a run's lines before
+/// those it shows open are no places: each is held on its own, between the
+/// rests of the lines around it.
 Filled fillAbove({
   required List<Held> above,
   required ChatPageLead? lead,
@@ -152,8 +159,19 @@ Filled fillAbove({
   required String? turnBefore,
   required FillView view,
   DateTime? createdAt,
+  Set<String> recorded = const {},
 }) {
-  final items = [for (final held in above) held.item, ...turn];
+  // Each with its stamp, and the run open as it comes (S238).
+  final stamper = RunStamper(
+    before == null ? noRun : runOfLead(lead),
+    recorded: recorded,
+  );
+  final runs = <OpenRun?>[];
+  final items = <ChatItem>[];
+  for (final item in [for (final held in above) held.item, ...turn]) {
+    runs.add(stamper.run);
+    items.add(stamper.stamp(item));
+  }
   final fold = ThreadFold.at(
     lead,
     fromStart: before == null,
@@ -233,6 +251,8 @@ Filled fillAbove({
         for (final call in named)
           if (known.contains(call)) call,
       ],
+      runId: runs[index]?.id,
+      runAt: runs[index]?.at,
     );
   }
 
@@ -264,18 +284,33 @@ Filled fillAbove({
       start = shows;
     } else {
       if (start < 0) start = piece.start;
-      if (shows > piece.start) {
+      // The lines before those it shows open, in rests, each a slice of
+      // the run's places; Ruddr's own lines among them held on their own
+      // (S238).
+      var slice = <int>[];
+      void restUntil(int end) {
+        if (slice.isEmpty) return;
         held.add((
           item: _restOf(
             items,
-            piece.lines.where((line) => line < shows),
-            from: piece.start,
-            cursor: fromOf(shows),
-            after: leadAt(shows),
+            slice,
+            cursor: fromOf(end),
+            after: leadAt(end),
           ),
-          from: fromOf(shows),
+          from: fromOf(end),
         ));
+        slice = <int>[];
       }
+
+      for (final line in piece.lines.where((line) => line < shows)) {
+        if (recorded.contains(items[line].id) && items[line].runAt == null) {
+          restUntil(line);
+          held.add((item: items[line], from: fromOf(line)));
+        } else {
+          slice.add(line);
+        }
+      }
+      restUntil(shows);
     }
     for (var index = shows; index < end; index++) {
       held.add((item: items[index], from: fromOf(index)));
@@ -304,18 +339,19 @@ int _openFrom(_Piece piece, List<ChatItem> items) {
 }
 
 /// The rest of a run that stands for its [lines] of [items], by their
-/// places, from [from] on, which a fill doesn't hold (A170): how many they
-/// are, a rest among them as many as it stands for; the cursor whose
-/// pages, read back, reach them; where the turns stand [after] them; named
-/// by the first, or the first a rest there stands for, at its time.
+/// places, which a fill doesn't hold (A170): how many places they are, a
+/// rest among them as many as it stands for, as the run's stamps count
+/// them; the cursor whose pages, read back, reach them; where the turns
+/// stand [after] them; named by the first, or the first a rest there
+/// stands for, at its time, and stamped as it is (S238), at the first of
+/// the places it stands for.
 ChatItem _restOf(
   List<ChatItem> items,
-  Iterable<int> lines, {
-  required int from,
+  List<int> lines, {
   required String? cursor,
   required ChatPageLead after,
 }) {
-  final firstItem = items[from];
+  final firstItem = items[lines.first];
   final firstId = firstItem.kind == ChatItemKind.runRest
       ? restFirstId(firstItem)
       : firstItem.id;
@@ -327,23 +363,15 @@ ChatItem _restOf(
     queued: false,
     wholeLength: lines.fold<int>(
       0,
-      (sum, index) =>
-          sum +
-          (items[index].kind == ChatItemKind.runRest
-              ? items[index].wholeLength ?? 0
-              : 1),
+      (sum, index) => sum + placesOf(items[index]),
     ),
     wholeAt: cursor,
     lead: after,
     at: firstItem.at,
+    runId: firstItem.runId,
+    runAt: firstItem.runAt,
   );
 }
-
-/// What a rest's id starts with, before its first line's id.
-const restPrefix = 'rest:';
-
-/// The id of the first line [rest], a run's rest, stands for.
-String restFirstId(ChatItem rest) => rest.id.substring(restPrefix.length);
 
 enum _PieceKind { bubble, run, alone }
 

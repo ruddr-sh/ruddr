@@ -568,7 +568,10 @@ _Drawn _drawnOf(ChatItem item) => switch (item.kind) {
           PageEntryKind.version ||
           PageEntryKind.drop ||
           PageEntryKind.back ||
-          PageEntryKind.move,
+          PageEntryKind.move ||
+          // A review branch's commit, its line in the chat's run (SPEC §26;
+          // wire.dart, itemOf).
+          PageEntryKind.commit,
     ) =>
       _Drawn.line,
     _ => _Drawn.none,
@@ -600,3 +603,227 @@ _Drawn _drawnOf(ChatItem item) => switch (item.kind) {
 /// nothing, a bubble it starts or joins, a run's line that starts a run or
 /// joins the one before, or a line that stands alone.
 enum FoldStep { none, bubble, joinsBubble, run, joinsRun, alone }
+
+// A run's stamps (S238): each place in a run carries the run, by its first
+// line's id, and its place in it, the same live and on every page. They are
+// counted from the agent's transcript alone, in its order: what the
+// vendors' adapters make of it, through a chat's tail and its pager. What
+// Ruddr adds to a chat, its records' lines and their live copies, is no
+// place and bounds no run, whenever it comes, moves or goes. No turn
+// counts: your message, Ruddr's resume prompt and the transcript's
+// compaction bound a run, and every other line the thread draws is a
+// place, the agent's words as a run's line or as a bubble. The thread's
+// drawing ([ThreadFold]) stays its own: a card splits what it draws, and
+// two runs it draws apart that way are one run's places.
+
+/// The run open at a place in a chat's history (S238; [RunStamper]): its
+/// first line's id, and how many places it reached there, the place its
+/// next line takes; no id and none reached where no run is open, after a
+/// run's bound or at the chat's start ([noRun]).
+typedef OpenRun = ({String? id, int at});
+
+/// No run open: after a run's bound, or at the chat's start.
+const OpenRun noRun = (id: null, at: 0);
+
+/// [lead]'s run, as it names the run open where its page begins; null for
+/// one that leaves it untold, and for none.
+OpenRun? runOfLead(ChatPageLead? lead) => switch (lead?.runAt) {
+  final int at => (id: lead!.runId, at: at),
+  null => null,
+};
+
+/// [lead] naming [run] as the run open where its page begins, untold for
+/// null (S238).
+ChatPageLead withRun(ChatPageLead lead, OpenRun? run) =>
+    lead.copyWith(runId: run?.id, runAt: run?.at);
+
+/// How many places of its run [item] takes (S238): a rest as many as the
+/// lines it stands for, any other one.
+int placesOf(ChatItem item) =>
+    item.kind == ChatItemKind.runRest ? item.wholeLength ?? 0 : 1;
+
+/// What a rest's id starts with, before its first line's id.
+const restPrefix = 'rest:';
+
+/// The id of the first line [rest], a run's rest, stands for.
+String restFirstId(ChatItem rest) => rest.id.substring(restPrefix.length);
+
+/// What an item of the transcript is to a run's stamps.
+enum _RunPart {
+  /// Nothing: what the thread draws nothing of, and a thread's own.
+  none,
+
+  /// A place in the run open, or the first of a new one.
+  place,
+
+  /// The run's end: your message, and the transcript's compaction.
+  bound,
+
+  /// The run's end and the first place of a new one: Ruddr's resume.
+  starts,
+}
+
+/// What [item], the transcript's, is to a run's stamps.
+_RunPart _partOf(ChatItem item) {
+  if (item.threadId != null && item.kind != ChatItemKind.threadLine) {
+    return _RunPart.none;
+  }
+  return switch (_drawnOf(item)) {
+    _Drawn.yours || _Drawn.alone => _RunPart.bound,
+    _Drawn.words => _RunPart.place,
+    _Drawn.line =>
+      _stepOf(item) == _Step.ruddrs ? _RunPart.starts : _RunPart.place,
+    _Drawn.none => _RunPart.none,
+  };
+}
+
+/// Reads the run open where a page begins (S238; [RunStamper]) from the
+/// transcript's items before it, taken newest first, back to the newest
+/// that bounds a run: the places since, named by the oldest of them, or
+/// by Ruddr's resume that begins them. Given the run open where the page
+/// ends, [runAfter], as the newer page's lead names it, a page whose own
+/// items of the transcript hold no bound tells it with none read.
+final class RunReader {
+  /// A reader for the page whose transcript's items are [page].
+  RunReader(List<ChatItem> page, {OpenRun? runAfter})
+    : run = _carried(page, runAfter);
+
+  /// The run open where the page begins, once told.
+  OpenRun? run;
+
+  var _places = 0;
+  String? _first;
+
+  /// Takes [item], the transcript's, older than every item taken so far.
+  /// Returns the run once the items taken tell it, else null.
+  OpenRun? take(ChatItem item) {
+    if (run != null) return run;
+    switch (_partOf(item)) {
+      case _RunPart.none:
+        break;
+      case _RunPart.bound:
+        run = _open;
+      case _RunPart.place:
+        _places += placesOf(item);
+        _first = item.kind == ChatItemKind.runRest
+            ? item.runId ?? restFirstId(item)
+            : item.id;
+      case _RunPart.starts:
+        _places += placesOf(item);
+        _first = item.id;
+        run = _open;
+    }
+    return run;
+  }
+
+  /// The run once the chat's start comes after the items taken.
+  OpenRun atStart() => run ??= _open;
+
+  OpenRun get _open => _places == 0 ? noRun : (id: _first, at: _places);
+
+  /// The run open where [page] begins, told by the one open where it ends,
+  /// [after]: its places before the page's end are the page's own, once it
+  /// holds no bound; null when it holds one, or none is given.
+  static OpenRun? _carried(List<ChatItem> page, OpenRun? after) {
+    if (after == null) return null;
+    var places = 0;
+    for (final item in page) {
+      switch (_partOf(item)) {
+        case _RunPart.bound || _RunPart.starts:
+          return null;
+        case _RunPart.place:
+          places += placesOf(item);
+        case _RunPart.none:
+      }
+    }
+    final at = after.at - places;
+    if (at == 0) return noRun;
+    if (at > 0 && after.id != null) return (id: after.id, at: at);
+    return null;
+  }
+}
+
+/// Stamps a chat's items with their runs (S238), taken oldest first from
+/// where [run] is open: each place with its run's id and its place in it
+/// from 0, a rest at the place of the first line it stands for, by the
+/// stamp it carries; any other item with none. The transcript's items
+/// alone count. Ruddr's own lines, [recorded] by their ids, are none of a
+/// run's, but one that stands under a transcript line's id, which carries
+/// that line's stamp (S204, a usage limit's line), as that line's place.
+/// One taken again by its id, as an item the live tail brings anew, keeps
+/// the place it had, and moves nothing.
+final class RunStamper {
+  /// A stamper whose items begin where [run] is open; with none told, its
+  /// places are untold until a run's bound.
+  RunStamper(OpenRun? run, {this.recorded = const {}})
+    : _untold = run == null,
+      _id = run?.id,
+      _at = run?.at ?? 0;
+
+  /// The ids of Ruddr's own lines among the items.
+  final Set<String> recorded;
+
+  bool _untold;
+  String? _id;
+  int _at;
+  final _placed = <String, ({String id, int at})?>{};
+
+  /// The run open after the items taken; null while untold.
+  OpenRun? get run => _untold ? null : (id: _id, at: _at);
+
+  /// [item] with its run and place.
+  ChatItem stamp(ChatItem item) {
+    final placed = _placed.containsKey(item.id)
+        ? _placed[item.id]
+        : _placed[item.id] = _take(item);
+    if (item.runId == placed?.id && item.runAt == placed?.at) return item;
+    return item.copyWith(runId: placed?.id, runAt: placed?.at);
+  }
+
+  /// [items], in their order, each as [stamp] gives it.
+  List<ChatItem> stampAll(Iterable<ChatItem> items) => [
+    for (final item in items) stamp(item),
+  ];
+
+  ({String id, int at})? _take(ChatItem item) {
+    final part = recorded.contains(item.id)
+        ? (item.runAt == null ? _RunPart.none : _RunPart.place)
+        : _partOf(item);
+    switch (part) {
+      case _RunPart.none:
+        return null;
+      case _RunPart.bound:
+        _end();
+        return null;
+      case _RunPart.starts:
+        _end();
+        return _place(item);
+      case _RunPart.place:
+        return _place(item);
+    }
+  }
+
+  ({String id, int at})? _place(ChatItem item) {
+    // A rest carries its run and its place, assigned as its lines were.
+    if (item.kind == ChatItemKind.runRest) {
+      if ((item.runId, item.runAt) case (final String id, final int at)) {
+        _untold = false;
+        _id = id;
+        _at = at;
+      }
+    }
+    if (_untold) return null;
+    final id = _id ??= item.kind == ChatItemKind.runRest
+        ? restFirstId(item)
+        : item.id;
+    final placed = (id: id, at: _at);
+    _at += placesOf(item);
+    return placed;
+  }
+
+  void _end() {
+    _untold = false;
+    _id = null;
+    _at = 0;
+  }
+}

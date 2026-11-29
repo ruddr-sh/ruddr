@@ -1,0 +1,1220 @@
+import 'dart:io';
+
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart';
+import 'package:ruddr_server/src/transcripts/pager.dart';
+import 'package:test/test.dart';
+
+import '../decisions/support/decision_world.dart';
+import '../hc/support/waits.dart' show until;
+import '../integration/test_tools/serverpod_test_tools.dart';
+import '../machine/support/given_accounts.dart'
+    show fiveHoursWindow, weekWindow;
+import '../reviews/support/review_repos.dart';
+import '../team/support/team_support.dart';
+import '../transcripts/support/counted_reads.dart';
+import '../transcripts/support/fixtures.dart' show appendLines;
+import 'support/compaction_world.dart' show claudePrompt, claudeReply;
+import 'support/fake_clock.dart';
+import 'support/limit_world.dart';
+import 'support/link_lines.dart' show claudeOutput, claudeToolUse;
+import 'support/model_world.dart';
+
+/// Every line of a run says its run and its place in it (S238; A174): its
+/// run by the id of the run's first line, its place from 0, the same on
+/// every page, in the turn, the fill and the live tail; a page that begins
+/// mid-run names the run open in its lead; a rest names its run, the place
+/// of its first line and how many it stands for, so its range reads whole
+/// by its run's places.
+void main() {
+  withServerpod('A run\'s places', (sessionBuilder, _) {
+    /// Your message [text] and the agent's [calls] calls `b1` on, each
+    /// with its output, from 09:00 on, a second apart.
+    List<String> batch(String text, int calls) => [
+      claudePrompt('p1', text, at(0)),
+      for (var n = 1; n <= calls; n++) ...[
+        claudeToolUse('b$n', 'Bash', {'command': 'echo $n'}, at(2 * n - 1)),
+        claudeOutput('o$n', 'b$n', '$n', at(2 * n)),
+      ],
+    ];
+
+    /// A world whose pages stop at two items, read in windows of 512
+    /// bytes, as a long chat's are read in pages.
+    Future<ModelWorld> pagedWorld() async => ModelWorld.start(
+      sessionBuilder,
+      roles: await teamRoles(),
+      pager: (TranscriptAdapter adapter) => TranscriptPager(
+        adapter: adapter,
+        minItems: 2,
+        window: 512,
+        firstWindow: 512,
+      ),
+    );
+
+    /// Each item of [items] by its id, with its run and its place.
+    Map<String, (String?, int?)> placesOf(Iterable<ChatItem> items) => {
+      for (final item in items) item.id: (item.runId, item.runAt),
+    };
+
+    group(
+      'Given a coordinator whose record holds your message "Run the tests.", three calls, their outputs and its reply "Done.",',
+      () {
+        late ModelWorld world;
+        late Teammate chat;
+
+        setUpAll(() async {
+          world = await ModelWorld.start(
+            sessionBuilder,
+            roles: await teamRoles(),
+          );
+          chat = await world.chatWith('app', [
+            ...batch('Run the tests.', 3),
+            claudeReply('r1', 'Done.', at(10), tokens: 1000),
+          ], last: 'Done.');
+        });
+
+        group('when its newest page is read,', () {
+          late ChatPage page;
+
+          setUpAll(() async {
+            page = await world.chats.transcripts.page(chat.chatId);
+          });
+
+          test(
+            'then its three calls are one run, named by the first, at places 0 to 2.',
+            () {
+              expect(
+                placesOf(
+                  page.items.where(
+                    (item) => item.kind == ChatItemKind.toolCall,
+                  ),
+                ),
+                {
+                  'b1-call': ('b1-call', 0),
+                  'b2-call': ('b1-call', 1),
+                  'b3-call': ('b1-call', 2),
+                },
+              );
+            },
+          );
+
+          test(
+            'then your message is in no run, and its reply, a bubble, takes the place after the calls, b1\'s run at 3.',
+            () {
+              expect(
+                placesOf(
+                  page.items.where(
+                    (item) =>
+                        item.kind == ChatItemKind.userText ||
+                        item.kind == ChatItemKind.assistantText,
+                  ),
+                ),
+                {'p1': (null, null), 'r1': ('b1-call', 3)},
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given a coordinator whose record holds your message "Run the batch.", eight calls, their outputs and its reply "Done.", read in pages of two items,',
+      () {
+        late ModelWorld world;
+        late Teammate chat;
+
+        setUpAll(() async {
+          world = await pagedWorld();
+          chat = await world.chatWith('app', [
+            ...batch('Run the batch.', 8),
+            claudeReply('r1', 'Done.', at(20), tokens: 1000),
+          ], last: 'Done.');
+        });
+
+        group(
+          "when a device opens the models' stream, and you scroll up page by page to your message,",
+          () {
+            late List<({ChatPageLead? lead, List<ChatItem> items})> pages;
+
+            setUpAll(() async {
+              final model = await world.watch().modelOf(chat.chatId);
+              pages = [(lead: model.turn.lead, items: model.turn.items)];
+              var before = model.turn.before;
+              while (before != null &&
+                  !pages.last.items.any((item) => item.id == 'p1')) {
+                final history = await world.models.historyBefore(
+                  chat.chatId,
+                  before,
+                );
+                pages.add((lead: history.lead, items: history.items));
+                before = history.before;
+              }
+            });
+
+            test(
+              'then its calls read over the pages are placed as the run read whole: b1 to b8 at 0 to 7.',
+              () {
+                expect(
+                  placesOf([
+                    for (final page in pages)
+                      ...page.items.where(
+                        (item) => item.kind == ChatItemKind.toolCall,
+                      ),
+                  ]),
+                  {
+                    'b1-call': ('b1-call', 0),
+                    'b2-call': ('b1-call', 1),
+                    'b3-call': ('b1-call', 2),
+                    'b4-call': ('b1-call', 3),
+                    'b5-call': ('b1-call', 4),
+                    'b6-call': ('b1-call', 5),
+                    'b7-call': ('b1-call', 6),
+                    'b8-call': ('b1-call', 7),
+                  },
+                );
+              },
+            );
+
+            test(
+              'then each page but your message\'s names the run b1 open in its lead, at the place its next call takes, as many as the calls on the pages before it.',
+              () {
+                final midRun = [
+                  for (final (index, page) in pages.indexed)
+                    if (!page.items.any((item) => item.id == 'p1')) index,
+                ];
+
+                expect(
+                  [
+                    for (final index in midRun)
+                      (pages[index].lead?.runId, pages[index].lead?.runAt),
+                  ],
+                  [
+                    for (final index in midRun)
+                      (
+                        'b1-call',
+                        [
+                          for (final older in pages.skip(index + 1))
+                            ...older.items.where(
+                              (item) => item.kind == ChatItemKind.toolCall,
+                            ),
+                        ].length,
+                      ),
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator whose record holds your message "Run the batch.", 120 calls, their outputs and the reply "Done.", and then your message "Ship it." and its reply "Shipped.", read in pages of two items,',
+      () {
+        late ModelWorld world;
+        late Teammate chat;
+
+        setUpAll(() async {
+          world = await pagedWorld();
+          chat = await world.chatWith('app', [
+            ...batch('Run the batch.', 120),
+            claudeReply('r1', 'Done.', at(300), tokens: 1000),
+            claudePrompt('p2', 'Ship it.', at(310)),
+            claudeReply('r2', 'Shipped.', at(320), tokens: 1000),
+          ], last: 'Shipped.');
+        });
+
+        group(
+          "when a desktop that tells its view 100 high opens the models' stream,",
+          () {
+            late List<ChatItem> turn;
+
+            setUpAll(() async {
+              turn = (await world.watch(view: desktop).modelOf(chat.chatId))
+                  .turn
+                  .items;
+            });
+
+            test(
+              "then the run's rest names its run, b1's, the place of its first line, 0, and its count, 116.",
+              () {
+                expect(
+                  [
+                    for (final item in turn)
+                      if (item.kind == ChatItemKind.runRest)
+                        (item.runId, item.runAt, item.wholeLength),
+                  ],
+                  [('b1-call', 0, 116)],
+                );
+              },
+            );
+
+            test(
+              'then the last four calls follow it at places 116 to 119.',
+              () {
+                expect(
+                  placesOf(
+                    turn.where((item) => item.kind == ChatItemKind.toolCall),
+                  ),
+                  {
+                    'b117-call': ('b1-call', 116),
+                    'b118-call': ('b1-call', 117),
+                    'b119-call': ('b1-call', 118),
+                    'b120-call': ('b1-call', 119),
+                  },
+                );
+              },
+            );
+          },
+        );
+
+        group(
+          "when a desktop that tells its view 100 high opens the models' stream, "
+          "and the run's rest is read whole, page by page back from its cursor to the place it begins at,",
+          () {
+            late ChatItem rest;
+            late List<ChatItem> read;
+
+            setUpAll(() async {
+              final model = await world
+                  .watch(view: desktop)
+                  .modelOf(chat.chatId);
+              rest = model.turn.items.singleWhere(
+                (item) => item.kind == ChatItemKind.runRest,
+              );
+              read = await readBack(world, chat.chatId, rest);
+            });
+
+            test(
+              'then the lines read in its run, at its 116 places from 0, are its first 116 calls, in order.',
+              () {
+                expect(
+                  [
+                    for (final item in read)
+                      if (item.runId == rest.runId &&
+                          item.runAt! >= rest.runAt! &&
+                          item.runAt! < rest.runAt! + rest.wholeLength!)
+                        item.id,
+                  ],
+                  [for (var n = 1; n <= 116; n++) 'b$n-call'],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator whose record holds your message "Run the batch.", 120 calls and their outputs, its decision parser/p1 opened at 09:00:41, after b21, and your note "Pratt, please" on it at 09:02:41, after b81, then the reply "Done.", your message "Ship it." and its reply "Shipped.", read in pages of two items,',
+      () {
+        late DateTime clock;
+        late ModelWorld world;
+        late Teammate chat;
+
+        setUpAll(() async {
+          clock = at(0);
+          world = await ModelWorld.start(
+            sessionBuilder,
+            roles: await teamRoles(),
+            now: () => clock,
+            pager: (TranscriptAdapter adapter) => TranscriptPager(
+              adapter: adapter,
+              minItems: 2,
+              window: 512,
+              firstWindow: 512,
+            ),
+          );
+          chat = await world.chatWith('app', [
+            ...batch('Run the batch.', 120),
+            claudeReply('r1', 'Done.', at(300), tokens: 1000),
+            claudePrompt('p2', 'Ship it.', at(310)),
+            claudeReply('r2', 'Shipped.', at(320), tokens: 1000),
+          ], last: 'Shipped.');
+          clock = at(41);
+          await world.world.decisions.open(
+            chat.token,
+            topic: 'parser',
+            kind: DecisionKind.one,
+            waits: true,
+            markdown:
+                '# Which parser?\n## A. Pratt {rec}\n## B. Recursive descent',
+          );
+          final id = (await world.world.rowsOf(
+            chat,
+          )).singleWhere((row) => row.topic == 'parser').id!;
+          clock = at(161);
+          await world.world.decisions.note(
+            id,
+            version: 1,
+            pin: 'q',
+            text: 'Pratt, please',
+          );
+        });
+
+        group(
+          "when a desktop that tells its view 100 high opens the models' stream,",
+          () {
+            late List<ChatItem> turn;
+
+            setUpAll(() async {
+              turn = (await world.watch(view: desktop).modelOf(chat.chatId))
+                  .turn
+                  .items;
+            });
+
+            test(
+              'then the lines of the run after the card, before its open ones, are two rests around your note\'s line, b22 to b81 at 21 and b82 to b116 at 81, the note\'s line in none.',
+              () {
+                expect(
+                  [
+                    for (final item in turn)
+                      if (item.kind == ChatItemKind.runRest ||
+                          item.kind == ChatItemKind.decisionLine)
+                        (item.kind, item.runId, item.runAt, item.wholeLength),
+                  ],
+                  [
+                    (ChatItemKind.runRest, 'b1-call', 21, 60),
+                    (ChatItemKind.decisionLine, null, null, null),
+                    (ChatItemKind.runRest, 'b1-call', 81, 35),
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator whose record holds your message "Run the batch.", 40 calls and their outputs, read in pages of two items,',
+      () {
+        late ModelWorld world;
+        late Teammate chat;
+
+        setUpAll(() async {
+          world = await pagedWorld();
+          chat = await world.chatWith(
+            'app',
+            batch('Run the batch.', 40),
+            last: 'Run the batch.',
+          );
+        });
+
+        group(
+          "when a device opens the models' stream, and you scroll up page by page to your message, each page's reads counted,",
+          () {
+            late int size;
+            late List<({String path, int start, int end})> reads;
+
+            setUpAll(() async {
+              final path = (await world.chats.transcripts.transcriptsOf(
+                chat.chatId,
+              )).last.path;
+              size = await File(path).length();
+              final model = await world.watch().modelOf(chat.chatId);
+              final counted = CountedReads(only: (read) => read == path);
+              var before = model.turn.before;
+              while (before != null) {
+                final cursor = before;
+                final history = await counted.run(
+                  () => world.models.historyBefore(chat.chatId, cursor),
+                );
+                if (history.items.any((item) => item.id == 'p1')) break;
+                before = history.before;
+              }
+              reads = counted.ranges;
+            });
+
+            test(
+              'then the run is read back once, never for each page above it: past the look-ahead after each page, no byte is read more than four times, its page\'s, the next page\'s lead\'s, and a line split between them.',
+              () {
+                final times = List.filled(size, 0);
+                for (final read in reads.where((read) => read.end < size)) {
+                  for (var at = read.start; at < read.end; at++) {
+                    times[at]++;
+                  }
+                }
+
+                expect(
+                  times.reduce((a, b) => a > b ? a : b),
+                  lessThanOrEqualTo(4),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator whose record holds your message "Run the batch.", 120 calls and their outputs, and then your message "Ship it." and its reply "Shipped.", read in pages of two items,',
+      () {
+        late ModelWorld world;
+        late Teammate chat;
+
+        setUpAll(() async {
+          world = await pagedWorld();
+          chat = await world.chatWith('app', [
+            ...batch('Run the batch.', 120),
+            claudePrompt('p2', 'Ship it.', at(300)),
+            claudeReply('r2', 'Shipped.', at(310), tokens: 1000),
+          ], last: 'Shipped.');
+        });
+
+        group(
+          "when a desktop that tells its view 30 high opens the models' stream,",
+          () {
+            late ChatTurn turn;
+
+            setUpAll(() async {
+              turn =
+                  (await world
+                          .watch(view: desktop.copyWith(height: 30))
+                          .modelOf(chat.chatId))
+                      .turn;
+            });
+
+            test(
+              "then the turn's lead names the run b1 open, at the place of the run's first call it holds at its top.",
+              () {
+                final first = turn.items.firstWhere(
+                  (item) => item.kind == ChatItemKind.toolCall,
+                );
+
+                expect(
+                  (turn.lead?.runId, turn.lead?.runAt),
+                  (
+                    'b1-call',
+                    first.runAt,
+                  ),
+                );
+              },
+            );
+
+            test('then the run\'s last call, b120, is at place 119.', () {
+              expect(
+                placesOf(turn.items)['b120-call'],
+                ('b1-call', 119),
+              );
+            });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a device\'s stream holding the model of a coordinator whose record holds your message "Run the batch.", three calls and their outputs, its agent working,',
+      () {
+        late ModelWorld world;
+        late Teammate chat;
+        late String path;
+        late ModelStream stream;
+
+        setUpAll(() async {
+          world = await ModelWorld.start(
+            sessionBuilder,
+            roles: await teamRoles(),
+          );
+          chat = await world.chatWith(
+            'app',
+            batch('Run the batch.', 3),
+            last: 'Run the batch.',
+          );
+          path = (await world.chats.transcripts.transcriptsOf(
+            chat.chatId,
+          )).last.path;
+          world.chats.terminals.status(chat.agent.id, 'working');
+          stream = world.watch();
+          await stream.modelOf(chat.chatId);
+        });
+
+        group('when the agent writes its fourth call,', () {
+          late ChatItem told;
+
+          setUpAll(() async {
+            await appendLines(path, [
+              claudeToolUse('b4', 'Bash', {'command': 'echo 4'}, at(7)),
+            ]);
+            await stream.until(
+              (_) => stream
+                  .after(chat.chatId)
+                  .any(
+                    (event) =>
+                        event.items?.any((item) => item.id == 'b4-call') ??
+                        false,
+                  ),
+              what: 'the fourth call',
+            );
+            told = [
+              for (final event in stream.after(chat.chatId)) ...?event.items,
+            ].singleWhere((item) => item.id == 'b4-call');
+          });
+
+          test(
+            'then the stream brings it in the run of b1, at its next place, 3.',
+            () {
+              expect((told.runId, told.runAt), ('b1-call', 3));
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given a device\'s stream holding the model of a coordinator whose record holds your message "Check the parser." at 09:00:00 and its call b1 at 09:00:01, its agent working,',
+      () {
+        late DateTime clock;
+        late ModelWorld world;
+        late Teammate chat;
+        late String path;
+        late ModelStream stream;
+
+        setUp(() async {
+          clock = at(3);
+          world = await ModelWorld.start(
+            sessionBuilder,
+            roles: await teamRoles(),
+            now: () => clock,
+          );
+          chat = await world.chatWith('app', [
+            claudePrompt('p1', 'Check the parser.', at(0)),
+            claudeToolUse('b1', 'Bash', {'command': 'make test'}, at(1)),
+          ], last: 'Check the parser.');
+          path = (await world.chats.transcripts.transcriptsOf(
+            chat.chatId,
+          )).last.path;
+          world.chats.terminals.status(chat.agent.id, 'working');
+          stream = world.watch();
+          await stream.modelOf(chat.chatId);
+        });
+
+        /// Opens the agent's decision parser/p1 now, and waits for its card
+        /// on the stream; returns its id.
+        Future<int> openParser() async {
+          await world.world.decisions.open(
+            chat.token,
+            topic: 'parser',
+            kind: DecisionKind.one,
+            waits: true,
+            markdown:
+                '# Which parser?\n## A. Pratt {rec}\n## B. Recursive descent',
+          );
+          await stream.until(
+            (_) => told(stream, chat.chatId).any(
+              (item) => item.kind == ChatItemKind.decisionCard,
+            ),
+            what: 'the decision\'s card',
+          );
+          return (await world.world.rowsOf(
+            chat,
+          )).singleWhere((row) => row.topic == 'parser').id!;
+        }
+
+        /// Writes the agent's call b2 at [seconds], and waits for the stream
+        /// to bring it.
+        Future<void> callB2(int seconds) async {
+          await appendLines(path, [
+            claudeToolUse('b2', 'Bash', {
+              'command': 'ruddr decision open',
+            }, at(seconds)),
+          ]);
+          await stream.until(
+            (_) =>
+                told(stream, chat.chatId).any((item) => item.id == 'b2-call'),
+            what: 'the call b2',
+          );
+        }
+
+        group(
+          'when its agent opens decision parser/p1 at 09:00:03, its card comes, and its tail then reads the call b2 at 09:00:02 that opened it,',
+          () {
+            late String card;
+            late Map<String, (String?, int?)> live;
+            late Map<String, (String?, int?)> paged;
+
+            setUp(() async {
+              card = 'decision:${await openParser()}';
+              await callB2(2);
+              live = placesOf(await heldLive(stream, chat.chatId));
+              paged = placesOf(await freshPage(world, chat.chatId));
+            });
+
+            test(
+              'then b1 and b2 hold b1\'s run at 0 and 1, and the decision\'s card none, live as on a fresh read of its page.',
+              () {
+                expect(
+                  [
+                    for (final places in [live, paged])
+                      (places['b1-call'], places['b2-call'], places[card]),
+                  ],
+                  [
+                    (('b1-call', 0), ('b1-call', 1), (null, null)),
+                    (('b1-call', 0), ('b1-call', 1), (null, null)),
+                  ],
+                );
+              },
+            );
+          },
+        );
+
+        group(
+          'when its agent opens decision parser/p1 at 09:00:03, you note "Pratt, please" on it at 09:00:05, and its tail then reads the call b2 at 09:00:04,',
+          () {
+            late String note;
+            late Map<String, (String?, int?)> live;
+            late Map<String, (String?, int?)> paged;
+
+            setUp(() async {
+              final id = await openParser();
+              clock = at(5);
+              await world.world.decisions.note(
+                id,
+                version: 1,
+                pin: 'q',
+                text: 'Pratt, please',
+              );
+              await stream.until(
+                (_) => told(stream, chat.chatId).any(
+                  (item) => item.kind == ChatItemKind.decisionLine,
+                ),
+                what: 'your note\'s line',
+              );
+              note = told(
+                stream,
+                chat.chatId,
+              ).lastWhere((item) => item.kind == ChatItemKind.decisionLine).id;
+              await callB2(4);
+              live = placesOf(await heldLive(stream, chat.chatId));
+              paged = placesOf(await freshPage(world, chat.chatId));
+            });
+
+            test(
+              'then b1 and b2 hold b1\'s run at 0 and 1, and your note\'s line none, live as on a fresh read of its page.',
+              () {
+                expect(
+                  [
+                    for (final places in [live, paged])
+                      (places['b1-call'], places['b2-call'], places[note]),
+                  ],
+                  [
+                    (('b1-call', 0), ('b1-call', 1), (null, null)),
+                    (('b1-call', 0), ('b1-call', 1), (null, null)),
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a device\'s stream holding the model of a coordinator whose record holds your message "Draw the picker." at 09:00:00 and its calls b1 at 09:00:01 and b2 at 09:00:04, with its page design opened at 09:00:02,',
+      () {
+        late DateTime clock;
+        late ModelWorld world;
+        late String repository;
+        late Teammate first;
+        late ModelStream stream;
+
+        setUp(() async {
+          clock = at(2);
+          world = await ModelWorld.start(sessionBuilder, now: () => clock);
+          repository = await gitRepository(name: 'app');
+          await writeIn(repository, 'design/index.html', '<p>Drawn</p>');
+          first = await world.chatWith(
+            'app',
+            [
+              claudePrompt('p1', 'Draw the picker.', at(0)),
+              claudeToolUse('b1', 'Bash', {'command': 'echo one'}, at(1)),
+              claudeToolUse('b2', 'Bash', {'command': 'echo two'}, at(4)),
+            ],
+            last: 'Draw the picker.',
+            repository: repository,
+          );
+          await world.world.pages.open(
+            first.token,
+            file: '$repository/design/index.html',
+            topic: 'design',
+          );
+          stream = world.watch();
+          await stream.modelOf(first.chatId);
+        });
+
+        /// Has a second coordinator take design at [seconds], and waits for
+        /// its move's line in the first chat; then the first one's tail
+        /// reads the call b3 at [seconds] and one, and the stream brings it.
+        Future<void> moveThenCallB3(int seconds) async {
+          final second = await world.world.coordinatorBeside(first);
+          clock = at(seconds);
+          await world.world.pages.open(
+            second.token,
+            file: '$repository/design/index.html',
+            topic: 'design',
+          );
+          await stream.until(
+            (_) => told(stream, first.chatId).any(
+              (item) => item.pageEntry?.kind == PageEntryKind.move,
+            ),
+            what: 'the move\'s line',
+          );
+          final path = (await world.chats.transcripts.transcriptsOf(
+            first.chatId,
+          )).last.path;
+          await appendLines(path, [
+            claudeToolUse('b3', 'Bash', {
+              'command': 'echo three',
+            }, at(seconds + 1)),
+          ]);
+          await stream.until(
+            (_) =>
+                told(stream, first.chatId).any((item) => item.id == 'b3-call'),
+            what: 'the call b3',
+          );
+        }
+
+        group(
+          'when a second coordinator takes design at 09:00:05, its move\'s line comes, and the first one\'s tail then reads the call b3 at 09:00:06,',
+          () {
+            late Map<String, (String?, int?)> live;
+            late List<ChatItem> fresh;
+
+            setUp(() async {
+              await moveThenCallB3(5);
+              live = placesOf(await heldLive(stream, first.chatId));
+              fresh = await freshPage(world, first.chatId);
+            });
+
+            test(
+              'then b1 to b3 hold b1\'s run at 0 to 2 live as on a fresh read of its page, which holds no card.',
+              () {
+                final paged = placesOf(fresh);
+                expect(
+                  [
+                    for (final places in [live, paged])
+                      [
+                        for (final id in ['b1-call', 'b2-call', 'b3-call'])
+                          places[id],
+                      ],
+                    fresh.any((item) => item.kind == ChatItemKind.pageCard),
+                  ],
+                  [
+                    [('b1-call', 0), ('b1-call', 1), ('b1-call', 2)],
+                    [('b1-call', 0), ('b1-call', 1), ('b1-call', 2)],
+                    false,
+                  ],
+                );
+              },
+            );
+          },
+        );
+
+        group(
+          'when its agent publishes design\'s second version at 09:00:03, a second coordinator takes design at 09:00:05, its move\'s line comes, and the first one\'s tail then reads the call b3 at 09:00:06,',
+          () {
+            late Map<String, (String?, int?)> live;
+            late List<ChatItem> fresh;
+
+            setUp(() async {
+              clock = at(3);
+              await writeIn(repository, 'design/index.html', '<p>Revised</p>');
+              await world.world.pages.publish(first.token, topic: 'design');
+              await moveThenCallB3(5);
+              live = placesOf(await heldLive(stream, first.chatId));
+              fresh = await freshPage(world, first.chatId);
+            });
+
+            test(
+              'then b1 to b3 hold b1\'s run at 0 to 2 live as on a fresh read of its page, which holds neither the card nor the version\'s line.',
+              () {
+                final paged = placesOf(fresh);
+                expect(
+                  [
+                    for (final places in [live, paged])
+                      [
+                        for (final id in ['b1-call', 'b2-call', 'b3-call'])
+                          places[id],
+                      ],
+                    fresh.any(
+                      (item) =>
+                          item.kind == ChatItemKind.pageCard ||
+                          item.pageEntry?.kind == PageEntryKind.version,
+                    ),
+                  ],
+                  [
+                    [('b1-call', 0), ('b1-call', 1), ('b1-call', 2)],
+                    [('b1-call', 0), ('b1-call', 1), ('b1-call', 2)],
+                    false,
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a device\'s stream holding the model of a coordinator whose record holds your message "Draw the picker." and its calls b1 to b8 with their outputs, read in pages of two items, its page design opened at 09:00:02, between b1 and b2, its newest page past the card,',
+      () {
+        late DateTime clock;
+        late ModelWorld world;
+        late String repository;
+        late Teammate first;
+        late ModelStream stream;
+
+        setUp(() async {
+          clock = at(2);
+          world = await ModelWorld.start(
+            sessionBuilder,
+            roles: await teamRoles(),
+            now: () => clock,
+            pager: (TranscriptAdapter adapter) => TranscriptPager(
+              adapter: adapter,
+              minItems: 2,
+              window: 512,
+              firstWindow: 512,
+            ),
+          );
+          repository = await gitRepository(name: 'app');
+          await writeIn(repository, 'design/index.html', '<p>Drawn</p>');
+          first = await world.chatWith(
+            'app',
+            batch('Draw the picker.', 8),
+            last: 'Draw the picker.',
+            repository: repository,
+          );
+          await world.world.pages.open(
+            first.token,
+            file: '$repository/design/index.html',
+            topic: 'design',
+          );
+          stream = world.watch();
+          await stream.modelOf(first.chatId);
+        });
+
+        group(
+          'when a second coordinator takes design at 09:00:20, its move\'s line comes, and the first one\'s tail then reads the call b9 at 09:00:21,',
+          () {
+            late Map<String, (String?, int?)> live;
+            late Map<String, (String?, int?)> paged;
+
+            setUp(() async {
+              final second = await world.world.coordinatorBeside(first);
+              clock = at(20);
+              await world.world.pages.open(
+                second.token,
+                file: '$repository/design/index.html',
+                topic: 'design',
+              );
+              await stream.until(
+                (_) => told(stream, first.chatId).any(
+                  (item) => item.pageEntry?.kind == PageEntryKind.move,
+                ),
+                what: 'the move\'s line',
+              );
+              final path = (await world.chats.transcripts.transcriptsOf(
+                first.chatId,
+              )).last.path;
+              await appendLines(path, [
+                claudeToolUse('b9', 'Bash', {'command': 'echo 9'}, at(21)),
+              ]);
+              await stream.until(
+                (_) => told(
+                  stream,
+                  first.chatId,
+                ).any((item) => item.id == 'b9-call'),
+                what: 'the call b9',
+              );
+              live = placesOf(await heldLive(stream, first.chatId));
+              paged = placesOf(await freshPage(world, first.chatId));
+            });
+
+            test(
+              'then b9 holds b1\'s run at 8 live as on a fresh read of its page, as does every call both hold.',
+              () {
+                final both = [
+                  for (final id in live.keys)
+                    if (id.endsWith('-call') && paged.containsKey(id)) id,
+                ];
+                expect(
+                  [
+                    live['b9-call'],
+                    paged['b9-call'],
+                    for (final id in both) live[id] == paged[id],
+                  ],
+                  [
+                    ('b1-call', 8),
+                    ('b1-call', 8),
+                    for (final _ in both) true,
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a device\'s stream holding the model of a coordinator whose record holds your message "Where are the notes?" at 09:00:00, its reply "In the docs folder." at 09:00:01, then your message "Run the batch." and its calls b1 to b8 with their outputs, its newest page beginning after the reply, in b1\'s run,',
+      () {
+        late ModelWorld world;
+        late Teammate chat;
+        late ModelStream stream;
+
+        setUp(() async {
+          world = await pagedWorld();
+          chat = await world.chatWith('app', [
+            claudePrompt('p0', 'Where are the notes?', at(0)),
+            claudeReply('r0', 'In the docs folder.', at(1), tokens: 1000),
+            claudePrompt('p1', 'Run the batch.', at(2)),
+            for (var n = 1; n <= 8; n++) ...[
+              claudeToolUse('b$n', 'Bash', {
+                'command': 'echo $n',
+              }, at(2 * n + 1)),
+              claudeOutput('o$n', 'b$n', '$n', at(2 * n + 2)),
+            ],
+          ], last: 'Run the batch.');
+          stream = world.watch();
+          await stream.modelOf(chat.chatId);
+        });
+
+        group(
+          'when you begin a thread "Which file?" on its reply, the thread\'s line comes at the reply\'s time, and its tail then reads the call b9 at 09:00:19,',
+          () {
+            late Map<String, (String?, int?)> live;
+            late Map<String, (String?, int?)> paged;
+
+            setUp(() async {
+              await world.threads.begin(
+                chat.chatId,
+                'Which file?',
+                fromItem: 'r0',
+              );
+              await stream.until(
+                (_) => told(stream, chat.chatId).any(
+                  (item) => item.kind == ChatItemKind.threadLine,
+                ),
+                what: 'the thread\'s line',
+              );
+              final path = (await world.chats.transcripts.transcriptsOf(
+                chat.chatId,
+              )).last.path;
+              await appendLines(path, [
+                claudeToolUse('b9', 'Bash', {'command': 'echo 9'}, at(19)),
+              ]);
+              await stream.until(
+                (_) => told(
+                  stream,
+                  chat.chatId,
+                ).any((item) => item.id == 'b9-call'),
+                what: 'the call b9',
+              );
+              live = placesOf(await heldLive(stream, chat.chatId));
+              paged = placesOf(await freshPage(world, chat.chatId));
+            });
+
+            test(
+              'then b9 holds b1\'s run at 8 live as on a fresh read of its page.',
+              () {
+                expect(
+                  [live['b9-call'], paged['b9-call']],
+                  [('b1-call', 8), ('b1-call', 8)],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Main and Second with room, and a Claude chat on Second whose record holds your message "Run the batch." at 08:57 and its calls b1 at 08:58 and b2 at 08:59,',
+      () {
+        final limitAt = DateTime.utc(2026, 11, 27, 9);
+        final withRoom = [
+          fiveHoursWindow(used: 30, resetsAt: DateTime.utc(2026, 11, 27, 14)),
+          weekWindow(used: 20, resetsAt: DateTime.utc(2026, 11, 29, 4)),
+        ];
+        late LimitWorld world;
+        late ({String agentId, int chatId, String path}) agent;
+
+        setUp(() async {
+          world = await LimitWorld.start(
+            sessionBuilder,
+            clock: FakeClock(limitAt),
+            main: withRoom,
+            others: {'Second': withRoom},
+          );
+          agent = await world.chatOn('Second', 's238-limit');
+          await world.chats.writes(agent.path, [
+            claudePrompt(
+              'p1',
+              'Run the batch.',
+              limitAt.subtract(const Duration(minutes: 3)),
+            ),
+            claudeToolUse('b1', 'Bash', {
+              'command': 'echo 1',
+            }, limitAt.subtract(const Duration(minutes: 2))),
+            claudeToolUse('b2', 'Bash', {
+              'command': 'echo 2',
+            }, limitAt.subtract(const Duration(minutes: 1))),
+          ]);
+        });
+
+        test(
+          'when its turn stops on Second\'s five hours at 09:00, and its page is read, '
+          'then the limit\'s line, under the id of Claude\'s own line of it, carries that line\'s place, b1\'s run at 2.',
+          () async {
+            await world.limitOf(
+              agent,
+              id: 'limit',
+              at: limitAt,
+              resetsAt: DateTime.utc(2026, 11, 27, 14),
+              rateLimitType: 'five_hour',
+            );
+            final page = await world.chats.chats.transcripts.page(
+              agent.chatId,
+            );
+
+            final limit = page.items.singleWhere(
+              (item) => item.kind == ChatItemKind.limitReached,
+            );
+            expect((limit.runId, limit.runAt), ('b1-call', 2));
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a review of branch picker in a coordinator\'s chat,',
+      () {
+        late DateTime clock;
+        late DecisionWorld world;
+        late String repository;
+        late Teammate chat;
+        late int pageId;
+
+        setUp(() async {
+          clock = DateTime.utc(2026, 11, 15, 10);
+          world = await DecisionWorld.start(sessionBuilder, now: () => clock);
+          repository = await gitRepository(name: 'app');
+          await commitChanges(
+            repository,
+            'feat: Draw the picker',
+            branch: 'picker',
+            at: '2026-11-15T09:00:00Z',
+            files: {'lib/picker.dart': numberedLines(3)},
+          );
+          chat = await world.coordinatorInRepository(repository);
+          pageId = (await world.reviews.openForChat(chat.chatId)).id!;
+        });
+
+        group(
+          'when the agent commits a fix to picker at 10:20, and the chat\'s newest page is read,',
+          () {
+            late ChatItem commit;
+
+            setUp(() async {
+              final review = await world.reviewViewing(pageId);
+              clock = DateTime.utc(2026, 11, 15, 10, 30);
+              final fix = await commitChanges(
+                repository,
+                'fix: Name the picker',
+                branch: 'picker',
+                at: '2026-11-15T10:20:00Z',
+                files: {
+                  'lib/picker.dart': numberedLines(3, replaced: {2: 'named 2'}),
+                },
+              );
+              await until(
+                () => review.any(
+                  (event) =>
+                      event.kind == ReviewEventKind.head &&
+                      event.view!.head == fix,
+                ),
+                what: 'the review to see the new head',
+              );
+              commit = (await world.streams.page(chat.chatId)).items
+                  .singleWhere(
+                    (item) => item.pageEntry?.kind == PageEntryKind.commit,
+                  );
+            });
+
+            test(
+              'then its commit\'s line, Ruddr\'s own, is in no run.',
+              () {
+                expect((commit.runId, commit.runAt), (null, null));
+              },
+            );
+          },
+        );
+      },
+    );
+  }, rollbackDatabase: RollbackDatabase.disabled);
+}
+
+/// A desktop's view 100 high, whose bubble of one line is 20 high and a
+/// run 10, its lines 40 characters long.
+final desktop = ChatView(
+  form: 'desktop',
+  height: 100,
+  textWidth: 400,
+  lineHeight: 10,
+  glyphWidth: 10,
+  bubbleExtra: 10,
+  rowHeight: 10,
+  cardHeight: 50,
+);
+
+/// 09:00 on 28 November, [seconds] seconds on.
+DateTime at(int seconds) => DateTime.utc(2026, 11, 28, 9, 0, seconds);
+
+/// The items of chat [chatId]'s history read back from [rest]'s cursor,
+/// a page at a time, to the page that holds the line at the place the
+/// rest begins at, by its run, oldest first.
+Future<List<ChatItem>> readBack(
+  ModelWorld world,
+  int chatId,
+  ChatItem rest,
+) async {
+  final pages = <List<ChatItem>>[];
+  String? before = rest.wholeAt;
+  while (before != null) {
+    final history = await world.models.historyBefore(chatId, before);
+    pages.insert(0, history.items);
+    if (history.items.any(
+      (item) => item.runId == rest.runId && item.runAt == rest.runAt,
+    )) {
+      break;
+    }
+    before = history.before;
+  }
+  return [for (final page in pages) ...page];
+}
+
+/// Each item chat [chatId]'s stream holds now: its latest model's turn,
+/// then what it told after, in order, an item told again after its first.
+Future<List<ChatItem>> heldLive(ModelStream stream, int chatId) async => [
+  ...(await stream.modelOf(chatId)).turn.items,
+  for (final event in stream.after(chatId)) ...[
+    ...?event.turn?.items,
+    ...?event.items,
+  ],
+];
+
+/// Chat [chatId]'s newest page, read fresh from its transcripts: the page
+/// the server keeps of it let go first.
+Future<List<ChatItem>> freshPage(ModelWorld world, int chatId) async {
+  world.chats.transcripts.keepsNewest = (_) => false;
+  return (await world.chats.transcripts.page(chatId)).items;
+}
+
+/// Every item chat [chatId]'s stream told after its latest model, in turn
+/// events and live lines, in order.
+List<ChatItem> told(ModelStream stream, int chatId) => [
+  for (final event in stream.after(chatId)) ...?event.turn?.items,
+  for (final event in stream.after(chatId)) ...?event.items,
+];
