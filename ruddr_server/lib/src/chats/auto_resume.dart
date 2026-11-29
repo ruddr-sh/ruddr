@@ -1221,6 +1221,10 @@ final class AutoResume {
 
   /// Chat [chatId]'s try came: typed in once its agent is ready; past the
   /// 6 hours of a lost connection or capacity, it waits for you instead.
+  /// One that finds its agent not ready as it goes in, or that its record
+  /// refuses as what it waits on came meanwhile, gives its chat back, and
+  /// looks again once it lets go (S249): a wake that came meanwhile is
+  /// never lost. One hc refused waits for what changes next.
   Future<void> _tryDue(int chatId) async {
     final chat = agents.chat(chatId);
     final interruption = _interruptionOf(chatId);
@@ -1283,11 +1287,19 @@ final class AutoResume {
     if (!_takesItNow(chatId) || !_typing.add(chatId)) return;
     _due.remove(chatId);
     ({Interruption before, Interruption going})? tried;
+    // Whether it found its agent not ready as it went in (S249).
+    var unready = false;
     try {
       tried = await _inTurn(() => _goesIn(chatId));
-      if (tried == null) return;
+      if (tried == null) {
+        unready = true;
+        return;
+      }
       // Its record types "Continue where you stopped." (S156, a try).
       if (!await agents.tryAgain(chatId)) {
+        // Its record refused it, as what it waits on came while it went
+        // in, or hc did.
+        unready = !_takesItNow(chatId);
         await _notTyped(chatId, tried);
       }
     } on Object catch (error) {
@@ -1295,6 +1307,13 @@ final class AutoResume {
       if (tried != null) await _notTyped(chatId, tried);
     } finally {
       _typing.remove(chatId);
+      // One that gave its chat back, not ready as it went in, held it
+      // while what made it ready came, whose wake found it typing or not
+      // due yet, and went (S249): it looks once more, going on if ready by
+      // now.
+      if (unready && _due.contains(chatId) && _takesItNow(chatId)) {
+        _readyMaybe(chatId);
+      }
     }
   }
 

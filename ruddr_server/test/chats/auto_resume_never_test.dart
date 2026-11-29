@@ -13,7 +13,8 @@ import 'support/resume_world.dart';
 /// What auto resume never does (S146; agents.md, Auto resume): resume an
 /// agent you paused, archived or Pause all holds, whose interruption goes,
 /// a try waiting its turn then too; or type into one that works, or that
-/// waits on an Allow?.
+/// waits on an Allow?; or lose what wakes a try that gives its chat back
+/// (S249).
 void main() {
   withServerpod('Auto resume never', (builder, _) {
     /// [world]'s Claude agent, of session [session], whose turn ended on a
@@ -320,6 +321,88 @@ void main() {
             test('then its row tells no interruption.', () {
               expect(world.interruptionOf(agent.chatId), isNull);
             });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Claude agent whose turn ended on a lost connection at 17:00, its next try at 17:01,',
+      () {
+        late ResumeWorld world;
+        late HeldSessions going;
+        late HeldSessions givenBack;
+        late ({String agentId, int chatId, String path}) agent;
+
+        setUpAll(() async {
+          going = HeldSessions(builder);
+          givenBack = HeldSessions(builder);
+          world = await ResumeWorld.start(
+            builder,
+            clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
+            // Its record's writes, held one at a time: the try's going in,
+            // then the next, as the try gives its chat back.
+            agentSessions: <T>(action) =>
+                givenBack.call<T>((_) => going.call<T>(action)),
+          );
+          // Registered after the world's, so they run before its close: a
+          // setup that fails with a write held never leaves the close
+          // waiting on that write.
+          addTearDown(going.release);
+          addTearDown(givenBack.release);
+          agent = await lostAt1700(world, 'given-back');
+        });
+
+        group(
+          'when an Allow? of its comes as its try at 17:01 goes in, and is answered at 17:02, before that try is done,',
+          () {
+            setUpAll(() async {
+              final ask =
+                  'ruddr.ask.a${DateTime.now().microsecondsSinceEpoch}000';
+              going.hold(picks: () => true);
+              world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1));
+              await going.held;
+              world.chats.terminals.label(agent.agentId, {
+                ask: jsonEncode({
+                  'tool': 'Bash',
+                  'what': 'git push origin fix',
+                }),
+              });
+              await until(
+                () =>
+                    world
+                        .chats
+                        .agents
+                        .agents[agent.agentId]
+                        ?.pendingApprovals
+                        .length ==
+                    1,
+              );
+              givenBack.hold(picks: () => true);
+              going.release();
+              await givenBack.held;
+              world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 2));
+              world.chats.terminals.label(agent.agentId, {ask: ''});
+              await until(
+                () =>
+                    world
+                        .chats
+                        .agents
+                        .agents[agent.agentId]
+                        ?.pendingApprovals
+                        .isEmpty ??
+                    false,
+              );
+              givenBack.release();
+              await until(() => world.typedInto(agent.agentId).isNotEmpty);
+            });
+
+            test(
+              'then "Continue where you stopped." goes in once it is answered.',
+              () {
+                expect(world.typedInto(agent.agentId), [resumeNote]);
+              },
+            );
           },
         );
       },
