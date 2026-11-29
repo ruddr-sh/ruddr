@@ -31,14 +31,14 @@ const _weights = {
 /// The change of allowance [after], a subscription's newer reading, shows
 /// against [before], the newest one known before it, on [plan], its plan
 /// as kept (S222; subscriptions.md, A subscription's plan); null for none,
-/// as for an [after] no newer than [before]:
+/// as for an [after] no newer than [before]: its week's left rising by
+/// more than a point with the same reset, which only a week whose
+/// allowance grew shows, the plan whose week is nearest [plan]'s times how
+/// far its use fell, as fivefold from Pro is Max, picked.
 ///
-/// - its 5 hours going: Ultra, the one plan with none, is picked;
-/// - its 5 hours appearing: the plan with 5 hours nearest [plan]'s week
-///   times how far its use fell, as below, is picked;
-/// - its week's left rising by more than a point with the same reset: the
-///   plan whose week is nearest [plan]'s times how far its use fell, as
-///   fivefold from Pro is Max, is picked.
+/// Its 5 hours, going or appearing, are no change: they start with a
+/// subscription's first use, so an idle one shows none on any plan
+/// (S235).
 ///
 /// None is picked for no [plan], or a week whose use can't be compared.
 PlanChange? planChangeOf(
@@ -47,12 +47,11 @@ PlanChange? planChangeOf(
   SubscriptionPlan? plan,
 ) {
   if (!after.at.isAfter(before.at)) return null;
-  UsageWindow? of(UsageReading reading, UsageWindowKind kind) =>
-      reading.windows.where((window) => window.kind == kind).firstOrNull;
-  final hoursBefore = of(before, UsageWindowKind.fiveHours);
-  final hoursAfter = of(after, UsageWindowKind.fiveHours);
-  final weekBefore = of(before, UsageWindowKind.week);
-  final weekAfter = of(after, UsageWindowKind.week);
+  UsageWindow? weekOf(UsageReading reading) => reading.windows
+      .where((window) => window.kind == UsageWindowKind.week)
+      .firstOrNull;
+  final weekBefore = weekOf(before);
+  final weekAfter = weekOf(after);
   final usedBefore = weekBefore?.usedPercent;
   final usedAfter = weekAfter?.usedPercent;
   final resetBefore = weekBefore?.resetsAt;
@@ -66,11 +65,11 @@ PlanChange? planChangeOf(
       ? (usedAfter > 0 ? usedBefore / usedAfter : null)
       : null;
   final weight = _weights[plan];
-  SubscriptionPlan? nearest(Iterable<SubscriptionPlan> among) {
+  SubscriptionPlan? nearest() {
     if (weight == null || grew == null) return null;
     final aimed = log(weight * grew);
     SubscriptionPlan? best;
-    for (final each in among) {
+    for (final each in plans) {
       final distance = (log(_weights[each]!) - aimed).abs();
       if (best == null || distance < (log(_weights[best]!) - aimed).abs()) {
         best = each;
@@ -79,25 +78,13 @@ PlanChange? planChangeOf(
     return best;
   }
 
-  if (hoursBefore != null && hoursAfter == null) {
-    return (
-      why: 'its 5 hours went, as on Ultra, which has none',
-      pick: SubscriptionPlan.ultra,
-    );
-  }
-  if (hoursBefore == null && hoursAfter != null) {
-    return (
-      why: 'it has 5 hours now, which Ultra has none of',
-      pick: nearest([SubscriptionPlan.pro, SubscriptionPlan.max]),
-    );
-  }
   if (sameWeek &&
       usedBefore != null &&
       usedAfter != null &&
       usedBefore - usedAfter > 1) {
     return (
       why: 'its week shows more room than before with the same reset',
-      pick: nearest(plans),
+      pick: nearest(),
     );
   }
   return null;
@@ -236,10 +223,7 @@ final class PlanQuestions {
   /// changed, the plan picked first.
   static String _markdownOf(String name, PlanChange? change) {
     final pick = change?.pick;
-    final options = [
-      ?pick,
-      ...plans.where((each) => each != pick),
-    ];
+    final options = [?pick, ...plans.where((each) => each != pick)];
     return [
       if (change == null) ...[
         '# What plan is $name on?',

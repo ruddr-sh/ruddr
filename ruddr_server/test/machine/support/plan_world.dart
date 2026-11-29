@@ -28,15 +28,18 @@ final class PlanWorld {
     this.subscriptions,
     this.machine,
     this.questions,
+    this._loginPlan,
   );
 
   /// Starts it, the server's clock reading [now], none of the
   /// subscriptions kept before it, each added through [check] when given,
-  /// as Add's token check reads it.
+  /// as Add's token check reads it; Main's plan read by [loginPlan] when
+  /// given, as its login names it.
   static Future<PlanWorld> start(
     TestSessionBuilder builder, {
     required DateTime Function() now,
     Future<TokenCheck> Function(String token)? check,
+    Future<SubscriptionPlan?> Function()? loginPlan,
   }) async {
     // Its agents its decisions open in, as `run` wires them.
     final decisions = await DecisionWorld.start(builder, typesNotes: true);
@@ -50,6 +53,7 @@ final class PlanWorld {
       decisions,
       subscriptions,
       now: now,
+      loginPlan: loginPlan,
     );
     return PlanWorld._(
       builder,
@@ -58,6 +62,7 @@ final class PlanWorld {
       subscriptions,
       machine,
       questions,
+      loginPlan,
     );
   }
 
@@ -65,10 +70,12 @@ final class PlanWorld {
     DecisionWorld decisions,
     Subscriptions subscriptions, {
     required DateTime Function() now,
+    Future<SubscriptionPlan?> Function()? loginPlan,
   }) async {
     final machine = await MachineWorld.start(
       now: now,
       subscriptions: subscriptions,
+      loginPlan: loginPlan,
     );
     final questions = PlanQuestions(
       subscriptions: subscriptions,
@@ -83,6 +90,7 @@ final class PlanWorld {
   }
 
   final TestSessionBuilder _builder;
+  final Future<SubscriptionPlan?> Function()? _loginPlan;
   final DecisionWorld decisions;
 
   /// The chat whose terminal runs on the subscription, a coordinator's in
@@ -104,6 +112,7 @@ final class PlanWorld {
       decisions,
       subscriptions,
       now: now,
+      loginPlan: _loginPlan,
     );
     machine = startedMachine;
     questions = startedQuestions;
@@ -117,15 +126,25 @@ final class PlanWorld {
     subscription: id,
   );
 
+  /// The coordinator's agent's terminal on Main, the stored login, as the
+  /// server launches it.
+  Future<String> chatOnMain() =>
+      machine.agent(AgentKind.claude, chatId: coordinator.chatId);
+
   /// When the machine last read subscription [id]'s windows, as Providers
   /// shows it; null for none yet.
-  DateTime? readAtOf(int id) => machine.machine.machine.providers
+  DateTime? readAtOf(int id) =>
+      _claude?.where((each) => each.id == id).firstOrNull?.readAt;
+
+  /// Main's row as Providers shows it; null for none yet.
+  ProviderSubscription? get main =>
+      _claude?.where((each) => each.name == Subscriptions.main).firstOrNull;
+
+  /// Claude's subscriptions as Providers shows them; null for none yet.
+  List<ProviderSubscription>? get _claude => machine.machine.machine.providers
       ?.where((provider) => provider.vendor == AgentKind.claude)
       .firstOrNull
-      ?.subscriptions
-      ?.where((each) => each.id == id)
-      .firstOrNull
-      ?.readAt;
+      ?.subscriptions;
 
   /// The question [code], as `p1`, of the plan topic in the coordinator's
   /// project; null for none.

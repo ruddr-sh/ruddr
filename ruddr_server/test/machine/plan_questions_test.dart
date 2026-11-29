@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:ruddr_server/src/claude/claude_program.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -11,7 +15,8 @@ import 'support/subscriptions.dart' show checkReportingWeek;
 /// subscription's plan; the coordinator's answer to S222's ask): an unset
 /// one once, with nothing picked, at its first reading; a set one again
 /// when its readings show its allowance changed, the plan its figures
-/// point to first and recommended; once per change, kept across a
+/// point to first and recommended, never for its 5 hours going, which an
+/// idle subscription shows (S235); once per change, kept across a
 /// restart; in the chat that read it; your answer sets it, and its row
 /// setting it withdraws the question.
 void main() {
@@ -366,11 +371,12 @@ void main() {
         'Given Second on Max, a coordinator\'s chat on it in a project, its status line reading its 5 hours 30% used until 12:00 and its week 20% at 09:00,',
         () {
           late PlanWorld world;
+          late int second;
           late String chat;
 
           setUp(() async {
             world = await PlanWorld.start(builder, now: () => now);
-            final second = (await world.subscriptions.add(
+            second = (await world.subscriptions.add(
               'Second',
               token,
               plan: SubscriptionPlan.max,
@@ -392,20 +398,126 @@ void main() {
           });
 
           group(
-            'when it reads its week 20% used and no 5 hours at 09:10, before their reset, as on Ultra, which has none,',
+            'when it reads its week 20% used and no 5 hours at 09:10, before their reset, and then its week 16% used at 09:20 with the same reset,',
             () {
               setUp(() async {
                 world.machine.limits(
                   chat,
                   readingOf(DateTime.utc(2026, 11, 27, 9, 10), weekUsed: 20),
                 );
+                await until(
+                  () =>
+                      world.readAtOf(second) ==
+                      DateTime.utc(2026, 11, 27, 9, 10),
+                  what: 'its 09:10 reading',
+                );
+                world.machine.limits(
+                  chat,
+                  readingOf(DateTime.utc(2026, 11, 27, 9, 20), weekUsed: 16),
+                );
                 await until(() => world.question('p1') != null, what: 'p1');
+                await until(
+                  () =>
+                      world.subscriptions.byId(second)?.planQuestionId != null,
+                  what: 'its question kept',
+                );
               });
 
               test(
-                'then a question of its plan waits for you, Ultra first and recommended.',
+                'then the one question asked is 09:20\'s, Max recommended: its 5 hours going asks nothing.',
                 () {
-                  expect(world.optionsOf('p1').first, ('Ultra', true));
+                  expect(
+                    [
+                      world.subscriptions.byId(second)?.planAskedAt,
+                      world.optionsOf('p1').first,
+                      world.question('p2'),
+                    ],
+                    [DateTime.utc(2026, 11, 27, 9, 20), ('Max', true), isNull],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main, whose login names its plan Ultra in Claude\'s config, Second, added with no plan, and a coordinator\'s chat on each in a project,',
+        () {
+          late PlanWorld world;
+          late int second;
+          late String onMain;
+          late String onSecond;
+
+          setUp(() async {
+            final config = await Directory.systemTemp.createTemp('config.');
+            addTearDown(() => config.delete(recursive: true));
+            await File('${config.path}/.claude.json').writeAsString(
+              jsonEncode({
+                'oauthAccount': {
+                  'planDisplayName': 'Ultra',
+                  'organizationRateLimitTier': 'default_claude_max_20x',
+                },
+              }),
+            );
+            world = await PlanWorld.start(
+              builder,
+              now: () => now,
+              loginPlan: () => const ClaudeProgram().loginPlanIn({
+                'CLAUDE_CONFIG_DIR': config.path,
+              }, null),
+            );
+            second = (await world.subscriptions.add('Second', token)).id!;
+            onMain = await world.chatOnMain();
+            onSecond = await world.chatOn(second);
+          });
+
+          group(
+            'when Main\'s chat\'s status line reads its week 20% used at 09:00, and 16% used at 09:20 with the same reset, and then Second\'s chat first reads its windows at 09:25,',
+            () {
+              setUp(() async {
+                world.machine.limits(
+                  onMain,
+                  readingOf(DateTime.utc(2026, 11, 27, 9), weekUsed: 20),
+                );
+                await until(
+                  () => world.main?.readAt == DateTime.utc(2026, 11, 27, 9),
+                  what: 'Main\'s 09:00 reading',
+                );
+                world.machine.limits(
+                  onMain,
+                  readingOf(DateTime.utc(2026, 11, 27, 9, 20), weekUsed: 16),
+                );
+                await until(
+                  () => world.main?.readAt == DateTime.utc(2026, 11, 27, 9, 20),
+                  what: 'Main\'s 09:20 reading',
+                );
+                world.machine.limits(
+                  onSecond,
+                  readingOf(DateTime.utc(2026, 11, 27, 9, 25), weekUsed: 20),
+                );
+                await until(() => world.question('p1') != null, what: 'p1');
+                await until(
+                  () =>
+                      world.subscriptions.byId(second)?.planQuestionId != null,
+                  what: 'its question kept',
+                );
+              });
+
+              test('then Main is on Ultra, as its login names it.', () {
+                expect(world.main?.plan, SubscriptionPlan.ultra);
+              });
+
+              test(
+                'then the one question opened is Second\'s, after Main\'s readings: none is Main\'s.',
+                () {
+                  expect(
+                    [
+                      world.subscriptions.byId(second)?.planQuestionId,
+                      world.question('p2'),
+                    ],
+                    [world.question('p1')?.id, isNull],
+                  );
                 },
               );
             },

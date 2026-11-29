@@ -5,9 +5,10 @@ import 'package:test/test.dart';
 
 /// What a subscription's readings say of its plan (S222; subscriptions.md,
 /// A subscription's plan): its week's left rising by more than a point with
-/// the same reset, or its 5 hours going or appearing, in a reading newer
-/// than the one before it, is a change of allowance, and the plan its
-/// figures point to is picked, as fivefold from Pro is Max.
+/// the same reset, in a reading newer than the one before it, is a change
+/// of allowance, and the plan its figures point to is picked, as fivefold
+/// from Pro is Max. Its 5 hours going or appearing is none: they start with
+/// its first use, so an idle subscription has none on any plan (S235).
 void main() {
   final weekEnds = DateTime.utc(2026, 11, 29, 4);
 
@@ -109,7 +110,7 @@ void main() {
   test(
     'Given Second on Max, its 5 hours 30% used until 12:00 at 09:00, '
     'when it reads no 5 hours at 09:10, before their reset, '
-    'then its allowance changed, and Ultra is picked.',
+    'then its allowance didn\'t change.',
     () {
       final change = planChangeOf(
         reading(
@@ -122,14 +123,14 @@ void main() {
         SubscriptionPlan.max,
       );
 
-      expect(change?.pick, SubscriptionPlan.ultra);
+      expect(change, isNull);
     },
   );
 
   test(
     'Given Second on Max, its 5 hours 30% used until 09:05 at 09:00, '
-    'when it reads no 5 hours at 09:10, past their reset, '
-    'then its allowance changed all the same, and Ultra is picked.',
+    'when it reads no 5 hours at 09:10, past their reset, as an idle Second reads, '
+    'then its allowance didn\'t change.',
     () {
       final change = planChangeOf(
         reading(
@@ -142,14 +143,14 @@ void main() {
         SubscriptionPlan.max,
       );
 
-      expect(change?.pick, SubscriptionPlan.ultra);
+      expect(change, isNull);
     },
   );
 
   test(
     'Given Second on Max, with no 5 hours and its week 20% used at 09:00, '
     'when it reads 5 hours 1% used and its week 20% at 09:10 with the same reset, '
-    'then its allowance changed, and Max, as its week stayed, is picked.',
+    'then its allowance didn\'t change.',
     () {
       final change = planChangeOf(
         reading(nine, week: 20),
@@ -162,7 +163,7 @@ void main() {
         SubscriptionPlan.max,
       );
 
-      expect(change?.pick, SubscriptionPlan.max);
+      expect(change, isNull);
     },
   );
 
@@ -184,7 +185,7 @@ void main() {
   test(
     'Given Second on Ultra, with no 5 hours and its week 10% used at 09:00, '
     'when it reads 5 hours 1% used and its week 20% at 09:10 with the same reset, '
-    'then its allowance changed, and Max is picked.',
+    'then its allowance didn\'t change.',
     () {
       final change = planChangeOf(
         reading(nine, week: 10),
@@ -197,7 +198,7 @@ void main() {
         SubscriptionPlan.ultra,
       );
 
-      expect(change?.pick, SubscriptionPlan.max);
+      expect(change, isNull);
     },
   );
 }
