@@ -256,8 +256,9 @@ final class DecisionService {
   /// The checks and decisions the server opened itself (S146, AutoResume;
   /// S222, PlanQuestions), by their rows' ids, as their rows say
   /// ([Decision.byServer]), across restarts too: your answer settles each,
-  /// and none of their notes or answers is typed into their chat's agent,
-  /// which never asked.
+  /// and your notes on them, and your answers but a check's Done, are
+  /// typed into their chat's coordinator, as its own decisions' are
+  /// ([_heardIn]).
   final _serverChecks = <int>{};
 
   /// Each of the server's own checks and decisions as your answer settles
@@ -287,6 +288,13 @@ final class DecisionService {
 
   /// The chats whose agent was ready again while their notes went in.
   final _readyMeanwhile = <int>{};
+
+  /// The chats whose agent took no typing as their notes were owed
+  /// (S236): what waited goes in at its next ready ([AgentService.
+  /// readyChats]), as one back from its login or a limit goes in after
+  /// "Continue where you stopped." at its next rest, never pushed in
+  /// before it by a later note.
+  final _waitsReady = <int>{};
 
   /// The agents ready again, as [agents] tells them.
   StreamSubscription<int>? _ready;
@@ -386,6 +394,7 @@ final class DecisionService {
       }
       // What a paused agent was owed goes in once it's ready.
       _ready = agents?.readyChats.listen((chatId) {
+        _waitsReady.remove(chatId);
         if (_typing.contains(chatId)) {
           _readyMeanwhile.add(chatId);
         } else {
@@ -624,8 +633,8 @@ final class DecisionService {
   /// [topic] of its project, [markdown] its v1: one that waits for you in
   /// Needs you, answered Done, as `ruddr decision open --check --waits`
   /// opens one for its agent. Your answer settles it ([serverChecksAnswered]),
-  /// and none of its lines is typed into the chat's agent. Returns its
-  /// row's id.
+  /// typed into no agent, and your notes on it are typed into the chat's
+  /// coordinator ([_heardIn]). Returns its row's id.
   ///
   /// Throws [AgentException]: `notFound` for a chat that isn't this
   /// server's; `invalid` for one of no project, or Markdown
@@ -640,8 +649,8 @@ final class DecisionService {
   /// PlanQuestions), as [openServerCheck] opens its check: [markdown] its
   /// v1, with its options, one marked `{rec}` where the server has a pick.
   /// It waits for you in Needs you; your answer settles it on the options
-  /// you picked ([serverAnswers]), and none of its lines is typed into the
-  /// chat's agent. Returns its row's id.
+  /// you picked ([serverAnswers]), and your notes and answer on it are
+  /// typed into the chat's coordinator ([_heardIn]). Returns its row's id.
   ///
   /// Throws [AgentException] as [openServerCheck] does.
   Future<int> openServerDecision(
@@ -1418,7 +1427,8 @@ final class DecisionService {
   ///
   /// Throws [AgentException]: as [show] for the caller and [id]; `invalid`
   /// for blank [markdown], or a decision another chat opened: only its own
-  /// agent replies; `notFound` for no note or answer [note] in it.
+  /// agent replies, and on the server's own, the agent your notes on it
+  /// reach ([_heardIn]); `notFound` for no note or answer [note] in it.
   Future<String> reply(
     String token,
     String id,
@@ -1430,7 +1440,7 @@ final class DecisionService {
     if (text.isEmpty) throw _invalid('reply needs its Markdown, piped in');
     return _write(() async {
       final row = _rowOf(caller, id);
-      if (row.chatId != caller.chatId) {
+      if (_heardIn(row) != caller.chatId) {
         throw _invalid(
           '${_idOf(row)} is another chat\'s decision: only its own agent '
           'replies',
@@ -1471,15 +1481,31 @@ final class DecisionService {
   /// doesn't take stays owed, and goes in once the agent is ready again
   /// ([AgentService.readyChats]), as does what a paused or pausing agent,
   /// or one with no terminal, is owed once it's back and ready: it never
-  /// resumes for them.
+  /// resumes for them. What found its agent taking no typing waits for
+  /// that ready, and a later note goes with it then, never before it
+  /// (S236).
   Future<void> _typeOwed(int chatId) async {
     final agents = this.agents;
-    if (agents == null || !_free(chatId) || !_owes(chatId)) return;
+    if (agents == null ||
+        !_free(chatId) ||
+        _waitsReady.contains(chatId) ||
+        !_owes(chatId)) {
+      return;
+    }
     try {
       final owed = await _write(() async {
-        if (!_free(chatId) || !agents.takesTyping(chatId)) return null;
+        if (!_free(chatId) || _waitsReady.contains(chatId)) return null;
+        if (!agents.takesTyping(chatId)) {
+          _waitsReady.add(chatId);
+          return null;
+        }
         final owed = await _owedTo(chatId);
-        if (owed.lines.isEmpty) return null;
+        if (owed.lines.isEmpty) {
+          // Only the server's own Done is past what went in, its notes
+          // before it given: given now, typed into no agent (S236).
+          await _given(owed.upTo, const {}, const {});
+          return null;
+        }
         _typing.add(chatId);
         _readyMeanwhile.remove(chatId);
         return owed;
@@ -1521,9 +1547,7 @@ final class DecisionService {
   /// to be sent with its page's notes (S81).
   bool _owes(int chatId) =>
       _rows.values.any((row) {
-        if (row.chatId != chatId || _serverChecks.contains(row.id)) {
-          return false;
-        }
+        if (_heardIn(row) != chatId) return false;
         final last = _lastNoted[row.id] ?? 0;
         final sendable =
             last > row.sentUpTo && pages._isQuestionWithNotesTogether(row)
@@ -1539,6 +1563,40 @@ final class DecisionService {
   void _noteCame(int chatId) => _inOrder.tell(() {
     unawaited(_typeOwed(chatId));
   });
+
+  /// The chat whose agent your notes and answers on [row] are typed into:
+  /// its own, for a decision its agent opened; for the server's own (S146,
+  /// S222), the coordinator of the chat it's in, or that chat itself where
+  /// it has none, as a coordinator's (S236): the one its question asks
+  /// for. That agent replies in its thread; your answer settles the
+  /// server's own all the same.
+  int _heardIn(Decision row) => _serverChecks.contains(row.id)
+      ? agents?.chat(row.chatId)?.coordinatorChatId ?? row.chatId
+      : row.chatId;
+
+  /// Whether [entry] is your Done on [row], the server's own check: the
+  /// server acts on it (S146), and types it into no agent (S236).
+  bool _isServersDone(Decision row, Map<String, Object?> entry) =>
+      entry['kind'] == 'answer' &&
+      row.kind == DecisionKind.check &&
+      _serverChecks.contains(row.id);
+
+  /// Your Done [number] on [row], the server's own check, taken by the
+  /// server: given at once, unless your notes before it wait for its
+  /// coordinator, or go in now: it's given with them once they're in
+  /// ([_typeOwed]), or after them when it came as they went.
+  Future<void> _takenByServer(Decision row, int number) async {
+    final thread = await _threadOf(row);
+    final gone = _deletedIn(thread);
+    final waits = thread.any((entry) {
+      if (entry['kind'] != 'note' || gone.contains(entry['id'])) return false;
+      final noted = _numberOf(entry['id']);
+      return noted > row.watchedUpTo && noted < number;
+    });
+    if (!waits && number > row.watchedUpTo) {
+      await _update(row.copyWith(watchedUpTo: number), (t) => [t.watchedUpTo]);
+    }
+  }
 
   /// Done once no notes go into chat [chatId]'s agent typed, hc's answer
   /// kept.
@@ -2109,14 +2167,18 @@ final class DecisionService {
       // Given at once, it goes now, with what waited before it.
       if (!withNotes && together) {
         await _sendNotesOf(_rows[row.id]!, number);
-        _noteCame(row.chatId);
+        _noteCame(_heardIn(row));
       }
     }
     // The server's own check or decision (S146, S222): your answer settles
-    // it, and reaches no agent.
+    // it. A decision's reaches its chat's coordinator as a line, as its own
+    // decisions' answers do (S236); a check's Done is the server's alone.
     if (_serverChecks.contains(row.id)) {
       final blocks = await _blocksOf(row, version);
       await _settleOwn(_rows[row.id]!, chosen);
+      if (row.kind == DecisionKind.check) {
+        await _takenByServer(_rows[row.id]!, number);
+      }
       if (!_serverAnswers.isClosed) {
         _serverAnswers.add((
           id: row.id!,
@@ -2395,7 +2457,7 @@ final class DecisionService {
     ];
     final upTo = <int, int>{};
     for (final row in _rows.values.toList()) {
-      if (row.chatId != chatId || _serverChecks.contains(row.id)) continue;
+      if (_heardIn(row) != chatId) continue;
       var last = row.watchedUpTo;
       final thread = await _threadOf(row);
       final gone = _deletedIn(thread);
@@ -2406,12 +2468,14 @@ final class DecisionService {
         if (pages._questionWaits(row, number) || gone.contains(entry['id'])) {
           continue;
         }
-        owed.add((
-          at: DateTime.parse(entry['at'] as String),
-          taken: _takenOrder['decision:${row.id}:${entry['id']}'] ?? 0,
-          line: _watchedLineOf(row, entry),
-          paths: _pathsOf(row.chatId, entry),
-        ));
+        if (!_isServersDone(row, entry)) {
+          owed.add((
+            at: DateTime.parse(entry['at'] as String),
+            taken: _takenOrder['decision:${row.id}:${entry['id']}'] ?? 0,
+            line: _watchedLineOf(row, entry),
+            paths: _pathsOf(row.chatId, entry),
+          ));
+        }
         if (number > last) last = number;
       }
       if (last > row.watchedUpTo) upTo[row.id!] = last;
@@ -3034,7 +3098,7 @@ final class DecisionService {
       _took('decision:${row.id}:${added.id}');
       _lastNoted[row.id!] = _numberOf(added.id);
       if (waits) return added;
-      _noteCame(row.chatId);
+      _noteCame(_heardIn(row));
     }
     return added;
   }

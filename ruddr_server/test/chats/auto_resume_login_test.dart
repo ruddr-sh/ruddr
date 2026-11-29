@@ -417,6 +417,115 @@ void main() {
     );
 
     group(
+      'Given a Claude coordinator whose turn ended on a refused login at 17:00, and its check "Log Claude in" open in its chat,',
+      () {
+        late ResumeWorld world;
+        late Teammate coordinator;
+        late int check;
+
+        setUpAll(() async {
+          world = await ResumeWorld.start(
+            builder,
+            clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
+            checks: true,
+          );
+          final decisions = world.decisionWorld!;
+          coordinator = await decisions.coordinatorOf('login-noted');
+          final path = await decisions.recordFor(
+            coordinator,
+            [],
+            session: 'login-noted',
+          );
+          await world.status(coordinator.agent.id, 'idle');
+          await world.writes(path, [
+            claudeApiError(
+              'auth',
+              'Invalid API key · Fix external API key',
+              DateTime.utc(2026, 11, 20, 17),
+              error: 'authentication_failed',
+            ),
+          ]);
+          await world.status(coordinator.agent.id, 'error');
+          await until(
+            () => world.interruptionOf(coordinator.chatId)?.checkId != null,
+          );
+          check = world.interruptionOf(coordinator.chatId)!.checkId!;
+        });
+
+        group(
+          'when you note "Logged in again" on its check at 17:02, answer it Done at 17:05, its agent, resumed, works, you note "The login is confirmed" at 17:06 as it works, and it then rests,',
+          () {
+            late List<String> asItWorked;
+            late List<String> atItsRest;
+
+            setUpAll(() async {
+              final decisions = world.decisions!;
+              world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 2));
+              await decisions.note(
+                check,
+                version: 1,
+                pin: 'q',
+                text: 'Logged in again',
+              );
+              world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 5));
+              await decisions.answer(check, version: 1, options: []);
+              await until(
+                () =>
+                    world.typedInto(coordinator.agent.id).contains(resumeNote),
+              );
+              await world.status(coordinator.agent.id, 'working');
+              await world.chats.agents.until(
+                coordinator.chatId,
+                (record) =>
+                    record.openMove == null && record.liveTurns.isNotEmpty,
+              );
+              world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 6));
+              await decisions.note(
+                check,
+                version: 1,
+                pin: 'q',
+                text: 'The login is confirmed',
+              );
+              // The note's own typing, were it to go in now, began before
+              // its decision's next read, and ends with hc's answer.
+              await decisions.get(check).first;
+              await until(() => !decisions.typingInto(coordinator.chatId));
+              asItWorked = world.typedInto(coordinator.agent.id);
+              await world.status(coordinator.agent.id, 'idle');
+              await until(
+                () => world
+                    .typedInto(coordinator.agent.id)
+                    .any((text) => text.startsWith('<ruddr-watch>')),
+              );
+              await until(() => !decisions.typingInto(coordinator.chatId));
+              atItsRest = world.typedInto(coordinator.agent.id);
+            });
+
+            test(
+              'then only "Continue where you stopped." goes in as it works.',
+              () {
+                expect(asItWorked, [resumeNote]);
+              },
+            );
+
+            test(
+              'then at its rest your two notes\' lines follow it, in one message, its Done never.',
+              () {
+                expect(atItsRest, [
+                  resumeNote,
+                  '<ruddr-watch>\n'
+                      'login/c1 note n1 on the question · “Logged in again”\n'
+                      'login/c1 note n3 on the question · “The login is confirmed”\n'
+                      '</ruddr-watch>',
+                ]);
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
       'Given a Claude agent whose turn ended on a refused login at 17:00, and Claude\'s login file not there,',
       () {
         late ResumeWorld world;

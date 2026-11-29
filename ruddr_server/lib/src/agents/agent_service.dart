@@ -5554,15 +5554,18 @@ final class AgentService {
 
   /// Whether what the server types for [chatId]'s agent itself, as
   /// [typeFor] does, may go in now (§21), as its record has it (S168): its
-  /// agent is live, at work, at rest, stopped or interrupted, compacting
-  /// but for its role or its coordinator, whose compactions hold what comes
-  /// meanwhile (S133, S165), or pausing short of its mark; and nothing waits
-  /// for it held. A paused agent, or one with no terminal, takes it once
-  /// it's back and ready ([readyChats]).
+  /// agent is live, at work, at rest or stopped, compacting but for its
+  /// role or its coordinator, whose compactions hold what comes meanwhile
+  /// (S133, S165), or pausing short of its mark; and nothing waits for it
+  /// held. A paused agent, or one with no terminal, takes it once it's back
+  /// and ready ([readyChats]).
   ///
-  /// What [resumes] a failed turn, as AutoResume's note, goes ahead of the
-  /// compaction its coordinator asked for (S165) and what it holds, which
-  /// wait for that turn's end.
+  /// An interrupted one, whose turn its login, a limit or a lost
+  /// connection ended, takes only what [resumes] it, AutoResume's note:
+  /// the rest waits for that resume, and goes in at its next rest (S236),
+  /// never into a session that its stop would end again. What resumes it
+  /// goes ahead of the compaction its coordinator asked for (S165) and
+  /// what it holds, which wait for that turn's end.
   bool takesTyping(int chatId, {bool resumes = false}) =>
       _liveAgentOf(chatId) != null &&
       _takesTypingIn(_moves.recordOf(chatId), resumes: resumes);
@@ -5574,7 +5577,8 @@ final class AgentService {
       return record.stand is m.Interrupted;
     }
     final typing = switch (record.stand) {
-      m.Running() || m.Interrupted() || m.Stopped() => true,
+      m.Running() || m.Stopped() => true,
+      m.Interrupted() => resumes,
       // Its first launch in, before its first report, as its agent in the
       // fleet took it before (§21); a session coming in, once it's in.
       m.Starting(comingIn: null) => true,
