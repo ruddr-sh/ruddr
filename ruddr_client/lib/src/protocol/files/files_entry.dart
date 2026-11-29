@@ -13,18 +13,21 @@
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 
 /// What a folder of a worktree holds, as Files' tree lists it (S132): a
-/// folder of it, or a file git tracks or doesn't ignore.
+/// folder of it, or a file git tracks or doesn't ignore; or what a folder
+/// on this machine holds, as `files.machineFolder` lists it (S230).
 abstract class FilesEntry
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   FilesEntry._({
     required this.name,
     required this.path,
+    this.full,
     required this.folder,
   });
 
   factory FilesEntry({
     required String name,
     required String path,
+    String? full,
     required bool folder,
   }) = _FilesEntryImpl;
 
@@ -32,14 +35,21 @@ abstract class FilesEntry
     return FilesEntry(
       name: jsonSerialization['name'] as String,
       path: jsonSerialization['path'] as String,
+      full: jsonSerialization['full'] as String?,
       folder: _isc.BoolJsonExtension.fromJson(jsonSerialization['folder']),
     );
   }
 
-  /// Its own name, and its path from the worktree's top.
+  /// Its own name, and its path from the worktree's top, or, on the
+  /// machine, as the folder was written, `~/` kept.
   String name;
 
   String path;
+
+  /// Its whole path on this machine, `~` expanded by the server's home,
+  /// for an entry of a folder on the machine (S252), which a file's chip
+  /// sends as it is; null for a worktree's.
+  String? full;
 
   /// Whether it's a folder, which [FilesService.tree] opens.
   bool folder;
@@ -50,6 +60,7 @@ abstract class FilesEntry
   FilesEntry copyWith({
     String? name,
     String? path,
+    String? full,
     bool? folder,
   });
   @override
@@ -58,6 +69,7 @@ abstract class FilesEntry
       '__className__': 'FilesEntry',
       'name': name,
       'path': path,
+      if (full != null) 'full': full,
       'folder': folder,
     };
   }
@@ -68,6 +80,7 @@ abstract class FilesEntry
       '__className__': 'FilesEntry',
       'name': name,
       'path': path,
+      if (full != null) 'full': full,
       'folder': folder,
     };
   }
@@ -78,14 +91,18 @@ abstract class FilesEntry
   }
 }
 
+class _Undefined {}
+
 class _FilesEntryImpl extends FilesEntry {
   _FilesEntryImpl({
     required String name,
     required String path,
+    String? full,
     required bool folder,
   }) : super._(
          name: name,
          path: path,
+         full: full,
          folder: folder,
        );
 
@@ -96,11 +113,13 @@ class _FilesEntryImpl extends FilesEntry {
   FilesEntry copyWith({
     String? name,
     String? path,
+    Object? full = _Undefined,
     bool? folder,
   }) {
     return FilesEntry(
       name: name ?? this.name,
       path: path ?? this.path,
+      full: full is String? ? full : this.full,
       folder: folder ?? this.folder,
     );
   }

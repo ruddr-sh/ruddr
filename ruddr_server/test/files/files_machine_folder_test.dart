@@ -28,33 +28,50 @@ void main() {
           world = await FilesWorld.start(sessionBuilder, home: home);
         });
 
-        test(
-          'when Files lists ~/Codes/serverpod/, '
-          'then it gives the folder tools, then .env and CONTRIBUTING.md, each from ~/.',
-          () async {
-            final listed = await world.files.machineFolder(
-              '~/Codes/serverpod/',
-            );
+        group('when Files lists ~/Codes/serverpod/,', () {
+          late List<FilesEntry> listed;
 
-            expect(
-              [for (final entry in listed) (entry.path, entry.folder)],
-              [
-                ('~/Codes/serverpod/tools', true),
-                ('~/Codes/serverpod/.env', false),
-                ('~/Codes/serverpod/CONTRIBUTING.md', false),
-              ],
-            );
-          },
-        );
+          setUpAll(() async {
+            listed = await world.files.machineFolder('~/Codes/serverpod/');
+          });
 
-        test(
-          'when Files lists the same folder by its whole path, '
-          'then each entry\'s path is whole too.',
-          () async {
-            final listed = await world.files.machineFolder(
-              '$home/Codes/serverpod',
-            );
+          test(
+            'then it gives the folder tools, then .env and CONTRIBUTING.md, each from ~/.',
+            () {
+              expect(
+                [for (final entry in listed) (entry.path, entry.folder)],
+                [
+                  ('~/Codes/serverpod/tools', true),
+                  ('~/Codes/serverpod/.env', false),
+                  ('~/Codes/serverpod/CONTRIBUTING.md', false),
+                ],
+              );
+            },
+          );
 
+          test(
+            'then each entry\'s whole path is in the server\'s home, ~ expanded.',
+            () {
+              expect(
+                [for (final entry in listed) entry.full],
+                [
+                  '$home/Codes/serverpod/tools',
+                  '$home/Codes/serverpod/.env',
+                  '$home/Codes/serverpod/CONTRIBUTING.md',
+                ],
+              );
+            },
+          );
+        });
+
+        group('when Files lists the same folder by its whole path,', () {
+          late List<FilesEntry> listed;
+
+          setUpAll(() async {
+            listed = await world.files.machineFolder('$home/Codes/serverpod');
+          });
+
+          test('then each entry\'s path is whole too.', () {
             expect(
               [for (final entry in listed) entry.path],
               [
@@ -62,6 +79,30 @@ void main() {
                 '$home/Codes/serverpod/.env',
                 '$home/Codes/serverpod/CONTRIBUTING.md',
               ],
+            );
+          });
+
+          test('then each entry\'s whole path is its path.', () {
+            expect(
+              [for (final entry in listed) entry.full],
+              [
+                '$home/Codes/serverpod/tools',
+                '$home/Codes/serverpod/.env',
+                '$home/Codes/serverpod/CONTRIBUTING.md',
+              ],
+            );
+          });
+        });
+
+        test(
+          'when Files lists ~, the home alone, '
+          'then it gives Codes, from ~/, its whole path in the server\'s home.',
+          () async {
+            final listed = await world.files.machineFolder('~');
+
+            expect(
+              [for (final entry in listed) (entry.path, entry.full)],
+              [('~/Codes', '$home/Codes')],
             );
           },
         );

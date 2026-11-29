@@ -294,8 +294,9 @@ final class FilesService {
   /// path that starts with `~/` or `/` lists that folder on the machine
   /// instead"), for your `#` alone: its folders, then its files, each by
   /// its name, case aside, every one of them, a hidden one too; each path
-  /// as [path] writes the folder, `~/` kept, then its name. A link counts
-  /// as what it leads to.
+  /// as [path] writes the folder, `~/` kept, then its name, and its whole
+  /// path, `~` expanded by the home the folder is read by, for a file's
+  /// chip to send (S252). A link counts as what it leads to.
   ///
   /// Throws [AgentException] `invalid` for a path that starts with neither
   /// `~/` nor `/`, or that's no folder here.
@@ -304,7 +305,8 @@ final class FilesService {
       throw _invalid('$path starts with neither ~/ nor /');
     }
     final shown = path == '~' || path.endsWith('/') ? path : '$path/';
-    final folder = Directory(Repositories.withHome(shown, agents.home));
+    final whole = Repositories.withHome(shown, agents.home);
+    final folder = Directory(whole);
     final folders = <String>[];
     final files = <String>[];
     try {
@@ -323,11 +325,22 @@ final class FilesService {
       );
     }
     final prefix = shown == '~' ? '~/' : shown;
+    final fullPrefix = whole.endsWith('/') ? whole : '$whole/';
     return [
       for (final name in folders..sort(_byName))
-        FilesEntry(name: name, path: '$prefix$name', folder: true),
+        FilesEntry(
+          name: name,
+          path: '$prefix$name',
+          full: '$fullPrefix$name',
+          folder: true,
+        ),
       for (final name in files..sort(_byName))
-        FilesEntry(name: name, path: '$prefix$name', folder: false),
+        FilesEntry(
+          name: name,
+          path: '$prefix$name',
+          full: '$fullPrefix$name',
+          folder: false,
+        ),
     ];
   }
 

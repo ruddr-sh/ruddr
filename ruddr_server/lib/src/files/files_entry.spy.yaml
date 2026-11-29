@@ -1,9 +1,15 @@
 ### What a folder of a worktree holds, as Files' tree lists it (S132): a
-### folder of it, or a file git tracks or doesn't ignore.
+### folder of it, or a file git tracks or doesn't ignore; or what a folder
+### on this machine holds, as `files.machineFolder` lists it (S230).
 class: FilesEntry
 fields:
-  ### Its own name, and its path from the worktree's top.
+  ### Its own name, and its path from the worktree's top, or, on the
+  ### machine, as the folder was written, `~/` kept.
   name: String
   path: String
+  ### Its whole path on this machine, `~` expanded by the server's home,
+  ### for an entry of a folder on the machine (S252), which a file's chip
+  ### sends as it is; null for a worktree's.
+  full: String?
   ### Whether it's a folder, which [FilesService.tree] opens.
   folder: bool
