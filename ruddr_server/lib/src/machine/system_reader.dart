@@ -87,6 +87,33 @@ abstract interface class SystemReader {
   Future<SystemReading?> read();
 }
 
+/// The processes [proc], Linux's `/proc`, lists now, by pid: [ProcReader]'s
+/// listing (S143), which the lands' tests read too (S251). A process can
+/// end while the folder is listed, and the kernel then names it with no
+/// type, which fails the look the listing takes at it: the listing goes on
+/// without it, as it's gone. Null when the folder isn't there or can't be
+/// listed: the listing's error names the folder itself then, with a
+/// trailing separator or not.
+Future<List<int>?> pidsIn(String proc) async {
+  if (!await Directory(proc).exists()) return null;
+  var listed = true;
+  String bare(String path) => path.replaceFirst(RegExp(r'/+$'), '');
+  void failed(Object error) {
+    if (error is FileSystemException && bare(error.path ?? '') == bare(proc)) {
+      listed = false;
+    }
+  }
+
+  final pids = <int>[];
+  await for (final entry in Directory(
+    proc,
+  ).list(followLinks: false).handleError(failed)) {
+    final pid = int.tryParse(entry.path.substring(proc.length + 1));
+    if (pid != null) pids.add(pid);
+  }
+  return listed ? pids : null;
+}
+
 /// Linux's reader (S143), from [proc]: each process's `stat` and `statm`,
 /// and its command line from `cmdline` (S163), the CPUs' time from `stat`,
 /// and RAM from [meminfo].
@@ -112,30 +139,9 @@ final class ProcReader implements SystemReader {
 
   @override
   Future<SystemReading> read() async {
-    final pids = <int>[];
-    // A process can end while the folder is listed: the listing goes on
-    // without it. A folder that isn't there, or can't be listed, lists none:
-    // the listing's error names the folder itself then, with a trailing
-    // separator or not.
-    var listed = await Directory(proc).exists();
-    if (listed) {
-      String bare(String path) => path.replaceFirst(RegExp(r'/+$'), '');
-      void failed(Object error) {
-        if (error is FileSystemException &&
-            bare(error.path ?? '') == bare(proc)) {
-          listed = false;
-        }
-      }
-
-      await for (final entry in Directory(
-        proc,
-      ).list(followLinks: false).handleError(failed)) {
-        final pid = int.tryParse(entry.path.substring(proc.length + 1));
-        if (pid != null) pids.add(pid);
-      }
-    }
-    final processes = listed ? <int, ProcessSample>{} : null;
-    for (final pid in pids) {
+    final pids = await pidsIn(proc);
+    final processes = pids == null ? null : <int, ProcessSample>{};
+    for (final pid in pids ?? const <int>[]) {
       if (_sample(pid) case final sample?) processes?[pid] = sample;
     }
     final cpu = _cpu();

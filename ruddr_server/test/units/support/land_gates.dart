@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/machine/system_reader.dart' show pidsIn;
 import 'package:test/test.dart';
 
 import '../../hc/support/waits.dart';
@@ -91,18 +92,18 @@ Future<void> killGroupOf(String file) async {
 /// runs, still runs in it (mechanics only).
 Future<void> killGroupIfRunning(String file) async {
   final group = (await File(file).readAsString()).trim();
-  if (!_landRunsIn(group)) return;
+  if (!await _landRunsIn(group)) return;
   await Process.run('kill', ['-KILL', '--', '-$group']);
 }
 
 /// Whether a process of group [group] runs whose command names a land, as
 /// its runner and its check do: by any of them, as the group's leader may
 /// have gone, the `dart` that starts a runner from its sources once it
-/// started it.
-bool _landRunsIn(String group) {
-  for (final entry in Directory('/proc').listSync()) {
-    final pid = entry.path.substring('/proc/'.length);
-    if (int.tryParse(pid) == null) continue;
+/// started it. One that ends while it's looked at has gone, never an
+/// error (S251): `/proc`'s listing goes on without it ([pidsIn]), and one
+/// whose files went after the listing is passed by.
+Future<bool> _landRunsIn(String group) async {
+  for (final pid in await pidsIn('/proc') ?? const <int>[]) {
     try {
       final stat = File('/proc/$pid/stat').readAsStringSync();
       // After its command: its state, its parent and its group.
@@ -114,6 +115,7 @@ bool _landRunsIn(String group) {
         return true;
       }
     } on FileSystemException {
+      // Gone since it was listed.
       continue;
     }
   }
