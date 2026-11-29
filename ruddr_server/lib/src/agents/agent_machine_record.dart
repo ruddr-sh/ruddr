@@ -1503,6 +1503,7 @@ final class AgentWire {
     this.archivedAt,
     this.interruption,
     this.pick,
+    this.pickStep,
   });
 
   final bool hadTerminal;
@@ -1515,6 +1516,7 @@ final class AgentWire {
   final DateTime? archivedAt;
   final Interruption? interruption;
   final RunsOn? pick;
+  final PickPhase? pickStep;
 
   Map<String, Object?> toJson() => {
     'hadTerminal': hadTerminal,
@@ -1527,6 +1529,7 @@ final class AgentWire {
     'archivedAt': archivedAt?.toIso8601String(),
     'interruption': interruption?.toJson(),
     'pick': pick?.toJson(),
+    'pickStep': pickStep?.name,
   };
 
   @override

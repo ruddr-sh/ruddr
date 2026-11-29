@@ -6613,6 +6613,14 @@ final class AgentService {
     );
   }
 
+  /// Where [chatId]'s pick or role stands as it applies (S237;
+  /// ChatListRow.pickStep), from its record's open compaction or move;
+  /// null while it waits, and with none.
+  PickPhase? pickStepOf(int chatId) => switch (_moves.recordOf(chatId)) {
+    final record? => m.AgentMachine.pickStepOf(record),
+    null => null,
+  };
+
   /// The pick waiting on [chatId], its model's id as its agent takes it;
   /// null for none.
   ({String model, String effort})? pickWaiting(int chatId) {

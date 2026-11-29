@@ -894,9 +894,21 @@ abstract final class _Rules {
       if (jsonEncode(wire.interruption?.toJson()) !=
           jsonEncode(after.interruption?.toJson()))
         'interruption',
+      // What waits, else its open move's, until its agent runs on it
+      // (S237), as its row names it.
       if (jsonEncode(wire.pick?.toJson()) !=
-          jsonEncode(after.pending.pick?.toJson()))
+          jsonEncode(
+            (after.pending.pick ?? after.openMove?.pick)?.toJson(),
+          ))
         'pick',
+      if (wire.pickStep != null &&
+          wire.pick == null &&
+          AgentMachine.rowOf(after).takesRole == null)
+        'pickStep with nothing to come',
+      if (wire.pickStep == PickPhase.compacting && stand is! Compacting)
+        'pickStep compacting while ${after.phase.name}',
+      if (wire.pickStep == PickPhase.switching && stand is! Moving)
+        'pickStep switching while ${after.phase.name}',
     ];
     return wired.isEmpty ? null : 'the wire\'s ${wired.join(', ')}';
   }

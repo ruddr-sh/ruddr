@@ -133,6 +133,7 @@ import 'chats/model/chat_review.dart' as _i2ohblrl;
 import 'chats/model/chat_state.dart' as _its2m41i;
 import 'chats/model/chat_turn.dart' as _i8xqkqti;
 import 'chats/model/chat_view.dart' as _iaxv24bf;
+import 'chats/pick_phase.dart' as _i1pnxl6t;
 import 'chats/staged_message.dart' as _iqgrgmcy;
 import 'chats/taken_role.dart' as _igyhimbz;
 import 'decisions/check_answer.dart' as _ijr8bnqw;
@@ -395,6 +396,7 @@ export 'chats/model/chat_review.dart';
 export 'chats/model/chat_state.dart';
 export 'chats/model/chat_turn.dart';
 export 'chats/model/chat_view.dart';
+export 'chats/pick_phase.dart';
 export 'chats/staged_message.dart';
 export 'chats/taken_role.dart';
 export 'decisions/check_answer.dart';
@@ -671,6 +673,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_its2m41i.ChatState>,
           _is.getType<_i8xqkqti.ChatTurn>,
           _is.getType<_iaxv24bf.ChatView>,
+          _is.getType<_i1pnxl6t.PickPhase>,
           _is.getType<_iqgrgmcy.StagedMessage>,
           _is.getType<_igyhimbz.TakenRole>,
           _is.getType<_ijr8bnqw.CheckAnswer>,
@@ -933,6 +936,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_its2m41i.ChatState?>,
           _is.getType<_i8xqkqti.ChatTurn?>,
           _is.getType<_iaxv24bf.ChatView?>,
+          _is.getType<_i1pnxl6t.PickPhase?>,
           _is.getType<_iqgrgmcy.StagedMessage?>,
           _is.getType<_igyhimbz.TakenRole?>,
           _is.getType<_ijr8bnqw.CheckAnswer?>,
@@ -1336,6 +1340,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ChatState',
           'ChatTurn',
           'ChatView',
+          'PickPhase',
           'StagedMessage',
           'TakenRole',
           'CheckAnswer',
@@ -5686,6 +5691,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iaxv24bf.ChatView) {
       return _iaxv24bf.ChatView.fromJson(data) as T;
     }
+    if (t == _i1pnxl6t.PickPhase) {
+      return _i1pnxl6t.PickPhase.fromJson(data) as T;
+    }
     if (t == _iqgrgmcy.StagedMessage) {
       return _iqgrgmcy.StagedMessage.fromJson(data) as T;
     }
@@ -6500,6 +6508,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_iaxv24bf.ChatView?>()) {
       return (data != null ? _iaxv24bf.ChatView.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i1pnxl6t.PickPhase?>()) {
+      return (data != null ? _i1pnxl6t.PickPhase.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_iqgrgmcy.StagedMessage?>()) {
       return (data != null ? _iqgrgmcy.StagedMessage.fromJson(data) : null)
@@ -8114,6 +8125,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _its2m41i.ChatState => 'ChatState',
       _i8xqkqti.ChatTurn => 'ChatTurn',
       _iaxv24bf.ChatView => 'ChatView',
+      _i1pnxl6t.PickPhase => 'PickPhase',
       _iqgrgmcy.StagedMessage => 'StagedMessage',
       _igyhimbz.TakenRole => 'TakenRole',
       _ijr8bnqw.CheckAnswer => 'CheckAnswer',
@@ -8473,6 +8485,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ChatTurn';
       case _iaxv24bf.ChatView():
         return 'ChatView';
+      case _i1pnxl6t.PickPhase():
+        return 'PickPhase';
       case _iqgrgmcy.StagedMessage():
         return 'StagedMessage';
       case _igyhimbz.TakenRole():
@@ -9093,6 +9107,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ChatView') {
       return deserialize<_iaxv24bf.ChatView>(data['data']);
+    }
+    if (dataClassName == 'PickPhase') {
+      return deserialize<_i1pnxl6t.PickPhase>(data['data']);
     }
     if (dataClassName == 'StagedMessage') {
       return deserialize<_iqgrgmcy.StagedMessage>(data['data']);

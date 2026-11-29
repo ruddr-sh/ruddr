@@ -209,3 +209,10 @@ fields:
   ### When you pinned it to its subscription (Chat.pinnedAt); null while
   ### unpinned.
   pinnedAt: DateTime?
+  ### Where what waits in pick, or takesRole, stands as it applies (S237;
+  ### polish.md, A model or effort on its way): compacting while the
+  ### compaction its pick asked for runs, then switching while the move
+  ### that applies it is open; null while it waits, and with none
+  ### waiting. It goes with its move or its compaction: a pick its session
+  ### never names is refused, and its move ends with it.
+  pickStep: PickPhase?

@@ -1,0 +1,17 @@
+### Where a pick of what its agent runs on, or a role you gave it, stands
+### as it applies (S237; polish.md, A model or effort on its way;
+### picker.md, When a pick applies): drawn from its record's open
+### compaction or move, never kept. A member's row says it in its word and
+### its step, and its arrow names what comes until it runs on it.
+enum: PickPhase
+serialized: byName
+default: unknown
+values:
+  ### Its compaction runs first, asked by the pick, so the switch re-reads
+  ### no long history (S85, step 1).
+  - compacting
+  ### The move that applies it is open: the pick's commands typed in its
+  ### session, or the relaunch that takes it or the role, until its
+  ### session names the pick, or its new agent is in.
+  - switching
+  - unknown

@@ -19,6 +19,7 @@ import '../agents/approval_request.dart' as _icl7p5qt;
 import '../agents/coming_in.dart' as _i9s76aw9;
 import '../agents/runs_on.dart' as _iqoq7scq;
 import '../chats/interruption.dart' as _ihnyul6m;
+import '../chats/pick_phase.dart' as _iv0m2jqd;
 import '../chats/taken_role.dart' as _ip9uheh9;
 import '../team/team_member.dart' as _i293g6mk;
 import '../threads/chat_thread.dart' as _i9mwe651;
@@ -83,6 +84,7 @@ abstract class ChatListRow
     this.subscription,
     this.subscriptionPick,
     this.pinnedAt,
+    this.pickStep,
   });
 
   factory ChatListRow({
@@ -141,6 +143,7 @@ abstract class ChatListRow
     String? subscription,
     String? subscriptionPick,
     DateTime? pinnedAt,
+    _iv0m2jqd.PickPhase? pickStep,
   }) = _ChatListRowImpl;
 
   factory ChatListRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -303,6 +306,11 @@ abstract class ChatListRow
       pinnedAt: jsonSerialization['pinnedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['pinnedAt']),
+      pickStep: jsonSerialization['pickStep'] == null
+          ? null
+          : _iv0m2jqd.PickPhase.fromJson(
+              (jsonSerialization['pickStep'] as String),
+            ),
     );
   }
 
@@ -568,6 +576,14 @@ abstract class ChatListRow
   /// unpinned.
   DateTime? pinnedAt;
 
+  /// Where what waits in pick, or takesRole, stands as it applies (S237;
+  /// polish.md, A model or effort on its way): compacting while the
+  /// compaction its pick asked for runs, then switching while the move
+  /// that applies it is open; null while it waits, and with none
+  /// waiting. It goes with its move or its compaction: a pick its session
+  /// never names is refused, and its move ends with it.
+  _iv0m2jqd.PickPhase? pickStep;
+
   /// Returns a shallow copy of this [ChatListRow]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -629,6 +645,7 @@ abstract class ChatListRow
     String? subscription,
     String? subscriptionPick,
     DateTime? pinnedAt = const _is.$UndefinedDateTime(),
+    _iv0m2jqd.PickPhase? pickStep,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -692,6 +709,7 @@ abstract class ChatListRow
       if (subscription != null) 'subscription': subscription,
       if (subscriptionPick != null) 'subscriptionPick': subscriptionPick,
       if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
+      if (pickStep != null) 'pickStep': pickStep?.toJson(),
     };
   }
 
@@ -758,6 +776,7 @@ abstract class ChatListRow
       if (subscription != null) 'subscription': subscription,
       if (subscriptionPick != null) 'subscriptionPick': subscriptionPick,
       if (pinnedAt != null) 'pinnedAt': pinnedAt?.toJson(),
+      if (pickStep != null) 'pickStep': pickStep?.toJson(),
     };
   }
 
@@ -851,6 +870,7 @@ class _ChatListRowImpl extends ChatListRow {
     String? subscription,
     String? subscriptionPick,
     DateTime? pinnedAt,
+    _iv0m2jqd.PickPhase? pickStep,
   }) : super._(
          chatId: chatId,
          name: name,
@@ -907,6 +927,7 @@ class _ChatListRowImpl extends ChatListRow {
          subscription: subscription,
          subscriptionPick: subscriptionPick,
          pinnedAt: pinnedAt,
+         pickStep: pickStep,
        );
 
   /// Returns a shallow copy of this [ChatListRow]
@@ -971,6 +992,7 @@ class _ChatListRowImpl extends ChatListRow {
     Object? subscription = _Undefined,
     Object? subscriptionPick = _Undefined,
     DateTime? pinnedAt = const _is.$UndefinedDateTime(),
+    Object? pickStep = _Undefined,
   }) {
     return ChatListRow(
       chatId: chatId ?? this.chatId,
@@ -1072,6 +1094,7 @@ class _ChatListRowImpl extends ChatListRow {
           ? subscriptionPick
           : this.subscriptionPick,
       pinnedAt: pinnedAt is _is.UndefinedSentinel ? this.pinnedAt : pinnedAt,
+      pickStep: pickStep is _iv0m2jqd.PickPhase? ? pickStep : this.pickStep,
     );
   }
 }

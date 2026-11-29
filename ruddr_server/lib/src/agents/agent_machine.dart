@@ -27,6 +27,7 @@ import '../generated/protocol.dart'
         ComingIn,
         Interruption,
         InterruptionCause,
+        PickPhase,
         RunsOn;
 import 'agent_programs.dart' show programOf;
 
@@ -326,6 +327,34 @@ abstract final class AgentMachine {
   /// (S167): its projection, which readers read (S170).
   static AgentColumns rowOf(AgentRecord record) => _Columns.rowOf(record);
 
+  /// Where what waits for [record]'s agent, a pick or a role, stands as it
+  /// applies (S237; polish.md, *A model or effort on its way*), from what's
+  /// open, never kept: [PickPhase.compacting] while the compaction the pick
+  /// asked for runs, [PickPhase.switching] while the move that applies it
+  /// is open, the pick's commands typed or a launch that takes them; null
+  /// while it waits, and with none. Each ends with its compaction or its
+  /// move: a pick its session never names is refused, and its move with
+  /// it.
+  static PickPhase? pickStepOf(AgentRecord record) {
+    final row = rowOf(record);
+    if (row.pick == null && row.takesRole == null) return null;
+    final move = record.openMove;
+    return switch (record.stand) {
+      // Every launch takes the pick and the role that wait
+      // ([_Commands.launch]); a try typed into its live session takes none.
+      Moving()
+          when move != null &&
+              (move.kind != MoveKind.tryAgain || move.stops != null) =>
+        PickPhase.switching,
+      Compacting()
+          when record.compactions.any(
+            (it) => it.open && it.asked(CompactionFor.pick),
+          ) =>
+        PickPhase.compacting,
+      _ => null,
+    };
+  }
+
   /// The state's fields on the wire, from [record] alone.
   static AgentWire wireOf(AgentRecord record) {
     final stand = record.stand;
@@ -362,7 +391,10 @@ abstract final class AgentMachine {
       comingIn: stand is Starting ? stand.comingIn : null,
       archivedAt: record.archivedAt,
       interruption: record.interruption,
-      pick: record.pending.pick,
+      // What its row names until its agent runs on it: the one that waits,
+      // else its open move's (S237).
+      pick: rowOf(record).pick,
+      pickStep: pickStepOf(record),
     );
   }
 
