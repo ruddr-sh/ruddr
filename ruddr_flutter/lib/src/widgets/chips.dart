@@ -6,6 +6,7 @@ import '../theme/tokens.dart';
 import 'glide_size.dart';
 import 'glyph.dart';
 import 'state_fade.dart';
+import 'tip.dart';
 import 'touch_target.dart';
 import 'whole_pixels.dart';
 import 'unselected.dart';
@@ -190,6 +191,8 @@ class Tabs<T> extends StatelessWidget {
     this.compact = false,
     this.tileOf,
     this.countOf,
+    this.takes,
+    this.tipOf,
   });
 
   final List<T> values;
@@ -224,6 +227,15 @@ class Tabs<T> extends StatelessWidget {
   /// rounder well with more room, and the raised ground under the chosen
   /// one, with a line round it, slides to the next one chosen.
   final Widget Function(T value)? tileOf;
+
+  /// Whether each takes a pick: one that takes none is grayed, its words in
+  /// the fourth ink, and a click on it does nothing, as a subscription with
+  /// no week left on an agent's card (the limits page's `.tabs .no`). Every
+  /// one takes it when null.
+  final bool Function(T value)? takes;
+
+  /// What resting on each says, as why one takes no pick; none for null.
+  final String? Function(T value)? tipOf;
 
   /// The room between them, and around them in their well.
   static const _gap = 2.0;
@@ -460,16 +472,18 @@ class Tabs<T> extends StatelessWidget {
   Widget _tab(BuildContext context, T value, {required bool raised}) {
     final palette = Palette.of(context);
     final brightness = Theme.of(context).brightness;
-    return TouchTarget(
+    final takes = this.takes?.call(value) ?? true;
+    final tab = TouchTarget(
       child: Semantics(
         button: true,
+        enabled: takes,
         selected: value == chosen,
         child: MouseRegion(
-          cursor: SystemMouseCursors.click,
+          cursor: takes ? SystemMouseCursors.click : MouseCursor.defer,
           child: Unselected(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () => onChosen(value),
+              onTap: takes ? () => onChosen(value) : null,
               child: StateFade(
                 on: value == chosen,
                 builder: (context, t, _) => Container(
@@ -502,7 +516,9 @@ class Tabs<T> extends StatelessWidget {
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
                     style: _labelStyle().copyWith(
-                      color: Color.lerp(palette.ink2, palette.ink, t),
+                      color: takes
+                          ? Color.lerp(palette.ink2, palette.ink, t)
+                          : palette.ink4,
                     ),
                   ),
                 ),
@@ -512,6 +528,10 @@ class Tabs<T> extends StatelessWidget {
         ),
       ),
     );
+    return switch (tipOf?.call(value)) {
+      final tip? => Tip(tip: tip, child: tab),
+      null => tab,
+    };
   }
 }
 

@@ -225,6 +225,12 @@ Chat chatOf(
       final thread? => chatThreadOf(thread),
       null => null,
     },
+    // The subscription its process runs on, the one picked for it to move
+    // to at its next rest, and its pin, for its card (S221;
+    // subscriptions.md, *Pin a subscription*).
+    subscription: row.subscription,
+    subscriptionPick: row.subscriptionPick,
+    pinnedAt: row.pinnedAt,
   );
 }
 
@@ -1442,6 +1448,7 @@ Subscription? subscriptionOf(wire.ProviderSubscription subscription) {
   if (name == null) return null;
   return Subscription(
     name: name,
+    id: subscription.id,
     login: subscription.id == null,
     windows: List.unmodifiable([
       for (final window in subscription.windows ?? const <wire.UsageWindow>[])
@@ -1451,6 +1458,7 @@ Subscription? subscriptionOf(wire.ProviderSubscription subscription) {
     chats: subscription.chats ?? 0,
     tokenEnds: subscription.tokenEndsAt,
     outUntil: subscription.outUntil,
+    weekOutUntil: subscription.weekOutUntil,
     startsNew: subscription.startsNew ?? false,
   );
 }
@@ -1922,14 +1930,55 @@ ThreadItem? itemOf(wire.ChatItem item) {
           at: at,
           ranOut: item.kind == wire.ChatItemKind.limitReached,
           subscription: subscription,
-          window: switch (line.window) {
-            wire.UsageWindowKind.week => UsageWindowKind.week,
-            wire.UsageWindowKind.fiveHours => UsageWindowKind.fiveHours,
-            _ => null,
-          },
+          window: limitWindowOf(line.window),
           resetsAt: line.resetsAt,
           runsOn: runsOnOf(line.runsOn),
         ),
+      _ => null,
+    },
+    // Where you pinned the chat to its subscription, or unpinned it, or
+    // picked another for it to move to at its next rest, and who did, from
+    // the server's records (S221; subscriptions.md, *Pin a subscription*);
+    // one that says neither is none.
+    wire.ChatItemKind.subscriptionChoice => switch (item.subscriptionLine) {
+      wire.SubscriptionLine(:final subscription?, :final pinned, :final by)
+          when pinned != null =>
+        SubscriptionChange(
+          id: id,
+          at: at,
+          ranOut: false,
+          subscription: subscription,
+          pinned: pinned,
+          by: by,
+        ),
+      wire.SubscriptionLine(:final subscription?, picked: true, :final by) =>
+        SubscriptionChange(
+          id: id,
+          at: at,
+          ranOut: false,
+          subscription: subscription,
+          picked: true,
+          by: by,
+        ),
+      _ => null,
+    },
+    // What a usage limit's hold waits for, each time its rules decide it,
+    // from the server's records (S221; the limits page's `#desk`): it stays
+    // once the chat goes on or moves. A wait this app doesn't know is none.
+    wire.ChatItemKind.limitWait => switch (item.subscriptionLine) {
+      wire.SubscriptionLine(:final subscription?) && final line =>
+        switch (limitWaitOf(line.waitsFor)) {
+          final waitsFor? => SubscriptionChange(
+            id: id,
+            at: at,
+            ranOut: false,
+            subscription: subscription,
+            window: limitWindowOf(line.window),
+            waitsFor: waitsFor,
+            goesOnAt: line.goesOnAt,
+          ),
+          null => null,
+        },
       _ => null,
     },
     // Where the agent moved onto a newer Claude Code or Codex, from the
@@ -2073,12 +2122,7 @@ ThreadItem? itemOf(wire.ChatItem item) {
       final thread? => ThreadLine(id: id, at: at, thread: ChatThreadId(thread)),
       null => null,
     },
-    // A subscription's pin, unpin and pick, and a limit's wait (S221), drawn
-    // by A166.
-    wire.ChatItemKind.toolResult ||
-    wire.ChatItemKind.subscriptionChoice ||
-    wire.ChatItemKind.limitWait ||
-    wire.ChatItemKind.unknown => null,
+    wire.ChatItemKind.toolResult || wire.ChatItemKind.unknown => null,
   };
 }
 

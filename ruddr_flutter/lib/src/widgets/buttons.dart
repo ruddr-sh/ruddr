@@ -109,6 +109,7 @@ class IconButtonGhost extends StatefulWidget {
     required this.label,
     this.small = true,
     this.color,
+    this.on = false,
     this.onPressed,
   });
 
@@ -123,6 +124,11 @@ class IconButtonGhost extends StatefulWidget {
 
   /// Its icon's ink: the second, unless given.
   final Color? color;
+
+  /// Whether what it holds is on, as a chat's pin to its subscription (the
+  /// limits page's `.pinb.on`): the accent's soft ground under it, and its
+  /// icon in ink.
+  final bool on;
 
   final VoidCallback? onPressed;
 
@@ -152,24 +158,36 @@ class _IconButtonGhostState extends State<IconButtonGhost> {
             // shows at once, as that list does.
             child: Opacity(
               opacity: enabled ? 1 : .45,
+              // Turning on or off takes its ground and its ink over the
+              // change of state's time, as a hover does (motion.md).
               child: StateFade(
-                on: _hovered && enabled,
-                builder: (context, t, glyph) => Container(
-                  width: widget.small ? 24 : 28,
-                  height: widget.small ? 24 : 28,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: palette.hoverRaised.withValues(
-                      alpha: palette.hoverRaised.a * t,
+                on: widget.on,
+                builder: (context, on, _) => StateFade(
+                  on: _hovered && enabled,
+                  builder: (context, t, _) => Container(
+                    width: widget.small ? 24 : 28,
+                    height: widget.small ? 24 : 28,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Color.lerp(
+                        palette.hoverRaised.withValues(
+                          alpha: palette.hoverRaised.a * t,
+                        ),
+                        palette.accentSoft,
+                        on,
+                      ),
+                      borderRadius: BorderRadius.circular(Radii.control),
                     ),
-                    borderRadius: BorderRadius.circular(Radii.control),
+                    child: Glyph(
+                      widget.glyph,
+                      size: widget.small ? 14 : 16,
+                      color: Color.lerp(
+                        widget.color ?? palette.ink2,
+                        palette.ink,
+                        on,
+                      ),
+                    ),
                   ),
-                  child: glyph,
-                ),
-                child: Glyph(
-                  widget.glyph,
-                  size: widget.small ? 14 : 16,
-                  color: widget.color ?? palette.ink2,
                 ),
               ),
             ),

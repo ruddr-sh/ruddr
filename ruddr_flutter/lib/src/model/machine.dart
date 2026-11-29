@@ -133,23 +133,29 @@ class ProviderReading {
 
 /// One of Claude's subscriptions (subscriptions.md, *One setup*): Main, the
 /// stored login, or another by its token from `claude setup-token`; with
-/// its windows, how many chats run on it, and when it's out of its week
-/// until.
+/// its windows, how many chats run on it, until when it has no room, and
+/// until when its week is out.
 @immutable
 class Subscription {
   const Subscription({
     required this.name,
+    this.id,
     this.login = false,
     this.windows = const [],
     this.readAt,
     this.chats = 0,
     this.tokenEnds,
     this.outUntil,
+    this.weekOutUntil,
     this.startsNew = false,
   });
 
   /// Its name, as Main or Second.
   final String name;
+
+  /// Its id in the server's store, by which a chat is moved to it (S221);
+  /// null for Main.
+  final int? id;
 
   /// Whether it is the stored login, Main, rather than a token.
   final bool login;
@@ -168,9 +174,15 @@ class Subscription {
   /// When its token ends, a year from when it was added; null for Main.
   final DateTime? tokenEnds;
 
-  /// Until when it's out of its week, counting none; null while it has
-  /// room.
+  /// Until when it has no room, counting none: the latest of its week's,
+  /// its five hours' and a limit's of no known window ([weekOutUntil] for
+  /// its week alone); null while it has room.
   final DateTime? outUntil;
+
+  /// Until when its week is out, its five hours apart (S221, A166): an
+  /// agent's card grays it and takes no move to it until then; null while
+  /// its week has room, and from a server before it.
+  final DateTime? weekOutUntil;
 
   /// Whether new chats start on it now (p1 A): Main while it has room, then
   /// the next with room.
@@ -181,22 +193,26 @@ class Subscription {
       other is Subscription &&
       other.startsNew == startsNew &&
       other.name == name &&
+      other.id == id &&
       other.login == login &&
       listEquals(other.windows, windows) &&
       other.readAt == readAt &&
       other.chats == chats &&
       other.tokenEnds == tokenEnds &&
-      other.outUntil == outUntil;
+      other.outUntil == outUntil &&
+      other.weekOutUntil == weekOutUntil;
 
   @override
   int get hashCode => Object.hash(
     name,
+    id,
     login,
     Object.hashAll(windows),
     readAt,
     chats,
     tokenEnds,
     outUntil,
+    weekOutUntil,
     startsNew,
   );
 }

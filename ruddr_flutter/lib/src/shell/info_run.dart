@@ -29,6 +29,7 @@ import 'decision_card.dart';
 import 'page_card.dart';
 import 'file_place.dart';
 import 'history_wait.dart';
+import 'interrupted.dart' show limitWaitSays;
 import 'message_text.dart';
 import 'on_its_way.dart';
 import 'open_chat.dart';
@@ -260,20 +261,77 @@ class _InfoRunState extends State<InfoRun> with SingleTickerProviderStateMixin {
 /// high from here`.
 String runsOnLabel(RunsOn runsOn) => '${runsOn.label} from here';
 
-/// What a line of the agent's switch at a limit says (S204, A165;
-/// subscriptions.md, *The switch, at the limit*), its agent by its name,
-/// [agent] (A147): "Claude's usage limit ran out on Second", or "Switched
-/// session to Second subscription", the subscription drawn as code.
+/// What a line of a chat's subscription says (S204, S221, A165, A166;
+/// subscriptions.md, *The switch, at the limit*, *Pin a subscription*), its
+/// agent by its name, [agent] (A147), the subscription drawn as code
+/// ([subscriptionCode]): "Claude's usage limit ran out on Second"; "Pinned
+/// to Second subscription", "Unpinned from Second subscription"; "Moves to
+/// Main subscription at its next rest"; what a limit's hold waits for, as
+/// the chat's row says it ([limitWaitSays]): "Waits for Second's 5 hours",
+/// "No subscription has room"; else "Switched session to Second
+/// subscription".
 String subscriptionLabel(SubscriptionChange change, String agent) =>
-    change.ranOut
-    ? "$agent's usage limit ran out on ${change.subscription}"
-    : 'Switched session to ${change.subscription} subscription';
+    switch (change) {
+      SubscriptionChange(ranOut: true, :final subscription) =>
+        "$agent's usage limit ran out on $subscription",
+      SubscriptionChange(pinned: true, :final subscription) =>
+        'Pinned to $subscription subscription',
+      SubscriptionChange(pinned: false, :final subscription) =>
+        'Unpinned from $subscription subscription',
+      SubscriptionChange(picked: true, :final subscription) =>
+        'Moves to $subscription subscription at its next rest',
+      SubscriptionChange(
+        :final waitsFor?,
+        :final subscription,
+        :final window,
+      ) =>
+        limitWaitSays(waitsFor, on: subscription, window: window),
+      SubscriptionChange(:final subscription) =>
+        'Switched session to $subscription subscription',
+    };
+
+/// The part of [change]'s words drawn as code: its subscription, which a
+/// wait for room doesn't name.
+String? subscriptionCode(SubscriptionChange change) =>
+    change.waitsFor == LimitWait.room ? null : change.subscription;
+
+/// What [change]'s line is drawn with: a limit's mark for a limit, a pin
+/// for a pin and an unpin, the clock for a wait, else the two arrows of a
+/// move (the limits page's `#desk` and `#pin`).
+GlyphData subscriptionGlyph(SubscriptionChange change) => switch (change) {
+  SubscriptionChange(ranOut: true) => Glyphs.limit,
+  SubscriptionChange(pinned: _?) => Glyphs.pinTo,
+  SubscriptionChange(waitsFor: _?) => Glyphs.clock,
+  _ => Glyphs.swap,
+};
 
 /// What follows [change]'s words at [now], after a middle dot: which window
 /// of a limit ran out and when it resets, "· its 5 hours · resets 11:00",
-/// either alone when the other isn't known; what a switch came back on,
-/// "· Opus, high"; null for none known.
+/// either alone when the other isn't known; who pinned or picked, and when,
+/// "· by you, 11:12"; when a wait goes on, as of when it was decided, "·
+/// goes on at 11:00", or for room "· waits until Sun 01:00"; what a switch
+/// came back on, "· Opus, high"; null for none known.
 String? subscriptionDetail(SubscriptionChange change, DateTime now) {
+  if (change.pinned != null || change.picked) {
+    final who = switch (change.by) {
+      null => 'you',
+      'coordinator' => 'the coordinator',
+      final name => name,
+    };
+    final stamp = switch (stampLabel(change.at, now)) {
+      'Yesterday' => 'yesterday',
+      final stamp => stamp,
+    };
+    return '· by $who, $stamp';
+  }
+  if (change.waitsFor case final waitsFor?) {
+    return switch (change.goesOnAt) {
+      final at? when waitsFor == LimitWait.room =>
+        '· waits until ${tryLabel(at, change.at)}',
+      final at? => '· goes on at ${tryLabel(at, change.at)}',
+      null => null,
+    };
+  }
   if (change.ranOut) {
     final parts = [
       ?switch (change.window) {

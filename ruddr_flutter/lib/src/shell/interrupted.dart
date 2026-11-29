@@ -40,16 +40,34 @@ String switchingLabel(String name) =>
 /// hours, to move there as they reset, "Waits for `Second`'s 5 hours to
 /// move there"; or room, which none has, "No subscription has room". The
 /// subscription is drawn as code.
-String limitWaitWords(Interruption wait) {
-  final on = switch (wait.waitsOn) {
-    final name? => "`$name`'s",
+String limitWaitWords(Interruption wait) => limitWaitSays(
+  wait.waitsFor ?? LimitWait.itsReset,
+  on: switch (wait.waitsOn) {
+    final name? => '`$name`',
+    null => null,
+  },
+  window: wait.waitsWindow ?? wait.window,
+);
+
+/// What a usage limit's hold waits for, [waitsFor], as a chat's row and its
+/// thread's line say it alike (A165, A166): [on]'s [window], the
+/// subscription as given, "Waits for Second's 5 hours", its own where none
+/// is named; "Waits for Second's 5 hours to move there"; "No subscription
+/// has room".
+String limitWaitSays(
+  LimitWait waitsFor, {
+  String? on,
+  UsageWindowKind? window,
+}) {
+  final whose = switch (on) {
+    final name? => "$name's",
     null => 'its',
   };
-  return switch (wait.waitsFor) {
+  return switch (waitsFor) {
     LimitWait.room => 'No subscription has room',
-    LimitWait.moveAt => 'Waits for $on 5 hours to move there',
-    _ =>
-      'Waits for $on ${_windowOf(wait.waitsWindow ?? wait.window) ?? 'reset'}',
+    LimitWait.moveAt =>
+      'Waits for $whose ${_windowOf(window) ?? '5 hours'} to move there',
+    LimitWait.itsReset => 'Waits for $whose ${_windowOf(window) ?? 'reset'}',
   };
 }
 
@@ -89,16 +107,21 @@ DateTime? limitWaitChange(Interruption? wait, DateTime now) =>
     wait?.waitsUntil == null ? null : nextMidnight(now);
 
 /// The head of Interrupted's group of chats that one usage limit holds
-/// alike, [agent]'s, by its descriptor's name (A165, A147; the limits
-/// page's `#wait`, pin 3): which window ran out where they run, "Claude's
-/// 5 hours ran out on Second"; for a move as another's five hours reset,
-/// which window ran out, "Claude's week ran out"; with room nowhere, "No
-/// subscription has room".
-String limitHead(Interruption wait, AgentDescriptor agent) {
+/// alike, [agent]'s, by its descriptor's name (A165, A166, A147; the
+/// limits page's `#wait`, pin 3): which window ran out where they run,
+/// "Claude's 5 hours ran out on Second"; for a move as another's five hours
+/// reset, which window ran out on [runsOn], where they run, "Claude's week
+/// ran out on Main"; with room nowhere, "No subscription has room". A
+/// subscription not known is unnamed.
+String limitHead(Interruption wait, AgentDescriptor agent, {String? runsOn}) {
   final window = _windowOf(wait.window) ?? 'usage limit';
-  return switch ((wait.waitsFor, wait.waitsOn)) {
+  final on = switch (wait.waitsFor) {
+    LimitWait.itsReset => wait.waitsOn,
+    _ => runsOn,
+  };
+  return switch ((wait.waitsFor, on)) {
     (LimitWait.room, _) => 'No subscription has room',
-    (LimitWait.itsReset, final on?) => "${agent.name}'s $window ran out on $on",
+    (_, final on?) => "${agent.name}'s $window ran out on $on",
     _ => "${agent.name}'s $window ran out",
   };
 }

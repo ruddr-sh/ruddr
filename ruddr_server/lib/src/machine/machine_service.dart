@@ -1077,6 +1077,7 @@ $out.Flush()
       SubscriptionPlan? plan,
     ) {
       final reading = _subscribedOf(id);
+      final room = _roomAt(id, now);
       return ProviderSubscription(
         id: id,
         name: name,
@@ -1087,7 +1088,8 @@ $out.Flush()
         readAt: reading?.at,
         chats: chats[id] ?? 0,
         tokenEndsAt: tokenEndsAt,
-        outUntil: _roomAt(id, now).until,
+        outUntil: room.until,
+        weekOutUntil: room.weekBack,
         startsNew: false,
         plan: plan,
       );

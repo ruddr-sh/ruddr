@@ -229,6 +229,46 @@ void main() {
     );
 
     test(
+      "when a reading comes with Claude's Main, out of its week until Mon 09:00, and Second, out of its five hours until 13:00 with its week's room, "
+      'then the machine has Main out of its week until Mon 09:00, and Second out until 13:00 with its week left.',
+      () async {
+        final mainBack = DateTime.utc(2026, 11, 9, 9);
+        final secondBack = DateTime.utc(2026, 11, 6, 13);
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              providers: [
+                wire.ProviderReading(
+                  vendor: wire.AgentKind.claude,
+                  subscriptions: [
+                    wire.ProviderSubscription(
+                      name: 'Main',
+                      outUntil: mainBack,
+                      weekOutUntil: mainBack,
+                    ),
+                    wire.ProviderSubscription(
+                      id: 1,
+                      name: 'Second',
+                      outUntil: secondBack,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+
+        expect(
+          [
+            for (final each in machines.said.single.subscriptions)
+              (each.name, each.outUntil, each.weekOutUntil),
+          ],
+          [('Main', mainBack, mainBack), ('Second', secondBack, null)],
+        );
+      },
+    );
+
+    test(
       "when a reading comes with Codex's week beside windows of a kind or a vendor the app doesn't know, one with no share and a model's with no name, "
       "then the machine has Codex's week alone.",
       () async {

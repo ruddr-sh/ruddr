@@ -179,6 +179,13 @@ abstract interface class ServerApi {
   /// `agents.pick(chatId, model, effort)` (S85).
   Future<void> pick(int chatId, String model, String effort);
 
+  /// `agents.pickSubscription(chatId, subscriptionId)` (S221): Main's for
+  /// null.
+  Future<void> pickSubscription(int chatId, int? subscriptionId);
+
+  /// `agents.pinSubscription(chatId, pinned)` (S221).
+  Future<void> pinSubscription(int chatId, bool pinned);
+
   /// `chats.rename(chatId, name)`.
   Future<void> rename(int chatId, String? name);
 
@@ -1010,6 +1017,14 @@ class ClientApi implements ServerApi {
   @override
   Future<void> pick(int chatId, String model, String effort) =>
       client.agents.pick(chatId, model, effort);
+
+  @override
+  Future<void> pickSubscription(int chatId, int? subscriptionId) =>
+      client.agents.pickSubscription(chatId, subscriptionId);
+
+  @override
+  Future<void> pinSubscription(int chatId, bool pinned) =>
+      client.agents.pinSubscription(chatId, pinned);
 
   @override
   Future<void> rename(int chatId, String? name) =>

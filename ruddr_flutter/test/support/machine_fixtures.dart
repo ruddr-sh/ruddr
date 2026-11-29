@@ -210,6 +210,7 @@ abstract final class SubscriptionsDrawn {
     ],
     readAt: mainReadAt,
     outUntil: mainBack,
+    weekOutUntil: mainBack,
   );
 
   /// Second, with [tokenEnds] as given: its week with 81% left and Fable's

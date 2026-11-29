@@ -1365,6 +1365,22 @@ final class ServerBackend implements Backend {
   Future<void> pick(ChatId chat, RunsOn runsOn) =>
       _api.pick(chat.value, runsOn.model, runsOn.effort);
 
+  /// By its id in the server's store, Main's none (S221); answered once
+  /// the chat's row carries the pick. A refusal, as for a subscription with
+  /// no week left, is in the server's words.
+  @override
+  Future<void> pickSubscription(ChatId chat, Subscription subscription) async {
+    try {
+      await _api.pickSubscription(chat.value, subscription.id);
+    } on wire.AgentException catch (error) {
+      throw refusedOf(error);
+    }
+  }
+
+  @override
+  Future<void> pinSubscription(ChatId chat, {required bool pinned}) =>
+      _api.pinSubscription(chat.value, pinned);
+
   @override
   Future<List<Role>> roles({ProjectId? project}) async => [
     for (final role in await _api.roles(projectId: project?.value))

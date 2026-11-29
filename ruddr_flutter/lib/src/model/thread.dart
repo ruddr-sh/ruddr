@@ -322,12 +322,16 @@ final class RunsOnChange extends ThreadItem {
   final RunsOn runsOn;
 }
 
-/// A line of the agent's switch at a limit, from the server's records
-/// (S204; subscriptions.md, *The switch, at the limit*): with [ranOut], a
-/// usage limit that stopped its turn on [subscription], which [window] ran
-/// out, none for a usage limit alone, and when it [resetsAt], in place of
-/// the agent's own words of it; else where its process came back on
-/// [subscription], on [runsOn] when known.
+/// A line of a chat's subscription, from the server's records (S204, S221;
+/// subscriptions.md, *The switch, at the limit*, *Pin a subscription*):
+/// with [ranOut], a usage limit that stopped its turn on [subscription],
+/// which [window] ran out, none for a usage limit alone, and when it
+/// [resetsAt], in place of the agent's own words of it; with [pinned],
+/// where it was pinned to [subscription], or unpinned from it; with
+/// [picked], where it was picked to move to [subscription] at its next
+/// rest; with [waitsFor], what a usage limit's hold waited for as its rules
+/// decided it, [subscription]'s [window], and when it [goesOnAt]; else
+/// where its process came back on [subscription], on [runsOn] when known.
 final class SubscriptionChange extends ThreadItem {
   const SubscriptionChange({
     required super.id,
@@ -337,6 +341,11 @@ final class SubscriptionChange extends ThreadItem {
     this.window,
     this.resetsAt,
     this.runsOn,
+    this.pinned,
+    this.picked = false,
+    this.by,
+    this.waitsFor,
+    this.goesOnAt,
   });
 
   final bool ranOut;
@@ -344,6 +353,27 @@ final class SubscriptionChange extends ThreadItem {
   final UsageWindowKind? window;
   final DateTime? resetsAt;
   final RunsOn? runsOn;
+
+  /// A pin's: true where the chat was pinned to [subscription], false
+  /// where it was unpinned from it; null for every other line.
+  final bool? pinned;
+
+  /// Whether it is a pick's, where the chat was picked to move to
+  /// [subscription] at its next rest.
+  final bool picked;
+
+  /// A pin's or a pick's: who chose it, `coordinator` for a member's
+  /// coordinator; null for you.
+  final String? by;
+
+  /// A wait's: what the hold waited for, [subscription] its own for
+  /// [LimitWait.itsReset], the one it moves to for [LimitWait.moveAt], and
+  /// the one it runs on for [LimitWait.room], which names none; null for
+  /// every other line.
+  final LimitWait? waitsFor;
+
+  /// A wait's: when it goes on, or moves; null for none known.
+  final DateTime? goesOnAt;
 }
 
 /// Where the agent moved onto a newer Claude Code or Codex (S147; agents.md,
@@ -1011,7 +1041,8 @@ final class RunsOnLine extends ThreadEntry {
   List<ThreadItem> get items => [item];
 }
 
-/// A line of the agent's switch at a limit (S204), alone.
+/// A line of a chat's subscription (S204, S221), alone: a limit, a switch,
+/// a pin, a pick or a wait.
 final class SwitchLine extends ThreadEntry {
   const SwitchLine(this.item);
 

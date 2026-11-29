@@ -28,6 +28,7 @@ abstract class ProviderSubscription
     this.chats,
     this.tokenEndsAt,
     this.outUntil,
+    this.weekOutUntil,
     this.startsNew,
     this.plan,
   });
@@ -40,6 +41,7 @@ abstract class ProviderSubscription
     int? chats,
     DateTime? tokenEndsAt,
     DateTime? outUntil,
+    DateTime? weekOutUntil,
     bool? startsNew,
     _idjx4ap3.SubscriptionPlan? plan,
   }) = _ProviderSubscriptionImpl;
@@ -67,6 +69,11 @@ abstract class ProviderSubscription
       outUntil: jsonSerialization['outUntil'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['outUntil']),
+      weekOutUntil: jsonSerialization['weekOutUntil'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['weekOutUntil'],
+            ),
       startsNew: jsonSerialization['startsNew'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['startsNew']),
@@ -100,9 +107,18 @@ abstract class ProviderSubscription
   /// When its token ends; null for Main.
   DateTime? tokenEndsAt;
 
-  /// Until when it's out of its week, which counts nothing of it until
-  /// then; null while it has room.
+  /// Until when it has no room, which counts nothing of it until then:
+  /// the latest of its week's, its five hours' and a limit's of no known
+  /// window ([Room.until]; [weekOutUntil] for its week alone); null while
+  /// it has room.
   DateTime? outUntil;
+
+  /// Until when its week is out (S221, A166; subscriptions.md, Pin a
+  /// subscription): its week's reset, else a limit of no known window's,
+  /// as a pick to it reads its room ([Room.weekBack]); null while its
+  /// week has room, its five hours out or not. A chat's card grays it and
+  /// takes no move to it until then.
+  DateTime? weekOutUntil;
 
   /// Whether a new chat starts on it now (p1 A): Main while it has room,
   /// then the next with room, Main when none has.
@@ -124,6 +140,7 @@ abstract class ProviderSubscription
     int? chats,
     DateTime? tokenEndsAt = const _is.$UndefinedDateTime(),
     DateTime? outUntil = const _is.$UndefinedDateTime(),
+    DateTime? weekOutUntil = const _is.$UndefinedDateTime(),
     bool? startsNew,
     _idjx4ap3.SubscriptionPlan? plan,
   });
@@ -139,6 +156,7 @@ abstract class ProviderSubscription
       if (chats != null) 'chats': chats,
       if (tokenEndsAt != null) 'tokenEndsAt': tokenEndsAt?.toJson(),
       if (outUntil != null) 'outUntil': outUntil?.toJson(),
+      if (weekOutUntil != null) 'weekOutUntil': weekOutUntil?.toJson(),
       if (startsNew != null) 'startsNew': startsNew,
       if (plan != null) 'plan': plan?.toJson(),
     };
@@ -156,6 +174,7 @@ abstract class ProviderSubscription
       if (chats != null) 'chats': chats,
       if (tokenEndsAt != null) 'tokenEndsAt': tokenEndsAt?.toJson(),
       if (outUntil != null) 'outUntil': outUntil?.toJson(),
+      if (weekOutUntil != null) 'weekOutUntil': weekOutUntil?.toJson(),
       if (startsNew != null) 'startsNew': startsNew,
       if (plan != null) 'plan': plan?.toJson(),
     };
@@ -178,6 +197,7 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
     int? chats,
     DateTime? tokenEndsAt,
     DateTime? outUntil,
+    DateTime? weekOutUntil,
     bool? startsNew,
     _idjx4ap3.SubscriptionPlan? plan,
   }) : super._(
@@ -188,6 +208,7 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
          chats: chats,
          tokenEndsAt: tokenEndsAt,
          outUntil: outUntil,
+         weekOutUntil: weekOutUntil,
          startsNew: startsNew,
          plan: plan,
        );
@@ -205,6 +226,7 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
     Object? chats = _Undefined,
     DateTime? tokenEndsAt = const _is.$UndefinedDateTime(),
     DateTime? outUntil = const _is.$UndefinedDateTime(),
+    DateTime? weekOutUntil = const _is.$UndefinedDateTime(),
     Object? startsNew = _Undefined,
     Object? plan = _Undefined,
   }) {
@@ -220,6 +242,9 @@ class _ProviderSubscriptionImpl extends ProviderSubscription {
           ? this.tokenEndsAt
           : tokenEndsAt,
       outUntil: outUntil is _is.UndefinedSentinel ? this.outUntil : outUntil,
+      weekOutUntil: weekOutUntil is _is.UndefinedSentinel
+          ? this.weekOutUntil
+          : weekOutUntil,
       startsNew: startsNew is bool? ? startsNew : this.startsNew,
       plan: plan is _idjx4ap3.SubscriptionPlan? ? plan : this.plan,
     );

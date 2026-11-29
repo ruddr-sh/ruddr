@@ -2531,6 +2531,102 @@ class FakeBackend implements Backend {
     ]);
   }
 
+  /// Each subscription pick asked for, as asked, by the subscription's name.
+  final subscriptionPicks = <(ChatId, String)>[];
+
+  /// Each pin, true, and unpin, false, asked for, as asked.
+  final pins = <(ChatId, bool)>[];
+
+  /// How many lines of the chats' subscriptions this backend wrote, which
+  /// numbers their ids as the server's records do (`switch:<id>`).
+  var _switchLines = 0;
+
+  /// Writes [change] into [chat]'s thread, numbered as the server numbers
+  /// its records' lines.
+  void _writeSwitch(
+    ChatId chat,
+    SubscriptionChange Function(String id) change,
+  ) => write(chat, [change('switch:${++_switchLines}')]);
+
+  /// Has [chat]'s agent move to [subscription] at its next rest, as the
+  /// server takes it (S221): its row carries the pick, and its line says
+  /// it, by you, until [applySubscriptionPick] moves it; the one it runs on
+  /// takes a waiting pick away, and the same pick again changes nothing.
+  @override
+  Future<void> pickSubscription(ChatId chat, Subscription subscription) async {
+    subscriptionPicks.add((chat, subscription.name));
+    final row = _chats.where((each) => each.id == chat).firstOrNull;
+    if (row == null || row.subscriptionPick == subscription.name) return;
+    final to = subscription.name == row.subscription ? null : subscription.name;
+    chats = [
+      for (final each in _chats)
+        each.id == chat ? each.copyWith(subscriptionPick: to) : each,
+    ];
+    if (to == null) return;
+    _writeSwitch(
+      chat,
+      (id) => SubscriptionChange(
+        id: id,
+        at: _clock.now(),
+        ranOut: false,
+        subscription: to,
+        picked: true,
+      ),
+    );
+  }
+
+  /// Moves [chat] to the subscription picked for it, as its relaunch at its
+  /// next rest does on the server: its process runs there, with no pick
+  /// waiting, and the switch's line says it, on what it ran on.
+  void applySubscriptionPick(ChatId chat) {
+    final row = _chats.where((each) => each.id == chat).firstOrNull;
+    final to = row?.subscriptionPick;
+    if (row == null || to == null) return;
+    chats = [
+      for (final each in _chats)
+        each.id == chat
+            ? each.copyWith(subscription: to, subscriptionPick: null)
+            : each,
+    ];
+    _writeSwitch(
+      chat,
+      (id) => SubscriptionChange(
+        id: id,
+        at: _clock.now(),
+        ranOut: false,
+        subscription: to,
+        runsOn: row.runsOn,
+      ),
+    );
+  }
+
+  /// Pins [chat] to the subscription its agent runs on, or unpins it, as
+  /// the server takes it (S221): its row carries when, and its line says
+  /// it, by you. A pin of a pinned chat, or an unpin of an unpinned one,
+  /// changes nothing.
+  @override
+  Future<void> pinSubscription(ChatId chat, {required bool pinned}) async {
+    pins.add((chat, pinned));
+    final row = _chats.where((each) => each.id == chat).firstOrNull;
+    final subscription = row?.subscription;
+    if (row == null || subscription == null || row.pinned == pinned) return;
+    final at = _clock.now();
+    chats = [
+      for (final each in _chats)
+        each.id == chat ? each.copyWith(pinnedAt: pinned ? at : null) : each,
+    ];
+    _writeSwitch(
+      chat,
+      (id) => SubscriptionChange(
+        id: id,
+        at: at,
+        ranOut: false,
+        subscription: subscription,
+        pinned: pinned,
+      ),
+    );
+  }
+
   /// Each chat's latest title from its agent, which its row shows again once
   /// your name for it is cleared.
   final Map<ChatId, String> titles;

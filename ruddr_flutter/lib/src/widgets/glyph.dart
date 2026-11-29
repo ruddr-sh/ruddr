@@ -581,6 +581,25 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-pin` (the limits page): a chat's pin to its subscription, on its
+  /// card and on the line that says it, a pushpin leaning in; not a note's
+  /// [pin].
+  static const pinTo = GlyphData([
+    PathMark(
+      'M9.6 2.6l3.8 3.8-1.6.6-2.3 2.3.2 2.6-1.1 1.1-2.4-2.4L3 13.8l-.8-.8 '
+      '3.2-3.2L3 7.4l1.1-1.1 2.6.2L9 4.2z',
+      stroke: 1.2,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-clock` (the limits page): what a usage limit's hold waits for, and
+  /// when it goes on.
+  static const clock = GlyphData([
+    CircleMark(8, 8, 5.6, stroke: 1.3),
+    PathMark('M8 5v3.2l2.2 1.4', stroke: 1.3, cap: StrokeCap.round),
+  ]);
+
   /// `#i-goon` (the limits page): Ruddr's resume, "Continue where you
   /// stopped.", the first line of the work it starts.
   static const goOn = GlyphData([

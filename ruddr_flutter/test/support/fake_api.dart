@@ -819,6 +819,14 @@ class FakeApi implements ServerApi {
       calls.add(['pick', chatId, model, effort]);
 
   @override
+  Future<void> pickSubscription(int chatId, int? subscriptionId) async =>
+      calls.add(['pickSubscription', chatId, subscriptionId]);
+
+  @override
+  Future<void> pinSubscription(int chatId, bool pinned) async =>
+      calls.add(['pinSubscription', chatId, pinned]);
+
+  @override
   Future<void> rename(int chatId, String? name) async =>
       calls.add(['rename', chatId, name]);
 

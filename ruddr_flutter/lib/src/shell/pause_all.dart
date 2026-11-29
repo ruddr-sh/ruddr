@@ -738,7 +738,11 @@ List<(String, bool, List<Chat>)> _byCause(List<Chat> chats, Agents agents) {
     final key = switch (chat.limitWait) {
       // One limit and one wait, by its own head, with no answer's note
       // (A165; the limits page's `#wait`, pin 3).
-      final wait? => (cause, limitHead(wait, agents.of(chat.kind)), false),
+      final wait? => (
+        cause,
+        limitHead(wait, agents.of(chat.kind), runsOn: chat.subscription),
+        false,
+      ),
       null => (
         cause,
         interruptionCause(cause, agents.of(chat.kind)),

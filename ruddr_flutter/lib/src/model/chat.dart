@@ -626,6 +626,9 @@ class Chat {
     this.hasArtifacts = false,
     this.interruption,
     this.agentVersion,
+    this.subscription,
+    this.subscriptionPick,
+    this.pinnedAt,
   });
 
   /// What [copyWith] takes for a field it leaves as it is.
@@ -900,6 +903,24 @@ class Chat {
   /// panel lists it: none of an archived chat.
   bool get onOlderVersion => !archived && (agentVersion?.older ?? false);
 
+  /// The subscription its agent's process runs on, by its name (S221;
+  /// subscriptions.md, *Pin a subscription*), which its card's Subscription
+  /// row marks; null for an agent that takes no subscription, and from a
+  /// server before it.
+  final String? subscription;
+
+  /// The subscription you, or its coordinator, picked for it to move to at
+  /// its next rest, by its name, which its card marks until it moves; null
+  /// with none waiting.
+  final String? subscriptionPick;
+
+  /// When you pinned it to its [subscription] (S221): the pin holds it there
+  /// through every limit, each waiting for its reset. Null while unpinned.
+  final DateTime? pinnedAt;
+
+  /// Whether you pinned it to its [subscription].
+  bool get pinned => pinnedAt != null;
+
   /// Its [interruption] as the chat shows it, while it waits for its next
   /// try: none while its agent is paused, pausing or held by Pause all, or
   /// its chat archived, which calls every resume off; nor while its turn
@@ -934,10 +955,16 @@ class Chat {
   /// (S204; subscriptions.md, *The switch, at the limit*), by its name:
   /// from its limit, through its process's restart, the end and the
   /// resume its working line says nothing of, until its turn goes on, as
-  /// its machine tells it ([atWork]); null otherwise, and for an archived
-  /// chat.
-  String? get switchingTo =>
-      archived || paused || atWork ? null : interruption?.switchingTo;
+  /// its machine tells it ([atWork]); and the one you picked for it, while
+  /// it rests, hc and its machine alike telling it at rest (shell.md, *At
+  /// work*), through the relaunch its rest takes there (S221; A166), until
+  /// it runs there. Null otherwise, and for an archived chat.
+  String? get switchingTo => archived || paused || atWork
+      ? null
+      : interruption?.switchingTo ??
+            (state == AgentState.idle && !pausing && !inPauseAll
+                ? subscriptionPick
+                : null);
 
   /// Whether it is archived.
   bool get archived => archivedAt != null;
@@ -1022,8 +1049,9 @@ class Chat {
   /// its compaction, its terminal, its pause or its stop's forward says
   /// changed: [compactsAt], [agentId], [pausedAt], [compactingSince] and
   /// [stopForward] take null, as an agent that pauses, resumes or ends a
-  /// compaction has them, and a stop that ends; so do [pick] and
-  /// [newsThread] when given null. [palette] draws it in its project's
+  /// compaction has them, and a stop that ends; so do [pick], [newsThread],
+  /// [subscriptionPick] and [pinnedAt] when given null, as a move and an
+  /// unpin leave them. [palette] draws it in its project's
   /// colours, as one tried on it; [project] and [folder] place it where its
   /// project moved, as a rename moves it (S129).
   Chat copyWith({
@@ -1075,6 +1103,9 @@ class Chat {
     bool? hasArtifacts,
     Object? interruption = _same,
     Object? agentVersion = _same,
+    Object? subscription = _same,
+    Object? subscriptionPick = _same,
+    Object? pinnedAt = _same,
   }) => Chat(
     id: id,
     name: name ?? this.name,
@@ -1154,6 +1185,15 @@ class Chat {
     agentVersion: identical(agentVersion, _same)
         ? this.agentVersion
         : agentVersion as AgentVersion?,
+    subscription: identical(subscription, _same)
+        ? this.subscription
+        : subscription as String?,
+    subscriptionPick: identical(subscriptionPick, _same)
+        ? this.subscriptionPick
+        : subscriptionPick as String?,
+    pinnedAt: identical(pinnedAt, _same)
+        ? this.pinnedAt
+        : pinnedAt as DateTime?,
   );
 
   /// This chat with its agent at work again, as after you answered what
@@ -1204,6 +1244,9 @@ class Chat {
     comingIn: comingIn,
     hasArtifacts: hasArtifacts,
     agentVersion: agentVersion,
+    subscription: subscription,
+    subscriptionPick: subscriptionPick,
+    pinnedAt: pinnedAt,
   );
 }
 

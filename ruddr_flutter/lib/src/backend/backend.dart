@@ -233,6 +233,22 @@ abstract interface class Backend {
   /// its line then says it in its chat (picker.md, *When a pick applies*).
   Future<void> pick(ChatId chat, RunsOn runsOn);
 
+  /// Has [chat]'s agent move to [subscription] at its next rest (S221's
+  /// agents.pickSubscription, your voice alone; subscriptions.md, *Pin a
+  /// subscription*), on its session, model and effort as they ran: one a
+  /// usage limit holds moves at once, a paused one at its resume. Its row
+  /// carries the pick until it runs there, and its line says it. The one it
+  /// runs on takes a waiting pick away. One with no week left is [Refused],
+  /// with when it resets.
+  Future<void> pickSubscription(ChatId chat, Subscription subscription);
+
+  /// Pins [chat] to the subscription its agent runs on, or, not [pinned],
+  /// unpins it (S221's agents.pinSubscription, your voice alone): the pin
+  /// holds it there through every limit, each waiting for its reset, and no
+  /// rule moves it; an unpin lets the rules decide again. Its row carries
+  /// the pin, and its line says it.
+  Future<void> pinSubscription(ChatId chat, {required bool pinned});
+
   /// Names [chat] [name], yours, on every device: its row shows it over its
   /// agent's titles. Null clears it, and its agent's latest title shows
   /// again (shell.md, *Names are yours to change*).

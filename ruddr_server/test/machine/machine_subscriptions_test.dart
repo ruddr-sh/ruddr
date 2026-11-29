@@ -610,6 +610,83 @@ void main() {
               expect(starts, isNull);
             },
           );
+
+          test(
+            'when the app reads the machine, '
+            'then Second\'s week is out until Nov 30, as is its whole room.',
+            () {
+              final second = claudeIn(world.machine.machine).last;
+
+              expect(
+                (second.weekOutUntil, second.outUntil),
+                (DateTime.utc(2026, 11, 30), DateTime.utc(2026, 11, 30)),
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Main\'s account reading its week 40% used at 08:50, and Second, whose chat\'s status line labelled its five hours all used until 13:00 and its week 31% used at 08:59,',
+        () {
+          late MachineWorld world;
+
+          setUpAll(() async {
+            final subscriptions = await keptSubscriptions(
+              builder,
+              now: () => added,
+            );
+            final second = await subscriptions.add('Second', 'second-token');
+            world = await MachineWorld.start(
+              now: () => now,
+              subscriptions: subscriptions,
+              accounts: GivenAccounts(
+                claude: [
+                  weekWindow(used: 40, resetsAt: DateTime.utc(2026, 11, 30)),
+                ],
+                at: () => DateTime.utc(2026, 11, 25, 8, 50),
+              ),
+            );
+            final onSecond = await world.agent(
+              AgentKind.claude,
+              chatId: 2,
+              subscription: second.id,
+            );
+            world.limits(onSecond, {
+              'at': secondsOf(DateTime.utc(2026, 11, 25, 8, 59)),
+              'five_hour': {
+                'used_percentage': 100,
+                'resets_at': secondsOf(DateTime.utc(2026, 11, 25, 13)),
+              },
+              'seven_day': {
+                'used_percentage': 31,
+                'resets_at': secondsOf(DateTime.utc(2026, 11, 30)),
+              },
+            });
+            await until(
+              () => claudeIn(world.machine.machine).last.outUntil != null,
+              what: 'Second\'s five hours out',
+            );
+          });
+
+          test(
+            'when the app reads the machine, '
+            'then Second is out until 13:00 with its week\'s room, and Main has both.',
+            () {
+              final machine = world.machine.machine;
+
+              expect(
+                [
+                  for (final each in claudeIn(machine))
+                    (each.name, each.outUntil, each.weekOutUntil),
+                ],
+                [
+                  (Subscriptions.main, null, null),
+                  ('Second', DateTime.utc(2026, 11, 25, 13), null),
+                ],
+              );
+            },
+          );
         },
       );
 

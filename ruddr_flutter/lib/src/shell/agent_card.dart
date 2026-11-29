@@ -1,24 +1,31 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
+import '../model/machine.dart' show Subscription;
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_size.dart';
+import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/section_label.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
 import 'kept_asks.dart';
+import 'machine_state.dart' show machineProvider;
 import 'new_chat.dart';
 import 'role_menu.dart';
+import 'time.dart' show clockProvider, tryLabel;
 
 // The agent's card (picker.md; design page 12): what it runs on lives with
 // it, out of sight until you rest on its avatar or open its card.
@@ -54,6 +61,43 @@ class KeptRoles extends KeptAsks<TakenRole> {
     TakenRole(role),
     () => ref.read(backendProvider).setRole(chat, role),
     doing: 'while giving a chat a role',
+  );
+}
+
+/// The subscription you picked for each chat's agent to move to, by its
+/// name, kept from your pick until the server answers ([KeptAsks]): its
+/// card's Subscription row marks it at once (S221; A166).
+final keptSubscriptionsProvider =
+    NotifierProvider<KeptSubscriptions, Map<ChatId, String>>(
+      KeptSubscriptions.new,
+    );
+
+class KeptSubscriptions extends KeptAsks<String> {
+  /// Has [chat]'s agent move to [subscription] at its next rest
+  /// ([Backend.pickSubscription]).
+  void pick(ChatId chat, Subscription subscription) => ask(
+    chat,
+    subscription.name,
+    () => ref.read(backendProvider).pickSubscription(chat, subscription),
+    doing: "while moving a chat's agent to another subscription",
+  );
+}
+
+/// Whether you pinned each chat to its subscription, or unpinned it, kept
+/// from your click until the server answers ([KeptAsks]): its card's pin
+/// shows it at once (S221; A166).
+final keptPinsProvider = NotifierProvider<KeptPins, Map<ChatId, bool>>(
+  KeptPins.new,
+);
+
+class KeptPins extends KeptAsks<bool> {
+  /// Pins [chat] to the subscription its agent runs on, or, not [pinned],
+  /// unpins it ([Backend.pinSubscription]).
+  void pin(ChatId chat, {required bool pinned}) => ask(
+    chat,
+    pinned,
+    () => ref.read(backendProvider).pinSubscription(chat, pinned: pinned),
+    doing: 'while pinning a chat to its subscription',
   );
 }
 
@@ -260,6 +304,40 @@ class AgentCard extends ConsumerWidget {
     // When a pick counts (picker.md, When a pick applies).
     final when = (row?.paused ?? false) ? 'its resume' : 'its next turn';
     final sheet = Popover.inSheet(context);
+    // The subscription it runs on, among those it can move to, shown only
+    // with two or more, for an agent that takes one (the limits page's
+    // `#pin`, pin 1): the one you picked marked while it waits, and its
+    // pin, as you clicked them until the server answers.
+    final subscriptions = ref
+        .watch(
+          machineProvider.select(
+            (machine) =>
+                _Subscriptions(machine.value?.subscriptions ?? const []),
+          ),
+        )
+        .all;
+    final runsOnSubscription = row?.subscription;
+    final keptSubscription = ref.watch(
+      keptSubscriptionsProvider.select((kept) => kept[chat]),
+    );
+    final keptPin = ref.watch(keptPinsProvider.select((kept) => kept[chat]));
+    final movesTo = switch (keptSubscription ?? row?.subscriptionPick) {
+      final to? when to != runsOnSubscription => to,
+      _ => null,
+    };
+    final pinned = keptPin ?? row?.pinned ?? false;
+    final subscriptionRow =
+        row != null && runsOnSubscription != null && subscriptions.length > 1;
+    final subscriptionWords = subscriptionRow
+        ? subscriptionFoot(
+            runsOn: runsOnSubscription,
+            movesTo: movesTo,
+            pinned: pinned,
+            paused: row.paused,
+            subscriptions: subscriptions,
+            now: ref.watch(clockProvider).now(),
+          )
+        : null;
     return MenuPanel(
       width: 298,
       // On the phone's sheet, who it is titles it, its avatar first, the
@@ -338,11 +416,189 @@ class AgentCard extends ConsumerWidget {
                 .read(keptPicksProvider.notifier)
                 .pick(chat, RunsOn(shown.model, effort)),
           ),
-        RunsOnFoot(
-          TextSpan(
-            text: Popover.inSheet(context)
-                ? 'A tap picks from $when. Other chats keep theirs.'
-                : 'From $when. Other chats keep theirs.',
+        // It opens in place as a second subscription comes, and folds as
+        // it goes (motion.md, fold in place).
+        Fold(
+          child: subscriptionRow
+              ? SubscriptionRow(
+                  subscriptions: subscriptions,
+                  chosen: movesTo ?? runsOnSubscription,
+                  runsOn: runsOnSubscription,
+                  pinned: pinned,
+                  now: ref.watch(clockProvider).now(),
+                  onChosen: (picked) => ref
+                      .read(keptSubscriptionsProvider.notifier)
+                      .pick(chat, picked),
+                  onPin: (pin) => ref
+                      .read(keptPinsProvider.notifier)
+                      .pin(chat, pinned: pin),
+                )
+              : null,
+        ),
+        // Another state's words can take another height, to which the card
+        // glides (motion.md, change of size).
+        GlideSize(
+          alignment: Alignment.topLeft,
+          child: RunsOnFoot(
+            TextSpan(
+              text:
+                  subscriptionWords ??
+                  (Popover.inSheet(context)
+                      ? 'A tap picks from $when. Other chats keep theirs.'
+                      : 'From $when. Other chats keep theirs.'),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The subscriptions the machine lists, compared by what an agent's card
+/// shows of them alone, each one's name, its id and its week's end, so
+/// that a reading of their usage, their chats or when they were read
+/// rebuilds no card.
+@immutable
+class _Subscriptions {
+  const _Subscriptions(this.all);
+
+  final List<Subscription> all;
+
+  static Object _shown(Subscription subscription) =>
+      (subscription.name, subscription.id, subscription.weekOutUntil);
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Subscriptions &&
+      listEquals(other.all.map(_shown).toList(), all.map(_shown).toList());
+
+  @override
+  int get hashCode => Object.hashAll(all.map(_shown));
+}
+
+/// What an agent card's foot says of its chat's subscription (the limits
+/// page's `#pin`; A166), in place of when a model's pick counts: with a
+/// pick waiting, where it moves and when, and what that costs, "It moves to
+/// Main at its next rest, and its first turn there rereads its context
+/// once"; [pinned], what the pin holds, "Pinned to Second: each of
+/// Second's limits waits for its reset"; else where it runs, [runsOn],
+/// "It runs on Second". Whichever it says, then each of [subscriptions]
+/// whose week is out, until when at [now], its five hours apart, "Main has
+/// no week left until Mon 11:00", on the phone as on the desktop. Null
+/// where it runs, unpinned with no pick waiting, with no week out: the
+/// model's words stay.
+String? subscriptionFoot({
+  required String runsOn,
+  required String? movesTo,
+  required bool pinned,
+  required bool paused,
+  required List<Subscription> subscriptions,
+  required DateTime now,
+}) {
+  final out = [
+    for (final subscription in subscriptions)
+      if (subscription.weekOutUntil case final until?)
+        '${subscription.name} has no week left until ${tryLabel(until, now)}.',
+  ];
+  final says = switch ((movesTo, pinned)) {
+    (final to?, _) =>
+      'It moves to $to at ${paused ? 'its resume' : 'its next rest'}, and '
+          'its first turn there rereads its context once.',
+    (null, true) =>
+      "Pinned to $runsOn: each of $runsOn's limits waits for its reset.",
+    (null, false) when out.isNotEmpty => 'It runs on $runsOn.',
+    (null, false) => null,
+  };
+  return says == null ? null : [says, ...out].join(' ');
+}
+
+/// An agent card's Subscription row (the limits page's `#pin`; S221, A166),
+/// beside its models and its efforts, as they're drawn ([RunsOnRows]): the
+/// [subscriptions] it can run on, [chosen] marked, where it runs or the one
+/// picked for it; a click on another moves it there at its next rest
+/// ([onChosen]). One whose week is out is grayed and takes no pick, its
+/// five hours apart, and resting on it says when it resets, at [now]. After them, the pin, on
+/// while [pinned], holds it on [runsOn] through every limit; a click turns
+/// it on or off ([onPin]).
+class SubscriptionRow extends StatelessWidget {
+  const SubscriptionRow({
+    super.key,
+    required this.subscriptions,
+    required this.chosen,
+    required this.runsOn,
+    required this.pinned,
+    required this.now,
+    required this.onChosen,
+    required this.onPin,
+  });
+
+  final List<Subscription> subscriptions;
+
+  /// The subscription marked, by its name.
+  final String chosen;
+
+  /// The subscription its agent runs on, by its name, which the pin holds.
+  final String runsOn;
+
+  final bool pinned;
+  final DateTime now;
+  final ValueChanged<Subscription> onChosen;
+  final ValueChanged<bool> onPin;
+
+  @override
+  Widget build(BuildContext context) {
+    final sheet = Popover.inSheet(context);
+    final byName = {
+      for (final subscription in subscriptions) subscription.name: subscription,
+    };
+    final pin = pinned
+        ? 'Pinned to $runsOn: unpin'
+        : 'Pin to this subscription';
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionLabel('Subscription', padding: RunsOnRows.labelPadding(context)),
+        Padding(
+          padding: RunsOnRows.tabsPadding(context),
+          child: Row(
+            spacing: 6,
+            children: [
+              Expanded(
+                child: Tabs<String?>(
+                  values: [
+                    for (final subscription in subscriptions) subscription.name,
+                  ],
+                  chosen: chosen,
+                  labelOf: (name) => name!,
+                  takes: (name) => byName[name]?.weekOutUntil == null,
+                  tipOf: (name) => switch (byName[name]?.weekOutUntil) {
+                    final until? =>
+                      'No week left · resets ${tryLabel(until, now)}',
+                    null => null,
+                  },
+                  onChosen: (picked) {
+                    if (byName[picked] case final subscription?
+                        when picked != chosen) {
+                      onChosen(subscription);
+                    }
+                  },
+                  fill: true,
+                  height: sheet ? SheetSizes.tabs : 24,
+                ),
+              ),
+              Tip(
+                tip: pin,
+                excludeFromSemantics: true,
+                child: IconButtonGhost(
+                  glyph: Glyphs.pinTo,
+                  label: pin,
+                  small: false,
+                  on: pinned,
+                  onPressed: () => onPin(!pinned),
+                ),
+              ),
+            ],
           ),
         ),
       ],

@@ -1663,18 +1663,20 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             what: runsOnLabel(item.runsOn),
             detail: InfoDetail.plain(stampLabel(item.at, widget.now)),
           ),
-          // Its switch at a limit (S204; design page 32, the switch; the
-          // limits page, A165): which subscription ran out, which window
-          // and when it resets, and where it went on, on what; its agent by
-          // its descriptor's name (A147).
+          // A line of its subscription (S204, S221; design page 32, the
+          // switch; the limits page, A165, A166): which subscription ran
+          // out, which window and when it resets; where it was pinned or
+          // picked, by whom and when; what a limit's hold waited for, and
+          // when it went on; and where it went on, on what; its agent by its
+          // descriptor's name (A147).
           SwitchLine(:final item) => Consumer(
             builder: (context, ref, _) {
               final agent = ref.watch(agentProvider(widget.chat.kind));
               return InfoLineRow(
-                glyph: item.ranOut ? Glyphs.limit : Glyphs.swap,
+                glyph: subscriptionGlyph(item),
                 what: subscriptionLabel(item, agent.name),
                 // The subscription, as code (page 32).
-                code: item.subscription,
+                code: subscriptionCode(item),
                 detail: switch (subscriptionDetail(item, widget.now)) {
                   final detail? => InfoDetail.plain(detail),
                   null => null,
