@@ -4275,13 +4275,15 @@ class EndpointUnits extends _isc.EndpointRef {
   );
 
   /// `ruddr unit land <unit>…`, with `--flag` [flags], the commits'
-  /// messages [message] piped in ([Units.land], S80; S227).
+  /// messages [message] piped in ([Units.land], S80; S227); put next with
+  /// [first], `--first` (S243). A CLI from before it lands in its turn.
   _ida.Future<String> land(
     String token,
     List<String> units,
     List<String>? flags,
-    String message,
-  ) => caller.callServerEndpoint<String>(
+    String message, {
+    bool? first,
+  }) => caller.callServerEndpoint<String>(
     'units',
     'land',
     {
@@ -4289,6 +4291,7 @@ class EndpointUnits extends _isc.EndpointRef {
       'units': units,
       'flags': flags,
       'message': message,
+      'first': first,
     },
   );
 

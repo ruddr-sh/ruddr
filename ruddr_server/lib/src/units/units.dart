@@ -1,8 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
-import 'dart:convert';
 import 'dart:io';
-import 'dart:math' show Random;
+import 'dart:math' show Random, max, min;
 
 import 'package:serverpod/serverpod.dart'
     show ColumnSelections, Session, Transaction;
@@ -236,6 +235,11 @@ final class Units implements OwedLines, TeamUnits {
   /// couldn't write.
   var _lands = Future<void>.value();
   var _landsRun = false;
+
+  /// The key of the land the queue took to run, from the moment it took it,
+  /// under the units' lock, to its run's end (S243): under way, so a move
+  /// can't move it while its check is made ready.
+  String? _taken;
 
   /// The lands landed whose parts' after-steps are still to run or end
   /// (S227), by their keys: they run one at a time, the first landed
@@ -643,12 +647,15 @@ final class Units implements OwedLines, TeamUnits {
   /// Moves unit [unit] of the caller's team, queued or held before it
   /// started: after [after], first with [first], or to [to]'s queue, last,
   /// with that member's lane and reviewer. Returns the CLI's line, as
-  /// `S80 · server-implementer's 1st`.
+  /// `S80 · server-implementer's 1st`. One queued to land moves its land
+  /// in the land queue, whole, with the units its call named ([_moveLand],
+  /// S243).
   ///
   /// Throws [AgentException]: as [add] for the caller; `invalid` for none
-  /// or more than one of [after], [first] and [to], a unit that started, or
-  /// an [after] of another member's; `notFound` for a unit or a member the
-  /// team hasn't.
+  /// or more than one of [after], [first] and [to], a unit that started and
+  /// isn't queued to land, or an [after] of another member's; as
+  /// [_moveLand] for one queued to land; `notFound` for a unit or a member
+  /// the team hasn't.
   Future<String> move(
     String token,
     String unit, {
@@ -667,10 +674,18 @@ final class Units implements OwedLines, TeamUnits {
     if (to != null) team.chatNamed(caller, to);
     return _locked(() async {
       var moved = _unitIn(teamId, unit);
+      if (_landOfUnit(moved.id!) case final land?) {
+        return _moveLand(
+          moved,
+          land,
+          after: after == null ? null : _unitIn(teamId, after),
+          to: to,
+        );
+      }
       if (!_waitsToStart(moved)) {
         throw _invalid(
-          '${moved.name} is ${_statusOf(moved)}: only a unit '
-          'not started moves',
+          '${moved.name} is ${_statusOf(moved)}: only a unit not started, '
+          'or one queued to land, moves',
         );
       }
       final from = moved.member;
@@ -718,6 +733,105 @@ final class Units implements OwedLines, TeamUnits {
           1;
       return '${moved.name} · ${moved.member}\'s ${_ordinal(position)}';
     });
+  }
+
+  /// The open land that takes unit [id], under way or waiting; null for
+  /// none.
+  UnitLand? _landOfUnit(int id) =>
+      _open.values.where((land) => land.units.contains(id)).firstOrNull;
+
+  /// Moves [land], which takes [unit] and waits its turn, whole in the land
+  /// queue (S243): after the land that takes [after], right after it, which
+  /// goes next when that one does, and first when that one is under way;
+  /// first, after the check under way, with no [after], as `--first`. Its new turn, and the
+  /// turns of the lands after it, are written alone, so a land that starts
+  /// meanwhile keeps the rest of its row. Within the units' lock. Returns
+  /// the CLI's line, as `S80 · queued to land on projects, behind S79`.
+  ///
+  /// Throws [AgentException] `invalid` for [to], a land under way, an
+  /// [after] that isn't landing, or the land itself.
+  Future<String> _moveLand(
+    TeamUnit unit,
+    UnitLand land, {
+    TeamUnit? after,
+    String? to,
+  }) async {
+    final names = _listed(_landNames(land));
+    if (to != null) {
+      throw _invalid(
+        '${unit.name} is queued to land: --to moves a unit not started',
+      );
+    }
+    if (_waits(land) == 0) {
+      throw _invalid(
+        '${unit.name} lands now: only a land that waits its turn moves',
+      );
+    }
+    final UnitLand? behind;
+    if (after == null) {
+      behind = null;
+    } else {
+      behind =
+          _landOfUnit(after.id!) ??
+          (throw _invalid(
+            '${after.name} is ${_statusOf(after)}, not landing: a land moves '
+            'after another land',
+          ));
+      if (behind.key == land.key) {
+        throw _invalid('$names goes after another land');
+      }
+    }
+    final waiting = [
+      for (final each in _open.values.toList()..sort(_byTurn))
+        if (_waits(each) == 1 && each.key != land.key) each,
+    ];
+    final ({int turn, bool next}) place;
+    final shifted = <UnitLand>[];
+    if (behind == null || _waits(behind) == 0) {
+      place = (
+        turn:
+            waiting.fold<int>(
+              _turnOf(land),
+              (least, each) => min(least, _turnOf(each)),
+            ) -
+            1,
+        next: true,
+      );
+    } else {
+      place = (turn: _turnOf(behind) + 1, next: behind.goesNext ?? false);
+      for (final each in waiting) {
+        if (_turnOf(each) >= place.turn) {
+          shifted.add(each.copyWith(turn: _turnOf(each) + 1));
+        }
+      }
+    }
+    final moved = land.copyWith(turn: place.turn, goesNext: place.next);
+    final saved = await withSession(
+      (session) => session.db.transaction((transaction) async {
+        final rows = <UnitLand>[];
+        for (final each in [moved, ...shifted]) {
+          if (await _writeByKey(
+                session,
+                each,
+                transaction: transaction,
+                columns: (t) => [t.turn, t.goesNext],
+              )
+              case final row?) {
+            rows.add(row);
+          }
+        }
+        return rows;
+      }),
+    );
+    for (final row in saved) {
+      if (_open[row.key] case final open?) {
+        _open[row.key] = open.copyWith(
+          turn: row.turn,
+          goesNext: row.goesNext,
+        );
+      }
+    }
+    return '$names · ${_placeLine(_open[land.key] ?? moved)}';
   }
 
   /// Drops unit [unit] of the caller's team: it leaves its member's queue,
@@ -1362,11 +1476,15 @@ final class Units implements OwedLines, TeamUnits {
   /// order named, or the whole of it for one unit; [flags], for one unit
   /// alone, go to the caller's state's Flags once it landed. It returns at
   /// once, once they're found ready, with their place, and the queue runs
-  /// on ([_runLands]): the units waiting when a check starts go into it
-  /// together ([_gathered]), in the order they passed, each after those
-  /// it's built over; in a scratch worktree of the branch's tip with their
-  /// patches applied, the project's check, then each of its parts' that
-  /// their patches touch, under the project's guard; then a commit each,
+  /// on ([_runLands]), each land checked alone, with the units its own call
+  /// names and no other (S243; team/p28 A), in the order they passed, each
+  /// after those it's built over. It waits behind the lands called before
+  /// it, unless it goes next ([_byTurn]): one whose patches touch no part,
+  /// or one called with [first], waits only for the check under way and
+  /// for the lands that went next before it. Its check: in a scratch
+  /// worktree of the branch's tip with their patches applied, the
+  /// project's check, then each of its parts' that their patches touch,
+  /// under the project's guard; then a commit each,
   /// the branch moved only from the tip it checked, the index of the tree
   /// that has the branch taking the commits' files, the units landed, the
   /// push, and the project's after-land script for each commit, handed it
@@ -1399,6 +1517,7 @@ final class Units implements OwedLines, TeamUnits {
     List<String> names, {
     required String message,
     List<String> flags = const [],
+    bool first = false,
   }) async {
     // Nothing is read or written before the start's cleanup ended (S164).
     if (!_cleaned.isCompleted) {
@@ -1471,13 +1590,15 @@ final class Units implements OwedLines, TeamUnits {
     // Each unit applies on the branch after the units it's built over, as
     // a call of its own would; what they change together is the queue's
     // check to find, which splits it and gives back the unit that doesn't
-    // apply after the others.
+    // apply after the others. What they touch says whether it goes next.
+    final touched = <String>{};
     for (final unit in units) {
-      final words = await worktrees.check(
+      final words = await _tried(
         cwd,
         _patchesOf([..._overChain(unit), unit]),
-        at: tip,
-        what: ReviewWorktrees.landOf([unit.name]),
+        tip,
+        ReviewWorktrees.landOf([unit.name]),
+        touched,
       );
       if (words != null) {
         throw _invalid('${unit.name} doesn\'t apply on ${land.branch}: $words');
@@ -1493,6 +1614,7 @@ final class Units implements OwedLines, TeamUnits {
           if (_landsNow(unit.id!)) throw _invalid('${unit.name} lands now');
         }
       },
+      next: first || !_touchesPart(land, touched),
     );
     return '${_namesOf(units)} · ${_placeLine(asked)}';
   }
@@ -1501,8 +1623,9 @@ final class Units implements OwedLines, TeamUnits {
   /// [message], as `ruddr unit commit` does (S227; patches/c5): what the
   /// index of the tree that has its project's branch stages now, against
   /// its HEAD, kept as a patch beside its units', lands in the queue as a
-  /// unit does ([land]), checked by the parts it touches, on the branch the
-  /// lands before it moved, so no land meets a branch that moved; once
+  /// unit does ([land]), checked by the parts it touches, going next when
+  /// it touches none (S243), on the branch the lands before it moved, so
+  /// no land meets a branch that moved; once
   /// landed, those staged files are the commit's, and what you stage later
   /// stays staged. A check that fails wakes the caller, nothing committed,
   /// its files staged still. Returns the CLI's line, as `your commit ·
@@ -1555,11 +1678,13 @@ final class Units implements OwedLines, TeamUnits {
     final tip =
         await landing.tipOf(cwd, land.branch) ??
         (throw _invalid('$cwd has no branch ${land.branch} to land on'));
-    final words = await worktrees.check(
+    final touched = <String>{};
+    final words = await _tried(
       cwd,
       [kept.path],
-      at: tip,
-      what: ReviewWorktrees.landOf(const []),
+      tip,
+      ReviewWorktrees.landOf(const []),
+      touched,
     );
     if (words != null) {
       throw _invalid(
@@ -1580,6 +1705,7 @@ final class Units implements OwedLines, TeamUnits {
       ],
       message.trim(),
       () {},
+      next: !_touchesPart(land, touched),
     );
     return 'your commit · ${_placeLine(asked)}';
   }
@@ -1595,19 +1721,62 @@ final class Units implements OwedLines, TeamUnits {
         '${place.project ?? '<project>'}: branch: <branch>',
       ));
 
+  /// Null when [patches] apply in order at [tip] in [cwd]'s repository,
+  /// tried as [what] on a scratch index ([ReviewWorktrees.check]), else
+  /// git's words; once they apply, the files they change there are added
+  /// to [touched], as a land's check reads them ([Landing.stagedFrom],
+  /// S243).
+  ///
+  /// Throws [AgentException] `invalid` when what they change can't be
+  /// read.
+  Future<String?> _tried(
+    String cwd,
+    List<String> patches,
+    String tip,
+    FolderWorkView what,
+    Set<String> touched,
+  ) async {
+    try {
+      return await worktrees.check(
+        cwd,
+        patches,
+        at: tip,
+        what: what,
+        onApplied: (index) async =>
+            touched.addAll(await landing.stagedFrom(cwd, tip, index: index)),
+      );
+    } on LandException catch (error) {
+      throw _invalid('what the patches change can\'t be read: $error');
+    }
+  }
+
+  /// Whether a land at [land]'s place whose patches touch [paths] touches
+  /// one of its parts (S243): one that touches none runs the project's
+  /// check alone, and goes next.
+  static bool _touchesPart(ProjectLand land, Iterable<String> paths) =>
+      land.parts.any(
+        (part) => paths.any((path) => partHas(part.paths, path)),
+      );
+
   /// Queues team [teamId]'s [entries] to land at [place], [message] what
   /// they were called with: its record, written before it returns, which
-  /// the queue runs (S164), once [ready] holds within the units' lock.
+  /// the queue runs (S164), once [ready] holds within the units' lock. It
+  /// takes the last turn, and goes before the lands that don't go next
+  /// with [next] ([_byTurn], S243).
   Future<UnitLand> _queued(
     int teamId,
     _Place place,
     List<LandEntry> entries,
     String message,
-    void Function() ready,
-  ) async {
+    void Function() ready, {
+    required bool next,
+  }) async {
     final land = place.land!;
     final asked = await _locked(() async {
       ready();
+      final turn =
+          _open.values.fold<int>(0, (last, each) => max(last, _turnOf(each))) +
+          1;
       final row = await withSession(
         (session) => UnitLand.db.insertRow(
           session,
@@ -1642,6 +1811,8 @@ final class Units implements OwedLines, TeamUnits {
               ),
               phase: LandPhase.queued,
               queuedAt: _now().toUtc(),
+              turn: turn,
+              goesNext: next,
             ),
             entries,
           ),
@@ -1719,7 +1890,7 @@ final class Units implements OwedLines, TeamUnits {
   Future<void> get steps => _steps;
 
   /// Whether unit [id] lands now: an open land takes it (S164).
-  bool _landsNow(int id) => _open.values.any((land) => land.units.contains(id));
+  bool _landsNow(int id) => _landOfUnit(id) != null;
 
   /// Whether unit [id]'s land committed and the rest of it, its index, its
   /// push and its after-land script, is still to end: a unit started after
@@ -1752,15 +1923,26 @@ final class Units implements OwedLines, TeamUnits {
   ];
 
   /// Runs the open lands, one after another, in their turn ([_byTurn]),
-  /// unless they run now (S164; S227).
+  /// unless they run now (S164; S227): each taken under the units' lock
+  /// ([_taken], S243), so a move or a land called meanwhile comes before
+  /// or after it, never beside it.
   void _runLands() {
     if (_landsRun || _closed) return;
     _landsRun = true;
     _lands = () async {
       try {
         while (!_closed) {
-          final next = (_open.values.toList()..sort(_byTurn)).firstOrNull;
-          if (next == null || !await _landRun(next)) break;
+          final next = await _locked(() async {
+            final first = (_open.values.toList()..sort(_byTurn)).firstOrNull;
+            _taken = first?.key;
+            return first;
+          });
+          if (next == null) break;
+          try {
+            if (!await _landRun(next)) break;
+          } finally {
+            _taken = null;
+          }
         }
       } finally {
         _landsRun = false;
@@ -1768,14 +1950,16 @@ final class Units implements OwedLines, TeamUnits {
     }();
   }
 
-  /// The order lands run in (S227): one under way first, as a start finds
-  /// it; then the first called first, a split's halves where the land they
-  /// split stood, the first half first.
-  static int _byTurn(UnitLand a, UnitLand b) {
-    int under(UnitLand land) => land.phase == LandPhase.queued ? 1 : 0;
+  /// The order lands run in (S227; S243): the check under way first, as a
+  /// start finds it, a split's halves with it, where the land they split
+  /// stood, the first half first; then the lands that go next, then the
+  /// rest, each by its turn ([_turnOf]).
+  int _byTurn(UnitLand a, UnitLand b) {
+    int next(UnitLand land) => (land.goesNext ?? false) ? 0 : 1;
     for (final order in [
-      under(a).compareTo(under(b)),
-      (a.splitOf ?? a.id ?? 0).compareTo(b.splitOf ?? b.id ?? 0),
+      _waits(a).compareTo(_waits(b)),
+      next(a).compareTo(next(b)),
+      _turnOf(a).compareTo(_turnOf(b)),
       (a.half ?? '').compareTo(b.half ?? ''),
       (a.id ?? 0).compareTo(b.id ?? 0),
     ]) {
@@ -1783,6 +1967,32 @@ final class Units implements OwedLines, TeamUnits {
     }
     return 0;
   }
+
+  /// 1 for [land] waiting its turn (S243): queued, of a call's, not taken
+  /// to run ([_taken]), which a move may move; 0 for the check under way,
+  /// from the moment the queue took it, its split's halves too.
+  int _waits(UnitLand land) =>
+      land.phase == LandPhase.queued && land.half == null && land.key != _taken
+      ? 1
+      : 0;
+
+  /// The order landed lands' after-steps run in (S243): the order they
+  /// landed, by when their branch moved, which the queue's lands do one
+  /// after another, whatever their turns were.
+  static int _byLanded(UnitLand a, UnitLand b) {
+    for (final order in [
+      (a.movedAt ?? a.queuedAt).compareTo(b.movedAt ?? b.queuedAt),
+      (a.id ?? 0).compareTo(b.id ?? 0),
+    ]) {
+      if (order != 0) return order;
+    }
+    return 0;
+  }
+
+  /// [land]'s turn ([UnitLand.turn]); on a land from before S243, its
+  /// split's id, or its own.
+  static int _turnOf(UnitLand land) =>
+      land.turn ?? land.splitOf ?? land.id ?? 0;
 
   /// Where [coordinator]'s team's units are checked and land, as the
   /// team's settings say ([_Place]): its project's name, null for none;
@@ -1944,8 +2154,8 @@ final class Units implements OwedLines, TeamUnits {
   /// Runs [first], an open land, from where it stands to its end (S164;
   /// S80), each step's start written before it runs and its end after, so
   /// the server, started again, runs no step again that started unless
-  /// it's safe to repeat: queued, a call's takes the lands waiting behind
-  /// it ([_gathered], S227); its check, then its commits, the branch moved
+  /// it's safe to repeat: its check, of the units its call named alone
+  /// (S243), then its commits, the branch moved
   /// only from the tip it checked, its units landed, the index of the tree
   /// that has the branch taking the commits' files, the push and the
   /// after-land script, then the units that start after its land and its
@@ -1961,7 +2171,7 @@ final class Units implements OwedLines, TeamUnits {
   /// ended.
   Future<bool> _landRun(UnitLand first) async {
     var land = first;
-    var names = _landNames(land);
+    final names = _landNames(land);
     if (land.phase == LandPhase.queued && _isForgotten(land)) {
       await _letGo(land, names);
       return true;
@@ -1971,10 +2181,6 @@ final class Units implements OwedLines, TeamUnits {
     // A check that failed, for its split or its entry's way back.
     _CheckFails? refused;
     try {
-      if (land.phase == LandPhase.queued && land.half == null) {
-        land = await _gathered(land);
-        names = _landNames(land);
-      }
       land = await _landChecked(land, names);
       land = await _landCommitted(land, names);
       land = await _landSynced(land);
@@ -2048,59 +2254,6 @@ final class Units implements OwedLines, TeamUnits {
     }
   }
 
-  /// [land], a call's, queued, with the lands called after it that wait to
-  /// land in the same place for the same team taken into it (S227): their
-  /// entries with its own, in the order they passed ([_inOrder]), their
-  /// rows gone in the same transaction as its own is written, so a start
-  /// finds one or the other.
-  ///
-  /// Throws [_Stopped] once the units close, and [_Forgotten] once its
-  /// chat's delete began, or once its row went.
-  Future<UnitLand> _gathered(UnitLand land) async {
-    final place = jsonEncode(land.place.toJson());
-    final others = [
-      for (final each in _open.values.toList()..sort(_byTurn))
-        if (each.key != land.key &&
-            each.phase == LandPhase.queued &&
-            each.half == null &&
-            each.deletedAt == null &&
-            each.coordinatorChatId == land.coordinatorChatId &&
-            jsonEncode(each.place.toJson()) == place)
-          each,
-    ];
-    if (others.isEmpty) return land;
-    if (_closed) throw const _Stopped();
-    if (_isForgotten(land)) throw const _Forgotten();
-    final gathered = _withEntries(
-      land,
-      _inOrder([
-        ..._entriesOf(land),
-        for (final other in others) ..._entriesOf(other),
-      ]),
-    );
-    final saved = await withSession(
-      (session) => session.db.transaction((transaction) async {
-        for (final other in others) {
-          await UnitLand.db.deleteWhere(
-            session,
-            where: (t) => t.key.equals(other.key),
-            transaction: transaction,
-          );
-        }
-        return _writeByKey(session, gathered, transaction: transaction);
-      }),
-    );
-    if (saved == null) throw const _Forgotten();
-    for (final other in others) {
-      _open.remove(other.key);
-      _uncount(other.key);
-    }
-    _open[saved.key] = saved;
-    _count(saved);
-    if (_closed) throw const _Stopped();
-    return saved;
-  }
-
   /// [entries] in the order they land (S227): the first ready first, as
   /// its unit passed or its commit was asked, each unit after the units
   /// among them it's built over.
@@ -2161,6 +2314,8 @@ final class Units implements OwedLines, TeamUnits {
         half: '${land.half ?? ''}$which',
         splitOf: land.splitOf ?? land.id,
         queuedAt: land.queuedAt,
+        turn: land.turn,
+        goesNext: land.goesNext,
       ),
       theirs,
     );
@@ -3406,15 +3561,15 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   /// Runs the landed lands' after-steps, one at a time, the first landed
-  /// first ([_byTurn]), unless they run now (S227), beside the lands after
-  /// them.
+  /// first ([_byLanded]), unless they run now (S227), beside the lands
+  /// after them.
   void _runSteps() {
     if (_stepsRun || _closed) return;
     _stepsRun = true;
     _steps = () async {
       try {
         while (!_closed) {
-          final next = (_stepping.values.toList()..sort(_byTurn)).firstOrNull;
+          final next = (_stepping.values.toList()..sort(_byLanded)).firstOrNull;
           if (next == null || !await _stepped(next)) break;
         }
       } finally {

@@ -34,12 +34,24 @@ fields:
   phase: LandPhase
   ### Which half of a split check it lands (S227): `0` the first, `1` the
   ### second, `01` the second of the first's, and on; null for a land a
-  ### call made, whose check takes the lands waiting behind it.
+  ### call made.
   half: String?
   ### The land a call made whose check its split halves, its own row's id;
   ### null for that land itself.
   splitOf: int?
   queuedAt: DateTime
+  ### Its turn in the queue (S243), lower first among the lands that wait
+  ### as it does, gone next or not ([goesNext]): the last as it's called,
+  ### and changed as `ruddr unit move` moves it; a split's halves take
+  ### their split's. Null on a land from before S243, whose turn is its
+  ### split's id, or its own.
+  turn: int?
+  ### Whether it goes next (S243): a land that touches no part, one called
+  ### with `--first`, or one moved first, or after a land that goes next.
+  ### Those go before the other lands that wait, after the check under
+  ### way, in their turns' order; null on a land from before S243, which
+  ### doesn't.
+  goesNext: bool?
   checkingAt: DateTime?
   committingAt: DateTime?
   ### When it ended, landed or failed, and the words its wake said; none

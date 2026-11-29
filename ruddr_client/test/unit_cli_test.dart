@@ -656,6 +656,7 @@ void main() {
               "units": ["S94", "A84"],
               "flags": null,
               "message": "feat: Keep a chat's threads\nfix: Show its threads",
+              "first": false,
             },
           },
         ],
@@ -694,6 +695,36 @@ void main() {
                 "Its unread mark stays too",
               ],
               "message": "feat: Keep a chat's threads",
+              "first": false,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a fix's message piped in, when unit land names a unit with --first, then its request puts it first, and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "land", "S95", "--first"],
+        replies: ["S95 · queued to land on projects, behind S94"],
+        input: "fix: Keep the queue going\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S95 · queued to land on projects, behind S94\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/land",
+            "body": {
+              "token": "test-token",
+              "units": ["S95"],
+              "flags": null,
+              "message": "fix: Keep the queue going",
+              "first": true,
             },
           },
         ],

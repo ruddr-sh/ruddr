@@ -126,18 +126,21 @@ class UnitsEndpoint extends Endpoint {
       RuddrServices.units.pass(token, unit);
 
   /// `ruddr unit land <unit>…`, with `--flag` [flags], the commits'
-  /// messages [message] piped in ([Units.land], S80; S227).
+  /// messages [message] piped in ([Units.land], S80; S227); put next with
+  /// [first], `--first` (S243). A CLI from before it lands in its turn.
   Future<String> land(
     Session session,
     String token,
     List<String> units,
     List<String>? flags,
-    String message,
-  ) => RuddrServices.units.land(
+    String message, {
+    bool? first,
+  }) => RuddrServices.units.land(
     token,
     units,
     message: message,
     flags: flags ?? const [],
+    first: first ?? false,
   );
 
   /// `ruddr unit commit`, the commit's message [message] piped in

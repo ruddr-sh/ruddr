@@ -52,6 +52,22 @@ Future<void> sayThenUntilNext(String scripts, String word) async {
   await untilChecking(scripts);
 }
 
+/// Says [word] to each of [checks] checks [gatedCheck] made in [scripts],
+/// one after another, the first waiting at its gate already, each next
+/// once it waits there: a check that never comes fails the wait for it
+/// ([untilChecking]), rather than a word that waits for ever for its
+/// reader (mechanics only).
+Future<void> sayToEach(
+  String scripts,
+  String word, {
+  required int checks,
+}) async {
+  for (var check = 1; check < checks; check++) {
+    await sayThenUntilNext(scripts, word);
+  }
+  await say(scripts, word);
+}
+
 /// Whether [file] holds a line, as a process group's id once its script
 /// wrote it.
 bool noted(String file) {

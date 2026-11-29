@@ -14,7 +14,7 @@ Usage: ruddr <group> <command> …, a line each below.
   agent compact     Compacts a member of yours, keeping the focus you pipe in.
   worktree add      Makes a branch's worktree beside the repository.
   unit add          Adds a unit for your member from the brief you pipe in.
-  unit move         Moves a unit not started yet in a queue.
+  unit move         Moves a unit not started yet, or a land that waits, in its queue.
   unit drop         Drops a unit from its member's queue.
   unit hold         Holds units where they are.
   unit release      Hands held units on again, a parked one with your ruling.

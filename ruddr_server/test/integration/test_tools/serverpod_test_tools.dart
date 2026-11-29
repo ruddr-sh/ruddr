@@ -9079,8 +9079,9 @@ class _UnitsEndpoint {
     String token,
     List<String> units,
     List<String>? flags,
-    String message,
-  ) async {
+    String message, {
+    bool? first,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -9097,6 +9098,7 @@ class _UnitsEndpoint {
             'units': units,
             'flags': flags,
             'message': message,
+            'first': first,
           }),
           serializationManager: _serializationManager,
         );

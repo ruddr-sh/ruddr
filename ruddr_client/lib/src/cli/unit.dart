@@ -158,18 +158,19 @@ final class UnitCommand extends RuddrFamily {
     );
     action(
       'land',
-      // The units, then --flag and its texts, to the end.
+      // The units, --first, and --flag and its texts, to the next option.
       const ArgumentShape(
         rest: 'unit',
         minimumRest: 1,
         intermixed: true,
-        options: {'flag': CliOption.names},
+        options: {'flag': CliOption.names, 'first': CliOption.flag},
       ),
       (client, token, args) async => client.units.land(
         token,
         args.tail(0),
         args.names('flag'),
         await context.piped(),
+        first: args.flag('first'),
       ),
       // The patches are tried on the branch's tip first; the queue runs on.
       timeout: (_) => const Duration(minutes: 2),

@@ -58,12 +58,14 @@ final class ReviewWorktrees {
   /// Null when [patches] apply in order on [cwd]'s HEAD, or on the commit
   /// [at], else git's words, tried on a scratch index: nothing in [cwd]
   /// changes. It's counted as [what]: a unit's done, its review's, or a
-  /// land's.
+  /// land's. Once they apply, [onApplied] is handed that index's path before
+  /// it goes, to read what they change there (S243).
   Future<String?> check(
     String cwd,
     List<String> patches, {
     String at = 'HEAD',
     required FolderWorkView what,
+    Future<void> Function(String index)? onApplied,
   }) => _locked(cwd, what, () async {
     final scratch = await Directory.systemTemp.createTemp('ruddr-check.');
     try {
@@ -78,6 +80,7 @@ final class ReviewWorktrees {
         ], index);
         if (applied.exitCode != 0) return _words(applied);
       }
+      await onApplied?.call(index['GIT_INDEX_FILE']!);
       return null;
     } finally {
       await scratch.delete(recursive: true);

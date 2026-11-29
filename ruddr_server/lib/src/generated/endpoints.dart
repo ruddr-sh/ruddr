@@ -6823,6 +6823,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'first': _is.ParameterDescription(
+              name: 'first',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6834,6 +6839,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['units'],
                 params['flags'],
                 params['message'],
+                first: params['first'],
               ),
         ),
         'commit': _is.MethodConnector(

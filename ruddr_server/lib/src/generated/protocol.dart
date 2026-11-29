@@ -4985,6 +4985,18 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'DateTime',
         ),
         _isp.ColumnDefinition(
+          name: 'turn',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'goesNext',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: true,
+          dartType: 'bool?',
+        ),
+        _isp.ColumnDefinition(
           name: 'checkingAt',
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: true,

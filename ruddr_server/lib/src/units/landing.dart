@@ -463,20 +463,29 @@ final class Landing {
     return (taken: taken, kept: kept, already: already);
   }
 
-  /// The files [worktree]'s index changes from [from], both sides of a
-  /// rename (S227): what the patches applied there touch, as a land's
-  /// check is chosen by.
+  /// The files [worktree]'s index, or the index file [index], changes
+  /// from [from], both sides of a rename (S227): what the patches applied
+  /// there touch, as a land's check is chosen by, and as a land, called,
+  /// is found to touch no part and go next (S243).
   ///
   /// Throws [LandException] with git's words.
-  Future<List<String>> stagedFrom(String worktree, String from) async {
-    final diff = await _git(worktree, [
-      'diff',
-      '--cached',
-      '--name-only',
-      '--no-renames',
-      '-z',
-      from,
-    ]);
+  Future<List<String>> stagedFrom(
+    String worktree,
+    String from, {
+    String? index,
+  }) async {
+    final diff = await _git(
+      worktree,
+      [
+        'diff',
+        '--cached',
+        '--name-only',
+        '--no-renames',
+        '-z',
+        from,
+      ],
+      {'GIT_INDEX_FILE': ?index},
+    );
     if (diff.exitCode != 0) throw LandException(_words(diff));
     return [
       for (final path in '${diff.stdout}'.split('\u0000'))
@@ -666,10 +675,14 @@ final class Landing {
     }
   }
 
-  Future<ProcessResult> _git(String cwd, List<String> args) => Process.run(
+  Future<ProcessResult> _git(
+    String cwd,
+    List<String> args, [
+    Map<String, String> extra = const {},
+  ]) => Process.run(
     git,
     ['-C', cwd, ...args],
-    environment: environment,
+    environment: extra.isEmpty ? environment : {...?environment, ...extra},
   );
 
   static String _words(ProcessResult result) {

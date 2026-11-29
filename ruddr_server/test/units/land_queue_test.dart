@@ -11,23 +11,22 @@ import 'support/land_gates.dart';
 import 'support/unit_world.dart';
 
 /// Units land through one queue in Ruddr's server (S227; patches/c5, area 7
-/// of design/patches): `ruddr unit land` queues them, and the units waiting
-/// when a check starts go into it together, each still a commit of its own;
-/// a check that fails is split in two, and again, until it finds its unit,
-/// which goes back to its member with why, and the rest land, each split
-/// waking you with what failed and keeping its log till its halves ended
-/// (S240); the check
-/// comes from the parts a unit's patch touches, as the team's settings
-/// declare them, and each part's after-step runs once it landed; your own
-/// commit waits its turn in the same queue; and a queue the server restarts
-/// through goes on.
+/// of design/patches): `ruddr unit land` queues them, each land checked
+/// alone with the units its call names (S243), each still a commit of its
+/// own; a check that fails is split in two, and again, until it finds its
+/// unit, which goes back to its member with why, and the rest land, each
+/// split waking you with what failed and keeping its log till its halves
+/// ended (S240); the check comes from the parts a unit's patch touches, as
+/// the team's settings declare them, and each part's after-step runs once
+/// it landed; your own commit waits its turn in the same queue; and a queue
+/// the server restarts through goes on.
 void main() {
   withServerpod(
     'The land queue',
     (sessionBuilder, _) {
       group(
         'Given a team whose project app lands on main, its check noting each run in checks.txt, with a part notes, of notes.txt, whose check waits at a gate, passing once the gate says long, '
-        'and S80, which writes notes.txt, landing, its check waiting at the gate, and S81 and S82 passed, writing s81.txt and s82.txt,',
+        'and S80, which writes notes.txt, landing, its check waiting at the gate, and S81 and S82 passed, in that order, writing s81.txt and s82.txt,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -82,7 +81,7 @@ projects:
           });
 
           group(
-            'when you land S81, then S82, while S80\'s check waits, and the gate then says long,',
+            'when you land S82, then S81, while S80\'s check waits, and the gate then says long,',
             () {
               late String landed;
               late List<List<String>> checked;
@@ -90,11 +89,11 @@ projects:
 
               setUpAll(() async {
                 await world.units.land(coordinator.token, [
-                  'S81',
-                ], message: 'feat: Add S81');
-                await world.units.land(coordinator.token, [
                   'S82',
                 ], message: 'feat: Add S82');
+                await world.units.land(coordinator.token, [
+                  'S81',
+                ], message: 'feat: Add S81');
                 await say(scripts, 'long');
                 await world.units.lands;
                 landed = await world.git(repository, [
@@ -115,23 +114,24 @@ projects:
               });
 
               test(
-                'then main holds S80, S81 and S82, each a commit of its own, in the order they passed.',
+                'then main holds S80, S82 and S81, each a commit of its own, in the order they were called.',
                 () {
-                  expect(landed, 'feat: Add S80\nfeat: Add S81\nfeat: Add S82');
+                  expect(landed, 'feat: Add S80\nfeat: Add S82\nfeat: Add S81');
                 },
               );
 
               test(
-                'then S81 and S82 landed in one check, after S80\'s: two checks ran.',
+                'then each checked alone, one after another, with its own unit: three checks ran.',
                 () {
                   expect(
                     [checked, ran.length],
                     [
                       [
                         ['S80'],
-                        ['S81', 'S82'],
+                        ['S82'],
+                        ['S81'],
                       ],
-                      2,
+                      3,
                     ],
                   );
                 },
@@ -1050,8 +1050,8 @@ projects:
       );
 
       group(
-        'Given a team whose project app lands on main, with a part notes, of notes.txt, whose check waits at a gate, passing once the gate says long, '
-        'and S80, which writes notes.txt, landing, its check waiting at the gate, and docs.txt staged in your tree,',
+        'Given a team whose project app lands on main, with a part notes, of notes/, whose check waits at a gate, passing once the gate says long, '
+        'and S80, which writes notes/s80.txt, landing, its check waiting at the gate, S81, which writes notes/s81.txt, landing behind it, and docs.txt staged in your tree,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -1080,28 +1080,35 @@ projects:
     branch: main
     parts:
       notes:
-        paths: [notes.txt]
+        paths: [notes/]
         check: '${gatedCheck(scripts, passingWord: 'long', failureExit: 3)}'
 ''');
             repository = world.repositoryOf(coordinator);
             before = await world.git(repository, ['rev-parse', 'main']);
-            await world.passedWith(
-              coordinator,
-              implementer,
-              reviewer,
-              'S80',
-              await world.patchWriting(coordinator, {'notes.txt': 'S80\n'}),
-            );
+            for (final name in ['S80', 'S81']) {
+              await world.passedWith(
+                coordinator,
+                implementer,
+                reviewer,
+                name,
+                await world.patchWriting(coordinator, {
+                  'notes/${name.toLowerCase()}.txt': '$name\n',
+                }),
+              );
+            }
             await world.units.land(coordinator.token, [
               'S80',
             ], message: 'feat: Add S80');
             await untilChecking(scripts);
+            await world.units.land(coordinator.token, [
+              'S81',
+            ], message: 'feat: Add S81');
             await File('$repository/docs.txt').writeAsString('The queue\n');
             await world.git(repository, ['add', 'docs.txt']);
           });
 
           group(
-            'when you commit it with the message "docs: Note the queue" while S80\'s check waits, and the gate then says long,',
+            'when you commit it with the message "docs: Note the queue" while S80\'s check waits, and the gate then says long to each check,',
             () {
               late String printed;
               late String landed;
@@ -1113,7 +1120,7 @@ projects:
                   coordinator.token,
                   message: 'docs: Note the queue',
                 );
-                await say(scripts, 'long');
+                await sayToEach(scripts, 'long', checks: 2);
                 await world.units.lands;
                 landed = await world.git(repository, [
                   'log',
@@ -1130,7 +1137,7 @@ projects:
               });
 
               test(
-                'then it prints that your commit lands on main behind S80.',
+                'then it prints that your commit lands on main behind S80 alone.',
                 () {
                   expect(
                     printed,
@@ -1140,9 +1147,12 @@ projects:
               );
 
               test(
-                'then main holds S80\'s commit, then yours on the commit S80\'s check moved it to.',
+                'then main holds S80\'s commit, then yours, which touches no part, ahead of S81\'s, on the commit S80\'s check moved it to.',
                 () {
-                  expect(landed, 'feat: Add S80\ndocs: Note the queue');
+                  expect(
+                    landed,
+                    'feat: Add S80\ndocs: Note the queue\nfeat: Add S81',
+                  );
                 },
               );
 

@@ -44,6 +44,8 @@ abstract class UnitLand
     this.half,
     this.splitOf,
     required this.queuedAt,
+    this.turn,
+    this.goesNext,
     this.checkingAt,
     this.committingAt,
     this.endedAt,
@@ -85,6 +87,8 @@ abstract class UnitLand
     String? half,
     int? splitOf,
     required DateTime queuedAt,
+    int? turn,
+    bool? goesNext,
     DateTime? checkingAt,
     DateTime? committingAt,
     DateTime? endedAt,
@@ -145,6 +149,10 @@ abstract class UnitLand
       queuedAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['queuedAt'],
       ),
+      turn: jsonSerialization['turn'] as int?,
+      goesNext: jsonSerialization['goesNext'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['goesNext']),
       checkingAt: jsonSerialization['checkingAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['checkingAt']),
@@ -268,7 +276,7 @@ abstract class UnitLand
 
   /// Which half of a split check it lands (S227): `0` the first, `1` the
   /// second, `01` the second of the first's, and on; null for a land a
-  /// call made, whose check takes the lands waiting behind it.
+  /// call made.
   String? half;
 
   /// The land a call made whose check its split halves, its own row's id;
@@ -276,6 +284,20 @@ abstract class UnitLand
   int? splitOf;
 
   DateTime queuedAt;
+
+  /// Its turn in the queue (S243), lower first among the lands that wait
+  /// as it does, gone next or not ([goesNext]): the last as it's called,
+  /// and changed as `ruddr unit move` moves it; a split's halves take
+  /// their split's. Null on a land from before S243, whose turn is its
+  /// split's id, or its own.
+  int? turn;
+
+  /// Whether it goes next (S243): a land that touches no part, one called
+  /// with `--first`, or one moved first, or after a land that goes next.
+  /// Those go before the other lands that wait, after the check under
+  /// way, in their turns' order; null on a land from before S243, which
+  /// doesn't.
+  bool? goesNext;
 
   DateTime? checkingAt;
 
@@ -367,6 +389,8 @@ abstract class UnitLand
     String? half,
     int? splitOf,
     DateTime? queuedAt,
+    int? turn,
+    bool? goesNext,
     DateTime? checkingAt = const _is.$UndefinedDateTime(),
     DateTime? committingAt = const _is.$UndefinedDateTime(),
     DateTime? endedAt = const _is.$UndefinedDateTime(),
@@ -412,6 +436,8 @@ abstract class UnitLand
       if (half != null) 'half': half,
       if (splitOf != null) 'splitOf': splitOf,
       'queuedAt': queuedAt.toJson(),
+      if (turn != null) 'turn': turn,
+      if (goesNext != null) 'goesNext': goesNext,
       if (checkingAt != null) 'checkingAt': checkingAt?.toJson(),
       if (committingAt != null) 'committingAt': committingAt?.toJson(),
       if (endedAt != null) 'endedAt': endedAt?.toJson(),
@@ -490,6 +516,8 @@ class _UnitLandImpl extends UnitLand {
     String? half,
     int? splitOf,
     required DateTime queuedAt,
+    int? turn,
+    bool? goesNext,
     DateTime? checkingAt,
     DateTime? committingAt,
     DateTime? endedAt,
@@ -529,6 +557,8 @@ class _UnitLandImpl extends UnitLand {
          half: half,
          splitOf: splitOf,
          queuedAt: queuedAt,
+         turn: turn,
+         goesNext: goesNext,
          checkingAt: checkingAt,
          committingAt: committingAt,
          endedAt: endedAt,
@@ -575,6 +605,8 @@ class _UnitLandImpl extends UnitLand {
     Object? half = _Undefined,
     Object? splitOf = _Undefined,
     DateTime? queuedAt,
+    Object? turn = _Undefined,
+    Object? goesNext = _Undefined,
     DateTime? checkingAt = const _is.$UndefinedDateTime(),
     DateTime? committingAt = const _is.$UndefinedDateTime(),
     DateTime? endedAt = const _is.$UndefinedDateTime(),
@@ -618,6 +650,8 @@ class _UnitLandImpl extends UnitLand {
       half: half is String? ? half : this.half,
       splitOf: splitOf is int? ? splitOf : this.splitOf,
       queuedAt: queuedAt ?? this.queuedAt,
+      turn: turn is int? ? turn : this.turn,
+      goesNext: goesNext is bool? ? goesNext : this.goesNext,
       checkingAt: checkingAt is _is.UndefinedSentinel
           ? this.checkingAt
           : checkingAt,
@@ -750,6 +784,16 @@ class UnitLandUpdateTable extends _is.UpdateTable<UnitLandTable> {
         table.queuedAt,
         value,
       );
+
+  _is.ColumnValue<int, int> turn(int? value) => _is.ColumnValue(
+    table.turn,
+    value,
+  );
+
+  _is.ColumnValue<bool, bool> goesNext(bool? value) => _is.ColumnValue(
+    table.goesNext,
+    value,
+  );
 
   _is.ColumnValue<DateTime, DateTime> checkingAt(DateTime? value) =>
       _is.ColumnValue(
@@ -946,6 +990,14 @@ class UnitLandTable extends _is.Table<int?> {
       'queuedAt',
       this,
     );
+    turn = _is.ColumnInt(
+      'turn',
+      this,
+    );
+    goesNext = _is.ColumnBool(
+      'goesNext',
+      this,
+    );
     checkingAt = _is.ColumnDateTime(
       'checkingAt',
       this,
@@ -1079,7 +1131,7 @@ class UnitLandTable extends _is.Table<int?> {
 
   /// Which half of a split check it lands (S227): `0` the first, `1` the
   /// second, `01` the second of the first's, and on; null for a land a
-  /// call made, whose check takes the lands waiting behind it.
+  /// call made.
   late final _is.ColumnString half;
 
   /// The land a call made whose check its split halves, its own row's id;
@@ -1087,6 +1139,20 @@ class UnitLandTable extends _is.Table<int?> {
   late final _is.ColumnInt splitOf;
 
   late final _is.ColumnDateTime queuedAt;
+
+  /// Its turn in the queue (S243), lower first among the lands that wait
+  /// as it does, gone next or not ([goesNext]): the last as it's called,
+  /// and changed as `ruddr unit move` moves it; a split's halves take
+  /// their split's. Null on a land from before S243, whose turn is its
+  /// split's id, or its own.
+  late final _is.ColumnInt turn;
+
+  /// Whether it goes next (S243): a land that touches no part, one called
+  /// with `--first`, or one moved first, or after a land that goes next.
+  /// Those go before the other lands that wait, after the check under
+  /// way, in their turns' order; null on a land from before S243, which
+  /// doesn't.
+  late final _is.ColumnBool goesNext;
 
   late final _is.ColumnDateTime checkingAt;
 
@@ -1172,6 +1238,8 @@ class UnitLandTable extends _is.Table<int?> {
     half,
     splitOf,
     queuedAt,
+    turn,
+    goesNext,
     checkingAt,
     committingAt,
     endedAt,
