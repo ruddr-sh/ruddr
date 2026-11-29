@@ -458,7 +458,6 @@ void main() {
           final events = world.watching();
           await until(
             () => events.lastOrNull?.machine?.remaining?.isNotEmpty ?? false,
-            within: const Duration(seconds: 30),
             what: 'Codex\'s account to be read',
           );
 
@@ -511,7 +510,6 @@ void main() {
                     .where((read) => read == AgentKind.claude)
                     .length >=
                 2,
-            within: const Duration(seconds: 30),
             what: 'Claude\'s account to be read twice',
           );
 

@@ -1,6 +1,3 @@
-@Timeout(Duration(minutes: 2))
-library;
-
 import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/live_terminal.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';

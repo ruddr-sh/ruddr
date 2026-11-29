@@ -1,5 +1,4 @@
 @Tags(['hc'])
-@Timeout(Duration(minutes: 2))
 library;
 
 import 'dart:convert';
@@ -285,7 +284,7 @@ void main() {
                 .firstWhere(
                   (event) => event.agent?.stopped == AgentStop.noStatus,
                 )
-                .timeout(const Duration(seconds: 60));
+                .timeout(hangAfter);
             final launched = await agents.launch(
               LaunchRequest(kind: AgentKind.codex, cwd: core.home),
             );

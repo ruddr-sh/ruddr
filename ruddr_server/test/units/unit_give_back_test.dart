@@ -407,7 +407,6 @@ projects:
             ], message: 'feat: Add S80\'s line');
             await until(
               () => File('$scripts/started').existsSync(),
-              within: const Duration(seconds: 30),
             );
             addTearDown(() async {
               await File('$scripts/gate').writeAsString('go\n');

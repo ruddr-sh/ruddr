@@ -14,7 +14,6 @@ Future<List<WorkEvent>> followingWork(Stream<WorkEvent> work) async {
   addTearDown(subscription.cancel);
   await until(
     () => events.any((event) => event.kind == WorkEventKind.read),
-    within: const Duration(seconds: 30),
   );
   return events;
 }

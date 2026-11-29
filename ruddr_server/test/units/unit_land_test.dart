@@ -340,7 +340,6 @@ projects:
                 ], message: 'feat: Add S80\'s line');
                 await until(
                   () => File('$scripts/started').existsSync(),
-                  within: const Duration(seconds: 30),
                 );
                 await File('$repository/other.txt').writeAsString('other\n');
                 await world.git(repository, ['add', 'other.txt']);
@@ -435,7 +434,6 @@ projects:
                 ], message: 'feat: Add S80\'s line');
                 await until(
                   () => File('$scripts/started').existsSync(),
-                  within: const Duration(seconds: 30),
                 );
                 busy.add(work.busyIn(repository));
                 await File('$scripts/gate').writeAsString('go\n');
@@ -885,7 +883,6 @@ projects:
                 ], message: 'feat: Add S80\'s line');
                 await until(
                   () => File('$scripts/started').existsSync(),
-                  within: const Duration(seconds: 30),
                 );
                 landed = await world.unitOf(coordinator, 'S80');
                 next = await world.unitOf(coordinator, 'S81');
@@ -960,7 +957,6 @@ projects:
             ], message: 'feat: Add S80\'s line');
             await until(
               () => File('$scripts/started').existsSync(),
-              within: const Duration(seconds: 30),
             );
           });
 

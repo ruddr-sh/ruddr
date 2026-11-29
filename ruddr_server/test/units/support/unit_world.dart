@@ -817,8 +817,8 @@ final class UnitWorld {
 
   /// Waits until [teammate] was typed a `<ruddr-watch>` message holding a
   /// line that starts with [start], and returns that message's lines; for
-  /// up to 15 s, as a test process beside others can stall for seconds (a
-  /// 300 ms gather's timer once fired 3.7 s late).
+  /// as long as a test waits ([hangAfter]), as a test process beside others
+  /// can stall for seconds (a 300 ms gather's timer once fired 3.7 s late).
   Future<List<String>> watchWith(Teammate teammate, String start) async {
     List<String>? found() => watchesOf(
       teammate,

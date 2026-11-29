@@ -31,14 +31,32 @@ void main() {
     });
 
     test(
-      'when a tail follows it and the file appears with two lines, '
+      'when a tail follows it and the file appears with two lines once the tail found it missing, '
       'then the tail hands on both, from the file\'s start.',
       () async {
+        final file = _LookedFor(path, firstLook: Future.value());
         final lines = collect(
-          FileTail(path, existsPoll: const Duration(milliseconds: 20)),
+          file.tail(existsPoll: const Duration(milliseconds: 20)),
         );
-        await Future<void>.delayed(const Duration(milliseconds: 60));
+        await file.firstFound;
         await writeLines(path, ['{"a":1}', '{"b":2}']);
+        await until(() => lines.length == 2);
+
+        expect(asPairs(lines), [(0, '{"a":1}'), (8, '{"b":2}')]);
+      },
+    );
+
+    test(
+      'when a tail follows it and the file appears with two lines before the tail first looks for it, '
+      'then the tail hands on both, from the file\'s start.',
+      () async {
+        final look = Completer<void>();
+        final file = _LookedFor(path, firstLook: look.future);
+        final lines = collect(
+          file.tail(existsPoll: const Duration(milliseconds: 20)),
+        );
+        await writeLines(path, ['{"a":1}', '{"b":2}']);
+        look.complete();
         await until(() => lines.length == 2);
 
         expect(asPairs(lines), [(0, '{"a":1}'), (8, '{"b":2}')]);
@@ -79,16 +97,18 @@ void main() {
       await File(path).writeAsString('');
       tail = FileTail(path);
       lines = collect(tail);
-      await Future<void>.delayed(const Duration(milliseconds: 50));
     });
 
     test(
       'when a line is appended in three writes, '
       'then it comes once, whole.',
       () async {
+        var written = 0;
         for (final part in ['{"long":', '"line"', '}\n']) {
           await File(path).writeAsString(part, mode: FileMode.append);
-          await Future<void>.delayed(const Duration(milliseconds: 30));
+          written += part.length;
+          // Read before the next write.
+          await until(() => tail.offset == written);
         }
         await until(() => lines.isNotEmpty);
         await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -100,13 +120,14 @@ void main() {
 
   group('Given a tail that keeps lines of at most 64 bytes,', () {
     late String path;
+    late FileTail tail;
     late List<TailLine> lines;
 
     setUp(() async {
       path = '${(await scratchFolder()).path}/s-1.jsonl';
       await File(path).writeAsString('');
-      lines = collect(FileTail(path, maxLine: 64));
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      tail = FileTail(path, maxLine: 64);
+      lines = collect(tail);
     });
 
     test(
@@ -117,7 +138,8 @@ void main() {
         await File(
           path,
         ).writeAsString(long.substring(0, 100), mode: FileMode.append);
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+        // Read before the rest is written.
+        await until(() => tail.offset == 100);
         await File(path).writeAsString(
           '${long.substring(100)}\n{"y":1}\n',
           mode: FileMode.append,
@@ -128,4 +150,60 @@ void main() {
       },
     );
   });
+}
+
+/// The transcript at [path] as a tail looks for it, to set which comes
+/// first, the tail's look or the file (mechanics only): its first look
+/// waits for [firstLook], and [firstFound] tells what it found. The rest
+/// goes to the file.
+final class _LookedFor implements File {
+  _LookedFor(this.path, {required this.firstLook});
+
+  @override
+  final String path;
+
+  final Future<void> firstLook;
+  final _found = Completer<bool>();
+  final _outside = Zone.current;
+  late final File _file = _outside.run(() => File(path));
+  var _looked = false;
+
+  /// Whether the file was there at the tail's first look, once it looked.
+  Future<bool> get firstFound => _found.future;
+
+  /// A tail of [path] whose every [File] of it is this one.
+  FileTail tail({required Duration existsPoll}) => IOOverrides.runZoned(
+    () => FileTail(path, existsPoll: existsPoll),
+    createFile: (other) =>
+        other == path ? this : _outside.run(() => File(other)),
+  );
+
+  @override
+  Future<bool> exists() async {
+    if (!_looked) {
+      _looked = true;
+      await firstLook;
+    }
+    final there = await _file.exists();
+    if (!_found.isCompleted) _found.complete(there);
+    return there;
+  }
+
+  @override
+  bool existsSync() => _file.existsSync();
+
+  @override
+  Stream<FileSystemEvent> watch({
+    int events = FileSystemEvent.all,
+    bool recursive = false,
+  }) => _file.watch(events: events, recursive: recursive);
+
+  @override
+  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) =>
+      _file.open(mode: mode);
+
+  @override
+  Never noSuchMethod(Invocation invocation) => throw UnimplementedError(
+    'A tail asked its file for ${invocation.memberName}',
+  );
 }

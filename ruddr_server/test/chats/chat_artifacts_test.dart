@@ -73,9 +73,6 @@ void main() {
       bool told(ChatWorld world, int chatId) =>
           world.list.rowOf(chatId)?.hasArtifacts != null;
 
-      // Every chat the database holds is read, the earlier tests' too.
-      const readBack = Duration(seconds: 30);
-
       /// A project service on the test's database, as `run` makes it.
       ProjectService projectsOn() => ProjectService(
         withSession: <T>(action) => action(builder.build()),
@@ -104,7 +101,7 @@ void main() {
             .watchArtifacts(builder, projectId)
             .listen(told.add, onDone: ended.complete);
         addTearDown(watch.cancel);
-        await until(() => told.isNotEmpty, within: readBack);
+        await until(() => told.isNotEmpty);
         return (told: told, ended: ended.future);
       }
 
@@ -194,7 +191,6 @@ void main() {
                 );
                 await until(
                   () => told(after, published) && told(after, linked),
-                  within: readBack,
                 );
                 publishedRow = after.list.rowOf(published)!;
                 linkedRow = after.list.rowOf(linked)!;
@@ -255,7 +251,7 @@ void main() {
                 links: ChatLinkReader(directory: folder),
                 readsArtifacts: true,
               );
-              await until(() => told(after, chatId), within: readBack);
+              await until(() => told(after, chatId));
 
               expect(after.list.rowOf(chatId)!.hasArtifacts, isTrue);
             },
@@ -283,7 +279,6 @@ void main() {
               chatId,
               (row) =>
                   row.hasArtifacts == false && row.lastTurnEndedAt == at(9, 2),
-              within: readBack,
             );
             changes = [];
             final following = world.list.changes.listen(changes.add);
@@ -348,7 +343,6 @@ void main() {
               () =>
                   world.list.rowOf(chatId)?.hasArtifacts == false &&
                   world.list.rowOf(chatId)?.latestMessage == 'On it.',
-              within: readBack,
             );
           });
 
@@ -432,7 +426,6 @@ void main() {
             )).chatId;
             await until(
               () => world.list.rowOf(chatId)?.hasArtifacts == false,
-              within: readBack,
             );
           });
 
@@ -518,7 +511,6 @@ void main() {
               () =>
                   world.list.rowOf(chat.id!)?.hasArtifacts == false &&
                   world.list.rowOf(chat.id!)?.latestMessage == 'Done.',
-              within: readBack,
             );
             final terminal = terminalRecord(
               't2',
@@ -981,7 +973,6 @@ void main() {
                 );
                 await until(
                   () => watch.told.length > 1,
-                  within: readBack,
                 );
                 await world.close();
                 await watch.ended;
@@ -1050,7 +1041,6 @@ void main() {
                 ]);
                 await until(
                   () => world.list.rowOf(chatId)?.latestMessage == 'On it.',
-                  within: readBack,
                 );
                 await world.close();
                 await watch.ended;
@@ -1114,7 +1104,6 @@ void main() {
             );
             await until(
               () => heldBy(watch.told)[old.chatId]?.length == 2,
-              within: readBack,
             );
           });
 
@@ -1123,7 +1112,6 @@ void main() {
               await world.agents.undoFresh(old.chatId);
               await until(
                 () => heldBy(watch.told)[old.chatId]?.length == 1,
-                within: readBack,
               );
             });
 
@@ -1190,7 +1178,7 @@ void main() {
                 asks: world.chats.asks,
                 decisions: world.decisions,
               ).delete(second);
-              await until(() => watch.told.length > 1, within: readBack);
+              await until(() => watch.told.length > 1);
             });
 
             test(
@@ -1261,7 +1249,6 @@ void main() {
               await world.team.detach(coordinator.token, 'review');
               await until(
                 () => desk.told.length > 1 && sled.told.length > 1,
-                within: readBack,
               );
             });
 
@@ -1406,7 +1393,6 @@ void main() {
             );
             await until(
               () => world.list.rowOf(agent.chatId)?.hasArtifacts == false,
-              within: readBack,
             );
             watch = await watching(
               world.list,
@@ -1436,7 +1422,7 @@ void main() {
                   () => world.list.rowOf(agent.chatId)?.stopped != null,
                 );
                 reads.release();
-                await until(() => watch.told.length > 1, within: readBack);
+                await until(() => watch.told.length > 1);
               });
 
               test(

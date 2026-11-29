@@ -382,13 +382,11 @@ final class DecisionWorld {
     ];
     await until(
       () => watches().length > read,
-      within: const Duration(seconds: 15),
       what: 'a <ruddr-watch> message typed into ${caller.agent.id}',
     );
     // Kept once its typing ended, or once the next went in after it.
     await until(
       () => !decisions.typingInto(caller.chatId) || watches().length > read + 1,
-      within: const Duration(seconds: 15),
       what: 'hc\'s answer to ${caller.agent.id}\'s message kept',
     );
     _watchesRead[agentId] = read + 1;

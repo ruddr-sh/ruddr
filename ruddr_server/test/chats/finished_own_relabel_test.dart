@@ -56,7 +56,7 @@ void main() {
                 );
                 // A switch reads a transcript from its last whole line once
                 // it gets there: the agent writes on, a line every 100 ms,
-                // until one shows or 5 s pass.
+                // until one shows or a test's wait passes (hangAfter).
                 bool showsLater() => events.any(
                   (event) =>
                       event.items?.any(
@@ -64,7 +64,12 @@ void main() {
                       ) ??
                       false,
                 );
-                for (var line = 0; line < 50 && !showsLater(); line++) {
+                final deadline = DateTime.now().add(hangAfter);
+                for (
+                  var line = 0;
+                  !showsLater() && DateTime.now().isBefore(deadline);
+                  line++
+                ) {
                   await appendLines(path, [
                     jsonEncode({
                       'type': 'user',

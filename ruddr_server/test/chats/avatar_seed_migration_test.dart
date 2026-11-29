@@ -1,6 +1,3 @@
-@Timeout(Duration(minutes: 4))
-library;
-
 import 'dart:io';
 
 import 'package:test/test.dart';

@@ -32,13 +32,13 @@ void main() {
       final tookAt = DateTime.utc(2026, 11, 26, 17, 0, 1);
       final endedAt = DateTime.utc(2026, 11, 26, 17, 0, 5);
 
-      /// Waits up to 10 s for chat [chatId]'s record to rest in [world],
+      /// Waits for chat [chatId]'s record to rest in [world],
       /// and returns it as it is then (mechanics only).
       Future<m.AgentRecord?> rested(ResumeWorld world, int chatId) async {
         await world.chats.agents.until(
           chatId,
           (record) => record.phase == m.AgentPhase.resting,
-          timeout: const Duration(seconds: 10),
+          timeout: hangAfter,
         );
         return world.chats.agents.recordOf(chatId);
       }

@@ -105,6 +105,16 @@ void main() {
             outcome = await agents
                 .send(agent.id, 'First')
                 .then<Object?>((waits) => waits, onError: (Object e) => e);
+            // Its line, held, as the chat's stream tells it (S253).
+            await until(
+              () => events.any(
+                (event) =>
+                    event.kind == ChatEventKind.items &&
+                    (event.items ?? const <ChatItem>[]).any(
+                      (item) => item.held == true,
+                    ),
+              ),
+            );
             // Long enough for any retry the server might make.
             await Future<void>.delayed(const Duration(milliseconds: 300));
           });

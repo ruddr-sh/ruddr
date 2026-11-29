@@ -1,6 +1,3 @@
-@Timeout(Duration(minutes: 3))
-library;
-
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -209,7 +206,6 @@ void main() {
           });
           await until(
             () => closes.length > before,
-            within: const Duration(seconds: 30),
             what: 'hc to be sent CLOSE',
           );
 
@@ -228,7 +224,6 @@ void main() {
           await call(['go', '$chat']);
           await until(
             () => closes.length > before,
-            within: const Duration(seconds: 30),
             what: 'hc to be sent CLOSE',
           );
 

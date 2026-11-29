@@ -1,6 +1,3 @@
-@Timeout(Duration(minutes: 4))
-library;
-
 import 'dart:io';
 
 import 'package:ruddr_client/ruddr_client.dart';

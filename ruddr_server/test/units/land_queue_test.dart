@@ -658,16 +658,21 @@ projects:
               'reviewer',
               name: 'server-reviewer',
             );
-            // The guard the team's settings name, its run held small.
+            // The guard the team's settings name, its run held small, with
+            // a ledger of its own: the machine's holds every guarded run
+            // going on it, this test's own among them, and its room for
+            // them, which a land's load can hold for longer than a test
+            // waits (S253).
             final guard = File(
               '../.agents/skills/design-qa-coordinator/scripts/guarded-test.sh',
             ).absolute.path;
+            final ledger = await scratchFolder('guard');
             await File(world.teamYaml).writeAsString('''
 $quietTeam
 projects:
   app:
     branch: main
-    guard: GUARD_PROFILE=small MAX_MEMORY=512M MAX_CPUS=1 $guard
+    guard: GUARD_STATE=$ledger GUARD_PROFILE=small MAX_MEMORY=512M MAX_CPUS=1 $guard
     check: ${Platform.resolvedExecutable} format --output=none --set-exit-if-changed .
 ''');
             await world.passedWith(

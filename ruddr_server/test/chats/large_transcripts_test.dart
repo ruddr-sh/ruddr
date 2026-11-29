@@ -1,6 +1,3 @@
-@Timeout(Duration(minutes: 4))
-library;
-
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
@@ -24,13 +21,13 @@ void main() {
     'Pages while the server reads large transcripts',
     (builder, _) {
       /// How long each [page] took, asked one after another until [done]
-      /// holds, or for a minute.
+      /// holds, or for as long as a test waits ([hangAfter]).
       Future<List<Duration>> pagesUntil(
         Future<void> Function() page,
         bool Function() done,
       ) async {
         final took = <Duration>[];
-        final deadline = DateTime.now().add(const Duration(minutes: 1));
+        final deadline = DateTime.now().add(hangAfter);
         do {
           final watch = Stopwatch()..start();
           await page();
@@ -120,11 +117,11 @@ void main() {
           });
 
           group(
-            'when the server starts, '
-            'and the coordinator\'s page is asked again and again until each '
-            'chat\'s row shows "Follow the build",',
+            'when the server starts while the reads it makes apart at once are taken by reads elsewhere, '
+            'and the coordinator\'s page is asked three times, '
+            'and those reads end,',
             () {
-              late List<Duration> pages;
+              late List<String?> shownAtThirdPage;
               late List<String?> shown;
 
               setUpAll(() async {
@@ -137,6 +134,7 @@ void main() {
                 );
                 await decisions.start();
                 addTearDown(decisions.close);
+                final endReads = await holdReadsApart();
                 final after = await PauseWorld.start(
                   builder,
                   core: before.chats.core,
@@ -147,21 +145,28 @@ void main() {
                   for (final chatId in chats)
                     after.list.rowOf(chatId)?.runningCommand,
                 ];
-                pages = await pagesUntil(
-                  () => after.streams.page(coordinator.chatId),
+                for (var page = 1; page <= 3; page++) {
+                  await after.streams
+                      .page(coordinator.chatId)
+                      .timeout(hangAfter);
+                }
+                shownAtThirdPage = running();
+                await endReads();
+                await until(
                   () => running().every((shown) => shown == 'Follow the build'),
                 );
                 shown = running();
               });
 
-              // Asked again only while the reading goes on: a page that
-              // waited it out would leave two at most. Not by the clock,
-              // which the machine's load sets as the server starts beside
-              // its readers (S128).
+              // Its transcripts' reading waits behind the reads elsewhere,
+              // so it can't end before the page answers, which a page that
+              // waited it out never would (S91). Not by the clock, which
+              // the machine's load sets as the server starts beside its
+              // readers (S128).
               test(
-                'then the page answers three times at least while the server reads.',
+                'then the page answers three times before any chat\'s row shows "Follow the build".',
                 () {
-                  expect(pages, hasLength(greaterThanOrEqualTo(3)));
+                  expect(shownAtThirdPage, [null, null, null]);
                 },
               );
 
@@ -232,7 +237,6 @@ void main() {
               () =>
                   shown(coordinator.chatId) == 'Follow the build' &&
                   shown(second.chatId) == 'Follow the build',
-              within: const Duration(minutes: 1),
             );
             await world.chats.pause(second.chatId, session: 'second');
             await until(() => shown(second.chatId) == null);

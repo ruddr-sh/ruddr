@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../hc/support/waits.dart';
+
 /// The server the tests run as a process: one executable compiled from the
 /// current sources by `tool/test_server.sh`, reused by every test until the
 /// sources change, however many test files run at once. [target] is the
@@ -97,7 +99,7 @@ Future<List<int>> untilListening(
   Process process, {
   required String Function() output,
   int count = 1,
-  Duration within = const Duration(seconds: 90),
+  Duration within = hangAfter,
 }) async {
   var exited = false;
   unawaited(process.exitCode.then((_) => exited = true));
@@ -171,9 +173,8 @@ Future<(int, String)> startAndStop(
     final port = (await untilListening(
       server,
       output: output.toString,
-      within: const Duration(seconds: 60),
     )).single;
-    final deadline = DateTime.now().add(const Duration(seconds: 60));
+    final deadline = DateTime.now().add(hangAfter);
     while (readyz != 200 && DateTime.now().isBefore(deadline)) {
       try {
         final request = await client.get('127.0.0.1', port, '/readyz');

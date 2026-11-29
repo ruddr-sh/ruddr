@@ -1,8 +1,10 @@
 # A test's limit detects a hang; it measures no speed. The guard's runs yield
 # to the server and to each other, so at load 23 a passing review test takes
-# 20 to 26 s: twice the default, 60 s, keeps them passing. A file with its own
-# @Timeout keeps it.
-timeout: 2x
+# 20 to 26 s, and a land checks at a load of 18 to 36 on 15 CPUs: ten times
+# the default, 5 minutes, keeps them passing, above the 2 minutes a test
+# waits for what it expects (hangAfter; S253). A file with its own @Timeout
+# keeps it.
+timeout: 10x
 
 tags:
   integration: {}

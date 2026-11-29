@@ -1,5 +1,42 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:ruddr_server/src/transcripts/launch_reads.dart';
+import 'package:test/test.dart';
+
+import 'fixtures.dart';
+
+/// Takes the reads the server makes apart at once ([readsApart]), as reads
+/// elsewhere do, until the function it gives ends them: the server's reads
+/// apart wait behind them meanwhile (S91, S253). Each waits on a pipe of
+/// its own (mechanics only). Ended after the test or group that took them,
+/// if not before.
+Future<Future<void> Function()> holdReadsApart() async {
+  final folder = (await scratchFolder()).path;
+  final pipes = [for (var n = 0; n < readsApart; n++) '$folder/held-$n'];
+  final made = await Process.run('mkfifo', pipes);
+  if (made.exitCode != 0) throw StateError('mkfifo: ${made.stderr}');
+  final held = [for (final pipe in pipes) _heldOn(pipe)];
+  var ended = false;
+  Future<void> end() async {
+    if (ended) return;
+    ended = true;
+    for (final pipe in pipes) {
+      // Its read waits for the pipe's writer: one that writes nothing
+      // lets it end.
+      await (await File(pipe).open(mode: FileMode.writeOnly)).close();
+    }
+    await Future.wait(held);
+  }
+
+  addTearDown(end);
+  return end;
+}
+
+/// A read apart that lasts until [pipe] is written, and closed.
+Future<Uint8List> _heldOn(String pipe) =>
+    readApart(() => File(pipe).readAsBytesSync());
 
 /// Writes a Claude transcript of about [mib] MiB at [path], as long as the
 /// owner's are (S91: up to 1.3 GiB, 2.5 to 9.4 KiB a line): turns of a

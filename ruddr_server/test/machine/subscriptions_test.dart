@@ -3,6 +3,7 @@ import 'package:ruddr_server/src/machine/provider_accounts.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/subscriptions.dart';
 
@@ -342,7 +343,7 @@ void main() {
             final change = again.changes.first.then((_) => true);
             await again.readUnread();
             told = await change.timeout(
-              const Duration(seconds: 5),
+              hangAfter,
               onTimeout: () => false,
             );
           });

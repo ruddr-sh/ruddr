@@ -238,7 +238,6 @@ class StartedServer {
   /// Waits until what it printed holds [line].
   Future<void> untilSaid(String line) => until(
     () => output.contains(line),
-    within: const Duration(seconds: 60),
     what: 'the server to say "$line"',
   );
 

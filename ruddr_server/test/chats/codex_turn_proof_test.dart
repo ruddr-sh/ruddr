@@ -70,7 +70,7 @@ void main() {
               final record = await world.agents.until(
                 agent.chatId,
                 (record) => record.phase == m.AgentPhase.resting,
-                timeout: const Duration(seconds: 10),
+                timeout: hangAfter,
               );
 
               expect(record?.phase, m.AgentPhase.resting);
@@ -214,13 +214,13 @@ void main() {
                 log: logs.add,
                 titles: titles,
               );
-              await after.list.summarized.timeout(const Duration(seconds: 15));
+              await after.list.summarized.timeout(hangAfter);
               final record = await after.agents.until(
                 agent.chatId,
                 (record) => record.asks.any(
                   (it) => it.form == form && it.phase == m.AskPhase.answered,
                 ),
-                timeout: const Duration(seconds: 15),
+                timeout: hangAfter,
               );
               final ask = record?.asks.singleWhere((it) => it.form == form);
 
@@ -359,7 +359,7 @@ void main() {
                       it.what == m.Typing.resumeNote &&
                       it.phase == m.AskPhase.answered,
                 ),
-                timeout: const Duration(seconds: 10),
+                timeout: hangAfter,
               );
               final note = record?.asks
                   .where((it) => it.what == m.Typing.resumeNote)

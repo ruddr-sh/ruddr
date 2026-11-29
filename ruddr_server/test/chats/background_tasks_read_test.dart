@@ -142,7 +142,7 @@ void main() {
                 record = (await after.agents.until(
                   agent.chatId,
                   (record) => record.openMove?.kind == m.MoveKind.fresh,
-                  timeout: const Duration(seconds: 20),
+                  timeout: hangAfter,
                 ))!;
               });
 

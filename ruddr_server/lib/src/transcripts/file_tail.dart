@@ -39,7 +39,10 @@ final class FileTail {
     this.safetyPoll = const Duration(seconds: 2),
     this.maxLine = 32 * 1024 * 1024,
     void Function(String message)? log,
-  }) : _log = log ?? ((_) {}) {
+  }) : _log = log ?? ((_) {}),
+       // As the tail is made, not as it first looks: a file that appears
+       // in between was written after it, whole (S253).
+       _absentAtStart = from == null && !File(path).existsSync() {
     _start();
   }
 
@@ -57,6 +60,10 @@ final class FileTail {
 
   /// Where it started; null for the last whole line at the start.
   final int? from;
+
+  /// Whether, with no [from], [path] wasn't there as the tail was made: it
+  /// is read from its start once it appears.
+  final bool _absentAtStart;
 
   final void Function(String message) _log;
   final _lines = StreamController<List<TailLine>>(sync: true);
@@ -106,7 +113,7 @@ final class FileTail {
     if (_closed) return;
     if (from case final int start) {
       _offset = start;
-    } else if (appeared) {
+    } else if (_absentAtStart || appeared) {
       _offset = 0;
     } else {
       _offset = await wholeToOf(path) ?? 0;

@@ -8,8 +8,9 @@ import 'package:ruddr_server/src/generated/protocol.dart' show ChatListRow;
 
 /// How long a test waits for what it expects before it fails. A wait
 /// detects a hang and measures no speed: a passing test takes no longer for
-/// it, and a loaded machine never fails it.
-const hangAfter = Duration(seconds: 30);
+/// it, and a loaded machine never fails it. Minutes, as a land checks at a
+/// load of 18 to 36 on 15 CPUs, where 30 s ran out (S253).
+const hangAfter = Duration(minutes: 2);
 
 /// How long a test watches for what must not happen: a passing run ends on
 /// this wait, so it stays short, and every pass takes it whole.
