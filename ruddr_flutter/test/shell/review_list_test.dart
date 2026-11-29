@@ -534,7 +534,7 @@ Review withGeneratedFile() {
         author: ReviewPage.secondCommit.author,
         at: ReviewPage.secondCommit.at,
         files: [...ReviewPage.secondCommit.files, generated.path],
-        changes: [...ReviewPage.secondCommit.changes, 'g1'],
+        changes: [...?ReviewPage.secondCommit.changes, 'g1'],
       ),
     ],
     state: ReviewState(

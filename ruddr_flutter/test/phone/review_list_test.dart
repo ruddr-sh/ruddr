@@ -239,7 +239,7 @@ Review withFiveFiles() {
         at: ReviewPage.secondCommit.at,
         files: [...ReviewPage.secondCommit.files, ...more],
         changes: [
-          ...ReviewPage.secondCommit.changes,
+          ...?ReviewPage.secondCommit.changes,
           for (var at = 0; at < more.length; at++) 'f$at',
         ],
       ),

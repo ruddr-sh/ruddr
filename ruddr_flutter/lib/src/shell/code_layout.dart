@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/foundation.dart'
+    show clampDouble, mapEquals, precisionErrorTolerance;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding, Ticker;
 import 'package:flutter/widgets.dart';
@@ -10,6 +11,7 @@ import 'package:flutter/widgets.dart';
 import '../model/review.dart'
     show ReviewChange, ReviewFile, ReviewLine, ReviewLineKind;
 import '../theme/motion.dart';
+import '../widgets/wheel_glide.dart' show WheelGlidePosition;
 import 'code_wrap.dart';
 import 'review_code.dart';
 
@@ -40,6 +42,12 @@ import 'review_code.dart';
 /// line's own pixels: its row's [id], the [room] it takes whole, and the
 /// [lead] its first words take.
 typedef CodeCursorRoom = ({Object id, double room, double lead});
+
+/// A file whose lines are on their way that the code's view's top stands
+/// in ([CodeLayout.landingAt]): its row's id, [reading]; the row its lines'
+/// coming keeps where it stands, [keep], none for the code's start; and
+/// how far below the view's top that row's top stands, [at].
+typedef CodeLanding = ({Object reading, Object? keep, double at});
 
 /// The room what a line says at its end takes past its text, in a line's
 /// own pixels (A150, S201): show diff's or hide diff's, [diff], and the
@@ -96,6 +104,10 @@ class CodeLayout extends ChangeNotifier {
   /// ([CodeLine.saysDiff]), and the same change's count, on its change's
   /// first line ([CodeLine.same]).
   CodeEnds _ends = CodeEnds.none;
+
+  /// How tall the pane's view stands ([wrapAt]): the room a file whose
+  /// lines are on their way holds below its top while its lines wrap.
+  double _view = 0;
 
   /// The room [row]'s ends take past its text as its rows wrap: show
   /// diff's on a line whose room moves with it ([CodeLine.endsRoom]), and
@@ -184,6 +196,10 @@ class CodeLayout extends ChangeNotifier {
     if (end == null || row is! CodeLine) return _widest;
     return math.max(_widest, _widthOf(row, rowsOf(row.line)) + end.room);
   }
+
+  /// The indexes of the files whose lines are on their way
+  /// ([CodeFileReading]), in order, as the rows last stood.
+  List<int> _readings = const [];
 
   /// Which of its heights stand: a new one each time they change, but for
   /// the frames of their motions, which [moved] tells.
@@ -353,8 +369,21 @@ class CodeLayout extends ChangeNotifier {
     final CodeThread thread when _metrics.drawsPeek => thread.heightIn(
       _cards[thread.id],
     ),
+    CodeFileReading(:final lines) => _readingOf(lines),
     _ => _metrics.heightOf(row),
   };
+
+  /// How tall a file whose lines are on their way stands ([wrapAt]): as
+  /// many rows of lines and folds as they'll stand as, one at least; while
+  /// lines wrap, the pane's view at least, the room the code's view stops
+  /// at the end of ([stopBelow]).
+  double _readingOf(({int lines, int folds}) lines) {
+    final rows = math.max(
+      _metrics.line,
+      lines.lines * _metrics.line + lines.folds * _metrics.fold,
+    );
+    return _wrap.wraps ? math.max(_view, rows) : rows;
+  }
 
   /// How tall each thread inline stands open, its card with the room around
   /// it, by its row's id, as last measured ([measured]); and whether the
@@ -398,13 +427,25 @@ class CodeLayout extends ChangeNotifier {
   /// rows tall as it takes, and, once the frame is drawn, what follows
   /// their places hears of it ([moved]). A line that says show diff, or
   /// the same change's count, takes the room [ends] has for it past its
-  /// text. Whether any height changed.
+  /// text. A file whose lines are on their way holds the room they'll take,
+  /// line for line; while they wrap, which can't be known before they come,
+  /// the pane's [view] at least, the code's view stopping at its end, so
+  /// that nothing past it shows until they do ([stopBelow]; A169's ruling
+  /// at round 4; review.md, *Code first*).
+  /// Whether any height changed.
   bool wrapAt(
     CodeWrap wrap, {
     CodeMetrics metrics = CodeMetrics.desktop,
     CodeEnds ends = CodeEnds.none,
+    double view = 0,
   }) {
-    if (wrap == _wrap && metrics == _metrics && ends == _ends) return false;
+    if (wrap == _wrap &&
+        metrics == _metrics &&
+        ends == _ends &&
+        (view == _view || !wrap.wraps)) {
+      return false;
+    }
+    _view = view;
     _wrap = wrap;
     _columns = wrap.columns;
     _peekWrap = peekWrapOf(wrap);
@@ -568,6 +609,7 @@ class CodeLayout extends ChangeNotifier {
     _endsRow = _sameRow = _above = _whole = null;
     _widest = 0;
     final index = _index = _RowIndex();
+    final readings = _readings = <int>[];
     final tall = _metrics.line;
     // The lines growing open together, from the first of them, and how
     // tall those so far stand.
@@ -577,6 +619,7 @@ class CodeLayout extends ChangeNotifier {
       final row = rows[at];
       if (row is! CodeLine) {
         index.other(at, row);
+        if (row is CodeFileReading) readings.add(at);
         // A change's removed lines folding together, as tall as their rows.
         own[at] = row is CodeFolding ? restOf(row) : _heightOf(row);
         measured[at] = 1;
@@ -850,6 +893,63 @@ class CodeLayout extends ChangeNotifier {
 
   /// How tall the code is, with the room at its foot, as it stands now.
   double get extent => offsetOf(_rows.length) + _metrics.foot;
+
+  /// How near the code's view's top a row's top stands to count as at it:
+  /// a view stopped at a row can stand off it by a rounding.
+  static const _atTop = .5;
+
+  /// Where the code's view's top can stand at most, standing [top] down the
+  /// code: while its lines wrap, at the top of the first file at or below
+  /// it whose lines are on their way, whose room is as tall as the view
+  /// ([wrapAt]), so that nothing below that file shows until its lines
+  /// come; none while its lines don't wrap, their heights known, or with
+  /// no such file (A169's ruling at round 4). A file standing across the
+  /// view's top counts as above it, and a jump goes where it aims, the
+  /// stop then the first such file at or below where it lands.
+  double? stopBelow(double top) {
+    final readings = _readings;
+    if (!_wrap.wraps || readings.isEmpty) return null;
+    var low = 0, high = readings.length;
+    while (low < high) {
+      final middle = (low + high) ~/ 2;
+      if (offsetOf(readings[middle]) < top - _atTop) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    return low == readings.length ? null : offsetOf(readings[low]);
+  }
+
+  /// The file whose lines are on their way that the code's view's top
+  /// stands in, [top] down the code, as the row its lines' coming keeps
+  /// where it stands ([landedAt]): the row after it, for a file standing
+  /// across the view's top, which counts as above it, so that its lines
+  /// grow it upward and what shows below it stays; else the row before
+  /// it, its head, so that its lines come where it stands; none while the
+  /// view's top stands in no such file.
+  CodeLanding? landingAt(double top) {
+    final at = rowAt(top);
+    if (at == null || _rows[at] is! CodeFileReading) return null;
+    final across = offsetOf(at) < top - _atTop;
+    final keep = across && at + 1 < _rows.length ? at + 1 : at - 1;
+    return (
+      reading: _rows[at].id,
+      keep: keep < 0 ? null : _rows[keep].id,
+      at: (keep < 0 ? _metrics.top : offsetOf(keep)) - top,
+    );
+  }
+
+  /// Where the code's view's top stands now so that [landing]'s row stands
+  /// where it stood, once its file's lines came; none while they're on
+  /// their way still, or with its row gone.
+  double? landedAt(CodeLanding landing) {
+    if (indexOf(landing.reading) != null) return null;
+    final keep = landing.keep;
+    final at = keep == null ? null : indexOf(keep);
+    if (keep != null && at == null) return null;
+    return (at == null ? _metrics.top : offsetOf(at)) - landing.at;
+  }
 
   /// How far down [position]'s view can stand, as the code stands now:
   /// past its list's extent while the list hasn't laid out the lines just
@@ -1425,4 +1525,95 @@ class CodeMotion extends Animation<double>
       'CodeMotion(${_start.toStringAsFixed(2)} → '
       '${_to.toStringAsFixed(2)}, ${_value.toStringAsFixed(2)}, '
       '${_clock._motions.length} moving)';
+}
+
+/// The scroll of a review's code, whose wheel glides ([WheelGlidePosition]),
+/// which keeps what its view shows as files' lines come, by [layout]
+/// (A169's ruling at round 4):
+/// - while its lines wrap, its view stops at the first file at or below
+///   its top whose lines are on their way ([CodeLayout.stopBelow]);
+/// - as the file its view's top stands in gets its lines, the row it keeps
+///   stays where it stood ([CodeLayout.landingAt]), even where that takes
+///   the view above the code's start or past its end: the room it stands
+///   in there goes as a later scroll or jump takes it back into the code.
+class CodeScrollController extends ScrollController {
+  CodeScrollController(this.layout);
+
+  final CodeLayout layout;
+
+  @override
+  ScrollPosition createScrollPosition(
+    ScrollPhysics physics,
+    ScrollContext context,
+    ScrollPosition? oldPosition,
+  ) => _CodeScrollPosition(
+    layout,
+    physics: physics,
+    context: context,
+    initialPixels: initialScrollOffset,
+    keepScrollOffset: keepScrollOffset,
+    oldPosition: oldPosition,
+    debugLabel: debugLabel,
+  );
+}
+
+class _CodeScrollPosition extends ScrollPositionWithSingleContext
+    with WheelGlidePosition {
+  _CodeScrollPosition(
+    this.layout, {
+    required super.physics,
+    required super.context,
+    super.initialPixels,
+    super.keepScrollOffset,
+    super.oldPosition,
+    super.debugLabel,
+  });
+
+  final CodeLayout layout;
+
+  /// The file whose lines are on their way its view's top stood in as it
+  /// was last laid out, with the row its lines' coming keeps.
+  CodeLanding? _landing;
+
+  /// The room above the code's start and past its end its view stands in,
+  /// kept as a file's lines came, each going as the view comes back into
+  /// the code.
+  double _above = 0;
+  double _past = 0;
+
+  @override
+  double get minScrollExtent => super.minScrollExtent - _above;
+
+  @override
+  double get maxScrollExtent {
+    final max = super.maxScrollExtent + _past;
+    if (!hasPixels) return max;
+    final stop = layout.stopBelow(pixels);
+    return stop == null ? max : math.max(minScrollExtent, math.min(max, stop));
+  }
+
+  @override
+  bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
+    if (hasPixels) {
+      if (_landing case final landing?) {
+        if (layout.landedAt(landing) case final to?) {
+          _landing = null;
+          _above = math.max(0, minScrollExtent - to);
+          _past = math.max(0, to - maxScrollExtent);
+          if ((to - pixels).abs() > precisionErrorTolerance) {
+            correctPixels(to);
+            return false;
+          }
+        }
+      }
+      _above = clampDouble(minScrollExtent - pixels, 0, _above);
+      _past = clampDouble(pixels - maxScrollExtent, 0, _past);
+    }
+    final applied = super.applyContentDimensions(
+      minScrollExtent,
+      maxScrollExtent,
+    );
+    if (applied && hasPixels) _landing = layout.landingAt(pixels);
+    return applied;
+  }
 }

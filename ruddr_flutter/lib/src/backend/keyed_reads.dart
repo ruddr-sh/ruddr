@@ -29,6 +29,10 @@ final class KeyedReads<K> {
   /// Whether a read for [key] is on its way that would land now.
   bool reading(K key) => _newest[key]?.lands ?? false;
 
+  /// What [key] is at now, as a read begun for it now would take it; null
+  /// for reads whose keys are at nothing of their own.
+  Object? atOf(K key) => _atNow?.call(key);
+
   /// Drops [key]'s read on its way, what it was for let go.
   void drop(K key) => _newest.remove(key);
 

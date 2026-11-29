@@ -427,8 +427,14 @@ abstract interface class ServerApi {
   /// `reviews.seen(pageId)`.
   Future<void> seenReview(int pageId);
 
-  /// `reviews.foldedChange(pageId, path)`.
-  Future<wire.ReviewChange> reviewFoldedChange(int pageId, String path);
+  /// `reviews.changes(pageId, path)` (S224).
+  Future<wire.ReviewChanges?> reviewChanges(int pageId, String path);
+
+  /// `reviews.commitChanges(pageId, commits)` (S224).
+  Future<List<wire.ReviewCommitChanges>> reviewCommitChanges(
+    int pageId,
+    List<String> commits,
+  );
 
   /// `reviews.lines(pageId, path, side, from, to)`.
   Future<wire.ReviewLines> reviewLines(
@@ -1325,8 +1331,14 @@ class ClientApi implements ServerApi {
   Future<void> seenReview(int pageId) => client.reviews.seen(pageId);
 
   @override
-  Future<wire.ReviewChange> reviewFoldedChange(int pageId, String path) =>
-      client.reviews.foldedChange(pageId, path);
+  Future<wire.ReviewChanges?> reviewChanges(int pageId, String path) =>
+      client.reviews.changes(pageId, path);
+
+  @override
+  Future<List<wire.ReviewCommitChanges>> reviewCommitChanges(
+    int pageId,
+    List<String> commits,
+  ) => client.reviews.commitChanges(pageId, commits);
 
   @override
   Future<wire.ReviewLines> reviewLines(

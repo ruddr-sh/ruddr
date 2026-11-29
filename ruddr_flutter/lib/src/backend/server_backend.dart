@@ -1910,6 +1910,28 @@ final class ServerBackend implements Backend {
           : (ends: shown.endsOf(path), resolved: announced(shown, path));
     });
 
+    // Each file's reads of its changes' lines (S224), by its path, at its
+    // ends: only the newest lands, while they stand.
+    final linesReads = KeyedReads<String>((path) => review?.endsOf(path));
+
+    // Each commit's reads of its lens (S224), by its key, at its folder's
+    // ends, as the review's commits name them: only the newest lands, while
+    // they stand.
+    final lensReads = KeyedReads<String>((key) {
+      final commit = review?.commitOf(key);
+      return commit == null
+          ? null
+          : (
+              commit.folderKey,
+              review?.folders
+                  .where((folder) => folder.key == commit.folderKey)
+                  .map((folder) => (folder.base, folder.at))
+                  .firstOrNull,
+              review?.base,
+              review?.head,
+            );
+    });
+
     // The one way a read of a file's code enters the store (S161,
     // review-speed/p3 A), whichever path brought it: kept only while its
     // ends are its file's and its evidence, the base it was read against
@@ -1984,11 +2006,133 @@ final class ServerBackend implements Backend {
       );
     }
 
-    void show(String path, bool opened) {
+    void given(Review read) {
+      if (identical(read, review)) return;
+      review = read;
+      if (!out.isClosed) out.add(read);
+    }
+
+    // A file shown: its changes' lines and their commits, read for it alone
+    // at its ends until they come (S224; review.md, *Code first*); a folded
+    // file's are its fold's, read as it opens. One that failed says why,
+    // and is asked again the next time it's shown; one that came for other
+    // ends, as its folder moved, is asked again then too.
+    void showLines(ReviewFile file, {required bool again}) {
+      if (file.folded || file.linesIn || linesReads.reading(file.path)) return;
+      if (!again && review!.linesFailed.containsKey(file.path)) return;
+      final read = linesReads.begin(file.path);
+      given(review!.withLinesFailed(file.path, null));
+      unawaited(
+        _api
+            .reviewChanges(page.value, file.path)
+            .then(
+              (changes) {
+                final lands = read.lands;
+                read.end();
+                final shown = review;
+                if (!lands || changes == null || shown == null) return;
+                given(shown.withChangesOf(reviewChangesReadOf(changes)));
+              },
+              onError: (Object error) {
+                final lands = read.lands;
+                read.end();
+                final shown = review;
+                if (!lands || shown == null) return;
+                given(shown.withLinesFailed(file.path, error));
+              },
+            ),
+      );
+    }
+
+    // The commits asked for (S224), whose lenses are read together once
+    // the frame that asked them is done, as many rows show at once, those
+    // whose reading failed asked again among them; and those the server
+    // answered none for, by what their folders were at then, asked again
+    // only once their folders move.
+    final lensesAsked = <String>{};
+    final lensesAgain = <String>{};
+    var lensesFlush = false;
+    final lensesNone = <String, Object?>{};
+
+    void readLenses() {
+      lensesFlush = false;
+      final now = review;
+      if (now == null) return lensesAsked.clear();
+      final keys = [
+        for (final key in lensesAsked)
+          if (now.commitOf(key) case final commit?
+              when commit.changes == null &&
+                  (!now.lensesFailed.containsKey(commit.key) ||
+                      lensesAgain.contains(commit.key)) &&
+                  !lensReads.reading(commit.key) &&
+                  !(lensesNone.containsKey(commit.key) &&
+                      lensesNone[commit.key] == lensReads.atOf(commit.key)))
+            commit.key,
+      ];
+      lensesAsked.clear();
+      lensesAgain.clear();
+      if (keys.isEmpty) return;
+      final reads = [for (final key in keys) lensReads.begin(key)];
+      given(now.withLensesFailed(keys, null));
+      // The keys whose reads land, each read ended.
+      List<String> ended() {
+        final landed = [
+          for (final read in reads)
+            if (read.lands) read.key,
+        ];
+        for (final read in reads) {
+          read.end();
+        }
+        return landed;
+      }
+
+      unawaited(
+        _api
+            .reviewCommitChanges(page.value, keys)
+            .then(
+              (lenses) {
+                final landed = ended().toSet();
+                final shown = review;
+                if (shown == null) return;
+                final told = {for (final lens in lenses) lens.commit};
+                for (final key in landed) {
+                  if (!told.contains(key)) {
+                    lensesNone[key] = lensReads.atOf(key);
+                  }
+                }
+                given(
+                  shown.withLenses([
+                    for (final lens in lenses)
+                      if (landed.contains(lens.commit)) reviewLensOf(lens),
+                  ]),
+                );
+              },
+              onError: (Object error) {
+                final landed = ended();
+                final shown = review;
+                if (shown == null) return;
+                given(shown.withLensesFailed(landed, error));
+              },
+            ),
+      );
+    }
+
+    void showCommits(Iterable<String> keys, bool again) {
+      if (review == null) return;
+      lensesAsked.addAll(keys);
+      if (again) lensesAgain.addAll(keys);
+      if (lensesFlush) return;
+      lensesFlush = true;
+      scheduleMicrotask(readLenses);
+    }
+
+    void show(String path, bool opened, bool again) {
       final now = review;
       if (now == null) return;
       final file = now.files.where((file) => file.path == path).firstOrNull;
-      if (file == null || file.binary || file.generated) return;
+      if (file == null || file.binary) return;
+      showLines(file, again: again);
+      if (file.generated) return;
       if (!file.folded) {
         showTexts(file);
       } else if (!opened) {
@@ -2018,6 +2162,7 @@ final class ServerBackend implements Backend {
     out = StreamController<Review>(
       onListen: () {
         (_reviewShows[page] ??= {}).add(show);
+        (_reviewCommitShows[page] ??= {}).add(showCommits);
         events = _watched(
           () => _api.watchReview(page.value),
         ).listen(told, onError: out.addError, onDone: out.close);
@@ -2025,6 +2170,10 @@ final class ServerBackend implements Backend {
       onCancel: () {
         _reviewShows[page]?.remove(show);
         if (_reviewShows[page]?.isEmpty ?? false) _reviewShows.remove(page);
+        _reviewCommitShows[page]?.remove(showCommits);
+        if (_reviewCommitShows[page]?.isEmpty ?? false) {
+          _reviewCommitShows.remove(page);
+        }
 
         return events?.cancel();
       },
@@ -2034,12 +2183,34 @@ final class ServerBackend implements Backend {
 
   /// Each review's streams' shows of a file ([showReviewFile]), by its
   /// page.
-  final _reviewShows = <PageId, Set<void Function(String path, bool opened)>>{};
+  final _reviewShows =
+      <PageId, Set<void Function(String path, bool opened, bool again)>>{};
 
   @override
-  void showReviewFile(PageId page, String path, {bool opened = false}) {
+  void showReviewFile(
+    PageId page,
+    String path, {
+    bool opened = false,
+    bool again = false,
+  }) {
     for (final show in [...?_reviewShows[page]]) {
-      show(path, opened);
+      show(path, opened, again);
+    }
+  }
+
+  /// Each review's streams' asks of its commits' lenses
+  /// ([showReviewCommits]), by its page.
+  final _reviewCommitShows =
+      <PageId, Set<void Function(Iterable<String> commits, bool again)>>{};
+
+  @override
+  void showReviewCommits(
+    PageId page,
+    Iterable<String> commits, {
+    bool again = false,
+  }) {
+    for (final show in [...?_reviewCommitShows[page]]) {
+      show(commits, again);
     }
   }
 
@@ -2099,8 +2270,11 @@ final class ServerBackend implements Backend {
   Future<void> seeReview(PageId page) => _api.seenReview(page.value);
 
   @override
-  Future<ReviewChange> reviewFoldedChange(PageId page, String path) async =>
-      reviewChangeOf(await _api.reviewFoldedChange(page.value, path));
+  Future<ReviewChangesRead?> reviewChanges(PageId page, String path) async =>
+      switch (await _api.reviewChanges(page.value, path)) {
+        final read? => reviewChangesReadOf(read),
+        null => null,
+      };
 
   @override
   Future<ReviewLinesRead> reviewLines(

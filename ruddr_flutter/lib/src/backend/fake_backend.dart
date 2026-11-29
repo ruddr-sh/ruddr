@@ -5124,13 +5124,40 @@ class FakeBackend implements Backend {
   static String _pathAt(ReviewFile file, CodeSide side) =>
       side == CodeSide.base ? file.from ?? file.path : file.path;
 
-  /// A file shown: its texts given once, as the server sends them by
-  /// their blobs (S172), when it [sendsTexts]; a folded file's never, its
-  /// lines read as its fold opens (S202).
+  /// Whether its reviews come in stages, as the server sends them since
+  /// S224 (review.md, *Code first*): the list first, each change with its
+  /// counts and none of its lines or commits, each commit with no lens and
+  /// its row uncounted; then each file's lines once it's shown, read for it
+  /// alone ([reviewChanges]), and each commit's lens once it's asked
+  /// ([showReviewCommits]). Without it, whole, as before.
+  bool sendsStaged = false;
+
+  /// Each review's files whose lines were given, by their paths; those
+  /// being read; and why those whose read failed couldn't be read.
+  final _linesSent = <PageId, Set<String>>{};
+  final _linesReading = <(PageId, String)>{};
+  final _linesFailed = <PageId, Map<String, Object>>{};
+
+  /// Each review's commits whose lenses were given, by their keys, and
+  /// those being read; and why those whose read failed couldn't be read.
+  final _lensesSent = <PageId, Set<String>>{};
+  final _lensesReading = <(PageId, String)>{};
+  final _lensesFailed = <PageId, Map<String, Object>>{};
+
+  /// A file shown: its lines read once, when it [sendsStaged], as the
+  /// server's store reads them (S224); its texts given once, as the server
+  /// sends them by their blobs (S172), when it [sendsTexts]; a folded
+  /// file's never, its lines read as its fold opens (S202).
   @override
-  void showReviewFile(PageId page, String path, {bool opened = false}) {
+  void showReviewFile(
+    PageId page,
+    String path, {
+    bool opened = false,
+    bool again = false,
+  }) {
     reviewFilesShown.add('${page.value} $path${opened ? ' opened' : ''}');
     final review = _reviews[page];
+    if (sendsStaged && review != null) _showLines(page, path, again: again);
     if (!sendsTexts || review == null) return;
     final file = review.fileAt(path);
     if (file == null || file.binary || file.folded) return;
@@ -5148,6 +5175,110 @@ class FakeBackend implements Backend {
     }
 
     unawaited(give());
+  }
+
+  /// File [path]'s lines in review [page], read once for its ends, until
+  /// they come, as the server's store reads them (S224): one that failed
+  /// says why, and is read again only [again].
+  void _showLines(PageId page, String path, {required bool again}) {
+    final file = _reviews[page]?.fileAt(path);
+    if (file == null || file.folded || file.binary) return;
+    final sent = _linesSent[page] ??= {};
+    final failed = _linesFailed[page] ??= {};
+    if (sent.contains(path) || (!again && failed.containsKey(path))) return;
+    if (!_linesReading.add((page, path))) return;
+    if (failed.remove(path) != null) _tellReviewOf(page);
+    Future<void> give() async {
+      try {
+        if (await reviewChanges(page, path) != null) sent.add(path);
+      } on Object catch (error) {
+        failed[path] = error;
+      } finally {
+        _linesReading.remove((page, path));
+      }
+      _tellReviewOf(page);
+    }
+
+    unawaited(give());
+  }
+
+  /// Each ask of commits' lenses read ([showReviewCommits]), in order, as
+  /// the keys each read asked for together.
+  final reviewLensesRead = <List<String>>[];
+
+  /// What the next reads of commits' lenses wait for before the server
+  /// answers them, in order, as from a slow server.
+  final reviewLensesWait = <Future<void>>[];
+
+  /// What reads of commits' lenses fail with, by a commit's key, while set,
+  /// as a server that can't read them: a read that asks one fails whole.
+  final reviewLensesFailures = <String, Object>{};
+
+  /// The commits asked for since the last read, read together once the
+  /// frame that asked them is done, as the server's store reads them; and
+  /// those whose reading failed asked again among them.
+  final _lensesAsked = <PageId, Set<String>>{};
+  final _lensesAgain = <PageId, Set<String>>{};
+
+  @override
+  void showReviewCommits(
+    PageId page,
+    Iterable<String> commits, {
+    bool again = false,
+  }) {
+    if (!sendsStaged || _reviews[page] == null) return;
+    if (again) (_lensesAgain[page] ??= {}).addAll(commits);
+    final asked = _lensesAsked[page];
+    if (asked != null) {
+      asked.addAll(commits);
+      return;
+    }
+    _lensesAsked[page] = {...commits};
+    scheduleMicrotask(() => unawaited(_readLenses(page)));
+  }
+
+  /// The lenses review [page]'s commits asked for are read together, as
+  /// `reviews.commitChanges` reads them (S224), each told in its stream,
+  /// its row counted; one whose read failed, only asked again.
+  Future<void> _readLenses(PageId page) async {
+    final asked = _lensesAsked.remove(page) ?? const <String>{};
+    final again = _lensesAgain.remove(page) ?? const <String>{};
+    final review = _reviews[page];
+    final sent = _lensesSent[page] ??= {};
+    final failed = _lensesFailed[page] ??= {};
+    final keys = [
+      for (final key in asked)
+        if (review?.commitOf(key) case final commit?
+            when !sent.contains(commit.key) &&
+                (!failed.containsKey(commit.key) ||
+                    again.contains(commit.key)) &&
+                _lensesReading.add((page, commit.key)))
+          commit.key,
+    ];
+    if (keys.isEmpty) return;
+    reviewLensesRead.add(keys);
+    keys.forEach(failed.remove);
+    try {
+      await _waitFirst(reviewLensesWait);
+      for (final key in keys) {
+        if (reviewLensesFailures[key] case final failure?) throw failure;
+      }
+      sent.addAll(keys);
+    } on Object catch (error) {
+      for (final key in keys) {
+        failed[key] = error;
+      }
+    } finally {
+      for (final key in keys) {
+        _lensesReading.remove((page, key));
+      }
+    }
+    _tellReviewOf(page);
+  }
+
+  /// Tells review [page]'s watches it as it stands now.
+  void _tellReviewOf(PageId page) {
+    if (_reviews[page] case final now?) _reviewChanges.add(now);
   }
 
   /// A page this backend has no review of ends its watch with an error, as
@@ -5202,7 +5333,7 @@ class FakeBackend implements Backend {
   /// ([reviewFoldedChange]); when it [sendsTexts], each file naming its
   /// blobs, and the texts given so far (S172).
   Review _sentOf(Review review) {
-    final sent = _foldedSentOf(review);
+    final sent = _stagedOf(_foldedSentOf(review));
     if (!sendsTexts) return sent;
     String? blobAt(ReviewFile file, CodeSide side) =>
         file.binary ||
@@ -5233,6 +5364,7 @@ class FakeBackend implements Backend {
             uncommitted: file.uncommitted,
             oldBlob: blobAt(file, CodeSide.base),
             newBlob: blobAt(file, CodeSide.head),
+            linesIn: file.linesIn,
           ),
       ],
       commits: sent.commits,
@@ -5242,7 +5374,107 @@ class FakeBackend implements Backend {
       units: sent.units,
       path: sent.path,
       wslDistro: sent.wslDistro,
+      linesFailed: sent.linesFailed,
+      lensesFailed: sent.lensesFailed,
     ).withTexts(_textsSent[review.page] ?? const {});
+  }
+
+  /// [review] as the server sends it in stages (S224), when it
+  /// [sendsStaged]: each file's changes with their counts and none of
+  /// their lines or commits but those given as it showed, each commit's
+  /// lens null, its row uncounted, but those given as it was asked.
+  Review _stagedOf(Review review) {
+    if (!sendsStaged) return review;
+    final page = review.page;
+    final lines = _linesSent[page] ?? const <String>{};
+    final lenses = _lensesSent[page] ?? const <String>{};
+    ReviewChange bare(ReviewChange change) {
+      int count(ReviewLineKind kind) =>
+          change.lines.where((line) => line.kind == kind).length;
+      return ReviewChange(
+        id: change.id,
+        oldStart: change.oldStart,
+        oldCount: change.oldCount,
+        newStart: change.newStart,
+        newCount: change.newCount,
+        lines: const [],
+        same: change.same,
+        added: change.lines.isEmpty
+            ? change.added
+            : count(ReviewLineKind.added),
+        removed: change.lines.isEmpty
+            ? change.removed
+            : count(ReviewLineKind.removed),
+      );
+    }
+
+    final state = review.state;
+    return Review(
+      page: page,
+      source: review.source,
+      url: review.url,
+      title: review.title,
+      branch: review.branch,
+      baseBranch: review.baseBranch,
+      base: review.base,
+      head: review.head,
+      files: [
+        for (final file in review.files)
+          if (file.folded || file.binary || lines.contains(file.path))
+            file
+          else
+            file.withChanges([
+              for (final change in file.changes) bare(change),
+            ], linesIn: false),
+      ],
+      commits: [
+        for (final commit in review.commits)
+          if (lenses.contains(commit.key))
+            commit
+          else
+            ReviewCommit(
+              sha: commit.sha,
+              subject: commit.subject,
+              author: commit.author,
+              at: commit.at,
+              files: commit.files,
+              changes: null,
+              key: commit.key,
+              folderKey: commit.folderKey,
+              uncommitted: commit.uncommitted,
+              parents: commit.parents,
+              message: commit.message,
+              landed: commit.landed,
+            ),
+      ],
+      state: ReviewState(
+        head: state.head,
+        seenHead: state.seenHead,
+        seenAt: state.seenAt,
+        seen: state.seen,
+        marked: state.marked,
+        since: state.since,
+        files: state.files,
+        commits: [
+          for (final row in state.commits)
+            if (lenses.contains(row.key))
+              row
+            else
+              ReviewRow(key: row.key, group: row.group, changes: null),
+        ],
+        changed: state.changed,
+        resolvedBases: state.resolvedBases,
+      ),
+      code: review.code,
+      texts: review.texts,
+      folders: review.folders,
+      units: review.units,
+      pushes: review.pushes,
+      path: review.path,
+      wslDistro: review.wslDistro,
+      linesFailed: Map.unmodifiable(_linesFailed[page] ?? const {}),
+      lensesFailed: Map.unmodifiable(_lensesFailed[page] ?? const {}),
+    );
   }
 
   /// [review] with each folded file's one change as the server sends it
@@ -5287,30 +5519,44 @@ class FakeBackend implements Backend {
       newCount: count(ReviewLineKind.added),
       lines: lines ? change.lines : const [],
       commits: change.commits,
+      added: count(ReviewLineKind.added),
+      removed: count(ReviewLineKind.removed),
     );
   }
 
-  /// Each folded file whose one change was read, in order, by its path.
-  final reviewFoldedRead = <String>[];
+  /// Each file whose changes' lines were read ([reviewChanges]), a folded
+  /// one's as its fold opened, in order, by its path.
+  final reviewChangesRead = <String>[];
 
-  /// What the next reads of a folded file's change wait for before the
-  /// server answers them, in order, as from a slow server.
-  final reviewFoldedWait = <Future<void>>[];
+  /// What the next reads of a file's lines wait for before the server
+  /// answers them, in order, as from a slow server.
+  final reviewChangesWait = <Future<void>>[];
 
-  /// Folded file [path]'s one change with its lines, as the server's
-  /// `reviews.foldedChange` reads it (S160, S202); a file the review
-  /// doesn't hold folded is refused, in its words.
+  /// What reads of a file's lines fail with, by its path, while set, as a
+  /// server that can't read it.
+  final reviewChangesFailures = <String, Object>{};
+
+  /// The changes of file [path] with their lines and commits, as the
+  /// server's `reviews.changes` reads them (S224), a folded file's one
+  /// change's as its fold opens (S160, S202); a file the review doesn't
+  /// hold is refused, in its words.
   @override
-  Future<ReviewChange> reviewFoldedChange(PageId page, String path) async {
-    reviewFoldedRead.add(path);
-    await _waitFirst(reviewFoldedWait);
-    final file = _reviews[page]?.files
-        .where((file) => file.path == path && file.folded)
-        .firstOrNull;
-    if (file == null) {
-      throw Refused('the review holds no folded file $path');
+  Future<ReviewChangesRead?> reviewChanges(PageId page, String path) async {
+    reviewChangesRead.add(path);
+    await _waitFirst(reviewChangesWait);
+    if (reviewChangesFailures[path] case final failure?) throw failure;
+    final review = _reviews[page];
+    final file = review?.fileAt(path);
+    if (review == null || file == null) {
+      throw Refused('the review holds no file $path');
     }
-    return _foldedOf(file, lines: true);
+    final ends = review.endsOf(path);
+    return (
+      base: ends.base,
+      head: ends.head,
+      path: path,
+      changes: file.folded ? [_foldedOf(file, lines: true)] : file.changes,
+    );
   }
 
   /// Review [page] as the server reads it now.
@@ -5419,14 +5665,17 @@ class FakeBackend implements Backend {
   Future<void> markReviewCommit(PageId page, String sha, bool marked) {
     final commit = _reviews[page]?.commitOf(sha);
     if (commit == null) throw Refused('the review has no commit $sha');
+    final changes = commit.changes ?? const <String>[];
+    // Its mark reads its lens (S224), which its stream tells from then on.
+    if (sendsStaged) (_lensesSent[page] ??= {}).add(commit.key);
     reviewMarks.add((
       page: page,
-      changes: commit.changes,
+      changes: changes,
       file: null,
       commit: sha,
       marked: marked,
     ));
-    return _marking(page, commit.changes, marked);
+    return _marking(page, changes, marked);
   }
 
   /// Marks [changes] of review [page], or takes their marks back, as the

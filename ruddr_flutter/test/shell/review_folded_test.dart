@@ -125,7 +125,7 @@ void main() {
           await openReviewExpanded(tester);
 
           expect(
-            [codeShown(tester), backend.reviewFoldedRead],
+            [codeShown(tester), backend.reviewChangesRead],
             [
               ['3 lines added, too many to show at once'],
               <String>[],
@@ -225,7 +225,7 @@ void main() {
           await letPageSettle(tester);
 
           expect(
-            [backend.reviewFoldedRead, codeShown(tester)],
+            [backend.reviewChangesRead, codeShown(tester)],
             [
               ['bench/results.json'],
               ['1 + {', '2 +   "runs": 3', '3 + }'],
@@ -503,7 +503,7 @@ void main() {
 
           expect(
             [
-              backend.reviewFoldedRead,
+              backend.reviewChangesRead,
               codeLine(definition).evaluate().isNotEmpty &&
                   tester
                       .getRect(reviewCode)

@@ -484,20 +484,31 @@ void main() {
 
       setUp(() {
         api = FakeApi()
-          ..reviewFolded[(reviewPage, 'lib/picker.g.dart')] = wire.ReviewChange(
-            id: 'g1',
-            oldStart: 0,
-            oldCount: 0,
-            newStart: 0,
-            newCount: 1,
-            lines: [
-              wire.ReviewLine(
-                kind: wire.ReviewLineKind.added,
-                newLine: 1,
-                text: 'part of picker;',
+          ..reviewChangesOf[(
+            reviewPage,
+            'lib/picker.g.dart',
+          )] = wire.ReviewChanges(
+            base: 'b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0',
+            head: first,
+            path: 'lib/picker.g.dart',
+            changes: [
+              wire.ReviewChange(
+                id: 'g1',
+                oldStart: 0,
+                oldCount: 0,
+                newStart: 0,
+                newCount: 1,
+                lines: [
+                  wire.ReviewLine(
+                    kind: wire.ReviewLineKind.added,
+                    newLine: 1,
+                    text: 'part of picker;',
+                  ),
+                ],
+                commits: ['c1c1c1c'],
+                added: 1,
               ),
             ],
-            commits: ['c1c1c1c'],
           );
       });
 
@@ -505,9 +516,10 @@ void main() {
         'when its fold opens, '
         'then the server is asked for its change, which comes with its line, its count and its commit.',
         () async {
-          final change = await backendOver(
+          final read = await backendOver(
             api,
-          ).reviewFoldedChange(const PageId(reviewPage), 'lib/picker.g.dart');
+          ).reviewChanges(const PageId(reviewPage), 'lib/picker.g.dart');
+          final change = read!.changes.single;
 
           expect(
             [
@@ -521,7 +533,7 @@ void main() {
               change.commits,
             ],
             [
-              ['reviewFoldedChange', reviewPage, 'lib/picker.g.dart'],
+              ['reviewChanges', reviewPage, 'lib/picker.g.dart'],
               'g1',
               [0, 1],
               [

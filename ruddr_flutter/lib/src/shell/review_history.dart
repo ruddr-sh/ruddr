@@ -13,6 +13,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
+import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import 'code_wrap.dart' show codeWrapsProvider;
@@ -210,12 +211,20 @@ class HistoryStandings {
   /// How [commit] stands, by its row: nothing of it left once it holds no
   /// change at the head; reviewed once its row is, or counts none left;
   /// else with the changes its row counts left, none for one of generated
-  /// code alone, which counts none until reviewed (S160).
-  ({HistoryMarkKind mark, int left}) of(ReviewCommit commit) {
-    if (commit.changes.isEmpty) return (mark: HistoryMarkKind.gone, left: 0);
+  /// code alone, which counts none until reviewed (S160). One whose lens
+  /// isn't read yet (S224) stands in its row's group, reviewed or with
+  /// changes left, their count null until it's read.
+  ({HistoryMarkKind mark, int? left}) of(ReviewCommit commit) {
+    final changes = commit.changes;
     final row = _rows[commit.key];
+    if (changes == null) {
+      return row?.group == ReviewGroup.reviewed
+          ? (mark: HistoryMarkKind.done, left: 0)
+          : (mark: HistoryMarkKind.left, left: null);
+    }
+    if (changes.isEmpty) return (mark: HistoryMarkKind.gone, left: 0);
     if (row == null) {
-      return (mark: HistoryMarkKind.left, left: commit.changes.length);
+      return (mark: HistoryMarkKind.left, left: changes.length);
     }
     return switch (row.group) {
       ReviewGroup.reviewed => (mark: HistoryMarkKind.done, left: 0),
@@ -230,9 +239,10 @@ class HistoryStandings {
       _rows[commit.key]?.group == ReviewGroup.generated;
 
   /// How many of [commit]'s changes the review counts: those of its files
-  /// that aren't generated code, as All changes counts its own.
-  int countedOf(ReviewCommit commit) =>
-      commit.changes.where((id) => !_generated.contains(id)).length;
+  /// that aren't generated code, as All changes counts its own; null while
+  /// its lens isn't read (S224).
+  int? countedOf(ReviewCommit commit) =>
+      commit.changes?.where((id) => !_generated.contains(id)).length;
 }
 
 /// A commit's mark on History's line (round 4's `.tdot`, `.tdot.ok`,
@@ -573,13 +583,18 @@ class _Count extends StatelessWidget {
   });
 
   final HistoryMarkKind mark;
-  final int left;
+
+  /// How many of its changes are left; null while they aren't counted, as
+  /// before its lens is read (S224), its place empty until the count fades
+  /// in there.
+  final int? left;
   final bool generated;
   final bool big;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final left = this.left;
     final style = TextStyle(
       fontFamily: Fonts.mono,
       fontSize: 11.5,
@@ -600,7 +615,10 @@ class _Count extends StatelessWidget {
           size: 13,
           color: palette.positive,
         ),
-        HistoryMarkKind.left => Text('$left', style: style),
+        HistoryMarkKind.left => ShownFade(
+          shown: left != null,
+          child: Text('${left ?? 0}', style: style),
+        ),
         _ => Text('—', style: style.copyWith(color: palette.ink4)),
       },
     );
@@ -682,8 +700,9 @@ class HistoryListHead extends HookWidget {
 
 /// All changes or Since your review (round 4's `.rds`): a radio each, with
 /// how many changes it holds, the one [since] picks on; Since your review
-/// only while something came since your review, [sinceCount] then, null
-/// else ([sinceCountOf]).
+/// only while something came since your review, [sinceCount] then, its
+/// count null until the lenses it counts are read (S224), null else
+/// ([sinceCountOf]).
 class HistoryRadios extends StatelessWidget {
   const HistoryRadios({
     super.key,
@@ -695,7 +714,7 @@ class HistoryRadios extends StatelessWidget {
   });
 
   final int all;
-  final int? sinceCount;
+  final ({int? count})? sinceCount;
   final bool since;
   final VoidCallback onAll;
   final VoidCallback onSince;
@@ -714,10 +733,10 @@ class HistoryRadios extends StatelessWidget {
         spacing: 2,
         children: [
           _Radio(name: 'All changes', count: all, on: !since, onTap: onAll),
-          if (sinceCount case final sinceCount?)
+          if (sinceCount case (:final count))
             _Radio(
               name: 'Since your review',
-              count: sinceCount,
+              count: count,
               on: since,
               onTap: onSince,
             ),
@@ -738,7 +757,10 @@ class _Radio extends HookWidget {
   });
 
   final String name;
-  final int count;
+
+  /// How many changes it holds; null while they aren't counted (S224), its
+  /// place empty until the count fades in there.
+  final int? count;
   final bool on;
   final VoidCallback onTap;
 
@@ -746,12 +768,13 @@ class _Radio extends HookWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final hovered = useState(false);
+    final count = this.count;
     return Semantics(
       inMutuallyExclusiveGroup: true,
       checked: on,
       child: ListButton(
         hovered: hovered,
-        label: '$name, $count',
+        label: count == null ? name : '$name, $count',
         selected: on,
         onTap: onTap,
         child: StateFade(
@@ -800,13 +823,16 @@ class _Radio extends HookWidget {
                     ),
                   ),
                 ),
-                Text(
-                  '$count',
-                  style: TextStyle(
-                    fontFamily: Fonts.mono,
-                    fontSize: FontSizes.xs,
-                    fontWeight: FontWeight.w500,
-                    color: palette.ink4,
+                ShownFade(
+                  shown: count != null,
+                  child: Text(
+                    '${count ?? 0}',
+                    style: TextStyle(
+                      fontFamily: Fonts.mono,
+                      fontSize: FontSizes.xs,
+                      fontWeight: FontWeight.w500,
+                      color: palette.ink4,
+                    ),
                   ),
                 ),
               ],
@@ -850,16 +876,20 @@ List<Widget> historyListRows(
       final first = at == 0;
       final last = at == entries.length - 1;
       rows.add(switch (entry) {
-        HistoryCommit(:final commit) => _ListCommit(
+        HistoryCommit(:final commit) => AsksLenses(
           key: ValueKey(('history', commit.id)),
-          commit: commit,
-          standing: standings.of(commit),
-          generated: standings.generatedOf(commit),
-          now: now,
-          first: first,
-          last: last,
-          selected: identical(commit, opened),
-          onTap: () => onCommit(commit.id),
+          page: review.page,
+          commits: [commit],
+          child: _ListCommit(
+            commit: commit,
+            standing: standings.of(commit),
+            generated: standings.generatedOf(commit),
+            now: now,
+            first: first,
+            last: last,
+            selected: identical(commit, opened),
+            onTap: () => onCommit(commit.id),
+          ),
         ),
         HistoryReplaced() => const SizedBox.shrink(),
         HistoryPush(:final push) => HistoryRow(
@@ -887,11 +917,104 @@ List<Widget> historyListRows(
   return rows;
 }
 
+/// [child], asking the lenses of [commits] of review [page] that aren't
+/// read while it shows (S224; review.md, *Code first*): in view of the
+/// list that scrolls it, as a commit's row in the Commits list comes into
+/// view, never as the list builds it past what shows; at once for one no
+/// list scrolls, as the bar's Since your review, or History's card as it
+/// opens. Where it stands is read once each frame that built or scrolled it
+/// is laid out, never before. One whose reading failed waits for the
+/// review's next snapshot, or for Again.
+class AsksLenses extends ConsumerStatefulWidget {
+  const AsksLenses({
+    super.key,
+    required this.page,
+    required this.commits,
+    required this.child,
+  });
+
+  final PageId page;
+  final List<ReviewCommit> commits;
+  final Widget child;
+
+  @override
+  ConsumerState<AsksLenses> createState() => _AsksLensesState();
+}
+
+class _AsksLensesState extends ConsumerState<AsksLenses> {
+  /// Where the list that scrolls it stands, while one does.
+  ScrollPosition? _position;
+
+  /// Whether it asks once the frame on its way is laid out.
+  var _asking = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final position = Scrollable.maybeOf(context)?.position;
+    if (identical(position, _position)) return;
+    _position?.removeListener(_askOnceLaidOut);
+    _position = position?..addListener(_askOnceLaidOut);
+  }
+
+  @override
+  void dispose() {
+    _position?.removeListener(_askOnceLaidOut);
+    super.dispose();
+  }
+
+  /// Asks once the frame on its way has laid it out where it now stands:
+  /// a scroll moves it before that frame lays it out.
+  void _askOnceLaidOut() {
+    if (_asking || _unread.isEmpty) return;
+    _asking = true;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        _asking = false;
+        _ask();
+      })
+      ..ensureVisualUpdate();
+  }
+
+  /// Its commits' keys whose lenses aren't read.
+  List<String> get _unread => [
+    for (final commit in widget.commits)
+      if (commit.changes == null) commit.key,
+  ];
+
+  /// Asks its commits' lenses that aren't read, while it's in view.
+  void _ask() {
+    if (!mounted) return;
+    final unread = _unread;
+    if (unread.isEmpty || !_inView()) return;
+    ref.read(backendProvider).showReviewCommits(widget.page, unread);
+  }
+
+  /// Whether some of it shows in the list that scrolls it, or, in none, at
+  /// all, once laid out.
+  bool _inView() {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return false;
+    final list = Scrollable.maybeOf(context)?.context.findRenderObject();
+    if (list is! RenderBox || !list.attached || !list.hasSize) return true;
+    final shown = MatrixUtils.transformRect(
+      box.getTransformTo(list),
+      Offset.zero & box.size,
+    );
+    return shown.overlaps(Offset.zero & list.size);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _askOnceLaidOut();
+    return widget.child;
+  }
+}
+
 /// A commit's row on the list's line (round 4's `.tlr`), as it [standing]s,
 /// [generated] for one of generated code alone.
 class _ListCommit extends StatelessWidget {
   const _ListCommit({
-    super.key,
     required this.commit,
     required this.standing,
     required this.generated,
@@ -903,7 +1026,7 @@ class _ListCommit extends StatelessWidget {
   });
 
   final ReviewCommit commit;
-  final ({HistoryMarkKind mark, int left}) standing;
+  final ({HistoryMarkKind mark, int? left}) standing;
   final bool generated;
   final DateTime now;
   final bool first;
@@ -1157,7 +1280,10 @@ class ReviewHistory extends HookConsumerWidget {
   final String? open;
   final ValueChanged<String> onOpen;
   final ValueChanged<String> onReview;
-  final ValueChanged<CodeLines> onGoTo;
+
+  /// Go to it in this review on [commit]'s file at [path], as
+  /// [goToLinesOf] finds its lines in the review as it then stands.
+  final void Function(ReviewCommit commit, String path) onGoTo;
   final Widget Function(ReviewFolder folder) folderHeadOf;
 
   @override
@@ -1209,16 +1335,21 @@ class ReviewHistory extends HookConsumerWidget {
             final standing = standings.of(commit);
             final stays = commit.id;
             children.add(
-              _PageCommit(
+              // Its lens read as its card opens.
+              AsksLenses(
                 key: ValueKey(('history', stays)),
-                commit: commit,
-                standing: standing,
-                changes: standings.countedOf(commit),
-                now: now,
-                first: first,
-                last: last,
-                opened: isOpen,
-                onTap: () => onOpen(stays),
+                page: review.page,
+                commits: [if (isOpen) commit],
+                child: _PageCommit(
+                  commit: commit,
+                  standing: standing,
+                  changes: standings.countedOf(commit),
+                  now: now,
+                  first: first,
+                  last: last,
+                  opened: isOpen,
+                  onTap: () => onOpen(stays),
+                ),
               ),
             );
             if (!isOpen) break;
@@ -1439,7 +1570,6 @@ class _Replaced extends StatelessWidget {
 /// ([HistoryCommitDetail]).
 class _PageCommit extends StatelessWidget {
   const _PageCommit({
-    super.key,
     required this.commit,
     required this.standing,
     required this.changes,
@@ -1451,8 +1581,11 @@ class _PageCommit extends StatelessWidget {
   });
 
   final ReviewCommit commit;
-  final ({HistoryMarkKind mark, int left}) standing;
-  final int changes;
+  final ({HistoryMarkKind mark, int? left}) standing;
+
+  /// How many of its changes the review counts; null while its lens isn't
+  /// read (S224), which its line says nothing of until then.
+  final int? changes;
   final DateTime now;
   final bool first;
   final bool last;
@@ -1521,10 +1654,11 @@ class _PageCommit extends StatelessWidget {
                     [
                       _whoOf(commit),
                       lineTimeLabel(commit.at, now),
-                      if (changes > 0)
-                        changesLabel(changes)
-                      else
-                        HistoryMarkKind.gone.words,
+                      ?switch (changes) {
+                        null => null,
+                        0 => HistoryMarkKind.gone.words,
+                        final changes => changesLabel(changes),
+                      },
                     ].join(' · '),
                     maxLines: 1,
                     softWrap: false,
@@ -1572,7 +1706,7 @@ class HistoryCommitDetail extends StatelessWidget {
 
   final Review review;
   final ReviewCommit commit;
-  final ({HistoryMarkKind mark, int left}) standing;
+  final ({HistoryMarkKind mark, int? left}) standing;
   final List<ReviewFile> files;
   final bool read;
   final bool reading;
@@ -1617,9 +1751,11 @@ class HistoryCommitDetail extends StatelessWidget {
       spacing: 8,
       runSpacing: 8,
       children: [
-        if (commit.changes.isNotEmpty)
+        // Its lens on its way (S224), as its card opening reads it, offers
+        // it too.
+        if (commit.changes?.isNotEmpty ?? true)
           Button(
-            label: mark == HistoryMarkKind.left
+            label: mark == HistoryMarkKind.left && left != null
                 ? 'Review its changes · $left'
                 : 'Review its changes',
             small: true,
@@ -1839,9 +1975,11 @@ class _CommitFiles extends HookWidget {
     }
     final tree = FilesTree.ofPaths(paths);
     final marked = review.state.marked;
-    final mine = {...commit.changes};
-    // How the commit's changes in the review's file at [path] stand.
+    final mine = {...?commit.changes};
+    // How the commit's changes in the review's file at [path] stand: left
+    // while its lens is on its way (S224).
     HistoryMarkKind markOf(String path) {
+      if (commit.changes == null) return HistoryMarkKind.left;
       final changes = [
         for (final change
             in reviewFileOf(review, path)?.changes ?? const <ReviewChange>[])
@@ -1991,7 +2129,10 @@ class HistoryDiff extends HookConsumerWidget {
   final ReviewCommit commit;
   final ReviewFile file;
   final VoidCallback onClose;
-  final ValueChanged<CodeLines> onGoTo;
+
+  /// Go to it in this review, on [commit]'s [file], as [goToLinesOf] finds
+  /// its lines in the review as it then stands.
+  final void Function(ReviewCommit commit, String path) onGoTo;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2120,7 +2261,7 @@ class HistoryDiff extends HookConsumerWidget {
               ),
             if (lines != null)
               GestureDetector(
-                onTap: () => onGoTo(lines),
+                onTap: () => onGoTo(commit, file.path),
                 child: MouseRegion(
                   cursor: SystemMouseCursors.click,
                   child: Container(
@@ -2166,7 +2307,7 @@ ReviewFile? reviewFileOf(Review review, String path) =>
 CodeLines? goToLinesOf(Review review, ReviewCommit commit, String path) {
   final file = reviewFileOf(review, path);
   if (file == null || file.generated) return null;
-  final mine = {...commit.changes};
+  final mine = {...?commit.changes};
   final change = file.changes
       .where((change) => mine.contains(change.id))
       .firstOrNull;

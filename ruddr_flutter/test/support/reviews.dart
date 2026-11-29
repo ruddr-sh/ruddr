@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/code_grammar.dart' show CodeGrammar;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show PageBar;
 import 'package:ruddr_flutter/src/shell/code_layout.dart'
     show CodeLayout, CodeRowBox;
@@ -27,6 +28,29 @@ import 'pages.dart';
 import 'review_fixtures.dart';
 
 // A review in the side panel, as its tests show it (A101).
+
+/// Starts the grammars' own thread, on which a long text's colours are
+/// read, outside any test's clock: the thread answers in the zone it
+/// started in, so one a test's fake clock started answers no later test of
+/// its file. A file whose tests let the app read a long change's colours
+/// on it starts it first, in `setUpAll`.
+Future<void> startCodeThread() => CodeGrammar.shared.readSoon(
+  '// The grammars\' own thread starts.\n' * 1000,
+  'dart',
+);
+
+var _codeThreadAsked = 0;
+
+/// Waits, in the machine's time, until the grammars' own thread has
+/// answered all it was asked before now: it answers in the order it's
+/// asked, so a read asked of it now comes back after theirs. Their answers
+/// land in the test's clock as it next pumps.
+Future<void> codeThreadAnswered(WidgetTester tester) => tester.runAsync(
+  () => CodeGrammar.shared.readSoon(
+    '// The grammars\' own thread is asked ${++_codeThreadAsked}.\n' * 1000,
+    'dart',
+  ),
+);
 
 /// Starts the app as a desktop drawing on [backend], [size] big, with
 /// Design pages open, as a page's tests do.

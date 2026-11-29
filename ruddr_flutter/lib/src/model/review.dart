@@ -53,6 +53,28 @@ typedef ReviewLinesRead = ({
 /// A file's tokens at an end of a review, by their lines' numbers there.
 typedef CodeTokens = Map<int, List<CodeToken>>;
 
+/// A review's file's changes with their lines and the commits that wrote
+/// them, read for that file alone as it shows, or as its fold opens (S224's
+/// `reviews.changes`; review.md, *Code first*): at the base and head its
+/// folder was read at, by which a read of other ends is stale.
+typedef ReviewChangesRead = ({
+  String base,
+  String head,
+  String path,
+  List<ReviewChange> changes,
+});
+
+/// A commit's lens in a review, read as it's asked (S224's
+/// `reviews.commitChanges`): the ids of the changes it wrote lines in, by
+/// its key ([ReviewCommit.key]), at the base and head its folder was read
+/// at.
+typedef ReviewLensRead = ({
+  String commit,
+  String base,
+  String head,
+  List<String> changes,
+});
+
 /// A worktree's file's code as its language's server read it in Files (S198):
 /// its tokens, by their lines' numbers, the symbols it declares, as a tree,
 /// and the parts its server lacks.
@@ -239,6 +261,8 @@ class ReviewChange {
     this.newCount = 0,
     this.commits = const [],
     this.same,
+    this.added = 0,
+    this.removed = 0,
   });
 
   final String id;
@@ -248,8 +272,15 @@ class ReviewChange {
   final int newCount;
   final List<ReviewLine> lines;
 
-  /// The commits that wrote its lines, oldest first.
+  /// The commits that wrote its lines, oldest first: none until its lines
+  /// are read, which they come with (S224).
   final List<String> commits;
+
+  /// How many lines it adds and removes (S224): what the review's list
+  /// counts of it before its lines are read, as its file's changes come
+  /// with none of them until it's shown.
+  final int added;
+  final int removed;
 
   /// The same change it makes, which another change of the review makes
   /// too (S201; review.md, Round 4): the key they share. Marking one marks
@@ -271,7 +302,9 @@ class ReviewChange {
       other.newCount == newCount &&
       listEquals(other.lines, lines) &&
       listEquals(other.commits, commits) &&
-      other.same == same;
+      other.same == same &&
+      other.added == added &&
+      other.removed == removed;
 
   @override
   int get hashCode => Object.hash(
@@ -283,6 +316,8 @@ class ReviewChange {
     Object.hashAll(lines),
     Object.hashAll(commits),
     same,
+    added,
+    removed,
   );
 }
 
@@ -302,6 +337,7 @@ class ReviewFile {
     this.uncommitted = false,
     this.oldBlob,
     this.newBlob,
+    this.linesIn = true,
   }) : folded = folded ?? generated;
 
   /// Its path at the head; a removed file's at the base. In a chat's work,
@@ -325,11 +361,11 @@ class ReviewFile {
   /// (S160): it stands apart, [folded], and no count holds it.
   final bool generated;
 
-  /// Whether its one change comes with none of its lines, whatever the
-  /// reason (S202): generated code's, as it is unless told, or a change too
-  /// long to show whole, which counts as any. Its change, marked whole,
-  /// stands folded into one divider, and its lines are read as it opens
-  /// (`reviews.foldedChange`).
+  /// Whether it shows folded, whatever the reason (S202): generated code's,
+  /// as it is unless told, or a change too long to show whole, which counts
+  /// as any. Its one change, marked whole, stands folded into one divider,
+  /// and its lines are read as it opens (`reviews.changes`, as any file's
+  /// are as it shows; S224).
   final bool folded;
   final bool binary;
   final List<ReviewChange> changes;
@@ -350,10 +386,11 @@ class ReviewFile {
   String get name => path.split('/').last;
 
   /// How many lines its changes add and remove, as its row counts them
-  /// (round 3's `.ct-r .n`): their lines', or, for a change the review
-  /// carries none of, as a folded file's before its fold opens (S160),
-  /// what its counts say, as numstat does. Counted once for each file, the
-  /// first time its row asks, as its changes never change ([_lines]).
+  /// (round 3's `.ct-r .n`): their lines', or, for a change whose lines
+  /// aren't read yet, as any is until its file shows (S224), or a folded
+  /// file's until its fold opens (S160), what its counts say, as numstat
+  /// does. Counted once for each file, the first time its row asks, as its
+  /// changes never change ([_lines]).
   ({int added, int removed}) get lines => _lines[this] ??= linesOf(changes);
 
   /// Each file's lines once counted. A file is const, as its fixtures
@@ -366,8 +403,8 @@ class ReviewFile {
     var removed = 0;
     for (final change in changes) {
       if (change.lines.isEmpty) {
-        added += change.newCount;
-        removed += change.oldCount;
+        added += change.added;
+        removed += change.removed;
         continue;
       }
       for (final line in change.lines) {
@@ -383,22 +420,32 @@ class ReviewFile {
     return (added: added, removed: removed);
   }
 
-  /// It with [changes] for its own, as a folded file's one change with its
-  /// lines once its fold opens (S160, S202).
-  ReviewFile withChanges(List<ReviewChange> changes) => ReviewFile(
-    path: path,
-    changes: List.unmodifiable(changes),
-    status: status,
-    from: from,
-    generated: generated,
-    folded: folded,
-    binary: binary,
-    folderKey: folderKey,
-    folderPath: folderPath,
-    uncommitted: uncommitted,
-    oldBlob: oldBlob,
-    newBlob: newBlob,
-  );
+  /// Whether its changes came with their lines (S224): read as it showed,
+  /// or with the review, as from a server before, even a change with none,
+  /// as a file renamed and not changed. A binary file has none to read; a
+  /// folded one's are read as its fold opens, in the code that opened it.
+  final bool linesIn;
+
+  /// It with [changes] for its own, as its changes with their lines once
+  /// they're read (S224), or a folded file's one change with its lines once
+  /// its fold opens (S160, S202); [linesIn] none for changes whose lines
+  /// aren't read yet, as the server sends them first.
+  ReviewFile withChanges(List<ReviewChange> changes, {bool linesIn = true}) =>
+      ReviewFile(
+        path: path,
+        changes: List.unmodifiable(changes),
+        status: status,
+        from: from,
+        generated: generated,
+        folded: folded,
+        binary: binary,
+        folderKey: folderKey,
+        folderPath: folderPath,
+        uncommitted: uncommitted,
+        oldBlob: oldBlob,
+        newBlob: newBlob,
+        linesIn: linesIn,
+      );
 
   /// The key its folder gives commit [sha], as the review's state names
   /// its commits ([ReviewCommit.key]): the sha itself where the chat
@@ -428,6 +475,7 @@ class ReviewFile {
       other.uncommitted == uncommitted &&
       other.oldBlob == oldBlob &&
       other.newBlob == newBlob &&
+      other.linesIn == linesIn &&
       listEquals(other.changes, changes);
 
   @override
@@ -443,12 +491,14 @@ class ReviewFile {
     uncommitted,
     oldBlob,
     newBlob,
+    linesIn,
     Object.hashAll(changes),
   );
 }
 
 /// A commit of a review: its subject, author and time, the files of its
-/// changes, and the changes it wrote lines in, its lens. In a chat's work
+/// changes, and the changes it wrote lines in, its lens, once read. In a
+/// chat's work
 /// (S130), its folder's, the last of a folder's standing for what isn't
 /// committed there yet.
 @immutable
@@ -473,7 +523,11 @@ class ReviewCommit {
   final String author;
   final DateTime at;
   final List<String> files;
-  final List<String> changes;
+
+  /// The ids of the changes it wrote lines in, its lens: null until it's
+  /// read (S224; review.md, *Code first*), as its row shows, its History
+  /// card opens, or a lens over it is asked for.
+  final List<String>? changes;
 
   /// Its parents' shas, the first first (S199): none for a root commit;
   /// its head's for what isn't committed yet.
@@ -509,6 +563,22 @@ class ReviewCommit {
 
   /// Its first seven characters, as git shows it short.
   String get short => shortSha(sha);
+
+  /// It with [changes] for its lens, once read (S224).
+  ReviewCommit withLens(List<String> changes) => ReviewCommit(
+    sha: sha,
+    subject: subject,
+    author: author,
+    at: at,
+    files: files,
+    changes: List.unmodifiable(changes),
+    key: key,
+    folderKey: folderKey,
+    uncommitted: uncommitted,
+    parents: parents,
+    message: message,
+    landed: landed,
+  );
 
   /// Its subject as its row reads it, and its type: a conventional
   /// commit's words after its `type(scope):`, their first letter
@@ -556,7 +626,7 @@ class ReviewCommit {
     folderKey,
     uncommitted,
     Object.hashAll(files),
-    Object.hashAll(changes),
+    changes == null ? null : Object.hashAll(changes!),
     Object.hashAll(parents),
     message,
     Object.hashAll(landed),
@@ -803,11 +873,19 @@ class ReviewRow {
   /// The file's path, or the commit's key ([ReviewCommit.key]).
   final String key;
   final ReviewGroup group;
-  final int changes;
-  final int marked;
 
-  /// How many of its changes are left to review.
-  int get left => changes - marked;
+  /// How many changes it counts, and of those how many you marked: null
+  /// for a commit whose lens isn't read yet (S224), a file's always
+  /// counted.
+  final int? changes;
+  final int? marked;
+
+  /// How many of its changes are left to review; null while they aren't
+  /// counted.
+  int? get left => switch ((changes, marked)) {
+    (final changes?, final marked) => changes - (marked ?? 0),
+    (null, _) => null,
+  };
 
   @override
   bool operator ==(Object other) =>
@@ -985,9 +1063,17 @@ class Review implements ReviewHead {
     this.pushes = const [],
     this.path,
     this.wslDistro,
+    this.linesFailed = const {},
+    this.lensesFailed = const {},
   });
 
   final PageId page;
+
+  /// Why the lines of each of its files whose reading failed couldn't be
+  /// read (S224), by its path; and each commit's lens's, by its key: each
+  /// asked again as it next shows.
+  final Map<String, Object> linesFailed;
+  final Map<String, Object> lensesFailed;
 
   /// The force pushes its folders took (S200), oldest first, each with
   /// the commits it replaced, as History draws them.
@@ -1110,6 +1196,10 @@ class Review implements ReviewHead {
     ReviewState? state,
     Map<String, ReviewFileCode>? code,
     Map<String, List<String>>? texts,
+    List<ReviewFile>? files,
+    List<ReviewCommit>? commits,
+    Map<String, Object>? linesFailed,
+    Map<String, Object>? lensesFailed,
   }) => Review(
     page: page,
     source: source,
@@ -1119,8 +1209,8 @@ class Review implements ReviewHead {
     baseBranch: baseBranch,
     base: base,
     head: head,
-    files: files,
-    commits: commits,
+    files: files ?? this.files,
+    commits: commits ?? this.commits,
     state: state ?? this.state,
     code: code ?? this.code,
     texts: texts ?? this.texts,
@@ -1129,6 +1219,8 @@ class Review implements ReviewHead {
     pushes: pushes,
     path: path,
     wslDistro: wslDistro,
+    linesFailed: linesFailed ?? this.linesFailed,
+    lensesFailed: lensesFailed ?? this.lensesFailed,
   );
 
   /// It where [state] stands, as a move of its state tells.
@@ -1138,16 +1230,151 @@ class Review implements ReviewHead {
   Review withCode(String path, ReviewFileCode read) =>
       _with(code: Map.unmodifiable({...code, path: read}));
 
+  /// It with [read], its file's changes with their lines and commits, as
+  /// they're read once it shows (S224): kept only while they're read at
+  /// its file's ends and are its changes, by their ids in order, and its
+  /// lines aren't in already. A folded file's are its fold's, which the
+  /// code that opens it holds.
+  Review withChangesOf(ReviewChangesRead read) {
+    final at = files.indexWhere((file) => file.path == read.path);
+    if (at < 0) return this;
+    final file = files[at];
+    if (file.folded ||
+        file.linesIn ||
+        endsOf(read.path) != (base: read.base, head: read.head) ||
+        !_sameChanges(file.changes, read.changes)) {
+      return this;
+    }
+    return _with(
+      files: List.unmodifiable([
+        ...files.take(at),
+        file.withChanges(read.changes),
+        ...files.skip(at + 1),
+      ]),
+      linesFailed: linesFailed.containsKey(read.path)
+          ? Map.unmodifiable({...linesFailed}..remove(read.path))
+          : null,
+    );
+  }
+
+  /// It with why the lines of its file at [path] couldn't be read, [error],
+  /// or, with none, as they're asked again (S224).
+  Review withLinesFailed(String path, Object? error) {
+    if (error == null && !linesFailed.containsKey(path)) return this;
+    return _with(
+      linesFailed: Map.unmodifiable(
+        error == null
+            ? ({...linesFailed}..remove(path))
+            : {...linesFailed, path: error},
+      ),
+    );
+  }
+
+  /// It with why the lenses of its commits keyed [keys] couldn't be read,
+  /// [error], or, with none, as they're asked again (S224).
+  Review withLensesFailed(Iterable<String> keys, Object? error) {
+    final failed = {...lensesFailed};
+    for (final key in keys) {
+      if (error == null) {
+        failed.remove(key);
+      } else {
+        failed[key] = error;
+      }
+    }
+    if (mapEquals(failed, lensesFailed)) return this;
+    return _with(lensesFailed: Map.unmodifiable(failed));
+  }
+
+  /// It with [read], its commits' lenses as they're read (S224): each kept
+  /// only while it's read at its commit's folder's ends and its commit's
+  /// lens isn't in already.
+  Review withLenses(Iterable<ReviewLensRead> read) {
+    final byKey = {for (final lens in read) lens.commit: lens};
+    var changed = false;
+    final given = <ReviewCommit>[];
+    for (final commit in commits) {
+      final lens = byKey[commit.key];
+      if (lens == null ||
+          commit.changes != null ||
+          _endsOfFolder(commit.folderKey) !=
+              (base: lens.base, head: lens.head)) {
+        given.add(commit);
+        continue;
+      }
+      changed = true;
+      given.add(commit.withLens(lens.changes));
+    }
+    if (!changed) return this;
+    return _with(
+      commits: List.unmodifiable(given),
+      lensesFailed: Map.unmodifiable({
+        for (final MapEntry(:key, :value) in lensesFailed.entries)
+          if (!byKey.containsKey(key)) key: value,
+      }),
+    );
+  }
+
+  /// Whether [had] and [read] are the same changes, by their ids in order.
+  static bool _sameChanges(List<ReviewChange> had, List<ReviewChange> read) =>
+      had.length == read.length &&
+      [
+        for (final (at, change) in had.indexed) change.id == read[at].id,
+      ].every((same) => same);
+
+  /// The commits the changes of folder [key] run between, as [endsOf]
+  /// gives a file's: its own in a chat's work, else the review's.
+  ({String base, String head}) _endsOfFolder(String key) {
+    final folder = folders.where((folder) => folder.key == key).firstOrNull;
+    return folder == null
+        ? (base: base, head: head)
+        : (base: folder.base, head: folder.at);
+  }
+
   /// It, read again, with the code [before] had while its base and head
   /// are the same, as a snapshot after a drop gives it, and the texts it
-  /// had of the blobs its files still name.
+  /// had of the blobs its files still name; and the changes' lines and the
+  /// commits' lenses [before] had read (S224), each while its ends are the
+  /// same, a file's while its changes are.
   ///
   /// In a chat's work, a file's code is kept while its own folder's base
   /// and end are the same ([endsOf]).
   Review keepingCodeOf(Review? before) {
-    if (before == null || (before.code.isEmpty && before.texts.isEmpty)) {
-      return this;
+    if (before == null) return this;
+    return _keepingReadsOf(before)._keepingCodeOf(before);
+  }
+
+  /// It with the changes' lines and the commits' lenses [before] had read
+  /// (S224), as [keepingCodeOf] keeps them.
+  Review _keepingReadsOf(Review before) {
+    var kept = this;
+    for (final file in files) {
+      if (file.folded || file.linesIn) continue;
+      final had = before.fileAt(file.path);
+      if (had == null || !had.linesIn || had.folded) continue;
+      final ends = before.endsOf(file.path);
+      kept = kept.withChangesOf((
+        base: ends.base,
+        head: ends.head,
+        path: file.path,
+        changes: had.changes,
+      ));
     }
+    return kept.withLenses([
+      for (final commit in before.commits)
+        if (commit.changes case final changes?)
+          (
+            commit: commit.key,
+            base: before._endsOfFolder(commit.folderKey).base,
+            head: before._endsOfFolder(commit.folderKey).head,
+            changes: changes,
+          ),
+    ]);
+  }
+
+  /// It with the code and the texts [before] had, as [keepingCodeOf] keeps
+  /// them.
+  Review _keepingCodeOf(Review before) {
+    if (before.code.isEmpty && before.texts.isEmpty) return this;
     final kept = {
       for (final MapEntry(key: path, value: read) in before.code.entries)
         if (before.endsOf(path) == endsOf(path)) path: read,
@@ -1227,7 +1454,9 @@ class Review implements ReviewHead {
       listEquals(other.folders, folders) &&
       listEquals(other.units, units) &&
       other.path == path &&
-      other.wslDistro == wslDistro;
+      other.wslDistro == wslDistro &&
+      setEquals(other.linesFailed.keys.toSet(), linesFailed.keys.toSet()) &&
+      setEquals(other.lensesFailed.keys.toSet(), lensesFailed.keys.toSet());
 
   @override
   int get hashCode => Object.hash(
@@ -1248,6 +1477,8 @@ class Review implements ReviewHead {
     Object.hashAll(units),
     path,
     wslDistro,
+    Object.hashAllUnordered(linesFailed.keys),
+    Object.hashAllUnordered(lensesFailed.keys),
   );
 }
 

@@ -84,6 +84,8 @@ Palette paletteOf(WidgetTester tester) =>
     Palette.of(tester.element(reviewCode));
 
 void main() {
+  setUpAll(startCodeThread);
+
   group(
     "Given the review given the window, the picker picked, its code not read yet by its language,",
     () {
@@ -257,7 +259,7 @@ void main() {
 
       testWidgets(
         'when the review comes at its third commit with an 800-line Dart change to the picker, '
-        "then the first frame that draws the change draws its first line's keyword final in the keywords' colour.",
+        "then the first frame that draws the change draws its first line bare, its keyword final in the code's ink, as Files draws a long text before its colours.",
         (tester) async {
           await openPicker(tester, backend);
           const first = "final value1 = 'line 1'; // A new value.";
@@ -291,10 +293,70 @@ void main() {
           // come in the machine's time, not the test's: until it's drawn,
           // each frame comes once the machine has handled what came
           // meanwhile, with no wait of its own.
-          while (codeTextOf(first).evaluate().isEmpty) {
+          for (
+            var turn = 0;
+            turn < 1000 && codeTextOf(first).evaluate().isEmpty;
+            turn++
+          ) {
             await tester.runAsync(() => Future<void>(() {}));
             await tester.pump();
           }
+
+          expect(
+            colourOf(tester, codeTextOf(first), 'final'),
+            paletteOf(tester).codeInks.ink,
+          );
+        },
+      );
+
+      testWidgets(
+        'when the review comes at its third commit with an 800-line Dart change to the picker, and its colours are read, '
+        "then its first line's keyword final is drawn in the keywords' colour.",
+        (tester) async {
+          await openPicker(tester, backend);
+          const first = "final value1 = 'line 1'; // Another value.";
+          final lines = [
+            for (var number = 1; number <= 800; number++)
+              ReviewLine(
+                kind: ReviewLineKind.added,
+                newLine: number,
+                text: "final value$number = 'line $number'; // Another value.",
+              ),
+          ];
+
+          backend.tellReview(
+            ReviewPage.atThird(
+              files: [
+                ReviewFile(
+                  path: ReviewPage.picker,
+                  changes: [
+                    ReviewChange(
+                      id: 'c9',
+                      newStart: 1,
+                      newCount: 800,
+                      lines: lines,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+          // Its colours are read on a thread of their own, whose replies
+          // come in the machine's time, not the test's: until it's drawn,
+          // each frame comes once the machine has handled what came
+          // meanwhile, with no wait of its own.
+          for (
+            var turn = 0;
+            turn < 1000 && codeTextOf(first).evaluate().isEmpty;
+            turn++
+          ) {
+            await tester.runAsync(() => Future<void>(() {}));
+            await tester.pump();
+          }
+          // Its colours come from their thread after its lines (S224).
+          await codeThreadAnswered(tester);
+          await tester.pump();
+          await tester.pump();
 
           expect(
             colourOf(tester, codeTextOf(first), 'final'),

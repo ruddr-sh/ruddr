@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewItselfPath;
 import 'package:positioned_sliver_list/positioned_sliver_list.dart'
@@ -23,9 +24,9 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
+import '../widgets/shown_fade.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart' show Popover, PopoverAsks;
-import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'decision_view.dart' show BackButtonGhost;
 import 'decisions_state.dart';
@@ -122,12 +123,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// (A133). Each pick scrolls and lays out its own, as the one before
   /// cross-fades out with its own; those are kept until the next pick finds
   /// them gone.
-  late ScrollController _scroll = _scrollOf();
   late CodeLayout _layout = _layoutOf();
+  late ScrollController _scroll = _scrollOf(_layout);
   final _scrolls = <(ScrollController, CodeLayout)>[];
   ReviewShows? _scrolled;
 
-  ScrollController _scrollOf() => WheelGlideController();
+  /// Its code's scroll, whose view stops below a file whose lines are on
+  /// their way while they wrap, and keeps what it shows as they come
+  /// ([CodeScrollController]).
+  ScrollController _scrollOf(CodeLayout layout) => CodeScrollController(layout);
 
   /// The cursor that reads the code (A152), on the view that shows: a new
   /// pick leaves it nowhere. The places of the symbol at it, read as it
@@ -168,8 +172,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       return true;
     });
     _scrolls.add((_scroll, _layout));
-    _scroll = _scrollOf();
     _layout = _layoutOf();
+    _scroll = _scrollOf(_layout);
     _laidFor = null;
     _cursor.clear();
   }
@@ -228,6 +232,17 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   ReviewShows? _shown;
   late final _foldIn = AnimationController(vsync: this, value: 1)
     ..addStatusListener(_grown);
+
+  /// The files whose lines are on their way (S224), by their paths, each
+  /// timed to the line of what's on its way showing; those whose line has
+  /// shown; and those whose lines came after it did, each fading in where
+  /// it stood on a clock of its own, so that lines coming later never start
+  /// another's over (loading.md: what comes sooner shows at once;
+  /// motion.md).
+  final _readingTimers = <String, Timer>{};
+  final _readingShown = <String>{};
+  final _linesFades =
+      <String, ({AnimationController fade, CurvedAnimation curved})>{};
   late final _foldInCurved = Motion.curved(_foldIn);
 
   /// The accepted changes whose diff you showed again (show diff), and the
@@ -252,6 +267,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// once their file shows; only while [read], begun as it waits, lands
   /// ([_reads]).
   ({VoidCallback again, KeyedRead<Object> read, bool file})? _onceShown;
+
+  /// What the code goes on to once the lines of the file at [path] come,
+  /// read as it shows (S224; [_goToLines]): only while [read], begun as it
+  /// waits, lands ([_reads]).
+  ({String path, VoidCallback again, KeyedRead<Object> read})? _onceRead;
 
   /// The view's one count now ([ReviewPlace.view]).
   int get _view => ref.read(reviewPlaceProvider(widget.page)).view;
@@ -694,6 +714,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _foldIn.duration = Motion.of(context).medium;
+    for (final (:fade, curved: _) in _linesFades.values) {
+      fade.duration = Motion.of(context).medium;
+    }
     _pulse.duration = Motion.of(context).long;
     pacePeek();
     if (!_listOpenSet) {
@@ -1045,6 +1068,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _foldInCurved.dispose();
     disposePeek();
     _foldIn.dispose();
+    for (final timer in _readingTimers.values) {
+      timer.cancel();
+    }
+    for (final (:fade, :curved) in _linesFades.values) {
+      curved.dispose();
+      fade.dispose();
+    }
     _clock.dispose();
     _layout.dispose();
     _noteAsks.dispose();
@@ -1638,9 +1668,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       final backend = ref.read(backendProvider);
       final grammar = ref.read(changesGrammarProvider);
       try {
-        final change = await backend.reviewFoldedChange(widget.page, file.path);
-        if (!mounted) return;
-        final opened = file.withChanges([change]);
+        // The one read of a file's changes (S224), as any file's as it
+        // shows; none when its folder moved as it was read, its new head
+        // coming.
+        final changes = await backend.reviewChanges(widget.page, file.path);
+        if (!mounted || changes == null) return;
+        final opened = file.withChanges(changes.changes);
         await grammar.readFiles([opened]);
         if (!mounted) return;
         final ids = {
@@ -1676,6 +1709,126 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       _rowsVersion++;
     });
     unawaited(_foldIn.forward(from: 0));
+  }
+
+  /// What stands where [row]'s file's lines will come while they're on
+  /// their way (S224): the line of what's on its way, with [ofChat]'s
+  /// agent's face, or why they couldn't be read, which reads them again.
+  Widget _readingOf(CodeFileReading row, Review? review, Chat? ofChat) {
+    final path = row.file.path;
+    return ReviewFileReading(
+      chat: ofChat,
+      failed: switch (review?.linesFailed[path]) {
+        final error? => ViewFailed.of(
+          "Couldn't read its code",
+          error,
+          again: () => ref
+              .read(backendProvider)
+              .showReviewFile(widget.page, path, again: true),
+        ),
+        null => null,
+      },
+    );
+  }
+
+  /// Times each file of [sections] whose lines are on their way to its
+  /// line of what's on its way showing, as [onItsWayAfter] does; and fades
+  /// in the lines of each whose line showed before they came, where it
+  /// stood (S224; loading.md, motion.md). Lines that come sooner show at
+  /// once.
+  void _linesCame(List<ReviewSection> sections) {
+    for (final ReviewSection(:file) in sections) {
+      final path = file.path;
+      if (file.folded) continue;
+      if (!file.linesIn) {
+        _readingTimers.putIfAbsent(
+          path,
+          () => Timer(onItsWayAfter, () => _readingShown.add(path)),
+        );
+        continue;
+      }
+      final came = _readingTimers.remove(path)?..cancel();
+      // What the code went to in them, once they stand.
+      if (_onceRead case (
+        path: final waited,
+        :final again,
+        :final read,
+      ) when came != null && waited == path) {
+        _onceRead = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && read.lands) again();
+        });
+      }
+      if (_readingShown.remove(path)) {
+        final fading = _linesFades[path] ??= () {
+          final fade = AnimationController(
+            vsync: this,
+            duration: Motion.of(context).medium,
+          );
+          return (fade: fade, curved: Motion.curved(fade));
+        }();
+        fading.fade.forward(from: 0);
+      }
+    }
+  }
+
+  /// How the lines of the file at [path] fade in where its line of what's
+  /// on its way stood, as they came after it showed; null for lines that
+  /// stand.
+  Animation<double>? _fadeOf(String path) => switch (_linesFades[path]) {
+    final fading? when !fading.fade.isCompleted => fading.curved,
+    _ => null,
+  };
+
+  /// Asks the lenses of [review]'s commits not read yet whose lens the code
+  /// shows (S224): a commit's, or those since your review. A commit's row,
+  /// and each place Since your review's count shows, ask theirs as they
+  /// show ([AsksLenses]).
+  void _askLenses(Review review, ReviewShows? shows) {
+    final keys = switch (shows) {
+      ReviewCommitShows(:final commit) => [commit],
+      ReviewSinceShows() => review.state.since,
+      _ => const <String>[],
+    };
+    final unread = [
+      for (final key in keys)
+        if (review.commitOf(key) case ReviewCommit(
+          changes: null,
+          key: final key,
+        ))
+          key,
+    ];
+    if (unread.isEmpty) return;
+    ref.read(backendProvider).showReviewCommits(widget.page, unread);
+  }
+
+  /// What the code waits for while the lens it shows isn't read (S224): a
+  /// commit's, or those of the commits since your review; why it couldn't
+  /// be read, once it couldn't; none once it's in, or for another view.
+  ViewWait? _lensWaitOf(Review review, ReviewShows? shows) {
+    final commits = switch (shows) {
+      ReviewCommitShows(:final commit) => [?review.commitOf(commit)],
+      ReviewSinceShows() => [
+        for (final key in review.state.since) ?review.commitOf(key),
+      ],
+      _ => const <ReviewCommit>[],
+    };
+    for (final commit in commits) {
+      if (review.lensesFailed[commit.key] case final error?) {
+        return ViewFailed.of(
+          "Couldn't read its changes",
+          error,
+          again: () =>
+              ref.read(backendProvider).showReviewCommits(widget.page, [
+                for (final commit in commits)
+                  if (commit.changes == null) commit.key,
+              ], again: true),
+        );
+      }
+    }
+    return commits.any((commit) => commit.changes == null)
+        ? const ViewReading('Reading its changes')
+        : null;
   }
 
   /// The file at [path] is shown, as a row of it is built: its code read
@@ -2145,6 +2298,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final page = ref.watch(agentPageProvider(widget.page));
+    // Its chat, whose agent's face stands where what it reads is on its way
+    // (loading.md).
+    final ofChat = ref.watch(
+      chatsProvider.select(
+        (chats) =>
+            chats.value?.where((each) => each.id == page?.chat).firstOrNull,
+      ),
+    );
     final reviewRead = ref.watch(reviewProvider(widget.page));
     final review = reviewRead.value;
     final notes =
@@ -2187,7 +2348,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         : shownOf(review, place, whole: !_phone);
     _shown = shows;
     _scrollFor(shows);
+    if (review != null) _askLenses(review, shows);
+    final lensWait = review == null ? null : _lensWaitOf(review, shows);
     final sections = _sectionsOf(review, shows);
+    _linesCame(sections);
     // What's left, where you are and Space's next count (S160).
     final counted = countedOf(sections, shows);
     // A generated file shown alone, as a click on its row picks it, opens
@@ -2222,9 +2386,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
     final grammar = ref.read(changesGrammarProvider);
     // Read again only once its code, its sections or its folds' lines
-    // change, so that each line's colours stand as they were until its own
-    // change (A133).
-    final languageFor = (review?.code, sections, _rowsVersion);
+    // change, or the colours of lines that showed bare come (S224), so that
+    // each line's colours stand as they were until its own change (A133).
+    final languageFor = (
+      review?.code,
+      sections,
+      _rowsVersion,
+      ref.watch(reviewColoursProvider(widget.page)),
+    );
     if (languageFor != _languageFor) {
       _languageFor = languageFor;
       _language = review == null
@@ -2393,11 +2562,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                   ),
                 if (since != null)
                   Flexible(
-                    child: _BarLens(
-                      label: 'Since your review',
-                      count: since,
-                      on: shows is ReviewSinceShows,
-                      onTap: places.since,
+                    // Its count's lenses read as it shows (S224).
+                    child: AsksLenses(
+                      page: widget.page,
+                      commits: sinceCommitsOf(review!),
+                      child: _BarLens(
+                        label: 'Since your review',
+                        count: since.count,
+                        on: shows is ReviewSinceShows,
+                        onTap: places.since,
+                      ),
                     ),
                   ),
               ],
@@ -2545,6 +2719,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             },
             onLink: _readPeekAhead,
             hoverOf: _hoverOf,
+            readingOf: (row) => _readingOf(row, review, ofChat),
+            fadeOf: _fadeOf,
             peekOf: (peek) => ReviewPeek(
               peek.read,
               name: peek.name,
@@ -2604,6 +2780,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       child: switch ((shows, review)) {
                         (ReviewHistoryShows(:final commit), final review?) =>
                           _historyOf(review, commit),
+                        // Its lens on its way (S224), its code fading in as
+                        // it comes.
+                        _ when lensWait != null => KeyedSubtree(
+                          key: const ValueKey(#lensWait),
+                          child: _LensWait(wait: lensWait, chat: ofChat),
+                        ),
                         _ => code,
                       },
                     ),
@@ -2753,15 +2935,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             again: () => ref.invalidate(reviewProvider(widget.page)),
           )
         : null;
-    final ofChat = ref.watch(
-      chatsProvider.select(
-        (chats) =>
-            chats.value?.where((each) => each.id == page?.chat).firstOrNull,
-      ),
-    );
     if (_phone) {
       return _phoneView(
         wait: wait,
+        lensWait: lensWait,
         ofChat: ofChat,
         page: page,
         review: review,
@@ -2842,6 +3019,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// the one picked or a new note.
   Widget _phoneView({
     required ViewWait? wait,
+    required ViewWait? lensWait,
     required Chat? ofChat,
     required AgentPage? page,
     required Review? review,
@@ -2913,9 +3091,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               review,
               commit,
             ),
+            // Its lens on its way (S224), as on the desktop.
+            _ when lensWait != null => _LensWait(wait: lensWait, chat: ofChat),
             _ => ListenableBuilder(
               listenable: _layout,
               builder: (context, _) => ReviewPhoneCode(
+                readingOf: (row) => _readingOf(row, review, ofChat),
+                fadeOf: _fadeOf,
                 textOf: _textOf,
                 layout: _layout,
                 pulse: _pulseOfCode,
@@ -3132,6 +3314,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     bool toThread = false,
   }) {
     _onceShown = null;
+    _onceRead = null;
     final review = ref.read(reviewProvider(widget.page)).value;
     if (review == null) return;
     final place = ref.read(reviewPlaceProvider(widget.page).notifier);
@@ -3163,6 +3346,21 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         .where((file) => pathAt(file, lines.side) == lines.file)
         .firstOrNull;
     if (file == null) return;
+    // Their file shows, its lines on their way (S224): the code goes to
+    // where they'll stand, and on to them as they come.
+    if (_rows
+            .whereType<CodeFileReading>()
+            .where((row) => row.file.path == file.path)
+            .firstOrNull
+        case final reading?) {
+      _goToRow(CodeRowOf(reading.id));
+      _onceRead = (
+        path: file.path,
+        again: again,
+        read: _reads.begin(#onceShown),
+      );
+      return;
+    }
     if (_showsWhole(file)) {
       if (toFile) _goToRow(CodeFileRow(file.path));
       return;
@@ -3183,8 +3381,20 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       open: commit,
       onOpen: (commit) => places.showHistory(commit: commit),
       onReview: places.showCommit,
-      onGoTo: (lines) {
-        void go() => _goToLines(lines, again: go, pulses: true);
+      // The lines the commit wrote, found again each time it goes on, as
+      // its file's lines come once it shows (S224): before, its change's.
+      onGoTo: (commit, path) {
+        void go() {
+          final now = ref.read(reviewProvider(widget.page)).value;
+          if (now == null) return;
+          final lines = goToLinesOf(
+            now,
+            now.commitOf(commit.key) ?? commit,
+            path,
+          );
+          if (lines != null) _goToLines(lines, again: go, pulses: true);
+        }
+
         go();
       },
       folderHeadOf: (folder) => ReviewFolderHead(
@@ -3211,6 +3421,38 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   );
 }
 
+/// The code while the lens it shows is on its way (S224): nothing until the
+/// wait has held [onItsWayAfter], then the line of what's on its way at its
+/// top, where its changes will come, with [chat]'s agent's face; once its
+/// reading failed, at once, what failed and why (loading.md, *Inside a view
+/// that already shows something*).
+class _LensWait extends HookWidget {
+  const _LensWait({required this.wait, this.chat});
+
+  final ViewWait wait;
+  final Chat? chat;
+
+  @override
+  Widget build(BuildContext context) {
+    final wait = this.wait;
+    final held = useOnItsWay(wait is ViewReading ? true : null) != null;
+    return Align(
+      alignment: Alignment.topLeft,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        child: switch (wait) {
+          final ViewFailed failed => OnItsWayLine.failed(failed, chat: chat),
+          ViewReading(:final what) when held => OnItsWayLine(
+            what: what,
+            chat: chat,
+          ),
+          _ => const SizedBox.shrink(),
+        },
+      ),
+    );
+  }
+}
+
 /// A lens on the bar (round 2's `.lens`): Since your review, how many
 /// changes the commits since you last looked touched (A154; round 4's 47),
 /// or a team's Landed since main, how many commits landed on its
@@ -3226,17 +3468,22 @@ class _BarLens extends StatelessWidget {
   });
 
   final String label;
-  final int count;
+
+  /// How many it holds; null while it isn't counted, as before the lenses
+  /// of the commits since your review are read (S224), its place empty
+  /// until the count fades in there.
+  final int? count;
   final bool on;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final count = this.count;
     return Semantics(
       button: true,
       toggled: on,
-      label: '$label, $count',
+      label: count == null ? label : '$label, $count',
       excludeSemantics: true,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
@@ -3267,12 +3514,15 @@ class _BarLens extends StatelessWidget {
                     ),
                   ),
                 ),
-                Text(
-                  '$count',
-                  style: TextStyle(
-                    fontSize: FontSizes.xs,
-                    fontWeight: FontWeight.w600,
-                    color: palette.ink,
+                ShownFade(
+                  shown: count != null,
+                  child: Text(
+                    '${count ?? 0}',
+                    style: TextStyle(
+                      fontSize: FontSizes.xs,
+                      fontWeight: FontWeight.w600,
+                      color: palette.ink,
+                    ),
                   ),
                 ),
               ],
@@ -3364,7 +3614,7 @@ class _CodeHead extends StatelessWidget {
     // What shows, strong, then what it holds, cut short together.
     final ({String name, TextStyle style, String rest})? what;
     ({String label, VoidCallback onPressed})? action;
-    ({int count, VoidCallback onPressed})? news;
+    ({int? count, VoidCallback onPressed})? news;
     String? symbol;
     switch (shows) {
       case ReviewFileShows(:final path):
@@ -3476,9 +3726,9 @@ class _CodeHead extends StatelessWidget {
           ].nonNulls.join(' · '),
         );
         // Review what's new, raised, not ink: it sends nothing (p4 A).
-        final count = review == null ? null : sinceCountOf(review);
-        if (count != null && onSince != null) {
-          news = (count: count, onPressed: onSince!);
+        final since = review == null ? null : sinceCountOf(review);
+        if (since != null && onSince != null) {
+          news = (count: since.count, onPressed: onSince!);
         }
       case null:
         what = null;
@@ -3584,13 +3834,19 @@ class _CodeHead extends StatelessWidget {
             if (vsCode case final vsCode? when shows is! ReviewHistoryShows)
               VsCodeButton(link: vsCode.link, line: vsCode.line),
             if (news case (:final count, :final onPressed))
-              Button(
-                // Generated code alone came: nothing it counts.
-                label: count > 0
-                    ? "Review what's new · $count"
-                    : "Review what's new",
-                small: true,
-                onPressed: onPressed,
+              // Its count's lenses read as it shows (S224).
+              AsksLenses(
+                page: review!.page,
+                commits: sinceCommitsOf(review),
+                child: Button(
+                  // Generated code alone came: nothing it counts; its count
+                  // with it once the lenses it counts are read (S224).
+                  label: count != null && count > 0
+                      ? "Review what's new · $count"
+                      : "Review what's new",
+                  small: true,
+                  onPressed: onPressed,
+                ),
               ),
             if (action != null)
               room.maxWidth < _wordsFrom

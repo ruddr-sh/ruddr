@@ -1726,15 +1726,34 @@ class FakeApi implements ServerApi {
         wire.ReviewCommitDiff(key: commit, sha: commit, files: []);
   }
 
-  /// Each review's folded files' changes with their lines, by the review
-  /// and the path, as `reviews.foldedChange` reads them (S160, S202).
-  final reviewFolded = <(int, String), wire.ReviewChange>{};
+  /// Each review's files' changes with their lines and commits, by the
+  /// review and the path, as `reviews.changes` reads them as each shows
+  /// (S224), a folded file's as its fold opens (S160, S202).
+  final reviewChangesOf = <(int, String), wire.ReviewChanges>{};
+
+  /// Answers to `reviews.changes` whose delivery the scenario controls, by
+  /// the review and the path, ahead of [reviewChangesOf].
+  final reviewChangesAnswers = <(int, String), Future<wire.ReviewChanges?>>{};
 
   @override
-  Future<wire.ReviewChange> reviewFoldedChange(int pageId, String path) async {
-    calls.add(['reviewFoldedChange', pageId, path]);
-    return reviewFolded[(pageId, path)] ??
-        (throw StateError('no folded file $path in review $pageId'));
+  Future<wire.ReviewChanges?> reviewChanges(int pageId, String path) async {
+    calls.add(['reviewChanges', pageId, path]);
+    if (reviewChangesAnswers[(pageId, path)] case final answer?) return answer;
+    return reviewChangesOf[(pageId, path)] ??
+        (throw StateError('no file $path in review $pageId'));
+  }
+
+  /// Each review's commits' lenses, by the review and the commit's key, as
+  /// `reviews.commitChanges` reads them as each is asked (S224).
+  final reviewLenses = <(int, String), wire.ReviewCommitChanges>{};
+
+  @override
+  Future<List<wire.ReviewCommitChanges>> reviewCommitChanges(
+    int pageId,
+    List<String> commits,
+  ) async {
+    calls.add(['reviewCommitChanges', pageId, commits]);
+    return [for (final commit in commits) ?reviewLenses[(pageId, commit)]];
   }
 
   /// Each review file's code, as `reviews.code` answers it (S161), by the

@@ -290,7 +290,7 @@ class ReviewList extends HookConsumerWidget {
       final reviewed =
           row != null &&
           (row.group == ReviewGroup.reviewed ||
-              (row.changes > 0 && row.left == 0));
+              ((row.changes ?? 0) > 0 && row.left == 0));
       final ink = reviewed && !selected ? palette.ink4 : palette.ink;
       final size = phone ? _phoneFile : null;
       final Widget name = lines == null
@@ -669,13 +669,18 @@ class ReviewList extends HookConsumerWidget {
                   key: const ValueKey(('history', 'head')),
                   onTap: onHistory,
                 ),
-                HistoryRadios(
+                // Since your review's count, its lenses read as it shows.
+                AsksLenses(
                   key: const ValueKey(('history', 'radios')),
-                  all: progress.all,
-                  sinceCount: sinceCountOf(review),
-                  since: shows is ReviewSinceShows,
-                  onAll: onAll,
-                  onSince: onSince,
+                  page: review.page,
+                  commits: sinceCommitsOf(review),
+                  child: HistoryRadios(
+                    all: progress.all,
+                    sinceCount: sinceCountOf(review),
+                    since: shows is ReviewSinceShows,
+                    onAll: onAll,
+                    onSince: onSince,
+                  ),
                 ),
               ],
               ...parts,

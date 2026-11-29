@@ -729,18 +729,41 @@ abstract interface class Backend {
   /// [Refused], in the server's words.
   Future<PageId> openReview(ChatId chat);
 
-  /// Review [page] as its page draws it (S115's reviews.get): its files,
-  /// changes and commits with where it stands, then again after each new
-  /// head and each move of its marks, notes or Seen, and as each file's
-  /// code comes, once it's shown ([showReviewFile]).
+  /// Review [page] as its page draws it (S115's reviews.get): its list
+  /// first, its files with their changes' ids and counts, and its commits,
+  /// with where it stands (S224; review.md, *Code first*); then again after
+  /// each new head and each move of its marks, notes or Seen, as each
+  /// file's lines and code come, once it's shown ([showReviewFile]), and as
+  /// each commit's lens comes, once it's asked ([showReviewCommits]).
   Stream<Review> watchReview(PageId page);
 
-  /// Review [page]'s file at [path] is shown (S161): its code, which the
-  /// server reads only for files shown, is asked once for its ends
-  /// (reviews.code), and comes in [watchReview]'s stream; nothing for one
-  /// held, or asked already. A folded file's only as it's shown [opened],
-  /// the lines its fold read showing, never for its closed divider (S202).
-  void showReviewFile(PageId page, String path, {bool opened = false});
+  /// Review [page]'s file at [path] is shown: its changes' lines and their
+  /// commits (S224), its texts (S172) and its code (S161), which the server
+  /// reads only for files shown, are each asked once for its ends, and
+  /// come in [watchReview]'s stream; nothing for what's held, or asked
+  /// already. A folded file's code only as it's shown [opened], the lines
+  /// its fold read showing, never for its closed divider (S202); its lines
+  /// are its fold's to read ([reviewChanges]). Lines whose reading failed
+  /// are asked again only [again], as their line's button asks.
+  void showReviewFile(
+    PageId page,
+    String path, {
+    bool opened = false,
+    bool again = false,
+  });
+
+  /// Review [page]'s [commits], by their keys, are asked for (S224): as
+  /// their rows show, a History card opens, the lens over one or Since your
+  /// review shows. Each lens not in yet is asked once for its folder's ends
+  /// (`reviews.commitChanges`), together, and comes in [watchReview]'s
+  /// stream, its row counted in its state; one whose reading failed, only
+  /// once the review's next snapshot comes, or [again], as its failed line's
+  /// Again asks.
+  void showReviewCommits(
+    PageId page,
+    Iterable<String> commits, {
+    bool again = false,
+  });
 
   /// Project [project]'s work, as its Code lists it (S130's reviews.work):
   /// a row for each chat's work, each team's and each PR's review a chat
@@ -763,10 +786,12 @@ abstract interface class Backend {
   /// commits since your review start after it.
   Future<void> seeReview(PageId page);
 
-  /// Folded file [path]'s one change in review [page], with its lines, as
-  /// its fold opens (S202's reviews.foldedChange; [ReviewFile.folded]): the
-  /// review carries none of them.
-  Future<ReviewChange> reviewFoldedChange(PageId page, String path);
+  /// The changes of review [page]'s file at [path], with their lines and
+  /// the commits that wrote them (S224's `reviews.changes`), as a folded
+  /// file's fold opens ([ReviewFile.folded]), and as [showReviewFile] reads
+  /// any other's: the review carries none of them. Null when its folder
+  /// moved as it was read, its new head coming.
+  Future<ReviewChangesRead?> reviewChanges(PageId page, String path);
 
   /// The lines [from] to [to] of review [page]'s file at [path], at its
   /// [side] (S117's reviews.lines), as a fold between two changes opens:

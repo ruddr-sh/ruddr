@@ -24,9 +24,14 @@ final reviewSentProvider = StreamProvider.autoDispose.family<Review, PageId>(
 );
 
 /// Review [page] as its page draws it, while something shows it: each of
-/// its versions as the server sends it ([reviewSentProvider]) once its
-/// changes are read by their grammars, so that its code's first frame has
-/// their colours (A129), the one before standing meanwhile; one sent while
+/// its versions as the server sends it ([reviewSentProvider]), its list
+/// first, then each file's lines as they come (S224), read by their
+/// grammars as Files reads a file's text (A134; review.md, *Code first*):
+/// lines short enough to read at once before the version shows, so that
+/// their first frame has their colours (A129), the one before standing
+/// meanwhile; longer ones' version at once, their lines bare, their colours
+/// after, read on a thread of their own while the versions after it come
+/// ([reviewColoursProvider] counting each time they come). One sent while
 /// another is read, and then another, is passed by. Generated code's lines
 /// come only as it opens (S160), read then. A review the server refuses
 /// fails it, and it stays failed.
@@ -50,11 +55,26 @@ final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>((
         latest = value;
         reading = reading.then((_) async {
           if (!identical(latest, value)) return;
-          await grammar.readFiles([
+          final files = [
             for (final file in value.files)
               if (!file.generated) file,
-          ]);
-          if (identical(latest, value) && !read.isClosed) read.add(value);
+          ];
+          if (grammar.readsNow(files)) {
+            await grammar.readFiles(files);
+            if (identical(latest, value) && !read.isClosed) read.add(value);
+            return;
+          }
+          // Its lines bare first, as Files shows a long text (A134), and
+          // the versions after it as they come, while their colours are
+          // read.
+          if (!read.isClosed) read.add(value);
+          unawaited(
+            grammar.readFiles(files).then((_) {
+              if (ref.mounted) {
+                ref.read(reviewColoursProvider(page).notifier).came();
+              }
+            }),
+          );
         });
       // One read again after it failed is on its way, its failure kept
       // meanwhile: only a failure of its own fails it again.
@@ -78,20 +98,59 @@ class ChangesGrammar {
   /// Each file as it was read.
   final _files = Expando<ReviewFileCode>();
 
+  /// Each file being read on a thread of its own, until it's read.
+  final _reading = Expando<bool>();
+
+  /// Whether [file] is read, or being read.
+  bool _readOrReading(ReviewFile file) =>
+      _files[file] != null || _reading[file] != null;
+
   /// [file]'s changes' lines at each end, as their grammar read them; none
   /// for a file not read.
   ReviewFileCode of(ReviewFile file) => _files[file] ?? const ReviewFileCode();
 
-  /// Reads [files]' changes' lines, those not read yet, in runs: all of
-  /// them now while they're short, else on a thread of their own
-  /// ([CodeGrammar.readAllSoon]). One that fails leaves them plain, to be
-  /// read again as they next come.
+  /// Whether [files]' changes' lines not read yet, nor being read, are
+  /// short enough to read at once, as [CodeGrammar.readAllSoon] reads them,
+  /// as Files reads a text (A134): no longer than [CodeGrammar.readsNow] in
+  /// all.
+  bool readsNow(Iterable<ReviewFile> files) {
+    var unread = 0;
+    for (final file in files) {
+      if (_readOrReading(file)) continue;
+      for (final change in file.changes) {
+        for (final line in change.lines) {
+          unread += line.text.length + 1;
+        }
+      }
+      if (unread > CodeGrammar.readsNow) return false;
+    }
+    return true;
+  }
+
+  /// Reads [files]' changes' lines, those not read yet nor being read, in
+  /// runs: all of them now while they're short, else on a thread of their
+  /// own ([CodeGrammar.readAllSoon]), done once those are. One that fails
+  /// leaves them plain, to be read again as they next come.
   Future<void> readFiles(Iterable<ReviewFile> files) async {
     final unread = [
       for (final file in files)
-        if (_files[file] == null) file,
+        if (!_readOrReading(file)) file,
     ];
     if (unread.isEmpty) return;
+    for (final file in unread) {
+      _reading[file] = true;
+    }
+    try {
+      await _read(unread);
+    } finally {
+      for (final file in unread) {
+        _reading[file] = null;
+      }
+    }
+  }
+
+  /// Reads [unread]'s changes' lines, as [readFiles] does.
+  Future<void> _read(List<ReviewFile> unread) async {
     final runs =
         <({int file, bool head, int first, String text, String path})>[];
     for (final (at, file) in unread.indexed) {
@@ -162,6 +221,22 @@ class ChangesGrammar {
 final changesGrammarProvider = Provider<ChangesGrammar>(
   (_) => ChangesGrammar(),
 );
+
+/// How many times review [page]'s lines that showed bare got their
+/// colours, read on a thread of their own after them ([reviewProvider]):
+/// what its code reads them again on.
+final reviewColoursProvider = NotifierProvider.autoDispose
+    .family<ReviewColours, int, PageId>((_) => ReviewColours());
+
+/// Counts each time a review's bare lines' colours come
+/// ([reviewColoursProvider]).
+class ReviewColours extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  /// Their colours came.
+  void came() => state++;
+}
 
 /// The list's keys (review.md, *Its list*): a team's units (S131; round
 /// 3), its files, or its commits. Chains wait (the owner, 2026-11-15).
@@ -643,18 +718,33 @@ List<ReviewFile> filesInListOrder(Review review) {
 
 /// How many changes Since your review holds (A154; round 4's 47 on its
 /// chip, its radio and Review what's new), as All changes counts its own:
-/// those of the files that aren't generated code; null while no commit came
-/// since your review, when none of them stands. One that came with
-/// generated code alone counts none, and they stand all the same.
-int? sinceCountOf(Review review) => review.state.since.isEmpty
-    ? null
-    : [
-        for (final section in countedOf(
-          sectionsOf(review, const ReviewSinceShows()),
-          const ReviewSinceShows(),
-        ))
-          ...section.changes,
-      ].length;
+/// those of the files that aren't generated code, [count] null while the
+/// lenses of the commits since aren't all read (S224), its place empty
+/// until it fades in there; null while no commit came since your review,
+/// when none of them stands. One that came with generated code alone
+/// counts none, and they stand all the same.
+({int? count})? sinceCountOf(Review review) {
+  if (review.state.since.isEmpty) return null;
+  final read = review.state.since.every(
+    (key) => review.commitOf(key)?.changes != null,
+  );
+  if (!read) return (count: null);
+  return (
+    count: [
+      for (final section in countedOf(
+        sectionsOf(review, const ReviewSinceShows()),
+        const ReviewSinceShows(),
+      ))
+        ...section.changes,
+    ].length,
+  );
+}
+
+/// The commits since your review in [review], whose lenses Since your
+/// review counts ([sinceCountOf]), asked where its count shows (S224).
+List<ReviewCommit> sinceCommitsOf(Review review) => [
+  for (final key in review.state.since) ?review.commitOf(key),
+];
 
 /// [review]'s commits as History lists them (A135's answer 1): newest
 /// first, what isn't committed yet left out, as git's history has none of
@@ -705,17 +795,20 @@ List<ReviewSection> sectionsOf(Review review, ReviewShows shows) {
         final file? => [sectionOf(file, file.changes)],
         null => const [],
       };
+    // A commit's lens, once read (S224).
     case ReviewCommitShows(:final commit):
       final changes = {...?review.commitOf(commit)?.changes};
       takes = (_, change) => changes.contains(change.id);
     case ReviewUnitShows(:final unit):
       takes = (file, _) => file.folderKey == unit;
     case ReviewSinceShows():
-      // By its folder's keys: a commit two folders hold is since your
-      // review in the one whose state says so.
-      final since = {...review.state.since};
-      takes = (file, change) =>
-          change.commits.any((sha) => since.contains(file.commitKey(sha)));
+      // The changes the commits since your review wrote lines in, by their
+      // lenses as they're read (S224), each by its key, as a commit two
+      // folders hold is since your review in the one whose state says so.
+      final changes = {
+        for (final key in review.state.since) ...?review.commitOf(key)?.changes,
+      };
+      takes = (_, change) => changes.contains(change.id);
     case ReviewLandedShows():
       // What landed is its coordinator's folder's, keyed empty.
       takes = (file, _) => review.ofTeam && file.folderKey.isEmpty;

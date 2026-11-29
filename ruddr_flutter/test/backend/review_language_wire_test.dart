@@ -332,23 +332,31 @@ void main() {
       setUp(() async {
         api = FakeApi()
           ..reviewBlobs[(reviewPage, 'results-blob')] = 'run\n' * 80780
-          ..reviewFolded[(
+          ..reviewChangesOf[(
             reviewPage,
             'bench/results.json',
-          )] = wire.ReviewChange(
-            id: 'r1',
-            oldStart: 0,
-            oldCount: 0,
-            newStart: 0,
-            newCount: 1,
-            lines: [
-              wire.ReviewLine(
-                kind: wire.ReviewLineKind.added,
-                newLine: 1,
-                text: 'run',
+          )] = wire.ReviewChanges(
+            base: base,
+            head: first,
+            path: 'bench/results.json',
+            changes: [
+              wire.ReviewChange(
+                id: 'r1',
+                oldStart: 0,
+                oldCount: 0,
+                newStart: 0,
+                newCount: 1,
+                lines: [
+                  wire.ReviewLine(
+                    kind: wire.ReviewLineKind.added,
+                    newLine: 1,
+                    text: 'run',
+                  ),
+                ],
+                commits: [first],
+                added: 1,
               ),
             ],
-            commits: [first],
           );
         backend = backendOver(api);
         final reviews = Heard(backend.watchReview(const PageId(reviewPage)));
@@ -450,7 +458,7 @@ void main() {
         'when its fold reads its lines, the review shows it with its fold opened, and then with its fold closed, as the review opened again shows it, '
         'then the server is asked for its code once, for its fold opened.',
         () async {
-          await backend.reviewFoldedChange(
+          await backend.reviewChanges(
             const PageId(reviewPage),
             'bench/results.json',
           );

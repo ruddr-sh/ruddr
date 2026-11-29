@@ -850,6 +850,10 @@ ReviewFile reviewFileOf(wire.ReviewFile file) => ReviewFile(
   changes: List.unmodifiable([
     for (final change in file.changes) reviewChangeOf(change),
   ]),
+  // The server sends its changes' lines as it shows (S224): those of a
+  // file it sent with them are in.
+  linesIn:
+      file.binary || file.changes.every((change) => change.lines.isNotEmpty),
 );
 
 /// [commit] of a review as the app draws it (S115), with its parents, its
@@ -863,7 +867,11 @@ ReviewCommit reviewCommitOf(wire.ReviewCommit commit) => ReviewCommit(
   author: commit.author,
   at: commit.at,
   files: List.unmodifiable(commit.files),
-  changes: List.unmodifiable(commit.changes),
+  // Its lens, null until it's read (S224).
+  changes: switch (commit.changes) {
+    final changes? => List.unmodifiable(changes),
+    null => null,
+  },
   parents: List.unmodifiable(commit.parents ?? const <String>[]),
   message: commit.message,
   landed: List.unmodifiable([
@@ -1054,9 +1062,9 @@ FilesFile filesFileOf(wire.FilesFile file) => FilesFile(
 
 /// [state] of a review as its page draws it (S115): a row of a group the app
 /// doesn't know yet stands to review.
-/// [change], a review's change as the wire tells it: a hunk with its
-/// lines, or a folded file's one change, its lines once its fold opens
-/// (S160, S202).
+/// [change], a review's change as the wire tells it: a hunk, or a folded
+/// file's one change, with its counts, and its lines and commits once
+/// they're read, as its file shows or its fold opens (S160, S202, S224).
 ReviewChange reviewChangeOf(wire.ReviewChange change) => ReviewChange(
   id: change.id,
   oldStart: change.oldStart,
@@ -1065,6 +1073,8 @@ ReviewChange reviewChangeOf(wire.ReviewChange change) => ReviewChange(
   newCount: change.newCount,
   commits: List.unmodifiable(change.commits),
   same: change.same,
+  added: change.added,
+  removed: change.removed,
   lines: List.unmodifiable([
     for (final line in change.lines)
       ReviewLine(
@@ -1079,6 +1089,26 @@ ReviewChange reviewChangeOf(wire.ReviewChange change) => ReviewChange(
         commit: line.commit,
       ),
   ]),
+);
+
+/// [read], a file's changes with their lines and commits, as S224's
+/// `reviews.changes` reads them as it shows.
+ReviewChangesRead reviewChangesReadOf(wire.ReviewChanges read) => (
+  base: read.base,
+  head: read.head,
+  path: read.path,
+  changes: List.unmodifiable([
+    for (final change in read.changes) reviewChangeOf(change),
+  ]),
+);
+
+/// [read], a commit's lens, as S224's `reviews.commitChanges` reads it as
+/// it's asked.
+ReviewLensRead reviewLensOf(wire.ReviewCommitChanges read) => (
+  commit: read.commit,
+  base: read.base,
+  head: read.head,
+  changes: List.unmodifiable(read.changes),
 );
 
 ReviewState reviewStateOf(wire.ReviewState state) {

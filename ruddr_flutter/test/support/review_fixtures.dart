@@ -1168,7 +1168,7 @@ Review reviewInFolders({
           ]),
       ],
       commits: [
-        for (final commit in commits) rowOf(commit.key, commit.changes),
+        for (final commit in commits) rowOf(commit.key, commit.changes ?? []),
       ],
     ),
   );
@@ -1339,3 +1339,72 @@ abstract final class LongBranch {
     );
   }
 }
+
+/// A file at [path] whose one change, [id], adds [lines] from line 1,
+/// written by commit [by].
+ReviewFile addedFile(
+  String path,
+  String id,
+  List<String> lines, {
+  required String by,
+}) => ReviewFile(
+  path: path,
+  status: ReviewFileStatus.added,
+  changes: [
+    ReviewChange(
+      id: id,
+      newStart: 1,
+      newCount: lines.length,
+      commits: [by],
+      lines: [
+        for (final (at, text) in lines.indexed)
+          ReviewLine(
+            kind: ReviewLineKind.added,
+            newLine: at + 1,
+            text: text,
+            commit: by,
+          ),
+      ],
+    ),
+  ],
+);
+
+/// The review of the branch "stages" of [files], written by [commits], the
+/// commits [since] your review by their keys, on a server that sends it
+/// in stages (S224), History reading each commit's own diff as
+/// [commitDiffs] say, by their keys, its page's notes [view]'s.
+FakeBackend stagedReview(
+  List<ReviewFile> files, {
+  required List<ReviewCommit> commits,
+  List<String> since = const [],
+  List<ReviewCommitDiff> commitDiffs = const [],
+  AgentPageView? view,
+}) => ReviewPage.backend(
+  commitDiffs: commitDiffs,
+  view: view,
+  review: reviewInFolders(
+    page: ReviewPage.id,
+    folders: const [
+      ReviewFolder(
+        key: '',
+        name: 'stages',
+        branch: 'stages',
+        base: ReviewPage.base,
+        head: ReviewPage.second,
+      ),
+    ],
+    files: files,
+    commits: commits,
+    since: since,
+  ),
+)..sendsStaged = true;
+
+/// A commit [sha] of the branch "stages", [subject], writing [changes].
+ReviewCommit stagesCommit(String sha, String subject, List<String> changes) =>
+    ReviewCommit(
+      sha: sha,
+      subject: subject,
+      author: 'app-implementer',
+      at: DateTime.utc(2026, 11, 28, 9),
+      changes: changes,
+    );
