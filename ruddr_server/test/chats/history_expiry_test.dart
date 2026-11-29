@@ -42,6 +42,17 @@ void main() {
         return home.path;
       }
 
+      /// Writes [text] whole into [home]'s `.claude/settings.json`, as an
+      /// atomic writer does: a file beside it, then a rename over it. A
+      /// write in place empties the file first, and a look in between
+      /// would find no period and move the date by Claude's default
+      /// (S248).
+      Future<void> writeSettings(String home, String text) async {
+        final next = File('$home/.claude/settings.json.next');
+        await next.writeAsString(text);
+        await next.rename('$home/.claude/settings.json');
+      }
+
       /// An ended chat of [kind] whose transcripts were last written at
       /// [writes], in a scratch folder, its agent's terminal [hcAddress]; those at [gone] were deleted. Returns
       /// the chat and its transcripts' paths.
@@ -476,9 +487,7 @@ void main() {
             'when the settings change to 60 days, '
             'then a historyExpiry event moves the date to Nov 30.',
             () async {
-              await File(
-                '$home/.claude/settings.json',
-              ).writeAsString('{"cleanupPeriodDays": 60}');
+              await writeSettings(home, '{"cleanupPeriodDays": 60}');
               await until(() => expiries(events).isNotEmpty);
 
               expect(
@@ -567,9 +576,10 @@ void main() {
             'when another setting changes and many looks pass, '
             'then no historyExpiry event comes.',
             () async {
-              await File(
-                '$home/.claude/settings.json',
-              ).writeAsString('{"model": "opus", "cleanupPeriodDays": 90}');
+              await writeSettings(
+                home,
+                '{"model": "opus", "cleanupPeriodDays": 90}',
+              );
               await Future<void>.delayed(const Duration(milliseconds: 500));
 
               expect(expiries(events), isEmpty);
