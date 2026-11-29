@@ -829,7 +829,12 @@ class _OptionPage extends StatelessWidget {
     const padding = EdgeInsets.fromLTRB(16, 6, 16, 10);
     final shown = this.shown;
     if (shown == null) {
-      return GlideScrollView(padding: padding, child: words);
+      return GlideScrollView(
+        bars: BarsAt.head,
+        scrollbar: true,
+        padding: padding,
+        child: words,
+      );
     }
     final capture = shown.nameOf(option.id);
     return Padding(
@@ -856,7 +861,11 @@ class _OptionPage extends StatelessWidget {
           ),
           LayoutId(
             id: _OptionPart.words,
-            child: GlideScrollView(child: words),
+            child: GlideScrollView(
+              bars: BarsAt.head,
+              scrollbar: true,
+              child: words,
+            ),
           ),
         ],
       ),
@@ -1319,6 +1328,7 @@ class AnswerSheet extends HookConsumerWidget {
           Flexible(
             child: SheetFade(
               child: GlideScrollView(
+                bars: BarsAt.foot,
                 controller: Popover.scrollOf(context),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

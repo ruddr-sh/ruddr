@@ -386,6 +386,7 @@ class DecisionPane extends HookConsumerWidget {
                             children: [
                               Expanded(
                                 child: GlideScrollView(
+                                  scrollbar: true,
                                   child: _Sides(
                                     look: look,
                                     band: band,

@@ -97,6 +97,7 @@ class SendNoteSheet extends HookConsumerWidget {
           else
             Flexible(
               child: GlideScrollView(
+                bars: BarsAt.head,
                 controller: Popover.scrollOf(context),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,

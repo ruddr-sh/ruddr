@@ -197,9 +197,8 @@ class PageThreadList extends HookConsumerWidget {
     // Fading at its foot while more of it stands below, its scroll handing
     // the sheet a pull past its top (A96).
     return SheetFade(
-      child: CustomScrollView(
+      child: GlideScrollView.slivers(
         controller: scroll,
-        primary: false,
         shrinkWrap: true,
         slivers: [
           SliverList.list(

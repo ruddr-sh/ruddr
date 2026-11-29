@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/quiet_scrollbar.dart';
 
 import '../support/app.dart';
+import '../support/bar_lines.dart';
 import '../support/fixtures.dart';
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
@@ -91,6 +92,30 @@ void main() {
       await openMachinePanel(tester, findGlyph(Glyphs.ram));
 
       expect(inMachinePanel(find.byType(QuietScrollbar)), findsNothing);
+    });
+
+    testWidgets('when you click RAM, '
+        'then no line shows over its rows, none of them under the bar.', (
+      tester,
+    ) async {
+      await showDesktop(tester, backend, window: const Size(1280, 480));
+
+      await openMachinePanel(tester, findGlyph(Glyphs.ram));
+
+      expect(lineShown(tester, barLinesIn(machinePanel)), 0);
+    });
+
+    testWidgets('when you click RAM and turn the wheel down over its rows, '
+        'then a line shows over them, under the bar they go under.', (
+      tester,
+    ) async {
+      await showDesktop(tester, backend, window: const Size(1280, 480));
+      await openMachinePanel(tester, findGlyph(Glyphs.ram));
+
+      await wheelOverRows(tester, first: find.text('AGENTS'), by: 100);
+      await settle(tester);
+
+      expect(lineShown(tester, barLinesIn(machinePanel)), 1);
     });
 
     testWidgets(

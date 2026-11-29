@@ -7,7 +7,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../theme/motion.dart';
+import '../theme/palette.dart';
 import 'selection_lines.dart';
+import 'shown_fade.dart';
+import 'whole_pixels.dart';
 
 /// A scroll controller whose mouse wheel glides: each notch scrolls its step
 /// with a short ease, as a browser's does, where Flutter moves all of it in
@@ -57,6 +60,12 @@ WheelGlideController useWheelGlideController({bool opensAtEnd = false}) {
 ///
 /// A long list scrolls in its sliver form, [GlideScrollView.slivers], which
 /// builds only what shows, as a [GlideList] in it does (L236).
+///
+/// A list of rows shows no scrollbar; where you read at length, as in a
+/// thread, a page, code, the terminal, a decision or Changes, it asks for
+/// the app's ([scrollbar]; polish.md, *8*). Where a bar with no line of
+/// its own stands against one of its ends ([bars]), it draws a line there
+/// while its rows go on under that bar (polish.md, *13*).
 class GlideScrollView extends HookWidget {
   const GlideScrollView({
     super.key,
@@ -65,9 +74,11 @@ class GlideScrollView extends HookWidget {
     this.controller,
     this.physics,
     this.opensAtEnd = false,
-    this.scrollbar = true,
+    this.scrollbar = false,
+    this.bars = BarsAt.none,
     this.child,
-  }) : slivers = null;
+  }) : slivers = null,
+       shrinkWrap = false;
 
   /// The same scroll down [slivers], one after another, inside [padding]:
   /// a [CustomScrollView], whose [GlideList] builds the rows on screen and a
@@ -79,14 +90,24 @@ class GlideScrollView extends HookWidget {
     this.controller,
     this.physics,
     this.opensAtEnd = false,
-    this.scrollbar = true,
+    this.scrollbar = false,
+    this.bars = BarsAt.none,
+    this.shrinkWrap = false,
     required List<Widget> this.slivers,
   }) : scrollDirection = Axis.vertical,
        child = null;
 
-  /// Whether it shows the app's scrollbar as it scrolls; a list with no
-  /// need of one, as Machine's under its totals, shows none (L211).
+  /// Whether it shows the app's scrollbar as it scrolls, as where you read
+  /// at length; a list of rows shows none (polish.md, *8*).
   final bool scrollbar;
+
+  /// The ends a bar with no line of its own stands against, where it draws
+  /// its line while its rows go on under that bar.
+  final BarsAt bars;
+
+  /// Whether its sliver form takes the height of what it holds, as in a
+  /// sheet that grows with its list.
+  final bool shrinkWrap;
 
   final Axis scrollDirection;
   final EdgeInsetsGeometry? padding;
@@ -104,11 +125,15 @@ class GlideScrollView extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final own = useWheelGlideController(opensAtEnd: opensAtEnd);
+    final bars = scrollDirection == Axis.vertical ? this.bars : BarsAt.none;
+    final under = useState(BarsAt.none);
+    final wanted = useRef(BarsAt.none);
     final child = this.child;
-    final view = switch ((slivers, padding)) {
+    Widget view = switch ((slivers, padding)) {
       (final slivers?, final padding?) => CustomScrollView(
         controller: controller ?? own,
         physics: physics,
+        shrinkWrap: shrinkWrap,
         slivers: [
           SliverPadding(
             padding: padding,
@@ -119,6 +144,7 @@ class GlideScrollView extends HookWidget {
       (final slivers?, null) => CustomScrollView(
         controller: controller ?? own,
         physics: physics,
+        shrinkWrap: shrinkWrap,
         slivers: slivers,
       ),
       (null, _) => SingleChildScrollView(
@@ -131,12 +157,99 @@ class GlideScrollView extends HookWidget {
             : child,
       ),
     };
-    if (scrollbar) return view;
-    return ScrollConfiguration(
-      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-      child: view,
+    if (!scrollbar) {
+      view = ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+        child: view,
+      );
+    }
+    if (bars == BarsAt.none) return view;
+    bool read(ScrollMetrics metrics, int depth) {
+      if (depth != 0 || metrics.axis != Axis.vertical) return false;
+      final now = BarsAt.of(
+        head: bars.atHead && metrics.extentBefore > .5,
+        foot: bars.atFoot && metrics.extentAfter > .5,
+      );
+      wanted.value = now;
+      // A scroll laid out tells as it lays out: its line follows after
+      // that frame.
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) under.value = wanted.value;
+        });
+      } else {
+        under.value = now;
+      }
+      return false;
+    }
+
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        NotificationListener<ScrollMetricsNotification>(
+          onNotification: (notification) =>
+              read(notification.metrics, notification.depth),
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (notification) =>
+                read(notification.metrics, notification.depth),
+            child: view,
+          ),
+        ),
+        if (bars.atHead)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: BarLine(shown: under.value.atHead),
+          ),
+        if (bars.atFoot)
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            child: BarLine(shown: under.value.atFoot),
+          ),
+      ],
     );
   }
+}
+
+/// The ends of a scroll that a bar with no line of its own stands against:
+/// its head, as a heading or an app bar over a list, its foot, as a
+/// sheet's buttons under it, both, or neither (polish.md, *13*).
+enum BarsAt {
+  none,
+  head,
+  foot,
+  both;
+
+  /// The ends [head] and [foot] say.
+  static BarsAt of({required bool head, required bool foot}) =>
+      switch ((head, foot)) {
+        (true, true) => both,
+        (true, false) => BarsAt.head,
+        (false, true) => BarsAt.foot,
+        (false, false) => none,
+      };
+
+  bool get atHead => this == head || this == both;
+  bool get atFoot => this == foot || this == both;
+}
+
+/// The line a [GlideScrollView] draws against a bar, the app's hairline:
+/// faded in while [shown], as rows go on under the bar, and out once none
+/// do (polish.md, *13*).
+class BarLine extends StatelessWidget {
+  const BarLine({super.key, required this.shown});
+
+  final bool shown;
+
+  @override
+  Widget build(BuildContext context) => ShownFade(
+    shown: shown,
+    child: IgnorePointer(child: PixelLine(color: Palette.of(context).line2)),
+  );
 }
 
 /// Takes [position] to [to] as a landing far off does (motion.md, *The

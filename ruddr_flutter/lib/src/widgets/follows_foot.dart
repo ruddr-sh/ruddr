@@ -103,6 +103,7 @@ class _FollowsFootState extends State<FollowsFoot> {
     held: _held,
     onLaid: (height) => _stood = height,
     child: GlideScrollView(
+      scrollbar: true,
       controller: _scroll,
       physics: _physics,
       padding: widget.padding,

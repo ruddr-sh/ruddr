@@ -1436,6 +1436,7 @@ class _SideScrollState extends State<_SideScroll> {
 
   @override
   Widget build(BuildContext context) => GlideScrollView(
+    scrollbar: true,
     controller: _scroll,
     scrollDirection: Axis.horizontal,
     child: widget.child,

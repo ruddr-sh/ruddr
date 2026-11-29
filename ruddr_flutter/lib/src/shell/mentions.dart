@@ -790,6 +790,7 @@ class MentionList extends StatelessWidget {
         boxShadow: Shadows.float(Theme.of(context).brightness),
       ),
       child: GlideScrollView(
+        bars: BarsAt.both,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

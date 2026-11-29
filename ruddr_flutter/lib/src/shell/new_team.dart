@@ -584,6 +584,7 @@ class NewTeamSheet extends ConsumerWidget {
           // gliding on the wheel (L132).
           Flexible(
             child: GlideScrollView(
+              bars: BarsAt.both,
               child: TeamRows(
                 rows: team.rows,
                 roles: roles,

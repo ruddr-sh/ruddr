@@ -361,6 +361,7 @@ class NeedsYou extends StatelessWidget {
         ),
         Flexible(
           child: GlideScrollView(
+            bars: BarsAt.head,
             child: GlideColumn(
               gap: sizes.rowsGap,
               children: [
@@ -845,6 +846,7 @@ class NeedCard extends HookConsumerWidget {
             // heading, with no scrollbar, as Needs you's rows do.
             Flexible(
               child: GlideScrollView(
+                bars: BarsAt.head,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,

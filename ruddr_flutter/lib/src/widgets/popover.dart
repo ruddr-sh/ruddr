@@ -1634,7 +1634,11 @@ class MenuPanel extends StatelessWidget {
     // There, fading at its foot while more stands below (A96).
     items = SheetFade(
       on: sheet != null,
-      child: GlideScrollView(controller: sheet?.scroll, child: items),
+      child: GlideScrollView(
+        bars: sheet == null ? BarsAt.both : BarsAt.none,
+        controller: sheet?.scroll,
+        child: items,
+      ),
     );
     return Container(
       width: switch (width) {
@@ -1801,6 +1805,7 @@ class PopPanel extends StatelessWidget {
     final parts = SheetFade(
       on: sheet != null,
       child: GlideScrollView(
+        bars: sheet == null ? BarsAt.both : BarsAt.none,
         controller: sheet?.scroll,
         child: Column(
           mainAxisSize: MainAxisSize.min,

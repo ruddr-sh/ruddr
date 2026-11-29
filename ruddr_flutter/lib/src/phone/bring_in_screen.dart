@@ -26,11 +26,13 @@ class BringInScreen extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Expanded(
+          Expanded(
             child: FoundOrWait(
+              // Over Bring in all while it shows; the app bar has its line.
               child: GlideScrollView(
-                padding: EdgeInsets.symmetric(horizontal: 12),
-                child: FoundList(),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                bars: count.toBring > 0 ? BarsAt.foot : BarsAt.none,
+                child: const FoundList(),
               ),
             ),
           ),

@@ -637,6 +637,8 @@ class WhatsNewSheet extends HookConsumerWidget {
                 return false;
               },
               child: GlideScrollView(
+                bars: BarsAt.both,
+                scrollbar: true,
                 controller: phone ? Popover.scrollOf(context) : scroll,
                 child: ChangeTimeline(
                   nodes: nodes,

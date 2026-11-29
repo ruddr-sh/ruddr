@@ -1157,7 +1157,7 @@ class ProjectNotes extends HookConsumerWidget {
       // list under a SliverConstrainedCrossAxis loses its height once it
       // jumps far. Its wheel glides, as every list's does (L132).
       builder: (_) => LayoutBuilder(
-        builder: (context, constraints) => CustomScrollView(
+        builder: (context, constraints) => GlideScrollView.slivers(
           controller: scroll,
           slivers: [
             SliverPadding(

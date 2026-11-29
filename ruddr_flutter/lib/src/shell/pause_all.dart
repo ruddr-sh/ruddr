@@ -807,6 +807,7 @@ extension on _Part {
       child: SheetFade(
         on: phone,
         child: GlideScrollView(
+          bars: foot == null ? BarsAt.head : BarsAt.both,
           controller: scroll,
           child: Column(
             mainAxisSize: MainAxisSize.min,

@@ -253,6 +253,7 @@ class _HomeList extends HookWidget {
             stops: [0, math.min(1, _fade / bounds.height)],
           ).createShader(bounds),
           child: GlideScrollView(
+            bars: BarsAt.head,
             controller: scroll,
             padding: const EdgeInsets.only(top: 4, bottom: _fade),
             child: Column(

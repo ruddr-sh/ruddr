@@ -303,6 +303,7 @@ class TerminalScreen extends HookConsumerWidget {
         onPanEnd: (details) => fling(details.velocity),
         child: LayoutBuilder(
           builder: (context, room) => GlideScrollView(
+            scrollbar: true,
             controller: across,
             scrollDirection: Axis.horizontal,
             child: SizedBox(

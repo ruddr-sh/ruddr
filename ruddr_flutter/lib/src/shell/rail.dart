@@ -473,6 +473,16 @@ class _ViewsOf extends HookConsumerWidget {
                       fit: StackFit.expand,
                       children: [
                         GlideScrollView(
+                          // Its line under the rail's head once a chat has
+                          // gone under it, where no line parts them, as
+                          // Needs you's foot or the project's views do
+                          // (polish.md, *13*).
+                          bars:
+                              (projects
+                                  ? project == null
+                                  : needs.isEmpty && notBlocking.isEmpty)
+                              ? BarsAt.head
+                              : BarsAt.none,
                           controller: scroll,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,

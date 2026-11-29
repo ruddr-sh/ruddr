@@ -187,6 +187,7 @@ class DecisionHistory extends HookConsumerWidget {
               ),
             Expanded(
               child: GlideScrollView(
+                scrollbar: true,
                 padding: EdgeInsets.fromLTRB(sides, 14, sides, 18),
                 child: Align(
                   alignment: Alignment.topLeft,

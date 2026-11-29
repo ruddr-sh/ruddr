@@ -251,6 +251,7 @@ class DecisionTable extends StatelessWidget {
     );
     return LayoutBuilder(
       builder: (context, room) => GlideScrollView(
+        scrollbar: true,
         scrollDirection: Axis.horizontal,
         child: ConstrainedBox(
           constraints: BoxConstraints(minWidth: room.maxWidth),
@@ -427,6 +428,7 @@ class CodeReference extends StatelessWidget {
             ),
             if (code != null && code.lines.isNotEmpty)
               GlideScrollView(
+                scrollbar: true,
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
                 child: Table(

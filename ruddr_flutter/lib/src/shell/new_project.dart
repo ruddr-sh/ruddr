@@ -624,6 +624,7 @@ class NewProjectSheet extends ConsumerWidget {
           // as New team's rows do, gliding on the wheel.
           Flexible(
             child: GlideScrollView(
+              bars: BarsAt.both,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,

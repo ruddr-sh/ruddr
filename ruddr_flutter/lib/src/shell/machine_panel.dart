@@ -1066,7 +1066,8 @@ class _ProjectDetail extends ConsumerWidget {
 /// A detail's rows, under its head and bar: on the window's panel they
 /// scroll in the room those leave, once they're taller, with no scrollbar,
 /// as the wheel and a drag glide everywhere (the owner, machine-r2 n25;
-/// L211). In the phone's sheet, which scrolls whole and hands a pull down
+/// L211), a line under the bar once a row has gone under it (polish.md,
+/// *13*). In the phone's sheet, which scrolls whole and hands a pull down
 /// past its top to the sheet, they stand in it as they are.
 class _Rows extends StatelessWidget {
   const _Rows({required this.child});
@@ -1076,7 +1077,9 @@ class _Rows extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Popover.inSheet(context)
       ? child
-      : Flexible(child: GlideScrollView(scrollbar: false, child: child));
+      : Flexible(
+          child: GlideScrollView(bars: BarsAt.head, child: child),
+        );
 }
 
 /// A detail's title row (design page 24's `.dh`): its title, when it was
