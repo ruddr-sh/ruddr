@@ -6,8 +6,10 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 
+import '../../test/contract/support/kit.dart';
 import '../sanitize_recording.dart' as recording;
 import '../sanitize_transcript.dart' as transcript;
 import 'hooks.dart';
@@ -24,6 +26,33 @@ const sessionPhases = [
   'pick-3',
   'resume',
 ];
+
+/// Writes [text] as [kit]'s recording [path], stamped in its `kit.yaml` by
+/// [installed], the CLI version that recorded it, and its SHA-256, as a
+/// live run stamps its own, for a run that records one alone (S203,
+/// S226): the stamps kept in order, an older one of its path replaced.
+Future<void> intoKitAlone(
+  Kit kit,
+  String path,
+  String text, {
+  required String installed,
+}) async {
+  final into = File('${kit.folder}/$path');
+  await into.parent.create(recursive: true);
+  await into.writeAsString(text);
+  final sha = sha256.convert(await into.readAsBytes());
+  final yaml = File('${kit.folder}/kit.yaml');
+  final lines = (await yaml.readAsLines())
+    ..removeWhere((line) => line.startsWith('  $path: '));
+  final at = lines.indexOf('recordings:');
+  final stamps = [
+    ...lines.sublist(at + 1),
+    '  $path: {cli: $installed, sha256: $sha}',
+  ]..sort();
+  await yaml.writeAsString(
+    [...lines.sublist(0, at + 1), ...stamps, ''].join('\n'),
+  );
+}
 
 /// The run's [raw] recordings of [kind]'s agent, sanitized with [hides]
 /// into [run] at their kit's paths; those paths.

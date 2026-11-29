@@ -15,6 +15,7 @@ import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
 import '../../agents/support/fake_terminals.dart';
+import '../../contract/support/kit.dart';
 import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
@@ -262,15 +263,24 @@ final class ApprovalWorld {
       agents.gateway.terminals[agentId]?.status?.state;
 
   /// Blocks [agentId] on a permission at hc turn [turn], as hc reports
-  /// Claude's dialog.
-  void block(String agentId, {required int turn, String what = 'ls -la'}) =>
-      terminals.status(
-        agentId,
-        'blocked',
-        kind: 'permission',
-        msg: 'approve Bash: $what',
-        turn: turn,
-      );
+  /// Claude's dialog, its screen, where the test drew none, Claude's own
+  /// tool prompt as its kit recorded it (`screens/permission.json`): its
+  /// cursor on "1. Yes", over "Yes, and …" and "No", Esc its cancel.
+  void block(String agentId, {required int turn, String what = 'ls -la'}) {
+    terminals.screens.putIfAbsent(
+      agentId,
+      () =>
+          Kit.named('claude').json('screens/permission.json')['text']!
+              as String,
+    );
+    terminals.status(
+      agentId,
+      'blocked',
+      kind: 'permission',
+      msg: 'approve Bash: $what',
+      turn: turn,
+    );
+  }
 
   /// Asks for Bash on [what] in [agentId] as the PermissionRequest hook
   /// does, and waits for its card in the fleet. Returns the request's id.

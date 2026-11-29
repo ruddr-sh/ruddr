@@ -209,12 +209,14 @@ final class CursorProgram extends AgentProgram {
   @override
   bool get hasAllowHook => true;
 
-  /// Its dialog's keys (S187's probe): `y` runs the command once; `n`
-  /// skips it, then asks what to tell the agent instead, which takes your
-  /// reason, or an empty line to skip it with none.
+  /// Its dialog's keys (S187's probe), whatever its [screen] shows, as
+  /// they choose its options by their own letters: `y` runs the command
+  /// once; `n` skips it, then asks what to tell the agent instead, which
+  /// takes your reason, or an empty line to skip it with none.
   @override
   ({List<String> keys, String? words}) dialogAnswer({
     required bool allow,
+    required String screen,
     String? reason,
   }) => allow
       ? (keys: const ['y'], words: null)

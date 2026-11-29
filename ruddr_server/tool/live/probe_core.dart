@@ -55,6 +55,10 @@ final class ProbeCore {
           '',
         ].join('\n'),
       );
+      // Its login shell prints no motd or sudo hint, which name its home
+      // before its profile sets the owner's: a screen holds what the agent
+      // drew alone (S226).
+      await File('${core.home}/.hushlogin').create();
       final work = await Directory(
         '${Directory(core.home).parent.path}/work',
       ).create();

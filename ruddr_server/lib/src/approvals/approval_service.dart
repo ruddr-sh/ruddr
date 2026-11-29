@@ -291,6 +291,27 @@ final class ApprovalService {
       return _later(_settle(id, answer == 'allow'));
     }
     if (!_showing(terminal, id)) return _expired;
+    // Its dialog's own keys for the answer, as its program reads them off
+    // its screen as it is now (S226), read before anything is written: a
+    // dialog that shows no option for it takes no label and no key, and
+    // its card stays for its screen. Only an agent with an Allow? hook has
+    // a dialog card (dialogFrom), so its program is known.
+    final program = programLabelled(terminal.labels)!;
+    final String screen;
+    try {
+      screen = (await gateway.read(address)).text;
+    } on HcException catch (error) {
+      if (error.kind == 'not_found' || error.kind == 'finished') {
+        return _expired;
+      }
+      throw _noKeys(program, allow, 'its screen can\'t be read: $error');
+    }
+    final answer = program.dialogAnswer(
+      allow: allow,
+      reason: reason,
+      screen: screen,
+    );
+    if (answer == null) throw _noKeys(program, allow, null);
     // Its line counts the answer only once its key went (S31).
     lines?.keying(id);
     try {
@@ -316,13 +337,10 @@ final class ApprovalService {
         _settle(id, null);
         return _expired;
       }
-      // Its dialog's own keys, as its program names them, then the words
-      // it takes after them: a deny's reason, or an empty line for none
-      // (AgentProgram.dialogAnswer). Only an agent with an Allow? hook has
-      // a dialog card (dialogFrom), so its program is known.
-      final (keys: pressing, :words) = programLabelled(
-        now.labels,
-      )!.dialogAnswer(allow: allow, reason: reason);
+      // Its dialog's own keys, as its program read them, then the words it
+      // takes after them: a deny's reason, or an empty line for none
+      // (AgentProgram.dialogAnswer).
+      final (keys: pressing, :words) = answer;
       _settle(id, allow);
       final keys = await gateway.keys(address, pressing);
       switch (words) {
@@ -596,6 +614,19 @@ final class ApprovalService {
         }
         _tidy(terminal);
       }),
+    );
+  }
+
+  /// The refusal of an answer to [program]'s own dialog whose screen shows
+  /// no option for it (S226): nothing was pressed or written, and its card
+  /// stays, to be answered in its screen; [why] logged when given.
+  AgentException _noKeys(AgentProgram program, bool allow, String? why) {
+    if (why != null) _log('${program.name}\'s dialog: $why');
+    return AgentException(
+      kind: AgentErrorKind.failed,
+      message:
+          '${program.name}\'s dialog shows no ${allow ? 'Yes' : 'No'} to '
+          'choose: answer it in its screen',
     );
   }
 

@@ -1,5 +1,6 @@
 import '../agents/limit_questions.dart';
 import '../generated/protocol.dart';
+import 'claude_select.dart';
 
 /// Claude Code's limit question, as 2.1.331 asks it when its usage limit
 /// stops a turn (its `/rate-limit-options` menu): "What do you want to
@@ -21,10 +22,6 @@ final class ClaudeLimitQuestion implements LimitQuestion {
 
   /// How many of the screen's last lines its open question stands in.
   static const _foot = 24;
-
-  /// An option's line: Claude's pointer on the focused one, its number,
-  /// then its words.
-  static final _option = RegExp(r'^\s*(?:❯\s*)?([1-9])\.\s+(\S.*?)\s*$');
 
   /// How the option that stops and waits begins, which each of its limit
   /// questions holds, one with no answer that waits included.
@@ -72,9 +69,15 @@ final class ClaudeLimitQuestion implements LimitQuestion {
     final at = foot.lastIndexWhere((line) => line.trim() == asks);
     if (at < 0) return const [];
     return [
+      // Its options are numbered, their digits Claude's own keys for them
+      // (ClaudeSelect.optionOf).
       for (final line in foot.skip(at + 1))
-        if (_option.firstMatch(line) case final option?)
-          (key: option[1]!, option: option[2]!),
+        if (ClaudeSelect.optionOf(line) case (
+          number: final number?,
+          :final words,
+          focused: _,
+        ))
+          (key: '$number', option: words),
     ];
   }
 

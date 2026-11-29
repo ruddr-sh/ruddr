@@ -10,8 +10,6 @@
 //   dart run tool/live/record_token.dart refused|taken
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
-
 import '../../test/contract/support/kit.dart';
 import '../contract_live.dart' show hidesOf;
 import 'accounts.dart';
@@ -52,20 +50,11 @@ Future<void> main(List<String> args) async {
     if (!written.contains(path)) {
       throw StateError('the run recorded no $path');
     }
-    final into = File('${kit.folder}/$path');
-    await into.parent.create(recursive: true);
-    await File('$run/$path').copy(into.path);
-    final sha = sha256.convert(await into.readAsBytes());
-    final yaml = File('${kit.folder}/kit.yaml');
-    final lines = (await yaml.readAsLines())
-      ..removeWhere((line) => line.startsWith('  $path: '));
-    final at = lines.indexOf('recordings:');
-    final stamps = [
-      ...lines.sublist(at + 1),
-      '  $path: {cli: $installed, sha256: $sha}',
-    ]..sort();
-    await yaml.writeAsString(
-      [...lines.sublist(0, at + 1), ...stamps, ''].join('\n'),
+    await intoKitAlone(
+      kit,
+      path,
+      await File('$run/$path').readAsString(),
+      installed: installed,
     );
     stdout.writeln('$path recorded by Claude $installed');
   } finally {

@@ -265,14 +265,17 @@ abstract base class AgentProgram {
   bool get hasAllowHook => false;
 
   /// What answers its own Allow? dialog, which its card shows (S31;
-  /// other-agents/p12 A): the keys that [allow] what it asks, or deny it,
-  /// by hc's names, then, for a deny where its dialog takes them, the
-  /// words typed after them, [reason]'s, or none to skip; Claude's Enter
-  /// or Esc, whose dialog takes no words.
-  ({List<String> keys, String? words}) dialogAnswer({
+  /// other-agents/p12 A), as [screen], its screen as hc reads it, shows
+  /// the dialog (S226): the keys that [allow] what it asks, or deny it, by
+  /// hc's names, then, for a deny where its dialog takes them, the words
+  /// typed after them, [reason]'s, or none to skip. Null when its screen
+  /// shows no option for that answer, so none is keyed blind, and for an
+  /// agent with no dialog of its own.
+  ({List<String> keys, String? words})? dialogAnswer({
     required bool allow,
+    required String screen,
     String? reason,
-  }) => (keys: [allow ? 'enter' : 'esc'], words: null);
+  }) => null;
 
   /// The state hc reports its agent in while its permission hook holds an
   /// ask on Allow?'s card (S31): Claude's `blocked`, as it shows its

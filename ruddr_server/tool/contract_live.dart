@@ -491,6 +491,9 @@ Future<bool> _record(
   return true;
 }
 
+/// The home folder a recording names in place of who ran it.
+const homeStandIn = '/home/someone';
+
 /// What a run's recordings hide, each by a stand-in: [given]'s, the
 /// owner's home, as a path and as Claude's name of a project folder in it,
 /// git name and email, and what the account answered of its
@@ -501,13 +504,10 @@ Map<String, String> hidesOf(
   String raw,
   Map<String, String> given,
 ) {
-  const standIn = '/home/someone';
   final hides = <String, String>{
-    home: standIn,
+    home: homeStandIn,
     // As Claude names a project folder under it: `-home-<name>-…`.
-    ClaudeSessions.projectOf(home): ClaudeSessions.projectOf(
-      standIn,
-    ),
+    ClaudeSessions.projectOf(home): ClaudeSessions.projectOf(homeStandIn),
     ...given,
   };
   for (final (key, standIn) in const [

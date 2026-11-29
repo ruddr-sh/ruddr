@@ -14,6 +14,7 @@ import '../transcripts/adapter.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
 import 'claude_adapter.dart';
+import 'claude_dialog.dart';
 import 'claude_limit_question.dart';
 import 'claude_login_plan.dart';
 import 'claude_box.dart';
@@ -196,6 +197,19 @@ final class ClaudeProgram extends AgentProgram {
   /// Its permission hook (`hooks/on-permission.sh`).
   @override
   bool get hasAllowHook => true;
+
+  /// Its own dialog's keys, by the options its screen shows (ClaudeDialog):
+  /// its trust of a folder, and a tool's prompt once its hook gave up. Its
+  /// dialog takes no words.
+  @override
+  ({List<String> keys, String? words})? dialogAnswer({
+    required bool allow,
+    required String screen,
+    String? reason,
+  }) => switch (const ClaudeDialog().keysOn(screen, allow: allow)) {
+    final keys? => (keys: keys, words: null),
+    null => null,
+  };
 
   /// Its ask tool's hook (`hooks/on-ask.sh`).
   @override

@@ -416,7 +416,12 @@ Future<void> recordSession(
         'its ask',
       );
       await write('screen-permission.json', await probe.read(terminal));
-      final keys = programOf(agent.kind)!.dialogAnswer(allow: true).keys;
+      final keys = programOf(agent.kind)!
+          .dialogAnswer(
+            allow: true,
+            screen: HcScreen.fromJson(await probe.read(terminal)).text,
+          )!
+          .keys;
       await probe.keys(terminal, keys);
       await write('permission_keys.json', keys);
       await probe.rested(terminal);
