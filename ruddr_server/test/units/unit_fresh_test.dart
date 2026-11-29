@@ -114,6 +114,100 @@ void main() {
       );
 
       group(
+        'Given a reviewer role that starts its agents fresh between units, its server-reviewer resting after a turn that left a background task running, and S79\'s done come from its server-implementer while that task ran, its review waiting for the reviewer\'s fresh start (S239: chat 9\'s queue),',
+        () {
+          late UnitWorld world;
+          late Teammate reviewer;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            await _startsFreshIn(world, 'reviewer', 'between-units');
+            final coordinator = await world.coordinator();
+            final implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            reviewer = await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            await world.endTurn(reviewer);
+            await world.taskStarts(
+              reviewer,
+              'review-test',
+              command: 'dart test',
+            );
+            await until(
+              () =>
+                  world.chats.agents
+                      .recordOf(reviewer.chatId)
+                      ?.liveTerminal
+                      ?.tasks
+                      .isNotEmpty ??
+                  false,
+              what: 'the reviewer\'s record to hold its task',
+            );
+            await world.units.add(
+              coordinator.token,
+              member: 'server-implementer',
+              brief: briefOf('S79', 'The first'),
+            );
+            await world.watchWith(implementer, 'unit S79 is yours');
+            _comesUpIdle(world);
+            await world.units.done(
+              implementer.token,
+              'S79',
+              await world.patchAdding(coordinator, 'from S79'),
+              '',
+            );
+            await until(
+              () => world.logLines.contains(
+                'chat ${reviewer.chatId} didn\'t rest to start fresh: its '
+                'unit waits for its next rest',
+              ),
+              what: 'S79\'s review to wait for the fresh start',
+            );
+          });
+
+          group(
+            'when the task ends while the server is down, and the server starts again,',
+            () {
+              late Teammate fresh;
+
+              setUpAll(() async {
+                await world.restartServer(
+                  whileDown: () => world.taskEnds(reviewer, 'review-test'),
+                );
+                fresh = await _freshOf(world, reviewer);
+                await world.watchWith(fresh, 'unit S79 to review');
+              });
+
+              test('then S79\'s line goes into the fresh session alone.', () {
+                expect(world.typedInto(fresh), [
+                  '<ruddr-watch>\n'
+                      'unit S79 to review, round 1, from server-implementer · '
+                      'ruddr unit next\n'
+                      '</ruddr-watch>',
+                ]);
+              });
+
+              test(
+                'then the reviewer\'s earlier session is typed nothing more.',
+                () {
+                  expect(
+                    world.typedInto(reviewer).skip(1).toList(),
+                    <String>[],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given an implementer role that starts its agents fresh between units, and its server-implementer resting after a turn,',
         () {
           late UnitWorld world;

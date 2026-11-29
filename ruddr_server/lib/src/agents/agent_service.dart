@@ -1308,6 +1308,9 @@ final class AgentService {
     }
     if (event.move case m.Recovered(restart: true)) {
       _settleHanded(chatId, event.moved.record);
+      // Its tasks as its transcript shows them now, which a launch at its
+      // rest waits for (S239), its tail or none.
+      unawaited(readBackground(chatId));
     }
     _onMoved(chatId, event.before, event.moved.record);
   }
@@ -2104,12 +2107,109 @@ final class AgentService {
 
   /// Tells chat [chatId]'s record what its live terminal's transcript said
   /// ([of], given that terminal's address): its turn's end, its
-  /// compaction's line, a background task's start or end (S156, Resting
-  /// means settled). A chat with no live terminal hears nothing.
+  /// compaction's line (S156, Resting means settled). A chat with no live
+  /// terminal hears nothing.
   void tellTurn(int chatId, m.TerminalMove Function(String terminal) of) {
     final live = _moves.recordOf(chatId)?.liveTerminal;
     if (live == null) return;
     _report(chatId, of(live.address));
+  }
+
+  /// What chat `chatId`'s live agent left running in the background, as
+  /// its current transcript tells now (S58; TranscriptService's): the
+  /// list's, set once it's made. None without it.
+  Future<List<BackgroundCommand>> Function(int chatId)? backgroundCommands;
+
+  /// Each chat's newest read of its background commands begun: its
+  /// number, and what it returns.
+  final _backgroundReads =
+      <int, ({int number, Future<List<BackgroundCommand>?> told})>{};
+
+  /// Reads what chat [chatId]'s live terminal's process runs in the
+  /// background now, and tells its record all of it, every one (S239;
+  /// BackgroundRead): of the commands its agent's transcript shows running,
+  /// those the process started, from hc's creation of its terminal on. One
+  /// its record held that the read doesn't show ends there, whatever end it
+  /// missed, as a restart's or a session switch's; and one an earlier
+  /// process left, its end never written, as a relaunch's over the same
+  /// transcript, is none: its process took it with it.
+  ///
+  /// The one way its record hears its tasks: at its tail's start, at each
+  /// line and at a switch (ChatList), once a restart squared its record
+  /// with hc, and before a launch at its rest is asked (Relaunches). A read
+  /// tells only while it's the newest begun, of the terminal and the
+  /// transcript it began on: one a later read overtook tells nothing, and
+  /// returns what that one does; one a switch or a new terminal overtook
+  /// tells nothing either.
+  ///
+  /// Returns those, oldest first, as the row shows them, once its record
+  /// took them; none with no live terminal; null for a read a switch or a
+  /// new terminal overtook, or that failed.
+  Future<List<BackgroundCommand>?> readBackground(int chatId) {
+    final read = backgroundCommands;
+    final live = _moves.recordOf(chatId)?.liveTerminal;
+    if (read == null || live == null) return Future.value(const []);
+    final number = (_backgroundReads[chatId]?.number ?? 0) + 1;
+    final told = _readBackground(chatId, number, live.address, read);
+    _backgroundReads[chatId] = (number: number, told: told);
+    return told;
+  }
+
+  /// Read [number] of chat [chatId]'s background commands, on [terminal],
+  /// by [read] ([readBackground]).
+  Future<List<BackgroundCommand>?> _readBackground(
+    int chatId,
+    int number,
+    String terminal,
+    Future<List<BackgroundCommand>> Function(int chatId) read,
+  ) async {
+    String? transcript() =>
+        gateway.terminals[terminal]?.labels['ruddr.transcript'];
+    final from = transcript();
+    final List<BackgroundCommand> commands;
+    try {
+      commands = await read(chatId);
+    } on Object catch (error) {
+      // A read that failed tells nothing: its record waits for the next.
+      _log('chat $chatId\'s background commands weren\'t read: $error');
+      return null;
+    }
+    final newest = _backgroundReads[chatId]!;
+    if (newest.number != number) return newest.told;
+    if (_moves.recordOf(chatId)?.liveTerminal?.address != terminal ||
+        transcript() != from) {
+      return null;
+    }
+    final created = gateway.terminals[terminal]?.createdMs ?? 0;
+    final running = [
+      for (final command in commands)
+        if (command.since.millisecondsSinceEpoch >= created) command,
+    ];
+    try {
+      await _moves.ask(
+        chatId,
+        m.BackgroundRead(
+          terminal,
+          running: {for (final command in running) taskOf(command)},
+        ),
+      );
+    } on Object catch (error) {
+      _log('chat $chatId\'s backgroundRead wasn\'t kept: $error');
+    }
+    return running;
+  }
+
+  /// A background command's task, as its record counts it: when it
+  /// started and what it runs.
+  static String taskOf(BackgroundCommand command) =>
+      '${command.since.toUtc().toIso8601String()} ${command.command}';
+
+  /// What chat [chatId]'s record holds running in the background on its
+  /// live terminal, oldest first: each task's command, as its row shows it
+  /// ([taskOf]).
+  List<String> backgroundRunning(int chatId) {
+    final tasks = [...?_moves.recordOf(chatId)?.liveTerminal?.tasks]..sort();
+    return [for (final task in tasks) task.substring(task.indexOf(' ') + 1)];
   }
 
   /// Tells chat [chatId]'s record whether Claude's queue holds what was

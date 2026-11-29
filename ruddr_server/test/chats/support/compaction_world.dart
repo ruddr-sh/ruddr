@@ -379,6 +379,58 @@ String claudeReply(
 String claudePermissionMode(String mode) =>
     jsonEncode({'type': 'permission-mode', 'permissionMode': mode});
 
+/// Claude's line of Bash call [id], at [at], that runs [command] in the
+/// background, as [description] says when given: [claudeTaskStarted] of
+/// [id] is its result.
+String claudeBackgroundCall(
+  String id,
+  String command,
+  DateTime at, {
+  String? description,
+}) => jsonEncode({
+  'type': 'assistant',
+  'uuid': 'call-$id',
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'id': 'msg_call-$id',
+    'content': [
+      {
+        'type': 'tool_use',
+        'id': 'toolu_$id',
+        'name': 'Bash',
+        'input': {
+          'command': command,
+          'description': ?description,
+          'run_in_background': true,
+        },
+      },
+    ],
+  },
+});
+
+/// Claude's line of a Bash call's result that runs a task in the
+/// background, at [at]: the task [claudeTaskNotice] of [id] ends.
+String claudeTaskStarted(String id, DateTime at) => jsonEncode({
+  'type': 'user',
+  'uuid': 'started-$id',
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'content': [
+      {
+        'type': 'tool_result',
+        'tool_use_id': 'toolu_$id',
+        'content': 'Command running in background with ID: task-$id.',
+      },
+    ],
+  },
+  'toolUseResult': {
+    'stdout': '',
+    'stderr': '',
+    'interrupted': false,
+    'backgroundTaskId': 'task-$id',
+  },
+});
+
 /// The end of Claude's turn.
 String claudeTurnEnd(String id, DateTime at) => jsonEncode({
   'type': 'system',

@@ -4214,6 +4214,22 @@ final class Units implements OwedLines, TeamUnits {
         current.handedAt == null) {
       return;
     }
+    // What its holder left running, which a stall may only wait on (S239).
+    final holder = _chatNamed(
+      current.coordinatorChatId,
+      _holderOf(current) ?? '',
+    );
+    final shells = [
+      for (final shell in [
+        if (holder != null) ...agents.backgroundRunning(holder.id!),
+      ])
+        '`$shell`',
+    ];
+    final running = switch (shells) {
+      [] => '',
+      [final shell] => ', with its shell $shell still running',
+      _ => ', with its shells ${shells.join(', ')} still running',
+    };
     await _write(
       current.copyWith(stalledAt: _now().toUtc()),
       steps: [_stepOf(UnitStepKind.stalled, 'ruddr')],
@@ -4221,7 +4237,7 @@ final class Units implements OwedLines, TeamUnits {
         _wakeOf(
           current,
           'unit ${current.name} stalls: ${_holderOf(current)} rests with no '
-          'step for ${_durationOf(stall)}',
+          'step for ${_durationOf(stall)}$running',
         ),
       ],
     );

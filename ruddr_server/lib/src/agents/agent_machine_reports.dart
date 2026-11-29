@@ -258,13 +258,9 @@ abstract final class _Reports {
         record.typedCompaction,
         (it, _) => _Handle.compacted(it),
       ),
-      BackgroundStarted(:final task) => _Own(
+      BackgroundRead(:final running) => _Own(
         [t],
-        (_) => [_Handle.taskStarted(t, task)],
-      ),
-      BackgroundEnded(:final task) => _Own(
-        [t],
-        (_) => [_Handle.taskEnded(t, task)],
+        (_) => [_Handle.tasksRead(t, running)],
       ),
       SessionKnown() => _Own([t], (_) => [_Handle.sessionKnown(t)]),
       // The version its terminal runs (S147).
@@ -1149,19 +1145,14 @@ abstract final class _Handle {
   static CompactionRec notSeen(CompactionRec it) =>
       it.copyWith(phase: CompactionPhase.notSeen, deadline: null);
 
-  /// Tasks by id: a replayed start or end counts nothing.
-  static TerminalRec taskStarted(TerminalRec t, String task) =>
-      t.tasks.contains(task) || t.closedTasks.contains(task)
+  /// Its tasks are those a read shows running now, and no other, and they
+  /// are read (S239).
+  static TerminalRec tasksRead(TerminalRec t, Set<String> running) =>
+      t.tasksRead &&
+          t.tasks.length == running.length &&
+          t.tasks.containsAll(running)
       ? t
-      : t.copyWith(tasks: {...t.tasks, task});
-
-  static TerminalRec taskEnded(TerminalRec t, String task) =>
-      t.closedTasks.contains(task)
-      ? t
-      : t.copyWith(
-          tasks: {...t.tasks}..remove(task),
-          closedTasks: {...t.closedTasks, task},
-        );
+      : t.copyWith(tasks: {...running}, tasksRead: true);
 
   static TerminalRec sessionKnown(TerminalRec t) =>
       t.copyWith(session: true, named: true);

@@ -136,9 +136,6 @@ abstract base class BackgroundReader {
     return read.then((_) => List.unmodifiable(_scan.commands));
   }
 
-  /// Whether one still runs, by the transcript as it is now.
-  Future<bool> anyRunning() async => (await running()).isNotEmpty;
-
   Future<void> _readOn() async {
     final file = File(path);
     if (!await file.exists()) return;

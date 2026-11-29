@@ -167,7 +167,7 @@ final class TerminalRec extends AgentRec {
     this.session = false,
     this.queued = false,
     this.tasks = const {},
-    this.closedTasks = const {},
+    this.tasksRead = true,
     this.reports = 0,
     this.readies = 0,
     this.lastWorking = 0,
@@ -266,8 +266,17 @@ final class TerminalRec extends AgentRec {
   /// a resume's too.
   final bool named;
   final bool queued;
+
+  /// Its process's background tasks running, by id: those its transcript's
+  /// latest read showed running, every one (S239; BackgroundRead). A
+  /// record from before S239 kept those it ended apart, read and dropped.
   final Set<String> tasks;
-  final Set<String> closedTasks;
+
+  /// Whether this server has read its tasks (S239): a terminal it launched
+  /// has, its process new; one a restart found has not until its first
+  /// read, its stored [tasks] what a server before it last read, and no
+  /// launch at its rest goes by them meanwhile.
+  final bool tasksRead;
 
   /// How many status reports it gave, in order: [lastWorking] and
   /// [lastReady] are the latest working and ready ones among them.
@@ -308,7 +317,7 @@ final class TerminalRec extends AgentRec {
     bool? session,
     bool? queued,
     Set<String>? tasks,
-    Set<String>? closedTasks,
+    bool? tasksRead,
     int? reports,
     int? readies,
     int? lastWorking,
@@ -352,7 +361,7 @@ final class TerminalRec extends AgentRec {
     named: named ?? this.named,
     queued: queued ?? this.queued,
     tasks: tasks ?? this.tasks,
-    closedTasks: closedTasks ?? this.closedTasks,
+    tasksRead: tasksRead ?? this.tasksRead,
     reports: reports ?? this.reports,
     readies: readies ?? this.readies,
     lastWorking: lastWorking ?? this.lastWorking,
@@ -376,7 +385,7 @@ final class TerminalRec extends AgentRec {
     if (named) 'named': true,
     if (queued) 'queued': true,
     if (tasks.isNotEmpty) 'tasks': [...tasks],
-    if (closedTasks.isNotEmpty) 'closedTasks': [...closedTasks],
+    if (!tasksRead) 'tasksRead': false,
     if (reports != 0) 'reports': reports,
     if (readies != 0) 'readies': readies,
     if (lastWorking != 0) 'lastWorking': lastWorking,
@@ -418,7 +427,7 @@ final class TerminalRec extends AgentRec {
     named: json['named'] == true,
     queued: json['queued'] == true,
     tasks: {...?(json['tasks'] as List?)?.cast<String>()},
-    closedTasks: {...?(json['closedTasks'] as List?)?.cast<String>()},
+    tasksRead: json['tasksRead'] != false,
     reports: json['reports'] as int? ?? 0,
     readies: json['readies'] as int? ?? 0,
     lastWorking: json['lastWorking'] as int? ?? 0,

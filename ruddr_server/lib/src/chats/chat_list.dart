@@ -51,7 +51,8 @@ final class ChatList {
     // had none has nothing to compact, as its transcripts, once read, tell.
     agents
       ..hadTurn = ((chatId) => rowOf(chatId)?.lastTurnEndedAt != null)
-      ..turnsRead = transcriptsRead;
+      ..turnsRead = transcriptsRead
+      ..backgroundCommands = transcripts.backgroundCommands;
   }
 
   final AgentService agents;
@@ -86,7 +87,9 @@ final class ChatList {
   final _running = <int, Map<String, ChatItem>>{};
 
   /// The commands each chat's agent left running in the background that
-  /// haven't reported back (S58), oldest first.
+  /// haven't reported back (S58), oldest first, as its row shows them: its
+  /// record's tasks' latest read ([AgentService.readBackground]), never
+  /// what decides a task's end.
   final _background = <int, List<BackgroundCommand>>{};
 
   /// Each chat's read of its background commands under way, the next one
@@ -1142,8 +1145,9 @@ final class ChatList {
   }
 
   /// Reads again what [chatId]'s agent left running in the background
-  /// (S58), after the read under way, and shows its newest if it's the
-  /// newest running.
+  /// (S58), after the read under way: its record told all its live
+  /// terminal's process runs now (S239), and its row shows its newest if
+  /// it's the newest running.
   void _readBackground(int chatId) {
     final read = (_backgroundReads[chatId] ?? Future<void>.value()).then((
       _,
@@ -1151,24 +1155,18 @@ final class ChatList {
       if (_closed || !_tails.containsKey(chatId)) return;
       final read = _commandReads.begin(chatId, at: null);
       try {
-        final commands = await transcripts.backgroundCommands(chatId);
+        // Its record hears all of them, each read: no launch takes it while
+        // one runs (S156), and one it held that no read shows has ended.
+        final running = await agents.readBackground(chatId);
         // Its agent may have ended, or its transcript switched, meanwhile.
-        if (_closed || !_tails.containsKey(chatId) || !read.lands) return;
-        final before = {
-          for (final it in _background[chatId] ?? const <BackgroundCommand>[])
-            _taskOf(it),
-        };
-        _background[chatId] = commands;
+        if (_closed ||
+            !_tails.containsKey(chatId) ||
+            !read.lands ||
+            running == null) {
+          return;
+        }
+        _background[chatId] = running;
         _setRunning(chatId);
-        // Its record hears each task's start and end: no launch takes it
-        // while one runs (S156).
-        final now = {for (final it in commands) _taskOf(it)};
-        for (final task in now.difference(before)) {
-          agents.tellTurn(chatId, (t) => m.BackgroundStarted(t, task: task));
-        }
-        for (final task in before.difference(now)) {
-          agents.tellTurn(chatId, (t) => m.BackgroundEnded(t, task: task));
-        }
       } finally {
         read.end();
       }
@@ -1184,11 +1182,6 @@ final class ChatList {
       }),
     );
   }
-
-  /// A background command's task, as its record counts it: when it
-  /// started and what it runs.
-  static String _taskOf(BackgroundCommand it) =>
-      '${it.since.toUtc().toIso8601String()} ${it.command}';
 
   static String? _commandOf(ChatItem? call) => switch (call) {
     null => null,

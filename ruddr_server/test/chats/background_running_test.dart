@@ -65,12 +65,15 @@ void main() {
           fixtureLines(name).sublist(from - 1, to);
 
       /// A [kind] agent in [world] whose transcript holds [written], its
-      /// session labelled once they're written, as after a restart.
+      /// session labelled once they're written, as after a restart: its
+      /// terminal made before the probes' lines, on 2026-11-09, so its
+      /// process wrote them (S239; mechanics only).
       Future<(AgentView, String)> withTranscript(
         ChatWorld world,
         AgentKind kind,
         List<String> written,
       ) async {
+        world.terminals.createdAt = DateTime.utc(2026, 11, 9);
         final agent = await world.launch(kind: kind);
         final path = '${(await scratchFolder()).path}/running.jsonl';
         await writeLines(path, written);

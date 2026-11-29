@@ -391,7 +391,6 @@ final class Live {
     this.turnEnded = true,
     this.attempt,
     this.tasks = const {},
-    this.closedTasks = const {},
   });
 
   /// Its hc address.
@@ -400,11 +399,9 @@ final class Live {
   /// Its label, `ruddr.attempt`: the attempt that launched it.
   final int? attempt;
 
-  /// Its background tasks running, by id.
+  /// Its background tasks running, by id, as its transcript's latest read
+  /// showed them (S239).
   final Set<String> tasks;
-
-  /// Its background tasks that ended, by id.
-  final Set<String> closedTasks;
 
   /// How many background tasks of its run.
   int get background => tasks.length;
@@ -429,7 +426,6 @@ final class Live {
     if (!turnEnded) 'turnEnded': false,
     'attempt': ?attempt,
     if (tasks.isNotEmpty) 'tasks': [...tasks],
-    if (closedTasks.isNotEmpty) 'closedTasks': [...closedTasks],
   };
 
   @override
@@ -844,7 +840,7 @@ final class AgentRecord {
   /// due on its live terminal, or at its current rest for the relaunch it
   /// owes the launch, which goes with it; at its rest as a relaunch at rest
   /// is, with a session to resume and nothing it started still running or
-  /// held. Null otherwise.
+  /// held, as this server read its tasks (S239). Null otherwise.
   VersionRec? get admissible {
     final it = openVersionMove;
     final live = liveTerminal;
@@ -858,6 +854,7 @@ final class AgentRecord {
         !(it.dueOn(live) ||
             (choices.relaunch != null && choices.role == null)) ||
         !hasSession ||
+        !live.tasksRead ||
         live.tasks.isNotEmpty ||
         held != 0) {
       return null;
@@ -1128,7 +1125,6 @@ final class AgentRecord {
       turnEnded: !liveTurns.any((it) => it.typed),
       attempt: terminal.label,
       tasks: terminal.tasks,
-      closedTasks: terminal.closedTasks,
     );
   }
 

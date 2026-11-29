@@ -178,9 +178,6 @@ final class CodexProgram extends AgentProgram {
   // 4. Its state, where its transcript is, and how it stops.
 
   @override
-  bool get restsWithBackgroundRunning => false;
-
-  @override
   bool get labelsRunsOn => false;
 
   @override

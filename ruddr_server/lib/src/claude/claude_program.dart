@@ -163,9 +163,6 @@ final class ClaudeProgram extends AgentProgram {
   // 4. Its state, where its transcript is, and how it stops.
 
   @override
-  bool get restsWithBackgroundRunning => true;
-
-  @override
   bool get labelsRunsOn => true;
 
   @override

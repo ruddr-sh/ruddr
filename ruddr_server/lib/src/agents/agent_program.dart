@@ -203,11 +203,6 @@ abstract base class AgentProgram {
 
   // 4. Its state, where its transcript is, and how it stops.
 
-  /// Whether hc says it rests while a command it left running in the
-  /// background runs, so Ruddr reads its transcript for them (§8.6), as
-  /// Claude's: Codex's commands keep hc saying working (S58's probe).
-  bool get restsWithBackgroundRunning;
-
   /// Whether its hooks label its terminal with the model and effort it
   /// runs on, at once as they change (S48), as Claude's status line does;
   /// else its transcript names them, as Codex's does.

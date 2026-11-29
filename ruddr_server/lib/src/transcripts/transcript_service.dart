@@ -329,22 +329,6 @@ final class TranscriptService {
     return versionNamedIn(chat.agentKind, transcripts.last.path);
   }
 
-  /// Whether a background task chat [chatId]'s live agent started still
-  /// runs (§8.6), for an agent hc says rests while one runs, as Claude
-  /// (AgentProgram.restsWithBackgroundRunning): one whose
-  /// `<task-notification>` its current transcript doesn't hold yet
-  /// (BackgroundTasks). Never for one whose commands left running keep hc
-  /// saying working, as Codex's do (S58's probe), so its agent isn't idle
-  /// meanwhile.
-  Future<bool> backgroundRunning(int chatId) async {
-    final program = switch (chatOf(chatId)) {
-      final chat? => programOf(chat.agentKind),
-      null => null,
-    };
-    if (!(program?.restsWithBackgroundRunning ?? false)) return false;
-    return await _backgroundOf(chatId)?.anyRunning() ?? false;
-  }
-
   /// The commands chat [chatId]'s live agent left running in the
   /// background that haven't reported back, oldest first, as its current
   /// transcript tells (S58): Claude's background tasks (BackgroundTasks),

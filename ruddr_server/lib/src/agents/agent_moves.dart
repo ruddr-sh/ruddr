@@ -199,8 +199,9 @@ final class AgentMoves {
   }
 
   /// Whether [moved] is stored: what's stored of it changed, and it's no
-  /// turn's move that leaves its state, its last turn, its row, its
-  /// compactions and the proof of its asks as they were.
+  /// turn's move that leaves its state, its last turn, its background
+  /// tasks, its row, its compactions and the proof of its asks as they
+  /// were.
   static bool _stores(AgentRecord before, AgentMove move, Moved moved) {
     if (!moved.stores) return false;
     if (!move.turn) return true;
@@ -211,12 +212,23 @@ final class AgentMoves {
     // it (S190; compaction.md, One path); and so is each lane's outcome,
     // each change to an ask's transcript evidence and each turn's end that
     // proves one over, every time (S207).
+    // So is each change to its background tasks (S239): a restart starts
+    // from the tasks its last read showed.
     return before.phase != moved.record.phase ||
         before.lastTurn != moved.record.lastTurn ||
+        !_sameTasks(
+          before.liveTerminal?.tasks,
+          moved.record.liveTerminal?.tasks,
+        ) ||
         AgentMachine.rowOf(before) != AgentMachine.rowOf(moved.record) ||
         _compactionsMoved(before.compactions, moved.record.compactions) ||
         _proof(before) != _proof(moved.record);
   }
+
+  /// Whether [a] and [b] hold the same tasks.
+  static bool _sameTasks(Set<String>? a, Set<String>? b) =>
+      (a ?? const {}).length == (b ?? const {}).length &&
+      (a ?? const {}).containsAll(b ?? const {});
 
   /// Whether a compaction of [before] moved in [after]: one came or went,
   /// or its phase, its asks, its typing or its handoff changed.

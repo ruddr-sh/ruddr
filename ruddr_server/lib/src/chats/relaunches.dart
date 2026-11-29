@@ -23,7 +23,9 @@ import 'compactions.dart';
 /// approval waiting is a turn hc says is `blocked`); nothing waits on it,
 /// nothing held or typed going in, no pause and no compaction
 /// (Compactor.settled); and nothing it started still runs, a background
-/// task included ([backgroundRunning], TranscriptService's). Looked at as
+/// task included ([backgroundRunning]): its record's tasks, the one source
+/// that holds a fresh start, a relaunch and a version move, read again
+/// from its transcript before each look decides (S239). Looked at as
 /// hc reports the agent and each time it, its chat or its row in the chat
 /// list changes, a turn's end among them, and again in its lane just
 /// before the mark; a chat in a role, too, as the server writes the role
@@ -43,19 +45,27 @@ final class Relaunches {
   Relaunches({
     required this.agents,
     required this.compactor,
-    required this.backgroundRunning,
+    Future<bool> Function(int chatId)? backgroundRunning,
     this.rolesWritten,
     Stream<Object?>? roleLooks,
     void Function(String message)? logLine,
   }) : roleLooks =
            roleLooks ?? Stream<Object?>.periodic(const Duration(minutes: 1)),
+       backgroundRunning =
+           backgroundRunning ??
+           ((chatId) async {
+             await agents.readBackground(chatId);
+             return agents.recordOf(chatId)?.liveTerminal?.tasks.isNotEmpty ??
+                 false;
+           }),
        _logLine = logLine ?? ((_) {});
 
   final AgentService agents;
   final Compactor compactor;
 
   /// Whether a background task chat `chatId`'s live agent started still
-  /// runs.
+  /// runs: by default, whether its record holds one on its live terminal
+  /// once its transcript was read again (S239).
   final Future<bool> Function(int chatId) backgroundRunning;
 
   /// The roles the server writes, by name (Roles.written, S121): their

@@ -901,8 +901,9 @@ abstract final class _Rules {
   }
 
   /// At rest, what waits for it: its role's Start fresh, a role, a
-  /// relaunch, then a pick; a launch never while a background task runs or
-  /// a rename holds its project.
+  /// relaunch, then a pick; a launch never while a background task runs,
+  /// before this server read its tasks (S239), or while a rename holds its
+  /// project.
   static void _pending(_Step s) {
     final record = s.record;
     // A pick goes ahead of what's held: what you sent meanwhile goes in on
@@ -919,6 +920,7 @@ abstract final class _Rules {
     final launches =
         record.hasSession &&
         !s.world.projectHeld &&
+        live.tasksRead &&
         live.tasks.isEmpty &&
         record.held == 0;
     if (choices.fresh && launches) {

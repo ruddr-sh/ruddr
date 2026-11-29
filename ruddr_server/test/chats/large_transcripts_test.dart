@@ -83,6 +83,11 @@ void main() {
 
           setUpAll(() async {
             before = await DecisionWorld.start(builder);
+            // Its terminals made before their transcripts' first lines, so
+            // their processes wrote them (S239; mechanics only).
+            before.chats.terminals.createdAt = DateTime.now().toUtc().subtract(
+              const Duration(days: 2),
+            );
             coordinator = await before.coordinatorOf('plan');
             await openDecisions(before, coordinator, 100);
             final agents = [
@@ -187,6 +192,11 @@ void main() {
 
           setUpAll(() async {
             world = await DecisionWorld.start(builder);
+            // Its terminals made before their transcripts' first lines, so
+            // their processes wrote them (S239; mechanics only).
+            world.chats.terminals.createdAt = DateTime.now().toUtc().subtract(
+              const Duration(days: 2),
+            );
             coordinator = await world.coordinatorOf('plan');
             await openDecisions(world, coordinator, 100);
             second = await world.chats.launch();

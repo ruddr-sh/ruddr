@@ -147,6 +147,11 @@ abstract final class _Recovery {
     required bool restart,
   }) {
     _word(s, live, found, heard: !restart);
+    // Its stored tasks are what a server before last read: no launch at its
+    // rest goes by them until this server reads its transcript (S239).
+    if (restart) {
+      s.terminal(s.record.terminalAt(live.address)!.copyWith(tasksRead: false));
+    }
     final record = s.record;
     final rests =
         found.status == AgentState.idle || found.status == AgentState.done;

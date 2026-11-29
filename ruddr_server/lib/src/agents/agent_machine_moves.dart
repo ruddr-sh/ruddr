@@ -435,32 +435,22 @@ final class ContextDropped extends TerminalMove {
   String get name => 'contextDropped';
 }
 
-/// A background task the agent started, from the transcript.
-final class BackgroundStarted extends TerminalMove {
-  const BackgroundStarted(super.terminal, {required this.task});
+/// The background tasks its terminal's process runs now, every one, as its
+/// transcript shows them at a read (S239): each command it shows running
+/// that the process started, by its id. The terminal holds these and no
+/// other: one it held that a read doesn't show has ended, whatever end it
+/// missed, as across a restart or a session switch.
+final class BackgroundRead extends TerminalMove {
+  const BackgroundRead(super.terminal, {required this.running});
 
-  /// The task's id: a replay counts it once.
-  final String task;
-
-  @override
-  Cause get cause => const Cause(Asker.agent, 'background task started');
-
-  @override
-  String get name => 'backgroundStarted';
-}
-
-/// A background task of the agent's ended.
-final class BackgroundEnded extends TerminalMove {
-  const BackgroundEnded(super.terminal, {required this.task});
-
-  /// The task's id.
-  final String task;
+  /// The tasks' ids.
+  final Set<String> running;
 
   @override
-  Cause get cause => const Cause(Asker.agent, 'background task ended');
+  Cause get cause => const Cause(Asker.agent, 'background tasks read');
 
   @override
-  String get name => 'backgroundEnded';
+  String get name => 'backgroundRead';
 }
 
 /// The version of its program terminal [terminal] runs (S147): the one

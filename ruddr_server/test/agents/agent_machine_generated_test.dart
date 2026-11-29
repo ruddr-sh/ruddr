@@ -306,8 +306,15 @@ final class _Generator {
       TurnFailed(terminal, interruption),
       Compacted(terminal),
       ContextDropped(terminal),
-      BackgroundStarted(terminal, task: pick(const ['b1', 'b2', 'b3'])),
-      BackgroundEnded(terminal, task: pick(const ['b1', 'b2', 'b3'])),
+      BackgroundRead(
+        terminal,
+        running: pick(const [
+          <String>{},
+          {'b1'},
+          {'b1', 'b2'},
+          {'b3'},
+        ]),
+      ),
       SessionKnown(terminal),
       ProcessEnded(terminal),
       // Its program's exits and someone's end (S213).
@@ -785,10 +792,6 @@ abstract final class _Rules {
     if (after.terminals.where((it) => it.live).length > 1) {
       return 'two live terminals: ${after.terminals}';
     }
-    if (after.live case final live?
-        when live.tasks.any(live.closedTasks.contains)) {
-      return 'a task both running and ended';
-    }
     return null;
   }
 
@@ -1048,8 +1051,7 @@ abstract final class _Rules {
       TerminalMove(:final terminal) => {
         if (move is Reported ||
             move is Queued ||
-            move is BackgroundStarted ||
-            move is BackgroundEnded ||
+            move is BackgroundRead ||
             move is SessionKnown ||
             move is ProcessEnded ||
             move is TerminalLost ||
@@ -1294,10 +1296,8 @@ String _describe(AgentMove move) => switch (move) {
   TurnBegan(:final terminal) => 'turnBegan($terminal)',
   TurnFailed(:final terminal, :final interruption) =>
     'turnFailed($terminal, ${interruption.cause?.name})',
-  BackgroundStarted(:final terminal, :final task) =>
-    'backgroundStarted($terminal, $task)',
-  BackgroundEnded(:final terminal, :final task) =>
-    'backgroundEnded($terminal, $task)',
+  BackgroundRead(:final terminal, :final running) =>
+    'backgroundRead($terminal, ${running.join(', ')})',
   VersionRead(:final terminal, :final version, :final launched) =>
     'versionRead($terminal, $version${launched ? ', launched' : ''})',
   TerminalMove(:final terminal) => '${move.name}($terminal)',

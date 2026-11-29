@@ -1246,15 +1246,16 @@ void main() {
   );
 
   group(
-    'Given an agent resting on "t1" whose background task "b1" started and ended before a restart that kept "t1",',
+    'Given an agent resting on "t1" whose relaunch for its left-out read waits for its background task "b1", and a restart that kept "t1" before b1\'s end was read (S239: chat 9\'s t16f),',
     () {
       late AgentRun run;
+      late int mark;
 
       setUpAll(() {
         run = AgentRun.restingOn('t1')
           ..askAll([
-            const BackgroundStarted('t1', task: 'b1'),
-            const BackgroundEnded('t1', task: 'b1'),
+            const BackgroundRead('t1', running: {'b1'}),
+            const Relaunch(RelaunchCause.leftOut),
           ]);
         run.restart([
           HcTerminal(
@@ -1264,29 +1265,18 @@ void main() {
             status: AgentState.idle,
           ),
         ]);
+        mark = run.effects.length;
       });
 
-      group(
-        'when the start of "b1" is replayed and a relaunch for its left-out read is asked,',
-        () {
-          late int mark;
+      group('when the first read after the restart shows no task running,', () {
+        setUpAll(() {
+          run.ask(const BackgroundRead('t1', running: {}));
+        });
 
-          setUpAll(() {
-            mark = run.effects.length;
-            run.askAll([
-              const BackgroundStarted('t1', task: 'b1'),
-              const Relaunch(RelaunchCause.leftOut),
-            ]);
-          });
-
-          test(
-            'then the relaunch goes at once: no task of it runs.',
-            () {
-              expect(run.effects.sublist(mark), [const EndTerminal('t1')]);
-            },
-          );
-        },
-      );
+        test('then the relaunch goes at once.', () {
+          expect(run.effects.sublist(mark), [const EndTerminal('t1')]);
+        });
+      });
     },
   );
 

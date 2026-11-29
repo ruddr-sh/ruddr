@@ -14,7 +14,12 @@ import '../support/agent_state.dart';
 import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart'
-    show claudePrompt, claudeReply, claudeTurnEnd;
+    show
+        claudePrompt,
+        claudeReply,
+        claudeTaskNotice,
+        claudeTaskStarted,
+        claudeTurnEnd;
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
 
@@ -34,48 +39,6 @@ void main() {
           (call) =>
               call.$1 == 'terminal.kill' && call.$2['terminal'] == agentId,
         );
-
-    /// Claude's line of a Bash call's result that runs task [taskId] in
-    /// the background, at [at].
-    String backgroundStarted(String taskId, DateTime at) => jsonEncode({
-      'type': 'user',
-      'uuid': 'started-$taskId',
-      'timestamp': at.toIso8601String(),
-      'message': {
-        'content': [
-          {
-            'type': 'tool_result',
-            'tool_use_id': 'toolu_$taskId',
-            'content': 'Command running in background with ID: $taskId.',
-          },
-        ],
-      },
-      'toolUseResult': {
-        'stdout': '',
-        'stderr': '',
-        'interrupted': false,
-        'backgroundTaskId': taskId,
-      },
-    });
-
-    /// Claude's line where the agent takes task [taskId]'s notification at
-    /// rest, at [at].
-    String backgroundEnded(String taskId, DateTime at) => jsonEncode({
-      'type': 'user',
-      'uuid': 'ended-$taskId',
-      'timestamp': at.toIso8601String(),
-      'origin': {'kind': 'task-notification'},
-      'message': {
-        'content':
-            '<task-notification>\n'
-            '<task-id>$taskId</task-id>\n'
-            '<tool-use-id>toolu_$taskId</tool-use-id>\n'
-            '<status>completed</status>\n'
-            '<summary>Background command "Sleep" completed (exit code 0)'
-            '</summary>\n'
-            '</task-notification>',
-      },
-    });
 
     group(
       'Given Claude launched before the token with --model opus --effort max, reporting session "s39-old", its turn ended, its reply by claude-opus-5-5, '
@@ -271,19 +234,15 @@ void main() {
 
         setUpAll(() async {
           before = await PauseWorld.start(builder);
-          final at = DateTime.now().toUtc().subtract(
-            const Duration(seconds: 4),
-          );
-          running = await claudeIn(
-            before,
-            session: 's39-bg',
-            state: 'done',
-            lines: [backgroundStarted('b39task', at)],
-          );
+          running = await claudeIn(before, session: 's39-bg', state: 'done');
           path =
               (before.terminals.records[running.id]!['labels']
                       as Map)['ruddr.transcript']
                   as String;
+          // Its process's task, after its terminal was made.
+          await appendLines(path, [
+            claudeTaskStarted('b39', DateTime.now().toUtc()),
+          ]);
           free = await claudeIn(before, session: 's39-free', state: 'done');
           await asLaunchedBefore(builder, before, running);
           await asLaunchedBefore(builder, before, free);
@@ -324,7 +283,7 @@ void main() {
                 // The notice begins a turn of its own, which its transcript
                 // ends, as Claude's does (compaction.md, At rest).
                 await appendLines(path, [
-                  backgroundEnded('b39task', noticeAt),
+                  claudeTaskNotice('b39', 'Sleep completed', noticeAt),
                 ]);
                 await after.status(running.id, 'working');
                 await appendLines(path, [

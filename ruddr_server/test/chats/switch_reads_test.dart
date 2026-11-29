@@ -33,6 +33,9 @@ void main() {
             held = HeldTranscript(path);
             world = await held.run(() => ChatWorld.start(sessionBuilder));
             addTearDown(held.release);
+            // Its terminal made before the probe's lines, so its process
+            // wrote them (S239; mechanics only).
+            world.terminals.createdAt = DateTime.utc(2026, 11, 9);
             agent = await world.launch();
             await writeLines(
               path,

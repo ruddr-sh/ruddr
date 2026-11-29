@@ -75,8 +75,8 @@ final class PauseWorld {
   /// role's keys changed (S121), looked at as [roles] writes them, at a
   /// turn's end, and at each of [roleLooks], none unless given;
   /// [backgroundRunning] tells
-  /// them whether a chat's agent's background task runs, the transcripts'
-  /// by default. With [waitForCore] false, startup can finish while hc is
+  /// them whether a chat's agent's background task runs, its record's by
+  /// default. With [waitForCore] false, startup can finish while hc is
   /// unavailable, or before the server's state is whole, as the real
   /// server's can: its pauses, relaunches and version moves start once it
   /// is ([AgentService.ready], S216), as the server starts them.
@@ -230,8 +230,7 @@ final class PauseWorld {
           ? Relaunches(
               agents: agents,
               compactor: compactor,
-              backgroundRunning:
-                  backgroundRunning ?? transcripts.backgroundRunning,
+              backgroundRunning: backgroundRunning,
               rolesWritten: roles?.written,
               roleLooks: roleLooks,
               logLine: logLines.add,

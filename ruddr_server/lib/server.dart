@@ -824,7 +824,6 @@ Future<Serverpod> run(List<String> args) async {
   final relaunches = Relaunches(
     agents: agents,
     compactor: compactor,
-    backgroundRunning: transcripts.backgroundRunning,
     rolesWritten: roles.written,
     logLine: (message) => stderr.writeln('relaunch: $message'),
   );

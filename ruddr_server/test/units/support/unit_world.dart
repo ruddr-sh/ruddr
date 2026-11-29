@@ -28,9 +28,12 @@ import '../../agents/support/fleet_shows.dart';
 import '../../chats/support/chat_world.dart';
 import '../../chats/support/compaction_world.dart'
     show
+        claudeBackgroundCall,
         claudeCompaction,
         claudePrompt,
         claudeReply,
+        claudeTaskNotice,
+        claudeTaskStarted,
         claudeTurnEnd,
         codexCompaction,
         codexPrompt,
@@ -711,6 +714,33 @@ final class UnitWorld {
       ],
     ]);
     return at;
+  }
+
+  /// Writes in [teammate]'s transcript, as Claude does, a Bash call that
+  /// runs [command] in the background as task [id], as [description] says
+  /// when given, and its result's line, now, reading nothing.
+  Future<void> taskStarts(
+    Teammate teammate,
+    String id, {
+    required String command,
+    String? description,
+  }) {
+    final at = DateTime.now().toUtc();
+    return appendLines(_transcripts[teammate.chatId]!, [
+      claudeBackgroundCall(id, command, at, description: description),
+      claudeTaskStarted(id, at),
+    ]);
+  }
+
+  /// Writes in [teammate]'s transcript, as Claude does, task [id]'s notice
+  /// taken at rest, and the end of the turn it begins, now, reading
+  /// nothing, as while the server is down.
+  Future<void> taskEnds(Teammate teammate, String id) async {
+    final at = DateTime.now().toUtc();
+    await appendLines(_transcripts[teammate.chatId]!, [
+      claudeTaskNotice(id, 'Sleep completed', at),
+      claudeTurnEnd('end-$id', at.add(const Duration(milliseconds: 1))),
+    ]);
   }
 
   /// Writes [teammate]'s compaction line in its transcript, as Claude or

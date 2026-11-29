@@ -797,7 +797,7 @@ void main() {
       setUp(() {
         run = AgentRun.restingOn('t1')
           ..askAll([
-            const BackgroundStarted('t1', task: 'b1'),
+            const BackgroundRead('t1', running: {'b1'}),
             const Relaunch(RelaunchCause.leftOut),
           ]);
       });
@@ -822,7 +822,7 @@ void main() {
           final mark = run.effects.length;
           run.askAll([
             const TakeRole('coordinator'),
-            const BackgroundEnded('t1', task: 'b1'),
+            const BackgroundRead('t1', running: {}),
           ]);
 
           expect(
@@ -841,7 +841,7 @@ void main() {
         () {
           run.askAll([
             const TakeRole('coordinator'),
-            const BackgroundEnded('t1', task: 'b1'),
+            const BackgroundRead('t1', running: {}),
             const ProcessEnded('t1'),
           ]);
 

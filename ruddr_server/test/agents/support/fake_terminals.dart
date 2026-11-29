@@ -33,6 +33,11 @@ final class FakeTerminals {
   /// as a started server's scratch home is.
   OutsideSessions? outside;
 
+  /// When hc made each terminal it runs from now on, as hc tells it: its
+  /// clock's now when null. A test whose agent's transcript is a probe's,
+  /// dated before, sets it before them, so its process wrote them (S239).
+  DateTime? createdAt;
+
   /// Whether the agent of the next resume loads its session, once: a
   /// failed resume's agent runs on without it, and holds nothing.
   bool nextLoads = true;
@@ -284,7 +289,7 @@ final class FakeTerminals {
           ),
           'argv': params['argv'],
           'cwd': params['cwd'],
-          'created_ms': _now().millisecondsSinceEpoch,
+          'created_ms': (createdAt ?? _now()).millisecondsSinceEpoch,
           'pid': ?(nextPid ?? (loads && resumed.agent == 'codex' ? pid : null)),
         };
         nextPid = null;

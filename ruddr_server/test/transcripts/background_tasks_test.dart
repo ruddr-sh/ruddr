@@ -92,7 +92,7 @@ void main() {
     () async {
       final tasks = BackgroundTasks(await transcriptOf([started('b1')]));
 
-      expect(await tasks.anyRunning(), isTrue);
+      expect(await tasks.running(), isNotEmpty);
     },
   );
 
@@ -105,7 +105,7 @@ void main() {
         await transcriptOf([started('b1'), enqueued('b1')]),
       );
 
-      expect(await tasks.anyRunning(), isTrue);
+      expect(await tasks.running(), isNotEmpty);
     },
   );
 
@@ -118,7 +118,7 @@ void main() {
         await transcriptOf([started('b1'), enqueued('b1'), takenMidTurn('b1')]),
       );
 
-      expect(await tasks.anyRunning(), isFalse);
+      expect(await tasks.running(), isEmpty);
     },
   );
 
@@ -131,7 +131,7 @@ void main() {
         await transcriptOf([started('b1'), takenAtRest('b1')]),
       );
 
-      expect(await tasks.anyRunning(), isFalse);
+      expect(await tasks.running(), isEmpty);
     },
   );
 
@@ -144,7 +144,7 @@ void main() {
         await transcriptOf([started('b1'), started('b2'), takenAtRest('b1')]),
       );
 
-      expect(await tasks.anyRunning(), isTrue);
+      expect(await tasks.running(), isNotEmpty);
     },
   );
 
@@ -155,7 +155,7 @@ void main() {
     setUp(() async {
       path = await transcriptOf([started('b1')]);
       tasks = BackgroundTasks(path);
-      await tasks.anyRunning();
+      await tasks.running();
     });
 
     test(
@@ -164,7 +164,7 @@ void main() {
       () async {
         await appendLines(path, [takenAtRest('b1')]);
 
-        expect(await tasks.anyRunning(), isFalse);
+        expect(await tasks.running(), isEmpty);
       },
     );
   });
@@ -181,7 +181,7 @@ void main() {
         path = await transcriptOf([]);
         await File(path).writeAsString(line.substring(0, line.length ~/ 2));
         tasks = BackgroundTasks(path);
-        await tasks.anyRunning();
+        await tasks.running();
       });
 
       test(
@@ -193,7 +193,7 @@ void main() {
             mode: FileMode.append,
           );
 
-          expect(await tasks.anyRunning(), isTrue);
+          expect(await tasks.running(), isNotEmpty);
         },
       );
     },
@@ -209,7 +209,7 @@ void main() {
         await transcriptOf(lines.sublist(0, stopResultOf(lines))),
       );
 
-      expect(await tasks.anyRunning(), isTrue);
+      expect(await tasks.running(), isNotEmpty);
     },
   );
 
@@ -220,7 +220,7 @@ void main() {
     () async {
       final tasks = BackgroundTasks(await transcriptOf(probeLines()));
 
-      expect(await tasks.anyRunning(), isFalse);
+      expect(await tasks.running(), isEmpty);
     },
   );
 
@@ -235,7 +235,7 @@ void main() {
         lines = probeLines();
         path = await transcriptOf(lines.sublist(0, stopResultOf(lines)));
         tasks = BackgroundTasks(path);
-        await tasks.anyRunning();
+        await tasks.running();
       });
 
       test(
@@ -244,7 +244,7 @@ void main() {
         () async {
           await appendLines(path, lines.sublist(stopResultOf(lines)));
 
-          expect(await tasks.anyRunning(), isFalse);
+          expect(await tasks.running(), isEmpty);
         },
       );
     },
