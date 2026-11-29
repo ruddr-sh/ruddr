@@ -19,6 +19,8 @@ import 'package:ruddr_client/src/protocol/agents/agent_session.dart'
     as _ij3nmn02;
 import 'package:ruddr_client/src/protocol/agents/found_repository.dart'
     as _iqhy79nf;
+import 'package:ruddr_client/src/protocol/agents/message_chip.dart'
+    as _ib9qcymk;
 import 'package:ruddr_client/src/protocol/chats/chat_image.dart' as _invvmr0o;
 import 'package:ruddr_client/src/protocol/decisions/decision_match.dart'
     as _i3skqhub;
@@ -57,6 +59,7 @@ import 'agents/agent_exception.dart' as _i5njomxk;
 import 'agents/agent_kind.dart' as _izkpm8ig;
 import 'agents/agent_models.dart' as _ii2fywgk;
 import 'agents/agent_session.dart' as _iy8n6kxv;
+import 'agents/agent_shortcut.dart' as _iny3obup;
 import 'agents/agent_state.dart' as _iqpmy2uf;
 import 'agents/agent_status_view.dart' as _i78drb9x;
 import 'agents/agent_stop.dart' as _iezswjo8;
@@ -68,6 +71,7 @@ import 'agents/bring_in_start.dart' as _iperzs8b;
 import 'agents/chat_fresh.dart' as _iuz2xkt3;
 import 'agents/chat_pause.dart' as _iz0ttvim;
 import 'agents/chat_pick.dart' as _iz6dwt1j;
+import 'agents/chat_shortcuts.dart' as _io1ypd1q;
 import 'agents/coming_in.dart' as _if6fjrzg;
 import 'agents/fleet_event.dart' as _i05vqdbu;
 import 'agents/fleet_event_kind.dart' as _ibwbjfb4;
@@ -81,10 +85,16 @@ import 'agents/held_dequeue.dart' as _iwdp4nuo;
 import 'agents/held_message.dart' as _izmubjjy;
 import 'agents/held_state.dart' as _iphg2u0l;
 import 'agents/launch_request.dart' as _i6r409nh;
+import 'agents/message_chip.dart' as _iiw4xunc;
+import 'agents/message_chip_kind.dart' as _iq186e3t;
 import 'agents/pulled_messages.dart' as _ivy343fl;
 import 'agents/runs_on.dart' as _i57yxfei;
 import 'agents/screen_view.dart' as _igpmwh8l;
 import 'agents/session_state.dart' as _id82vc12;
+import 'agents/shortcut_kind.dart' as _imtaw5iu;
+import 'agents/shortcut_source.dart' as _iwv41k9o;
+import 'agents/shortcuts_event.dart' as _ib99fkpd;
+import 'agents/shortcuts_event_kind.dart' as _iqeuq346;
 import 'agents/terminal_event.dart' as _isqvmmse;
 import 'agents/terminal_event_kind.dart' as _ita8ab23;
 import 'agents/terminal_view.dart' as _i1klqora;
@@ -302,6 +312,7 @@ export 'agents/agent_exception.dart';
 export 'agents/agent_kind.dart';
 export 'agents/agent_models.dart';
 export 'agents/agent_session.dart';
+export 'agents/agent_shortcut.dart';
 export 'agents/agent_state.dart';
 export 'agents/agent_status_view.dart';
 export 'agents/agent_stop.dart';
@@ -313,6 +324,7 @@ export 'agents/bring_in_start.dart';
 export 'agents/chat_fresh.dart';
 export 'agents/chat_pause.dart';
 export 'agents/chat_pick.dart';
+export 'agents/chat_shortcuts.dart';
 export 'agents/coming_in.dart';
 export 'agents/fleet_event.dart';
 export 'agents/fleet_event_kind.dart';
@@ -326,10 +338,16 @@ export 'agents/held_dequeue.dart';
 export 'agents/held_message.dart';
 export 'agents/held_state.dart';
 export 'agents/launch_request.dart';
+export 'agents/message_chip.dart';
+export 'agents/message_chip_kind.dart';
 export 'agents/pulled_messages.dart';
 export 'agents/runs_on.dart';
 export 'agents/screen_view.dart';
 export 'agents/session_state.dart';
+export 'agents/shortcut_kind.dart';
+export 'agents/shortcut_source.dart';
+export 'agents/shortcuts_event.dart';
+export 'agents/shortcuts_event_kind.dart';
 export 'agents/terminal_event.dart';
 export 'agents/terminal_event_kind.dart';
 export 'agents/terminal_view.dart';
@@ -562,6 +580,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_izkpm8ig.AgentKind>,
           _isc.getType<_ii2fywgk.AgentModels>,
           _isc.getType<_iy8n6kxv.AgentSession>,
+          _isc.getType<_iny3obup.AgentShortcut>,
           _isc.getType<_iqpmy2uf.AgentState>,
           _isc.getType<_i78drb9x.AgentStatusView>,
           _isc.getType<_iezswjo8.AgentStop>,
@@ -573,6 +592,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iuz2xkt3.ChatFresh>,
           _isc.getType<_iz0ttvim.ChatPause>,
           _isc.getType<_iz6dwt1j.ChatPick>,
+          _isc.getType<_io1ypd1q.ChatShortcuts>,
           _isc.getType<_if6fjrzg.ComingIn>,
           _isc.getType<_i05vqdbu.FleetEvent>,
           _isc.getType<_ibwbjfb4.FleetEventKind>,
@@ -586,10 +606,16 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_izmubjjy.HeldMessage>,
           _isc.getType<_iphg2u0l.HeldState>,
           _isc.getType<_i6r409nh.LaunchRequest>,
+          _isc.getType<_iiw4xunc.MessageChip>,
+          _isc.getType<_iq186e3t.MessageChipKind>,
           _isc.getType<_ivy343fl.PulledMessages>,
           _isc.getType<_i57yxfei.RunsOn>,
           _isc.getType<_igpmwh8l.ScreenView>,
           _isc.getType<_id82vc12.SessionState>,
+          _isc.getType<_imtaw5iu.ShortcutKind>,
+          _isc.getType<_iwv41k9o.ShortcutSource>,
+          _isc.getType<_ib99fkpd.ShortcutsEvent>,
+          _isc.getType<_iqeuq346.ShortcutsEventKind>,
           _isc.getType<_isqvmmse.TerminalEvent>,
           _isc.getType<_ita8ab23.TerminalEventKind>,
           _isc.getType<_i1klqora.TerminalView>,
@@ -807,6 +833,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_izkpm8ig.AgentKind?>,
           _isc.getType<_ii2fywgk.AgentModels?>,
           _isc.getType<_iy8n6kxv.AgentSession?>,
+          _isc.getType<_iny3obup.AgentShortcut?>,
           _isc.getType<_iqpmy2uf.AgentState?>,
           _isc.getType<_i78drb9x.AgentStatusView?>,
           _isc.getType<_iezswjo8.AgentStop?>,
@@ -818,6 +845,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iuz2xkt3.ChatFresh?>,
           _isc.getType<_iz0ttvim.ChatPause?>,
           _isc.getType<_iz6dwt1j.ChatPick?>,
+          _isc.getType<_io1ypd1q.ChatShortcuts?>,
           _isc.getType<_if6fjrzg.ComingIn?>,
           _isc.getType<_i05vqdbu.FleetEvent?>,
           _isc.getType<_ibwbjfb4.FleetEventKind?>,
@@ -831,10 +859,16 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_izmubjjy.HeldMessage?>,
           _isc.getType<_iphg2u0l.HeldState?>,
           _isc.getType<_i6r409nh.LaunchRequest?>,
+          _isc.getType<_iiw4xunc.MessageChip?>,
+          _isc.getType<_iq186e3t.MessageChipKind?>,
           _isc.getType<_ivy343fl.PulledMessages?>,
           _isc.getType<_i57yxfei.RunsOn?>,
           _isc.getType<_igpmwh8l.ScreenView?>,
           _isc.getType<_id82vc12.SessionState?>,
+          _isc.getType<_imtaw5iu.ShortcutKind?>,
+          _isc.getType<_iwv41k9o.ShortcutSource?>,
+          _isc.getType<_ib99fkpd.ShortcutsEvent?>,
+          _isc.getType<_iqeuq346.ShortcutsEventKind?>,
           _isc.getType<_isqvmmse.TerminalEvent?>,
           _isc.getType<_ita8ab23.TerminalEventKind?>,
           _isc.getType<_i1klqora.TerminalView?>,
@@ -1048,6 +1082,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_ifg6cgrg.AgentCan>>,
           _isc.getType<List<String>>,
           _isc.getType<List<_ivp3ei8d.ApprovalRequest>>,
+          _isc.getType<List<_iny3obup.AgentShortcut>>,
           _isc.getType<List<_i7toboks.AgentView>>,
           _isc.getType<List<_i7toboks.AgentView>?>,
           _isc.getType<List<_iy34ghes.FoundRepository>>,
@@ -1055,6 +1090,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_iz8imw26.FoundAgent>>,
           _isc.getType<List<_i1ptz1t8.ChatImage>>,
           _isc.getType<List<_i1ptz1t8.ChatImage>?>,
+          _isc.getType<List<_iiw4xunc.MessageChip>>,
+          _isc.getType<List<_iiw4xunc.MessageChip>?>,
           _isc.getType<List<_ir1itzfs.ServerChange>>,
           _isc.getType<List<_iqgrgmcy.StagedMessage>>,
           _isc.getType<List<_iqgrgmcy.StagedMessage>?>,
@@ -1154,6 +1191,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_is5jeps0.AgentDescriptor>>,
           _isc.getType<List<_iqhy79nf.FoundRepository>>,
           _isc.getType<List<_ij3nmn02.AgentSession>>,
+          _isc.getType<List<_ib9qcymk.MessageChip>>,
+          _isc.getType<List<_ib9qcymk.MessageChip>?>,
           _isc.getType<List<int>>,
           _isc.getType<List<_idc6wgbi.AgentModels>>,
           _isc.getType<List<_invvmr0o.ChatImage>>,
@@ -1186,6 +1225,7 @@ class Protocol extends _isc.SerializationManager
           'AgentKind',
           'AgentModels',
           'AgentSession',
+          'AgentShortcut',
           'AgentState',
           'AgentStatusView',
           'AgentStop',
@@ -1197,6 +1237,7 @@ class Protocol extends _isc.SerializationManager
           'ChatFresh',
           'ChatPause',
           'ChatPick',
+          'ChatShortcuts',
           'ComingIn',
           'FleetEvent',
           'FleetEventKind',
@@ -1210,10 +1251,16 @@ class Protocol extends _isc.SerializationManager
           'HeldMessage',
           'HeldState',
           'LaunchRequest',
+          'MessageChip',
+          'MessageChipKind',
           'PulledMessages',
           'RunsOn',
           'ScreenView',
           'SessionState',
+          'ShortcutKind',
+          'ShortcutSource',
+          'ShortcutsEvent',
+          'ShortcutsEventKind',
           'TerminalEvent',
           'TerminalEventKind',
           'TerminalView',
@@ -1472,6 +1519,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _iy8n6kxv.AgentSession) {
       return _iy8n6kxv.AgentSession.fromJson(data) as T;
     }
+    if (t == _iny3obup.AgentShortcut) {
+      return _iny3obup.AgentShortcut.fromJson(data) as T;
+    }
     if (t == _iqpmy2uf.AgentState) {
       return _iqpmy2uf.AgentState.fromJson(data) as T;
     }
@@ -1504,6 +1554,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _iz6dwt1j.ChatPick) {
       return _iz6dwt1j.ChatPick.fromJson(data) as T;
+    }
+    if (t == _io1ypd1q.ChatShortcuts) {
+      return _io1ypd1q.ChatShortcuts.fromJson(data) as T;
     }
     if (t == _if6fjrzg.ComingIn) {
       return _if6fjrzg.ComingIn.fromJson(data) as T;
@@ -1544,6 +1597,12 @@ class Protocol extends _isc.SerializationManager
     if (t == _i6r409nh.LaunchRequest) {
       return _i6r409nh.LaunchRequest.fromJson(data) as T;
     }
+    if (t == _iiw4xunc.MessageChip) {
+      return _iiw4xunc.MessageChip.fromJson(data) as T;
+    }
+    if (t == _iq186e3t.MessageChipKind) {
+      return _iq186e3t.MessageChipKind.fromJson(data) as T;
+    }
     if (t == _ivy343fl.PulledMessages) {
       return _ivy343fl.PulledMessages.fromJson(data) as T;
     }
@@ -1555,6 +1614,18 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _id82vc12.SessionState) {
       return _id82vc12.SessionState.fromJson(data) as T;
+    }
+    if (t == _imtaw5iu.ShortcutKind) {
+      return _imtaw5iu.ShortcutKind.fromJson(data) as T;
+    }
+    if (t == _iwv41k9o.ShortcutSource) {
+      return _iwv41k9o.ShortcutSource.fromJson(data) as T;
+    }
+    if (t == _ib99fkpd.ShortcutsEvent) {
+      return _ib99fkpd.ShortcutsEvent.fromJson(data) as T;
+    }
+    if (t == _iqeuq346.ShortcutsEventKind) {
+      return _iqeuq346.ShortcutsEventKind.fromJson(data) as T;
     }
     if (t == _isqvmmse.TerminalEvent) {
       return _isqvmmse.TerminalEvent.fromJson(data) as T;
@@ -2210,6 +2281,10 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_iy8n6kxv.AgentSession?>()) {
       return (data != null ? _iy8n6kxv.AgentSession.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_iny3obup.AgentShortcut?>()) {
+      return (data != null ? _iny3obup.AgentShortcut.fromJson(data) : null)
+          as T;
+    }
     if (t == _isc.getType<_iqpmy2uf.AgentState?>()) {
       return (data != null ? _iqpmy2uf.AgentState.fromJson(data) : null) as T;
     }
@@ -2246,6 +2321,10 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_iz6dwt1j.ChatPick?>()) {
       return (data != null ? _iz6dwt1j.ChatPick.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_io1ypd1q.ChatShortcuts?>()) {
+      return (data != null ? _io1ypd1q.ChatShortcuts.fromJson(data) : null)
+          as T;
     }
     if (t == _isc.getType<_if6fjrzg.ComingIn?>()) {
       return (data != null ? _if6fjrzg.ComingIn.fromJson(data) : null) as T;
@@ -2290,6 +2369,13 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _i6r409nh.LaunchRequest.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_iiw4xunc.MessageChip?>()) {
+      return (data != null ? _iiw4xunc.MessageChip.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iq186e3t.MessageChipKind?>()) {
+      return (data != null ? _iq186e3t.MessageChipKind.fromJson(data) : null)
+          as T;
+    }
     if (t == _isc.getType<_ivy343fl.PulledMessages?>()) {
       return (data != null ? _ivy343fl.PulledMessages.fromJson(data) : null)
           as T;
@@ -2302,6 +2388,21 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_id82vc12.SessionState?>()) {
       return (data != null ? _id82vc12.SessionState.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_imtaw5iu.ShortcutKind?>()) {
+      return (data != null ? _imtaw5iu.ShortcutKind.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iwv41k9o.ShortcutSource?>()) {
+      return (data != null ? _iwv41k9o.ShortcutSource.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_ib99fkpd.ShortcutsEvent?>()) {
+      return (data != null ? _ib99fkpd.ShortcutsEvent.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_iqeuq346.ShortcutsEventKind?>()) {
+      return (data != null ? _iqeuq346.ShortcutsEventKind.fromJson(data) : null)
+          as T;
     }
     if (t == _isc.getType<_isqvmmse.TerminalEvent?>()) {
       return (data != null ? _isqvmmse.TerminalEvent.fromJson(data) : null)
@@ -3035,6 +3136,12 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_iny3obup.AgentShortcut>) {
+      return (data as List)
+              .map((e) => deserialize<_iny3obup.AgentShortcut>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_i7toboks.AgentView>) {
       return (data as List)
               .map((e) => deserialize<_i7toboks.AgentView>(e))
@@ -3079,6 +3186,20 @@ class Protocol extends _isc.SerializationManager
       return (data != null
               ? (data as List)
                     .map((e) => deserialize<_i1ptz1t8.ChatImage>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_iiw4xunc.MessageChip>) {
+      return (data as List)
+              .map((e) => deserialize<_iiw4xunc.MessageChip>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_iiw4xunc.MessageChip>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_iiw4xunc.MessageChip>(e))
                     .toList()
               : null)
           as T;
@@ -3744,6 +3865,20 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_ib9qcymk.MessageChip>) {
+      return (data as List)
+              .map((e) => deserialize<_ib9qcymk.MessageChip>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_ib9qcymk.MessageChip>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_ib9qcymk.MessageChip>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<int>) {
       return (data as List).map((e) => deserialize<int>(e)).toList() as T;
     }
@@ -3884,6 +4019,7 @@ class Protocol extends _isc.SerializationManager
       _izkpm8ig.AgentKind => 'AgentKind',
       _ii2fywgk.AgentModels => 'AgentModels',
       _iy8n6kxv.AgentSession => 'AgentSession',
+      _iny3obup.AgentShortcut => 'AgentShortcut',
       _iqpmy2uf.AgentState => 'AgentState',
       _i78drb9x.AgentStatusView => 'AgentStatusView',
       _iezswjo8.AgentStop => 'AgentStop',
@@ -3895,6 +4031,7 @@ class Protocol extends _isc.SerializationManager
       _iuz2xkt3.ChatFresh => 'ChatFresh',
       _iz0ttvim.ChatPause => 'ChatPause',
       _iz6dwt1j.ChatPick => 'ChatPick',
+      _io1ypd1q.ChatShortcuts => 'ChatShortcuts',
       _if6fjrzg.ComingIn => 'ComingIn',
       _i05vqdbu.FleetEvent => 'FleetEvent',
       _ibwbjfb4.FleetEventKind => 'FleetEventKind',
@@ -3908,10 +4045,16 @@ class Protocol extends _isc.SerializationManager
       _izmubjjy.HeldMessage => 'HeldMessage',
       _iphg2u0l.HeldState => 'HeldState',
       _i6r409nh.LaunchRequest => 'LaunchRequest',
+      _iiw4xunc.MessageChip => 'MessageChip',
+      _iq186e3t.MessageChipKind => 'MessageChipKind',
       _ivy343fl.PulledMessages => 'PulledMessages',
       _i57yxfei.RunsOn => 'RunsOn',
       _igpmwh8l.ScreenView => 'ScreenView',
       _id82vc12.SessionState => 'SessionState',
+      _imtaw5iu.ShortcutKind => 'ShortcutKind',
+      _iwv41k9o.ShortcutSource => 'ShortcutSource',
+      _ib99fkpd.ShortcutsEvent => 'ShortcutsEvent',
+      _iqeuq346.ShortcutsEventKind => 'ShortcutsEventKind',
       _isqvmmse.TerminalEvent => 'TerminalEvent',
       _ita8ab23.TerminalEventKind => 'TerminalEventKind',
       _i1klqora.TerminalView => 'TerminalView',
@@ -4150,6 +4293,8 @@ class Protocol extends _isc.SerializationManager
         return 'AgentModels';
       case _iy8n6kxv.AgentSession():
         return 'AgentSession';
+      case _iny3obup.AgentShortcut():
+        return 'AgentShortcut';
       case _iqpmy2uf.AgentState():
         return 'AgentState';
       case _i78drb9x.AgentStatusView():
@@ -4172,6 +4317,8 @@ class Protocol extends _isc.SerializationManager
         return 'ChatPause';
       case _iz6dwt1j.ChatPick():
         return 'ChatPick';
+      case _io1ypd1q.ChatShortcuts():
+        return 'ChatShortcuts';
       case _if6fjrzg.ComingIn():
         return 'ComingIn';
       case _i05vqdbu.FleetEvent():
@@ -4198,6 +4345,10 @@ class Protocol extends _isc.SerializationManager
         return 'HeldState';
       case _i6r409nh.LaunchRequest():
         return 'LaunchRequest';
+      case _iiw4xunc.MessageChip():
+        return 'MessageChip';
+      case _iq186e3t.MessageChipKind():
+        return 'MessageChipKind';
       case _ivy343fl.PulledMessages():
         return 'PulledMessages';
       case _i57yxfei.RunsOn():
@@ -4206,6 +4357,14 @@ class Protocol extends _isc.SerializationManager
         return 'ScreenView';
       case _id82vc12.SessionState():
         return 'SessionState';
+      case _imtaw5iu.ShortcutKind():
+        return 'ShortcutKind';
+      case _iwv41k9o.ShortcutSource():
+        return 'ShortcutSource';
+      case _ib99fkpd.ShortcutsEvent():
+        return 'ShortcutsEvent';
+      case _iqeuq346.ShortcutsEventKind():
+        return 'ShortcutsEventKind';
       case _isqvmmse.TerminalEvent():
         return 'TerminalEvent';
       case _ita8ab23.TerminalEventKind():
@@ -4657,6 +4816,9 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'AgentSession') {
       return deserialize<_iy8n6kxv.AgentSession>(data['data']);
     }
+    if (dataClassName == 'AgentShortcut') {
+      return deserialize<_iny3obup.AgentShortcut>(data['data']);
+    }
     if (dataClassName == 'AgentState') {
       return deserialize<_iqpmy2uf.AgentState>(data['data']);
     }
@@ -4689,6 +4851,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ChatPick') {
       return deserialize<_iz6dwt1j.ChatPick>(data['data']);
+    }
+    if (dataClassName == 'ChatShortcuts') {
+      return deserialize<_io1ypd1q.ChatShortcuts>(data['data']);
     }
     if (dataClassName == 'ComingIn') {
       return deserialize<_if6fjrzg.ComingIn>(data['data']);
@@ -4729,6 +4894,12 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'LaunchRequest') {
       return deserialize<_i6r409nh.LaunchRequest>(data['data']);
     }
+    if (dataClassName == 'MessageChip') {
+      return deserialize<_iiw4xunc.MessageChip>(data['data']);
+    }
+    if (dataClassName == 'MessageChipKind') {
+      return deserialize<_iq186e3t.MessageChipKind>(data['data']);
+    }
     if (dataClassName == 'PulledMessages') {
       return deserialize<_ivy343fl.PulledMessages>(data['data']);
     }
@@ -4740,6 +4911,18 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'SessionState') {
       return deserialize<_id82vc12.SessionState>(data['data']);
+    }
+    if (dataClassName == 'ShortcutKind') {
+      return deserialize<_imtaw5iu.ShortcutKind>(data['data']);
+    }
+    if (dataClassName == 'ShortcutSource') {
+      return deserialize<_iwv41k9o.ShortcutSource>(data['data']);
+    }
+    if (dataClassName == 'ShortcutsEvent') {
+      return deserialize<_ib99fkpd.ShortcutsEvent>(data['data']);
+    }
+    if (dataClassName == 'ShortcutsEventKind') {
+      return deserialize<_iqeuq346.ShortcutsEventKind>(data['data']);
     }
     if (dataClassName == 'TerminalEvent') {
       return deserialize<_isqvmmse.TerminalEvent>(data['data']);

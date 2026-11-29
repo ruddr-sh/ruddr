@@ -1,0 +1,14 @@
+### A chip of your message (S230; shortcuts.md, What the agent gets, p3 A):
+### the part of its text from [start] to [end], in UTF-16 code units as
+### Dart counts them, that you picked as a skill, a command or a file; the
+### server writes it in the agent's own form (AgentProgram.skillIn,
+### commandIn, fileIn), whatever its text in your words. [value] is the
+### skill's or the command's name with no mark, or the file's path: from
+### its project's top, or from `/` or `~/` for one outside it. The agent
+### gets the path, never the file's contents.
+class: MessageChip
+fields:
+  kind: MessageChipKind
+  start: int
+  end: int
+  value: String

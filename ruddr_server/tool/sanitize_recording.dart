@@ -10,9 +10,9 @@
 //
 // - `conversation`: a program's input and output, as JSON lines of
 //   `{"in": …}`, `{"out": …}` and `{"exit": …}`: Claude's headless usage
-//   session and Codex's app server. Each answer keeps what the usage and
-//   models readers read, its windows' figures and times made up; a
-//   notification keeps its method alone.
+//   session and Codex's app server. Each answer keeps what the usage,
+//   models and lists readers read, its windows' figures and times made
+//   up; a notification keeps its method alone, but Cursor's commands'.
 // - `events`: hc's event notifications for a terminal, as JSON lines.
 // - `hook`: a hook's input, one JSON object, keeping what the hooks read.
 // - `json`: one JSON object: hc's answer to `terminal.read`, a command
@@ -106,8 +106,30 @@ String conversation(String text, Map<String, String> hides) {
   // What each request asked, by its id: Claude's control request's subtype,
   // Codex's method.
   final asked = <String, String>{};
+  // Whether it's Claude's lists' talk (S230), which asks for its /skills
+  // menu: its initialize keeps its commands, as no other talk's does.
+  final lists = const LineSplitter()
+      .convert(text)
+      .any(
+        (line) =>
+            line.isNotEmpty &&
+            switch (jsonDecode(line)) {
+              {'in': final String sent} => switch (jsonDecode(sent)) {
+                {'request': {'subtype': 'get_skills_dialog'}} => true,
+                _ => false,
+              },
+              _ => false,
+            },
+      );
   return _lines(text, (line) {
     final entry = jsonDecode(line) as Map<String, Object?>;
+    // The arguments its program ran with (S230), as a player holds the
+    // server's to.
+    if (entry case {'argv': final List<Object?> argv}) {
+      return jsonEncode({
+        'argv': [for (final word in argv) hidden('$word', hides)],
+      });
+    }
     if (entry case {'in': final String sent}) {
       final message = jsonDecode(sent);
       switch (message) {
@@ -130,15 +152,33 @@ String conversation(String text, Map<String, String> hides) {
         return jsonEncode({'out': ''});
       }
       return jsonEncode({
-        'out': hidden(jsonEncode(answer(message, asked)), hides),
+        'out': hidden(
+          jsonEncode(answer(message, asked, lists: lists)),
+          hides,
+        ),
       });
     }
     return line;
   });
 }
 
-/// [message] as its readers read it.
-Object? answer(Object? message, Map<String, String> asked) => switch (message) {
+/// Each map of [items], a list, with only those of [keys] it holds.
+List<Map<String, Object?>> _each(Object? items, List<String> keys) => [
+  for (final item in (items is List ? items : const []))
+    if (item is Map)
+      {
+        for (final key in keys)
+          if (item.containsKey(key)) key: item[key],
+      },
+];
+
+/// [message] as its readers read it; with [lists], as an agent's lists'
+/// talk's (S230).
+Object? answer(
+  Object? message,
+  Map<String, String> asked, {
+  bool lists = false,
+}) => switch (message) {
   {
     'type': 'control_response',
     'response': {'request_id': final Object id} && final Map response,
@@ -162,6 +202,27 @@ Object? answer(Object? message, Map<String, String> asked) => switch (message) {
                       'supportedEffortLevels': model['supportedEffortLevels'],
                     },
               ],
+              // Its commands, as its lists' reader reads them (S230).
+              if (lists)
+                'commands': _each(body['commands'], const [
+                  'name',
+                  'description',
+                  'argumentHint',
+                  'builtin',
+                ]),
+            },
+            // Its /skills menu's rows and its built-in skills, as its
+            // lists' reader reads them (S230).
+            'get_skills_dialog' => {
+              'skills': _each(body['skills'], const [
+                'name',
+                'display_name',
+                'advertised',
+                'source',
+              ]),
+            },
+            'reload_skills' => {
+              'skills': _each(body['skills'], const ['name', 'builtin']),
             },
             'get_usage' => {
               'rate_limits_available': body['rate_limits_available'],
@@ -202,9 +263,57 @@ Object? answer(Object? message, Map<String, String> asked) => switch (message) {
               },
         ],
       },
+      // Codex's skills, as its lists' reader reads them, with no folder
+      // (S230).
+      ('skills/list', final Map result) => {
+        'data': [
+          for (final entry in (result['data'] as List? ?? const []))
+            if (entry is Map)
+              {
+                'skills': _each(entry['skills'], const [
+                  'name',
+                  'description',
+                  'shortDescription',
+                  'scope',
+                  'enabled',
+                  'pluginId',
+                ]),
+              },
+        ],
+      },
       _ => <String, Object?>{},
     },
   },
+  // Cursor's commands, as its lists' reader reads them (S230).
+  {
+    'method': 'session/update',
+    'params': {
+      'update': {
+        'sessionUpdate': 'available_commands_update',
+        'availableCommands': final Object? commands,
+      },
+    },
+  } =>
+    {
+      'method': 'session/update',
+      'params': {
+        'update': {
+          'sessionUpdate': 'available_commands_update',
+          'availableCommands': [
+            for (final command in _each(commands, const [
+              'name',
+              'description',
+              'input',
+            ]))
+              {
+                ...command,
+                if (command['input'] case final Map input)
+                  'input': {'hint': ?input['hint']},
+              },
+          ],
+        },
+      },
+    },
   {'method': final String method} => {'method': method},
   // Cursor's dashboard answer, as its reader prints it, its one key
   // (cursor/usage.mjs): its period, a month from the made-up reset on, and

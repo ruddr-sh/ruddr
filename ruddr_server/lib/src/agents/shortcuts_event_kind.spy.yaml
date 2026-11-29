@@ -1,0 +1,8 @@
+### What an event of a box's lists tells (S230; SPEC §12.1): its lists as
+### they stand, the kept ones first, then the agent's answer asked anew.
+enum: ShortcutsEventKind
+serialized: byName
+default: unknown
+values:
+  - lists
+  - unknown

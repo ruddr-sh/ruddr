@@ -290,6 +290,47 @@ final class FilesService {
     ];
   }
 
+  /// What folder [path] on this machine holds (S230; shortcuts.md, `#`: "A
+  /// path that starts with `~/` or `/` lists that folder on the machine
+  /// instead"), for your `#` alone: its folders, then its files, each by
+  /// its name, case aside, every one of them, a hidden one too; each path
+  /// as [path] writes the folder, `~/` kept, then its name. A link counts
+  /// as what it leads to.
+  ///
+  /// Throws [AgentException] `invalid` for a path that starts with neither
+  /// `~/` nor `/`, or that's no folder here.
+  Future<List<FilesEntry>> machineFolder(String path) async {
+    if (!(path == '~' || path.startsWith('~/') || path.startsWith('/'))) {
+      throw _invalid('$path starts with neither ~/ nor /');
+    }
+    final shown = path == '~' || path.endsWith('/') ? path : '$path/';
+    final folder = Directory(Repositories.withHome(shown, agents.home));
+    final folders = <String>[];
+    final files = <String>[];
+    try {
+      await for (final entry in folder.list(followLinks: false)) {
+        final name = entry.uri.pathSegments.lastWhere(
+          (segment) => segment.isNotEmpty,
+        );
+        final isFolder =
+            entry is Directory ||
+            (entry is Link && await FileSystemEntity.isDirectory(entry.path));
+        (isFolder ? folders : files).add(name);
+      }
+    } on FileSystemException catch (error) {
+      throw _invalid(
+        '$path is no folder here: ${error.osError?.message ?? error.message}',
+      );
+    }
+    final prefix = shown == '~' ? '~/' : shown;
+    return [
+      for (final name in folders..sort(_byName))
+        FilesEntry(name: name, path: '$prefix$name', folder: true),
+      for (final name in files..sort(_byName))
+        FilesEntry(name: name, path: '$prefix$name', folder: false),
+    ];
+  }
+
   /// The file at [path] of [worktree] as it stands there: its text, its
   /// hash and its language, at once, its tokens and symbols read meanwhile
   /// from that language's server, started for it when none runs, for
@@ -820,6 +861,7 @@ final class FilesService {
     String? topic,
     int? chatId,
     List<ChatImage> images = const [],
+    List<MessageChip> chips = const [],
   }) async {
     final top = await _worktreeOf(projectId, worktree);
     final local = _local(path);
@@ -848,6 +890,7 @@ final class FilesService {
       text,
       topic: topic,
       images: images,
+      chips: chips,
       place: (
         folder: top,
         path: local,

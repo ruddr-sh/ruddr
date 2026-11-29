@@ -30,8 +30,15 @@ fields:
   ### A review's note's commit, the one it was written on, and a commit's
   ### (S115).
   address: String?
-  ### Your words in a note or a write, or a reply's Markdown.
+  ### Your words in a note or a write, as you wrote them, or a reply's
+  ### Markdown.
   text: String?
+  ### The skills and files you picked in a note's or a write's [text]
+  ### (S230; shortcuts.md, What the agent gets), as you picked them, an
+  ### edit's replacing its note's: the agent holding the page gets each in
+  ### its own form when it's given the note, whichever agent held the page
+  ### when you wrote it. Null for none.
+  chips: List<MessageChip>?
   ### The images your note or write carried (S84), kept with the page's
   ### chat's: their ids, in order, the names `chat.image` serves them by.
   ### Its text holds `[image 1]` where each stood, and its agent got each

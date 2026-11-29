@@ -18,3 +18,13 @@ fields:
   ### (SPEC §22, compaction-path/p3 A): on for Claude, off for Codex
   ### (L238).
   compactsWhenIdle: bool
+  ### The form a skill, a command and a file take in a message for it
+  ### (S230; shortcuts.md, What the agent gets, p3 A), each the mark it
+  ### writes before the name or the path, so a bubble draws the chips back
+  ### from the agent's words: Claude's `/`, `/` and `@`; Codex's `$`,
+  ### `/` and none; Cursor's `/`, `/` and none. Null for none: a file
+  ### goes as its path alone, and an agent that lists nothing
+  ### ([AgentCan.lists]) has no skill's or command's.
+  skillMark: String?
+  commandMark: String?
+  fileMark: String?

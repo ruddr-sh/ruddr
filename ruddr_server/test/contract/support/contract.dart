@@ -4,8 +4,11 @@ import 'dart:typed_data';
 
 import 'package:ruddr_server/src/agents/agent_programs.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
+import 'package:ruddr_server/src/agents/left_out.dart';
 import 'package:ruddr_server/src/agents/limit_questions.dart';
+import 'package:ruddr_server/src/agents/message_chips.dart';
 import 'package:ruddr_server/src/agents/model_lists.dart';
+import 'package:ruddr_server/src/agents/shortcut_lists.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/picks.dart' show asksToSwitch;
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -266,6 +269,116 @@ void contract(Kit kit) {
       });
     },
     skip: kit.skipOf('usage'),
+  );
+
+  /// What the probe's role, which turns probe-kiwi off, leaves out of the
+  /// agent's launch, and so of its lists' talk (S230): nothing, for an
+  /// agent whose launch can't leave a skill out.
+  final probeLeftOut = LeftOut.of(
+    AgentRole(
+      name: 'probe',
+      agent: kit.kind,
+      skillsOff: const ['probe-kiwi'],
+    ),
+    kit.kind,
+  );
+
+  group(
+    'Given the agent\'s recorded lists, asked in a folder holding the probe\'s skills, in a role that leaves out probe-kiwi (S230), '
+    'when the server asks for them as a box does,',
+    () {
+      late ChatShortcuts listed;
+      late String answers;
+
+      setUpAll(() async {
+        final lists = ShortcutLists(
+          programs: {kit.kind: player.programTaking('shortcuts.jsonl')},
+        );
+        addTearDown(lists.close);
+        answers = kit.lines('shortcuts.jsonl').join('\n');
+        listed = await lists
+            .watch(kit.kind, (await scratchFolder()).path, probeLeftOut)
+            .last;
+      });
+
+      test('then the probe\'s skill is among its skills.', () {
+        expect([
+          for (final skill in listed.skills) skill.name,
+        ], contains('probe-pineapple'));
+      });
+
+      test(
+        'then the skill its role leaves out is in neither list.',
+        () {
+          expect([
+            for (final shortcut in [...listed.skills, ...listed.commands])
+              shortcut.name,
+          ], isNot(contains('probe-kiwi')));
+        },
+        skip: kit.skipOf('skills_off'),
+      );
+
+      test('then each skill listed is one the agent\'s answer names.', () {
+        expect(
+          [
+            for (final skill in listed.skills)
+              if (!answers.contains('\\"${skill.name}\\"')) skill.name,
+          ],
+          isEmpty,
+        );
+      });
+
+      test(
+        'then no command its terminal keeps is in either list, and each it keeps is named apart.',
+        () {
+          expect([
+            for (final shortcut in [...listed.skills, ...listed.commands])
+              if (listed.kept.contains(shortcut.name)) shortcut.name,
+          ], isEmpty);
+          expect(listed.kept, isNotEmpty);
+        },
+      );
+    },
+    skip: kit.skipOf('shortcuts'),
+  );
+
+  test(
+    'Given the agent\'s marks, as its kit names them, '
+    'when your message names a command, a skill and a file, '
+    'then each reaches it in those marks, the file as its path.',
+    () {
+      final program = programOf(kit.kind)!;
+      const text = 'compact then use probe-pineapple on docs/notes.md';
+
+      final written = MessageChips.write(text, [
+        MessageChip(
+          kind: MessageChipKind.command,
+          start: 0,
+          end: 7,
+          value: 'compact',
+        ),
+        MessageChip(
+          kind: MessageChipKind.skill,
+          start: 17,
+          end: 32,
+          value: 'probe-pineapple',
+        ),
+        MessageChip(
+          kind: MessageChipKind.file,
+          start: 36,
+          end: text.length,
+          value: 'docs/notes.md',
+        ),
+      ], program);
+
+      expect(
+        written,
+        '${kit.way('commandMark')}compact then use '
+        '${kit.way('skillMark')}probe-pineapple '
+        'on ${kit.way('fileMark')}docs/notes.md',
+      );
+    },
+    skip: kit.skipOf('shortcuts'),
   );
 
   withServerpod(

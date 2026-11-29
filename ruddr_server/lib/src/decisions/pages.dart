@@ -1100,6 +1100,10 @@ final class PageService {
   /// holds `[image 1]` where each stood, and its agent gets each one's
   /// path after the words. It takes the page's next id, as `n3`, starts
   /// its own thread, and goes to the chat's agent once. Returns the entry.
+  /// Its [chips], the skills and files you picked in [text], are kept with
+  /// it as you picked them, and the agent holding the page when it's given
+  /// the note gets each in its own form (S230; shortcuts.md, Whose lists):
+  /// its words reach the agent inside the note, so a command is refused.
   ///
   /// A review's note is on lines (S115): [path] is its file and lines at
   /// the commit [address] names, the review's head when null, as
@@ -1112,8 +1116,8 @@ final class PageService {
   ///
   /// Throws [AgentException]: `notFound` for no such page or version;
   /// `invalid` for blank [text] with no image, an image refused, a blank
-  /// [path], or a page its agent dropped; on a review, for a [path] of no
-  /// file's lines, or lines its commit's file doesn't have.
+  /// [path], a chip refused, or a page its agent dropped; on a review, for
+  /// a [path] of no file's lines, or lines its commit's file doesn't have.
   Future<PageEntry> note(
     int pageId, {
     required int version,
@@ -1122,17 +1126,19 @@ final class PageService {
     String? address,
     required String text,
     List<ChatImage> images = const [],
+    List<MessageChip> chips = const [],
   }) async {
-    final words = text.trim();
-    if (words.isEmpty && images.isEmpty) {
+    if (text.trim().isEmpty && images.isEmpty) {
       throw DecisionService._invalid('a note needs its text');
     }
     if (path.trim().isEmpty) {
       throw DecisionService._invalid('a note needs its element\'s path');
     }
     _decisions._checkImages(images);
+    _noCommand(chips);
     return _decisions._write(() async {
       final row = _undropped(await _pageById(pageId));
+      final yours = _yours(row, text, chips);
       if (row.kind == PageKind.review) {
         final on = path.trim() == reviewItselfPath
             ? const {'path': reviewItselfPath}
@@ -1145,7 +1151,7 @@ final class PageService {
           'kind': 'note',
           'id': 'n${_nextNumber(await _threadOf(row))}',
           ...on,
-          'text': words,
+          ...yours,
         });
       }
       if (version < 1 || version > row.latestVersion) {
@@ -1159,31 +1165,34 @@ final class PageService {
         'path': path,
         'element': element,
         if (address != null && address.isNotEmpty) 'address': address,
-        'text': words,
+        ...yours,
       });
     });
   }
 
   /// Your [text] in [note]'s thread on page [pageId], after its note, with
   /// its [images], as [this.note] takes them (S84): it opens a resolved
-  /// note again, and goes to the chat's agent once. Returns the entry.
+  /// note again, and goes to the chat's agent once. Returns the entry. Its
+  /// [chips] are written as [this.note]'s are.
   ///
   /// Throws [AgentException]: `notFound` for no such page, or no such
   /// note on it; `invalid` for blank [text] with no image, an image
-  /// refused, or a page its agent dropped.
+  /// refused, a chip refused, or a page its agent dropped.
   Future<PageEntry> write(
     int pageId,
     String note,
     String text, {
     List<ChatImage> images = const [],
+    List<MessageChip> chips = const [],
   }) async {
-    final words = text.trim();
-    if (words.isEmpty && images.isEmpty) {
+    if (text.trim().isEmpty && images.isEmpty) {
       throw DecisionService._invalid('a write needs its text');
     }
     _decisions._checkImages(images);
+    _noCommand(chips);
     return _decisions._write(() async {
       final row = _undropped(await _pageById(pageId));
+      final yours = _yours(row, text, chips);
       final thread = await _threadOf(row);
       // A reviewer's finding's thread is its reviewer's (S131).
       if (thread.any(
@@ -1202,10 +1211,76 @@ final class PageService {
         'kind': 'write',
         'id': 'n${_nextNumber(thread)}',
         'note': starter,
-        'text': words,
+        ...yours,
       });
     });
   }
+
+  /// Refuses a command among [chips], a note's, a write's or an edit's:
+  /// their words reach the agent inside the note, so no command runs there
+  /// (S230; shortcuts.md, Whose lists).
+  static void _noCommand(List<MessageChip> chips) {
+    if (chips.any((chip) => chip.kind == MessageChipKind.command)) {
+      throw DecisionService._invalid(
+        'a note takes no command: its words reach the agent inside it',
+      );
+    }
+  }
+
+  /// Your [text], your note's, write's or edit's on [row], as its thread
+  /// keeps it: trimmed, with its [chips] as they fall in it then, none
+  /// kept for none (S230). They're checked as the page's chat's agent
+  /// would take them now ([AgentService.withChips]), but written in an
+  /// agent's form only as it's given them ([_asGiven]), so a page another
+  /// chat takes gives them in its agent's.
+  ///
+  /// Throws [AgentException] `invalid` for a chip [MessageChips.write]
+  /// refuses.
+  Map<String, Object?> _yours(Page row, String text, List<MessageChip> chips) {
+    _decisions.agents?.withChips(row.chatId, text, chips);
+    final kept = MessageChips.trimmed(text, chips);
+    return {
+      'text': kept.text,
+      if (kept.chips.isNotEmpty)
+        'chips': [
+          for (final chip in kept.chips)
+            {
+              'kind': chip.kind.name,
+              'start': chip.start,
+              'end': chip.end,
+              'value': chip.value,
+            },
+        ],
+    };
+  }
+
+  /// The chips [entry], your note, write or edit, keeps (S230); null for
+  /// none.
+  static List<MessageChip>? _chipsIn(Map<String, Object?> entry) =>
+      switch (entry['chips']) {
+        final List chips when chips.isNotEmpty => [
+          for (final chip in chips.cast<Map<String, Object?>>())
+            MessageChip(
+              kind: MessageChipKind.fromJson('${chip['kind']}'),
+              start: chip['start'] as int,
+              end: chip['end'] as int,
+              value: chip['value'] as String,
+            ),
+        ],
+        _ => null,
+      };
+
+  /// [entry], your note or write on [row], as its agent is given it: its
+  /// words with your picks in the form of the agent holding [row] now
+  /// (S230), whichever held it when you wrote it.
+  Map<String, Object?> _asGiven(Page row, Map<String, Object?> entry) =>
+      switch ((_chipsIn(entry), entry['text'], _decisions.agents)) {
+        (final chips?, final String text, final agents?) => {
+          ...entry,
+          'text': agents.withChips(row.chatId, text, chips),
+        },
+        _ => entry,
+      };
 
   /// Adds [entry], your note or write, to [row]'s thread, as
   /// [_addToThread] does, with [images] kept with the page's chat's
@@ -1349,26 +1424,28 @@ final class PageService {
   });
 
   /// Edits [note], a note or a write of yours on page [pageId], as `n3`,
-  /// while it waits to be sent (S136): [text] and [images] in place of its
-  /// words and images, an entry of its note's thread that every device's
-  /// [get] streams take. Its agent and its chat get it as edited once it's
-  /// sent, never its earlier words; its earlier images go (S84). Returns
-  /// the entry.
+  /// while it waits to be sent (S136): [text], [images] and [chips] in
+  /// place of its words, images and picks, as [this.note] takes them
+  /// (S230), an entry of its note's thread that every device's [get]
+  /// streams take. Its agent and its chat get it as edited once it's sent,
+  /// never its earlier words; its earlier images go (S84). Returns the
+  /// entry.
   ///
   /// Throws [AgentException]: `notFound` for no such page, or no such note
   /// or write of yours on it; `invalid` for blank [text] with no image, an
-  /// image refused, or one that doesn't wait.
+  /// image refused, a chip refused, or one that doesn't wait.
   Future<PageEntry> edit(
     int pageId,
     String note,
     String text, {
     List<ChatImage> images = const [],
+    List<MessageChip> chips = const [],
   }) async {
-    final words = text.trim();
-    if (words.isEmpty && images.isEmpty) {
+    if (text.trim().isEmpty && images.isEmpty) {
       throw DecisionService._invalid('an edit needs its text');
     }
     _decisions._checkImages(images);
+    _noCommand(chips);
     return _decisions._write(() async {
       final row = await _pageById(pageId);
       final thread = await _threadOf(row);
@@ -1394,7 +1471,7 @@ final class PageService {
         'kind': 'edit',
         'note': yours['kind'] == 'note' ? note : yours['note'],
         'edits': note,
-        'text': words,
+        ..._yours(row, text, chips),
       });
       final kept = added.images ?? const <String>[];
       _decisions._dropImages(row.chatId, [
@@ -1792,7 +1869,7 @@ final class PageService {
         owed.add((
           at: DateTime.parse(entry['at'] as String),
           taken: _decisions._takenOrder['page:${row.id}:${entry['id']}'] ?? 0,
-          line: _watchedLineOf(row, entry),
+          line: _watchedLineOf(row, _asGiven(row, entry)),
           paths: _decisions._pathsOf(row.chatId, entry),
         ));
         if (number > last) last = number;
@@ -2098,6 +2175,7 @@ final class PageService {
     element: line['element'] as String?,
     address: line['address'] as String?,
     text: line['text'] as String?,
+    chips: _chipsIn(line),
     images: (line['images'] as List?)?.cast<String>(),
     answers: (line['answers'] as List?)?.cast<String>(),
     questions: (line['questions'] as List?)?.cast<String>(),

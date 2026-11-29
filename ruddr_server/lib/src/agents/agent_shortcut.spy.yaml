@@ -1,0 +1,17 @@
+### One skill or command a chat's agent lists (S230; shortcuts.md, Each
+### agent lists its own), as the agent answers it: its name, which the box
+### shows with no mark and the agent gets in its own form
+### ([ChatShortcuts.skillMark]), its description, the hint of what it
+### takes, and where it comes from.
+class: AgentShortcut
+fields:
+  kind: ShortcutKind
+  name: String
+  description: String
+  ### What it takes after its name, as the agent hints it (`[<target>]`);
+  ### null for none.
+  hint: String?
+  source: ShortcutSource
+  ### The plugin it comes from, as the agent names it; null for none or
+  ### one it doesn't name.
+  plugin: String?

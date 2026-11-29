@@ -36,6 +36,15 @@ class FilesEndpoint extends Endpoint {
     String folder,
   ) => RuddrServices.files.tree(projectId, worktree, folder);
 
+  /// What folder [path] on this machine holds, for `#` with a path from
+  /// `~/` or `/` (S230; shortcuts.md): its folders, then its files, every
+  /// one, each path as [path] writes the folder. Your voice alone: an
+  /// agent's process is refused (§20, Only the app speaks for you).
+  Future<List<FilesEntry>> machineFolder(Session session, String path) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        return RuddrServices.files.machineFolder(path);
+      });
+
   /// The file at [path] of [worktree] as it stands, at once: its text, its
   /// hash and its language; [tokens] gives its tokens (S148), and [code]
   /// its tokens and symbols (S198).
@@ -207,6 +216,7 @@ class FilesEndpoint extends Endpoint {
     String? topic,
     int? chatId,
     List<ChatImage>? images,
+    List<MessageChip>? chips,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.files.note(
       projectId,
@@ -218,6 +228,7 @@ class FilesEndpoint extends Endpoint {
       topic: topic,
       chatId: chatId,
       images: images ?? const [],
+      chips: chips ?? const [],
     );
   });
 

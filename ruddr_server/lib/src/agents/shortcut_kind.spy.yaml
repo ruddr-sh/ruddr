@@ -1,0 +1,10 @@
+### Which of the box's lists a shortcut of an agent's is in (S230;
+### shortcuts.md, The box's four lists): `$` lists its skills, `/` its
+### commands.
+enum: ShortcutKind
+serialized: byName
+default: unknown
+values:
+  - skill
+  - command
+  - unknown

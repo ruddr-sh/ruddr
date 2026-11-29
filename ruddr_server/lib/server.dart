@@ -19,6 +19,7 @@ import 'src/agents/own_defaults.dart';
 import 'src/agents/owner_voice.dart';
 import 'src/agents/queue_pulls.dart';
 import 'src/agents/server_hc.dart';
+import 'src/agents/shortcut_lists.dart';
 import 'src/agents/version_moves.dart';
 import 'src/approvals/approval_lines.dart';
 import 'src/approvals/approval_service.dart';
@@ -551,6 +552,20 @@ Future<Serverpod> run(List<String> args) async {
   agents.launchInTranscript = transcripts.launchIn;
   // Each launch labels its terminal with the version it runs (S147).
   agents.installedVersion = versions.installed;
+  // A box's skills and commands, each agent asked headless through its own
+  // CLI, as the machine runs it, and kept (S230); the talks under way end
+  // as the server stops.
+  final shortcutLists = agents.shortcutLists = ShortcutLists(
+    programs: {
+      for (final program in agentPrograms)
+        if (program.shortcuts != null)
+          if (thisMachine.commandOf(program) case final command?)
+            program.kind: [...LaunchRecipe.loginShell, command],
+    },
+    versionOf: versions.installed,
+    log: (message) => stderr.writeln('lists: $message'),
+  );
+  pod.experimental.shutdownTasks.addTask('Lists', shortcutLists.close);
   // A fresh session's transcript leaves its chat with Undo (S101).
   agents.forgetTranscript = transcripts.forgetSession;
   // A restart at a limit takes Claude's queue along (S204).

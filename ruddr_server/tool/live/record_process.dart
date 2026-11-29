@@ -2,8 +2,10 @@
 // the live tier's in S183): runs `<program> [args…]` with its input and
 // output passed through line by line, and writes each line, in the order
 // they came, to `<log>` as JSON lines: {"in": …} for what it read,
-// {"out": …} for what it wrote, and {"exit": code} at its end. What it
-// wrote on its error output goes to `<log>.err`.
+// {"out": …} for what it wrote, and {"exit": code} at its end, after
+// {"argv": […]}, the arguments it ran its program with (S230), first, which
+// a player of it can hold the server's to. What it wrote on its error
+// output goes to `<log>.err`.
 //
 //   dart record_process.dart <log> <program> [args…]
 import 'dart:async';
@@ -15,6 +17,7 @@ Future<void> main(List<String> args) async {
   final process = await Process.start(args[1], args.sublist(2));
   void write(String key, Object? value) =>
       log.writeln(jsonEncode({key: value}));
+  write('argv', args.sublist(2));
   final done = Completer<void>();
   final out = process.stdout
       .transform(utf8.decoder)
@@ -32,7 +35,13 @@ Future<void> main(List<String> args) async {
         write('in', line);
         process.stdin.writeln(line);
       }, onDone: () => process.stdin.close());
+  // Told to end by a signal, as a talk ends a program its input's close
+  // doesn't end (S230, Cursor's): its program is too, and its end kept.
+  final signals = ProcessSignal.sigterm.watch().listen((_) {
+    process.kill();
+  });
   final code = await process.exitCode;
+  await signals.cancel();
   await done.future;
   await out.cancel();
   await input.cancel();

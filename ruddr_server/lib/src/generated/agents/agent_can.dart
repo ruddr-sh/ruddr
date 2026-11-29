@@ -42,6 +42,10 @@ enum AgentCan implements _is.SerializableModel {
 
   /// Up takes back what its queue holds, to edit.
   queuePull,
+
+  /// It lists its skills and commands when asked, for the box's $ and /
+  /// (S230; shortcuts.md, Each agent lists its own).
+  lists,
   unknown;
 
   static AgentCan fromJson(String name) {
@@ -62,6 +66,8 @@ enum AgentCan implements _is.SerializableModel {
         return AgentCan.historyExpiry;
       case 'queuePull':
         return AgentCan.queuePull;
+      case 'lists':
+        return AgentCan.lists;
       case 'unknown':
         return AgentCan.unknown;
       default:

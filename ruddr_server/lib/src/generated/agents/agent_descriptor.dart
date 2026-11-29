@@ -27,6 +27,9 @@ abstract class AgentDescriptor
     required this.mark,
     required this.can,
     required this.compactsWhenIdle,
+    this.skillMark,
+    this.commandMark,
+    this.fileMark,
   });
 
   factory AgentDescriptor({
@@ -36,6 +39,9 @@ abstract class AgentDescriptor
     required String mark,
     required List<_ivup3avb.AgentCan> can,
     required bool compactsWhenIdle,
+    String? skillMark,
+    String? commandMark,
+    String? fileMark,
   }) = _AgentDescriptorImpl;
 
   factory AgentDescriptor.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -50,6 +56,9 @@ abstract class AgentDescriptor
       compactsWhenIdle: _is.BoolJsonExtension.fromJson(
         jsonSerialization['compactsWhenIdle'],
       ),
+      skillMark: jsonSerialization['skillMark'] as String?,
+      commandMark: jsonSerialization['commandMark'] as String?,
+      fileMark: jsonSerialization['fileMark'] as String?,
     );
   }
 
@@ -74,6 +83,19 @@ abstract class AgentDescriptor
   /// (L238).
   bool compactsWhenIdle;
 
+  /// The form a skill, a command and a file take in a message for it
+  /// (S230; shortcuts.md, What the agent gets, p3 A), each the mark it
+  /// writes before the name or the path, so a bubble draws the chips back
+  /// from the agent's words: Claude's `/`, `/` and `@`; Codex's `$`,
+  /// `/` and none; Cursor's `/`, `/` and none. Null for none: a file
+  /// goes as its path alone, and an agent that lists nothing
+  /// ([AgentCan.lists]) has no skill's or command's.
+  String? skillMark;
+
+  String? commandMark;
+
+  String? fileMark;
+
   /// Returns a shallow copy of this [AgentDescriptor]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -84,6 +106,9 @@ abstract class AgentDescriptor
     String? mark,
     List<_ivup3avb.AgentCan>? can,
     bool? compactsWhenIdle,
+    String? skillMark,
+    String? commandMark,
+    String? fileMark,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -95,6 +120,9 @@ abstract class AgentDescriptor
       'mark': mark,
       'can': can.toJson(valueToJson: (v) => v.toJson()),
       'compactsWhenIdle': compactsWhenIdle,
+      if (skillMark != null) 'skillMark': skillMark,
+      if (commandMark != null) 'commandMark': commandMark,
+      if (fileMark != null) 'fileMark': fileMark,
     };
   }
 
@@ -108,6 +136,9 @@ abstract class AgentDescriptor
       'mark': mark,
       'can': can.toJson(valueToJson: (v) => v.toJson()),
       'compactsWhenIdle': compactsWhenIdle,
+      if (skillMark != null) 'skillMark': skillMark,
+      if (commandMark != null) 'commandMark': commandMark,
+      if (fileMark != null) 'fileMark': fileMark,
     };
   }
 
@@ -117,6 +148,8 @@ abstract class AgentDescriptor
   }
 }
 
+class _Undefined {}
+
 class _AgentDescriptorImpl extends AgentDescriptor {
   _AgentDescriptorImpl({
     required _i36msw6e.AgentKind kind,
@@ -125,6 +158,9 @@ class _AgentDescriptorImpl extends AgentDescriptor {
     required String mark,
     required List<_ivup3avb.AgentCan> can,
     required bool compactsWhenIdle,
+    String? skillMark,
+    String? commandMark,
+    String? fileMark,
   }) : super._(
          kind: kind,
          name: name,
@@ -132,6 +168,9 @@ class _AgentDescriptorImpl extends AgentDescriptor {
          mark: mark,
          can: can,
          compactsWhenIdle: compactsWhenIdle,
+         skillMark: skillMark,
+         commandMark: commandMark,
+         fileMark: fileMark,
        );
 
   /// Returns a shallow copy of this [AgentDescriptor]
@@ -145,6 +184,9 @@ class _AgentDescriptorImpl extends AgentDescriptor {
     String? mark,
     List<_ivup3avb.AgentCan>? can,
     bool? compactsWhenIdle,
+    Object? skillMark = _Undefined,
+    Object? commandMark = _Undefined,
+    Object? fileMark = _Undefined,
   }) {
     return AgentDescriptor(
       kind: kind ?? this.kind,
@@ -153,6 +195,9 @@ class _AgentDescriptorImpl extends AgentDescriptor {
       mark: mark ?? this.mark,
       can: can ?? this.can.map((e0) => e0).toList(),
       compactsWhenIdle: compactsWhenIdle ?? this.compactsWhenIdle,
+      skillMark: skillMark is String? ? skillMark : this.skillMark,
+      commandMark: commandMark is String? ? commandMark : this.commandMark,
+      fileMark: fileMark is String? ? fileMark : this.fileMark,
     );
   }
 }

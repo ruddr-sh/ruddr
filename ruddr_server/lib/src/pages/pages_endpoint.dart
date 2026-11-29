@@ -149,8 +149,10 @@ class PagesEndpoint extends Endpoint {
   /// [version], the version you saw, showing [element], at the page's
   /// [address] with its state, null for none; your [text], with its
   /// [images], kept with the page's chat's, as a message's are (S84); an
-  /// app built before S84 calls without them. Returns its entry. An
-  /// agent's process is refused (§20, Only the app speaks for you).
+  /// app built before S84 calls without them. Its [chips], the skills and
+  /// files you picked in [text], reach the page's agent in its own form
+  /// (S230). Returns its entry. An agent's process is refused (§20, Only
+  /// the app speaks for you).
   Future<PageEntry> note(
     Session session,
     int pageId,
@@ -160,6 +162,7 @@ class PagesEndpoint extends Endpoint {
     String? address,
     String text, {
     List<ChatImage>? images,
+    List<MessageChip>? chips,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.pages.note(
       pageId,
@@ -169,24 +172,27 @@ class PagesEndpoint extends Endpoint {
       address: address,
       text: text,
       images: images ?? const [],
+      chips: chips ?? const [],
     );
   });
 
   /// Your [text] in [note]'s thread on page [pageId], with its [images]
-  /// (S84), as [note] takes them. Returns its entry. An agent's process is
-  /// refused (§20, Only the app speaks for you).
+  /// (S84) and its [chips] (S230), as [note] takes them. Returns its entry.
+  /// An agent's process is refused (§20, Only the app speaks for you).
   Future<PageEntry> write(
     Session session,
     int pageId,
     String note,
     String text, {
     List<ChatImage>? images,
+    List<MessageChip>? chips,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.pages.write(
       pageId,
       note,
       text,
       images: images ?? const [],
+      chips: chips ?? const [],
     );
   });
 
@@ -216,21 +222,24 @@ class PagesEndpoint extends Endpoint {
       });
 
   /// Edits [note], a note or a write of yours on page [pageId], as `n3`,
-  /// while it waits to be sent (S136): its words [text] and its [images]
-  /// in place of the ones it had. Returns the edit's entry. An agent's
-  /// process is refused (§20, Only the app speaks for you).
+  /// while it waits to be sent (S136): its words [text], its [images] and
+  /// the skills and files you picked in it, its [chips] (S230), in place of
+  /// the ones it had. Returns the edit's entry. An agent's process is
+  /// refused (§20, Only the app speaks for you).
   Future<PageEntry> edit(
     Session session,
     int pageId,
     String note,
     String text, {
     List<ChatImage>? images,
+    List<MessageChip>? chips,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.pages.edit(
       pageId,
       note,
       text,
       images: images ?? const [],
+      chips: chips ?? const [],
     );
   });
 

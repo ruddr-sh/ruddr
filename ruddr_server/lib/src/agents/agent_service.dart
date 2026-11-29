@@ -46,10 +46,12 @@ import 'launch_recipe.dart';
 import 'left_out.dart';
 import 'limit_questions.dart';
 import 'live_terminal.dart';
+import 'message_chips.dart';
 import 'model_lists.dart';
 import 'outside_sessions.dart';
 import 'owner_voice.dart';
 import 'screen_keys.dart';
+import 'shortcut_lists.dart';
 
 /// An item that only the live tail brings, for the watchers of [chatId]
 /// (SPEC §12.3): an information line, its id starting with `live:`, as a
@@ -357,6 +359,10 @@ final class AgentService {
   /// AgentVersions.installed): each launch labels its terminal with it
   /// (LaunchRecipe.cliLabel). None without it.
   String? Function(AgentKind kind)? installedVersion;
+
+  /// What asks each agent for its skills and commands and keeps them, for
+  /// a box's lists (S230; [watchShortcuts]); none lists none.
+  ShortcutLists? shortcutLists;
 
   /// Reads a page of chat `chatId`'s transcripts, as TranscriptService.page
   /// does: its newest, or the one before the cursor `before`. A settle
@@ -3529,6 +3535,11 @@ final class AgentService {
       }
       ChatImages.check(firstImages);
     }
+    // Its chips in its agent's own form, and yours starting with a command
+    // its agent's terminal keeps refused, before any chat is made (S230).
+    final firstTask = session == null
+        ? _firstTask(request, yours: taskFrom == null)
+        : request.task;
     final roleName = _given(request.role);
     final role = roleName == null
         ? null
@@ -3711,8 +3722,29 @@ final class AgentService {
       skills: skills,
       leaving: leaving,
       firstImages: firstImages,
+      firstTask: firstTask,
       taskFrom: taskFrom,
     );
+  }
+
+  /// [request]'s first message, its chips written in its agent's own form
+  /// as a message's in its chat are ([_give]; S230, MessageChips): yours,
+  /// with [yours], refused `invalid` when it starts with a command its
+  /// agent's terminal keeps. Null for none.
+  String? _firstTask(LaunchRequest request, {required bool yours}) {
+    final task = request.task;
+    final chips = request.chips ?? const <MessageChip>[];
+    final program = programOf(request.kind);
+    if (program == null || (task == null && chips.isEmpty)) return task;
+    final text = MessageChips.write(task ?? '', chips, program);
+    if (yours) {
+      MessageChips.refuseKept(
+        text,
+        program,
+        installedVersion?.call(program.kind),
+      );
+    }
+    return text;
   }
 
   /// The credential [chat]'s launch takes (S203; subscriptions.md, A
@@ -3884,6 +3916,7 @@ final class AgentService {
     required String? skills,
     required _Leaving leaving,
     required List<ChatImage> firstImages,
+    required String? firstTask,
     required String? taskFrom,
   }) async {
     final cwd = chat.cwd;
@@ -3940,12 +3973,12 @@ final class AgentService {
     // kept on disk until then (§6), its images saved in the chat's folder,
     // each path on a line of its own after its words (S72); a coordinator's
     // typed as its mail, as from its terminal (S120).
-    if ((request.task?.isNotEmpty ?? false) || firstImages.isNotEmpty) {
+    if ((firstTask?.isNotEmpty ?? false) || firstImages.isNotEmpty) {
       try {
         await _hold(
           chatId,
           ChatImages.messageWith(
-            request.task ?? '',
+            firstTask ?? '',
             firstImages.isEmpty ? const [] : _saveImages(chatId, firstImages),
           ),
           caller: taskFrom,
@@ -4369,7 +4402,8 @@ final class AgentService {
       );
     }
     if ((request.task?.isNotEmpty ?? false) ||
-        (request.images?.isNotEmpty ?? false)) {
+        (request.images?.isNotEmpty ?? false) ||
+        (request.chips?.isNotEmpty ?? false)) {
       throw refused(
         AgentErrorKind.invalid,
         'a session comes in without a first message',
@@ -5221,6 +5255,7 @@ final class AgentService {
     bool interrupt = false,
     String? caller,
     bool keepsDraft = false,
+    List<MessageChip> chips = const [],
   }) async {
     final chatId = _agent(agentId).chatId;
     return _give(
@@ -5229,8 +5264,29 @@ final class AgentService {
       caller: caller,
       interrupt: interrupt,
       keepsDraft: keepsDraft,
+      chips: chips,
     );
   }
+
+  /// [text] for chat [chatId]'s agent with [chips], the skills, commands
+  /// and files you picked in it, written in that agent's own form (S230;
+  /// MessageChips): a message's, and a page's note's. As it is for a chat
+  /// whose agent the server doesn't know.
+  ///
+  /// Throws [AgentException] `invalid` for a chip [MessageChips.write]
+  /// refuses.
+  String withChips(int chatId, String text, List<MessageChip> chips) =>
+      switch (_programOf(chatId)) {
+        final program? => MessageChips.write(text, chips, program),
+        null => text,
+      };
+
+  /// Chat [chatId]'s agent's program; none for a chat this server doesn't
+  /// have, or an agent it doesn't know.
+  AgentProgram? _programOf(int chatId) => switch (_chats[chatId]?.agentKind) {
+    final kind? => programOf(kind),
+    null => null,
+  };
 
   /// Gives [text] to chat [chatId]'s agent as its record has it (S168;
   /// §21): yours, or another agent's from [caller], asked as its move,
@@ -5240,16 +5296,35 @@ final class AgentService {
   /// to be ready. [images] are saved first, in the chat's folder, the
   /// message naming each one's path after its words (S72). Returns whether
   /// it waits.
+  ///
+  /// Its [chips], the skills, commands and files you picked, are written in
+  /// the agent's own form first ([withChips]); and yours that starts with a
+  /// command its agent's terminal keeps is refused, `invalid`, and never
+  /// reaches it (shortcuts/p2 A). An @ is a member's name only in your
+  /// words: a chip names none, as Claude's `@` before a file.
   Future<bool> _give(
     int chatId,
-    String text, {
+    String given, {
     String? caller,
     List<ChatImage> images = const [],
     bool interrupt = false,
     bool keepsDraft = false,
+    List<MessageChip> chips = const [],
   }) async {
     final yours = caller == null;
-    final named = yours ? _namedAsleep(chatId, text) : <int>[];
+    final text = withChips(chatId, given, chips);
+    if (yours) {
+      if (_programOf(chatId) case final program?) {
+        MessageChips.refuseKept(
+          text,
+          program,
+          installedVersion?.call(program.kind),
+        );
+      }
+    }
+    final named = yours
+        ? _namedAsleep(chatId, MessageChips.wordsOf(given, chips))
+        : <int>[];
     // An ended member it names wakes on the session it ran last, its
     // newest transcript's whose file is there, else its row's; with none,
     // it stays ended and wakes nothing (S111, as before).
@@ -8380,13 +8455,16 @@ final class AgentService {
   /// Throws [AgentException]: `notFound` for a chat that isn't this
   /// server's; `stopped` for one that ended, archived or with no session
   /// to resume, another agent's to any that ended, or one with no agent to
-  /// take it; `invalid` for an image refused; and what [send] throws.
+  /// take it; `invalid` for an image refused, a chip that doesn't fit its
+  /// text, or yours starting with a command its terminal keeps (S230); and
+  /// what [send] throws.
   Future<bool> sendToChat(
     int chatId,
     String text, {
     String? caller,
     List<ChatImage> images = const [],
     bool keepsDraft = false,
+    List<MessageChip> chips = const [],
   }) async {
     await _readBoth();
     final chat = _chats[chatId];
@@ -8402,8 +8480,75 @@ final class AgentService {
       caller: caller,
       images: images,
       keepsDraft: keepsDraft,
+      chips: chips,
     );
   }
+
+  /// What a box in chat [chatId] lists for its agent (S230; shortcuts.md):
+  /// its skills and commands in its folder, with what its role leaves out
+  /// off, as [shortcutLists] asks and keeps them, for its session; the kept
+  /// answer at once, then a fresh one when its session's wasn't asked.
+  ///
+  /// Throws [AgentException]: `notFound` for a chat that isn't this
+  /// server's; `unavailable` for a server that asks no agent, or an agent
+  /// that gave no lists and has none kept.
+  Stream<ChatShortcuts> watchShortcuts(int chatId) async* {
+    await _readBoth();
+    final chat = _chats[chatId];
+    if (chat == null) {
+      throw AgentException(
+        kind: AgentErrorKind.notFound,
+        message: 'no chat $chatId',
+      );
+    }
+    final (body: _, :role) = await _roleNow(chat);
+    yield* _listsOf(
+      chat.agentKind,
+      chat.cwd,
+      LeftOut.of(role, chat.agentKind),
+      session: chat.sessionId,
+    );
+  }
+
+  /// What a new chat's box lists for its agent before it starts (S230;
+  /// shortcuts.md, A new chat's lists follow its Agent row): [kind]'s in
+  /// [folder], in [role], project [projectId]'s own when it has one, as
+  /// [watchShortcuts] gives a chat's. A role's file that can't be read
+  /// lists as no role, logged.
+  Stream<ChatShortcuts> watchShortcutsFor(
+    AgentKind kind,
+    String folder, {
+    String? role,
+    int? projectId,
+  }) async* {
+    RoleFile? file;
+    try {
+      file = await _roleFileOf(role, projectId);
+    } on Object catch (error) {
+      _log('the lists for role $role leave out nothing: $error');
+    }
+    yield* _listsOf(kind, folder, LeftOut.of(file?.role, kind));
+  }
+
+  Stream<ChatShortcuts> _listsOf(
+    AgentKind kind,
+    String folder,
+    LeftOut leftOut, {
+    String? session,
+  }) => switch (shortcutLists) {
+    final lists? => lists.watch(
+      kind,
+      _folderOf(folder),
+      leftOut,
+      session: session,
+    ),
+    null => Stream.error(
+      AgentException(
+        kind: AgentErrorKind.unavailable,
+        message: 'this server asks no agent for its lists',
+      ),
+    ),
+  };
 
   /// Saves [images] in chat [chatId]'s folder, at once, and returns their
   /// paths; with [typed], for a message going in now, noted as it

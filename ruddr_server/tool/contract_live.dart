@@ -4,7 +4,7 @@
 // holds each to the kit it replaces.
 //
 //   dart run tool/contract_live.dart <agent>… [--accept] [--keep-raw]
-//       [--hide <text>=<stand-in>]… [--scratch <folder>]
+//       [--hide <text>=<stand-in>]… [--scratch <folder>] [--only <step>]…
 //
 // Run it from ruddr_server, with the tests' database up, on demand or when
 // the suite's first check says an agent's live run is due. For each agent
@@ -43,6 +43,10 @@
 // they stay there, and go at the run's end, unless `--keep-raw`; the
 // sanitized ones stay when the run fails, for a look.
 //
+// With `--only <step>`, the run records that step alone, and holds and
+// writes only its recordings, the kit's others as they are, its CLI
+// version too: `shortcuts`, the agent's lists' talk (S230).
+//
 // With `--recorded <folder>`, or `--recorded <agent>=<folder>` for each of
 // several, the run takes the recordings in <folder>, sanitized at their
 // kit's paths, as a live run's, and goes on from 4; `--kits <folder>`
@@ -62,6 +66,7 @@ import 'live/into_kit.dart';
 import 'live/owner_settings.dart';
 import 'live/session.dart';
 import 'live/shape.dart';
+import 'live/shortcuts.dart';
 import 'live/stops.dart';
 import 'live/terminal.dart';
 
@@ -71,7 +76,7 @@ export 'live/shape.dart' show groupOf;
 /// checks read. The kit's other transcripts are earlier probes', which
 /// other tests pin, and stay as they are.
 final liveRecording = RegExp(
-  r'^(launch|resume|pick)\.json$|^models\.jsonl$'
+  r'^(launch|resume|pick)\.json$|^(models|shortcuts)\.jsonl$'
   r'|^(events|hooks|screens|keys|usage|terminal)/'
   r'|^transcripts/(launch|role|turn|image|pick-\d+|resume|login|connection'
   r'|permission)\.jsonl$',
@@ -93,7 +98,10 @@ Future<void> main(List<String> args) async {
 const usage =
     'usage: dart run tool/contract_live.dart <agent>… [--accept] [--keep-raw] '
     '[--hide <text>=<stand-in>]… [--scratch <folder>] '
-    '[--recorded [<agent>=]<folder>]… [--kits <folder>]';
+    '[--recorded [<agent>=]<folder>]… [--kits <folder>] [--only <step>]…';
+
+/// The steps `--only` records alone, each by the recordings it makes.
+final onlySteps = {'shortcuts': RegExp(r'^shortcuts\.jsonl$')};
 
 typedef Options = ({
   bool accept,
@@ -102,6 +110,7 @@ typedef Options = ({
   Map<String, String> recorded,
   String kits,
   String? scratch,
+  Set<String> only,
 });
 
 (List<String>, Options) _options(List<String> args) {
@@ -112,6 +121,7 @@ typedef Options = ({
   String? scratch;
   var kits = 'test/contract/kits';
   final hides = <String, String>{};
+  final only = <String>{};
   for (var i = 0; i < args.length; i++) {
     String value() => i + 1 < args.length
         ? args[++i]
@@ -129,6 +139,12 @@ typedef Options = ({
         kits = value();
       case '--scratch':
         scratch = value();
+      case '--only':
+        final step = value();
+        if (!onlySteps.containsKey(step)) {
+          throw FormatException('no step $step: ${onlySteps.keys.join(', ')}');
+        }
+        only.add(step);
       case '--hide':
         final pair = value();
         final at = pair.indexOf('=');
@@ -158,9 +174,17 @@ typedef Options = ({
       },
       kits: kits,
       scratch: scratch,
+      only: only,
     ),
   );
 }
+
+/// Whether [path], a kit's recording, is one [options] has the run make:
+/// any live one, or with `--only`, one of its steps'.
+bool _runMakes(String path, Options options) =>
+    liveRecording.hasMatch(path) &&
+    (options.only.isEmpty ||
+        options.only.any((step) => onlySteps[step]!.hasMatch(path)));
 
 /// One agent's live run: its kit and where it is, its CLI's version, and
 /// the recordings the run made, at their paths in [run], and those of its
@@ -229,21 +253,21 @@ Future<int> liveRun(List<String> agents, Options options) async {
         for (final file in Directory(run).listSync(recursive: true))
           if (file is File)
             if (file.path.substring(run.length + 1) case final path
-                when liveRecording.hasMatch(path))
+                when _runMakes(path, options))
               path,
       };
 
       // Its shape, against its kit's.
       final lost = [
         for (final path in kit.recordings.keys)
-          if (liveRecording.hasMatch(path) && !recorded.contains(path)) path,
+          if (_runMakes(path, options) && !recorded.contains(path)) path,
       ];
       final groups = <String, List<String>>{};
       for (final path in {
         ...recorded,
         ...kit.recordings.keys,
       }.toList()..sort()) {
-        if (liveRecording.hasMatch(path)) {
+        if (_runMakes(path, options)) {
           (groups[groupOf(path)] ??= []).add(path);
         }
       }
@@ -319,7 +343,14 @@ Future<int> liveRun(List<String> agents, Options options) async {
         to.parent.createSync(recursive: true);
         File('${run.run}/$path').copySync(to.path);
       }
-      _stamp(fresh, run.kit, run.installed, run.recorded, run.lost);
+      _stamp(
+        fresh,
+        run.kit,
+        run.installed,
+        run.recorded,
+        run.lost,
+        whole: options.only.isEmpty,
+      );
     }
     if (!await _suite(agents, kits, {
       for (final run in runs.values) run.kit.program: run.cli,
@@ -385,6 +416,12 @@ Future<bool> _record(
   final ended = Completer<void>();
   Future<void> recordAll() async {
     try {
+      if (options.only.isNotEmpty) {
+        if (options.only.contains('shortcuts')) {
+          await recordShortcuts(live, '$raw/accounts', cli: cli, note: note);
+        }
+        return;
+      }
       // Its home of the run's own, where it has one: in its raw
       // recordings, gone with them (LiveAgent.ownHome).
       final exports = await live.ownHome?.call(raw, home, cli) ?? const {};
@@ -418,6 +455,9 @@ Future<bool> _record(
         exports: exports,
         note: note,
       );
+      if (kit.unsupported['shortcuts'] == null) {
+        await recordShortcuts(live, '$raw/accounts', cli: cli, note: note);
+      }
       if (kit.unsupported['login'] == null) {
         await recordLogin(live, '$raw/stops', cli: cli, note: note);
       }
@@ -526,21 +566,30 @@ Map<String, String> hidesOf(
   };
 }
 
-/// Writes [fresh]'s `kit.yaml`: [kit]'s, its CLI version [installed], each
-/// of [recorded] by it and its SHA-256, the rest as [kit] had them, but
-/// [lost].
+/// Writes [fresh]'s `kit.yaml`: [kit]'s, for a [whole] run its CLI version
+/// [installed], each of [recorded] by it and its SHA-256, the rest as [kit]
+/// had them, but [lost]. A run of some steps alone (`--only`) leaves the
+/// kit's CLI version as its last whole run stamped it.
 void _stamp(
   String fresh,
   Kit kit,
   String installed,
   Set<String> recorded,
-  List<String> lost,
-) {
+  List<String> lost, {
+  bool whole = true,
+}) {
   final yaml = File('$fresh/kit.yaml');
   final text = yaml.readAsStringSync();
-  final head = text
-      .substring(0, text.indexOf(RegExp(r'^recordings:$', multiLine: true)))
-      .replaceFirst(RegExp(r'^cli: .*$', multiLine: true), 'cli: $installed');
+  final kept = text.substring(
+    0,
+    text.indexOf(RegExp(r'^recordings:$', multiLine: true)),
+  );
+  final head = whole
+      ? kept.replaceFirst(
+          RegExp(r'^cli: .*$', multiLine: true),
+          'cli: $installed',
+        )
+      : kept;
   final stamps = {
     for (final MapEntry(:key, :value) in kit.recordings.entries)
       if (!lost.contains(key)) key: value,

@@ -13,6 +13,8 @@
 import 'package:ruddr_server/src/generated/agents/agent_kind.dart' as _iz9qp2ye;
 import 'package:ruddr_server/src/generated/agents/launch_request.dart'
     as _iu2qilf2;
+import 'package:ruddr_server/src/generated/agents/message_chip.dart'
+    as _ihhibz0x;
 import 'package:ruddr_server/src/generated/agents/terminal_view.dart'
     as _ibwqvhse;
 import 'package:ruddr_server/src/generated/calls/app_place.dart' as _it3ac9iu;
@@ -318,6 +320,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -328,6 +335,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['agentId'],
                 params['text'],
                 interrupt: params['interrupt'],
+                chips: params['chips'],
               ),
         ),
         'interrupt': _is.MethodConnector(
@@ -761,6 +769,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -773,6 +786,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['text'],
                     images: params['images'],
                     keepsDraft: params['keepsDraft'],
+                    chips: params['chips'],
                   ),
         ),
         'cancel': _is.MethodConnector(
@@ -827,6 +841,68 @@ class Endpoints extends _is.EndpointDispatch {
               ) => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).watchFound(
                 session,
               ),
+        ),
+        'watchShortcuts': _is.MethodStreamConnector(
+          name: 'watchShortcuts',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint)
+                  .watchShortcuts(
+                    session,
+                    params['chatId'],
+                  ),
+        ),
+        'watchShortcutsFor': _is.MethodStreamConnector(
+          name: 'watchShortcutsFor',
+          params: {
+            'kind': _is.ParameterDescription(
+              name: 'kind',
+              type: _is.getType<_iz9qp2ye.AgentKind>(),
+              nullable: false,
+            ),
+            'folder': _is.ParameterDescription(
+              name: 'folder',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'role': _is.ParameterDescription(
+              name: 'role',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint)
+                  .watchShortcutsFor(
+                    session,
+                    params['kind'],
+                    params['folder'],
+                    role: params['role'],
+                    projectId: params['projectId'],
+                  ),
         ),
         'terminal': _is.MethodStreamConnector(
           name: 'terminal',
@@ -2304,6 +2380,25 @@ class Endpoints extends _is.EndpointDispatch {
                 params['folder'],
               ),
         ),
+        'machineFolder': _is.MethodConnector(
+          name: 'machineFolder',
+          params: {
+            'path': _is.ParameterDescription(
+              name: 'path',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['files'] as _idx8vriz.FilesEndpoint).machineFolder(
+                    session,
+                    params['path'],
+                  ),
+        ),
         'file': _is.MethodConnector(
           name: 'file',
           params: {
@@ -2857,6 +2952,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
               nullable: true,
             ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -2873,6 +2973,7 @@ class Endpoints extends _is.EndpointDispatch {
                 topic: params['topic'],
                 chatId: params['chatId'],
                 images: params['images'],
+                chips: params['chips'],
               ),
         ),
         'watchFilesTree': _is.MethodStreamConnector(
@@ -3511,6 +3612,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
               nullable: true,
             ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -3525,6 +3631,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['address'],
                 params['text'],
                 images: params['images'],
+                chips: params['chips'],
               ),
         ),
         'write': _is.MethodConnector(
@@ -3550,6 +3657,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
               nullable: true,
             ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -3561,6 +3673,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['note'],
                 params['text'],
                 images: params['images'],
+                chips: params['chips'],
               ),
         ),
         'setNotes': _is.MethodConnector(
@@ -3654,6 +3767,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
               nullable: true,
             ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -3665,6 +3783,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['note'],
                 params['text'],
                 images: params['images'],
+                chips: params['chips'],
               ),
         ),
         'seen': _is.MethodConnector(
@@ -6026,6 +6145,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
               nullable: true,
             ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6039,6 +6163,7 @@ class Endpoints extends _is.EndpointDispatch {
                     topic: params['topic'],
                     fromItem: params['fromItem'],
                     images: params['images'],
+                    chips: params['chips'],
                   ),
         ),
         'write': _is.MethodConnector(
@@ -6059,6 +6184,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
               nullable: true,
             ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6070,6 +6200,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['threadId'],
                     params['text'],
                     images: params['images'],
+                    chips: params['chips'],
                   ),
         ),
         'resolve': _is.MethodConnector(

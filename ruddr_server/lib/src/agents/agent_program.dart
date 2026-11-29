@@ -12,6 +12,7 @@ import 'limit_questions.dart';
 import 'outside_sessions.dart';
 import '../projects/agent_keeps.dart';
 import 'settings_file.dart';
+import 'shortcut_part.dart';
 
 /// How many columns an agent's terminal needs for the readers of its
 /// screen (S228; terminal.md, *Its size*): the parts below that read it,
@@ -25,7 +26,7 @@ import 'settings_file.dart';
 /// (live_terminal.dart), and the app says so.
 const readersColumns = 100;
 
-/// The agents' contract (S180; other-agents.md, *The contract*): the eleven
+/// The agents' contract (S180; other-agents.md, *The contract*): the twelve
 /// parts any agent offers, which Ruddr's pieces speak to, never naming an
 /// agent. Each agent's folder implements it, `lib/src/<agent>/`, with its
 /// launch, its transcript reader, its hooks' writers, its usage and models
@@ -69,6 +70,7 @@ abstract base class AgentProgram {
     if (cacheLife != null) AgentCan.warmCache,
     if (historyRule != null) AgentCan.historyExpiry,
     if (queuePull != null) AgentCan.queuePull,
+    if (shortcuts != null) AgentCan.lists,
   };
 
   /// The descriptor of it the app reads (`agents.descriptors`).
@@ -82,6 +84,9 @@ abstract base class AgentProgram {
         if (can.contains(each)) each,
     ],
     compactsWhenIdle: compactsWhenIdle,
+    skillMark: shortcuts == null ? null : skillMark,
+    commandMark: shortcuts == null ? null : commandMark,
+    fileMark: fileMark,
   );
 
   // 1. Launch and resume.
@@ -402,6 +407,52 @@ abstract base class AgentProgram {
     Map<String, String> environment,
     String? home,
   ) async => null;
+
+  // 12. Its skills and commands.
+
+  /// How it's asked for its skills and commands (S230; shortcuts.md, Each
+  /// agent lists its own): headless, with its chat's own launch flags;
+  /// null for an agent that can't list, which [can] says
+  /// ([AgentCan.lists]).
+  ShortcutPart? get shortcuts => null;
+
+  /// The commands its terminal keeps, by name with no mark, as its CLI's
+  /// [version] has them (shortcuts/p2 A): those bound to its terminal, and
+  /// those that ask for answers in it, or hold it until you close what
+  /// they show. A message from the box never takes one.
+  Set<String> keptCommands(String? version) => const {};
+
+  /// Of [keptCommands], those its card does (picker.md): typed whole, they
+  /// open the card.
+  Set<String> get cardCommands => const {};
+
+  /// The mark it takes before a skill's name in a message (p3 A): Claude's
+  /// and Cursor's `/`, Codex's `$`.
+  String get skillMark => '/';
+
+  /// The mark it takes before a command's name, at a message's start.
+  String get commandMark => '/';
+
+  /// The mark it takes before a file's path, as Claude's `@`; null for a
+  /// path alone, as Codex and Cursor take it.
+  String? get fileMark => null;
+
+  /// The skill [name] as a message names it for it.
+  @nonVirtual
+  String skillIn(String name) => '$skillMark$name';
+
+  /// The command [name] as a message starts with it for it.
+  @nonVirtual
+  String commandIn(String name) => '$commandMark$name';
+
+  /// The file at [path] as a message names it for it, its path whole, never
+  /// its contents (n7): after its [fileMark], quoted where the path holds a
+  /// space, as Claude's `@"…"` reads one; else the path alone.
+  String fileIn(String path) => switch (fileMark) {
+    null => path,
+    final mark when path.contains(RegExp(r'\s')) => '$mark"$path"',
+    final mark => '$mark$path',
+  };
 }
 
 /// How an agent deletes its transcripts (SPEC §9.1; AgentProgram.

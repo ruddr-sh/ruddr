@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../agents/message_chip.dart' as _ilm8ku4h;
 import '../pages/page_entry_kind.dart' as _isn2ijo8;
 
 /// One entry of a page's thread, `thread.jsonl` in its folder, in the
@@ -30,6 +31,7 @@ abstract class PageEntry
     this.element,
     this.address,
     this.text,
+    this.chips,
     this.images,
     this.answers,
     this.questions,
@@ -54,6 +56,7 @@ abstract class PageEntry
     String? element,
     String? address,
     String? text,
+    List<_ilm8ku4h.MessageChip>? chips,
     List<String>? images,
     List<String>? answers,
     List<String>? questions,
@@ -81,6 +84,11 @@ abstract class PageEntry
       element: jsonSerialization['element'] as String?,
       address: jsonSerialization['address'] as String?,
       text: jsonSerialization['text'] as String?,
+      chips: jsonSerialization['chips'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_ilm8ku4h.MessageChip>>(
+              jsonSerialization['chips'],
+            ),
       images: jsonSerialization['images'] == null
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<String>>(
@@ -150,8 +158,16 @@ abstract class PageEntry
   /// (S115).
   String? address;
 
-  /// Your words in a note or a write, or a reply's Markdown.
+  /// Your words in a note or a write, as you wrote them, or a reply's
+  /// Markdown.
   String? text;
+
+  /// The skills and files you picked in a note's or a write's [text]
+  /// (S230; shortcuts.md, What the agent gets), as you picked them, an
+  /// edit's replacing its note's: the agent holding the page gets each in
+  /// its own form when it's given the note, whichever agent held the page
+  /// when you wrote it. Null for none.
+  List<_ilm8ku4h.MessageChip>? chips;
 
   /// The images your note or write carried (S84), kept with the page's
   /// chat's: their ids, in order, the names `chat.image` serves them by.
@@ -211,6 +227,8 @@ abstract class PageEntry
     String? element,
     String? address,
     String? text,
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
     List<String>? images = const _is.$UndefinedList<String>(),
     List<String>? answers = const _is.$UndefinedList<String>(),
     List<String>? questions = const _is.$UndefinedList<String>(),
@@ -237,6 +255,7 @@ abstract class PageEntry
       if (element != null) 'element': element,
       if (address != null) 'address': address,
       if (text != null) 'text': text,
+      if (chips != null) 'chips': chips?.toJson(valueToJson: (v) => v.toJson()),
       if (images != null) 'images': images?.toJson(),
       if (answers != null) 'answers': answers?.toJson(),
       if (questions != null) 'questions': questions?.toJson(),
@@ -265,6 +284,8 @@ abstract class PageEntry
       if (element != null) 'element': element,
       if (address != null) 'address': address,
       if (text != null) 'text': text,
+      if (chips != null)
+        'chips': chips?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (images != null) 'images': images?.toJson(),
       if (answers != null) 'answers': answers?.toJson(),
       if (questions != null) 'questions': questions?.toJson(),
@@ -299,6 +320,7 @@ class _PageEntryImpl extends PageEntry {
     String? element,
     String? address,
     String? text,
+    List<_ilm8ku4h.MessageChip>? chips,
     List<String>? images,
     List<String>? answers,
     List<String>? questions,
@@ -321,6 +343,7 @@ class _PageEntryImpl extends PageEntry {
          element: element,
          address: address,
          text: text,
+         chips: chips,
          images: images,
          answers: answers,
          questions: questions,
@@ -349,6 +372,8 @@ class _PageEntryImpl extends PageEntry {
     Object? element = _Undefined,
     Object? address = _Undefined,
     Object? text = _Undefined,
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
     List<String>? images = const _is.$UndefinedList<String>(),
     List<String>? answers = const _is.$UndefinedList<String>(),
     List<String>? questions = const _is.$UndefinedList<String>(),
@@ -372,6 +397,9 @@ class _PageEntryImpl extends PageEntry {
       element: element is String? ? element : this.element,
       address: address is String? ? address : this.address,
       text: text is String? ? text : this.text,
+      chips: chips is _is.UndefinedSentinel
+          ? this.chips?.map((e0) => e0.copyWith()).toList()
+          : chips,
       images: images is _is.UndefinedSentinel
           ? this.images?.map((e0) => e0).toList()
           : images,

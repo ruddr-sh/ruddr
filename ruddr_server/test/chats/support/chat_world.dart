@@ -348,6 +348,7 @@ final class ChatWorld {
     String? model,
     String? effort,
     String? task,
+    List<MessageChip>? chips,
   }) async {
     var folder = cwd;
     if (folder == null) {
@@ -363,6 +364,7 @@ final class ChatWorld {
         model: model,
         effort: effort,
         task: task,
+        chips: chips,
       ),
     );
     await until(() => agents.agents.containsKey(agent.id));

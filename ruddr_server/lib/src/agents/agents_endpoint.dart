@@ -74,19 +74,47 @@ class AgentsEndpoint extends Endpoint {
 
   /// Sends [text] straight in (D11); with [interrupt], stops the turn first.
   /// Your message: an agent's process is refused (§20, Only the app speaks
-  /// for you).
+  /// for you). Its [chips] reach the agent in its own form (S230), and one
+  /// that starts with a command its terminal keeps is refused.
   Future<void> send(
     Session session,
     String agentId,
     String text, {
     bool? interrupt,
+    List<MessageChip>? chips,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     await RuddrServices.agents.send(
       agentId,
       text,
       interrupt: interrupt ?? false,
+      chips: chips ?? const [],
     );
   });
+
+  /// What a box in chat [chatId] lists for its agent (S230; shortcuts.md):
+  /// its skills and commands, as the agent itself lists them in the chat's
+  /// folder and role, the commands its terminal keeps apart; the kept
+  /// answer at once, then a fresh one when the chat's session's wasn't
+  /// asked yet, each in its envelope (SPEC §12.1).
+  Stream<ShortcutsEvent> watchShortcuts(Session session, int chatId) =>
+      RuddrServices.agents.watchShortcuts(chatId).map(_listed);
+
+  /// What a new chat's box lists for its [kind] of agent in [folder], in
+  /// [role], project [projectId]'s own when it has one (S230), as
+  /// [watchShortcuts] gives a chat's.
+  Stream<ShortcutsEvent> watchShortcutsFor(
+    Session session,
+    AgentKind kind,
+    String folder, {
+    String? role,
+    int? projectId,
+  }) => RuddrServices.agents
+      .watchShortcutsFor(kind, folder, role: role, projectId: projectId)
+      .map(_listed);
+
+  /// [shortcuts] as a box's lists' event.
+  static ShortcutsEvent _listed(ChatShortcuts shortcuts) =>
+      ShortcutsEvent(kind: ShortcutsEventKind.lists, shortcuts: shortcuts);
 
   /// Presses the agent's stop key, as you: an agent's process is refused.
   Future<void> interrupt(Session session, String agentId) =>
@@ -342,18 +370,24 @@ class AgentsEndpoint extends Endpoint {
   /// or not a PNG, JPEG, GIF or WebP by its bytes, refuses the message.
   /// Taken, it clears the chat's draft on every device (§6), unless it
   /// [keepsDraft], as a message the app sends for a note does (L156).
+  /// Its [chips], the skills, commands and files you picked in it, reach
+  /// the agent in its own form, a file as its path (S230); one that starts
+  /// with a command its agent's terminal keeps is refused, and never
+  /// reaches it.
   Future<bool> sendToChat(
     Session session,
     int chatId,
     String text, {
     List<ChatImage>? images,
     bool? keepsDraft,
+    List<MessageChip>? chips,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.agents.sendToChat(
       chatId,
       text,
       images: images ?? const [],
       keepsDraft: keepsDraft ?? false,
+      chips: chips ?? const [],
     );
   });
 

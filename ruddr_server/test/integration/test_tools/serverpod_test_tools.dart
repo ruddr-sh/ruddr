@@ -35,10 +35,14 @@ import 'package:ruddr_server/src/generated/agents/found_repository.dart'
     as _iozmkkfm;
 import 'package:ruddr_server/src/generated/agents/launch_request.dart'
     as _iu2qilf2;
+import 'package:ruddr_server/src/generated/agents/message_chip.dart'
+    as _ihhibz0x;
 import 'package:ruddr_server/src/generated/agents/pulled_messages.dart'
     as _i6kp6txl;
 import 'package:ruddr_server/src/generated/agents/screen_view.dart'
     as _ie7uk50v;
+import 'package:ruddr_server/src/generated/agents/shortcuts_event.dart'
+    as _ibe4v3fk;
 import 'package:ruddr_server/src/generated/agents/terminal_event.dart'
     as _i2j4fsz9;
 import 'package:ruddr_server/src/generated/agents/terminal_view.dart'
@@ -707,6 +711,7 @@ class _AgentsEndpoint {
     String agentId,
     String text, {
     bool? interrupt,
+    List<_ihhibz0x.MessageChip>? chips,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -723,6 +728,7 @@ class _AgentsEndpoint {
             'agentId': agentId,
             'text': text,
             'interrupt': interrupt,
+            'chips': chips,
           }),
           serializationManager: _serializationManager,
         );
@@ -737,6 +743,80 @@ class _AgentsEndpoint {
         await _localUniqueSession.close();
       }
     });
+  }
+
+  _ida.Stream<_ibe4v3fk.ShortcutsEvent> watchShortcuts(
+    _ist.TestSessionBuilder sessionBuilder,
+    int chatId,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_ibe4v3fk.ShortcutsEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'agents',
+              method: 'watchShortcuts',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'agents',
+              methodName: 'watchShortcuts',
+              arguments: {'chatId': chatId},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
+  _ida.Stream<_ibe4v3fk.ShortcutsEvent> watchShortcutsFor(
+    _ist.TestSessionBuilder sessionBuilder,
+    _iz9qp2ye.AgentKind kind,
+    String folder, {
+    String? role,
+    int? projectId,
+  }) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_ibe4v3fk.ShortcutsEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'agents',
+              method: 'watchShortcutsFor',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'agents',
+              methodName: 'watchShortcutsFor',
+              arguments: {
+                'kind': _idc.jsonDecode(_is.SerializationManager.encode(kind)),
+                'folder': folder,
+                'role': role,
+                'projectId': projectId,
+              },
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
   }
 
   _ida.Future<void> interrupt(
@@ -1488,6 +1568,7 @@ class _AgentsEndpoint {
     String text, {
     List<_iq5rt0mt.ChatImage>? images,
     bool? keepsDraft,
+    List<_ihhibz0x.MessageChip>? chips,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -1505,6 +1586,7 @@ class _AgentsEndpoint {
             'text': text,
             'images': images,
             'keepsDraft': keepsDraft,
+            'chips': chips,
           }),
           serializationManager: _serializationManager,
         );
@@ -3489,6 +3571,37 @@ class _FilesEndpoint {
     });
   }
 
+  _ida.Future<List<_i56rni1b.FilesEntry>> machineFolder(
+    _ist.TestSessionBuilder sessionBuilder,
+    String path,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'files',
+            method: 'machineFolder',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'files',
+          methodName: 'machineFolder',
+          parameters: _ist.testObjectToJson({'path': path}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_i56rni1b.FilesEntry>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<_ilz0yt1h.FilesFile> file(
     _ist.TestSessionBuilder sessionBuilder,
     int projectId,
@@ -4044,6 +4157,7 @@ class _FilesEndpoint {
     String? topic,
     int? chatId,
     List<_iq5rt0mt.ChatImage>? images,
+    List<_ihhibz0x.MessageChip>? chips,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -4066,6 +4180,7 @@ class _FilesEndpoint {
             'topic': topic,
             'chatId': chatId,
             'images': images,
+            'chips': chips,
           }),
           serializationManager: _serializationManager,
         );
@@ -5006,6 +5121,7 @@ class _PagesEndpoint {
     String? address,
     String text, {
     List<_iq5rt0mt.ChatImage>? images,
+    List<_ihhibz0x.MessageChip>? chips,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -5026,6 +5142,7 @@ class _PagesEndpoint {
             'address': address,
             'text': text,
             'images': images,
+            'chips': chips,
           }),
           serializationManager: _serializationManager,
         );
@@ -5048,6 +5165,7 @@ class _PagesEndpoint {
     String note,
     String text, {
     List<_iq5rt0mt.ChatImage>? images,
+    List<_ihhibz0x.MessageChip>? chips,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -5065,6 +5183,7 @@ class _PagesEndpoint {
             'note': note,
             'text': text,
             'images': images,
+            'chips': chips,
           }),
           serializationManager: _serializationManager,
         );
@@ -5188,6 +5307,7 @@ class _PagesEndpoint {
     String note,
     String text, {
     List<_iq5rt0mt.ChatImage>? images,
+    List<_ihhibz0x.MessageChip>? chips,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -5205,6 +5325,7 @@ class _PagesEndpoint {
             'note': note,
             'text': text,
             'images': images,
+            'chips': chips,
           }),
           serializationManager: _serializationManager,
         );
@@ -8175,6 +8296,7 @@ class _ThreadsEndpoint {
     String? topic,
     String? fromItem,
     List<_iq5rt0mt.ChatImage>? images,
+    List<_ihhibz0x.MessageChip>? chips,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -8193,6 +8315,7 @@ class _ThreadsEndpoint {
             'topic': topic,
             'fromItem': fromItem,
             'images': images,
+            'chips': chips,
           }),
           serializationManager: _serializationManager,
         );
@@ -8214,6 +8337,7 @@ class _ThreadsEndpoint {
     int threadId,
     String text, {
     List<_iq5rt0mt.ChatImage>? images,
+    List<_ihhibz0x.MessageChip>? chips,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -8230,6 +8354,7 @@ class _ThreadsEndpoint {
             'threadId': threadId,
             'text': text,
             'images': images,
+            'chips': chips,
           }),
           serializationManager: _serializationManager,
         );

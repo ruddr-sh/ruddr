@@ -16,6 +16,11 @@ fields:
   ### a message's are, each path on a line of its own after [task]. A
   ### session comes in without them.
   images: List<ChatImage>?
+  ### The skills, commands and files you picked in [task] (S230;
+  ### MessageChip), written in its agent's own form as a message's in its
+  ### chat are; yours starting with a command its agent's terminal keeps is
+  ### refused. A session comes in without them.
+  chips: List<MessageChip>?
   ### A session to bring in (§8.5): a Claude session id or a Codex thread
   ### id, whose transcript is in [cwd].
   session: String?

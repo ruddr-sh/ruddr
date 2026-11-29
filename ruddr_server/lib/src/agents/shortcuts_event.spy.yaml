@@ -1,0 +1,10 @@
+### What `agents.watchShortcuts` and `agents.watchShortcutsFor` stream of a
+### box's lists (S230; shortcuts.md; SPEC §12.1): the kept answer first,
+### when there is one, then the agent's own, asked anew, each its whole
+### lists.
+class: ShortcutsEvent
+fields:
+  kind: ShortcutsEventKind
+  ### A lists event's: the skills and commands the box lists, and the
+  ### commands its agent's terminal keeps.
+  shortcuts: ChatShortcuts?

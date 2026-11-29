@@ -13,6 +13,7 @@
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agent_kind.dart' as _i36msw6e;
+import '../agents/message_chip.dart' as _ilm8ku4h;
 import '../chats/chat_image.dart' as _ipaxf5bj;
 
 /// A new chat's agent (SPEC §12.2), or a session from outside the app
@@ -26,6 +27,7 @@ abstract class LaunchRequest
     this.effort,
     this.task,
     this.images,
+    this.chips,
     this.session,
     this.stop,
     this.avatarSeed,
@@ -41,6 +43,7 @@ abstract class LaunchRequest
     String? effort,
     String? task,
     List<_ipaxf5bj.ChatImage>? images,
+    List<_ilm8ku4h.MessageChip>? chips,
     String? session,
     bool? stop,
     String? avatarSeed,
@@ -60,6 +63,11 @@ abstract class LaunchRequest
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<_ipaxf5bj.ChatImage>>(
               jsonSerialization['images'],
+            ),
+      chips: jsonSerialization['chips'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_ilm8ku4h.MessageChip>>(
+              jsonSerialization['chips'],
             ),
       session: jsonSerialization['session'] as String?,
       stop: jsonSerialization['stop'] == null
@@ -91,6 +99,12 @@ abstract class LaunchRequest
   /// a message's are, each path on a line of its own after [task]. A
   /// session comes in without them.
   List<_ipaxf5bj.ChatImage>? images;
+
+  /// The skills, commands and files you picked in [task] (S230;
+  /// MessageChip), written in its agent's own form as a message's in its
+  /// chat are; yours starting with a command its agent's terminal keeps is
+  /// refused. A session comes in without them.
+  List<_ilm8ku4h.MessageChip>? chips;
 
   /// A session to bring in (§8.5): a Claude session id or a Codex thread
   /// id, whose transcript is in [cwd].
@@ -131,6 +145,8 @@ abstract class LaunchRequest
     String? task,
     List<_ipaxf5bj.ChatImage>? images =
         const _is.$UndefinedList<_ipaxf5bj.ChatImage>(),
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
     String? session,
     bool? stop,
     String? avatarSeed,
@@ -149,6 +165,7 @@ abstract class LaunchRequest
       if (task != null) 'task': task,
       if (images != null)
         'images': images?.toJson(valueToJson: (v) => v.toJson()),
+      if (chips != null) 'chips': chips?.toJson(valueToJson: (v) => v.toJson()),
       if (session != null) 'session': session,
       if (stop != null) 'stop': stop,
       if (avatarSeed != null) 'avatarSeed': avatarSeed,
@@ -169,6 +186,8 @@ abstract class LaunchRequest
       if (task != null) 'task': task,
       if (images != null)
         'images': images?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (chips != null)
+        'chips': chips?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (session != null) 'session': session,
       if (stop != null) 'stop': stop,
       if (avatarSeed != null) 'avatarSeed': avatarSeed,
@@ -194,6 +213,7 @@ class _LaunchRequestImpl extends LaunchRequest {
     String? effort,
     String? task,
     List<_ipaxf5bj.ChatImage>? images,
+    List<_ilm8ku4h.MessageChip>? chips,
     String? session,
     bool? stop,
     String? avatarSeed,
@@ -207,6 +227,7 @@ class _LaunchRequestImpl extends LaunchRequest {
          effort: effort,
          task: task,
          images: images,
+         chips: chips,
          session: session,
          stop: stop,
          avatarSeed: avatarSeed,
@@ -227,6 +248,8 @@ class _LaunchRequestImpl extends LaunchRequest {
     Object? task = _Undefined,
     List<_ipaxf5bj.ChatImage>? images =
         const _is.$UndefinedList<_ipaxf5bj.ChatImage>(),
+    List<_ilm8ku4h.MessageChip>? chips =
+        const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
     Object? session = _Undefined,
     Object? stop = _Undefined,
     Object? avatarSeed = _Undefined,
@@ -243,6 +266,9 @@ class _LaunchRequestImpl extends LaunchRequest {
       images: images is _is.UndefinedSentinel
           ? this.images?.map((e0) => e0.copyWith()).toList()
           : images,
+      chips: chips is _is.UndefinedSentinel
+          ? this.chips?.map((e0) => e0.copyWith()).toList()
+          : chips,
       session: session is String? ? session : this.session,
       stop: stop is bool? ? stop : this.stop,
       avatarSeed: avatarSeed is String? ? avatarSeed : this.avatarSeed,

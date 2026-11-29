@@ -161,6 +161,7 @@ Future<List<String>> intoKit(
     ('usage_token_refused', 'usage/token_refused.jsonl'),
     ('usage_token_taken', 'usage/token_taken.jsonl'),
     ('models', 'models.jsonl'),
+    ('shortcuts', 'shortcuts.jsonl'),
   ]) {
     final file = File('$raw/accounts/$from.jsonl');
     if (file.existsSync()) {

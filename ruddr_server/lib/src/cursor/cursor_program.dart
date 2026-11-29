@@ -4,6 +4,7 @@ import '../agents/agent_program.dart';
 import '../agents/left_out.dart';
 import '../agents/outside_sessions.dart';
 import '../agents/settings_file.dart';
+import '../agents/shortcut_part.dart';
 import '../generated/protocol.dart';
 import '../machine/provider_accounts.dart' show AccountPart;
 import '../projects/agent_keeps.dart';
@@ -16,6 +17,7 @@ import 'cursor_models.dart';
 import 'cursor_reads.dart';
 import 'cursor_sessions.dart';
 import 'cursor_settings.dart';
+import 'cursor_shortcuts.dart';
 import 'cursor_usage.dart';
 
 /// Cursor behind the agents' contract (S187; other-agents.md, What each
@@ -274,6 +276,21 @@ final class CursorProgram extends AgentProgram {
 
   @override
   String get loginHow => 'Run `cursor-agent login` in a terminal';
+
+  // 12. Its skills and commands.
+
+  /// Its ACP agent's `available_commands_update` (CursorShortcuts).
+  @override
+  ShortcutPart get shortcuts => const CursorShortcuts();
+
+  /// Its `/model`, whose picker is in its terminal: its card picks for it
+  /// (picker.md). Its terminal's other built-ins, which its ACP agent
+  /// doesn't list, the box never offers.
+  @override
+  Set<String> keptCommands(String? version) => const {'model'};
+
+  @override
+  Set<String> get cardCommands => const {'model'};
 }
 
 const _mark =

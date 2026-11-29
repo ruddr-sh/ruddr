@@ -1561,7 +1561,8 @@ AgentCan? agentCanOf(wire.AgentCan can) => switch (can) {
   wire.AgentCan.warmCache => AgentCan.warmCache,
   wire.AgentCan.historyExpiry => AgentCan.historyExpiry,
   wire.AgentCan.queuePull => AgentCan.queuePull,
-  wire.AgentCan.unknown => null,
+  // Its lists for the box (S230), which A175 reads.
+  wire.AgentCan.lists || wire.AgentCan.unknown => null,
 };
 
 /// How a session brought in is coming, as the window tells it: one the

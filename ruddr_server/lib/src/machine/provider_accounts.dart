@@ -359,7 +359,9 @@ final class ProviderAccounts implements AccountReads {
 /// its talk as it starts and once it's over, [failed] each error of
 /// [body]'s, and [log] a program that didn't end. An account's read is one
 /// ([ProviderAccounts]), and so is the installer's trust of Codex's hook
-/// (S189).
+/// (S189), and an agent's lists (S230; ShortcutLists). With [jsonRpc],
+/// each request and notification says it is JSON-RPC 2.0, as an ACP
+/// agent's, Cursor's, takes them.
 ///
 /// Throws [AccountException] when the program doesn't start, and as
 /// [body] throws it.
@@ -370,6 +372,7 @@ Future<T> talkWith<T>(
   required String folder,
   required Duration wait,
   Map<String, String>? environment,
+  bool jsonRpc = false,
   void Function(AccountTalk talk)? started,
   void Function(AccountTalk talk)? ended,
   void Function(AccountException error)? failed,
@@ -386,7 +389,7 @@ Future<T> talkWith<T>(
   } on ProcessException catch (error) {
     throw AccountException('$vendor didn\'t start: ${error.message}');
   }
-  final talk = AccountTalk._(process, vendor);
+  final talk = AccountTalk._(process, vendor, jsonRpc);
   started?.call(talk);
   final timer = Timer(wait, () {
     talk.fail(
@@ -411,7 +414,7 @@ Future<T> talkWith<T>(
 /// writes that is a JSON object is a message, the login shell's own lines
 /// left out.
 final class AccountTalk {
-  AccountTalk._(this._process, this._vendor) {
+  AccountTalk._(this._process, this._vendor, [this._jsonRpc = false]) {
     unawaited(_process.stderr.drain<void>().catchError((Object _) {}));
     // A write to a program that ended fails here, never as an error of
     // the server's.
@@ -429,6 +432,9 @@ final class AccountTalk {
 
   final Process _process;
   final String _vendor;
+
+  /// Whether each request and notification says it is JSON-RPC 2.0.
+  final bool _jsonRpc;
   late final StreamSubscription<String> _lines;
   int? _exit;
   var _next = 1;
@@ -536,7 +542,12 @@ final class AccountTalk {
     Map<String, Object?> params,
   ) {
     final id = _next++;
-    return _ask('$id', {'id': id, 'method': method, 'params': params});
+    return _ask('$id', {
+      if (_jsonRpc) 'jsonrpc': '2.0',
+      'id': id,
+      'method': method,
+      'params': params,
+    });
   }
 
   /// The first message it says from now that [where] holds for, asked or
@@ -569,7 +580,9 @@ final class AccountTalk {
   /// A JSON-RPC notification [method], as Codex's app server takes.
   void tell(String method) {
     try {
-      _process.stdin.writeln(jsonEncode({'method': method}));
+      _process.stdin.writeln(
+        jsonEncode({if (_jsonRpc) 'jsonrpc': '2.0', 'method': method}),
+      );
     } on Object {
       // It ended: the next call fails for it.
     }

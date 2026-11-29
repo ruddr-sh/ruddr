@@ -26,7 +26,8 @@ class ThreadsEndpoint extends Endpoint {
   /// sent to its agent tagged with it, the chat's draft kept: from the
   /// chat's message [fromItem], by its item's id, else from nothing;
   /// titled [topic], else by your first words. Returns the thread. An
-  /// agent's process is refused (§20, Only the app speaks for you).
+  /// agent's process is refused (§20, Only the app speaks for you). Its
+  /// [chips] reach the agent in its own form (S230), as a message's do.
   Future<ChatThread> start(
     Session session,
     int chatId,
@@ -34,6 +35,7 @@ class ThreadsEndpoint extends Endpoint {
     String? topic,
     String? fromItem,
     List<ChatImage>? images,
+    List<MessageChip>? chips,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.threads.begin(
       chatId,
@@ -41,22 +43,26 @@ class ThreadsEndpoint extends Endpoint {
       topic: topic,
       fromItem: fromItem,
       images: images ?? const [],
+      chips: chips ?? const [],
     );
   });
 
   /// Your [text] and its [images] in thread [threadId], sent to its agent
   /// tagged with it, the chat's draft kept; a resolved thread opens again.
-  /// Returns the thread. An agent's process is refused (§20).
+  /// Returns the thread. An agent's process is refused (§20). Its [chips]
+  /// reach the agent in its own form (S230), as a message's do.
   Future<ChatThread> write(
     Session session,
     int threadId,
     String text, {
     List<ChatImage>? images,
+    List<MessageChip>? chips,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.threads.write(
       threadId,
       text,
       images: images ?? const [],
+      chips: chips ?? const [],
     );
   });
 

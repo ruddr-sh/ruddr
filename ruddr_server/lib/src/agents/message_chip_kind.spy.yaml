@@ -1,0 +1,11 @@
+### What a chip of your message is (S230; shortcuts.md, What the agent
+### gets): a skill you picked from `$`, a command from `/`, or a file from
+### `#`.
+enum: MessageChipKind
+serialized: byName
+default: unknown
+values:
+  - skill
+  - command
+  - file
+  - unknown

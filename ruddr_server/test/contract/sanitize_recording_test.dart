@@ -47,6 +47,53 @@ void main() {
     }),
   ].join('\n');
 
+  /// Claude's control request [id], a [subtype]'s, and its answer [body],
+  /// as a recording's two lines.
+  String claudeControl(
+    String id,
+    String subtype,
+    Map<String, Object?> body,
+  ) => [
+    jsonEncode({
+      'in': jsonEncode({
+        'type': 'control_request',
+        'request_id': id,
+        'request': {'subtype': subtype},
+      }),
+    }),
+    jsonEncode({
+      'out': jsonEncode({
+        'type': 'control_response',
+        'response': {
+          'subtype': 'success',
+          'request_id': id,
+          'response': body,
+        },
+      }),
+    }),
+  ].join('\n');
+
+  /// What [recording], sanitized, answered to request [id].
+  Object? answerTo(String recording, Object id) {
+    for (final line in const LineSplitter().convert(recording)) {
+      if (jsonDecode(line) case {'out': final String said}) {
+        switch (jsonDecode(said)) {
+          case {
+                'response': {
+                  'request_id': final Object of,
+                  'response': final body,
+                },
+              }
+              when of == id:
+            return body;
+          case {'id': final Object of, 'result': final result} when of == id:
+            return result;
+        }
+      }
+    }
+    return null;
+  }
+
   /// The five hours' window [recording], Claude's usage reading, holds.
   Object? fiveHoursIn(String recording) {
     final said =
@@ -103,6 +150,24 @@ void main() {
         hides[OutsideSessions.claudeProjectOf('/home/madeup')],
         OutsideSessions.claudeProjectOf('/home/someone'),
       );
+    },
+  );
+
+  test(
+    'Given a recording that ran its program with "--settings" and "/home/madeup/s.json", '
+    'when it is sanitized with /home/madeup hidden as /home/someone, '
+    'then it keeps the arguments, the home hidden in them.',
+    () {
+      final sanitized = sanitizer.conversation(
+        jsonEncode({
+          'argv': ['--settings', '/home/madeup/s.json'],
+        }),
+        const {'/home/madeup': '/home/someone'},
+      );
+
+      expect(jsonDecode(sanitized), {
+        'argv': ['--settings', '/home/someone/s.json'],
+      });
     },
   );
 
@@ -281,6 +346,225 @@ void main() {
           },
         },
       );
+    },
+  );
+
+  /// Claude's initialize answer: its model haiku, and its command compact
+  /// with its hint and a path, which its readers don't read.
+  const claudeInitialize = {
+    'models': [
+      {
+        'value': 'haiku',
+        'displayName': 'Haiku',
+        'supportsEffort': false,
+        'supportedEffortLevels': <String>[],
+      },
+    ],
+    'commands': [
+      {
+        'name': 'compact',
+        'description': 'Clear the conversation, keeping a summary',
+        'argumentHint': '<instructions>',
+        'path': '/home/madeup/.claude/commands/compact.md',
+      },
+    ],
+  };
+
+  group(
+    'Given Claude\'s lists\' talk (S230): its initialize answer holding its command compact, its /skills menu\'s row probe-pineapple from the project, advertised, and its built-in skill simplify, each with its path,',
+    () {
+      group('when it is sanitized,', () {
+        late String sanitized;
+
+        setUpAll(() {
+          sanitized = sanitizer.conversation(
+            [
+              claudeControl('ruddr-1', 'initialize', claudeInitialize),
+              claudeControl('ruddr-2', 'get_skills_dialog', {
+                'skills': [
+                  {
+                    'name': 'probe-pineapple',
+                    'display_name': 'probe-pineapple',
+                    'advertised': true,
+                    'source': 'project',
+                    'path': '/home/madeup/work/.claude/skills/probe-pineapple',
+                  },
+                ],
+              }),
+              claudeControl('ruddr-3', 'reload_skills', {
+                'skills': [
+                  {
+                    'name': 'simplify',
+                    'builtin': true,
+                    'path': '/home/madeup/.claude/skills/simplify',
+                  },
+                ],
+              }),
+            ].join('\n'),
+            const {},
+          );
+        });
+
+        test(
+          'then its initialize keeps its command\'s name, description and hint, and not its path.',
+          () {
+            expect((answerTo(sanitized, 'ruddr-1') as Map)['commands'], [
+              {
+                'name': 'compact',
+                'description': 'Clear the conversation, keeping a summary',
+                'argumentHint': '<instructions>',
+              },
+            ]);
+          },
+        );
+
+        test(
+          'then its menu\'s row keeps its name, its display name, whether it\'s advertised and where it comes from, and not its path.',
+          () {
+            expect(answerTo(sanitized, 'ruddr-2'), {
+              'skills': [
+                {
+                  'name': 'probe-pineapple',
+                  'display_name': 'probe-pineapple',
+                  'advertised': true,
+                  'source': 'project',
+                },
+              ],
+            });
+          },
+        );
+
+        test(
+          'then its built-in skill keeps its name and that it\'s built in, and not its path.',
+          () {
+            expect(answerTo(sanitized, 'ruddr-3'), {
+              'skills': [
+                {'name': 'simplify', 'builtin': true},
+              ],
+            });
+          },
+        );
+      });
+    },
+  );
+
+  test(
+    'Given Claude\'s models\' talk, its initialize alone, answered with its model haiku and its command compact, '
+    'when it is sanitized, '
+    'then its initialize keeps its models alone, as it did before the lists (S230).',
+    () {
+      final sanitized = sanitizer.conversation(
+        claudeControl('ruddr-1', 'initialize', claudeInitialize),
+        const {},
+      );
+
+      expect(answerTo(sanitized, 'ruddr-1'), {
+        'models': claudeInitialize['models'],
+      });
+    },
+  );
+
+  test(
+    'Given Codex\'s skills/list answer (S230): for its folder, the skill probe-pineapple from the repository, on, with its path and its interface, '
+    'when it is sanitized, '
+    'then the skill keeps its name, description, short description, scope and whether it\'s on, and neither its folder nor its path.',
+    () {
+      final sanitized = sanitizer.conversation(
+        [
+          jsonEncode({
+            'in': jsonEncode({'id': 2, 'method': 'skills/list', 'params': {}}),
+          }),
+          jsonEncode({
+            'out': jsonEncode({
+              'id': 2,
+              'result': {
+                'data': [
+                  {
+                    'cwd': '/home/madeup/work',
+                    'skills': [
+                      {
+                        'name': 'probe-pineapple',
+                        'description': 'Reply with the word PINEAPPLE.',
+                        'shortDescription': 'PINEAPPLE',
+                        'scope': 'repo',
+                        'enabled': true,
+                        'path':
+                            '/home/madeup/work/.agents/skills/probe-pineapple/SKILL.md',
+                        'interface': {'displayName': 'Pineapple'},
+                      },
+                    ],
+                    'errors': <Object?>[],
+                  },
+                ],
+              },
+            }),
+          }),
+        ].join('\n'),
+        const {},
+      );
+
+      expect(answerTo(sanitized, 2), {
+        'data': [
+          {
+            'skills': [
+              {
+                'name': 'probe-pineapple',
+                'description': 'Reply with the word PINEAPPLE.',
+                'shortDescription': 'PINEAPPLE',
+                'scope': 'repo',
+                'enabled': true,
+              },
+            ],
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    'Given Cursor\'s available_commands_update for its session (S230): its command probe-mango, with its description, its input\'s hint and a field it doesn\'t read, '
+    'when it is sanitized, '
+    'then the notification keeps the command\'s name, description and hint alone, and not its session.',
+    () {
+      final sanitized = sanitizer.conversation(
+        jsonEncode({
+          'out': jsonEncode({
+            'jsonrpc': '2.0',
+            'method': 'session/update',
+            'params': {
+              'sessionId': '0f1e',
+              'update': {
+                'sessionUpdate': 'available_commands_update',
+                'availableCommands': [
+                  {
+                    'name': 'probe-mango',
+                    'description': 'Reply with the word MANGO.',
+                    'input': {'hint': '<fruit>'},
+                    '_meta': {'source': 'project'},
+                  },
+                ],
+              },
+            },
+          }),
+        }),
+        const {},
+      );
+
+      expect(jsonDecode((jsonDecode(sanitized) as Map)['out'] as String), {
+        'method': 'session/update',
+        'params': {
+          'update': {
+            'sessionUpdate': 'available_commands_update',
+            'availableCommands': [
+              {
+                'name': 'probe-mango',
+                'description': 'Reply with the word MANGO.',
+                'input': {'hint': '<fruit>'},
+              },
+            ],
+          },
+        },
+      });
     },
   );
 }

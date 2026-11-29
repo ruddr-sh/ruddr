@@ -5,6 +5,7 @@ import '../agents/launch_recipe.dart' show tomlString;
 import '../agents/left_out.dart';
 import '../agents/outside_sessions.dart';
 import '../agents/settings_file.dart';
+import '../agents/shortcut_part.dart';
 import '../generated/protocol.dart';
 import '../machine/provider_accounts.dart' show AccountPart;
 import '../machine/usage_reading.dart';
@@ -14,12 +15,14 @@ import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
 import '../transcripts/session_titles.dart';
 import 'codex_adapter.dart';
+import 'codex_slash_commands.dart';
 import 'codex_hooks.dart';
 import 'codex_keeps.dart';
 import 'codex_left_out.dart';
 import 'codex_reads.dart';
 import 'codex_sessions.dart';
 import 'codex_settings.dart';
+import 'codex_shortcuts.dart';
 import 'codex_usage.dart';
 import 'codex_thread_names.dart';
 
@@ -78,14 +81,7 @@ final class CodexProgram extends AgentProgram {
         '-c',
         'developer_instructions=${tomlString(developer)}',
       ],
-      if (leftOut.skills.isNotEmpty) ...[
-        '-c',
-        'skills.config=[${[for (final skill in leftOut.skills) '{name=${tomlString(skill)},enabled=false}'].join(',')}]',
-      ],
-      for (final feature in leftOut.codexFeatures) ...[
-        '-c',
-        'features.$feature=false',
-      ],
+      ...leftOut.codexFlags,
       if (session != null) ...[
         if (cwd != null) ...['-C', cwd],
         'resume',
@@ -298,6 +294,24 @@ final class CodexProgram extends AgentProgram {
   @override
   TitleIndex titleIndexIn(String home, {void Function(String message)? log}) =>
       CodexThreadNames(home, log: log);
+
+  // 12. Its skills and commands.
+
+  /// Its app server's `skills/list`, and its piece's commands
+  /// (CodexShortcuts, CodexSlashCommands).
+  @override
+  ShortcutPart get shortcuts => const CodexShortcuts();
+
+  @override
+  Set<String> keptCommands(String? version) =>
+      CodexSlashCommands.keptFor(version);
+
+  /// Its `/model`, which takes its reasoning too.
+  @override
+  Set<String> get cardCommands => const {'model'};
+
+  @override
+  String get skillMark => r'$';
 }
 
 const _mark =

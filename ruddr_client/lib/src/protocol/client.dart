@@ -31,9 +31,13 @@ import 'package:ruddr_client/src/protocol/agents/found_repository.dart'
     as _iqhy79nf;
 import 'package:ruddr_client/src/protocol/agents/launch_request.dart'
     as _i0ppx3sh;
+import 'package:ruddr_client/src/protocol/agents/message_chip.dart'
+    as _ib9qcymk;
 import 'package:ruddr_client/src/protocol/agents/pulled_messages.dart'
     as _ivjgagnv;
 import 'package:ruddr_client/src/protocol/agents/screen_view.dart' as _irkpu2vd;
+import 'package:ruddr_client/src/protocol/agents/shortcuts_event.dart'
+    as _iba4sbyf;
 import 'package:ruddr_client/src/protocol/agents/terminal_event.dart'
     as _i5kpgm5v;
 import 'package:ruddr_client/src/protocol/agents/terminal_view.dart'
@@ -271,11 +275,13 @@ class EndpointAgents extends _isc.EndpointRef {
 
   /// Sends [text] straight in (D11); with [interrupt], stops the turn first.
   /// Your message: an agent's process is refused (§20, Only the app speaks
-  /// for you).
+  /// for you). Its [chips] reach the agent in its own form (S230), and one
+  /// that starts with a command its terminal keeps is refused.
   _ida.Future<void> send(
     String agentId,
     String text, {
     bool? interrupt,
+    List<_ib9qcymk.MessageChip>? chips,
   }) => caller.callServerEndpoint<void>(
     'agents',
     'send',
@@ -283,8 +289,49 @@ class EndpointAgents extends _isc.EndpointRef {
       'agentId': agentId,
       'text': text,
       'interrupt': interrupt,
+      'chips': chips,
     },
   );
+
+  /// What a box in chat [chatId] lists for its agent (S230; shortcuts.md):
+  /// its skills and commands, as the agent itself lists them in the chat's
+  /// folder and role, the commands its terminal keeps apart; the kept
+  /// answer at once, then a fresh one when the chat's session's wasn't
+  /// asked yet, each in its envelope (SPEC §12.1).
+  _ida.Stream<_iba4sbyf.ShortcutsEvent> watchShortcuts(int chatId) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_iba4sbyf.ShortcutsEvent>,
+        _iba4sbyf.ShortcutsEvent
+      >(
+        'agents',
+        'watchShortcuts',
+        {'chatId': chatId},
+        {},
+      );
+
+  /// What a new chat's box lists for its [kind] of agent in [folder], in
+  /// [role], project [projectId]'s own when it has one (S230), as
+  /// [watchShortcuts] gives a chat's.
+  _ida.Stream<_iba4sbyf.ShortcutsEvent> watchShortcutsFor(
+    _ik4xnqtv.AgentKind kind,
+    String folder, {
+    String? role,
+    int? projectId,
+  }) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_iba4sbyf.ShortcutsEvent>,
+        _iba4sbyf.ShortcutsEvent
+      >(
+        'agents',
+        'watchShortcutsFor',
+        {
+          'kind': kind,
+          'folder': folder,
+          'role': role,
+          'projectId': projectId,
+        },
+        {},
+      );
 
   /// Presses the agent's stop key, as you: an agent's process is refused.
   _ida.Future<void> interrupt(String agentId) =>
@@ -632,11 +679,16 @@ class EndpointAgents extends _isc.EndpointRef {
   /// or not a PNG, JPEG, GIF or WebP by its bytes, refuses the message.
   /// Taken, it clears the chat's draft on every device (§6), unless it
   /// [keepsDraft], as a message the app sends for a note does (L156).
+  /// Its [chips], the skills, commands and files you picked in it, reach
+  /// the agent in its own form, a file as its path (S230); one that starts
+  /// with a command its agent's terminal keeps is refused, and never
+  /// reaches it.
   _ida.Future<bool> sendToChat(
     int chatId,
     String text, {
     List<_invvmr0o.ChatImage>? images,
     bool? keepsDraft,
+    List<_ib9qcymk.MessageChip>? chips,
   }) => caller.callServerEndpoint<bool>(
     'agents',
     'sendToChat',
@@ -645,6 +697,7 @@ class EndpointAgents extends _isc.EndpointRef {
       'text': text,
       'images': images,
       'keepsDraft': keepsDraft,
+      'chips': chips,
     },
   );
 
@@ -1613,6 +1666,17 @@ class EndpointFiles extends _isc.EndpointRef {
     },
   );
 
+  /// What folder [path] on this machine holds, for `#` with a path from
+  /// `~/` or `/` (S230; shortcuts.md): its folders, then its files, every
+  /// one, each path as [path] writes the folder. Your voice alone: an
+  /// agent's process is refused (§20, Only the app speaks for you).
+  _ida.Future<List<_imsva0j7.FilesEntry>> machineFolder(String path) =>
+      caller.callServerEndpoint<List<_imsva0j7.FilesEntry>>(
+        'files',
+        'machineFolder',
+        {'path': path},
+      );
+
   /// The file at [path] of [worktree] as it stands, at once: its text, its
   /// hash and its language; [tokens] gives its tokens (S148), and [code]
   /// its tokens and symbols (S198).
@@ -1888,6 +1952,7 @@ class EndpointFiles extends _isc.EndpointRef {
     String? topic,
     int? chatId,
     List<_invvmr0o.ChatImage>? images,
+    List<_ib9qcymk.MessageChip>? chips,
   }) => caller.callServerEndpoint<_imjp6pcz.ChatThread>(
     'files',
     'note',
@@ -1901,6 +1966,7 @@ class EndpointFiles extends _isc.EndpointRef {
       'topic': topic,
       'chatId': chatId,
       'images': images,
+      'chips': chips,
     },
   );
 
@@ -2337,8 +2403,10 @@ class EndpointPages extends _isc.EndpointRef {
   /// [version], the version you saw, showing [element], at the page's
   /// [address] with its state, null for none; your [text], with its
   /// [images], kept with the page's chat's, as a message's are (S84); an
-  /// app built before S84 calls without them. Returns its entry. An
-  /// agent's process is refused (§20, Only the app speaks for you).
+  /// app built before S84 calls without them. Its [chips], the skills and
+  /// files you picked in [text], reach the page's agent in its own form
+  /// (S230). Returns its entry. An agent's process is refused (§20, Only
+  /// the app speaks for you).
   _ida.Future<_ie1o6zhp.PageEntry> note(
     int pageId,
     int version,
@@ -2347,6 +2415,7 @@ class EndpointPages extends _isc.EndpointRef {
     String? address,
     String text, {
     List<_invvmr0o.ChatImage>? images,
+    List<_ib9qcymk.MessageChip>? chips,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'pages',
     'note',
@@ -2358,17 +2427,19 @@ class EndpointPages extends _isc.EndpointRef {
       'address': address,
       'text': text,
       'images': images,
+      'chips': chips,
     },
   );
 
   /// Your [text] in [note]'s thread on page [pageId], with its [images]
-  /// (S84), as [note] takes them. Returns its entry. An agent's process is
-  /// refused (§20, Only the app speaks for you).
+  /// (S84) and its [chips] (S230), as [note] takes them. Returns its entry.
+  /// An agent's process is refused (§20, Only the app speaks for you).
   _ida.Future<_ie1o6zhp.PageEntry> write(
     int pageId,
     String note,
     String text, {
     List<_invvmr0o.ChatImage>? images,
+    List<_ib9qcymk.MessageChip>? chips,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'pages',
     'write',
@@ -2377,6 +2448,7 @@ class EndpointPages extends _isc.EndpointRef {
       'note': note,
       'text': text,
       'images': images,
+      'chips': chips,
     },
   );
 
@@ -2421,14 +2493,16 @@ class EndpointPages extends _isc.EndpointRef {
   );
 
   /// Edits [note], a note or a write of yours on page [pageId], as `n3`,
-  /// while it waits to be sent (S136): its words [text] and its [images]
-  /// in place of the ones it had. Returns the edit's entry. An agent's
-  /// process is refused (§20, Only the app speaks for you).
+  /// while it waits to be sent (S136): its words [text], its [images] and
+  /// the skills and files you picked in it, its [chips] (S230), in place of
+  /// the ones it had. Returns the edit's entry. An agent's process is
+  /// refused (§20, Only the app speaks for you).
   _ida.Future<_ie1o6zhp.PageEntry> edit(
     int pageId,
     String note,
     String text, {
     List<_invvmr0o.ChatImage>? images,
+    List<_ib9qcymk.MessageChip>? chips,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'pages',
     'edit',
@@ -2437,6 +2511,7 @@ class EndpointPages extends _isc.EndpointRef {
       'note': note,
       'text': text,
       'images': images,
+      'chips': chips,
     },
   );
 
@@ -3846,13 +3921,15 @@ class EndpointThreads extends _isc.EndpointRef {
   /// sent to its agent tagged with it, the chat's draft kept: from the
   /// chat's message [fromItem], by its item's id, else from nothing;
   /// titled [topic], else by your first words. Returns the thread. An
-  /// agent's process is refused (§20, Only the app speaks for you).
+  /// agent's process is refused (§20, Only the app speaks for you). Its
+  /// [chips] reach the agent in its own form (S230), as a message's do.
   _ida.Future<_imjp6pcz.ChatThread> start(
     int chatId,
     String text, {
     String? topic,
     String? fromItem,
     List<_invvmr0o.ChatImage>? images,
+    List<_ib9qcymk.MessageChip>? chips,
   }) => caller.callServerEndpoint<_imjp6pcz.ChatThread>(
     'threads',
     'start',
@@ -3862,16 +3939,19 @@ class EndpointThreads extends _isc.EndpointRef {
       'topic': topic,
       'fromItem': fromItem,
       'images': images,
+      'chips': chips,
     },
   );
 
   /// Your [text] and its [images] in thread [threadId], sent to its agent
   /// tagged with it, the chat's draft kept; a resolved thread opens again.
-  /// Returns the thread. An agent's process is refused (§20).
+  /// Returns the thread. An agent's process is refused (§20). Its [chips]
+  /// reach the agent in its own form (S230), as a message's do.
   _ida.Future<_imjp6pcz.ChatThread> write(
     int threadId,
     String text, {
     List<_invvmr0o.ChatImage>? images,
+    List<_ib9qcymk.MessageChip>? chips,
   }) => caller.callServerEndpoint<_imjp6pcz.ChatThread>(
     'threads',
     'write',
@@ -3879,6 +3959,7 @@ class EndpointThreads extends _isc.EndpointRef {
       'threadId': threadId,
       'text': text,
       'images': images,
+      'chips': chips,
     },
   );
 

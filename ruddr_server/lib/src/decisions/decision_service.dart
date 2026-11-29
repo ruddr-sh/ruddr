@@ -11,6 +11,7 @@ import 'package:serverpod/serverpod.dart' show Column;
 import '../agents/agent_machine.dart' show ForYouKind;
 import '../agents/agent_service.dart'
     show AgentService, ChatChange, WithSession;
+import '../agents/message_chips.dart';
 import '../agents/owner_voice.dart';
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
@@ -2974,9 +2975,9 @@ final class DecisionService {
   );
 
   /// [thread], a decision's or a page's, with each of your notes and
-  /// writes as your last edit of it left it (S136): the edit's words and
-  /// images in place of its own, the edit kept where it came. A thread with
-  /// no edit is [thread] itself.
+  /// writes as your last edit of it left it (S136): the edit's words,
+  /// images and picks (S230) in place of its own, the edit kept where it
+  /// came. A thread with no edit is [thread] itself.
   static List<Map<String, Object?>> _edited(
     List<Map<String, Object?>> thread,
   ) {
@@ -2989,10 +2990,12 @@ final class DecisionService {
         if (target == null) continue;
         edited[target] = {
           for (final MapEntry(:key, :value) in edited[target].entries)
-            if (key != 'text' && key != 'images') key: value,
+            if (key != 'text' && key != 'images' && key != 'chips') key: value,
           'text': entry['text'],
           if (entry['images'] case final List images when images.isNotEmpty)
             'images': images,
+          if (entry['chips'] case final List chips when chips.isNotEmpty)
+            'chips': chips,
         };
       } else if (entry['id'] case final String id) {
         at[id] = index;

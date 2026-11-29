@@ -8,6 +8,8 @@ agents:
   - bringInFound:
   - sessions:
   - send:
+  - watchShortcuts:
+  - watchShortcutsFor:
   - interrupt:
   - pullQueue:
   - screen:
@@ -93,6 +95,7 @@ files:
   - worktrees:
   - watchFilesTree:
   - tree:
+  - machineFolder:
   - file:
   - tokens:
   - code:

@@ -1,0 +1,23 @@
+### What a box lists for the agent that will read it (S230; shortcuts.md):
+### the skills `$` opens and the commands `/` opens, as that agent lists
+### them in that folder, in its role, each once, the commands its terminal
+### keeps left out; and, by name, the commands its terminal keeps, which a
+### message never takes, of which those whose pick the agent's card makes
+### ([card]: picker.md) open the card instead.
+class: ChatShortcuts
+fields:
+  agent: AgentKind
+  skills: List<AgentShortcut>
+  commands: List<AgentShortcut>
+  ### The commands its terminal keeps, by name with no mark: those bound to
+  ### its terminal, and those that ask for answers in it (p2 A). Typed
+  ### whole, each says so where the list would open, and Send sends
+  ### nothing.
+  kept: List<String>
+  ### Of [kept], those the agent's card does (`model`, `effort`): typed
+  ### whole, they open the card.
+  card: List<String>
+  ### When the agent was asked for these, in the folder and the session
+  ### they're for; null for an agent that can't list, whose lists are
+  ### empty.
+  askedAt: DateTime?

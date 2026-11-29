@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../agents/agent_machine.dart' show ForYouKind;
 import '../agents/agent_service.dart';
+import '../agents/message_chips.dart';
 import '../chats/chat_list.dart';
 import '../decisions/code_lines.dart' show linesShown;
 import '../decisions/decision_service.dart' show DecisionService;
@@ -375,6 +376,7 @@ final class ThreadService implements ThreadIndex {
     String? fromItem,
     List<ChatImage> images = const [],
     ThreadPlace? place,
+    List<MessageChip> chips = const [],
   }) async {
     await _read.future;
     if (agents.chat(chatId) == null) throw _notFound('no chat $chatId');
@@ -410,11 +412,13 @@ final class ThreadService implements ThreadIndex {
         ),
       );
       try {
+        final tag = threadTag(row.number, row.topic);
         await agents.sendToChat(
           chatId,
-          '${threadTag(row.number, row.topic)}$text${_placed(place)}',
+          '$tag$text${_placed(place)}',
           images: images,
           keepsDraft: true,
+          chips: MessageChips.after(tag, chips),
         );
       } on Object {
         await _forget(row);
@@ -450,6 +454,7 @@ final class ThreadService implements ThreadIndex {
     int threadId,
     String text, {
     List<ChatImage> images = const [],
+    List<MessageChip> chips = const [],
   }) async {
     await _read.future;
     _rowOf(threadId);
@@ -470,11 +475,13 @@ final class ThreadService implements ThreadIndex {
         ),
       );
       try {
+        final tag = threadTag(row.number, row.topic);
         await agents.sendToChat(
           row.chatId,
-          '${threadTag(row.number, row.topic)}$text',
+          '$tag$text',
           images: images,
           keepsDraft: true,
+          chips: MessageChips.after(tag, chips),
         );
       } on Object {
         await _update(row);

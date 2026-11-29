@@ -24,4 +24,7 @@ values:
   - historyExpiry
   ### Up takes back what its queue holds, to edit.
   - queuePull
+  ### It lists its skills and commands when asked, for the box's $ and /
+  ### (S230; shortcuts.md, Each agent lists its own).
+  - lists
   - unknown

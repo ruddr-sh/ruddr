@@ -167,6 +167,25 @@ final class Player {
     ?notes,
   ];
 
+  /// [program] of [recording] as the start of a command line the server
+  /// adds its flags to, as it asks an agent's lists after its CLI (S230;
+  /// ShortcutLists): those flags are kept, one a line, in [flagsTo], and the
+  /// player plays only for the flags the recording was made with; with
+  /// [runs], each run adds a line there.
+  List<String> programTaking(
+    String recording, {
+    String flagsTo = '/dev/null',
+    String runs = '/dev/null',
+  }) => [
+    '/bin/sh',
+    '-c',
+    'runs="\$1"; shift; printf "%s\\n" "\$@" > "\$0"; echo run >> "\$runs"; '
+        'exec ${[for (final word in program(recording)) "'$word'"].join(' ')} '
+        '--argv "\$@"',
+    flagsTo,
+    runs,
+  ];
+
   /// [program] of [recording], played only in a process whose environment
   /// holds [variable] as [value]: any other ends at once, answering
   /// nothing, as a check run without what it was given can't tell.

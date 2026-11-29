@@ -5,6 +5,7 @@ import '../agents/left_out.dart';
 import '../agents/limit_questions.dart';
 import '../agents/outside_sessions.dart';
 import '../agents/settings_file.dart';
+import '../agents/shortcut_part.dart';
 import '../generated/protocol.dart';
 import '../machine/provider_accounts.dart' show AccountPart;
 import '../machine/usage_reading.dart';
@@ -22,6 +23,7 @@ import 'claude_left_out.dart';
 import 'claude_reads.dart';
 import 'claude_sessions.dart';
 import 'claude_settings.dart';
+import 'claude_shortcuts.dart';
 import 'claude_usage.dart';
 
 /// Claude Code behind the agents' contract (S180; other-agents.md, What
@@ -298,6 +300,45 @@ final class ClaudeProgram extends AgentProgram {
     final config? => ClaudeLoginPlan.read(config),
     null => null,
   };
+
+  // 12. Its skills and commands.
+
+  /// Its `initialize`, its /skills menu and its `reload_skills`, headless
+  /// (ClaudeShortcuts).
+  @override
+  ShortcutPart get shortcuts => const ClaudeShortcuts();
+
+  /// What 2.1.332 keeps, each typed bare in its terminal (S230's probe):
+  /// bound to its terminal, as its `system/init` names them
+  /// (`terminal_slash_commands`), and `exit`; and those that open a dialog
+  /// or a panel there until you answer or close it.
+  @override
+  Set<String> keptCommands(String? version) => const {
+    'doctor',
+    'color',
+    'focus',
+    'reload-plugins',
+    'exit',
+    'config',
+    'model',
+    'effort',
+    'fast',
+    'usage',
+    'mcp',
+    'autocompact',
+    'goal',
+    'advisor',
+    'usage-credits',
+    'extra-usage',
+    'auto-mode-setup',
+  };
+
+  @override
+  Set<String> get cardCommands => const {'model', 'effort'};
+
+  /// `@path`, which Claude Code reads and attaches itself (p3 A).
+  @override
+  String get fileMark => '@';
 }
 
 const _mark =

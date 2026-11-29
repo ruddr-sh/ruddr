@@ -343,6 +343,7 @@ void main() {
             'capacity',
             'limit_question',
             'subscriptions',
+            'shortcuts',
           ])
             check: 'none in this copy: $check',
         };

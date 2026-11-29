@@ -44,18 +44,39 @@ void main() {
             AgentCan.warmCache,
             AgentCan.historyExpiry,
             AgentCan.queuePull,
+            AgentCan.lists,
           ]);
         },
       );
 
-      test('then Codex can only reset its usage.', () {
-        expect(descriptors[1].can, [AgentCan.resets]);
-      });
+      test(
+        'then Codex can only reset its usage and list its skills and commands.',
+        () {
+          expect(descriptors[1].can, [AgentCan.resets, AgentCan.lists]);
+        },
+      );
 
       test(
-        'then Cursor can only bring its own asking to Allow?\'s card (other-agents/p12 A).',
+        'then Cursor can only bring its own asking to Allow?\'s card (other-agents/p12 A), and list its skills and commands.',
         () {
-          expect(descriptors.last.can, [AgentCan.allowHook]);
+          expect(descriptors.last.can, [AgentCan.allowHook, AgentCan.lists]);
+        },
+      );
+
+      test(
+        'then each names the marks a skill, a command and a file take in a message for it (S230, p3 A): Claude\'s /, / and @, Codex\'s \$, / and none, Cursor\'s /, / and none.',
+        () {
+          expect(
+            [
+              for (final descriptor in descriptors)
+                (
+                  descriptor.skillMark,
+                  descriptor.commandMark,
+                  descriptor.fileMark,
+                ),
+            ],
+            [('/', '/', '@'), (r'$', '/', null), ('/', '/', null)],
+          );
         },
       );
 

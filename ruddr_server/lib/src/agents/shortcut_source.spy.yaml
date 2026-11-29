@@ -1,0 +1,21 @@
+### Where a skill or a command an agent lists comes from, as the agent
+### itself says (S230; shortcuts.md, The box's four lists: "each shows its
+### description and where it comes from"); [unknown] for an agent that
+### doesn't say, as Cursor.
+enum: ShortcutSource
+serialized: byName
+default: unknown
+values:
+  ### The agent's own, built in: "Claude Code's".
+  - agent
+  ### Yours, in your home: "yours".
+  - user
+  ### The folder's project's: "this project".
+  - project
+  ### A plugin's, which [AgentShortcut.plugin] names when the agent does.
+  - plugin
+  ### Synced from your account, as claude.ai's.
+  - synced
+  ### Set by your organisation's admin, as Codex's admin skills.
+  - admin
+  - unknown
