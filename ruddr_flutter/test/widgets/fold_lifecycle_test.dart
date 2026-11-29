@@ -13,6 +13,15 @@ Widget changingFold(ValueNotifier<bool> shown) => ValueListenableBuilder<bool>(
   child: const SizedBox(key: contentKey, width: 80, height: 120),
 );
 
+/// A fold that keeps what it folds away, whose content the scenario shows
+/// or not (A181).
+Widget keepingFold(ValueNotifier<bool> shown) => ValueListenableBuilder<bool>(
+  valueListenable: shown,
+  builder: (context, visible, child) =>
+      Fold(keeps: true, child: visible ? child : null),
+  child: const SizedBox(key: contentKey, width: 80, height: 120),
+);
+
 /// Supplies the direction and system motion setting to a small fold scene.
 Widget frame(Widget scene, {bool reducedMotion = false}) => Directionality(
   textDirection: TextDirection.ltr,
@@ -143,5 +152,52 @@ void main() {
     expect(find.byKey(contentKey), findsNothing);
     expect(tester.getSize(find.byType(Fold)).height, 0);
     expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  group('Given an open fold that keeps what it folds away,', () {
+    late ValueNotifier<bool> shown;
+
+    setUp(() => shown = ValueNotifier(true));
+
+    tearDown(() => shown.dispose());
+
+    testWidgets('when its content leaves and the fold closes, '
+        'then the content stays built, out of sight, the fold shut.', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        frame(Align(alignment: Alignment.topLeft, child: keepingFold(shown))),
+      );
+
+      shown.value = false;
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(
+        (
+          find.byKey(contentKey).evaluate().length,
+          find.byKey(contentKey, skipOffstage: false).evaluate().length,
+          tester.getSize(find.byType(Fold)).height,
+        ),
+        (0, 1, 0),
+      );
+    });
+
+    testWidgets('when its content leaves, the fold closes, and it comes back, '
+        'then it opens as the same element it was.', (tester) async {
+      await tester.pumpWidget(
+        frame(Align(alignment: Alignment.topLeft, child: keepingFold(shown))),
+      );
+      final was = tester.element(find.byKey(contentKey));
+      shown.value = false;
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      shown.value = true;
+      await tester.pump();
+      await tester.pump(motionLimit);
+
+      expect(identical(tester.element(find.byKey(contentKey)), was), isTrue);
+    });
   });
 }

@@ -631,6 +631,30 @@ class Chat {
     this.pinnedAt,
   });
 
+  /// The chat each one draws as, when it is one whose [seenAt] alone moved
+  /// since ([withSeen]); none for one that draws as itself.
+  static final _drawnAs = Expando<Chat>('drawn as');
+
+  /// This chat with [at] as when you last saw it, and nothing else moved
+  /// ([copyWith]): it draws as this one does ([drawsAs]), as what you see
+  /// of it reads every field but [seenAt], which the list's dot alone reads
+  /// ([newsIn]). Going between Chats and Projects tells the server you saw
+  /// the open chat (S82), and its view stands as it was through it (A181).
+  Chat withSeen(DateTime at) {
+    if (at == seenAt) return this;
+    final seen = copyWith(seenAt: at);
+    _drawnAs[seen] = _drawnAs[this] ?? this;
+    return seen;
+  }
+
+  /// Whether this draws as [other]: the same chat, or one of them [other]
+  /// with its [seenAt] alone moved ([withSeen]). A view of a chat builds
+  /// again only once what it draws changed, as the chat area's and a row of
+  /// the list do.
+  bool drawsAs(Chat other) =>
+      identical(this, other) ||
+      identical(_drawnAs[this] ?? this, _drawnAs[other] ?? other);
+
   /// What [copyWith] takes for a field it leaves as it is.
   static const _same = Object();
 
@@ -1351,4 +1375,26 @@ List<Chat> needsYouFirst(List<Chat> chats, {bool Function(Chat chat)? dotted}) {
       for (final (inPart, chat) in parted)
         if (inPart == part) chat,
   ];
+}
+
+/// [chats] as a view draws them: the same as another while each draws as
+/// the other's does at its place ([Chat.drawsAs]), whenever you saw them.
+/// What a view selects from the list, so that it builds once what it draws
+/// changes, and never for a change elsewhere in the list (A181).
+@immutable
+class DrawnChats {
+  const DrawnChats(this.chats);
+
+  final List<Chat> chats;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DrawnChats &&
+      other.chats.length == chats.length &&
+      [
+        for (var i = 0; i < chats.length; i++) chats[i].drawsAs(other.chats[i]),
+      ].every((same) => same);
+
+  @override
+  int get hashCode => Object.hashAll([for (final chat in chats) chat.id]);
 }

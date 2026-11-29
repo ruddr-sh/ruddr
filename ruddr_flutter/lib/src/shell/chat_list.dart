@@ -67,9 +67,17 @@ class ChatList extends HookConsumerWidget {
     this.project,
     this.selecting = true,
     this.grouped = false,
+    this.keeping,
   });
 
   final List<Chat> chats;
+
+  /// The chats whose rows it keeps built once they leave it, shut where
+  /// they stood, still and out of sight, for when they come back
+  /// ([GlideColumn.keeps]): in the rail, every chat it lists in either
+  /// view, so that going between Chats and Projects builds none of their
+  /// rows anew (A181). None when null.
+  final List<Chat>? keeping;
 
   /// The project whose chats [chats] are, in Projects; null in Chats.
   final ProjectId? project;
@@ -113,7 +121,6 @@ class ChatList extends HookConsumerWidget {
         key: key,
         chat: chat,
         newsAt: news[chat.id],
-        showsProject: project == null && !grouped,
         selected: identical(chat, selected),
         working: [
           for (final member in membersOf(chat, chats))
@@ -166,10 +173,18 @@ class ChatList extends HookConsumerWidget {
       _ => runs,
     };
     placed.value = (grouped: grouped, runs: rows);
+    final kept = switch (this.keeping) {
+      final chats? => {
+        for (final chat in chats)
+          if (!chat.archived) keyOf(chat),
+      }.contains,
+      null => null,
+    };
     // Leaving the list brings your chat back, even with Ctrl held, which
     // holds a preview between its rows (L141).
     final list = GlideColumn(
       gap: Sizes.of(context).rowsGap,
+      keeps: kept,
       selected: selected == null ? null : keyOf(selected),
       selection: const RowSelection(),
       children: [
@@ -186,10 +201,19 @@ class ChatList extends HookConsumerWidget {
         ],
       ],
     );
-    built.value = made;
+    // The rows it keeps out of sight stay as they were built too, so that
+    // each comes back as it left while it draws the same (A181).
+    built.value = {
+      if (kept != null)
+        for (final MapEntry(:key, :value) in built.value.entries)
+          if (kept(key) && !made.containsKey(key)) key: value,
+      ...made,
+    };
     return MouseRegion(
       onExit: (_) => ref.read(warmChatProvider.notifier).drop(),
-      child: list,
+      // Its rows' projects follow their names in Chats ungrouped, and
+      // leave them in Projects, or grouped, under their projects' names.
+      child: ProjectNames(shown: project == null && !grouped, child: list),
     );
   }
 }
@@ -459,6 +483,36 @@ class RowSelection extends StatelessWidget {
   }
 }
 
+/// Whether the [ChatRow]s under it follow their names with their projects:
+/// in Chats, ungrouped; in Projects, or grouped under the projects' names,
+/// they don't. A row reads it where its name is drawn alone, so that the
+/// rail going between Chats and Projects fades those names, and builds
+/// nothing else of the rows (A181). Shown where none is above.
+class ProjectNames extends InheritedWidget {
+  const ProjectNames({super.key, required this.shown, required super.child});
+
+  final bool shown;
+
+  /// Whether the rows at [context] show their projects.
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ProjectNames>()?.shown ?? true;
+
+  @override
+  bool updateShouldNotify(ProjectNames oldWidget) => shown != oldWidget.shown;
+}
+
+/// A row's name, its project fading in or out with [ProjectNames].
+class _ProjectFade extends StatelessWidget {
+  const _ProjectFade({required this.builder});
+
+  final Widget Function(BuildContext context, double shown, Widget? child)
+  builder;
+
+  @override
+  Widget build(BuildContext context) =>
+      StateFade(on: ProjectNames.of(context), builder: builder);
+}
+
 /// A list row's ground as it is hovered or chosen: the rail's raised hover,
 /// or the page's on the phone (app.css's `.lrow:hover` and `.phone
 /// .lrow:hover`).
@@ -498,7 +552,6 @@ class ChatRow extends HookConsumerWidget {
     super.key,
     required this.chat,
     this.newsAt,
-    this.showsProject = true,
     this.selected = false,
     this.working = const [],
   });
@@ -510,28 +563,20 @@ class ChatRow extends HookConsumerWidget {
   /// none is given.
   final DateTime? newsAt;
 
-  /// Whether its project follows its name, as in Chats; in Projects the
-  /// project's name leaves the rows.
-  final bool showsProject;
-
   final bool selected;
 
   /// Its team's members that work ([Chat.works]), a command left running
   /// included.
   final List<Chat> working;
 
-  /// Whether it draws as [other] does: the same chat, as it stands, and the
-  /// same members working.
+  /// Whether it draws as [other] does: the same chat, and the same members
+  /// working, each as it stands but for when you saw it ([Chat.drawsAs],
+  /// [DrawnChats]).
   bool drawsAs(ChatRow other) =>
-      identical(chat, other.chat) &&
+      chat.drawsAs(other.chat) &&
       newsAt == other.newsAt &&
-      showsProject == other.showsProject &&
       selected == other.selected &&
-      working.length == other.working.length &&
-      [
-        for (var i = 0; i < working.length; i++)
-          identical(working[i], other.working[i]),
-      ].every((same) => same);
+      DrawnChats(working) == DrawnChats(other.working);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -678,9 +723,10 @@ class ChatRow extends HookConsumerWidget {
                           TableRow(
                             children: [
                               // Its project fades out of the row as the rail
-                              // goes to Projects, and in as it comes back.
-                              StateFade(
-                                on: showsProject,
+                              // goes to Projects, and in as it comes back
+                              // ([ProjectNames]): only this name builds as
+                              // it does, the row staying as it was.
+                              _ProjectFade(
                                 builder: (context, shown, _) {
                                   // A new chat with no folder yet has none.
                                   final project =

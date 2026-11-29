@@ -21,6 +21,11 @@ class GlideItem {
   bool get leaving => _leaving;
   bool _leaving = false;
 
+  /// Whether it left the list and folded away, kept built, shut where it
+  /// stood, for when it comes back ([GlideItems.update]'s `keeps`).
+  bool get shut => _shut;
+  bool _shut = false;
+
   /// The edge of what its list builds it glides off past, to a place the
   /// list doesn't build; it stands where it stood until the glide ends.
   GlideEdge? get goingOff => _goingOff;
@@ -32,8 +37,10 @@ class GlideItem {
   GlideEdge? _cameFrom;
 
   /// How open it stands, on the one curve: whole while nothing opens or
-  /// folds it.
-  Animation<double> get size => _fold?.size ?? kAlwaysCompleteAnimation;
+  /// folds it, and shut once it folded away kept.
+  Animation<double> get size =>
+      _fold?.size ??
+      (_shut ? kAlwaysDismissedAnimation : kAlwaysCompleteAnimation);
 
   _Fold? _fold;
 }
@@ -75,7 +82,10 @@ class _Fold {
 /// it folds opens again from where it stands. The children that open or
 /// fold in one change share one motion, so that a fold of a hundred rows
 /// opening runs one. [changes] counts the changes of their order or number,
-/// which the list measures its moves against.
+/// which the list measures its moves against. One that left and that the
+/// list keeps stays once folded away, shut where it stood, built, until it
+/// comes back and opens again as it stood, or the list keeps it no more
+/// (A181).
 ///
 /// A list that builds only what shows tells it what it [update]s with what
 /// it builds and the room it has (GlideList):
@@ -124,6 +134,7 @@ class GlideItems {
   List<Widget> _children;
   late List<GlideItem> _kept;
   bool Function(Key key) _built = _always;
+  bool Function(Key key) _keeps = _never;
   int? Function(Key? after) _room = _anyRoom;
   int? Function(List<Key> opening) _more = _noMore;
 
@@ -148,14 +159,18 @@ class GlideItems {
   /// shortest fit where a new one arrives after the child it names, or at
   /// the top for none, and [more] how many more fit past those [opening]
   /// together, by their heights: null for no end, or not known yet.
+  /// [keeps] says which of those that leave stay once folded away, shut
+  /// ([GlideItem.shut]).
   void update(
     List<Widget> children, {
     bool Function(Key key) built = _always,
+    bool Function(Key key) keeps = _never,
     int? Function(Key? after) room = _anyRoom,
     int? Function(List<Key> opening) more = _noMore,
   }) {
     _children = children;
     _built = built;
+    _keeps = keeps;
     _room = room;
     _more = more;
     _arrange(hold: true);
@@ -210,7 +225,9 @@ class GlideItems {
         case final item?:
           item.child = child;
           if (item._leaving) {
-            item._leaving = false;
+            item
+              .._leaving = false
+              .._shut = false;
             back.add(item);
           }
           kept.add(item);
@@ -316,6 +333,11 @@ class GlideItems {
         continue;
       }
       if (item._goingOff == null && keptSet.contains(item)) continue;
+      // One shut stays where it stood while it's kept.
+      if (item._shut) {
+        if (_keeps(item.key)) (following[after] ??= []).add(item);
+        continue;
+      }
       if (item._goingOff == null && !item._leaving && !_built(item.key)) {
         _detach(item);
         continue;
@@ -453,7 +475,11 @@ class GlideItems {
     for (final item in fold.users) {
       if (item._fold != fold) continue;
       item._fold = null;
-      if (item._leaving) _items.remove(item);
+      if (item._leaving && _keeps(item.key)) {
+        item._shut = true;
+      } else if (item._leaving) {
+        _items.remove(item);
+      }
     }
     fold.users.clear();
     // Its animations go after the frame, as what draws it may still hear
@@ -500,6 +526,7 @@ class GlideItems {
   }
 
   static bool _always(Key key) => true;
+  static bool _never(Key key) => false;
   static int? _anyRoom(Key? after) => null;
   static int? _noMore(List<Key> opening) => null;
 }

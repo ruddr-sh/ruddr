@@ -885,21 +885,23 @@ class ArchivedChats extends HookConsumerWidget {
                 ),
                 Fold(
                   child: open
-                      ? GlideColumn(
-                          gap: Sizes.of(context).rowsGap,
-                          selected: selected == null
-                              ? null
-                              : ValueKey(selected.id),
-                          selection: const RowSelection(),
-                          children: [
-                            for (final chat in archived)
-                              ChatRow(
-                                key: ValueKey(chat.id),
-                                chat: chat,
-                                selected: chat.id == selected?.id,
-                                showsProject: project == null,
-                              ),
-                          ],
+                      ? ProjectNames(
+                          shown: project == null,
+                          child: GlideColumn(
+                            gap: Sizes.of(context).rowsGap,
+                            selected: selected == null
+                                ? null
+                                : ValueKey(selected.id),
+                            selection: const RowSelection(),
+                            children: [
+                              for (final chat in archived)
+                                ChatRow(
+                                  key: ValueKey(chat.id),
+                                  chat: chat,
+                                  selected: chat.id == selected?.id,
+                                ),
+                            ],
+                          ),
                         )
                       : null,
                 ),

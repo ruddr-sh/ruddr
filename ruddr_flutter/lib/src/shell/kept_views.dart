@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
+import '../widgets/out_of_sight.dart';
 
 /// How many chats' views stay built out of sight once you leave them
 /// (A131): the chats you left last, each of which comes back as it stood,
@@ -45,7 +46,9 @@ class KeptChats {
 /// one before, which only fades (motion.md); [atOnce], it takes the other's
 /// place with nothing moving. A chat's view that goes stays where it is,
 /// hidden, while it is one of the chats left last ([KeptChats]), and the
-/// next time it shows it fades in from there.
+/// next time it shows it fades in from there; so does the other view it
+/// keeps, the one left last, a project's Overview, so that going between
+/// Chats and Projects builds neither anew (A181).
 class KeptSwitcher extends StatefulWidget {
   const KeptSwitcher({
     super.key,
@@ -64,7 +67,9 @@ class KeptSwitcher extends StatefulWidget {
   /// which carries on in place once it starts; null for any other view.
   final Object? known;
 
-  /// Whether [child], a chat's view, stays built out of sight once it goes.
+  /// Whether [child], a chat's view or a project's, stays built out of
+  /// sight once it goes: a chat's while it is one of the chats left last, a
+  /// project's while it is the one left last.
   final bool keeps;
 
   final double rise;
@@ -82,10 +87,13 @@ class KeptSwitcher extends StatefulWidget {
 
 /// A view of a [KeptSwitcher]: the one in sight, one going, or one kept.
 class _Entry {
-  _Entry(this.id, this.child, this.going, this.shown);
+  _Entry(this.id, this.child, this.going, this.shown, {required this.chat});
 
   /// What it is known by: its chat, else its key.
   final Object? id;
+
+  /// Whether it is a chat's view, rather than a project's.
+  final bool chat;
   Widget child;
   var keeps = false;
   final AnimationController going;
@@ -104,6 +112,10 @@ class _KeptSwitcherState extends State<KeptSwitcher>
   final _entries = <_Entry>[];
   _Entry? _current;
   final _kept = KeptChats();
+
+  /// The other view it keeps that was left last, a project's Overview,
+  /// kept out of sight as a chat's is.
+  Object? _keptPage;
 
   Object? _idOf(KeptSwitcher widget) => widget.known ?? widget.child.key;
 
@@ -135,6 +147,7 @@ class _KeptSwitcherState extends State<KeptSwitcher>
         curve: Motion.curve,
         reverseCurve: Motion.reverseCurve,
       ),
+      chat: widget.known != null,
     )..keeps = widget.keeps;
     going.addStatusListener((status) {
       if (status.isDismissed && entry != _current) setState(() => _gone(entry));
@@ -176,11 +189,13 @@ class _KeptSwitcherState extends State<KeptSwitcher>
       ..add(shown);
     _current = shown;
     if (widget.known != null) _kept.shows(id);
+    if (id == _keptPage) _keptPage = null;
     // The one that goes only fades.
     last
       ..rise = 0
       ..left = widget.modelOf?.call(last.id);
-    if (last.keeps) _kept.leaves(last.id);
+    if (last.keeps && last.chat) _kept.leaves(last.id);
+    if (last.keeps && !last.chat) _keptPage = last.id;
     if (widget.atOnce) {
       shown.going.value = 1;
       last.going.value = 0;
@@ -196,7 +211,7 @@ class _KeptSwitcherState extends State<KeptSwitcher>
   void _gone(_Entry entry) {
     if (!_entries.contains(entry)) return;
     if (entry.keeps &&
-        _kept.keeps(entry.id) &&
+        (entry.chat ? _kept.keeps(entry.id) : entry.id == _keptPage) &&
         identical(widget.modelOf?.call(entry.id), entry.left)) {
       return;
     }
@@ -234,6 +249,7 @@ class _KeptSwitcherState extends State<KeptSwitcher>
         _EntryView(
           // Each view its own, so that one drawn anew is.
           key: ObjectKey(entry),
+          leaving: entry != _current,
           kept: entry != _current && entry.going.isDismissed,
           shown: entry.shown,
           rise: entry.rise,
@@ -243,40 +259,38 @@ class _KeptSwitcherState extends State<KeptSwitcher>
   );
 }
 
-/// An entry of a [KeptSwitcher] as it fades and rises, or [kept]: hidden
-/// where it stands, the same widgets around it either way, so that it is
-/// never built anew.
+/// An entry of a [KeptSwitcher] as it fades and rises, [leaving] as it
+/// fades out, standing as it was laid out, or [kept]: hidden where it
+/// stands, the same widgets around it either way, so that it is never built
+/// anew.
 class _EntryView extends StatelessWidget {
   const _EntryView({
     super.key,
+    required this.leaving,
     required this.kept,
     required this.shown,
     required this.rise,
     required this.child,
   });
 
+  final bool leaving;
   final bool kept;
   final Animation<double> shown;
   final double rise;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Offstage(
-    offstage: kept,
-    child: TickerMode(
-      enabled: !kept,
-      child: ExcludeFocus(
-        excluding: kept,
-        child: FadeTransition(
-          opacity: shown,
-          child: SlideTransition(
-            position: Tween(
-              begin: Offset(0, rise),
-              end: Offset.zero,
-            ).animate(shown),
-            child: child,
-          ),
-        ),
+  Widget build(BuildContext context) => OutOfSight(
+    hidden: kept,
+    leaving: leaving,
+    child: FadeTransition(
+      opacity: shown,
+      child: SlideTransition(
+        position: Tween(
+          begin: Offset(0, rise),
+          end: Offset.zero,
+        ).animate(shown),
+        child: child,
       ),
     ),
   );

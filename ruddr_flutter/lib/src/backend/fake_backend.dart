@@ -4370,8 +4370,7 @@ class FakeBackend implements Backend {
     if (!_chats.any((each) => each.id == id)) return;
     final now = _clock.now();
     chats = [
-      for (final each in _chats)
-        each.id == id ? each.copyWith(seenAt: now) : each,
+      for (final each in _chats) each.id == id ? each.withSeen(now) : each,
     ];
   }
 

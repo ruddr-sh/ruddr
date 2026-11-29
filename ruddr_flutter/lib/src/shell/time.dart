@@ -15,19 +15,39 @@ final clockProvider = Provider<Clock>((ref) => clock);
 /// The time on [clock], read again when [next] says what the widget shows
 /// from it changes, such as a row's time or its quiet mark, and each time the
 /// app comes back to the front: its timer may not have run while the app was
-/// away, as while the computer slept.
+/// away, as while the computer slept. Kept out of sight ([TickerMode]), it
+/// waits, and reads it again as it shows, only once what it shows changed
+/// meanwhile (A181).
 DateTime useTime(Clock clock, DateTime? Function(DateTime now) next) {
   final reads = useState(0);
   useOnAppLifecycleStateChange((_, state) {
     if (state == AppLifecycleState.resumed) reads.value++;
   });
+  final shown = TickerMode.getValuesNotifier(useContext());
   final now = clock.now();
   final at = next(now);
   useEffect(() {
     if (at == null || !at.isAfter(now)) return null;
-    final timer = Timer(at.difference(now), () => reads.value++);
-    return timer.cancel;
-  }, [at, reads.value]);
+    Timer? timer;
+    void wait() {
+      timer?.cancel();
+      timer = null;
+      if (!shown.value.enabled) return;
+      final left = at.difference(clock.now());
+      if (left <= Duration.zero) {
+        reads.value++;
+      } else {
+        timer = Timer(left, () => reads.value++);
+      }
+    }
+
+    wait();
+    shown.addListener(wait);
+    return () {
+      shown.removeListener(wait);
+      timer?.cancel();
+    };
+  }, [at, reads.value, shown]);
   return now;
 }
 

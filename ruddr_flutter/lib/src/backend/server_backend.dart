@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show jsonEncode;
 import 'dart:ui' show Color;
 
 import 'package:clock/clock.dart';
@@ -151,7 +152,10 @@ final class ServerBackend implements Backend {
     var relisted = false;
     // Each chat as it was made comes again while it is made from the same
     // row, screen and project, so that what draws a chat whose row didn't
-    // change builds none of it anew (A131).
+    // change builds none of it anew (A131). A row told again as it was, as
+    // the server's echo of what you saw, keeps it too, and one whose seenAt
+    // alone moved makes it again with that alone ([Chat.withSeen]), drawn
+    // as it was (A181).
     final made = <int, (wire.ChatListRow, String?, Project?, Chat)>{};
     Chat chatFor(wire.ChatListRow row) {
       final screen = _screens[row.chatId];
@@ -161,8 +165,20 @@ final class ServerBackend implements Backend {
         final on,
         final into,
         final chat,
-      ) when identical(from, row) && on == screen && identical(into, project)) {
-        return chat;
+      ) when on == screen && identical(into, project)) {
+        if (identical(from, row)) return chat;
+        // One that lost its seenAt alone is made again.
+        final seen = !_sameBesidesSeen(from, row)
+            ? null
+            : switch (row.seenAt) {
+                final at? => chat.withSeen(at),
+                null when chat.seenAt == null => chat,
+                null => null,
+              };
+        if (seen != null) {
+          made[row.chatId] = (row, screen, project, seen);
+          return seen;
+        }
       }
       final chat = chatOf(
         row,
@@ -1653,6 +1669,12 @@ final class ServerBackend implements Backend {
 
   /// [row] with the later of its seenAt and when you last saw its chat
   /// here, the same row when its own is the later.
+  /// Whether [row] tells what [from] did, but for when you last saw its
+  /// chat.
+  static bool _sameBesidesSeen(wire.ChatListRow from, wire.ChatListRow row) =>
+      jsonEncode(from.copyWith(seenAt: row.seenAt).toJson()) ==
+      jsonEncode(row.toJson());
+
   wire.ChatListRow _seenIn(wire.ChatListRow row) {
     final here = _seenHere[row.chatId];
     if (here == null) return row;

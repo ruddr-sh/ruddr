@@ -102,9 +102,27 @@ class _AvatarState extends State<Avatar> {
   /// The motion its loops step by, while it moves.
   Motion? _stepping;
 
+  /// Whether it is in sight, as [TickerMode] says it: heard rather than
+  /// depended on, so that going out of sight and coming back builds
+  /// nothing of it, its steps alone stopping and going on (A181).
+  ValueListenable<TickerModeData>? _inSight;
+
+  /// Whether it is drawn moving ([_moves]), and the motion it would step
+  /// by, as of its latest dependencies and widget: what its steps go by as
+  /// it comes in sight, read without its context.
+  bool _drawnMoving = false;
+  Motion _motion = Motion.full;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final inSight = TickerMode.getValuesNotifier(context);
+    if (!identical(inSight, _inSight)) {
+      _inSight?.removeListener(_move);
+      _inSight = inSight..addListener(_move);
+    }
+    _motion = Motion.of(context);
+    _drawnMoving = _moves;
     _move();
   }
 
@@ -114,31 +132,35 @@ class _AvatarState extends State<Avatar> {
     if (widget.seed != oldWidget.seed || widget.colors != oldWidget.colors) {
       _beam = Beam(widget.seed, widget.colors);
     }
+    _drawnMoving = _moves;
     _move();
   }
 
-  /// Whether it moves: the system allows motion, the window has the focus,
-  /// it is in sight, and its agent works without being quiet. Out of sight
-  /// is what [TickerMode] mutes, such as a phone's screen an opaque one
-  /// covers, which stays mounted under it.
+  /// Whether it is drawn moving: the system allows motion, the window has
+  /// the focus, and its agent works without being quiet.
   bool get _moves =>
       widget.working &&
       !widget.quiet &&
       Motion.of(context).bob > Duration.zero &&
-      WindowFocus.of(context) &&
-      TickerMode.valuesOf(context).enabled;
+      WindowFocus.of(context);
 
-  /// Steps the loops while it moves, and stands them at rest otherwise.
+  /// Steps the loops while it moves in sight, and stands them at rest while
+  /// it doesn't move. Out of sight is what [TickerMode] mutes, such as a
+  /// phone's screen an opaque one covers, which stays mounted under it, or
+  /// a view the rail keeps: there its loops stop where they stood, unseen,
+  /// and go on from the shared clock as it shows.
   void _move() {
-    if (_moves) {
+    if (_drawnMoving && (_inSight?.value.enabled ?? true)) {
       if (_stepping == null) _Steps.instance.join(_step);
-      _stepping = Motion.of(context);
+      _stepping = _motion;
       _step();
     } else {
       if (_stepping != null) _Steps.instance.leave(_step);
       _stepping = null;
-      _bob.value = 0;
-      _look.value = 0;
+      if (!_drawnMoving) {
+        _bob.value = 0;
+        _look.value = 0;
+      }
     }
   }
 
@@ -157,6 +179,7 @@ class _AvatarState extends State<Avatar> {
 
   @override
   void dispose() {
+    _inSight?.removeListener(_move);
     if (_stepping != null) _Steps.instance.leave(_step);
     _bob.dispose();
     _look.dispose();

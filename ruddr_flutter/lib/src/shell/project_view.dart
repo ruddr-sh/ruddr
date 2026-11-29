@@ -415,14 +415,19 @@ class ProjectOverview extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final chats = ref.watch(
-      chatsProvider.select(
-        (chats) => [
-          for (final chat in chats.value ?? const <Chat>[])
-            if (chat.projectId == project.id) chat,
-        ],
-      ),
-    );
+    // Its project's chats as they draw, so that a change elsewhere in the
+    // list, or one that tells you saw one of them, builds none of it
+    // (A181).
+    final chats = ref
+        .watch(
+          chatsProvider.select(
+            (chats) => DrawnChats([
+              for (final chat in chats.value ?? const <Chat>[])
+                if (chat.projectId == project.id) chat,
+            ]),
+          ),
+        )
+        .chats;
     final all = listedChats(byActivity(chats));
     final listed = [
       for (final chat in all)

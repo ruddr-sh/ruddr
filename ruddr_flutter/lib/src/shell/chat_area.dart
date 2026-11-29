@@ -119,14 +119,19 @@ class ChatArea extends HookConsumerWidget {
       previewKeys.value[keys[opened.chat] ?? opened.chat] = opened.view;
     }
     // Each chat's view as it was built last comes again while its chat
-    // stands as it did, so that none of it is built anew as the chat area
-    // builds, or as it comes back (A131).
+    // draws as it did, so that none of it is built anew as the chat area
+    // builds, or as it comes back (A131), nor as it's told you saw it
+    // ([Chat.drawsAs]; A181).
     final built = useRef(<Object?, _ChatOrScreen>{});
+    // A project's view as it was built last comes again while its project
+    // and page stand as they did, so that going back to Projects builds
+    // none of it anew (A181).
+    final pageView = useRef<ProjectPageView?>(null);
     _ChatOrScreen viewOf(Chat chat) {
       final known = keys[chat.id] ?? chat.id;
       final key = previewKeys.value[known] ?? ValueKey<Object?>(known);
       return switch (built.value[known]) {
-        final last? when identical(last.chat, chat) && last.key == key => last,
+        final last? when last.chat.drawsAs(chat) && last.key == key => last,
         _ => built.value[known] = _ChatOrScreen(
           key: key,
           known: known,
@@ -170,11 +175,15 @@ class ChatArea extends HookConsumerWidget {
         chat: draft.chat,
         draft: draft,
       ),
-      _ when page != null => ProjectPageView(
-        key: ValueKey((page.$1.id, page.$2)),
-        project: page.$1,
-        page: page.$2,
-      ),
+      _ when page != null => pageView.value = switch (pageView.value) {
+        final last? when last.project == page.$1 && last.page == page.$2 =>
+          last,
+        _ => ProjectPageView(
+          key: ValueKey((page.$1.id, page.$2)),
+          project: page.$1,
+          page: page.$2,
+        ),
+      },
       (null, final chat?) => viewOf(chat),
       (null, null) => KeyedSubtree(
         key: const ValueKey<ChatId?>(null),
@@ -184,10 +193,16 @@ class ChatArea extends HookConsumerWidget {
     // The view that comes moves, when it rises or comes down; the one that
     // goes only fades. Each keeps its shape, so neither is built anew as the
     // other comes, and a chat's view that goes stays built where it is,
-    // while it is one of the chats left last (A131).
+    // while it is one of the chats left last (A131), as a project's
+    // Overview does, the one left last, so that going between Chats and
+    // Projects builds neither anew (A181). Its other pages go as they
+    // leave, which saves what a page left unsaved and reads it afresh as
+    // it comes back.
     return KeptSwitcher(
       known: view is _ChatOrScreen ? view.known : null,
-      keeps: view is _ChatOrScreen && view.draft == null,
+      keeps:
+          (view is _ChatOrScreen && view.draft == null) ||
+          (view is ProjectPageView && view.page == ProjectPage.overview),
       rise: rise.value,
       atOnce: atOnce,
       modelOf: (known) => switch (known is ChatId
@@ -319,7 +334,7 @@ class _ChatOrScreen extends ConsumerWidget {
 /// its coordinator's chat, named after it, then its own avatar, its name in
 /// the team and its title, muted. Pause follows the name, apart from Pages
 /// and the team at the row's end.
-class _ChatView extends ConsumerWidget {
+class _ChatView extends HookConsumerWidget {
   const _ChatView({
     super.key,
     required this.known,
@@ -339,15 +354,23 @@ class _ChatView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final draft = this.draft;
-    final chats = draft == null
-        ? ref.watch(chatsProvider).value ?? const <Chat>[]
-        : const <Chat>[];
-    final coordinator = switch (chat.coordinator) {
-      final id? => chats.where((each) => each.id == id).firstOrNull,
-      null => null,
-    };
-    final members = membersOf(chat, chats);
+    // Its coordinator and members as they draw, so that a change in the
+    // list that draws none of them, or that tells you saw one, builds
+    // nothing of it (A181).
+    final _Team(:coordinator, :members) = draft == null
+        ? ref.watch(
+            chatsProvider.select(
+              (chats) => _Team.of(chat, chats.value ?? const <Chat>[]),
+            ),
+          )
+        : const _Team(null, []);
     final strip = ref.watch(openTeamStripProvider) == chat.id;
+    // Its body draws none of its team, and stays as it was built as the
+    // team or its strip changes (A181).
+    final body = useMemoized(
+      () => ChatBody(known: known, chat: chat, draft: draft),
+      [known, chat, draft],
+    );
     // Nothing typed or clicked reaches its chat once it leaves: for another
     // chat or a new one, for its agent's screen, as its chat goes from the
     // list, or as its view takes its new chat's key. What its boxes and its
@@ -377,9 +400,7 @@ class _ChatView extends ConsumerWidget {
           // while that shows.
           if (draft == null)
             StateStrip(chat: chat.id, folded: strip && members.isNotEmpty),
-          Expanded(
-            child: ChatBody(known: known, chat: chat, draft: draft),
-          ),
+          Expanded(child: body),
         ],
       ),
     );
@@ -390,6 +411,37 @@ class _ChatView extends ConsumerWidget {
       child: view,
     );
   }
+}
+
+/// A chat's coordinator and members, as its view draws them: the same while
+/// each draws as it did ([Chat.drawsAs]), whenever you saw it.
+@immutable
+class _Team {
+  const _Team(this.coordinator, this.members);
+
+  /// [chat]'s, among [chats].
+  _Team.of(Chat chat, List<Chat> chats)
+    : coordinator = switch (chat.coordinator) {
+        final id? => chats.where((each) => each.id == id).firstOrNull,
+        null => null,
+      },
+      members = membersOf(chat, chats);
+
+  final Chat? coordinator;
+  final List<Chat> members;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Team &&
+      switch ((coordinator, other.coordinator)) {
+        (null, null) => true,
+        (final one?, final two?) => one.drawsAs(two),
+        _ => false,
+      } &&
+      DrawnChats(members) == DrawnChats(other.members);
+
+  @override
+  int get hashCode => Object.hash(coordinator?.id, DrawnChats(members));
 }
 
 /// A chat's head on the desktop, under the window's drag: its agent's

@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../theme/motion.dart';
 import 'fold.dart';
 import 'glide_items.dart';
+import 'out_of_sight.dart';
 
 /// A column whose children move from where they were to where they go
 /// (motion.md): one that changes place glides there, a new one opens in at its
@@ -23,6 +24,7 @@ class GlideColumn extends StatefulWidget {
     this.gap = 0,
     this.selected,
     this.selection,
+    this.keeps,
   });
 
   final List<Widget> children;
@@ -36,6 +38,14 @@ class GlideColumn extends StatefulWidget {
 
   /// What marks the selected child, drawn under it at its size.
   final Widget? selection;
+
+  /// Which children that leave it it keeps built once they folded away,
+  /// shut where they stood, still and out of sight ([OutOfSight]), so that
+  /// one that comes back opens again as it stood, built none of it anew,
+  /// as the rail's rows do between Chats and Projects (A181); none when
+  /// null. Rows that take no keys, they keep their focus as they shut, so
+  /// that the column rests as its folds end.
+  final bool Function(Key key)? keeps;
 
   @override
   State<GlideColumn> createState() => _GlideColumnState();
@@ -116,7 +126,7 @@ class _GlideColumnState extends State<GlideColumn>
     // takes the tiles it came between together ([_RenderGlideColumn._place]);
     // one that comes back moves tiles in their lines as a change of order
     // does.
-    _motion.items.update(widget.children);
+    _motion.items.update(widget.children, keeps: widget.keeps ?? _never);
     if (widget.selected != oldWidget.selected) {
       final column = context.findRenderObject() as _RenderGlideColumn?;
       _motion.select(widget.selected, from: column?.selectionRect);
@@ -128,6 +138,8 @@ class _GlideColumnState extends State<GlideColumn>
     _motion.dispose();
     super.dispose();
   }
+
+  static bool _never(Key key) => false;
 
   @override
   Widget build(BuildContext context) {
@@ -173,7 +185,13 @@ class _GlideColumnState extends State<GlideColumn>
               alignment: RestsOnFoot.alignmentOf(context),
               child: Padding(
                 padding: EdgeInsets.only(top: widget.gap),
-                child: item.child,
+                child: widget.keeps == null
+                    ? item.child
+                    : OutOfSight(
+                        hidden: item.shut,
+                        excludesFocus: false,
+                        child: item.child,
+                      ),
               ),
             ),
           ),
@@ -230,6 +248,11 @@ class _Slot extends ParentDataWidget<_GlideParentData> {
   @override
   void applyParentData(RenderObject renderObject) {
     final data = renderObject.parentData! as _GlideParentData;
+    // One that comes back from shut opens in at its place, as a new one
+    // does, rather than gliding from where it was shut.
+    if (data.leaving && !leaving && data.fold?.value == 0) {
+      data.laidOutAt = null;
+    }
     if (data.id != id ||
         data.selection != selection ||
         data.line != line ||
@@ -572,13 +595,21 @@ class _RenderGlideColumn extends RenderBox
       context.paintChild(selection, offset + rect.topLeft);
     }
     for (final row in _rows) {
+      if (_shut(row)) continue;
       context.paintChild(row, offset + _drawnAt(row));
     }
+  }
+
+  /// Whether [row] left and folded away whole, so that it draws nothing.
+  bool _shut(RenderBox row) {
+    final data = _dataOf(row);
+    return data.leaving && data.fold?.value == 0;
   }
 
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
     for (final row in _rows.toList().reversed) {
+      if (_shut(row)) continue;
       final hit = result.addWithPaintOffset(
         offset: _drawnAt(row),
         position: position,

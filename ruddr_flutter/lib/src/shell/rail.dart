@@ -427,6 +427,62 @@ class _ViewsOf extends HookConsumerWidget {
     final notBlocking = notBlockingOf(chats, decisions, pages);
     final divider = PixelLine(margin: sizes.divider, color: palette.line);
     const gap = SizedBox(height: 2);
+    // The list, built here, once for each change of what it lists: the
+    // layouts below place it, frame after frame as the views around it
+    // fold, and never build it again (A181).
+    final list = Stack(
+      fit: StackFit.expand,
+      children: [
+        GlideScrollView(
+          // Its line under the rail's head once a chat has gone under it,
+          // where no line parts them, as Needs you's foot or the project's
+          // views do (polish.md, *13*).
+          bars:
+              (projects
+                  ? project == null
+                  : needs.isEmpty && notBlocking.isEmpty)
+              ? BarsAt.head
+              : BarsAt.none,
+          controller: scroll,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ChatList(
+                chats: listed,
+                keeping: chats,
+                project: projects ? project?.id : null,
+                selecting: !projects || rail.page == null,
+                grouped: !projects && choices.grouped,
+              ),
+              // The list ends in the archived, its last row, which opens
+              // them under it in the list's one scroll, as Home's does on
+              // the phone (polish.md, *14*); in Projects, the open
+              // project's (the owner, 2026-11-15, L143), folded again in
+              // each.
+              ArchivedChats(
+                chats: listed,
+                project: projects ? project?.id : null,
+              ),
+            ],
+          ),
+        ),
+        AnimatedSwitcher(
+          duration: motion.medium,
+          switchInCurve: Motion.curve,
+          switchOutCurve: Motion.reverseCurve,
+          child: !projects && chats.isEmpty
+              ? KeyedSubtree(
+                  key: const ValueKey(EmptyStates),
+                  child: EmptyStates.chats(context),
+                )
+              : const SizedBox.shrink(),
+        ),
+      ],
+    );
+    // What each view leaves out folds away kept, still and out of sight,
+    // so that going between Chats and Projects builds none of it anew
+    // (A181); but the project's views, which follow its work and its
+    // pages from the server, and stop following them as they go.
     return LayoutBuilder(
       builder: (context, room) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -438,6 +494,7 @@ class _ViewsOf extends HookConsumerWidget {
             child: Fold(
               slides: true,
               fades: true,
+              keeps: true,
               child: projects
                   ? null
                   : Fold(
@@ -468,60 +525,10 @@ class _ViewsOf extends HookConsumerWidget {
               builder: (context, below) => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        GlideScrollView(
-                          // Its line under the rail's head once a chat has
-                          // gone under it, where no line parts them, as
-                          // Needs you's foot or the project's views do
-                          // (polish.md, *13*).
-                          bars:
-                              (projects
-                                  ? project == null
-                                  : needs.isEmpty && notBlocking.isEmpty)
-                              ? BarsAt.head
-                              : BarsAt.none,
-                          controller: scroll,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              ChatList(
-                                chats: listed,
-                                project: projects ? project?.id : null,
-                                selecting: !projects || rail.page == null,
-                                grouped: !projects && choices.grouped,
-                              ),
-                              // The list ends in the archived, its last
-                              // row, which opens them under it in the
-                              // list's one scroll, as Home's does on the
-                              // phone (polish.md, *14*); in Projects, the
-                              // open project's (the owner, 2026-11-15,
-                              // L143), folded again in each.
-                              ArchivedChats(
-                                chats: listed,
-                                project: projects ? project?.id : null,
-                              ),
-                            ],
-                          ),
-                        ),
-                        AnimatedSwitcher(
-                          duration: motion.medium,
-                          switchInCurve: Motion.curve,
-                          switchOutCurve: Motion.reverseCurve,
-                          child: !projects && chats.isEmpty
-                              ? KeyedSubtree(
-                                  key: const ValueKey(EmptyStates),
-                                  child: EmptyStates.chats(context),
-                                )
-                              : const SizedBox.shrink(),
-                        ),
-                      ],
-                    ),
-                  ),
+                  Expanded(child: list),
                   Fold(
                     fades: true,
+                    keeps: true,
                     child: projects
                         ? Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,

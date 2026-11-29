@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
+import 'out_of_sight.dart';
 
 /// What arrives opens in place, and what leaves folds away in place, while
 /// what's below glides (motion.md). A child opens; null folds the last one
@@ -11,7 +12,8 @@ import '../theme/motion.dart';
 /// a row, as [axis] has it, it keeps its start, and what follows glides.
 /// One that [slides] brings what it shows down instead, and one that [fades]
 /// fades it in as it opens and out as it folds. Open, it cuts what it shows
-/// at its edges, unless it [cutsOpen] not.
+/// at its edges, unless it [cutsOpen] not. One that [keeps] what it folded
+/// away holds it built, still and out of sight, until it opens again.
 class Fold extends StatefulWidget {
   const Fold({
     super.key,
@@ -20,6 +22,7 @@ class Fold extends StatefulWidget {
     this.slides = false,
     this.fades = false,
     this.cutsOpen = true,
+    this.keeps = false,
   });
 
   final Widget? child;
@@ -42,6 +45,16 @@ class Fold extends StatefulWidget {
   /// a fraction of a pixel is, as [FoldTransition] does. Down only, and not
   /// where it [slides].
   final bool cutsOpen;
+
+  /// Whether what it folded away stays built once folded, still and out of
+  /// sight: nothing in it moves, takes a tap, paints, or hears of what it
+  /// shows changing ([TickerMode], under which a consumer's providers
+  /// wait), so that it costs nothing while folded; and it opens again as it
+  /// stood, building none of it anew (A181). The rail keeps what each of
+  /// its views leaves out, as it goes between Chats and Projects, none of
+  /// it taking keys: what it keeps keeps its focus ([OutOfSight] with no
+  /// [OutOfSight.excludesFocus]), so that the fold rests as it ends.
+  final bool keeps;
 
   @override
   State<Fold> createState() => _FoldState();
@@ -81,7 +94,7 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
     _controller =
         AnimationController(vsync: this, value: _shown == null ? 0 : 1)
           ..addStatusListener((status) {
-            if (status.isDismissed && mounted) setState(() => _shown = null);
+            if (status.isDismissed && mounted) setState(_fold);
           });
     _size = Motion.curved(_controller);
   }
@@ -97,8 +110,13 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
       _controller.reverse();
       // Under reduced motion the reverse ends at once, and a controller that
       // started open never reported it open, so its listener hears nothing.
-      if (_controller.isDismissed) _shown = null;
+      if (_controller.isDismissed) _fold();
     }
+  }
+
+  /// It folded away: what it showed goes, or, kept, stays as it stood.
+  void _fold() {
+    if (!widget.keeps) _shown = null;
   }
 
   @override
@@ -110,7 +128,17 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final shown = switch (_shown) {
+    final kept = switch (_shown) {
+      // Folded, still and out of sight: around it either way, so that it is
+      // never built anew.
+      final shown? when widget.keeps => OutOfSight(
+        hidden: widget.child == null && _controller.isDismissed,
+        excludesFocus: false,
+        child: shown,
+      ),
+      final shown => shown,
+    };
+    final shown = switch (kept) {
       final shown? when widget.fades => FadeTransition(
         opacity: _size,
         child: shown,
