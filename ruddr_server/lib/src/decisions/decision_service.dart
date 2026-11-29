@@ -22,6 +22,7 @@ import '../projects/project_pages.dart';
 import '../projects/project_service.dart';
 import '../pages/markdown_page.dart';
 import '../pages/page_pictures.dart';
+import '../kept_by_size.dart';
 import '../reviews/blob_texts.dart';
 import '../reviews/review_blame.dart';
 import '../reviews/review_diff.dart';

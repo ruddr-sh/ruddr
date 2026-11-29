@@ -20,15 +20,15 @@ abstract class ReviewRow
   ReviewRow._({
     required this.key,
     required this.group,
-    required this.changes,
-    required this.marked,
+    this.changes,
+    this.marked,
   });
 
   factory ReviewRow({
     required String key,
     required _ida7mh3n.ReviewGroup group,
-    required int changes,
-    required int marked,
+    int? changes,
+    int? marked,
   }) = _ReviewRowImpl;
 
   factory ReviewRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -37,8 +37,8 @@ abstract class ReviewRow
       group: _ida7mh3n.ReviewGroup.fromJson(
         (jsonSerialization['group'] as String),
       ),
-      changes: jsonSerialization['changes'] as int,
-      marked: jsonSerialization['marked'] as int,
+      changes: jsonSerialization['changes'] as int?,
+      marked: jsonSerialization['marked'] as int?,
     );
   }
 
@@ -49,9 +49,11 @@ abstract class ReviewRow
 
   /// How many of its changes it counts, and of those how many you marked:
   /// a file's every change; a commit's, generated code's left out (S160).
-  int changes;
+  /// Null for a commit whose changes, its lens, aren't read yet (S224;
+  /// [ReviewCommit.changes]); a file's are always counted.
+  int? changes;
 
-  int marked;
+  int? marked;
 
   /// Returns a shallow copy of this [ReviewRow]
   /// with some or all fields replaced by the given arguments.
@@ -68,8 +70,8 @@ abstract class ReviewRow
       '__className__': 'ReviewRow',
       'key': key,
       'group': group.toJson(),
-      'changes': changes,
-      'marked': marked,
+      if (changes != null) 'changes': changes,
+      if (marked != null) 'marked': marked,
     };
   }
 
@@ -79,8 +81,8 @@ abstract class ReviewRow
       '__className__': 'ReviewRow',
       'key': key,
       'group': group.toJson(),
-      'changes': changes,
-      'marked': marked,
+      if (changes != null) 'changes': changes,
+      if (marked != null) 'marked': marked,
     };
   }
 
@@ -90,12 +92,14 @@ abstract class ReviewRow
   }
 }
 
+class _Undefined {}
+
 class _ReviewRowImpl extends ReviewRow {
   _ReviewRowImpl({
     required String key,
     required _ida7mh3n.ReviewGroup group,
-    required int changes,
-    required int marked,
+    int? changes,
+    int? marked,
   }) : super._(
          key: key,
          group: group,
@@ -110,14 +114,14 @@ class _ReviewRowImpl extends ReviewRow {
   ReviewRow copyWith({
     String? key,
     _ida7mh3n.ReviewGroup? group,
-    int? changes,
-    int? marked,
+    Object? changes = _Undefined,
+    Object? marked = _Undefined,
   }) {
     return ReviewRow(
       key: key ?? this.key,
       group: group ?? this.group,
-      changes: changes ?? this.changes,
-      marked: marked ?? this.marked,
+      changes: changes is int? ? changes : this.changes,
+      marked: marked is int? ? marked : this.marked,
     );
   }
 }

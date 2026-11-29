@@ -106,10 +106,12 @@ import 'package:ruddr_client/src/protocol/projects/project_view.dart'
     as _ijf67sg8;
 import 'package:ruddr_client/src/protocol/reviews/review_blame.dart'
     as _ir2uhvnn;
-import 'package:ruddr_client/src/protocol/reviews/review_change.dart'
-    as _i2v66n7j;
+import 'package:ruddr_client/src/protocol/reviews/review_changes.dart'
+    as _igkzfo51;
 import 'package:ruddr_client/src/protocol/reviews/review_code.dart'
     as _itlfgrmt;
+import 'package:ruddr_client/src/protocol/reviews/review_commit_changes.dart'
+    as _ia1qi03c;
 import 'package:ruddr_client/src/protocol/reviews/review_commit_diff.dart'
     as _iepkvpn3;
 import 'package:ruddr_client/src/protocol/reviews/review_event.dart'
@@ -2976,19 +2978,38 @@ class EndpointReviews extends _isc.EndpointRef {
     },
   );
 
-  /// Folded file [path]'s one change in review [pageId], with its lines,
-  /// as its fold opens ([ReviewFile.folded]; S160, S202): the review's
-  /// view carries none of them, and its language's server is never asked
-  /// about them.
-  _ida.Future<_i2v66n7j.ReviewChange> foldedChange(
+  /// The changes of the file at [path] in review [pageId], with their
+  /// lines and the commits that wrote them, read for that file alone as it
+  /// shows, or as its fold opens (S224; review.md, Code first): the
+  /// review's view carries none of them. Null when its folder moved as it
+  /// was read, asked again at its new head.
+  _ida.Future<_igkzfo51.ReviewChanges?> changes(
     int pageId,
     String path,
-  ) => caller.callServerEndpoint<_i2v66n7j.ReviewChange>(
+  ) => caller.callServerEndpoint<_igkzfo51.ReviewChanges?>(
     'reviews',
-    'foldedChange',
+    'changes',
     {
       'pageId': pageId,
       'path': path,
+    },
+  );
+
+  /// The lenses of [commits] of review [pageId], by their keys or shas, as
+  /// a commit's row shows or its card opens (S224): the ids of the
+  /// changes each wrote lines in, from the blame of its files alone, then
+  /// told to every device in the review's state, its rows counted. Those
+  /// the review doesn't hold, and those whose folder moved as they were
+  /// read, are left out.
+  _ida.Future<List<_ia1qi03c.ReviewCommitChanges>> commitChanges(
+    int pageId,
+    List<String> commits,
+  ) => caller.callServerEndpoint<List<_ia1qi03c.ReviewCommitChanges>>(
+    'reviews',
+    'commitChanges',
+    {
+      'pageId': pageId,
+      'commits': commits,
     },
   );
 

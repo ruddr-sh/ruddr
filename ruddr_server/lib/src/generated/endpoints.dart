@@ -4540,8 +4540,8 @@ class Endpoints extends _is.EndpointDispatch {
                     ahead: params['ahead'],
                   ),
         ),
-        'foldedChange': _is.MethodConnector(
-          name: 'foldedChange',
+        'changes': _is.MethodConnector(
+          name: 'changes',
           params: {
             'pageId': _is.ParameterDescription(
               name: 'pageId',
@@ -4558,11 +4558,36 @@ class Endpoints extends _is.EndpointDispatch {
               (
                 _is.Session session,
                 Map<String, dynamic> params,
-              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
-                  .foldedChange(
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).changes(
                     session,
                     params['pageId'],
                     params['path'],
+                  ),
+        ),
+        'commitChanges': _is.MethodConnector(
+          name: 'commitChanges',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'commits': _is.ParameterDescription(
+              name: 'commits',
+              type: _is.getType<List<String>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .commitChanges(
+                    session,
+                    params['pageId'],
+                    params['commits'],
                   ),
         ),
         'lines': _is.MethodConnector(

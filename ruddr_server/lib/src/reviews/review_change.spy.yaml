@@ -16,12 +16,21 @@ fields:
   oldCount: int
   newStart: int
   newCount: int
-  ### Its lines; none for a folded file's, until its fold opens
-  ### ([ReviewFile.folded]; `reviews.foldedChange`).
+  ### Its lines: none in the review's view (S224; review.md, Code first),
+  ### read with its file's, for that file alone, as `reviews.changes`
+  ### gives them as the file shows, a folded file's as its fold opens
+  ### ([ReviewFile.folded]).
   lines: List<ReviewLine>
   ### The commits that wrote its lines, oldest first: its own commits'
-  ### lens, by blame over the review's commits.
+  ### lens, by blame over the review's commits, of its file alone; a
+  ### folded file's, those that changed it. None in the review's view,
+  ### read with its lines (S224).
   commits: List<String>
+  ### How many lines it removes and adds (S224): what the review's list
+  ### counts of it before its lines are read, a folded file's one change's
+  ### as numstat counts them.
+  removed: int, default=0
+  added: int, default=0
   ### The same change it makes, which another change of the review makes
   ### too (S201; review.md, Round 4: "The same change in several places
   ### counts as one, as the first design's "same change ×3""): the key every one

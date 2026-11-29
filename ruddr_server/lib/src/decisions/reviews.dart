@@ -23,13 +23,17 @@ part of 'decision_service.dart';
 /// threads on their lines ([_findingsIn]).
 ///
 /// What it shows is read again from git each time its head moves, never
-/// kept: each changed file with its changes, a hunk each, both ends' line
-/// numbers on each line ([ReviewGit.diff]), and its commits, oldest first,
-/// each line naming the commit that wrote it or removed it, by blame over
-/// the review's commits ([ReviewGit.blame]), so a commit's changes are the
-/// review's own it wrote lines in. Your marks are kept in the database by
-/// each change's file and content ([ReviewMark]): a new head keeps marked
-/// the changes it didn't touch, and those it touched lose theirs.
+/// kept, in stages (S224; review.md, Code first): its list first, each
+/// changed file with its changes, a hunk each, by their ids and counts
+/// ([ReviewGit.diff]), and its commits, oldest first, each with the files
+/// it changed; then each file's lines, both ends' line numbers on each,
+/// each naming the commit that wrote it or removed it, by blame over the
+/// review's commits of that file alone ([ReviewGit.blame]), as the file is
+/// asked ([changes]); and a commit's changes, the review's own it wrote
+/// lines in, from its files' reads as its row asks ([commitChanges]). Your
+/// marks are kept in the database by each change's file and content
+/// ([ReviewMark]): a new head keeps marked the changes it didn't touch,
+/// and those it touched lose theirs.
 ///
 /// A branch's head is followed by a watch on its ref and its base
 /// branch's ([RefFollow]), a PR's by reading it every
@@ -86,19 +90,36 @@ final class ReviewService {
   final _clones = <String, Future<void>>{};
 
   /// Whether each note's lines changed since its commit, by its page's id,
-  /// then by `<note>@<head>`, or for a note at an older base, by
-  /// `<note>@<base>`.
+  /// then by what it was read over ([_changedKey]; S224), known without
+  /// git once its read landed ([_readNotes]).
   final _changedSince = <int, Map<String, bool>>{};
 
-  /// The commits each note is on ([_commitsOfNote]), by its page's id,
-  /// then by `<note>@<base>..<its commit>`, or for a note at an older base,
-  /// `<note>@<base>:<its commit>..<head>`.
-  final _noteCommits = <int, Map<String, Set<String>>>{};
+  /// The commits each note's lines are on ([_commitsOfNote]), by its
+  /// page's id, then by what they were read over ([_linesKey]), as its
+  /// record keeps them ([ReviewNoteCommits]; S224): read from its rows
+  /// once.
+  final _noteCommits = <int, Future<Map<String, List<String>>>>{};
 
   /// Whether each note's commit is one an older base of its review was at
-  /// ([_atOlderBase]), by the review's page's id, then by
-  /// `<its commit>@<base>`.
+  /// ([_readNote]), by the review's page's id, then by what it was read
+  /// over ([_olderKey]).
   final _olderBases = <int, Map<String, bool>>{};
+
+  /// Each read of what a review's note needs of git ([_readNotes]; S224,
+  /// team/p24 A; SPEC §12.5), by the review's page's id, the key of the
+  /// note's folder and the note's id, at that folder's base and head: a
+  /// read whose folder moved to another base or head lands none, though
+  /// it come back, and a newer read of the note drops the one before it.
+  late final _noteReads = KeyedReads<(int, String, String), _Ends?>(
+    (key) => switch (_sourceNow(key.$1, key.$2)) {
+      final now? => (base: now.base, head: now.at),
+      null => null,
+    },
+  );
+
+  /// Each review's reads of its notes, one after another, by its page's
+  /// id ([_readNotes]).
+  final _notesRead = KeyedSerial<int>();
 
   /// The language servers the reviews ask, Files' too (S161).
   LanguageServers get _servers => _decisions.servers;
@@ -106,6 +127,18 @@ final class ReviewService {
   /// The texts of the reviews' files at their ends, by blob, each read
   /// from git once (S172).
   late final _texts = BlobTexts(_git);
+
+  /// The reviews' files' reads (S224; review.md, Code first), each file's
+  /// diff and the blame of its lines, read for that file alone as it's
+  /// asked ([_readOfFile]), by its folder, the ends it was read at and its
+  /// path in the review: the least recently asked go once those kept hold
+  /// more than [_fileReadsMost] characters of their lines ([KeptBySize]),
+  /// read again as they're asked next.
+  final _fileReads = KeptBySize<String, _FileRead>(most: _fileReadsMost);
+
+  /// The most characters of the files' lines [_fileReads] keeps, as
+  /// [BlobTexts] keeps of their texts.
+  static const _fileReadsMost = 32 << 20;
 
   /// Each review's read-aheads (S172; [definition], [hover]), by its
   /// page's id, its newest alone landing: a newer one drops the one before
@@ -706,7 +739,11 @@ final class ReviewService {
   /// again in place, and each move of its state: your marks, your Seen, and
   /// its notes and their threads. Taken among the review's work, so the
   /// snapshot and the events after it miss nothing and repeat nothing.
-  /// Its open is yours (S130): its row keeps when.
+  /// Its open is yours (S130): its row keeps when. Its snapshot reads git
+  /// for its listing and the commits since your Seen alone (S224; review-
+  /// open/p1 A, the list first, the rest after): what its notes need of
+  /// git is read once it's sent and the stream follows the review's
+  /// moves, and comes as a move of its state ([_readNotes]).
   ///
   /// Each file's code of a language follows its head's view (S116): read
   /// by its language's server, started for it as it's first needed, its
@@ -747,6 +784,7 @@ final class ReviewService {
                 .listen(controller.add, onDone: controller.close);
             viewing = true;
             _viewers[pageId] = (_viewers[pageId] ?? 0) + 1;
+            _readNotes(pageId);
           });
         } on Object catch (error, stack) {
           controller.addError(error, stack);
@@ -920,7 +958,6 @@ final class ReviewService {
             cancel: cancel,
             then: (source, folders, answer) async {
               final files = <String, Future<_PlaceFile>>{};
-              final generated = <String, Future<List<ReviewLine>>>{};
               return [
                 for (final place in answer)
                   ?await _placeOf(
@@ -929,7 +966,6 @@ final class ReviewService {
                     folders,
                     place,
                     files: files,
-                    generated: generated,
                   ),
               ];
             },
@@ -1071,7 +1107,6 @@ final class ReviewService {
         }
         // The closest first, and only as many lines read as it gives.
         final files = <String, Future<_PlaceFile>>{};
-        final generated = <String, Future<List<ReviewLine>>>{};
         final placed = <ReviewFoundSymbol>[];
         for (final (:symbol, :source) in closestSymbols(
           found,
@@ -1088,7 +1123,6 @@ final class ReviewService {
             ),
             symbol.place,
             files: files,
-            generated: generated,
           );
           if (place == null) continue;
           placed.add(
@@ -1182,15 +1216,24 @@ final class ReviewService {
   });
 
   /// Marks each change of review [pageId] that commit [sha] wrote lines
-  /// in, as [mark] does; [sha] may be its first 7 characters or more.
+  /// in, as [mark] does; [sha] may be its first 7 characters or more. Its
+  /// lens is read first when it wasn't (S224; [_lensOf]).
   ///
   /// Throws [AgentException] as [mark] does, `invalid` for a commit it
-  /// doesn't have.
+  /// doesn't have, or a file of it git can't read.
   Future<void> markCommit(
     int pageId,
     String sha, {
     required bool marked,
-  }) => _marking(pageId, marked, (read) => _commitIn(read, sha).changes);
+  }) => _marking(pageId, marked, (read) async {
+    final commit = _commitIn(read, sha);
+    try {
+      await _readFiles(read, {...commit.files});
+      return await _lensOf(read, commit);
+    } on ReviewGitException catch (error) {
+      throw DecisionService._invalid('the review can\'t be read: $error');
+    }
+  });
 
   /// [changes] of [read], with every change that makes the same change as
   /// one of them (S201; [ReviewChange.same]): a mark is the same change's,
@@ -1213,16 +1256,18 @@ final class ReviewService {
 
   /// Marks the changes [changesOf] names, or with [marked] false takes
   /// their marks back, with the changes that make the same change as one
-  /// of them ([_withSameIn]), then tells every device the review's state.
+  /// of them ([_withSameIn]), writes its record of the commits read
+  /// reviewed whole ([_keepReviewed]; S224), then tells every device the
+  /// review's state.
   Future<void> _marking(
     int pageId,
     bool marked,
-    List<String> Function(_ReadReview read) changesOf,
+    FutureOr<List<String>> Function(_ReadReview read) changesOf,
   ) async {
     await _reviewOf(pageId);
     await _inReview(pageId, () async {
       final read = await _readOf(pageId);
-      final changes = _withSameIn(read, changesOf(read));
+      final changes = _withSameIn(read, await changesOf(read));
       final now = _decisions._now().toUtc();
       await _decisions.withSession((session) async {
         if (marked) {
@@ -1243,12 +1288,59 @@ final class ReviewService {
           );
         }
       });
+      await _keepReviewed(
+        pageId,
+        read,
+        unmarked: marked ? const {} : await _writersOf(read, changes),
+      );
       _tell(
         pageId,
         ReviewEvent(kind: ReviewEventKind.state, state: await _stateOf(pageId)),
       );
       _workMoved(pageId);
     });
+  }
+
+  /// The commits of [read] that wrote [changes], by their keys, from their
+  /// files' reads ([_changesRead]), a folded file's one change's those that
+  /// changed it (S224): those a taken-back mark makes no longer reviewed
+  /// whole ([_keepReviewed]). Read for those files alone, as a mark's taking
+  /// back asks of them; a file git can't read gives none, logged.
+  Future<Set<String>> _writersOf(
+    _ReadReview read,
+    List<String> changes,
+  ) async {
+    final asked = changes.toSet();
+    final writers = <String>{};
+    for (final file in read.view.files) {
+      if (!file.changes.any((change) => asked.contains(change.id))) continue;
+      final source = read.sources
+          .where((source) => source.key == file.folder)
+          .firstOrNull;
+      if (source == null) continue;
+      final List<ReviewChange> its;
+      if (file.folded) {
+        its = [
+          file.changes.single.copyWith(
+            commits: read.touching[file.path] ?? const [],
+          ),
+        ];
+      } else {
+        try {
+          its = await _changesRead(read, source, file);
+        } on ReviewGitException catch (error) {
+          _decisions._log('${file.path}\'s changes not read: $error');
+          continue;
+        }
+      }
+      for (final change in its) {
+        if (!asked.contains(change.id)) continue;
+        for (final sha in change.commits) {
+          writers.add(source.commitKey(sha));
+        }
+      }
+    }
+    return writers;
   }
 
   /// Seen on review [pageId]: its head is the one you last looked at, for
@@ -1801,14 +1893,7 @@ final class ReviewService {
     final reviewed = _read[pageId] = await _compute(pageId);
     // A folder that left, or a base that moved, leaves its bases (S177).
     _keepBases(pageId);
-    await _decisions.withSession(
-      (session) => ReviewMark.db.deleteWhere(
-        session,
-        where: (t) =>
-            t.pageId.equals(pageId) &
-            t.change.notInSet(reviewed.pathOf.keys.toSet()),
-      ),
-    );
+    await _keepOnly(pageId, reviewed);
     final lines = <(String, String?)>[
       for (final folder in moved)
         if (was[folder.folder]!.head != folder.head)
@@ -1903,14 +1988,7 @@ final class ReviewService {
       final reviewed = _read[pageId] = await _compute(pageId);
       // A unit that left, or a base that moved, leaves its bases (S177).
       _keepBases(pageId);
-      await _decisions.withSession(
-        (session) => ReviewMark.db.deleteWhere(
-          session,
-          where: (t) =>
-              t.pageId.equals(pageId) &
-              t.change.notInSet(reviewed.pathOf.keys.toSet()),
-        ),
-      );
+      await _keepOnly(pageId, reviewed);
       _tell(
         pageId,
         ReviewEvent(
@@ -1927,6 +2005,10 @@ final class ReviewService {
         childOf: read.childOf,
         sources: read.sources,
         generated: read.generated,
+        diffs: read.diffs,
+        touching: read.touching,
+        blaming: read.blaming,
+        lenses: read.lenses,
       );
       _tell(
         pageId,
@@ -2835,14 +2917,7 @@ final class ReviewService {
     final read = _read[pageId] = await _compute(pageId);
     // A base that moved leaves its bases (S177).
     _keepBases(pageId);
-    await _decisions.withSession(
-      (session) => ReviewMark.db.deleteWhere(
-        session,
-        where: (t) =>
-            t.pageId.equals(pageId) &
-            t.change.notInSet(read.pathOf.keys.toSet()),
-      ),
-    );
+    await _keepOnly(pageId, read);
     if (head != row.head) {
       final subject =
           read.view.commits
@@ -2883,10 +2958,11 @@ final class ReviewService {
   /// that didn't move since is read from memory. A base is read once a
   /// definition or a hover there wrote its folder ([_baseFolder]); until
   /// then its lines take the grammar's colours alone, and a removal's
-  /// symbol is the head's where its lines went. A change too long to show
-  /// whole ([ReviewFile.folded]; S202), which the app asks once its fold
-  /// opened, takes its lines from its diff, read now, as its fold does
-  /// ([foldedChange]). Null for a binary or generated file, or one of no
+  /// symbol is the head's where its lines went. Its changes' lines are its
+  /// read's, as [changes] reads them for it alone, never blamed for this
+  /// (S224): a change too long to show whole ([ReviewFile.folded]; S202),
+  /// which the app asks once its fold opened, has its diff read now. Null
+  /// for a binary or generated file, or one of no
   /// language; and for none yet, the app
   /// asking again as it shows the file next: its server can't read it, its
   /// head wasn't read, as while Pause all holds, or its folder's base or
@@ -2926,18 +3002,11 @@ final class ReviewService {
       return languages.unservedAt(file.path) ? lackingAll() : null;
     }
     try {
+      // Its changes' lines from its read, as its changes show (S224).
       return await _codeOf(
         pageId,
         source,
-        file.folded
-            ? file.copyWith(
-                changes: [
-                  file.changes.single.copyWith(
-                    lines: await _foldedLinesOf(source, file),
-                  ),
-                ],
-              )
-            : file,
+        file.copyWith(changes: await _linesRead(read, source, file)),
       );
     } on LspUnstarted catch (error) {
       _decisions._log('review $pageId: $path\'s code can\'t be read: $error');
@@ -3252,44 +3321,351 @@ final class ReviewService {
     if (await gone.exists()) await gone.delete(recursive: true);
   }
 
-  /// Folded file [path]'s one change in review [pageId], a path carrying
-  /// its folder ([ReviewFile.path]), with its lines ([ReviewFile.folded];
-  /// S160, S202): its diff read now, as its fold opens, at the ends the
-  /// review was read at. Its lines are its hunks', in order, each with the
-  /// three lines around it; the view's change carries none of them. A
-  /// change too long to show whole has its lines' commits, blamed as any
-  /// change's; generated code's are never blamed nor given to its
-  /// language's server.
+  /// The changes of the file at [path] in review [pageId], a path carrying
+  /// its folder ([ReviewFile.path]), with their lines and the commits that
+  /// wrote them (S224; review.md, Code first): read for that file alone as
+  /// it shows, or as its fold opens ([ReviewFile.folded]; S160, S202), at
+  /// the ends the review was read at ([_readOfFile]); the view's changes
+  /// carry none of them. It waits behind none of the review's other work,
+  /// as [texts] doesn't. Null when its folder moved as it read, asked again
+  /// at its new head.
   ///
   /// Throws [AgentException]: `notFound` for no such review; `invalid` for
-  /// a file it doesn't hold folded, or one git can't read.
-  Future<ReviewChange> foldedChange(int pageId, String path) async {
+  /// a file it doesn't hold, or one git can't read.
+  Future<ReviewChanges?> changes(int pageId, String path) async {
     await _reviewOf(pageId);
-    return _inReview(pageId, () async {
-      final read = await _readOf(pageId);
-      final file = read.view.files
-          .where((file) => file.path == path && file.folded)
-          .firstOrNull;
-      final source = read.sources
-          .where((source) => source.key == file?.folder)
-          .firstOrNull;
-      if (file == null || source == null) {
-        throw DecisionService._invalid(
-          'the review holds no folded file $path',
-        );
+    final read =
+        _read[pageId] ??
+        await _inReview<_ReadReview>(pageId, () => _readOf(pageId));
+    final file = read.view.files.where((file) => file.path == path).firstOrNull;
+    final source = read.sources
+        .where((source) => source.key == file?.folder)
+        .firstOrNull;
+    if (file == null || source == null) {
+      throw DecisionService._invalid('the review holds no file $path');
+    }
+    final ends = _endReads.begin(
+      (pageId, source.key),
+      at: (base: source.base, head: source.at),
+    );
+    try {
+      final changes = await _changesRead(read, source, file);
+      if (!ends.lands) return null;
+      return ReviewChanges(
+        base: source.base,
+        head: source.at,
+        path: path,
+        changes: changes,
+      );
+    } on ReviewGitException catch (error) {
+      throw DecisionService._invalid('$path can\'t be read: $error');
+    } finally {
+      ends.end();
+    }
+  }
+
+  /// The lenses of [commits] of review [pageId], each by its key or its
+  /// sha, or its first 7 characters or more (S224; review.md, Code first):
+  /// the ids of the changes each wrote lines in ([_lensOf]), from the reads
+  /// of its files alone, in the review's order, at the ends its folder was
+  /// read at. Then every device is told the review's state, its rows
+  /// counted. Those it doesn't hold, and those whose folder moved as they
+  /// were read, are left out.
+  ///
+  /// Throws [AgentException]: `notFound` for no such review; `invalid` for
+  /// a file git can't read.
+  Future<List<ReviewCommitChanges>> commitChanges(
+    int pageId,
+    List<String> commits,
+  ) async {
+    await _reviewOf(pageId);
+    final read =
+        _read[pageId] ??
+        await _inReview<_ReadReview>(pageId, () => _readOf(pageId));
+    final asked = <String, ReviewCommit>{};
+    for (final commit in commits) {
+      if (_commitAmong(read.view.commits, commit) case final found?) {
+        asked[found.key ?? found.sha] = found;
       }
+    }
+    final answered = <ReviewCommitChanges>[];
+    // Those whose lenses this read reads, which every device is told.
+    final unread = [
+      for (final commit in asked.values)
+        if (!read.lenses.containsKey(commit.key ?? commit.sha)) commit,
+    ];
+    try {
+      // Every asked commit's files read together, as many at once as blames
+      // run, the reads their lenses share.
+      await _readFiles(read, {
+        for (final commit in unread) ...commit.files,
+      });
+      for (final MapEntry(key: key, value: commit) in asked.entries) {
+        final source = read.sources
+            .where((source) => source.key == commit.folder)
+            .firstOrNull;
+        if (source == null) continue;
+        final ends = _endReads.begin(
+          (pageId, source.key),
+          at: (base: source.base, head: source.at),
+        );
+        try {
+          final lens = await _lensOf(read, commit);
+          if (!ends.lands) continue;
+          answered.add(
+            ReviewCommitChanges(
+              commit: key,
+              base: source.base,
+              head: source.at,
+              changes: lens,
+            ),
+          );
+        } finally {
+          ends.end();
+        }
+      }
+    } on ReviewGitException catch (error) {
+      throw DecisionService._invalid('the review can\'t be read: $error');
+    }
+    if (unread.isNotEmpty) _lensesRead(pageId, read);
+    return answered;
+  }
+
+  /// Review [pageId]'s lenses read on [read], as [commitChanges] reads
+  /// them: in its turn, with [read] its read still, its record of what's
+  /// reviewed whole is written ([_keepReviewed]), and every device told its
+  /// state, those commits' rows counted.
+  void _lensesRead(int pageId, _ReadReview read) => unawaited(
+    _inReview(pageId, () async {
+      if (!identical(_read[pageId], read)) return;
+      await _keepReviewed(pageId, read);
+      _tell(
+        pageId,
+        ReviewEvent(kind: ReviewEventKind.state, state: await _stateOf(pageId)),
+      );
+    }).catchError((Object error) {
+      _decisions._log('review $pageId: its state not told: $error');
+    }),
+  );
+
+  /// The lens of [commit] of [read] (S224): the ids of the changes it
+  /// wrote lines in, of the files it changed ([ReviewCommit.files]), each
+  /// read alone ([_changesRead]), in the review's order; a folded file's
+  /// one change its when it changed the file, as `git log` said with the
+  /// list ([_ReadReview.touching]), its diff never read for it. Kept in
+  /// [read], so its state counts its row ([_ReadReview.lenses]). A commit
+  /// that changed none of the review's files has none, known with the
+  /// list.
+  ///
+  /// Throws [ReviewGitException] when git can't read a file.
+  Future<List<String>> _lensOf(_ReadReview read, ReviewCommit commit) {
+    final key = commit.key ?? commit.sha;
+    if (read.lenses[key] case final lens?) return Future.value(lens);
+    return read.lensing[key] ??= () async {
       try {
-        return file.changes.single.copyWith(
-          lines: await _foldedLinesOf(
-            source,
-            file,
-            blamed: file.generated ? null : _blamingIn(read, source),
-          ),
-        );
-      } on ReviewGitException catch (error) {
-        throw DecisionService._invalid('$path can\'t be read: $error');
+        final changes = <String>[];
+        final shown = commit.files.toSet();
+        for (final file in read.view.files) {
+          if (!shown.contains(file.path)) continue;
+          if (file.folded) {
+            if (read.touching[file.path]?.contains(commit.sha) ?? false) {
+              changes.add(file.changes.single.id);
+            }
+            continue;
+          }
+          final source = read.sources
+              .where((source) => source.key == file.folder)
+              .firstOrNull;
+          if (source == null) continue;
+          for (final change in await _changesRead(read, source, file)) {
+            if (change.commits.contains(commit.sha)) changes.add(change.id);
+          }
+        }
+        return read.lenses[key] = changes;
+      } finally {
+        unawaited(read.lensing.remove(key));
       }
-    });
+    }();
+  }
+
+  /// Reads the files at [paths] of [read] ([_changesRead]) as lenses read
+  /// them ([_lensOf]), those not folded, as many at once as blames run
+  /// ([_blamesAtOnce]), so the lenses that read them after find them
+  /// read.
+  ///
+  /// Throws [ReviewGitException] when git can't read one.
+  Future<void> _readFiles(_ReadReview read, Set<String> paths) async {
+    final files = [
+      for (final file in read.view.files)
+        if (paths.contains(file.path) && !file.folded) file,
+    ];
+    for (var start = 0; start < files.length; start += _blamesAtOnce) {
+      await Future.wait([
+        for (final file in files.skip(start).take(_blamesAtOnce))
+          if (read.sources
+                  .where((source) => source.key == file.folder)
+                  .firstOrNull
+              case final source?)
+            _changesRead(read, source, file),
+      ]);
+    }
+  }
+
+  /// [file]'s read in [source], review [read]'s folder it's in (S224):
+  /// kept in [_fileReads] by its folder, the ends it was read at and its
+  /// path, its diff the list's, held in [read], or for a folded file read
+  /// now ([_foldedDiffOf]), and its blame once asked ([_changesRead]).
+  _FileRead _readOfFile(_ReadReview read, _Source source, ReviewFile file) {
+    final key = [source.folder, source.base, source.at, file.path].join('\x00');
+    if (_fileReads.asked(key) case final kept?) return kept;
+    final diff = switch (read.diffs[file.path]) {
+      final held? when !file.folded => Future.value(held),
+      _ => _foldedDiffOf(source, file),
+    };
+    final made = _FileRead(diff);
+    _fileReads.keep(
+      key,
+      made,
+      diff.then(
+        (diff) => diff == null
+            ? 0
+            : [
+                for (final hunk in diff.hunks)
+                  for (final line in hunk.lines) line.text.length + 1,
+              ].fold<int>(0, (all, each) => all + each),
+      ),
+    );
+    return made;
+  }
+
+  /// [file]'s changes in [source], review [read]'s folder it's in, with
+  /// their lines, none of their commits: what its code and its places read
+  /// of it ([code], [_changedAt]), never blamed.
+  ///
+  /// Throws [ReviewGitException] when git can't read it.
+  Future<List<ReviewChange>> _linesRead(
+    _ReadReview read,
+    _Source source,
+    ReviewFile file,
+  ) async => _changesWith(
+    file,
+    await _readOfFile(read, source, file).diff,
+    blame: null,
+    order: const [],
+    touching: const [],
+  );
+
+  /// [file]'s changes in [source], review [read]'s folder it's in, with
+  /// their lines and the commits that wrote them (S224), as [changes]
+  /// gives them: its added lines' by blame over its folder's range, its
+  /// removed lines' the commit after the last each was in, by blame in
+  /// reverse ([_blameOf]), each change's those of its lines; a change with
+  /// no lines', as a binary file's or a bare rename's, and a folded file's
+  /// one change's, the commits that changed it ([_ReadReview.touching]).
+  /// Generated code is never blamed. Read once, then from [_fileReads].
+  ///
+  /// Throws [ReviewGitException] when git can't read it.
+  Future<List<ReviewChange>> _changesRead(
+    _ReadReview read,
+    _Source source,
+    ReviewFile file,
+  ) {
+    final kept = _readOfFile(read, source, file);
+    return kept.changes ??= () async {
+      try {
+        final diff = await kept.diff;
+        final (:shas, :order) = read.blaming[source.key]!;
+        return _changesWith(
+          file,
+          diff,
+          blame: diff == null || file.generated || diff.hunks.isEmpty
+              ? null
+              : await _blameOf(
+                  source.folder,
+                  source.range,
+                  diff,
+                  shas,
+                  read.childOf[source.key] ?? const {},
+                ),
+          order: order,
+          touching: read.touching[file.path] ?? const [],
+        );
+      } on Object {
+        // Read again as it's asked next.
+        kept.changes = null;
+        rethrow;
+      }
+    }();
+  }
+
+  /// [file]'s changes, the view's, with the lines of [diff], its diff, each
+  /// with the commit [blame] gives it, and the commits of [order], its
+  /// folder's, oldest first, that wrote them; a folded file's one change
+  /// with every hunk's lines, in order, and one with no lines, with the
+  /// commits of [touching] that changed it. None of their commits with no
+  /// [blame], but [touching]'s; a diff git no longer gives, none of their
+  /// lines.
+  static List<ReviewChange> _changesWith(
+    ReviewFile file,
+    DiffFile? diff, {
+    required _Blamed? blame,
+    required List<String> order,
+    required List<String> touching,
+  }) {
+    final hunks = diff?.hunks ?? const <DiffHunk>[];
+    if (file.folded || hunks.isEmpty) {
+      return [
+        file.changes.single.copyWith(
+          lines: [
+            for (final hunk in hunks)
+              for (final line in hunk.lines) _reviewLineOf(line, blame),
+          ],
+          commits: touching,
+        ),
+      ];
+    }
+    // Each hunk as the list made its change, its id and its same change
+    // kept.
+    return [
+      for (final (at, hunk) in hunks.indexed)
+        _changeOfHunk(
+          hunk,
+          id: file.changes[at].id,
+          blame: blame,
+          order: order,
+        ).copyWith(same: file.changes[at].same),
+    ];
+  }
+
+  /// [hunk] as a change of a review's file, by [id] (S115, S224): its
+  /// lines, each with the commit [blame] gives it ([_reviewLineOf]), the
+  /// commits of [order], oldest first, that wrote them, none with no
+  /// [blame], and the lines it removes and adds. What the list makes of a
+  /// hunk ([_reviewFileOf]), and a file's read ([_changesWith]).
+  static ReviewChange _changeOfHunk(
+    DiffHunk hunk, {
+    required String id,
+    required _Blamed? blame,
+    required List<String> order,
+  }) {
+    final lines = [for (final line in hunk.lines) _reviewLineOf(line, blame)];
+    final by = {for (final line in lines) ?line.commit};
+    return ReviewChange(
+      id: id,
+      oldStart: hunk.oldStart,
+      oldCount: hunk.oldCount,
+      newStart: hunk.newStart,
+      newCount: hunk.newCount,
+      lines: lines,
+      commits: [
+        for (final commit in order)
+          if (by.contains(commit)) commit,
+      ],
+      removed: lines
+          .where((line) => line.kind == ReviewLineKind.removed)
+          .length,
+      added: lines.where((line) => line.kind == ReviewLineKind.added).length,
+    );
   }
 
   /// Head folder [name] of [folder]'s repository, prepared at [at] with
@@ -3422,22 +3798,14 @@ final class ReviewService {
   static String _inFolder(String dir, String name) =>
       dir.isEmpty ? name : '$dir/$name';
 
-  /// The lines of [file], folded in [source] ([ReviewFile.folded]), at the
-  /// ends the review was read at (S160, S202): its diff read now, its
-  /// hunks' lines in order, each with the three lines around it. What its
-  /// fold shows ([foldedChange]), and what a place in it is changed by
-  /// ([_changedAt]). With [blamed], read, the commits that wrote [file]'s
-  /// lines, of [shas] over its folder's range, as [_computeIn] blames any
-  /// change's, a removed line's the one after the last it was in, by
-  /// [childOf]: a change too long to show whole counts as any; generated
-  /// code's is never blamed.
+  /// The diff of [file], folded in [source] ([ReviewFile.folded]), at the
+  /// ends the review was read at (S160, S202): read now, for it alone, its
+  /// hunks with the three lines around each, as the list's diff leaves a
+  /// folded file's unread. What its read takes ([_readOfFile]). Null for
+  /// one git no longer gives.
   ///
   /// Throws [ReviewGitException] when git can't read it.
-  Future<List<ReviewLine>> _foldedLinesOf(
-    _Source source,
-    ReviewFile file, {
-    ({Set<String> shas, Map<String, String> childOf})? blamed,
-  }) async {
+  Future<DiffFile?> _foldedDiffOf(_Source source, ReviewFile file) async {
     String localOf(String path) =>
         source.key.isEmpty ? path : path.substring(source.key.length + 1);
     final local = localOf(file.path);
@@ -3453,9 +3821,24 @@ final class ReviewService {
           ':(top,literal)$each',
       ],
     );
-    final read = diff.where((each) => each.path == local).firstOrNull;
+    return diff.where((each) => each.path == local).firstOrNull;
+  }
+
+  /// The lines of [file], folded in [source], as its diff gives them
+  /// ([_foldedDiffOf]), each with the commit that wrote it, of [blamed]'s
+  /// shas over [source]'s range, a removed line's the one after the last
+  /// it was in, by its childOf: what Only its changes shows of a folded
+  /// file asked by its path ([commitDiff]).
+  ///
+  /// Throws [ReviewGitException] when git can't read it.
+  Future<List<ReviewLine>> _foldedLinesOf(
+    _Source source,
+    ReviewFile file, {
+    required ({Set<String> shas, Map<String, String> childOf}) blamed,
+  }) async {
+    final read = await _foldedDiffOf(source, file);
     if (read == null) return const [];
-    final blame = blamed == null
+    final blame = read.hunks.isEmpty
         ? null
         : await _blameOf(
             source.folder,
@@ -3469,19 +3852,6 @@ final class ReviewService {
         for (final line in hunk.lines) _reviewLineOf(line, blame),
     ];
   }
-
-  /// What [source]'s changes are blamed over in [read] ([_foldedLinesOf]):
-  /// its commits' shas, and the commit after each.
-  static ({Set<String> shas, Map<String, String> childOf}) _blamingIn(
-    _ReadReview read,
-    _Source source,
-  ) => (
-    shas: {
-      for (final commit in read.view.commits)
-        if (commit.folder == source.key) commit.sha,
-    },
-    childOf: read.childOf[source.key] ?? const {},
-  );
 
   /// The lines [from] to [to], from 1, of the file at [path] in review
   /// [pageId]'s folder it's in, a path carrying its folder
@@ -3979,7 +4349,7 @@ final class ReviewService {
   /// whole, with no lines, counting what it removes and adds; with
   /// [path], a path carrying its folder ([ReviewFile.path]), that file
   /// alone, a folded one's lines read as its fold opening reads them
-  /// ([foldedChange]). [commit] is one the review lists, or one a force
+  /// ([changes]). [commit] is one the review lists, or one a force
   /// push replaced ([ReviewView.pushes]): its key ([ReviewCommit.key]),
   /// else its sha, or that sha's first 7 characters or more, as
   /// [markCommit] takes it. Its changes' ids are read as the review's are;
@@ -4054,14 +4424,15 @@ final class ReviewService {
                   if (line.kind == ReviewLineKind.removed)
                     line.oldLine!: found.sha,
             },
-            touching: [found.sha],
           ),
           commits: [found.sha],
+          touching: [found.sha],
           folded: diffs.folded[file.path],
           generated: apart.contains(file.path),
+          uncommitted: found.uncommitted,
         );
         // A folded file asked for by its path, its lines read as its fold
-        // opening reads them ([foldedChange]).
+        // opening reads them ([changes]).
         files.add(
           !listed.folded || local == null
               ? listed
@@ -4124,19 +4495,23 @@ final class ReviewService {
   /// [file] of [source]'s diff as the review lists it (S115, S200), its
   /// path carrying [source]'s key: its changes, by [ids], each line with
   /// the commit [blame] gives it ([_reviewLineOf]), and each change with
-  /// those of [commits], in their order, that wrote its lines; a file with
-  /// no hunks, one folded ([folded], what it adds and removes, as numstat
-  /// counts them; S160, S202), binary or a bare rename, with one change
-  /// with no lines, whose commits are those that changed it; and whether
-  /// it's generated code ([generated]; S160).
+  /// those of [commits], in their order, that wrote its lines, none with
+  /// no [blame], and the lines it removes and adds; a file with no hunks,
+  /// one folded ([folded], what it adds and removes, as numstat counts
+  /// them; S160, S202), binary or a bare rename, with one change with no
+  /// lines, whose commits are [touching], those that changed it; whether
+  /// it's generated code ([generated]; S160), and whether what isn't
+  /// committed changed it ([uncommitted]; S130).
   static ReviewFile _reviewFileOf(
     _Source source,
     DiffFile file, {
     required List<String> ids,
-    required _Blamed blame,
+    required _Blamed? blame,
     required List<String> commits,
+    required List<String> touching,
     required ({int added, int removed})? folded,
     required bool generated,
+    required bool uncommitted,
   }) {
     final changes = <ReviewChange>[
       // A folded file's one change, marked whole, holds the lines it
@@ -4149,28 +4524,13 @@ final class ReviewService {
           newStart: 0,
           newCount: folded?.added ?? 0,
           lines: const [],
-          commits: blame.touching,
+          commits: touching,
+          removed: folded?.removed ?? 0,
+          added: folded?.added ?? 0,
         ),
       for (final (at, hunk) in file.hunks.indexed)
-        if ([
-              for (final line in hunk.lines) _reviewLineOf(line, blame),
-            ]
-            case final lines)
-          if ({for (final line in lines) ?line.commit} case final by)
-            ReviewChange(
-              id: ids[at],
-              oldStart: hunk.oldStart,
-              oldCount: hunk.oldCount,
-              newStart: hunk.newStart,
-              newCount: hunk.newCount,
-              lines: lines,
-              commits: [
-                for (final commit in commits)
-                  if (by.contains(commit)) commit,
-              ],
-            ),
+        _changeOfHunk(hunk, id: ids[at], blame: blame, order: commits),
     ];
-    final uncommitted = source.uncommitted;
     final ends = (
       base: _noBlob.hasMatch(file.oldBlob) ? null : file.oldBlob,
       head: _noBlob.hasMatch(file.newBlob) ? null : file.newBlob,
@@ -4179,9 +4539,7 @@ final class ReviewService {
       path: source.pathOf(file.path),
       folder: source.key,
       folderPath: file.path,
-      uncommitted:
-          uncommitted != null &&
-          changes.any((change) => change.commits.contains(uncommitted)),
+      uncommitted: uncommitted,
       status: _statusOf(file.status),
       from: file.status == 'R' ? source.pathOf(file.from!) : null,
       generated: generated,
@@ -4224,17 +4582,15 @@ final class ReviewService {
   /// carrying [source]'s key; one outside both, as an SDK's, by its full
   /// path. Its line's text is its file's at that end, else on disk, each
   /// file read and split into lines once into [files]. It's changed on a
-  /// line review [pageId] adds, at the head, or removes, at the base, a
-  /// generated file's read from its diff once into [generated], and
-  /// generated in a file the review sets apart (S160, S162). Null for no
-  /// file's.
+  /// line review [pageId] adds, at the head, or removes, at the base, as
+  /// its file's read gives them ([_changedAt]), and generated in a file
+  /// the review sets apart (S160, S162). Null for no file's.
   Future<ReviewPlace?> _placeOf(
     int pageId,
     _Source source,
     _Folders folders,
     CodePlace place, {
     required Map<String, Future<_PlaceFile>> files,
-    required Map<String, Future<List<ReviewLine>>> generated,
   }) async {
     final uri = Uri.tryParse(place.uri);
     if (uri == null || !uri.isScheme('file')) return null;
@@ -4270,7 +4626,7 @@ final class ReviewService {
       text: start.line < lines.length ? lines[start.line] : '',
       changed:
           (atBase || atHead) &&
-          await _changedAt(pageId, source, path, side, start.line, generated),
+          await _changedAt(pageId, path, side, start.line),
       generated: _generatedAt(pageId, source, path, local, text ?? ''),
     );
   }
@@ -4302,41 +4658,39 @@ final class ReviewService {
 
   /// Whether line [line], from 0, of the file at [path] of review
   /// [pageId], a path carrying its folder, is one of its changes' lines at
-  /// [side]: one added, at the head, or one removed, at the base. A
-  /// folded file's change holds no lines ([ReviewFile.folded]): its diff,
-  /// in [source], gives them, read once into [generated]; unchanged when
-  /// git can't read it, logged.
+  /// [side]: one added, at the head, or one removed, at the base, as its
+  /// read gives them, for it alone (S224; [_linesRead]); unchanged when git
+  /// can't read it, logged.
   Future<bool> _changedAt(
     int pageId,
-    _Source source,
     String path,
     ReviewSide side,
     int line,
-    Map<String, Future<List<ReviewLine>>> generated,
   ) async {
     final atBase = side == ReviewSide.base;
-    for (final file in _read[pageId]?.view.files ?? const <ReviewFile>[]) {
+    final read = _read[pageId];
+    if (read == null) return false;
+    for (final file in read.view.files) {
       if ((atBase ? file.from ?? file.path : file.path) != path) continue;
-      final List<ReviewLine> lines;
-      if (file.folded && file.changes.every((change) => change.lines.isEmpty)) {
-        try {
-          lines = await (generated[file.path] ??= _foldedLinesOf(
-            source,
-            file,
-          ));
-        } on ReviewGitException catch (error) {
-          _decisions._log(
-            'review $pageId: $path\'s changes not read: ${error.message}',
-          );
-          return false;
-        }
-      } else {
-        lines = [for (final change in file.changes) ...change.lines];
+      final source = read.sources
+          .where((source) => source.key == file.folder)
+          .firstOrNull;
+      if (source == null) return false;
+      final List<ReviewChange> changes;
+      try {
+        changes = await _linesRead(read, source, file);
+      } on ReviewGitException catch (error) {
+        _decisions._log(
+          'review $pageId: $path\'s changes not read: ${error.message}',
+        );
+        return false;
       }
-      return lines.any(
-        (at) => atBase
-            ? at.kind == ReviewLineKind.removed && at.oldLine == line + 1
-            : at.kind == ReviewLineKind.added && at.newLine == line + 1,
+      return changes.any(
+        (change) => change.lines.any(
+          (at) => atBase
+              ? at.kind == ReviewLineKind.removed && at.oldLine == line + 1
+              : at.kind == ReviewLineKind.added && at.newLine == line + 1,
+        ),
       );
     }
     return false;
@@ -4783,9 +5137,17 @@ final class ReviewService {
   /// The folder of review [pageId] [path] is in, a path carrying its
   /// folder ([ReviewFile.path]), with its path there; the longest key
   /// that starts it, else the folder the chat started in. Null for none.
-  ({_Source source, String local})? _sourceFor(int pageId, String path) {
+  ({_Source source, String local})? _sourceFor(int pageId, String path) =>
+      _sourceIn(_sourcesOf(pageId), path);
+
+  /// The folder of [sources], a review's, [path] is in, as [_sourceFor]
+  /// finds it.
+  static ({_Source source, String local})? _sourceIn(
+    List<_Source> sources,
+    String path,
+  ) {
     _Source? found;
-    for (final source in _sourcesOf(pageId)) {
+    for (final source in sources) {
       final fits = source.key.isEmpty || path.startsWith('${source.key}/');
       if (fits && (found == null || source.key.length > found.key.length)) {
         found = source;
@@ -4814,10 +5176,13 @@ final class ReviewService {
     ].join('/');
   }
 
-  /// Review [pageId] read from git, folder by folder ([_computeIn]): its
-  /// files and their changes, each line with the commit that wrote or
-  /// removed it, and its commits; a chat's work's folders each a group,
-  /// its files' paths carrying their folder's key.
+  /// Review [pageId] read from git, folder by folder ([_computeIn]), as
+  /// its list (S224; review.md, Code first): its files and their changes,
+  /// none of their lines nor their commits, which are read for each file
+  /// alone as it's asked ([changes]), and its commits, none of their
+  /// lenses read ([commitChanges]) but those of a commit that changed none
+  /// of its files, none; a chat's work's folders each a group, its files'
+  /// paths carrying their folder's key. No file is blamed.
   ///
   /// Throws [AgentException] `invalid` when git can't read it.
   Future<_ReadReview> _compute(int pageId) async {
@@ -4826,19 +5191,36 @@ final class ReviewService {
       for (final source in _sourcesOf(pageId))
         if (source.shown) source,
     ];
-    final files = <ReviewFile>[];
+    final listed = <ReviewFile>[];
     final commits = <ReviewCommit>[];
     final pathOf = <String, String>{};
     final childOf = <String, Map<String, String>>{};
     final generated = <String, GeneratedCode>{};
+    final diffs = <String, DiffFile>{};
+    final touching = <String, List<String>>{};
+    final blaming = <String, ({Set<String> shas, List<String> order})>{};
     for (final source in sources) {
       final read = await _computeIn(pageId, row, source);
-      files.addAll(read.files);
+      listed.addAll(read.files);
       commits.addAll(read.commits);
       pathOf.addAll(read.pathOf);
       childOf[source.key] = read.childOf;
       generated[source.key] = read.generated;
+      diffs.addAll(read.diffs);
+      touching.addAll(read.touching);
+      blaming[source.key] = (shas: read.order.toSet(), order: read.order);
     }
+    // The same change in several places, one (S201), told by their lines,
+    // which the list then leaves out.
+    final files = [
+      for (final file in withSameChanges(listed))
+        file.copyWith(
+          changes: [
+            for (final change in file.changes)
+              change.copyWith(lines: const [], commits: const []),
+          ],
+        ),
+    ];
     final first = sources.firstOrNull;
     final where = await _whereOf(row);
     final shown = {for (final source in sources) source.key};
@@ -4852,8 +5234,7 @@ final class ReviewService {
         baseBranch: first?.baseBranch ?? row.baseBranch,
         base: first?.base ?? row.base,
         head: first?.at ?? row.head,
-        // The same change in several places, one (S201).
-        files: withSameChanges(files),
+        files: files,
         commits: commits,
         pushes: [
           for (final push in await _pushesOf(pageId))
@@ -4894,6 +5275,14 @@ final class ReviewService {
       childOf: childOf,
       sources: sources,
       generated: generated,
+      diffs: diffs,
+      touching: touching,
+      blaming: blaming,
+      lenses: {
+        // A commit that changed none of its files wrote none of its changes.
+        for (final commit in commits)
+          if (commit.files.isEmpty) commit.key ?? commit.sha: const <String>[],
+      },
     );
   }
 
@@ -4924,14 +5313,21 @@ final class ReviewService {
     return view.copyWith(path: where.path, wslDistro: where.wslDistro);
   }
 
-  /// [source]'s part of review [pageId], [row]: its files and their
-  /// changes, each line with the commit that wrote or removed it, and its
+  /// [source]'s part of review [pageId], [row], as its list (S224;
+  /// review.md, Code first): its files and their changes, each with its
+  /// lines, which [_compute] tells the same changes by and leaves out, and
+  /// none of their commits, never blamed; its diff of each file, by its
+  /// path in the review, for its read as it's asked ([_readOfFile]); its
   /// commits, what isn't committed last as its own (S130), each keyed by
-  /// [source]'s key; and what its repository sets apart as generated code
-  /// (S160), each file's [ReviewFile.generated], and the files that come
-  /// folded ([ReviewFile.folded]; S202). A chat's work leaves out
-  /// the files another chat's tools wrote there ([_leftOutIn]), and then
-  /// the commits that wrote nothing else.
+  /// [source]'s key, oldest first, their shas in [order], with the files
+  /// each changed, by every name each had, as one `git log` lists them
+  /// ([ReviewGit.changedIn]), and none of their lenses; each file's commits
+  /// that changed it, by its path in the review; and what its repository
+  /// sets apart as generated code (S160), each file's
+  /// [ReviewFile.generated], and the files that come folded
+  /// ([ReviewFile.folded]; S202). A chat's work leaves out the files another
+  /// chat's tools wrote there ([_leftOutIn]), and then the commits that
+  /// changed none of the others.
   Future<
     ({
       List<ReviewFile> files,
@@ -4939,6 +5335,9 @@ final class ReviewService {
       Map<String, String> pathOf,
       Map<String, String> childOf,
       GeneratedCode generated,
+      Map<String, DiffFile> diffs,
+      Map<String, List<String>> touching,
+      List<String> order,
     })
   >
   _computeIn(int pageId, Review row, _Source source) async {
@@ -4949,10 +5348,15 @@ final class ReviewService {
     final GeneratedCode generated;
     final Set<String> apart;
     // The files that come folded, by their paths in [folder], none of their
-    // lines kept (S160, S202): how many each adds and removes, and the
-    // commits that changed it.
+    // lines kept (S160, S202): how many each adds and removes.
     final Map<String, ({int added, int removed})> foldedFiles;
-    final Map<String, List<String>> touched;
+    // What each commit changed, by its paths in [folder], and the renames
+    // it made, by which a file's names over the range are known (S224).
+    final ({
+      Map<String, List<String>> touched,
+      List<(String, String)> renamed,
+    })
+    changed;
     try {
       final diffs = await _diffIn(pageId, row, source);
       files = diffs.files;
@@ -4960,10 +5364,7 @@ final class ReviewService {
       generated = diffs.generated;
       apart = {for (final file in diffs.apart) file.path};
       foldedFiles = diffs.folded;
-      touched = await _git.touchedBy(folder, source.range, [
-        for (final file in files)
-          if (foldedFiles.containsKey(file.path)) ...[file.path, ?file.from],
-      ]);
+      changed = await _git.changedIn(folder, source.range);
       // A PR's as gh lists them, with its authors' names there, those
       // base..head holds alone: a list from before its base moved keeps
       // commits the base took.
@@ -4992,7 +5393,7 @@ final class ReviewService {
     } on ReviewGitException catch (error) {
       throw DecisionService._invalid('the review can\'t be read: $error');
     }
-    final shas = {for (final commit in commits) commit.sha};
+    final order = [for (final commit in commits) commit.sha];
     // A removed line's commit is the one after the last it was in.
     final childOf = <String, String>{};
     for (final commit in commits) {
@@ -5000,48 +5401,36 @@ final class ReviewService {
         childOf.putIfAbsent(parent, () => commit.sha);
       }
     }
-    final range = source.range;
-    final blamed = <_Blamed>[];
-    for (var start = 0; start < files.length; start += _blamesAtOnce) {
-      blamed.addAll(
-        await Future.wait([
-          for (final file in files.skip(start).take(_blamesAtOnce))
-            // A folded file is never blamed (S160, S202): its one change's
-            // commits are those that changed it.
-            if (foldedFiles.containsKey(file.path))
-              Future.value((
-                added: const <int, String>{},
-                removed: const <int, String>{},
-                touching: [
-                  for (final commit in commits)
-                    if ({
-                      ...?touched[file.path],
-                      ...?touched[file.from],
-                    }.contains(commit.sha))
-                      commit.sha,
-                ],
-              ))
-            else
-              _blameOf(folder, range, file, shas, childOf),
-        ]),
-      );
-    }
     final reviewFiles = <ReviewFile>[];
     final pathOf = <String, String>{};
-    for (final (index, file) in files.indexed) {
+    final diffsOf = <String, DiffFile>{};
+    final touching = <String, List<String>>{};
+    final changersOf = _changersIn(changed);
+    for (final file in files) {
+      final by = changersOf(file);
+      final changedBy = [
+        for (final sha in order)
+          if (by.contains(sha)) sha,
+      ];
       final listed = _reviewFileOf(
         source,
         file,
         ids: await _changeIdsIn(source, file),
-        blame: blamed[index],
-        commits: [for (final commit in commits) commit.sha],
+        blame: null,
+        commits: order,
+        touching: changedBy,
         folded: foldedFiles[file.path],
         generated: apart.contains(file.path),
+        uncommitted:
+            source.uncommitted != null &&
+            changedBy.contains(source.uncommitted),
       );
       for (final change in listed.changes) {
         pathOf[change.id] = listed.path;
       }
       reviewFiles.add(listed);
+      diffsOf[listed.path] = file;
+      touching[listed.path] = changedBy;
     }
     // The units of Ruddr's team that landed its commits (S199).
     final landed =
@@ -5053,15 +5442,14 @@ final class ReviewService {
     return (
       files: reviewFiles,
       // Where another chat's files are left out, so are the commits that
-      // wrote nothing of this one's.
+      // changed none of this one's.
       commits: [
         for (final commit in commits)
-          if (leftOut.isEmpty ||
-              reviewFiles.any(
-                (file) => file.changes.any(
-                  (change) => change.commits.contains(commit.sha),
-                ),
-              ))
+          if ([
+                for (final file in reviewFiles)
+                  if (touching[file.path]!.contains(commit.sha)) file.path,
+              ]
+              case final changed when leftOut.isEmpty || changed.isNotEmpty)
             ReviewCommit(
               sha: commit.sha,
               key: source.commitKey(commit.sha),
@@ -5070,18 +5458,10 @@ final class ReviewService {
               subject: commit.subject,
               author: commit.author,
               at: commit.at,
-              files: [
-                for (final file in reviewFiles)
-                  if (file.changes.any(
-                    (change) => change.commits.contains(commit.sha),
-                  ))
-                    file.path,
-              ],
-              changes: [
-                for (final file in reviewFiles)
-                  for (final change in file.changes)
-                    if (change.commits.contains(commit.sha)) change.id,
-              ],
+              files: changed,
+              // Its lens, read as it's asked; one that changed none of the
+              // files wrote none of their changes.
+              changes: changed.isEmpty ? const [] : null,
               parents: commit.parents,
               message: commit.sha == source.uncommitted ? null : commit.message,
               landed: switch (landed[commit.sha]) {
@@ -5100,7 +5480,52 @@ final class ReviewService {
       pathOf: pathOf,
       childOf: childOf,
       generated: generated,
+      diffs: diffsOf,
+      touching: touching,
+      order: order,
     );
+  }
+
+  /// The commits of [changed], one `git log`'s of a range
+  /// ([ReviewGit.changedIn]), that changed each file, by every name it had
+  /// over the range, as blame follows a rename (S224): one read of a
+  /// range's commits for a review's list and Code's Work count alike.
+  static Set<String> Function(DiffFile file) _changersIn(
+    ({Map<String, List<String>> touched, List<(String, String)> renamed})
+    changed,
+  ) {
+    final namesOf = _namesOver(changed.renamed);
+    return (file) => {
+      for (final name in {
+        ...namesOf(file.path),
+        if (file.from case final from?) ...namesOf(from),
+      })
+        ...?changed.touched[name],
+    };
+  }
+
+  /// The names a file had over a range, by any one of them, as [renamed],
+  /// the range's renames, each from a path to the one it took, link them
+  /// (S224): a file renamed and renamed back has both, as blame follows it
+  /// through both. A name no rename touched is its own alone.
+  static Set<String> Function(String path) _namesOver(
+    List<(String, String)> renamed,
+  ) {
+    final linked = <String, Set<String>>{};
+    for (final (from, to) in renamed) {
+      linked.putIfAbsent(from, () => {}).add(to);
+      linked.putIfAbsent(to, () => {}).add(from);
+    }
+    return (path) {
+      final names = {path};
+      final next = [path];
+      while (next.isNotEmpty) {
+        for (final name in linked[next.removeLast()] ?? const <String>{}) {
+          if (names.add(name)) next.add(name);
+        }
+      }
+      return names;
+    };
   }
 
   /// [source]'s files in review [pageId], [row] (S160; S159), as its diff
@@ -5152,7 +5577,7 @@ final class ReviewService {
         !leftOut.contains(file.path) &&
         (file.from == null || !leftOut.contains(file.from));
     // Its files first, none of their lines: a folded one's diff is read
-    // only as it opens ([foldedChange]).
+    // only as it opens ([changes]).
     // Its files and their counts, in one read (S205).
     final whole = await _git.listed(folder, source.base, source.at);
     final listed = [
@@ -5319,8 +5744,10 @@ final class ReviewService {
       }
     }
 
-    // A folded file's one change, which holds none of its lines.
-    void countFolded(({int added, int removed}) counted) {
+    // A file by the lines it adds and removes: a folded file's one change,
+    // which holds none of its lines, and any file of the review's list
+    // (S224).
+    void countLines(({int added, int removed}) counted) {
       files++;
       added += counted.added;
       removed += counted.removed;
@@ -5328,19 +5755,14 @@ final class ReviewService {
 
     if (_read[pageId] case final read?) {
       final state = await _stateOf(pageId);
+      // By its changes' counts, as its list holds none of their lines
+      // (S224).
       for (final file in read.view.files) {
         if (file.generated) continue;
-        if (file.folded) {
-          countFolded((
-            added: file.changes.single.newCount,
-            removed: file.changes.single.oldCount,
-          ));
-          continue;
-        }
-        count([
-          for (final change in file.changes)
-            for (final line in change.lines) line.kind,
-        ]);
+        countLines((
+          added: file.changes.fold(0, (all, change) => all + change.added),
+          removed: file.changes.fold(0, (all, change) => all + change.removed),
+        ));
       }
       return (
         files: files,
@@ -5369,7 +5791,7 @@ final class ReviewService {
         for (final file in diffs.files) {
           if (apart.contains(file.path)) continue;
           if (diffs.folded[file.path] case final counted?) {
-            countFolded(counted);
+            countLines(counted);
           } else {
             count([
               for (final hunk in file.hunks)
@@ -5398,15 +5820,12 @@ final class ReviewService {
         // Where another chat's files are left out, so are the commits
         // that changed none of its own.
         if (diffs.leftOut.isNotEmpty) {
+          // By the same read of the range as its review's (S224).
+          final changersOf = _changersIn(
+            await _git.changedIn(source.folder, source.range),
+          );
           final own = {
-            for (final touching in (await _git.touchedBy(
-              source.folder,
-              source.range,
-              [
-                for (final file in diffs.files) ...[file.path, ?file.from],
-              ],
-            )).values)
-              ...touching,
+            for (final file in diffs.files) ...changersOf(file),
           };
           shas = [
             for (final sha in shas)
@@ -5429,10 +5848,10 @@ final class ReviewService {
     );
   });
 
-  /// Which of [shas] wrote [file]'s lines over [range]: its added lines' by
-  /// their numbers at the head, by blame; its removed lines' by their
-  /// numbers at the base, the commit after the last each was in, by
-  /// blame in reverse; a file with no lines', the commits that changed it.
+  /// Which of [shas] wrote [file]'s lines over [range], [file] a diff's
+  /// with hunks: its added lines' by their numbers at the head, by blame;
+  /// its removed lines' by their numbers at the base, the commit after the
+  /// last each was in, by blame in reverse.
   Future<_Blamed> _blameOf(
     String folder,
     String range,
@@ -5440,16 +5859,6 @@ final class ReviewService {
     Set<String> shas,
     Map<String, String> childOf,
   ) async {
-    if (file.hunks.isEmpty) {
-      return (
-        added: const <int, String>{},
-        removed: const <int, String>{},
-        touching: await _git.touching(folder, range, [
-          file.path,
-          ?file.from,
-        ], shas),
-      );
-    }
     bool has(ReviewLineKind kind) =>
         file.hunks.any((hunk) => hunk.lines.any((line) => line.kind == kind));
     final added = <int, String>{};
@@ -5475,7 +5884,7 @@ final class ReviewService {
         }
       }
     }
-    return (added: added, removed: removed, touching: const <String>[]);
+    return (added: added, removed: removed);
   }
 
   /// Review [pageId]'s state now: your marks on its changes at its head,
@@ -5483,9 +5892,15 @@ final class ReviewService {
   /// their commits, and each file's and commit's group, generated code
   /// apart and left out of a commit's count (S160); a chat's work's per
   /// folder (S130), its commits by their keys.
+  ///
+  /// It reads nothing of git beyond its listing and the commits since your
+  /// Seen (S224; review-open/p1 A, the list first, the rest after), and
+  /// starts no read: what its notes need of git, the commits a waiting
+  /// note is on and whether a note's lines changed since, is taken as read
+  /// before, from the notes' record. What isn't is read once it's told
+  /// ([_readNotes]); until then a note stands as its thread puts it.
   Future<ReviewState> _stateOf(int pageId) async {
     final read = _read[pageId]!;
-    final page = _pages._rows[pageId]!;
     final kept = await _decisions.withSession(
       (session) =>
           ReviewMark.db.find(session, where: (t) => t.pageId.equals(pageId)),
@@ -5494,16 +5909,12 @@ final class ReviewService {
       for (final mark in kept)
         if (read.pathOf.containsKey(mark.change)) mark.change,
     };
-    final thread = await _pages._threadOf(page);
-    final notes = _notesIn(thread);
-    final unread = PageService._unreadIn(thread, page).toSet();
-    final waiting = [
-      for (final note in notes)
-        if (unread.contains(note.id) && _agentSaidLast(thread, note.id)) note,
-    ];
-    final waitingOn = {
-      for (final note in waiting) ...await _commitsOfNote(pageId, read, note),
+    final (:notes, :findings, :waiting) = await _notesNow(pageId);
+    final waitingOn = <String>{
+      for (final note in waiting) ...?await _commitsOfNote(pageId, note),
     };
+    // A finding's too, as its unit's next round moves its lines (S131).
+    final changedNotes = _changedIn(pageId, [...notes, ...findings]);
     final since = <String>[];
     // Where your last review stood on each folder's line (S200).
     final stood = <ReviewSeen>[];
@@ -5533,30 +5944,41 @@ final class ReviewService {
         ),
       );
     }
-    // Generated code's changes, which no count holds (S160).
-    final generated = {
-      for (final file in read.view.files)
-        if (file.generated)
-          for (final change in file.changes) change.id,
+    final generated = _generatedIn(read);
+    List<String> countedOf(List<String> changes) =>
+        _countedOf(changes, generated);
+    ReviewGroup groupOf(List<String> changes, bool waits) => _groupOf(
+      changes,
+      waits: waits,
+      marked: marked,
+      generated: generated,
+    );
+    // Where a commit whose lens isn't read stands from the list's first
+    // moment (S224): as the review last read it reviewed whole, or of
+    // generated code alone by the files it changed.
+    final recorded = {
+      for (final kept in await _decisions.withSession(
+        (session) => ReviewedCommit.db.find(
+          session,
+          where: (t) => t.pageId.equals(pageId),
+        ),
+      ))
+        kept.commit,
     };
-    // A commit's changes outside generated code.
-    List<String> countedOf(List<String> changes) => [
-      for (final change in changes)
-        if (!generated.contains(change)) change,
-    ];
-    // A commit of generated code alone stands apart until each of its
-    // changes is marked: you never looked at it.
-    ReviewGroup groupOf(List<String> changes, bool waits) {
+    final generatedFiles = {
+      for (final file in read.view.files)
+        if (file.generated) file.path,
+    };
+    ReviewGroup unreadGroupOf(ReviewCommit commit, bool waits) {
       if (waits) return ReviewGroup.waitingOnYou;
-      final counted = countedOf(changes);
-      if (counted.isEmpty && changes.isNotEmpty) {
-        return changes.every(marked.contains)
-            ? ReviewGroup.reviewed
-            : ReviewGroup.generated;
+      if (recorded.contains(commit.key ?? commit.sha)) {
+        return ReviewGroup.reviewed;
       }
-      return counted.any((change) => !marked.contains(change))
-          ? ReviewGroup.toReview
-          : ReviewGroup.reviewed;
+      if (commit.files.isNotEmpty &&
+          commit.files.every(generatedFiles.contains)) {
+        return ReviewGroup.generated;
+      }
+      return ReviewGroup.toReview;
     }
 
     // The bases exported now, by their folders' commit keys, from the disk
@@ -5600,26 +6022,407 @@ final class ReviewService {
               marked: changes.where(marked.contains).length,
             ),
       ],
+      // A commit's counted once its lens is read (S224): until then, none.
       commits: [
         for (final commit in read.view.commits)
-          if (countedOf(commit.changes) case final counted)
-            ReviewRow(
-              key: commit.key ?? commit.sha,
-              group: groupOf(
-                commit.changes,
-                waitingOn.contains(commit.key ?? commit.sha),
+          if (commit.key ?? commit.sha case final key)
+            if (read.lenses[key] case final lens?)
+              ReviewRow(
+                key: key,
+                group: groupOf(lens, waitingOn.contains(key)),
+                changes: countedOf(lens).length,
+                marked: countedOf(lens).where(marked.contains).length,
+              )
+            else
+              ReviewRow(
+                key: key,
+                group: unreadGroupOf(commit, waitingOn.contains(key)),
               ),
-              changes: counted.length,
-              marked: counted.where(marked.contains).length,
-            ),
       ],
-      // A finding's too, as its unit's next round moves its lines (S131).
-      changed: await _changedIn(pageId, [
-        ...notes,
-        ..._notesIn(thread, kind: 'finding'),
-      ]),
+      changed: changedNotes,
     );
   }
+
+  /// Review [pageId]'s notes on lines, its findings, and those of its
+  /// notes that wait on you: unread, its agent's word their last.
+  Future<
+    ({
+      List<_LinesNote> notes,
+      List<_LinesNote> findings,
+      List<_LinesNote> waiting,
+    })
+  >
+  _notesNow(int pageId) async {
+    final page = _pages._rows[pageId]!;
+    final thread = await _pages._threadOf(page);
+    final notes = _notesIn(thread);
+    final unread = PageService._unreadIn(thread, page).toSet();
+    return (
+      notes: notes,
+      findings: _notesIn(thread, kind: 'finding'),
+      waiting: [
+        for (final note in notes)
+          if (unread.contains(note.id) && _agentSaidLast(thread, note.id)) note,
+      ],
+    );
+  }
+
+  /// Reads what review [pageId]'s notes need of git that no record holds
+  /// (S224, team/p24 A; review-open/p1 A, the list first, the rest after),
+  /// once its state was sent, as [get]'s snapshot or as [_tell] tells it,
+  /// and only while a device follows it: the commits a waiting note's
+  /// lines are on, and whether a note's or a finding's lines changed since
+  /// its commit.
+  ///
+  /// Its read and its folders are taken as it's called, as its state was
+  /// told from them, and each note's read runs over them alone: its range,
+  /// its commits and its record's key, never what a later head holds. Each
+  /// is its own read ([_noteReads]; SPEC §12.5), for its folder at the base
+  /// and head taken: one whose folder moved, or that a newer read of its
+  /// note replaced, starts no more git and lands none. The review's reads
+  /// run one after another, outside its turn; those begun together land in
+  /// its turn, into its record, and its state is told once for them, as a
+  /// lens's read is.
+  void _readNotes(int pageId) {
+    final read = _read[pageId];
+    if (_closed || read == null || !_viewers.containsKey(pageId)) return;
+    final sources = _sourcesOf(pageId);
+    unawaited(
+      _notesRead
+          .run(pageId, () => _readNotesOver(pageId, read, sources))
+          .catchError((Object error) {
+            _decisions._log('review $pageId: its notes\' reads failed: $error');
+          }),
+    );
+  }
+
+  /// Reads review [pageId]'s notes as [_readNotes] does, over [read] and
+  /// [sources], its read and its folders as its state was told.
+  Future<void> _readNotesOver(
+    int pageId,
+    _ReadReview read,
+    List<_Source> sources,
+  ) async {
+    final (:notes, :findings, :waiting) = await _notesNow(pageId);
+    final waits = {for (final note in waiting) note.id};
+    final recorded = await _noteCommitsOf(pageId);
+    final changedKnown = _changedSince[pageId] ?? const <String, bool>{};
+    final begun = <KeyedRead<(int, String, String), _Ends?>>[];
+    final found = <(KeyedRead<(int, String, String), _Ends?>, _NoteRead)>[];
+    try {
+      for (final note in [...notes, ...findings]) {
+        final placed = _sourceIn(sources, note.file);
+        if (placed == null) continue;
+        final (:source, :local) = placed;
+        final lines = _linesKey(source, local, note);
+        final since = _changedKey(source, note);
+        final readsCommits =
+            waits.contains(note.id) && !recorded.containsKey(lines);
+        final readsChanged = since != null && !changedKnown.containsKey(since);
+        if (!readsCommits && !readsChanged) continue;
+        final reading = _noteReads.begin(
+          (pageId, source.key, note.id),
+          at: (base: source.base, head: source.at),
+          newest: true,
+        );
+        begun.add(reading);
+        try {
+          if (await _readNote(
+                pageId,
+                read,
+                source,
+                local,
+                note,
+                reading,
+                lines: readsCommits ? lines : null,
+                since: readsChanged ? since : null,
+              )
+              case final noted?) {
+            found.add((reading, noted));
+          }
+        } on ReviewGitException catch (error) {
+          _decisions._log('review $pageId: ${note.id} not read: $error');
+        }
+      }
+      if (found.isEmpty) return;
+      await _inReview(pageId, () async {
+        final landed = [
+          for (final (reading, noted) in found)
+            if (reading.lands) noted,
+        ];
+        if (_closed || landed.isEmpty) return;
+        await _keepNotesRead(pageId, landed);
+        _tell(
+          pageId,
+          ReviewEvent(
+            kind: ReviewEventKind.state,
+            state: await _stateOf(pageId),
+          ),
+        );
+      });
+    } finally {
+      for (final reading in begun) {
+        reading.end();
+      }
+    }
+  }
+
+  /// What [note] of review [pageId] needs of git, read over [read] and
+  /// [source], its folder there, where [local] is its file, for [reading]:
+  /// with [lines], its record's key, the commits its lines are on; with
+  /// [since], whether they changed since its commit. Null once [reading]
+  /// lands no more: it starts no more git.
+  ///
+  /// Its commits are those of its folder that wrote its lines, as they
+  /// were at its commit, by blame over its folder's commits to it; for a
+  /// note at its folder's base, on lines the review removed, the commits
+  /// that removed them, the one after the last each line was in, by blame
+  /// in reverse from the base to the head. A note at an older base, which
+  /// the base holds since it moved, is on lines the review removed too,
+  /// found the same way from its own commit (L147). Each blames the note's
+  /// lines alone, never its whole file.
+  ///
+  /// Its lines changed since its commit when a change of the diff from it
+  /// to its folder's head, of its file, touches them ([_touches]); for a
+  /// note at an older base, the diff to the base, as the base's side is
+  /// what it's on (L147).
+  ///
+  /// Throws [ReviewGitException] when git can't read its file.
+  Future<_NoteRead?> _readNote(
+    int pageId,
+    _ReadReview read,
+    _Source source,
+    String local,
+    _LinesNote note,
+    KeyedRead<(int, String, String), _Ends?> reading, {
+    String? lines,
+    String? since,
+  }) async {
+    bool? older;
+    Future<bool> atOlderBase() async {
+      if (note.address == source.base) return false;
+      return older ??=
+          _olderBases[pageId]?[_olderKey(source, note)] ??
+          (await _git.notIn(source.folder, source.base, [
+            note.address,
+          ])).isEmpty;
+    }
+
+    List<String>? commits;
+    if (lines != null) {
+      if (!reading.lands) return null;
+      // On lines at the base's side, its own or an older one's, the
+      // commits that removed them, from its commit to the head.
+      final removed = note.address == source.base || await atOlderBase();
+      if (!reading.lands) return null;
+      final blamed = await _git.blame(
+        source.folder,
+        removed
+            ? '${note.address}..${source.at}'
+            : '${source.base}..${note.address}',
+        local,
+        reverse: removed,
+        lines: (first: note.first, last: note.last),
+      );
+      final childOf = read.childOf[source.key] ?? const <String, String>{};
+      commits = [
+        for (final commit in read.view.commits)
+          if (commit.folder == source.key &&
+              blamed.values.any(
+                (sha) =>
+                    removed ? childOf[sha] == commit.sha : sha == commit.sha,
+              ))
+            commit.sha,
+      ];
+    }
+    bool? changed;
+    if (since != null) {
+      if (!reading.lands) return null;
+      final to = await atOlderBase() ? source.base : source.at;
+      if (!reading.lands) return null;
+      changed = await _touches(source, local, note, to);
+    }
+    return (
+      note: note,
+      source: source,
+      older: older,
+      lines: lines,
+      commits: commits,
+      since: since,
+      changed: changed,
+    );
+  }
+
+  /// Keeps what review [pageId]'s notes' reads [landed] found, in its turn,
+  /// its folders still where they were read: the commits each note's lines
+  /// are on in its record ([ReviewNoteCommits]), whether they changed
+  /// since, and whether its commit is one an older base was at, each by
+  /// what it was read over.
+  Future<void> _keepNotesRead(int pageId, List<_NoteRead> landed) async {
+    final rows = [
+      for (final read in landed)
+        if ((read.lines, read.commits) case (final lines?, final commits?))
+          ReviewNoteCommits(pageId: pageId, lines: lines, commits: commits),
+    ];
+    if (rows.isNotEmpty) {
+      await _decisions.withSession(
+        (session) =>
+            ReviewNoteCommits.db.insert(session, rows, ignoreConflicts: true),
+      );
+    }
+    final recorded = await _noteCommitsOf(pageId);
+    final changed = _changedSince[pageId] ??= {};
+    final older = _olderBases[pageId] ??= {};
+    for (final read in landed) {
+      if ((read.lines, read.commits) case (final lines?, final commits?)) {
+        recorded[lines] = commits;
+      }
+      if ((read.since, read.changed) case (final since?, final touched?)) {
+        changed[since] = touched;
+      }
+      if (read.older case final value?) {
+        older[_olderKey(read.source, read.note)] = value;
+      }
+    }
+  }
+
+  /// The ids of [read]'s changes of generated code, which no count holds
+  /// (S160).
+  static Set<String> _generatedIn(_ReadReview read) => {
+    for (final file in read.view.files)
+      if (file.generated)
+        for (final change in file.changes) change.id,
+  };
+
+  /// [changes], a commit's, outside generated code, [generated]'s ids.
+  static List<String> _countedOf(
+    List<String> changes,
+    Set<String> generated,
+  ) => [
+    for (final change in changes)
+      if (!generated.contains(change)) change,
+  ];
+
+  /// The group of a file's or a read commit's [changes] in its review's
+  /// list, by your [marked] changes: Waiting on you while a note of yours
+  /// on it [waits], else To review while a change of its outside
+  /// [generated] code isn't marked, else Reviewed. One of generated code
+  /// alone stands apart until each of its changes is marked: you never
+  /// looked at it.
+  static ReviewGroup _groupOf(
+    List<String> changes, {
+    required bool waits,
+    required Set<String> marked,
+    required Set<String> generated,
+  }) {
+    if (waits) return ReviewGroup.waitingOnYou;
+    final counted = _countedOf(changes, generated);
+    if (counted.isEmpty && changes.isNotEmpty) {
+      return changes.every(marked.contains)
+          ? ReviewGroup.reviewed
+          : ReviewGroup.generated;
+    }
+    return counted.any((change) => !marked.contains(change))
+        ? ReviewGroup.toReview
+        : ReviewGroup.reviewed;
+  }
+
+  /// Writes review [pageId]'s record of the commits it read reviewed whole
+  /// ([ReviewedCommit]; S224), from [read], its read now, and your marks:
+  /// each commit whose lens is read joins it once each change it counts is
+  /// marked, and leaves it otherwise. One whose lens isn't read stays as it
+  /// was, till its lens's read tells it again, unless it's of [unmarked],
+  /// by their keys: it wrote a change whose mark was taken back.
+  Future<void> _keepReviewed(
+    int pageId,
+    _ReadReview read, {
+    Set<String> unmarked = const {},
+  }) => _decisions.withSession((session) async {
+    final marked = {
+      for (final mark in await ReviewMark.db.find(
+        session,
+        where: (t) => t.pageId.equals(pageId),
+      ))
+        mark.change,
+    };
+    final kept = {
+      for (final row in await ReviewedCommit.db.find(
+        session,
+        where: (t) => t.pageId.equals(pageId),
+      ))
+        row.commit,
+    };
+    final generated = _generatedIn(read);
+    final whole = <String>{};
+    final not = <String>{};
+    for (final commit in read.view.commits) {
+      final key = commit.key ?? commit.sha;
+      if (read.lenses[key] case final lens?) {
+        (_groupOf(lens, waits: false, marked: marked, generated: generated) ==
+                    ReviewGroup.reviewed
+                ? whole
+                : not)
+            .add(key);
+      } else if (unmarked.contains(key)) {
+        not.add(key);
+      }
+    }
+    await ReviewedCommit.db.insert(session, [
+      for (final commit in whole.difference(kept))
+        ReviewedCommit(pageId: pageId, commit: commit),
+    ], ignoreConflicts: true);
+    if (not.intersection(kept) case final gone when gone.isNotEmpty) {
+      await ReviewedCommit.db.deleteWhere(
+        session,
+        where: (t) => t.pageId.equals(pageId) & t.commit.inSet(gone),
+      );
+    }
+  });
+
+  /// What review [pageId] keeps beside [read], its new read, of a head it
+  /// no longer holds: your marks of changes it doesn't have, its record of
+  /// commits it doesn't hold reviewed whole ([ReviewedCommit]), and the
+  /// commits its notes' lines were read on over ends none of its folders
+  /// is at now ([ReviewNoteCommits]), go.
+  Future<void> _keepOnly(
+    int pageId,
+    _ReadReview read,
+  ) => _decisions.withSession((session) async {
+    await ReviewMark.db.deleteWhere(
+      session,
+      where: (t) =>
+          t.pageId.equals(pageId) & t.change.notInSet(read.pathOf.keys.toSet()),
+    );
+    await ReviewedCommit.db.deleteWhere(
+      session,
+      where: (t) =>
+          t.pageId.equals(pageId) &
+          t.commit.notInSet({
+            for (final commit in read.view.commits) commit.key ?? commit.sha,
+          }),
+    );
+    // A note's lines read over its folder's base to its commit, or from its
+    // commit to its folder's head ([_linesKey]).
+    bool current(String lines) => read.sources.any(
+      (source) =>
+          lines.startsWith('${source.key}:${source.base}:') &&
+          lines.contains('..${source.at}:'),
+    );
+    final stale = [
+      for (final row in await ReviewNoteCommits.db.find(
+        session,
+        where: (t) => t.pageId.equals(pageId),
+      ))
+        if (!current(row.lines)) row.id!,
+    ];
+    if (stale.isNotEmpty) {
+      await ReviewNoteCommits.db.deleteWhere(
+        session,
+        where: (t) => t.id.inSet(stale.toSet()),
+      );
+      _noteCommits.remove(pageId)?.ignore();
+    }
+  });
 
   /// Whether a note of review [pageId]'s holds its agent's answer you
   /// haven't read (S130), its lines in the review now or not, or one on
@@ -5678,84 +6481,56 @@ final class ReviewService {
     ];
   }
 
-  /// The commits of review [pageId], as [read], that [note] is on, by
-  /// their keys: those of its folder that wrote its lines, as they were at
-  /// its commit, by blame over its folder's commits to it; for a note at
-  /// its folder's base, on lines the review removed, the commits that
-  /// removed them ([_compute]). A note at an older base, which the base
-  /// holds since it moved, is on lines the review removed too: the commits
-  /// that removed them are found from its own commit, by blame in reverse
-  /// from it to the head (L147).
-  Future<Set<String>> _commitsOfNote(
-    int pageId,
-    _ReadReview read,
-    _LinesNote note,
-  ) async {
+  /// The commits of review [pageId] that [note] is on, by their keys, as
+  /// its read found them ([_readNote]) and the review's record keeps them
+  /// ([ReviewNoteCommits]; S224), found by its folder's base, its commit
+  /// and its folder's head with no read of git: none for a note in none of
+  /// its folders, null for one not read over them yet.
+  Future<Set<String>?> _commitsOfNote(int pageId, _LinesNote note) async {
     final found = _sourceFor(pageId, note.file);
     if (found == null) return const {};
     final (:source, :local) = found;
-    final shas = {
-      for (final commit in read.view.commits)
-        if (commit.folder == source.key) commit.sha,
-    };
-    final childOf = read.childOf[source.key] ?? const <String, String>{};
-    Set<String> keyed(Iterable<String> found) => {
-      for (final sha in found) source.commitKey(sha),
-    };
-    if (note.address == source.base) {
-      return keyed({
-        for (final file in read.view.files)
-          if ((file.from ?? file.path) == note.file &&
-              file.status != ReviewFileStatus.added)
-            for (final change in file.changes)
-              for (final line in change.lines)
-                if (line.kind == ReviewLineKind.removed &&
-                    line.oldLine! >= note.first &&
-                    line.oldLine! <= note.last)
-                  ?line.commit,
-      });
-    }
-    final known = _noteCommits[pageId] ??= {};
-    if (await _atOlderBase(pageId, source, note)) {
-      return keyed(
-        known['${note.id}@${source.key}:${source.base}:${note.address}..'
-            '${source.at}'] ??= {
-          for (final last in (await _git.blame(
-            source.folder,
-            '${note.address}..${source.at}',
-            local,
-            reverse: true,
-            lines: (first: note.first, last: note.last),
-          )).values)
-            if (childOf[last] case final child? when shas.contains(child))
-              child,
-        },
-      );
-    }
-    return keyed(
-      known['${note.id}@${source.key}:${source.base}..${note.address}'] ??= {
-        for (final sha in (await _git.blame(
-          source.folder,
-          '${source.base}..${note.address}',
-          local,
-          lines: (first: note.first, last: note.last),
-        )).values)
-          if (shas.contains(sha)) sha,
-      },
-    );
+    final commits = (await _noteCommitsOf(
+      pageId,
+    ))[_linesKey(source, local, note)];
+    if (commits == null) return null;
+    return {for (final sha in commits) source.commitKey(sha)};
   }
 
-  /// Whether [note] was written at an older base of [source], review
-  /// [pageId]'s: a commit before its base, which the base holds since it
-  /// moved past it, as main taking the review's first commits moves it.
-  /// Such a note is on lines at the base's side, as one at the base itself
-  /// is (L147).
-  Future<bool> _atOlderBase(int pageId, _Source source, _LinesNote note) async {
-    if (note.address == source.base) return false;
-    final known = _olderBases[pageId] ??= {};
-    return known['${source.key}:${note.address}@${source.base}'] ??=
-        (await _git.notIn(source.folder, source.base, [note.address])).isEmpty;
-  }
+  /// What [note]'s commits are read over in [source], its folder, where
+  /// [local] is its file: its folder's base, its commit, its folder's
+  /// head, its file and its lines, its record's key
+  /// ([ReviewNoteCommits.lines]).
+  static String _linesKey(_Source source, String local, _LinesNote note) =>
+      '${source.key}:${source.base}:${note.address}..${source.at}:$local:'
+      '${note.first}-${note.last}';
+
+  /// What whether [note]'s lines changed since its commit is read over in
+  /// [source], its folder: its folder's base and head; null for a note
+  /// written at its head or its base, whose lines don't move.
+  static String? _changedKey(_Source source, _LinesNote note) =>
+      note.address == source.at || note.address == source.base
+      ? null
+      : '${note.id}@${source.key}:${source.base}:${source.at}';
+
+  /// What whether [note]'s commit is one an older base of [source], its
+  /// folder, was at is read over: its folder, its commit and the base.
+  static String _olderKey(_Source source, _LinesNote note) =>
+      '${source.key}:${note.address}@${source.base}';
+
+  /// Review [pageId]'s record of the commits its notes' lines are on
+  /// ([ReviewNoteCommits]; S224), by what each was read over, read from its
+  /// rows once, then kept as they're read.
+  Future<Map<String, List<String>>> _noteCommitsOf(int pageId) =>
+      _noteCommits[pageId] ??= _decisions.withSession(
+        (session) async => {
+          for (final row in await ReviewNoteCommits.db.find(
+            session,
+            where: (t) => t.pageId.equals(pageId),
+          ))
+            row.lines: row.commits,
+        },
+      );
 
   /// Whether the last word in [note]'s thread, its note, your writes and
   /// its agent's replies, is its agent's.
@@ -5774,32 +6549,24 @@ final class ReviewService {
   }
 
   /// The ids of [notes] whose lines their folder's head, or what isn't
-  /// committed there, changed since the commit each was written on: a
-  /// change of the diff from it to there, of the note's file, touches them,
-  /// its removal or a move too. A note written there, or on its folder's
-  /// base, whose lines don't move, has none. One at an older base, on the
-  /// base's side as one at the base is, has its lines changed only where
-  /// the base changed them since its commit (L147).
-  Future<List<String>> _changedIn(int pageId, List<_LinesNote> notes) async {
-    final known = _changedSince[pageId] ??= {};
-    final changed = <String>[];
-    for (final note in notes) {
-      final found = _sourceFor(pageId, note.file);
-      if (found == null) continue;
-      final (:source, :local) = found;
-      if (note.address == source.at || note.address == source.base) continue;
-      final to = await _atOlderBase(pageId, source, note)
-          ? source.base
-          : source.at;
-      final touched = known['${note.id}@${source.key}:$to'] ??= await _touches(
-        source,
-        local,
-        note,
-        to,
-      );
-      if (touched) changed.add(note.id);
-    }
-    return changed;
+  /// committed there, changed since the commit each was written on, as
+  /// their reads found it ([_readNote]; S224), with no read of git: a
+  /// change of the diff from it to there, of the note's file, touches
+  /// them, its removal or a move too. A note written there, or on its
+  /// folder's base, whose lines don't move, has none; one at an older
+  /// base, on the base's side as one at the base is, has its lines changed
+  /// only where the base changed them since its commit (L147). One not
+  /// read over its folder's base and head yet is counted as unchanged.
+  List<String> _changedIn(int pageId, List<_LinesNote> notes) {
+    final known = _changedSince[pageId] ?? const <String, bool>{};
+    return [
+      for (final note in notes)
+        if (_sourceFor(pageId, note.file) case (
+          :final source,
+          local: _,
+        ) when known[_changedKey(source, note)] ?? false)
+          note.id,
+    ];
   }
 
   /// Whether the diff from [note]'s commit to [to], in [source]'s folder,
@@ -5838,13 +6605,17 @@ final class ReviewService {
   /// Tells [get]'s streams of review [pageId] [event], what it is now:
   /// each read of its folders under way whose base or head moved, or whose
   /// base was exported, is dropped first, for good (S185; [_codeReads],
-  /// [_endReads]), though it come back to where it was before the read
-  /// ends.
+  /// [_endReads], [_noteReads]), though it come back to where it was
+  /// before the read ends. Once a state is told, what its notes need of
+  /// git that no record holds is read ([_readNotes]; S224).
   void _tell(int pageId, ReviewEvent event) {
     bool its((int, String) key) => key.$1 == pageId;
     _codeReads.changed(its);
     _endReads.changed(its);
-    if (!_views.isClosed) _views.add((pageId: pageId, event: event));
+    _noteReads.changed((key) => key.$1 == pageId);
+    if (_views.isClosed) return;
+    _views.add((pageId: pageId, event: event));
+    if (event.state != null) _readNotes(pageId);
   }
 
   /// Writes [row]'s [columns] and returns it.
@@ -6082,8 +6853,8 @@ final class ReviewService {
   }
 }
 
-/// A review as last read from git: what the app draws, and what its state
-/// reads from it.
+/// A review as last read from git, its list (S224): what the app draws,
+/// what its state reads from it, and what its files' reads take.
 final class _ReadReview {
   _ReadReview({
     required this.view,
@@ -6091,6 +6862,10 @@ final class _ReadReview {
     required this.childOf,
     required this.sources,
     required this.generated,
+    required this.diffs,
+    required this.touching,
+    required this.blaming,
+    required this.lenses,
   });
 
   final ReviewView view;
@@ -6109,6 +6884,41 @@ final class _ReadReview {
   /// What each folder's repository sets apart as generated code (S160), by
   /// the folder's key.
   final Map<String, GeneratedCode> generated;
+
+  /// Each file's diff, as the list read it, by its path in the review: its
+  /// hunks with their lines, a folded file's none.
+  final Map<String, DiffFile> diffs;
+
+  /// The commits that changed each file, oldest first, by its path in the
+  /// review, by every name it had over the range, as `git log` lists them
+  /// ([ReviewGit.changedIn]).
+  final Map<String, List<String>> touching;
+
+  /// What each folder's changes are blamed over, by its key: its commits'
+  /// shas, and the same oldest first.
+  final Map<String, ({Set<String> shas, List<String> order})> blaming;
+
+  /// The lenses read ([ReviewService._lensOf]), each commit's changes, by
+  /// its key: those read as asked, and those of the commits that changed
+  /// none of its files, none, known with the list.
+  final Map<String, List<String>> lenses;
+
+  /// The lenses being read, by their commits' keys.
+  final lensing = <String, Future<List<String>>>{};
+}
+
+/// A file's read in a review (S224; [ReviewService._readOfFile]): its diff,
+/// and its changes with their lines and commits, once asked.
+final class _FileRead {
+  _FileRead(this.diff);
+
+  /// Its diff, the list's, or a folded file's read for it; null for one
+  /// git no longer gives.
+  final Future<DiffFile?> diff;
+
+  /// Its changes with their lines and commits, as they're read; null until
+  /// asked, and after a read that failed.
+  Future<List<ReviewChange>>? changes;
 }
 
 /// git's id of no blob: zeros.
@@ -6206,6 +7016,21 @@ typedef _Folders = ({String head, String base});
 /// ([ReviewService._endReads]).
 typedef _Ends = ({String base, String head});
 
+/// What a read of a review's note found ([ReviewService._readNote]): the
+/// note and its folder as read, whether its commit is one an older base
+/// was at, when it was asked, and with its record's key ([lines]), the
+/// commits its lines are on, and with what it's read over ([since]),
+/// whether they changed since.
+typedef _NoteRead = ({
+  _LinesNote note,
+  _Source source,
+  bool? older,
+  String? lines,
+  List<String>? commits,
+  String? since,
+  bool? changed,
+});
+
 /// A review's folder's base and head, and whether that base was exported,
 /// as a read of its code is for them ([ReviewService._codeReads]).
 typedef _CodeAt = ({String base, String head, bool exported});
@@ -6248,13 +7073,8 @@ final class _HeadFollow {
 }
 
 /// What blame gave of a file's lines: the commit of each added line by its
-/// number at the head, and of each removed line by its number at the base;
-/// for a file with no lines, the commits that changed it.
-typedef _Blamed = ({
-  Map<int, String> added,
-  Map<int, String> removed,
-  List<String> touching,
-});
+/// number at the head, and of each removed line by its number at the base.
+typedef _Blamed = ({Map<int, String> added, Map<int, String> removed});
 
 /// What Code's Work counts of a review (S159; [ReviewService._workCountOf]):
 /// its files and their lines added and removed, generated code's left out;

@@ -178,7 +178,8 @@ reviews:
   - places:
   - symbolsNamed:
   - hover:
-  - foldedChange:
+  - changes:
+  - commitChanges:
   - lines:
   - texts:
   - code:

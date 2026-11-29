@@ -26,7 +26,7 @@ abstract class ReviewCommit
     required this.author,
     required this.at,
     required this.files,
-    required this.changes,
+    this.changes,
     this.parents,
     this.message,
     this.landed,
@@ -42,7 +42,7 @@ abstract class ReviewCommit
     required String author,
     required DateTime at,
     required List<String> files,
-    required List<String> changes,
+    List<String>? changes,
     List<String>? parents,
     String? message,
     List<_i9eun06a.ReviewLanded>? landed,
@@ -62,9 +62,11 @@ abstract class ReviewCommit
       files: _iiuo4gst.Protocol().deserialize<List<String>>(
         jsonSerialization['files'],
       ),
-      changes: _iiuo4gst.Protocol().deserialize<List<String>>(
-        jsonSerialization['changes'],
-      ),
+      changes: jsonSerialization['changes'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<String>>(
+              jsonSerialization['changes'],
+            ),
       parents: jsonSerialization['parents'] == null
           ? null
           : _iiuo4gst.Protocol().deserialize<List<String>>(
@@ -101,11 +103,16 @@ abstract class ReviewCommit
   /// When it was written, in UTC.
   DateTime at;
 
-  /// The files of its changes, in the review's order.
+  /// The review's files it changed, in the review's order, as `git log`
+  /// lists them over the review's range (S224): read with the list,
+  /// never blamed.
   List<String> files;
 
-  /// The ids of the review's changes it wrote lines in: its lens.
-  List<String> changes;
+  /// The ids of the review's changes it wrote lines in, its lens: null
+  /// until it's read (S224; review.md, Code first), from the blame of its
+  /// [files] alone, as `reviews.commitChanges` reads it as its row shows
+  /// or its card opens.
+  List<String>? changes;
 
   /// Its parents' shas, the first first (S199; review.md, Round 4,
   /// Commits): none for a root commit; its head's for what isn't
@@ -133,7 +140,7 @@ abstract class ReviewCommit
     String? author,
     DateTime? at,
     List<String>? files,
-    List<String>? changes,
+    List<String>? changes = const _isc.$UndefinedList<String>(),
     List<String>? parents = const _isc.$UndefinedList<String>(),
     String? message,
     List<_i9eun06a.ReviewLanded>? landed =
@@ -151,7 +158,7 @@ abstract class ReviewCommit
       'author': author,
       'at': at.toJson(),
       'files': files.toJson(),
-      'changes': changes.toJson(),
+      if (changes != null) 'changes': changes?.toJson(),
       if (parents != null) 'parents': parents?.toJson(),
       if (message != null) 'message': message,
       if (landed != null)
@@ -171,7 +178,7 @@ abstract class ReviewCommit
       'author': author,
       'at': at.toJson(),
       'files': files.toJson(),
-      'changes': changes.toJson(),
+      if (changes != null) 'changes': changes?.toJson(),
       if (parents != null) 'parents': parents?.toJson(),
       if (message != null) 'message': message,
       if (landed != null)
@@ -197,7 +204,7 @@ class _ReviewCommitImpl extends ReviewCommit {
     required String author,
     required DateTime at,
     required List<String> files,
-    required List<String> changes,
+    List<String>? changes,
     List<String>? parents,
     String? message,
     List<_i9eun06a.ReviewLanded>? landed,
@@ -229,7 +236,7 @@ class _ReviewCommitImpl extends ReviewCommit {
     String? author,
     DateTime? at,
     List<String>? files,
-    List<String>? changes,
+    List<String>? changes = const _isc.$UndefinedList<String>(),
     List<String>? parents = const _isc.$UndefinedList<String>(),
     Object? message = _Undefined,
     List<_i9eun06a.ReviewLanded>? landed =
@@ -244,7 +251,9 @@ class _ReviewCommitImpl extends ReviewCommit {
       author: author ?? this.author,
       at: at ?? this.at,
       files: files ?? this.files.map((e0) => e0).toList(),
-      changes: changes ?? this.changes.map((e0) => e0).toList(),
+      changes: changes is _isc.UndefinedSentinel
+          ? this.changes?.map((e0) => e0).toList()
+          : changes,
       parents: parents is _isc.UndefinedSentinel
           ? this.parents?.map((e0) => e0).toList()
           : parents,

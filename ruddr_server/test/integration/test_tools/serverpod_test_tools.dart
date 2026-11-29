@@ -113,10 +113,12 @@ import 'package:ruddr_server/src/generated/projects/project_view.dart'
     as _i5opgst2;
 import 'package:ruddr_server/src/generated/reviews/review_blame.dart'
     as _i2a16p86;
-import 'package:ruddr_server/src/generated/reviews/review_change.dart'
-    as _ivs132f8;
+import 'package:ruddr_server/src/generated/reviews/review_changes.dart'
+    as _ik9880b3;
 import 'package:ruddr_server/src/generated/reviews/review_code.dart'
     as _i2y0rml6;
+import 'package:ruddr_server/src/generated/reviews/review_commit_changes.dart'
+    as _ivci8ckf;
 import 'package:ruddr_server/src/generated/reviews/review_commit_diff.dart'
     as _ipu49u86;
 import 'package:ruddr_server/src/generated/reviews/review_event.dart'
@@ -6376,7 +6378,7 @@ class _ReviewsEndpoint {
     });
   }
 
-  _ida.Future<_ivs132f8.ReviewChange> foldedChange(
+  _ida.Future<_ik9880b3.ReviewChanges?> changes(
     _ist.TestSessionBuilder sessionBuilder,
     int pageId,
     String path,
@@ -6385,13 +6387,13 @@ class _ReviewsEndpoint {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
             endpoint: 'reviews',
-            method: 'foldedChange',
+            method: 'changes',
           );
       try {
         var _localCallContext = await _endpointDispatch.getMethodCallContext(
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'reviews',
-          methodName: 'foldedChange',
+          methodName: 'changes',
           parameters: _ist.testObjectToJson({
             'pageId': pageId,
             'path': path,
@@ -6403,7 +6405,42 @@ class _ReviewsEndpoint {
                   _localUniqueSession,
                   _localCallContext.arguments,
                 )
-                as _ida.Future<_ivs132f8.ReviewChange>);
+                as _ida.Future<_ik9880b3.ReviewChanges?>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_ivci8ckf.ReviewCommitChanges>> commitChanges(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    List<String> commits,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'commitChanges',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'commitChanges',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'commits': commits,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_ivci8ckf.ReviewCommitChanges>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

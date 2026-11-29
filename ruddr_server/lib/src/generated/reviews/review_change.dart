@@ -26,8 +26,11 @@ abstract class ReviewChange
     required this.newCount,
     required this.lines,
     required this.commits,
+    int? removed,
+    int? added,
     this.same,
-  });
+  }) : removed = removed ?? 0,
+       added = added ?? 0;
 
   factory ReviewChange({
     required String id,
@@ -37,6 +40,8 @@ abstract class ReviewChange
     required int newCount,
     required List<_ixywch6w.ReviewLine> lines,
     required List<String> commits,
+    int? removed,
+    int? added,
     String? same,
   }) = _ReviewChangeImpl;
 
@@ -53,6 +58,8 @@ abstract class ReviewChange
       commits: _i9eg9cwp.Protocol().deserialize<List<String>>(
         jsonSerialization['commits'],
       ),
+      removed: jsonSerialization['removed'] as int?,
+      added: jsonSerialization['added'] as int?,
       same: jsonSerialization['same'] as String?,
     );
   }
@@ -76,13 +83,24 @@ abstract class ReviewChange
 
   int newCount;
 
-  /// Its lines; none for a folded file's, until its fold opens
-  /// ([ReviewFile.folded]; `reviews.foldedChange`).
+  /// Its lines: none in the review's view (S224; review.md, Code first),
+  /// read with its file's, for that file alone, as `reviews.changes`
+  /// gives them as the file shows, a folded file's as its fold opens
+  /// ([ReviewFile.folded]).
   List<_ixywch6w.ReviewLine> lines;
 
   /// The commits that wrote its lines, oldest first: its own commits'
-  /// lens, by blame over the review's commits.
+  /// lens, by blame over the review's commits, of its file alone; a
+  /// folded file's, those that changed it. None in the review's view,
+  /// read with its lines (S224).
   List<String> commits;
+
+  /// How many lines it removes and adds (S224): what the review's list
+  /// counts of it before its lines are read, a folded file's one change's
+  /// as numstat counts them.
+  int removed;
+
+  int added;
 
   /// The same change it makes, which another change of the review makes
   /// too (S201; review.md, Round 4: "The same change in several places
@@ -105,6 +123,8 @@ abstract class ReviewChange
     int? newCount,
     List<_ixywch6w.ReviewLine>? lines,
     List<String>? commits,
+    int? removed,
+    int? added,
     String? same,
   });
   @override
@@ -118,6 +138,8 @@ abstract class ReviewChange
       'newCount': newCount,
       'lines': lines.toJson(valueToJson: (v) => v.toJson()),
       'commits': commits.toJson(),
+      'removed': removed,
+      'added': added,
       if (same != null) 'same': same,
     };
   }
@@ -133,6 +155,8 @@ abstract class ReviewChange
       'newCount': newCount,
       'lines': lines.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'commits': commits.toJson(),
+      'removed': removed,
+      'added': added,
       if (same != null) 'same': same,
     };
   }
@@ -154,6 +178,8 @@ class _ReviewChangeImpl extends ReviewChange {
     required int newCount,
     required List<_ixywch6w.ReviewLine> lines,
     required List<String> commits,
+    int? removed,
+    int? added,
     String? same,
   }) : super._(
          id: id,
@@ -163,6 +189,8 @@ class _ReviewChangeImpl extends ReviewChange {
          newCount: newCount,
          lines: lines,
          commits: commits,
+         removed: removed,
+         added: added,
          same: same,
        );
 
@@ -178,6 +206,8 @@ class _ReviewChangeImpl extends ReviewChange {
     int? newCount,
     List<_ixywch6w.ReviewLine>? lines,
     List<String>? commits,
+    int? removed,
+    int? added,
     Object? same = _Undefined,
   }) {
     return ReviewChange(
@@ -188,6 +218,8 @@ class _ReviewChangeImpl extends ReviewChange {
       newCount: newCount ?? this.newCount,
       lines: lines ?? this.lines.map((e0) => e0.copyWith()).toList(),
       commits: commits ?? this.commits.map((e0) => e0).toList(),
+      removed: removed ?? this.removed,
+      added: added ?? this.added,
       same: same is String? ? same : this.same,
     );
   }

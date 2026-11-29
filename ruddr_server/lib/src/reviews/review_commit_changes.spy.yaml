@@ -1,0 +1,14 @@
+### A commit's lens in a review (S224; review.md, Code first): the ids of
+### the review's changes it wrote lines in, as `reviews.commitChanges`
+### reads them from the blame of its files alone.
+class: ReviewCommitChanges
+fields:
+  ### Its key ([ReviewCommit.key]), its sha's in the folder the chat
+  ### started in.
+  commit: String
+  ### The base and the head its folder was read at, as [ReviewLines]': one
+  ### of another base's or head's is stale.
+  base: String
+  head: String
+  ### The ids of its changes, in the review's order.
+  changes: List<String>

@@ -5,6 +5,7 @@ import '../decisions/support/decision_world.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/review_repos.dart';
+import 'support/staged_reads.dart';
 
 /// A review of a chat's branch (S115; review.md, Built in Ruddr): a page of
 /// its chat, of the review kind, with no file, read from the chat's folder
@@ -81,175 +82,181 @@ void main() {
           first = await world.coordinatorInRepository(repository);
         });
 
-        group('when the app opens its review and reads it,', () {
-          late Page page;
-          late ReviewView view;
+        group(
+          'when the app opens its review and reads it, each file\'s changes and each commit\'s lens as they show,',
+          () {
+            late Page page;
+            late ReviewView view;
 
-          setUpAll(() async {
-            final opened = await world.reviews.openForChat(first.chatId);
-            view = (await world.reviewViewing(opened.id!)).first.view!;
-            page = (await world.pageRowsOf(first)).single;
-          });
+            setUpAll(() async {
+              final opened = await world.reviews.openForChat(first.chatId);
+              final listed = (await world.reviewViewing(
+                opened.id!,
+              )).first.view!;
+              view = await readWhole(world.reviews, opened.id!, listed);
+              page = (await world.pageRowsOf(first)).single;
+            });
 
-          test(
-            'then the chat holds it as a page of the review kind on "review-picker", with no file.',
-            () {
-              expect(
-                (page.topic, page.kind, page.file, page.chatId),
-                (
-                  'review-picker',
-                  PageKind.review,
-                  '',
-                  first.chatId,
-                ),
-              );
-            },
-          );
-
-          test(
-            'then its files come in git\'s order, each with its status, the renamed one with its path before, and the generated ones marked.',
-            () {
-              expect(
-                [
-                  for (final file in view.files)
-                    (file.path, file.status, file.from, file.generated),
-                ],
-                [
+            test(
+              'then the chat holds it as a page of the review kind on "review-picker", with no file.',
+              () {
+                expect(
+                  (page.topic, page.kind, page.file, page.chatId),
                   (
-                    'docs/new.md',
-                    ReviewFileStatus.renamed,
-                    'docs/old.md',
-                    false,
+                    'review-picker',
+                    PageKind.review,
+                    '',
+                    first.chatId,
                   ),
-                  ('lib/app.dart', ReviewFileStatus.changed, null, false),
-                  ('lib/gone.dart', ReviewFileStatus.removed, null, false),
-                  ('lib/model.g.dart', ReviewFileStatus.added, null, true),
-                  ('lib/picker.dart', ReviewFileStatus.added, null, false),
-                  (
-                    'lib/src/generated/protocol.dart',
-                    ReviewFileStatus.added,
-                    null,
-                    true,
-                  ),
-                ],
-              );
-            },
-          );
+                );
+              },
+            );
 
-          test(
-            'then lib/app.dart\'s changed line comes as one change, its lines numbered at both ends, the removed one and the added one naming the commit that changed them.',
-            () {
-              expect(linesIn(fileOf(view, 'lib/app.dart')), [
-                [
-                  (ReviewLineKind.context, 1, 1, 'line 1', null),
-                  (ReviewLineKind.context, 2, 2, 'line 2', null),
-                  (ReviewLineKind.removed, 3, null, 'line 3', draw),
-                  (ReviewLineKind.added, null, 3, 'picked 3', draw),
-                  (ReviewLineKind.context, 4, 4, 'line 4', null),
-                  (ReviewLineKind.context, 5, 5, 'line 5', null),
-                ],
-              ]);
-            },
-          );
-
-          test(
-            'then each line of lib/picker.dart names the commit that wrote it.',
-            () {
-              expect(linesIn(fileOf(view, 'lib/picker.dart')), [
-                [
-                  (ReviewLineKind.added, null, 1, 'line 1', draw),
-                  (ReviewLineKind.added, null, 2, 'named 2', name),
-                  (ReviewLineKind.added, null, 3, 'line 3', draw),
-                  (ReviewLineKind.added, null, 4, 'line 4', draw),
-                  (ReviewLineKind.added, null, 5, 'line 5', draw),
-                ],
-              ]);
-            },
-          );
-
-          test(
-            'then each line of the removed lib/gone.dart names the commit that removed it.',
-            () {
-              expect(linesIn(fileOf(view, 'lib/gone.dart')), [
-                [
-                  (ReviewLineKind.removed, 1, null, 'gone 1', draw),
-                  (ReviewLineKind.removed, 2, null, 'gone 2', draw),
-                ],
-              ]);
-            },
-          );
-
-          test(
-            'then the renamed docs/new.md has one change with no lines, of the commit that moved it.',
-            () {
-              final file = fileOf(view, 'docs/new.md');
-
-              expect(
-                [
-                  for (final change in file.changes)
-                    [change.lines, change.commits],
-                ],
-                [
+            test(
+              'then its files come in git\'s order, each with its status, the renamed one with its path before, and the generated ones marked.',
+              () {
+                expect(
                   [
-                    isEmpty,
-                    [draw],
+                    for (final file in view.files)
+                      (file.path, file.status, file.from, file.generated),
                   ],
-                ],
-              );
-            },
-          );
-
-          test(
-            'then its commits come oldest first, each with its files and the changes it wrote lines in.',
-            () {
-              String changeOf(String path) =>
-                  fileOf(view, path).changes.single.id;
-
-              expect(
-                [
-                  for (final commit in view.commits)
-                    [
-                      commit.sha,
-                      commit.subject,
-                      commit.at,
-                      commit.files,
-                      commit.changes,
-                    ],
-                ],
-                [
                   [
-                    draw,
-                    'feat: Draw the picker',
-                    DateTime.utc(2026, 11, 15, 9),
-                    [
+                    (
                       'docs/new.md',
-                      'lib/app.dart',
-                      'lib/gone.dart',
-                      'lib/model.g.dart',
-                      'lib/picker.dart',
+                      ReviewFileStatus.renamed,
+                      'docs/old.md',
+                      false,
+                    ),
+                    ('lib/app.dart', ReviewFileStatus.changed, null, false),
+                    ('lib/gone.dart', ReviewFileStatus.removed, null, false),
+                    ('lib/model.g.dart', ReviewFileStatus.added, null, true),
+                    ('lib/picker.dart', ReviewFileStatus.added, null, false),
+                    (
                       'lib/src/generated/protocol.dart',
-                    ],
-                    [
-                      changeOf('docs/new.md'),
-                      changeOf('lib/app.dart'),
-                      changeOf('lib/gone.dart'),
-                      changeOf('lib/model.g.dart'),
-                      changeOf('lib/picker.dart'),
-                      changeOf('lib/src/generated/protocol.dart'),
-                    ],
+                      ReviewFileStatus.added,
+                      null,
+                      true,
+                    ),
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then lib/app.dart\'s changed line comes as one change, its lines numbered at both ends, the removed one and the added one naming the commit that changed them.',
+              () {
+                expect(linesIn(fileOf(view, 'lib/app.dart')), [
+                  [
+                    (ReviewLineKind.context, 1, 1, 'line 1', null),
+                    (ReviewLineKind.context, 2, 2, 'line 2', null),
+                    (ReviewLineKind.removed, 3, null, 'line 3', draw),
+                    (ReviewLineKind.added, null, 3, 'picked 3', draw),
+                    (ReviewLineKind.context, 4, 4, 'line 4', null),
+                    (ReviewLineKind.context, 5, 5, 'line 5', null),
+                  ],
+                ]);
+              },
+            );
+
+            test(
+              'then each line of lib/picker.dart names the commit that wrote it.',
+              () {
+                expect(linesIn(fileOf(view, 'lib/picker.dart')), [
+                  [
+                    (ReviewLineKind.added, null, 1, 'line 1', draw),
+                    (ReviewLineKind.added, null, 2, 'named 2', name),
+                    (ReviewLineKind.added, null, 3, 'line 3', draw),
+                    (ReviewLineKind.added, null, 4, 'line 4', draw),
+                    (ReviewLineKind.added, null, 5, 'line 5', draw),
+                  ],
+                ]);
+              },
+            );
+
+            test(
+              'then each line of the removed lib/gone.dart names the commit that removed it.',
+              () {
+                expect(linesIn(fileOf(view, 'lib/gone.dart')), [
+                  [
+                    (ReviewLineKind.removed, 1, null, 'gone 1', draw),
+                    (ReviewLineKind.removed, 2, null, 'gone 2', draw),
+                  ],
+                ]);
+              },
+            );
+
+            test(
+              'then the renamed docs/new.md has one change with no lines, of the commit that moved it.',
+              () {
+                final file = fileOf(view, 'docs/new.md');
+
+                expect(
+                  [
+                    for (final change in file.changes)
+                      [change.lines, change.commits],
                   ],
                   [
-                    name,
-                    'fix: Name the picker',
-                    DateTime.utc(2026, 11, 15, 9, 30),
-                    ['lib/picker.dart'],
-                    [changeOf('lib/picker.dart')],
+                    [
+                      isEmpty,
+                      [draw],
+                    ],
                   ],
-                ],
-              );
-            },
-          );
-        });
+                );
+              },
+            );
+
+            test(
+              'then its commits come oldest first, each with its files and the changes it wrote lines in.',
+              () {
+                String changeOf(String path) =>
+                    fileOf(view, path).changes.single.id;
+
+                expect(
+                  [
+                    for (final commit in view.commits)
+                      [
+                        commit.sha,
+                        commit.subject,
+                        commit.at,
+                        commit.files,
+                        commit.changes,
+                      ],
+                  ],
+                  [
+                    [
+                      draw,
+                      'feat: Draw the picker',
+                      DateTime.utc(2026, 11, 15, 9),
+                      [
+                        'docs/new.md',
+                        'lib/app.dart',
+                        'lib/gone.dart',
+                        'lib/model.g.dart',
+                        'lib/picker.dart',
+                        'lib/src/generated/protocol.dart',
+                      ],
+                      [
+                        changeOf('docs/new.md'),
+                        changeOf('lib/app.dart'),
+                        changeOf('lib/gone.dart'),
+                        changeOf('lib/model.g.dart'),
+                        changeOf('lib/picker.dart'),
+                        changeOf('lib/src/generated/protocol.dart'),
+                      ],
+                    ],
+                    [
+                      name,
+                      'fix: Name the picker',
+                      DateTime.utc(2026, 11, 15, 9, 30),
+                      ['lib/picker.dart'],
+                      [changeOf('lib/picker.dart')],
+                    ],
+                  ],
+                );
+              },
+            );
+          },
+        );
       },
     );
 

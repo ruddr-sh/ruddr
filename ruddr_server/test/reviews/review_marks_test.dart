@@ -31,7 +31,9 @@ void main() {
 
         /// Each file's or commit's row of [rows]: its key, its group and
         /// how many of its changes are marked of how many.
-        List<(String, ReviewGroup, int, int)> rowsOf(List<ReviewRow> rows) => [
+        List<(String, ReviewGroup, int?, int?)> rowsOf(
+          List<ReviewRow> rows,
+        ) => [
           for (final row in rows) (row.key, row.group, row.marked, row.changes),
         ];
 
@@ -83,7 +85,7 @@ void main() {
 
         test(
           'when the app marks the commit "feat: Draw a", '
-          'then its change alone is marked, its commit and lib/a.dart reviewed, the others still to review.',
+          'then its change alone is marked, its commit counted and reviewed, the other commit still to review, uncounted before its lens is read, lib/a.dart reviewed and lib/b.dart still to review.',
           () async {
             final state = await stateAfter(
               () => world.reviews.markCommit(pageId, drawA, marked: true),
@@ -96,7 +98,7 @@ void main() {
                 [changeOf(view, 'lib/a.dart')],
                 [
                   (drawA, ReviewGroup.reviewed, 1, 1),
-                  (view.commits.last.sha, ReviewGroup.toReview, 0, 1),
+                  (view.commits.last.sha, ReviewGroup.toReview, null, null),
                 ],
                 [
                   ('lib/a.dart', ReviewGroup.reviewed, 1, 1),

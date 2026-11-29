@@ -1,0 +1,14 @@
+### A file's changes in a review, with their lines and the commits that
+### wrote them (S224; review.md, Code first), as `reviews.changes` reads
+### them for that file alone as it shows, or as its fold opens.
+class: ReviewChanges
+fields:
+  ### The base and the head its folder was read at, as [ReviewLines]': one
+  ### of another base's or head's is stale.
+  base: String
+  head: String
+  ### Its file, as the review's view names it ([ReviewFile.path]).
+  path: String
+  ### Its changes, as the view's, in order, each with its lines and its
+  ### commits.
+  changes: List<ReviewChange>

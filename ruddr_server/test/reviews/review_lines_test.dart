@@ -110,9 +110,11 @@ void main() {
                     (file) => file.path == 'lib/recorder_context.dart',
                   )
                   .changes;
+              // By each change's hunk at the head, as the list gives none of
+              // their lines (S224).
               between = (
-                first: changes.first.lines.last.newLine! + 1,
-                last: changes.last.lines.first.newLine! - 1,
+                first: changes.first.newStart + changes.first.newCount,
+                last: changes.last.newStart - 1,
               );
               lines = await world.reviews.lines(
                 pageId,

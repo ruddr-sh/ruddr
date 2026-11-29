@@ -193,15 +193,28 @@ class ReviewsEndpoint extends Endpoint {
     ahead: ahead ?? false,
   );
 
-  /// Folded file [path]'s one change in review [pageId], with its lines,
-  /// as its fold opens ([ReviewFile.folded]; S160, S202): the review's
-  /// view carries none of them, and its language's server is never asked
-  /// about them.
-  Future<ReviewChange> foldedChange(
+  /// The changes of the file at [path] in review [pageId], with their
+  /// lines and the commits that wrote them, read for that file alone as it
+  /// shows, or as its fold opens (S224; review.md, Code first): the
+  /// review's view carries none of them. Null when its folder moved as it
+  /// was read, asked again at its new head.
+  Future<ReviewChanges?> changes(
     Session session,
     int pageId,
     String path,
-  ) => RuddrServices.reviews.foldedChange(pageId, path);
+  ) => RuddrServices.reviews.changes(pageId, path);
+
+  /// The lenses of [commits] of review [pageId], by their keys or shas, as
+  /// a commit's row shows or its card opens (S224): the ids of the
+  /// changes each wrote lines in, from the blame of its files alone, then
+  /// told to every device in the review's state, its rows counted. Those
+  /// the review doesn't hold, and those whose folder moved as they were
+  /// read, are left out.
+  Future<List<ReviewCommitChanges>> commitChanges(
+    Session session,
+    int pageId,
+    List<String> commits,
+  ) => RuddrServices.reviews.commitChanges(pageId, commits);
 
   /// The lines [from] to [to], from 1, of the file at [path], from review
   /// [pageId]'s repository's top, at its [side], as git holds it there

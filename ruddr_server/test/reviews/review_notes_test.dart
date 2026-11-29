@@ -6,6 +6,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/review_repos.dart';
+import 'support/staged_reads.dart';
 
 /// Notes on a review's lines (S115; review.md, Built in Ruddr): the page's
 /// notes, through `pages.note` and Send notes as on every page, a note's
@@ -180,11 +181,17 @@ void main() {
                     event.view!.head == fix,
               ),
             );
-            final head = events.lastWhere(
-              (event) => event.kind == ReviewEventKind.head,
+            final state = await toldOnceRead(
+              events,
+              (state) => state.changed.isNotEmpty,
+              since: events.indexWhere(
+                (event) =>
+                    event.kind == ReviewEventKind.head &&
+                    event.view!.head == fix,
+              ),
             );
 
-            expect(head.state!.changed, ['n1']);
+            expect(state.changed, ['n1']);
           },
         );
 
@@ -192,12 +199,18 @@ void main() {
           'when its agent replies in n1\'s thread, '
           'then lib/picker.dart and the commit that wrote those lines wait on you.',
           () async {
-            final state = await stateAfter(
-              () => world.pages.reply(
-                first.token,
-                'review-picker/n1',
-                'Two for the frame.',
+            final told = events.length;
+            await world.pages.reply(
+              first.token,
+              'review-picker/n1',
+              'Two for the frame.',
+            );
+            final state = await toldOnceRead(
+              events,
+              (state) => state.commits.any(
+                (row) => row.group == ReviewGroup.waitingOnYou,
               ),
+              since: told,
             );
 
             expect(groupsOf(state), [
@@ -209,12 +222,18 @@ void main() {
 
         group('and its agent\'s reply in n1\'s thread,', () {
           setUp(() async {
-            await stateAfter(
-              () => world.pages.reply(
-                first.token,
-                'review-picker/n1',
-                'Two for the frame.',
+            final told = events.length;
+            await world.pages.reply(
+              first.token,
+              'review-picker/n1',
+              'Two for the frame.',
+            );
+            await toldOnceRead(
+              events,
+              (state) => state.commits.any(
+                (row) => row.group == ReviewGroup.waitingOnYou,
               ),
+              since: told,
             );
           });
 
@@ -334,7 +353,12 @@ void main() {
               'review-trim/n1',
               'Nothing reads it.',
             );
-            final state = (await world.reviewViewing(pageId)).first.state!;
+            final state = await toldOnceRead(
+              await world.reviewViewing(pageId),
+              (state) => state.commits.any(
+                (row) => row.group == ReviewGroup.waitingOnYou,
+              ),
+            );
 
             expect(
               [
@@ -418,9 +442,17 @@ void main() {
                     event.view!.base == list,
               ),
             );
-            final state = events
-                .lastWhere((event) => event.kind == ReviewEventKind.head)
-                .state!;
+            final state = await toldOnceRead(
+              events,
+              (state) => state.commits.any(
+                (row) => row.group == ReviewGroup.waitingOnYou,
+              ),
+              since: events.indexWhere(
+                (event) =>
+                    event.kind == ReviewEventKind.head &&
+                    event.view!.base == list,
+              ),
+            );
 
             expect(
               [
@@ -467,7 +499,12 @@ void main() {
                     event.view!.base == list,
               ),
             );
-            final state = (await world.reviewViewing(pageId)).first.state!;
+            final state = await toldOnceRead(
+              await world.reviewViewing(pageId),
+              (state) => state.commits.any(
+                (row) => row.group == ReviewGroup.waitingOnYou,
+              ),
+            );
 
             expect(
               [
@@ -546,9 +583,15 @@ void main() {
                     event.view!.base == word,
               ),
             );
-            final state = events
-                .lastWhere((event) => event.kind == ReviewEventKind.head)
-                .state!;
+            final state = await toldOnceRead(
+              events,
+              (state) => state.changed.isNotEmpty,
+              since: events.indexWhere(
+                (event) =>
+                    event.kind == ReviewEventKind.head &&
+                    event.view!.base == word,
+              ),
+            );
 
             expect(state.changed, ['n1']);
           },
@@ -615,9 +658,17 @@ void main() {
                     event.view!.base == draw,
               ),
             );
-            final state = events
-                .lastWhere((event) => event.kind == ReviewEventKind.head)
-                .state!;
+            final state = await toldOnceRead(
+              events,
+              (state) => state.commits.any(
+                (row) => row.group == ReviewGroup.waitingOnYou,
+              ),
+              since: events.indexWhere(
+                (event) =>
+                    event.kind == ReviewEventKind.head &&
+                    event.view!.base == draw,
+              ),
+            );
 
             expect(
               [
@@ -696,7 +747,12 @@ void main() {
               'review-picker/n1',
               'It holds the frame.',
             );
-            final state = (await world.reviewViewing(pageId)).first.state!;
+            final state = await toldOnceRead(
+              await world.reviewViewing(pageId),
+              (state) => state.commits.any(
+                (row) => row.group == ReviewGroup.waitingOnYou,
+              ),
+            );
 
             expect(
               [for (final row in state.commits) (row.key, row.group)],

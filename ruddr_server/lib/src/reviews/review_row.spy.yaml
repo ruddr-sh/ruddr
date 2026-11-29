@@ -7,5 +7,7 @@ fields:
   group: ReviewGroup
   ### How many of its changes it counts, and of those how many you marked:
   ### a file's every change; a commit's, generated code's left out (S160).
-  changes: int
-  marked: int
+  ### Null for a commit whose changes, its lens, aren't read yet (S224;
+  ### [ReviewCommit.changes]); a file's are always counted.
+  changes: int?
+  marked: int?

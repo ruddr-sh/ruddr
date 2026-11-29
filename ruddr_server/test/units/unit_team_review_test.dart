@@ -9,6 +9,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../languages/support/fake_languages.dart';
 import '../reviews/support/review_repos.dart' show HeldGit, commitChanges;
+import '../reviews/support/staged_reads.dart';
 import '../reviews/support/work_events.dart';
 import '../team/support/team_support.dart';
 import 'support/unit_world.dart';
@@ -1481,53 +1482,60 @@ void main() {
           );
         });
 
-        group('when you open its review from Payments\'s chat,', () {
-          late ReviewView view;
+        group(
+          'when you open its review from Payments\'s chat, and read each file\'s changes and each commit\'s lens as they show,',
+          () {
+            late ReviewView view;
 
-          setUpAll(() async {
-            final pageId = (await world.decisions.reviews.openForChat(
-              coordinator.chatId,
-            )).id!;
-            final events = await following(world, pageId);
-            await until(
-              () =>
-                  unitsOf(events).isNotEmpty &&
-                  viewOf(events).commits.any((commit) => commit.folder == ''),
-              within: const Duration(seconds: 30),
+            setUpAll(() async {
+              final pageId = (await world.decisions.reviews.openForChat(
+                coordinator.chatId,
+              )).id!;
+              final events = await following(world, pageId);
+              await until(
+                () =>
+                    unitsOf(events).isNotEmpty &&
+                    viewOf(events).commits.any((commit) => commit.folder == ''),
+                within: const Duration(seconds: 30),
+              );
+              view = await readWhole(
+                world.decisions.reviews,
+                pageId,
+                viewOf(events),
+              );
+            });
+
+            test(
+              'then Landed since main holds cloud\'s commit, "feat: Start the cloud".',
+              () {
+                expect(
+                  [
+                    for (final commit in view.commits)
+                      if (commit.folder == '') commit.subject,
+                  ],
+                  ['feat: Start the cloud'],
+                );
+              },
             );
-            view = viewOf(events);
-          });
 
-          test(
-            'then Landed since main holds cloud\'s commit, "feat: Start the cloud".',
-            () {
-              expect(
-                [
-                  for (final commit in view.commits)
-                    if (commit.folder == '') commit.subject,
-                ],
-                ['feat: Start the cloud'],
-              );
-            },
-          );
-
-          test(
-            'then S1 is read at cloud\'s HEAD: its notes.txt adds its line after cloud\'s, as line 3.',
-            () {
-              expect(
-                [
-                  for (final file in view.files)
-                    if (file.folder == 'S1')
-                      for (final change in file.changes)
-                        for (final line in change.lines)
-                          if (line.kind == ReviewLineKind.added)
-                            '${file.path}:${line.newLine} ${line.text}',
-                ],
-                ['S1/notes.txt:3 S1 round 1'],
-              );
-            },
-          );
-        });
+            test(
+              'then S1 is read at cloud\'s HEAD: its notes.txt adds its line after cloud\'s, as line 3.',
+              () {
+                expect(
+                  [
+                    for (final file in view.files)
+                      if (file.folder == 'S1')
+                        for (final change in file.changes)
+                          for (final line in change.lines)
+                            if (line.kind == ReviewLineKind.added)
+                              '${file.path}:${line.newLine} ${line.text}',
+                  ],
+                  ['S1/notes.txt:3 S1 round 1'],
+                );
+              },
+            );
+          },
+        );
       },
     );
 
@@ -1566,40 +1574,47 @@ void main() {
           ]);
         });
 
-        group('when you open its review from Payments\'s chat,', () {
-          late ReviewView view;
+        group(
+          'when you open its review from Payments\'s chat, and read each file\'s changes and each commit\'s lens as they show,',
+          () {
+            late ReviewView view;
 
-          setUpAll(() async {
-            final pageId = (await world.decisions.reviews.openForChat(
-              coordinator.chatId,
-            )).id!;
-            view = viewOf(await following(world, pageId));
-          });
-
-          test('then its units are S1 alone, at its round 1.', () {
-            expect(
-              [for (final unit in view.units!) (unit.name, unit.round)],
-              [('S1', 1)],
-            );
-          });
-
-          test(
-            'then S1 is read at the commit it was handed in on: its notes.txt adds "unit line" after "first", as line 2.',
-            () {
-              expect(
-                [
-                  for (final file in view.files)
-                    if (file.folder == 'S1')
-                      for (final change in file.changes)
-                        for (final line in change.lines)
-                          if (line.kind == ReviewLineKind.added)
-                            '${file.path}:${line.newLine} ${line.text}',
-                ],
-                ['S1/notes.txt:2 unit line'],
+            setUpAll(() async {
+              final pageId = (await world.decisions.reviews.openForChat(
+                coordinator.chatId,
+              )).id!;
+              view = await readWhole(
+                world.decisions.reviews,
+                pageId,
+                viewOf(await following(world, pageId)),
               );
-            },
-          );
-        });
+            });
+
+            test('then its units are S1 alone, at its round 1.', () {
+              expect(
+                [for (final unit in view.units!) (unit.name, unit.round)],
+                [('S1', 1)],
+              );
+            });
+
+            test(
+              'then S1 is read at the commit it was handed in on: its notes.txt adds "unit line" after "first", as line 2.',
+              () {
+                expect(
+                  [
+                    for (final file in view.files)
+                      if (file.folder == 'S1')
+                        for (final change in file.changes)
+                          for (final line in change.lines)
+                            if (line.kind == ReviewLineKind.added)
+                              '${file.path}:${line.newLine} ${line.text}',
+                  ],
+                  ['S1/notes.txt:2 unit line'],
+                );
+              },
+            );
+          },
+        );
       },
     );
 
@@ -1894,42 +1909,49 @@ void main() {
           );
         });
 
-        group('when you open its review from Payments\'s chat,', () {
-          late ReviewView view;
+        group(
+          'when you open its review from Payments\'s chat, and read each file\'s changes and each commit\'s lens as they show,',
+          () {
+            late ReviewView view;
 
-          setUpAll(() async {
-            final pageId = (await world.decisions.reviews.openForChat(
-              coordinator.chatId,
-            )).id!;
-            view = viewOf(await following(world, pageId));
-          });
-
-          test(
-            'then its units are S1 at its round 2, and S2 at its round 1.',
-            () {
-              expect(
-                [for (final unit in view.units!) (unit.name, unit.round)],
-                [('S1', 2), ('S2', 1)],
+            setUpAll(() async {
+              final pageId = (await world.decisions.reviews.openForChat(
+                coordinator.chatId,
+              )).id!;
+              view = await readWhole(
+                world.decisions.reviews,
+                pageId,
+                viewOf(await following(world, pageId)),
               );
-            },
-          );
+            });
 
-          test(
-            'then S2 is read over S1\'s round 1, which it was handed in over: it adds "dependent".',
-            () {
-              expect(
-                [
-                  for (final file in view.files)
-                    if (file.folder == 'S2')
-                      for (final change in file.changes)
-                        for (final line in change.lines)
-                          if (line.kind == ReviewLineKind.added) line.text,
-                ],
-                ['dependent'],
-              );
-            },
-          );
-        });
+            test(
+              'then its units are S1 at its round 2, and S2 at its round 1.',
+              () {
+                expect(
+                  [for (final unit in view.units!) (unit.name, unit.round)],
+                  [('S1', 2), ('S2', 1)],
+                );
+              },
+            );
+
+            test(
+              'then S2 is read over S1\'s round 1, which it was handed in over: it adds "dependent".',
+              () {
+                expect(
+                  [
+                    for (final file in view.files)
+                      if (file.folder == 'S2')
+                        for (final change in file.changes)
+                          for (final line in change.lines)
+                            if (line.kind == ReviewLineKind.added) line.text,
+                  ],
+                  ['dependent'],
+                );
+              },
+            );
+          },
+        );
       },
     );
 

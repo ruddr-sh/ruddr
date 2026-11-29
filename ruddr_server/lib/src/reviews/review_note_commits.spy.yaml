@@ -1,0 +1,21 @@
+### The commits a note's lines are on in a review, as it last read them
+### (S224; review.md, Code first), beside its marks ([ReviewMark]): by
+### blame of those lines alone, once, so the list's first moment knows
+### which commits' rows a note waiting on you puts in Waiting on you, its
+### lines never blamed before the list. Read again once what they were
+### read for moves, as its folder's base or head.
+class: ReviewNoteCommits
+serverOnly: true
+table: review_note_commits
+fields:
+  ### The review's page's row.
+  pageId: int
+  ### What they were read for: the note's folder, the ends they were read
+  ### over, its file and its lines, as `<folder>:<from>..<to>:<path>:<first>-<last>`.
+  lines: String
+  ### Its commits, by their shas, the oldest first.
+  commits: List<String>
+indexes:
+  review_note_commits_idx:
+    fields: pageId, lines
+    unique: true

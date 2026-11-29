@@ -513,6 +513,11 @@ final class ReviewGit {
 
   static final _endingLines = RegExp(r'[\r\n]+$');
 
+  /// A merge's status in a combined `--name-status`: a letter for each of
+  /// its parents, as `MM`, where a commit's is one, a rename's with its
+  /// score, as `R100`.
+  static final _combined = RegExp(r'^[A-Z]{2,}$');
+
   /// [record]'s first [count] fields, split by the unit separator, the
   /// last holding the rest whole; fewer for one that holds fewer.
   static List<String> _fieldsOf(String record, int count) {
@@ -547,29 +552,6 @@ final class ReviewGit {
   /// [commit]'s message's first line.
   Future<String> subjectOf(String folder, String commit) async =>
       (await _out(folder, ['log', '-1', '--format=%s', commit])).trim();
-
-  /// The commits of [among] that [range] holds changing one of [paths],
-  /// the oldest first.
-  Future<List<String>> touching(
-    String folder,
-    String range,
-    List<String> paths,
-    Set<String> among,
-  ) async {
-    final out = await _out(folder, [
-      'log',
-      '--topo-order',
-      '--reverse',
-      '--format=%H',
-      range,
-      '--',
-      ...paths,
-    ]);
-    return [
-      for (final sha in out.split('\n'))
-        if (among.contains(sha.trim())) sha.trim(),
-    ];
-  }
 
   /// The diff from [from] to [to], its files and their hunks, only of
   /// [paths] when given, pathspecs as git takes them; with [hunks] false,
@@ -651,42 +633,65 @@ final class ReviewGit {
     );
   }
 
-  /// The commits [range] holds that changed each of [paths], each from
-  /// the repository's top, by its path, the oldest first, as one `git log`
-  /// finds them (S160): a renamed file's under the path each commit named
-  /// it by, its paths at both ends asked.
+  /// What each commit [range] holds changed, as one `git log` lists them,
+  /// renames found as blame finds them (S224): the commits that changed
+  /// each path, from the repository's top, the oldest first, a rename's
+  /// paths at both ends; and each rename, from its path to the one it
+  /// took, so a file's names over the range are known. A merge changed the
+  /// files it holds unlike each of its parents, as its resolution writes
+  /// lines blame gives it (dense combined): one that only brings in its
+  /// other side's changes changed none.
   ///
   /// Throws [ReviewGitException] with what git said.
-  Future<Map<String, List<String>>> touchedBy(
-    String folder,
-    String range,
-    List<String> paths,
-  ) async {
-    if (paths.isEmpty) return const {};
+  Future<({Map<String, List<String>> touched, List<(String, String)> renamed})>
+  changedIn(String folder, String range) async {
     final out = await _out(folder, [
       'log',
       '--topo-order',
       '--reverse',
-      '--no-renames',
       '--format=%x1e%H',
-      '--name-only',
+      '--name-status',
+      '-M',
+      '--diff-merges=dense-combined',
       '-z',
       range,
-      '--',
-      for (final path in paths) ':(top,literal)$path',
     ]);
     final touched = <String, List<String>>{};
+    final renamed = <(String, String)>[];
     // Each commit: its separator, its sha and a NUL, then a newline and
-    // its paths, each ended by a NUL.
+    // its changes, each a status and its path, or a rename's two, each
+    // ended by a NUL; a merge's status a letter for each of its parents,
+    // as `MM`, and its path alone.
     for (final record in out.split('\x1e')) {
-      final [sha, ...paths] = record.split('\x00');
+      final [sha, ...fields] = record.split('\x00');
       if (sha.isEmpty) continue;
-      for (final path in paths) {
-        final name = path.startsWith('\n') ? path.substring(1) : path;
-        if (name.isNotEmpty) (touched[name] ??= []).add(sha);
+      void touch(String path) {
+        final shas = touched[path] ??= [];
+        if (shas.lastOrNull != sha) shas.add(sha);
+      }
+
+      for (var at = 0; at < fields.length; at++) {
+        final status = fields[at].trim();
+        if (status.isEmpty) continue;
+        if (_combined.hasMatch(status)) {
+          if (at + 1 >= fields.length) break;
+          touch(fields[at + 1]);
+          at += 1;
+        } else if (status.startsWith('R') || status.startsWith('C')) {
+          if (at + 2 >= fields.length) break;
+          final (from, to) = (fields[at + 1], fields[at + 2]);
+          touch(from);
+          touch(to);
+          if (status.startsWith('R')) renamed.add((from, to));
+          at += 2;
+        } else {
+          if (at + 1 >= fields.length) break;
+          touch(fields[at + 1]);
+          at += 1;
+        }
       }
     }
-    return touched;
+    return (touched: touched, renamed: renamed);
   }
 
   /// The commit each line of [path] at the end of [range] came from, by

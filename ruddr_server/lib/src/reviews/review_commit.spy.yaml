@@ -16,10 +16,15 @@ fields:
   author: String
   ### When it was written, in UTC.
   at: DateTime
-  ### The files of its changes, in the review's order.
+  ### The review's files it changed, in the review's order, as `git log`
+  ### lists them over the review's range (S224): read with the list,
+  ### never blamed.
   files: List<String>
-  ### The ids of the review's changes it wrote lines in: its lens.
-  changes: List<String>
+  ### The ids of the review's changes it wrote lines in, its lens: null
+  ### until it's read (S224; review.md, Code first), from the blame of its
+  ### [files] alone, as `reviews.commitChanges` reads it as its row shows
+  ### or its card opens.
+  changes: List<String>?
   ### Its parents' shas, the first first (S199; review.md, Round 4,
   ### Commits): none for a root commit; its head's for what isn't
   ### committed yet. Null from a server before them.

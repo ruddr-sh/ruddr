@@ -1,0 +1,18 @@
+### A commit a review last read as reviewed whole (S224; review.md, Code
+### first), beside its marks ([ReviewMark]): each of its changes it counts
+### marked as its lens was read, or as a mark moved once it was. Its row in
+### the review's list stands in Reviewed from the list's first moment,
+### before its lens is read again, and that read corrects one gone stale.
+class: ReviewedCommit
+serverOnly: true
+table: reviewed_commit
+fields:
+  ### The review's page's row.
+  pageId: int
+  ### The commit's key in the review's state ([ReviewCommit.key]): its sha
+  ### in the folder the chat started in, else `<folder's key>@<sha>`.
+  commit: String
+indexes:
+  reviewed_commit_idx:
+    fields: pageId, commit
+    unique: true

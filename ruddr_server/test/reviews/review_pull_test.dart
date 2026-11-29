@@ -9,6 +9,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/review_repos.dart';
+import 'support/staged_reads.dart';
 
 /// A PR's review (S115; review.md, Built in Ruddr): its head, base and
 /// commits through gh, its code fetched into a clone the server keeps
@@ -130,7 +131,7 @@ void main() {
         });
 
         group(
-          'when its agent opens its review with `ruddr review open`, and the app reads it,',
+          'when its agent opens its review with `ruddr review open`, and the app reads it, each file\'s changes and each commit\'s lens as they show,',
           () {
             late String line;
             late ReviewView view;
@@ -141,7 +142,11 @@ void main() {
             setUpAll(() async {
               line = await world.reviews.openFor(first.token, url);
               final page = (await world.pageRowsOf(first)).single;
-              view = (await world.reviewViewing(page.id!)).first.view!;
+              view = await readWhole(
+                world.reviews,
+                page.id!,
+                (await world.reviewViewing(page.id!)).first.view!,
+              );
               worktree =
                   '${world.directory}/reviews/github.com/acme/rocket-sled/'
                   '.ruddr/review-pr-rocket-sled-7';

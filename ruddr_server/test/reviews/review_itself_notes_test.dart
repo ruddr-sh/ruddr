@@ -7,6 +7,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/review_repos.dart';
+import 'support/staged_reads.dart';
 import 'support/work_events.dart';
 
 /// A note on the review itself (S206; review.md, Round 4: "Note writes a
@@ -268,11 +269,17 @@ void main() {
                     event.view!.head == fix,
               ),
             );
-            final head = events.lastWhere(
-              (event) => event.kind == ReviewEventKind.head,
+            final state = await toldOnceRead(
+              events,
+              (state) => state.changed.isNotEmpty,
+              since: events.indexWhere(
+                (event) =>
+                    event.kind == ReviewEventKind.head &&
+                    event.view!.head == fix,
+              ),
             );
 
-            expect(head.state!.changed, ['n2']);
+            expect(state.changed, ['n2']);
           },
         );
       },

@@ -89,7 +89,8 @@ abstract class ReviewFile
   /// Its path in its folder, as its group lists it (S130).
   String? folderPath;
 
-  /// Whether it has changes not committed yet (S130).
+  /// Whether it has changes not committed yet (S130): what isn't
+  /// committed in its folder changed it, as `git log` lists it (S224).
   bool uncommitted;
 
   _idwncyza.ReviewFileStatus status;
@@ -104,8 +105,8 @@ abstract class ReviewFile
   /// language's server is never asked about it. It's [folded].
   bool generated;
 
-  /// Whether its one change comes with none of its lines, which are read
-  /// as its fold opens (`reviews.foldedChange`; S202), whatever the
+  /// Whether it shows folded, its one change's lines read as its fold
+  /// opens (`reviews.changes`, as any file's; S202, S224), whatever the
   /// reason: generated code's (S160), or a change too long to show whole,
   /// past 20,000 changed lines or 1 MB of its lines' text, which counts
   /// as any change. Its one change is marked whole, keyed by its paths and

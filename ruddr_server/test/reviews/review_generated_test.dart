@@ -26,7 +26,7 @@ void main() {
 
     /// Each file's or commit's row of [rows]: its key, its group and how
     /// many of its changes are marked of how many it counts.
-    List<(String, ReviewGroup, int, int)> rowsOf(List<ReviewRow> rows) => [
+    List<(String, ReviewGroup, int?, int?)> rowsOf(List<ReviewRow> rows) => [
       for (final row in rows) (row.key, row.group, row.marked, row.changes),
     ];
 
@@ -128,141 +128,157 @@ void main() {
           pageId = (await world.reviews.openForChat(first.chatId)).id!;
         });
 
-        group('when the app reads it, and shows each of its files,', () {
-          late ReviewView view;
-          late ReviewState state;
-          late List<ReviewCode> codes;
-          late List<String> calls;
+        group(
+          'when the app reads it, shows each of its files, its changes those of each file not folded, and shows its commit\'s row,',
+          () {
+            late ReviewView view;
+            late ReviewState state;
+            late List<ReviewCode> codes;
+            late List<String> calls;
 
-          setUpAll(() async {
-            final events = await world.reviewViewing(pageId);
-            view = events.first.view!;
-            state = events.first.state!;
-            codes = [
-              for (final file in view.files)
-                ?await world.reviews.code(pageId, file.path),
-            ];
-            calls = gitFrom(0);
-          });
-
-          test(
-            'then each generated file has one change and none of its lines, counting the lines it removes and adds.',
-            () {
-              expect(
-                [
-                  for (final file in view.files)
-                    if (file.generated)
-                      [
-                        file.path,
-                        for (final change in file.changes)
-                          [change.oldCount, change.newCount, change.lines],
-                      ],
-                ],
-                [
-                  [
-                    client,
-                    [0, 4, <ReviewLine>[]],
-                  ],
-                  [
-                    'ruddr_server/lib/src/generated/brake.sled',
-                    [0, 3, <ReviewLine>[]],
-                  ],
-                  [
-                    'ruddr_server/migrations/20261121/migration.sql',
-                    [0, 1, <ReviewLine>[]],
-                  ],
-                  [
-                    'ruddr_server/pubspec.lock',
-                    [0, 1, <ReviewLine>[]],
-                  ],
-                ],
-              );
-            },
-          );
-
-          test(
-            'then git printed lib/sled.sled\'s diff and blamed it, but neither of any generated file.',
-            () {
-              expect(
-                [
-                  for (final path in ['lib/sled.sled', ...generated])
-                    [
-                      path,
-                      calls.any((call) => printed(call, path)),
-                      calls.any((call) => blamed(call, path)),
-                    ],
-                ],
-                [
-                  ['lib/sled.sled', true, true],
-                  for (final path in generated) [path, false, false],
-                ],
-              );
-            },
-          );
-
-          test(
-            'then the client\'s protocol, by its header, the server\'s generated code, its migration and its pubspec.lock are generated, and lib/sled.sled isn\'t.',
-            () {
-              expect(generatedOf(view), [
-                ('lib/sled.sled', false),
-                (client, true),
-                ('ruddr_server/lib/src/generated/brake.sled', true),
-                ('ruddr_server/migrations/20261121/migration.sql', true),
-                ('ruddr_server/pubspec.lock', true),
+            setUpAll(() async {
+              final events = await world.reviewViewing(pageId);
+              view = events.first.view!;
+              for (final file in view.files) {
+                if (!file.folded) {
+                  await world.reviews.changes(pageId, file.path);
+                }
+              }
+              codes = [
+                for (final file in view.files)
+                  ?await world.reviews.code(pageId, file.path),
+              ];
+              await world.reviews.commitChanges(pageId, [
+                view.commits.single.sha,
               ]);
-            },
-          );
+              await until(
+                () => events.any(
+                  (event) => event.state?.commits.single.changes != null,
+                ),
+              );
+              state = events.lastWhere((event) => event.state != null).state!;
+              calls = gitFrom(0);
+            });
 
-          test(
-            'then the generated files\' rows stand Generated, and its commit counts lib/sled.sled\'s change alone.',
-            () {
-              expect(
-                [rowsOf(state.files), rowsOf(state.commits)],
-                [
+            test(
+              'then each generated file has one change and none of its lines, counting the lines it removes and adds.',
+              () {
+                expect(
                   [
-                    ('lib/sled.sled', ReviewGroup.toReview, 0, 1),
-                    (client, ReviewGroup.generated, 0, 1),
-                    (
-                      'ruddr_server/lib/src/generated/brake.sled',
-                      ReviewGroup.generated,
-                      0,
-                      1,
-                    ),
-                    (
-                      'ruddr_server/migrations/20261121/migration.sql',
-                      ReviewGroup.generated,
-                      0,
-                      1,
-                    ),
-                    (
-                      'ruddr_server/pubspec.lock',
-                      ReviewGroup.generated,
-                      0,
-                      1,
-                    ),
+                    for (final file in view.files)
+                      if (file.generated)
+                        [
+                          file.path,
+                          for (final change in file.changes)
+                            [change.oldCount, change.newCount, change.lines],
+                        ],
                   ],
-                  [(view.commits.single.sha, ReviewGroup.toReview, 0, 1)],
-                ],
-              );
-            },
-          );
+                  [
+                    [
+                      client,
+                      [0, 4, <ReviewLine>[]],
+                    ],
+                    [
+                      'ruddr_server/lib/src/generated/brake.sled',
+                      [0, 3, <ReviewLine>[]],
+                    ],
+                    [
+                      'ruddr_server/migrations/20261121/migration.sql',
+                      [0, 1, <ReviewLine>[]],
+                    ],
+                    [
+                      'ruddr_server/pubspec.lock',
+                      [0, 1, <ReviewLine>[]],
+                    ],
+                  ],
+                );
+              },
+            );
 
-          test(
-            'then its code comes of lib/sled.sled alone, and the language server is asked about no other document.',
-            () {
-              expect(
-                [
-                  [for (final code in codes) code.path],
-                  askedFrom(0).toSet(),
-                ],
-                [
-                  ['lib/sled.sled'],
-                  {'lib/sled.sled'},
-                ],
-              );
-            },
-          );
-        });
+            test(
+              'then git printed lib/sled.sled\'s diff and blamed it, but neither of any generated file.',
+              () {
+                expect(
+                  [
+                    for (final path in ['lib/sled.sled', ...generated])
+                      [
+                        path,
+                        calls.any((call) => printed(call, path)),
+                        calls.any((call) => blamed(call, path)),
+                      ],
+                  ],
+                  [
+                    ['lib/sled.sled', true, true],
+                    for (final path in generated) [path, false, false],
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then the client\'s protocol, by its header, the server\'s generated code, its migration and its pubspec.lock are generated, and lib/sled.sled isn\'t.',
+              () {
+                expect(generatedOf(view), [
+                  ('lib/sled.sled', false),
+                  (client, true),
+                  ('ruddr_server/lib/src/generated/brake.sled', true),
+                  ('ruddr_server/migrations/20261121/migration.sql', true),
+                  ('ruddr_server/pubspec.lock', true),
+                ]);
+              },
+            );
+
+            test(
+              'then the generated files\' rows stand Generated, and its commit counts lib/sled.sled\'s change alone.',
+              () {
+                expect(
+                  [rowsOf(state.files), rowsOf(state.commits)],
+                  [
+                    [
+                      ('lib/sled.sled', ReviewGroup.toReview, 0, 1),
+                      (client, ReviewGroup.generated, 0, 1),
+                      (
+                        'ruddr_server/lib/src/generated/brake.sled',
+                        ReviewGroup.generated,
+                        0,
+                        1,
+                      ),
+                      (
+                        'ruddr_server/migrations/20261121/migration.sql',
+                        ReviewGroup.generated,
+                        0,
+                        1,
+                      ),
+                      (
+                        'ruddr_server/pubspec.lock',
+                        ReviewGroup.generated,
+                        0,
+                        1,
+                      ),
+                    ],
+                    [(view.commits.single.sha, ReviewGroup.toReview, 0, 1)],
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then its code comes of lib/sled.sled alone, and the language server is asked about no other document.',
+              () {
+                expect(
+                  [
+                    [for (final code in codes) code.path],
+                    askedFrom(0).toSet(),
+                  ],
+                  [
+                    ['lib/sled.sled'],
+                    {'lib/sled.sled'},
+                  ],
+                );
+              },
+            );
+          },
+        );
 
         group('when the app opens the client\'s protocol\'s fold,', () {
           late ReviewChange change;
@@ -281,7 +297,10 @@ void main() {
               lines: serverLines(log).length,
               called: gitFrom(0).length,
             );
-            change = await world.reviews.foldedChange(pageId, client);
+            change = (await world.reviews.changes(
+              pageId,
+              client,
+            ))!.changes.single;
             calls = gitFrom(since);
             asked = askedFrom(from);
           });
@@ -601,6 +620,32 @@ void main() {
           });
 
           test(
+            'then "feat: Draw the picker" stands To review, and "chore: Regenerate the protocol", of generated files alone, Generated, neither counted before its lens is read.',
+            () {
+              expect(rowsOf(state.commits), [
+                (draw, ReviewGroup.toReview, null, null),
+                (regenerate, ReviewGroup.generated, null, null),
+              ]);
+            },
+          );
+        });
+
+        group('when the app reads its commits\' lenses as their rows show,', () {
+          late ReviewState state;
+
+          setUpAll(() async {
+            await world.reviews.commitChanges(pageId, [draw, regenerate]);
+            await until(
+              () => events.any(
+                (event) =>
+                    event.state?.commits.every((row) => row.changes != null) ??
+                    false,
+              ),
+            );
+            state = events.lastWhere((event) => event.state != null).state!;
+          });
+
+          test(
             'then "feat: Draw the picker" stands To review with its one change, and "chore: Regenerate the protocol" Generated, counting none.',
             () {
               expect(rowsOf(state.commits), [
@@ -683,43 +728,55 @@ void main() {
           events = await world.reviewViewing(pageId);
         });
 
-        group('when the app marks lib/brake.g.dart\'s one change,', () {
-          late ReviewState state;
+        group(
+          'when the app marks lib/brake.g.dart\'s one change, and reads its commit\'s lens as its row shows,',
+          () {
+            late ReviewState state;
 
-          setUpAll(() async {
-            final id = events.first.view!.files
-                .singleWhere((file) => file.path == 'lib/brake.g.dart')
-                .changes
-                .single
-                .id;
-            final told = events.length;
-            await world.reviews.mark(pageId, [id], marked: true);
-            await until(() => events.length > told);
-            state = events.last.state!;
-          });
-
-          test(
-            'then its row stands Generated still, its one change marked, and "feat: Brake harder" counts lib/brake.dart\'s change alone, unmarked.',
-            () {
-              expect(
-                [
-                  rowsOf(state.files),
-                  [
-                    for (final row in rowsOf(state.commits))
-                      (row.$2, row.$3, row.$4),
-                  ],
-                ],
-                [
-                  [
-                    ('lib/brake.dart', ReviewGroup.toReview, 0, 1),
-                    ('lib/brake.g.dart', ReviewGroup.generated, 1, 1),
-                  ],
-                  [(ReviewGroup.toReview, 0, 1)],
-                ],
+            setUpAll(() async {
+              final view = events.first.view!;
+              final id = view.files
+                  .singleWhere((file) => file.path == 'lib/brake.g.dart')
+                  .changes
+                  .single
+                  .id;
+              await world.reviews.mark(pageId, [id], marked: true);
+              await world.reviews.commitChanges(pageId, [
+                view.commits.single.sha,
+              ]);
+              await until(
+                () => events.any(
+                  (event) =>
+                      (event.state?.marked.contains(id) ?? false) &&
+                      event.state!.commits.single.changes != null,
+                ),
               );
-            },
-          );
-        });
+              state = events.lastWhere((event) => event.state != null).state!;
+            });
+
+            test(
+              'then its row stands Generated still, its one change marked, and "feat: Brake harder" counts lib/brake.dart\'s change alone, unmarked.',
+              () {
+                expect(
+                  [
+                    rowsOf(state.files),
+                    [
+                      for (final row in rowsOf(state.commits))
+                        (row.$2, row.$3, row.$4),
+                    ],
+                  ],
+                  [
+                    [
+                      ('lib/brake.dart', ReviewGroup.toReview, 0, 1),
+                      ('lib/brake.g.dart', ReviewGroup.generated, 1, 1),
+                    ],
+                    [(ReviewGroup.toReview, 0, 1)],
+                  ],
+                );
+              },
+            );
+          },
+        );
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);

@@ -5,6 +5,7 @@ import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart';
+import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../languages/support/fake_languages.dart';
 import '../team/support/team_support.dart';
@@ -21,7 +22,7 @@ void main() {
   withServerpod('A change too long to show whole', (sessionBuilder, _) {
     /// Each file's or commit's row of [rows]: its key, its group and how
     /// many of its changes are marked of how many it counts.
-    List<(String, ReviewGroup, int, int)> rowsOf(List<ReviewRow> rows) => [
+    List<(String, ReviewGroup, int?, int?)> rowsOf(List<ReviewRow> rows) => [
       for (final row in rows) (row.key, row.group, row.marked, row.changes),
     ];
 
@@ -100,7 +101,7 @@ void main() {
           });
 
           test(
-            'then bench/accents.txt, bench/minified.js and bench/table.sled come folded, each with one change and none of its lines, counting the lines it adds, and bench/edge.txt, its 999,999 bytes of text within the bound, bench/under.json and lib/sled.sled come whole.',
+            'then bench/accents.txt, bench/minified.js and bench/table.sled come folded, each with one change counting the lines it adds, and bench/edge.txt, its 999,999 bytes of text within the bound, bench/under.json and lib/sled.sled come whole, none with its lines.',
             () {
               expect(
                 [
@@ -109,39 +110,44 @@ void main() {
                       file.path,
                       file.folded,
                       for (final change in file.changes)
-                        [change.oldCount, change.newCount, change.lines.length],
+                        [
+                          change.oldCount,
+                          change.newCount,
+                          change.added,
+                          change.lines.length,
+                        ],
                     ],
                 ],
                 [
                   [
                     'bench/accents.txt',
                     true,
-                    [0, 2, 0],
+                    [0, 2, 2, 0],
                   ],
                   [
                     'bench/edge.txt',
                     false,
-                    [0, 1, 1],
+                    [0, 1, 1, 0],
                   ],
                   [
                     'bench/minified.js',
                     true,
-                    [0, 2, 0],
+                    [0, 2, 2, 0],
                   ],
                   [
                     'bench/table.sled',
                     true,
-                    [0, 20001, 0],
+                    [0, 20001, 20001, 0],
                   ],
                   [
                     'bench/under.json',
                     false,
-                    [0, 20000, 20000],
+                    [0, 20000, 20000, 0],
                   ],
                   [
                     'lib/sled.sled',
                     false,
-                    [3, 3, 4],
+                    [3, 3, 1, 0],
                   ],
                 ],
               );
@@ -149,7 +155,7 @@ void main() {
           );
 
           test(
-            'then none of its files is generated code, each file\'s row stands To review with its changes, and its commit counts all six files\' changes.',
+            'then none of its files is generated code, each file\'s row stands To review with its changes, and its commit\'s row stands To review, uncounted until its lens is read.',
             () {
               expect(
                 [
@@ -167,7 +173,7 @@ void main() {
                     ('bench/under.json', ReviewGroup.toReview, 0, 1),
                     ('lib/sled.sled', ReviewGroup.toReview, 0, 1),
                   ],
-                  [(view.commits.single.sha, ReviewGroup.toReview, 0, 6)],
+                  [(view.commits.single.sha, ReviewGroup.toReview, null, null)],
                 ],
               );
             },
@@ -187,10 +193,10 @@ void main() {
                 .single
                 .id;
             final from = serverLines(log).length;
-            change = await world.reviews.foldedChange(
+            change = (await world.reviews.changes(
               pageId,
               'bench/table.sled',
-            );
+            ))!.changes.single;
             asked = askedFrom(from);
           });
 
@@ -236,7 +242,7 @@ void main() {
             setUpAll(() async {
               await world.reviewViewing(pageId);
               final from = serverLines(log).length;
-              await world.reviews.foldedChange(pageId, 'bench/table.sled');
+              await world.reviews.changes(pageId, 'bench/table.sled');
               codes = [
                 for (final path in ['lib/sled.sled', 'bench/table.sled'])
                   ?await world.reviews.code(pageId, path),
@@ -322,10 +328,10 @@ void main() {
 
           setUpAll(() async {
             await world.reviewViewing(pageId);
-            change = await world.reviews.foldedChange(
+            change = (await world.reviews.changes(
               pageId,
               'bench/minified.js',
-            );
+            ))!.changes.single;
           });
 
           test(
@@ -345,38 +351,48 @@ void main() {
           );
         });
 
-        group('when you mark bench/table.sled\'s one change reviewed,', () {
-          late ReviewState state;
+        group(
+          'when you mark bench/table.sled\'s one change reviewed, and the app reads its commit\'s lens,',
+          () {
+            late ReviewState state;
 
-          setUpAll(() async {
-            final events = await world.reviewViewing(pageId);
-            final id = events.first.view!.files
-                .singleWhere((file) => file.path == 'bench/table.sled')
-                .changes
-                .single
-                .id;
-            await world.reviews.mark(pageId, [id], marked: true);
-            addTearDown(
-              () => world.reviews.mark(pageId, [id], marked: false),
-            );
-            state = (await world.reviewViewing(pageId)).first.state!;
-          });
-
-          test(
-            'then its row stands Reviewed, its one change marked, and its commit has one of its six changes marked.',
-            () {
-              expect(
-                [
-                  rowsOf(
-                    state.files,
-                  ).where((row) => row.$1 == 'bench/table.sled').single,
-                  rowsOf(state.commits).single.$3,
-                ],
-                [('bench/table.sled', ReviewGroup.reviewed, 1, 1), 1],
+            setUpAll(() async {
+              final events = await world.reviewViewing(pageId);
+              final id = events.first.view!.files
+                  .singleWhere((file) => file.path == 'bench/table.sled')
+                  .changes
+                  .single
+                  .id;
+              await world.reviews.mark(pageId, [id], marked: true);
+              addTearDown(
+                () => world.reviews.mark(pageId, [id], marked: false),
               );
-            },
-          );
-        });
+              final commit = events.first.view!.commits.single.sha;
+              await world.reviews.commitChanges(pageId, [commit]);
+              await until(
+                () => events.any(
+                  (event) => event.state?.commits.single.marked == 1,
+                ),
+              );
+              state = events.lastWhere((event) => event.state != null).state!;
+            });
+
+            test(
+              'then its row stands Reviewed, its one change marked, and its commit has one of its six changes marked.',
+              () {
+                expect(
+                  [
+                    rowsOf(
+                      state.files,
+                    ).where((row) => row.$1 == 'bench/table.sled').single,
+                    rowsOf(state.commits).single.$3,
+                  ],
+                  [('bench/table.sled', ReviewGroup.reviewed, 1, 1), 1],
+                );
+              },
+            );
+          },
+        );
 
         group(
           'when the app reads the review, and then follows the project\'s work,',
