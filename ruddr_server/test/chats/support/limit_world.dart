@@ -22,8 +22,9 @@ import 'resume_world.dart';
 /// token's check as it's added, the windows the test gives it, in
 /// Providers' order; the machine's room on them all, what ran out kept in
 /// the database as `run` keeps it; and the chats' services with
-/// AutoResume, on one clock. Stopped, and what ran out cleared, after the
-/// test or group that started it.
+/// AutoResume, on one clock. Its start leaves out the chats the tests
+/// before it left. Stopped, and what ran out cleared, after the test or
+/// group that started it.
 final class LimitWorld {
   LimitWorld._(this.machine, this.subscriptions, this.accounts, this.limits);
 
@@ -48,6 +49,16 @@ final class LimitWorld {
     );
     await cleared();
     addTearDown(cleared);
+    // The chats the tests before it left in its file's database go as a
+    // deleted chat does, which the server never reads (S101): its chats
+    // are its test's alone, none of theirs taken up, relaunched or tried
+    // beside them on its clock (S231).
+    await Chat.db.updateWhere(
+      builder.build(),
+      columnValues: (t) => [t.deletedAt(clock.now())],
+      where: (t) => t.deletedAt.equals(null),
+      noReturn: true,
+    );
     final windowsOf = <String, List<UsageWindow>>{};
     final subscriptions = await keptSubscriptions(
       builder,

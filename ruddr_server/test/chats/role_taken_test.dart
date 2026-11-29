@@ -3,6 +3,9 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_machine.dart'
     show AgentColumns, RoleChoice;
+import 'package:ruddr_server/src/agents/agent_machine.dart'
+    as m
+    show CompactionPhase, CompactionRec;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:serverpod/serverpod.dart' show Session;
@@ -399,6 +402,7 @@ void main() {
             () {
               late List<String> resumed;
               late List<String> typed;
+              late List<m.CompactionPhase> phases;
               late List<CompactionCause?> causes;
 
               setUpAll(() async {
@@ -408,20 +412,41 @@ void main() {
                     .terminals[old.id]!
                     .labels['ruddr.transcript']!;
                 await world.agents.setRole(old.chatId, 'reviewer');
-                final back = await world.readyResumed(old);
+                await until(() => world.resumedAgentOf(old) != null);
+                final back = world.resumedAgentOf(old)!;
+                // Its SessionStart hook labels its thread's rollout as it
+                // resumes, before it's ready, as every Codex resumed does.
+                await world.labelSession(
+                  back.id,
+                  sessionId: 's133-codex',
+                  path: path,
+                  source: 'resume',
+                );
+                await world.status(back.id, 'idle');
                 resumed = world.runsOf(old.chatId).last;
                 await until(
                   () => world.typedInto(back.id).contains('/compact'),
                 );
                 typed = world.typedInto(back.id);
+                // Its resumed tail starts at the rollout's end some time after
+                // its label: the line is written once it reads, so the tail
+                // has it whatever the order (S231).
+                await world.untilTailReads(old.chatId, path);
                 await appendLines(path, [
                   codexCompaction('c-role', DateTime.now().toUtc()),
                 ]);
-                // Its line its proof: the compaction ends on it.
-                await world.agents.until(
+                // Its line its proof, its only one: no work or rest of its
+                // agent's comes, so the compaction ends on it or not at all
+                // within the wait, never on its 10 minutes' limit (S231).
+                final ended = await world.agents.until(
                   old.chatId,
                   (record) => !record.compactions.any((it) => it.open),
+                  timeout: hangAfter,
                 );
+                phases = [
+                  for (final it in ended?.compactions ?? <m.CompactionRec>[])
+                    it.phase,
+                ];
                 causes = [
                   for (final item in (await world.streams.page(
                     old.chatId,
@@ -454,6 +479,10 @@ void main() {
                   expect(typed, ['/compact']);
                 },
               );
+
+              test('then its compaction ends on that line, seen.', () {
+                expect(phases, [m.CompactionPhase.compacted]);
+              });
 
               // Each line keeps its cause (compaction.md, Each compactor), a
               // Codex chat's switch off by default: a role's goes still.
