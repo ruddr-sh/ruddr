@@ -9,7 +9,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import 'ctrl_enter_test.dart' show yours;
 import 'list_order_test.dart' show rowTexts;
-import 'live_line_test.dart' show chatsWith, lineStop, onLine;
+import 'live_line_test.dart' show chatsWith, lineStop, onLine, onLineSaying;
 import 'queue_test.dart' show bubbleRect;
 
 // A chat's live line reads at work from its agent's machine, never from
@@ -87,7 +87,10 @@ void main() {
         await showChat(tester, ChatState.designPages.id);
 
         expect(
-          [onLine('Thinking').evaluate().length, lineStop.evaluate().length],
+          [
+            onLineSaying('Thinking').evaluate().length,
+            lineStop.evaluate().length,
+          ],
           [0, 0],
         );
       });
@@ -200,7 +203,7 @@ void main() {
       await showChat(tester, ChatState.designPages.id);
 
       expect(
-        [onLine('Thinking').evaluate().length, lineStop.evaluate().length],
+        [onLine('Thinking…').evaluate().length, lineStop.evaluate().length],
         [1, 1],
       );
     },
@@ -339,7 +342,10 @@ void main() {
         await showChat(tester, ChatState.designPages.id);
 
         expect(
-          [onLine('Thinking').evaluate().length, lineStop.evaluate().length],
+          [
+            onLineSaying('Thinking').evaluate().length,
+            lineStop.evaluate().length,
+          ],
           [0, 0],
         );
       });

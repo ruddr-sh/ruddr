@@ -622,7 +622,7 @@ void main() {
           await tester.pump(onItsWayAfter);
           await tester.pump();
 
-          expect(inPeek(find.text("Finding model's usages")), findsOneWidget);
+          expect(inPeek(find.text("Finding model's usages…")), findsOneWidget);
         },
       );
 

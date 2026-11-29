@@ -22,6 +22,17 @@ import 'team_lines_test.dart' show wordsOf;
 Finder onLine(String text) =>
     find.descendant(of: find.byType(LiveLine), matching: find.text(text));
 
+/// Finds the line of what the agent does now when it says [words], whether
+/// its face moves, which ends them in …, or not.
+Finder onLineSaying(String words) => find.descendant(
+  of: find.byType(LiveLine),
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        widget is Text &&
+        (widget.data == words || widget.data == '$words\u2026'),
+  ),
+);
+
 /// Finds [text] in the open chat's thread.
 Finder inThread(String text) =>
     find.descendant(of: find.byType(ThreadView), matching: find.text(text));
@@ -117,7 +128,7 @@ void main() {
       await showChat(tester, ChatState.designPages.id);
 
       expect(
-        tester.getRect(onLine('Drawing the Projects view')).top,
+        tester.getRect(onLine('Drawing the Projects view…')).top,
         greaterThan(tester.getRect(inThread('Draw the Projects view.')).bottom),
       );
     });
@@ -164,14 +175,14 @@ void main() {
         'then the line says so at once, in its place.', (tester) async {
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.designPages.id);
-      final line = tester.getRect(onLine('Drawing the Projects view'));
+      final line = tester.getRect(onLine('Drawing the Projects view…'));
 
       backend.chats = chatsWith(
         drawing.copyWith(status: 'Capturing the Projects view'),
       );
       await deliver(tester);
 
-      final now = onLine('Capturing the Projects view');
+      final now = onLine('Capturing the Projects view…');
       expect(tester.getRect(now).topLeft, line.topLeft);
       expect(opacityOf(tester, now), 1);
     });
@@ -270,7 +281,7 @@ void main() {
 
       await showChat(tester, ChatState.designPages.id);
 
-      final words = tester.getRect(onLine('Drawing the Projects view'));
+      final words = tester.getRect(onLine('Drawing the Projects view…'));
       final stop = tester.getRect(lineStop);
       final time = tester.getRect(onLine('6 s'));
       expect(stop.left, greaterThanOrEqualTo(words.right));
@@ -614,7 +625,7 @@ void main() {
   testWidgets('Given Design pages open, its agent working with no words '
       'from hc, '
       'when its chat opens, '
-      'then the line says Working.', (tester) async {
+      'then the line says Working…, its face moving.', (tester) async {
     await pumpApp(
       tester,
       backend: FakeBackend(chats: chatsWith(ChatState.designPages)),
@@ -622,7 +633,7 @@ void main() {
 
     await showChat(tester, ChatState.designPages.id);
 
-    expect(onLine('Working'), findsOneWidget);
+    expect(onLine('Working…'), findsOneWidget);
   });
 
   testWidgets('Given Design pages open, its agent working with no time from '
@@ -675,7 +686,7 @@ void main() {
     await showChat(tester, ChatState.designPages.id);
 
     expect(
-      tester.getRect(onLine('Drawing the Projects view')).bottom,
+      tester.getRect(onLine('Drawing the Projects view…')).bottom,
       lessThan(tester.getRect(messageOf('And the empty state.')).top),
     );
   });
@@ -731,7 +742,7 @@ void main() {
       backend.chats = chatsWith(drawing.copyWith(pausing: true));
       await deliver(tester);
 
-      expect(onLine('Ending its turn, then pausing'), findsOneWidget);
+      expect(onLine('Ending its turn, then pausing…'), findsOneWidget);
     });
 
     testWidgets('when its row says pausing, its turn still running, '
@@ -795,7 +806,7 @@ void main() {
 
         expect(
           (
-            onLine('Ending its turn, then pausing').evaluate().length,
+            onLine('Ending its turn, then pausing…').evaluate().length,
             onLine('dart test').evaluate().length,
           ),
           (1, 0),
@@ -826,8 +837,8 @@ void main() {
 
         expect(
           (
-            onLine('Ending its turn, then pausing').evaluate().length,
-            onLine('Thinking').evaluate().length,
+            onLine('Ending its turn, then pausing…').evaluate().length,
+            onLineSaying('Thinking').evaluate().length,
           ),
           (1, 0),
         );
@@ -847,7 +858,7 @@ void main() {
       );
       await deliver(tester);
 
-      expect(onLine('Compacting 212k, then pausing'), findsOneWidget);
+      expect(onLine('Compacting 212k, then pausing…'), findsOneWidget);
     });
 
     testWidgets('when its row says its pause compacts it, since 14:30:30, '
@@ -1075,7 +1086,7 @@ void main() {
 
       final stop = tester.getRect(lineStop);
       expect(
-        stop.left - tester.getRect(onLine(words)).right,
+        stop.left - tester.getRect(onLine('$words…')).right,
         inInclusiveRange(0, stop.width),
       );
       expect(

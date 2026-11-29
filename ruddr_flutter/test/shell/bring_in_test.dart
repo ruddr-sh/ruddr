@@ -1604,7 +1604,7 @@ void main() {
   testWidgets(
     "Given chats at rest, page 17's sessions found, and the server's first read of them slow, "
     'when you choose Bring in… in + and a minute passes, '
-    "then it reads Looking for your agents, and not that it couldn't look.",
+    "then it reads Looking for your agents… and not that it couldn't look.",
     (tester) async {
       final firstRead = Completer<void>();
       final backend = BringInPage.backend(chats: ChatState.atRest)
@@ -1617,7 +1617,7 @@ void main() {
 
       expect(
         (
-          reading: find.text('Looking for your agents').evaluate().length,
+          reading: find.text('Looking for your agents…').evaluate().length,
           failed: find.text("Couldn't look for your agents").evaluate().length,
         ),
         (reading: 1, failed: 0),

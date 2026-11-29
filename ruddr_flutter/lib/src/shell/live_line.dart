@@ -17,6 +17,7 @@ import 'file_place.dart';
 import 'info_run.dart';
 import 'interrupted.dart';
 import 'message_text.dart';
+import 'on_its_way.dart' show underWay;
 import 'time.dart';
 
 /// What the line says while an agent's pause or compaction is at [step], in
@@ -120,8 +121,12 @@ class LiveLine extends HookConsumerWidget {
     final stop = onStop;
     final stops = stop != null && underway == null && chat.atWork;
     final style = TextStyle(fontSize: FontSizes.s, color: palette.ink2);
+    // Its words end in one … while its face moves, as what's under way
+    // does; a call's line, drawn as its run draws it, takes none
+    // (polish.md, *3*).
+    String said(String text) => chat.works ? underWay(text) : text;
     Widget words(String text) => Text(
-      text,
+      said(text),
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
@@ -130,7 +135,7 @@ class LiveLine extends HookConsumerWidget {
     // What its agent says it does, as its bubble reads it (A69), a chat
     // written by its number its chip (L248).
     Widget says(String text) => MessageLine(
-      text,
+      said(text),
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,

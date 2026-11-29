@@ -15,6 +15,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import 'formatted_bubble_test.dart' show styleOf;
+import 'live_line_test.dart' show onLineSaying;
 
 // The switch at a limit, in the window (S204; subscriptions.md, *The
 // switch, at the limit*; design page 32, the switch): a chat whose
@@ -250,7 +251,7 @@ void main() {
           expect(
             [
               onLine('Switching session to Second subscription…'),
-              onLine('Pausing'),
+              onLineSaying('Pausing'),
             ].map((finder) => finder.evaluate().length),
             [1, 0],
           );

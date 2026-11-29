@@ -272,7 +272,7 @@ void main() {
 
       testWidgets(
         'when model on line 42 is clicked with Ctrl held while its definition is on its way, and 600 ms pass, '
-        "then \"Reading model's definition\" stands in its card, under its head.",
+        "then \"Reading model's definition…\" stands in its card, under its head.",
         (tester) async {
           final held = Completer<void>();
           addTearDown(held.complete);
@@ -284,7 +284,7 @@ void main() {
 
           final reading = find.descendant(
             of: theDefinition,
-            matching: find.text("Reading model's definition"),
+            matching: find.text("Reading model's definition…"),
           );
           expect(
             (
@@ -376,7 +376,7 @@ void main() {
 
       testWidgets(
         'when the pointer rests on watch on line 12 for the hover delay while what its language says is on its way, '
-        "then its tip stands, \"Reading watch\" in it.",
+        "then its tip stands, \"Reading watch…\" in it.",
         (tester) async {
           final held = Completer<void>();
           addTearDown(held.complete);
@@ -389,7 +389,10 @@ void main() {
           await tester.pump(motionLimit);
 
           expect(
-            find.descendant(of: theHover, matching: find.text('Reading watch')),
+            find.descendant(
+              of: theHover,
+              matching: find.text('Reading watch…'),
+            ),
             findsOneWidget,
           );
         },

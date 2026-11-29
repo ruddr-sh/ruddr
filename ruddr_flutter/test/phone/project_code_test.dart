@@ -233,7 +233,7 @@ void main() {
     "Given herdr's Code open on the phone, a server slow to open Brief's review,",
     () {
       testWidgets("when Brief's row is tapped and 600 ms pass, "
-          "then a screen holds Brief's face over \"Reading the review\".", (
+          "then a screen holds Brief's face over \"Reading the review…\".", (
         tester,
       ) async {
         final (:backend, opens: _) = heldOnce();
@@ -252,7 +252,10 @@ void main() {
         expect(
           (
             says: find
-                .descendant(of: face, matching: find.text('Reading the review'))
+                .descendant(
+                  of: face,
+                  matching: find.text('Reading the review…'),
+                )
                 .evaluate()
                 .length,
             whose: tester
@@ -322,7 +325,7 @@ void main() {
       expect(
         (
           says: find
-              .descendant(of: face, matching: find.text('Reading the review'))
+              .descendant(of: face, matching: find.text('Reading the review…'))
               .evaluate()
               .length,
           whose: tester

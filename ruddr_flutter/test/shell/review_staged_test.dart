@@ -38,7 +38,7 @@ import 'review_folders_test.dart' show inWorkLine;
 // until they do; each other file's lines as it's opened.
 
 /// The code's line of what's on its way, reading its code.
-Finder get readingItsCode => inReviewCode(find.text('Reading its code'));
+Finder get readingItsCode => inReviewCode(find.text('Reading its code…'));
 
 /// The sha of the [n]th commit of 40, made up.
 String shaOf(int n) => n.toRadixString(16).padLeft(40, 'f');
@@ -723,7 +723,7 @@ void main() {
           await tester.pump(onItsWayAfter);
 
           expect(
-            inReview(find.text('Reading its changes')).evaluate().length,
+            inReview(find.text('Reading its changes…')).evaluate().length,
             1,
           );
         },

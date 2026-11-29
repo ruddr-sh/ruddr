@@ -972,7 +972,7 @@ void main() {
       expect(
         (
           files: shown.contains('2 files'),
-          reading: shown.contains('Reading its files'),
+          reading: shown.contains('Reading its files…'),
         ),
         (files: true, reading: true),
       );

@@ -196,6 +196,20 @@ class WaitFace extends StatelessWidget {
   };
 }
 
+/// [words] as a line under way ends them, beside a face that moves: in one
+/// …, the one character the app writes (`interrupted.dart`), never three
+/// dots, and never a second after words that end in one already
+/// (polish.md, *3*). Each piece that moves a face beside words draws it
+/// there, so no string types it.
+String underWay(String words) {
+  final said = words.trimRight();
+  if (said.endsWith('\u2026')) return said;
+  if (said.endsWith('...')) {
+    return '${said.substring(0, said.length - 3)}\u2026';
+  }
+  return '$said\u2026';
+}
+
 /// An empty view while what it reads isn't in (design page 26's `.wait`):
 /// the face in its middle, a little above it, 40 points on the desktop and
 /// 48 on the phone, and under it what it reads, working. While the server
@@ -237,7 +251,11 @@ class OnItsWayFace extends HookConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: again == null ? 6 : 4,
       children: [
-        Text(words, style: wordsStyle, textAlign: TextAlign.center),
+        Text(
+          working ? underWay(words) : words,
+          style: wordsStyle,
+          textAlign: TextAlign.center,
+        ),
         if (why != null)
           Text(why, style: whyStyle, textAlign: TextAlign.center),
       ],
@@ -412,7 +430,7 @@ class OnItsWayLine extends HookConsumerWidget {
     };
     final line = InfoLineRow(
       face: WaitFace(chat: chat, size: 14, working: working),
-      what: words,
+      what: working ? underWay(words) : words,
       detail: switch (detail) {
         final words? => InfoDetail.plain(words),
         null => null,

@@ -111,7 +111,7 @@ void main() {
 
       testWidgets(
         'when Code is clicked and 600 ms pass, '
-        "then Ruddr's face stands in its middle, working, over \"Reading herdr's work\".",
+        "then Ruddr's face stands in its middle, working, over \"Reading herdr's work…\".",
         (tester) async {
           final backend = CodeWork.backend();
           holdWork(backend);
@@ -121,7 +121,7 @@ void main() {
 
           expect(
             (
-              says: faceSays("Reading herdr's work").evaluate().length,
+              says: faceSays("Reading herdr's work…").evaluate().length,
               working: tester.widget<Avatar>(ruddrFace).working,
               middle:
                   (tester.getCenter(ruddrFace).dx -
@@ -531,7 +531,7 @@ void main() {
   testWidgets(
     "Given Projects open on herdr on the phone, the server holding herdr's work, "
     'when Code is tapped and 600 ms pass, '
-    "then Ruddr's face stands under Code's switch, working, over \"Reading herdr's work\".",
+    "then Ruddr's face stands under Code's switch, working, over \"Reading herdr's work…\".",
     (tester) async {
       final backend = CodeWork.backend();
       holdWork(backend);
@@ -541,7 +541,7 @@ void main() {
 
       expect(
         (
-          says: faceSays("Reading herdr's work").evaluate().length,
+          says: faceSays("Reading herdr's work…").evaluate().length,
           working: tester.widget<Avatar>(ruddrFace).working,
           under:
               tester.getRect(find.byType(CodeSwitch)).bottom <=
@@ -629,7 +629,7 @@ void main() {
   testWidgets(
     "Given Projects open on herdr's Overview on the desktop, the pages' style read, the server holding herdr's kept list, "
     'when Pages is clicked and 600 ms pass, '
-    "then Ruddr's face stands in its list over \"Reading the pages\".",
+    "then Ruddr's face stands in its list over \"Reading the pages…\".",
     (tester) async {
       final held = Completer<void>();
       addTearDown(() => held.isCompleted ? null : held.complete());
@@ -647,7 +647,7 @@ void main() {
             of: find.byType(ChatPagesList),
             matching: find.byType(OnItsWayFace),
           ),
-          matching: find.text('Reading the pages'),
+          matching: find.text('Reading the pages…'),
         ),
         findsOneWidget,
       );
@@ -689,7 +689,7 @@ void main() {
 
       testWidgets(
         'when the page opens beside Design pages and 600 ms pass, '
-        "then Brief's face stands over it, working, over \"Reading the page\".",
+        "then Brief's face stands over it, working, over \"Reading the page…\".",
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
 
@@ -703,7 +703,10 @@ void main() {
           expect(
             (
               says: find
-                  .descendant(of: face, matching: find.text('Reading the page'))
+                  .descendant(
+                    of: face,
+                    matching: find.text('Reading the page…'),
+                  )
                   .evaluate()
                   .length,
               whose: tester

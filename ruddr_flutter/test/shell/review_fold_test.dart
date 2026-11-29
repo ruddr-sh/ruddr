@@ -229,7 +229,7 @@ void main() {
         await tester.pump();
         await tester.pump(onItsWayAfter);
 
-        expect(inReviewCode(find.text('Reading 26 lines')), findsOneWidget);
+        expect(inReviewCode(find.text('Reading 26 lines…')), findsOneWidget);
       });
 
       testWidgets(

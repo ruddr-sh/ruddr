@@ -783,7 +783,7 @@ void main() {
   testWidgets(
     "Given herdr's work: Optimizer's waiting on you, Design pages' team's and Brief's to review, and app-implementer-2's reviewed, a server slow to open Brief's review, and Code open on it on the desktop, "
     "when Brief's row is clicked and 600 ms pass, "
-    "then Code's panel holds Brief's face over \"Reading the review\".",
+    "then Code's panel holds Brief's face over \"Reading the review…\".",
     (tester) async {
       final opens = Completer<void>();
       addTearDown(() => opens.isCompleted ? null : opens.complete());
@@ -802,7 +802,7 @@ void main() {
       expect(
         (
           says: find
-              .descendant(of: face, matching: find.text('Reading the review'))
+              .descendant(of: face, matching: find.text('Reading the review…'))
               .evaluate()
               .length,
           whose: tester

@@ -53,6 +53,17 @@ final _bubbleOnFourPages = {
 Finder inThread(String text) =>
     find.descendant(of: find.byType(ThreadView), matching: find.text(text));
 
+/// Finds a line in the open chat's thread that says [words], whether its
+/// face moves, which ends them in …, or not.
+Finder inThreadSaying(String words) => find.descendant(
+  of: find.byType(ThreadView),
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        widget is Text &&
+        (widget.data == words || widget.data == '$words\u2026'),
+  ),
+);
+
 /// Where the message that holds [text] is drawn: your bubble, or the
 /// agent's words on the page.
 Rect bubbleRect(WidgetTester tester, String text) =>
@@ -1313,7 +1324,7 @@ void main() {
 
       await showChat(tester, ChatState.designPages.id);
 
-      expect(inThread('Thinking'), findsOneWidget);
+      expect(inThread('Thinking…'), findsOneWidget);
     });
 
     testWidgets('when the chat opens, '
@@ -1360,7 +1371,7 @@ void main() {
         await settle(tester);
         await clickLiveLine(tester);
 
-        expect(inThread('Thinking'), findsNothing);
+        expect(inThreadSaying('Thinking'), findsNothing);
         expect(inThread('cmdr agent ls'), findsOneWidget);
         expect(inThread('cmdr agent start prototyper'), findsOneWidget);
       },
@@ -1382,7 +1393,7 @@ void main() {
       await deliver(tester);
       await settle(tester);
 
-      expect(inThread('Thinking'), findsOneWidget);
+      expect(inThread('Thinking…'), findsOneWidget);
     });
   });
 
@@ -1415,7 +1426,7 @@ void main() {
     ]);
     await deliver(tester);
 
-    expect(inThread('Thinking'), findsNothing);
+    expect(inThreadSaying('Thinking'), findsNothing);
   });
 
   testWidgets('Given an agent at work whose thread ends on its thinking, '
@@ -1445,7 +1456,7 @@ void main() {
     final moved = await settle(tester);
 
     expect(moved, lessThanOrEqualTo(motionLimit));
-    expect(inThread('Thinking'), findsNothing);
+    expect(inThreadSaying('Thinking'), findsNothing);
     expect(inThread('cmdr agent ls'), findsOneWidget);
   });
 
@@ -1474,7 +1485,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(ThreadView),
-        matching: find.text('Thinking', skipOffstage: false),
+        matching: find.text('Thinking…', skipOffstage: false),
         skipOffstage: false,
       ),
       findsOneWidget,

@@ -289,7 +289,7 @@ void main() {
             inSaveTemplateSheet(
               find.descendant(
                 of: find.byType(OnItsWayLine),
-                matching: find.text('Reading the roles'),
+                matching: find.text('Reading the roles…'),
               ),
             ),
             findsOneWidget,
