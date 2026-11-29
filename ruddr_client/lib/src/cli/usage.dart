@@ -534,12 +534,13 @@ const commandHelps = [
       `<topic>/c<n> · not blocking`.
   $cliName decision open --topic <topic> ... [--at <state>] [--on <selector>] [--from <note>] <<'MD'
       Opens a question on your topic's page: pinned to the state its
-      address names, as '#d-card', and the element the selector finds;
-      --from starts its thread with that note of the page's, as n3. An
-      option drawn on the page names its state on its heading, before or
-      after `{rec}`: `## B. <title> {#b-state}`. Keep the page to drawings
-      and their rules: its questions live in Ruddr. A question the page's
-      next version draws goes with it: `page publish --decision`.''',
+      address names, with or without its #, as '#d-card' or d-card, and
+      the element the selector finds; --from starts its thread with that
+      note of the page's, as n3. An option drawn on the page names its
+      state on its heading, before or after `{rec}`:
+      `## B. <title> {#b-state}`. Keep the page to drawings and their
+      rules: its questions live in Ruddr. A question the page's next
+      version draws goes with it: `page publish --decision`.''',
   ),
   CommandHelp(
     'decision',

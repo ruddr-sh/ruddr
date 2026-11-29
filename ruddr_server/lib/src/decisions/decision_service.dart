@@ -447,8 +447,9 @@ final class DecisionService {
   ///
   /// A page's question (decisions.md, A page in the app) is pinned to the
   /// page of its topic, which the caller's chat holds: to the state its
-  /// address names, [pageAt], and the element [pageOn] selects, each kept
-  /// as given; with [fromNote], one of the page's notes, as `n3`, its
+  /// address names, [pageAt], kept as the address's fragment, its `#`
+  /// added when it was given without (L255), and the element [pageOn]
+  /// selects, kept as given; with [fromNote], one of the page's notes, as `n3`, its
   /// thread starts with that note, copied in as its first, already given
   /// to its agent.
   ///
@@ -573,7 +574,7 @@ final class DecisionService {
         latestVersion: 1,
         goesOnWith: goesOnWith,
         folder: '',
-        pageAt: _pinOf(pageAt),
+        pageAt: _fragmentOf(pageAt),
         pageOn: _pinOf(pageOn),
       ),
       markdown: markdown,
@@ -3506,6 +3507,15 @@ final class DecisionService {
   static String? _pinOf(String? pin) => switch (pin?.trim()) {
     final value? when value.isNotEmpty => value,
     _ => null,
+  };
+
+  /// [at], the page's state a question is pinned to, as the fragment of
+  /// the address the app opens it at (L255): with its `#`, added when `--at`
+  /// named it without, as `list-a`; null for none.
+  static String? _fragmentOf(String? at) => switch (_pinOf(at)) {
+    final state? when state.startsWith('#') => state,
+    final state? => '#$state',
+    null => null,
   };
 
   /// [row]'s state, as `open` prints it.

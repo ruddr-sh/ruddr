@@ -48,6 +48,23 @@ void main() {
       expect(fetched, (200, 'text/html', PagesPage.v1Html));
     });
 
+    test(
+      'when the address a question pinned to the state "#list-a" opens at is asked, '
+      "then it is v1's file's address, then #list-a.",
+      () async {
+        final page = await web.urlOf(PagesPage.id, 1, PagesPage.file);
+
+        final url = await web.urlOf(
+          PagesPage.id,
+          1,
+          PagesPage.file,
+          address: '#list-a',
+        );
+
+        expect(url.toString(), '$page#list-a');
+      },
+    );
+
     test("when v2's file is fetched, "
         'then it is v2 that is served.', () async {
       final url = await web.urlOf(PagesPage.id, 2, PagesPage.file);
