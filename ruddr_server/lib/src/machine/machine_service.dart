@@ -95,6 +95,7 @@ final class MachineService implements SubscriptionRoom {
     this.host,
     this.os,
     this.vm,
+    this.wslDistro,
     SystemReader? system,
     int? serverPid,
     Duration? restartAfter,
@@ -115,7 +116,11 @@ final class MachineService implements SubscriptionRoom {
        accountsEvery = accountsEvery ?? const Duration(minutes: 5),
        _now = now ?? DateTime.now,
        _log = log ?? ((_) {}),
-       _machine = Machine(remaining: [], missing: missing);
+       _machine = Machine(
+         remaining: [],
+         missing: missing,
+         wslDistro: wslDistro,
+       );
 
   final HcGateway gateway;
 
@@ -148,6 +153,11 @@ final class MachineService implements SubscriptionRoom {
   /// The VM the server runs in, "WSL" inside Windows; null on a machine of
   /// its own.
   final String? vm;
+
+  /// The WSL distro the server runs in, as the server's start found it
+  /// once (S141, WslDistro.find), which every [Machine] names (S250); null
+  /// off WSL.
+  final String? wslDistro;
 
   /// How often hc is asked for its core's and holders' processes.
   final Duration hcEvery;
@@ -807,6 +817,7 @@ $out.Flush()
       vm: vm,
       holders: holders,
       coreAnswers: gateway.connected,
+      wslDistro: wslDistro,
     );
     _tellRoom();
     final encoded = jsonEncode(machine.toJson());

@@ -3,8 +3,9 @@ import 'dart:io';
 
 /// The WSL distro the server runs in, found once at its start and given to
 /// every part that needs it (S141): the machine's loop finds WSL's disk
-/// image by it, and Files' Open in VS Code on Windows names it
-/// (`vscode://vscode-remote/wsl+<distro>/…`). Lifted from the machine's
+/// image by it, Files' Open in VS Code on Windows names it
+/// (`vscode://vscode-remote/wsl+<distro>/…`), and Machine names it for the
+/// Windows app's Start the WSL (S250). Lifted from the machine's
 /// loop, which read it alone before (S65); ThisMachine (S137) can take it
 /// over as one of its own. With it, what the server asks of the Windows
 /// beside it: its PowerShell, by its path, and its local app data, where

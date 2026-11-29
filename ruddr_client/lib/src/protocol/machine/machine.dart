@@ -44,6 +44,7 @@ abstract class Machine
     this.vm,
     this.holders,
     this.coreAnswers,
+    this.wslDistro,
   });
 
   factory Machine({
@@ -66,6 +67,7 @@ abstract class Machine
     String? vm,
     List<_ifhearcp.MachineHolder>? holders,
     bool? coreAnswers,
+    String? wslDistro,
   }) = _MachineImpl;
 
   factory Machine.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -109,6 +111,7 @@ abstract class Machine
       coreAnswers: jsonSerialization['coreAnswers'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['coreAnswers']),
+      wslDistro: jsonSerialization['wslDistro'] as String?,
     );
   }
 
@@ -183,6 +186,13 @@ abstract class Machine
   /// comes. Null from a server before S232.
   bool? coreAnswers;
 
+  /// The WSL distro the server runs in, as WSL names it (S250; startup.md,
+  /// The app, on Windows): the one the Windows app starts WSL in, kept by
+  /// the app for while the server is down. The server's one reading of it
+  /// (S141), which a review's and a file's views name too. Null off WSL, as
+  /// on a Mac or Linux, and from a server before S250.
+  String? wslDistro;
+
   /// Returns a shallow copy of this [Machine]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -210,6 +220,7 @@ abstract class Machine
     List<_ifhearcp.MachineHolder>? holders =
         const _isc.$UndefinedList<_ifhearcp.MachineHolder>(),
     bool? coreAnswers,
+    String? wslDistro,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -238,6 +249,7 @@ abstract class Machine
       if (holders != null)
         'holders': holders?.toJson(valueToJson: (v) => v.toJson()),
       if (coreAnswers != null) 'coreAnswers': coreAnswers,
+      if (wslDistro != null) 'wslDistro': wslDistro,
     };
   }
 
@@ -272,6 +284,7 @@ abstract class Machine
       if (holders != null)
         'holders': holders?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (coreAnswers != null) 'coreAnswers': coreAnswers,
+      if (wslDistro != null) 'wslDistro': wslDistro,
     };
   }
 
@@ -304,6 +317,7 @@ class _MachineImpl extends Machine {
     String? vm,
     List<_ifhearcp.MachineHolder>? holders,
     bool? coreAnswers,
+    String? wslDistro,
   }) : super._(
          at: at,
          cpu: cpu,
@@ -324,6 +338,7 @@ class _MachineImpl extends Machine {
          vm: vm,
          holders: holders,
          coreAnswers: coreAnswers,
+         wslDistro: wslDistro,
        );
 
   /// Returns a shallow copy of this [Machine]
@@ -354,6 +369,7 @@ class _MachineImpl extends Machine {
     List<_ifhearcp.MachineHolder>? holders =
         const _isc.$UndefinedList<_ifhearcp.MachineHolder>(),
     Object? coreAnswers = _Undefined,
+    Object? wslDistro = _Undefined,
   }) {
     return Machine(
       at: at is _isc.UndefinedSentinel ? this.at : at,
@@ -385,6 +401,7 @@ class _MachineImpl extends Machine {
           ? this.holders?.map((e0) => e0.copyWith()).toList()
           : holders,
       coreAnswers: coreAnswers is bool? ? coreAnswers : this.coreAnswers,
+      wslDistro: wslDistro is String? ? wslDistro : this.wslDistro,
     );
   }
 }

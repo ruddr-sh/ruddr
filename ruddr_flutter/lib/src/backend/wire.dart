@@ -1319,6 +1319,7 @@ Machine machineOf(wire.Machine machine) => Machine(
     ]),
     null => null,
   },
+  wslDistro: machine.wslDistro,
 );
 
 /// [holder] as the Machine panel shows it, or null for one of a group or a

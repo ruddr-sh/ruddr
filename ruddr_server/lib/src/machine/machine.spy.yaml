@@ -57,3 +57,9 @@ fields:
   ### connected to it and given its terminals, told as the core goes and
   ### comes. Null from a server before S232.
   coreAnswers: bool?
+  ### The WSL distro the server runs in, as WSL names it (S250; startup.md,
+  ### The app, on Windows): the one the Windows app starts WSL in, kept by
+  ### the app for while the server is down. The server's one reading of it
+  ### (S141), which a review's and a file's views name too. Null off WSL, as
+  ### on a Mac or Linux, and from a server before S250.
+  wslDistro: String?

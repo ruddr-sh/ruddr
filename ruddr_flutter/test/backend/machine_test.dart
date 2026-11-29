@@ -419,6 +419,13 @@ void main() {
       },
     );
 
+    test('when a reading comes with the WSL distro its server runs in, '
+        'then the machine names that distro.', () async {
+      await api.tellMachine(reading(wire.Machine(wslDistro: 'Ubuntu-24.04')));
+
+      expect(machines.said.single.wslDistro, 'Ubuntu-24.04');
+    });
+
     test(
       "when a reading comes with a holder of a group the app doesn't know, one of a kind it doesn't know, and an agent with no chat, "
       'then the machine leaves the three out.',

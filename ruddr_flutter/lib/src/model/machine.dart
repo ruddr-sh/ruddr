@@ -24,6 +24,7 @@ class Machine {
     this.os,
     this.vm,
     this.holders,
+    this.wslDistro,
   });
 
   /// Windows' CPU in use, in percent: busy time, as Process Explorer shows
@@ -79,6 +80,11 @@ class Machine {
   /// can't be read.
   final List<MachineHolder>? holders;
 
+  /// The WSL distro the server runs in, as WSL names it (S250; startup.md,
+  /// *The app, on Windows*): the one the Windows app starts WSL in. Null off
+  /// WSL, as on a Mac or Linux, and from a server before S250.
+  final String? wslDistro;
+
   /// It with [remaining], [providers] and [subscriptions] as given, as a
   /// vendor's reading changes them alone, the rest as it was.
   Machine copyWith({
@@ -100,6 +106,7 @@ class Machine {
     os: os,
     vm: vm,
     holders: holders,
+    wslDistro: wslDistro,
   );
 }
 

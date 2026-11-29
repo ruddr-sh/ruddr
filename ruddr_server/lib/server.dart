@@ -370,8 +370,9 @@ Future<Serverpod> run(List<String> args) async {
     log: (message) => stderr.writeln('asks: $message'),
   );
   // The WSL distro the server runs in, found once (S141): the loop below
-  // finds WSL's disk image by it, and Files and the reviews name it for
-  // Open in VS Code (S184).
+  // finds WSL's disk image by it, Files and the reviews name it for Open in
+  // VS Code (S184), and Machine names it for the Windows app's Start the
+  // WSL (S250).
   final wslDistro = WslDistro.find(environment);
   // In the data directory, beside the roles: the service's own folder, or
   // the checkout's for a development run (README).
@@ -499,6 +500,8 @@ Future<Serverpod> run(List<String> args) async {
     host: thisMachine.host,
     os: thisMachine.system,
     vm: thisMachine.vm,
+    // The distro the Windows app starts WSL in (S250; startup.md).
+    wslDistro: wslDistro,
     log: (message) => stderr.writeln('machine: $message'),
   );
   // The phones calls are pushed to (§24).
