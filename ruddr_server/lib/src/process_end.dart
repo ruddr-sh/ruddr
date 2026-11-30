@@ -1,6 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
+/// How long [endProcess] gives a process to end at each step, unless
+/// told: after its ask, after SIGTERM and after SIGKILL.
+const endProcessWithin = Duration(seconds: 5);
+
 /// Ends [process] by its own pid, as the server stops what it started: a
 /// page's Chromium (S93) and a review's language servers (S116). With
 /// [ask], which asks it to end its own way, it has [within] to end once
@@ -10,7 +14,7 @@ import 'dart:io';
 Future<bool> endProcess(
   Process process, {
   Future<void> Function()? ask,
-  Duration within = const Duration(seconds: 5),
+  Duration within = endProcessWithin,
 }) async {
   Future<bool> ended() => process.exitCode
       .then<bool>((_) => true)

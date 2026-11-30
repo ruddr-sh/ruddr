@@ -118,7 +118,8 @@ final class ReviewService {
   );
 
   /// Each review's reads of its notes, one after another, by its page's
-  /// id ([_readNotes]).
+  /// id ([_readNotes]): a read its key dropped stops its git there, so it
+  /// holds the next back no more (S229).
   final _notesRead = KeyedSerial<int>();
 
   /// The language servers the reviews ask, Files' too (S161).
@@ -6079,7 +6080,8 @@ final class ReviewService {
   /// its commits and its record's key, never what a later head holds. Each
   /// is its own read ([_noteReads]; SPEC §12.5), for its folder at the base
   /// and head taken: one whose folder moved, or that a newer read of its
-  /// note replaced, starts no more git and lands none. The review's reads
+  /// note replaced, starts no more git and lands none, and the git it runs
+  /// then is stopped (S229; [KeyedRead.whenDropped]). The review's reads
   /// run one after another, outside its turn; those begun together land in
   /// its turn, into its record, and its state is told once for them, as a
   /// lens's read is.
@@ -6140,6 +6142,8 @@ final class ReviewService {
               case final noted?) {
             found.add((reading, noted));
           }
+        } on ReviewGitStopped {
+          // Dropped as its git ran: it lands none, and the next goes on.
         } on ReviewGitException catch (error) {
           _decisions._log('review $pageId: ${note.id} not read: $error');
         }
@@ -6171,7 +6175,8 @@ final class ReviewService {
   /// [source], its folder there, where [local] is its file, for [reading]:
   /// with [lines], its record's key, the commits its lines are on; with
   /// [since], whether they changed since its commit. Null once [reading]
-  /// lands no more: it starts no more git.
+  /// lands no more: it starts no more git, and the git it runs as it's
+  /// dropped is stopped ([KeyedRead.whenDropped]; S229).
   ///
   /// Its commits are those of its folder that wrote its lines, as they
   /// were at its commit, by blame over its folder's commits to it; for a
@@ -6187,7 +6192,8 @@ final class ReviewService {
   /// note at an older base, the diff to the base, as the base's side is
   /// what it's on (L147).
   ///
-  /// Throws [ReviewGitException] when git can't read its file.
+  /// Throws [ReviewGitException] when git can't read its file, and
+  /// [ReviewGitStopped] once its git was stopped.
   Future<_NoteRead?> _readNote(
     int pageId,
     _ReadReview read,
@@ -6198,6 +6204,8 @@ final class ReviewService {
     String? lines,
     String? since,
   }) async {
+    // What stops its git, its read dropped.
+    final stop = reading.whenDropped;
     bool? older;
     Future<bool> atOlderBase() async {
       if (note.address == source.base) return false;
@@ -6205,7 +6213,7 @@ final class ReviewService {
           _olderBases[pageId]?[_olderKey(source, note)] ??
           (await _git.notIn(source.folder, source.base, [
             note.address,
-          ])).isEmpty;
+          ], stop: stop)).isEmpty;
     }
 
     List<String>? commits;
@@ -6223,6 +6231,7 @@ final class ReviewService {
         local,
         reverse: removed,
         lines: (first: note.first, last: note.last),
+        stop: stop,
       );
       final childOf = read.childOf[source.key] ?? const <String, String>{};
       commits = [
@@ -6240,7 +6249,7 @@ final class ReviewService {
       if (!reading.lands) return null;
       final to = await atOlderBase() ? source.base : source.at;
       if (!reading.lands) return null;
-      changed = await _touches(source, local, note, to);
+      changed = await _touches(source, local, note, to, stop: stop);
     }
     return (
       note: note,
@@ -6571,13 +6580,14 @@ final class ReviewService {
 
   /// Whether the diff from [note]'s commit to [to], in [source]'s folder,
   /// touches its lines of [file], its path there; true for one git can't
-  /// read.
+  /// read. Its git is ended by [stop] ([ReviewGitStopped]).
   Future<bool> _touches(
     _Source source,
     String file,
     _LinesNote note,
-    String to,
-  ) async {
+    String to, {
+    Future<void>? stop,
+  }) async {
     try {
       final files = await _git.diff(
         source.folder,
@@ -6585,6 +6595,7 @@ final class ReviewService {
         to,
         paths: [file],
         context: 0,
+        stop: stop,
       );
       for (final diffed in files) {
         if (diffed.status == 'D' || diffed.path != file) return true;

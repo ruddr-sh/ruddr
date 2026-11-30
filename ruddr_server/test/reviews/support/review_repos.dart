@@ -86,7 +86,8 @@ String numberedLines(int count, {Map<int, String> replaced = const {}}) => [
 /// script in a scratch folder gone after the test, run with
 /// [environment], is git's own, except that the first
 /// `git cat-file blob <commit>:<path>` naming what [hold] names waits
-/// until [release], [held] once it does. A `git cat-file --batch` reads
+/// until [release], [held] once it does, its process noted ([heldEnded]).
+/// A `git cat-file --batch` reads
 /// its objects as they're asked, each noted in [calls] as
 /// `cat-file --batch <name>`, and the first one a hold names, or the next
 /// one when the hold names `--batch`, waits so too, before git reads it
@@ -112,7 +113,7 @@ final class HeldGit {
       '# or a listing of the blobs of the commit it names as\n'
       '# list:<commit>, waits for "go"; and the first whose last argument\n'
       '# "answered" names runs, then waits for "go" before it gives what it\n'
-      '# read.\n'
+      '# read, deaf to SIGTERM as it waits once "deaf" is there.\n'
       'printf "%s\\n" "\$*" >> "\$RUDDR_HOLD/calls"\n'
       'for last; do :; done\n'
       '# A batch: each object asked, noted, waits when a hold names it, or\n'
@@ -126,7 +127,7 @@ final class HeldGit {
       '        if [ -n "\$named" ] &&\n'
       '            { [ "\$named" = "\$name" ] || [ "\$named" = --batch ]; } &&\n'
       '            mv "\$RUDDR_HOLD/\$hold" "\$RUDDR_HOLD/taken" 2>/dev/null; then\n'
-      '          : > "\$RUDDR_HOLD/held"\n'
+      '          echo \$\$ > "\$RUDDR_HOLD/held"\n'
       '          while [ -d "\$RUDDR_HOLD" ] && [ ! -e "\$RUDDR_HOLD/go" ]; do\n'
       '            sleep 0.01\n'
       '          done\n'
@@ -142,7 +143,8 @@ final class HeldGit {
       '    mv "\$RUDDR_HOLD/answered" "\$RUDDR_HOLD/taken" 2>/dev/null; then\n'
       '  git "\$@" > "\$RUDDR_HOLD/answer"\n'
       '  status=\$?\n'
-      '  : > "\$RUDDR_HOLD/held"\n'
+      '  if [ -e "\$RUDDR_HOLD/deaf" ]; then trap "" TERM; fi\n'
+      '  echo \$\$ > "\$RUDDR_HOLD/held"\n'
       '  while [ -d "\$RUDDR_HOLD" ] && [ ! -e "\$RUDDR_HOLD/go" ]; do\n'
       '    sleep 0.01\n'
       '  done\n'
@@ -158,7 +160,7 @@ final class HeldGit {
       'if [ -n "\$held" ] &&\n'
       '    { [ "\$last" = "\$held" ] || [ "\$listed" = "\$held" ]; } &&\n'
       '    mv "\$RUDDR_HOLD/armed" "\$RUDDR_HOLD/taken" 2>/dev/null; then\n'
-      '  : > "\$RUDDR_HOLD/held"\n'
+      '  echo \$\$ > "\$RUDDR_HOLD/held"\n'
       '  while [ -d "\$RUDDR_HOLD" ] && [ ! -e "\$RUDDR_HOLD/go" ]; do\n'
       '    sleep 0.01\n'
       '  done\n'
@@ -206,8 +208,26 @@ final class HeldGit {
   Future<void> holdAnswer(String last) =>
       File('$_folder/answered').writeAsString(last);
 
+  /// Holds what the next call whose last argument is [last] answers, as
+  /// [holdAnswer] does, its process deaf to SIGTERM as it waits (S229), as
+  /// a git that doesn't end on it: SIGKILL alone ends it before [release].
+  Future<void> holdAnswerDeaf(String last) async {
+    await File('$_folder/deaf').writeAsString('');
+    await holdAnswer(last);
+  }
+
   /// Whether the read held waits.
   bool get held => File('$_folder/held').existsSync();
+
+  /// Whether the call held ended (S229): its process, the one that waits
+  /// for [release], is gone, its answer given or its git stopped. False
+  /// while none was held.
+  bool get heldEnded {
+    final held = File('$_folder/held');
+    if (!held.existsSync()) return false;
+    final pid = held.readAsStringSync().trim();
+    return pid.isNotEmpty && !Directory('/proc/$pid').existsSync();
+  }
 
   /// Each call made through it, its arguments as one line, in order.
   Future<List<String>> calls() async {

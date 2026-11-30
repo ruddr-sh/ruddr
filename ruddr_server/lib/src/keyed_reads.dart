@@ -108,7 +108,9 @@ final class KeyedRead<K, A> {
   }
 
   /// Done once it's dropped: by a newer read for its key, its key let go,
-  /// or its key seen elsewhere ([lands], [KeyedReads.changed]).
+  /// or its key seen elsewhere ([lands], [KeyedReads.changed]). What its
+  /// work under way listens to, to stop where it is, as an ask's
+  /// cancel or the git it runs (S229).
   Future<void> get whenDropped => _dropped.future;
 
   /// It ended, its answer applied or not: it's under way no more, so a

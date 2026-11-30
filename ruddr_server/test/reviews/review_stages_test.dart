@@ -1,6 +1,8 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/process_end.dart' show endProcessWithin;
 import 'package:test/test.dart';
 
+import '../agents/support/timer_gate.dart';
 import '../decisions/support/decision_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
@@ -1093,6 +1095,248 @@ void main() {
     );
 
     group(
+      'Given the branch "trim" of a repository whose main holds picker.txt of three lines, '
+      'and whose commit "Remove the unused choice" removes its line 2, '
+      'and your note at the base on that line, its agent\'s reply unread, '
+      'and the server restarted since, a stop\'s SIGKILL after its SIGTERM held until let go,',
+      () {
+        late String repository;
+        late String removed;
+        late DecisionWorld world;
+        late int pageId;
+        late HeldGit git;
+        late TimerGate escalation;
+
+        setUpAll(() async {
+          repository = await gitRepository(name: 'picker');
+          final base = await commitChanges(
+            repository,
+            'Lay out the picker',
+            branch: 'main',
+            at: '2026-11-27T08:00:00Z',
+            files: {'picker.txt': numberedLines(3)},
+          );
+          removed = await commitChanges(
+            repository,
+            'Remove the unused choice',
+            branch: 'trim',
+            at: '2026-11-27T09:00:00Z',
+            files: {'picker.txt': 'line 1\nline 3\n'},
+          );
+          final opened = await _reviewOn(sessionBuilder, repository);
+          (world, pageId, git) = (opened.world, opened.pageId, opened.git);
+          await world.pages.note(
+            pageId,
+            version: 0,
+            path: 'picker.txt:2',
+            element: '',
+            address: base,
+            text: 'Why drop it?',
+          );
+          await world.pages.reply(
+            opened.chat.token,
+            '${opened.topic}/n1',
+            'Nothing reads it.',
+          );
+          escalation = TimerGate(endProcessWithin);
+          await escalation.run(world.restart);
+        });
+
+        group(
+          'when the app opens its review while git\'s answer for picker.txt is held by a process deaf to SIGTERM, '
+          'and its agent commits "Add the help text" meanwhile, the answer never let go, '
+          'and that read\'s SIGKILL is let go once the new head\'s state is told,',
+          () {
+            late String helped;
+            late ReviewState told;
+            late bool runningWhenTold;
+            late bool heldEnded;
+
+            setUpAll(() async {
+              await git.holdAnswerDeaf('picker.txt');
+              final events = <ReviewEvent>[];
+              final following = escalation.run(
+                () => world.reviews.get(pageId).listen(events.add),
+              );
+              addTearDown(following.cancel);
+              await until(
+                () => events.isNotEmpty && git.held,
+                what: 'the list, git\'s answer for picker.txt held',
+              );
+              helped = await commitChanges(
+                repository,
+                'Add the help text',
+                branch: 'trim',
+                at: '2026-11-27T10:00:00Z',
+                files: {'help.txt': 'Pick a choice.\n'},
+              );
+              await until(
+                () => events.any((event) => event.view?.head == helped),
+                what: 'the new head told',
+              );
+              final head = events.indexWhere(
+                (event) => event.view?.head == helped,
+              );
+              await until(
+                () => escalation.pending,
+                what: 'the held read sent SIGTERM, its SIGKILL held',
+              );
+              told = await toldOnceRead(
+                events,
+                (state) => state.commits.any(
+                  (row) =>
+                      row.key == removed &&
+                      row.group == ReviewGroup.waitingOnYou,
+                ),
+                since: head + 1,
+              );
+              runningWhenTold = git.held && !git.heldEnded;
+              escalation.fire();
+              await until(
+                () => git.heldEnded,
+                what: 'git\'s held read of picker.txt ended',
+              );
+              heldEnded = git.heldEnded;
+            });
+
+            test(
+              'then the state told after the new head puts "Remove the unused choice" in Waiting on you, and "Add the help text" in To review.',
+              () {
+                expect(
+                  [for (final row in told.commits) (row.key, row.group)],
+                  [
+                    (removed, ReviewGroup.waitingOnYou),
+                    (helped, ReviewGroup.toReview),
+                  ],
+                );
+              },
+            );
+
+            test(
+              'then that state comes while git\'s read of picker.txt held for the old head still runs.',
+              () {
+                expect(runningWhenTold, isTrue);
+              },
+            );
+
+            test(
+              'then git\'s read of picker.txt held for the old head ends once its SIGKILL is let go, its answer never let go.',
+              () {
+                expect(heldEnded, isTrue);
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the branch "trim" of a repository whose main holds picker.txt of three lines, '
+      'and whose commit "Remove the unused choice" removes its line 2, '
+      'and your note at the base on that line, its agent\'s reply unread, the server restarted since,',
+      () {
+        late String repository;
+        late String removed;
+        late DecisionWorld world;
+        late int pageId;
+        late HeldGit git;
+
+        setUpAll(() async {
+          repository = await gitRepository(name: 'picker');
+          final base = await commitChanges(
+            repository,
+            'Lay out the picker',
+            branch: 'main',
+            at: '2026-11-27T08:00:00Z',
+            files: {'picker.txt': numberedLines(3)},
+          );
+          removed = await commitChanges(
+            repository,
+            'Remove the unused choice',
+            branch: 'trim',
+            at: '2026-11-27T09:00:00Z',
+            files: {'picker.txt': 'line 1\nline 3\n'},
+          );
+          final opened = await _reviewOn(sessionBuilder, repository);
+          (world, pageId, git) = (opened.world, opened.pageId, opened.git);
+          await world.pages.note(
+            pageId,
+            version: 0,
+            path: 'picker.txt:2',
+            element: '',
+            address: base,
+            text: 'Why drop it?',
+          );
+          await world.pages.reply(
+            opened.chat.token,
+            '${opened.topic}/n1',
+            'Nothing reads it.',
+          );
+          await world.restart();
+        });
+
+        group(
+          'when the app opens its review while git\'s answer for picker.txt is held, '
+          'and you mark its change meanwhile, before the answer goes,',
+          () {
+            late ReviewState told;
+            late List<String> blamed;
+
+            setUpAll(() async {
+              await git.holdAnswer('picker.txt');
+              final events = <ReviewEvent>[];
+              final following = world.reviews.get(pageId).listen(events.add);
+              addTearDown(following.cancel);
+              await until(
+                () => events.isNotEmpty && git.held,
+                what: 'the list, git\'s answer for picker.txt held',
+              );
+              final change = events.first.view!.files.single.changes.single.id;
+              await world.reviews.mark(pageId, [change], marked: true);
+              await until(
+                () => events.any(
+                  (event) => event.state?.marked.contains(change) ?? false,
+                ),
+                what: 'the mark told',
+              );
+              final marked = events.indexWhere(
+                (event) => event.state?.marked.contains(change) ?? false,
+              );
+              await git.release();
+              told = await toldOnceRead(
+                events,
+                (state) => state.commits.any(
+                  (row) =>
+                      row.key == removed &&
+                      row.group == ReviewGroup.waitingOnYou,
+                ),
+                since: marked + 1,
+              );
+              blamed = _blamedIn(await git.calls());
+            });
+
+            test(
+              'then the state told once the answer goes puts "Remove the unused choice" in Waiting on you.',
+              () {
+                expect(
+                  [for (final row in told.commits) (row.key, row.group)],
+                  [(removed, ReviewGroup.waitingOnYou)],
+                );
+              },
+            );
+
+            test(
+              'then git blamed picker.txt once, the read held run to its end.',
+              () {
+                expect(blamed, ['picker.txt']);
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
       'Given the branch "options" of a repository whose main holds picker.txt of three lines, '
       'and whose branch commits "Add the choice", adding its line 4 "choice", then "Name the option", making it "option",',
       () {
@@ -1179,6 +1423,112 @@ void main() {
                       .changed,
                   ['n1'],
                 );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the branch "options" of a repository whose main holds picker.txt of three lines, '
+      'and whose branch commits "Add the choice", adding its line 4 "choice", then "Name the option", making it "option", '
+      'and your note on its line 4 at "Add the choice", the server restarted since,',
+      () {
+        late String repository;
+        late DecisionWorld world;
+        late int pageId;
+        late HeldGit git;
+
+        setUpAll(() async {
+          repository = await gitRepository(name: 'picker');
+          await commitChanges(
+            repository,
+            'Lay out the picker',
+            branch: 'main',
+            at: '2026-11-27T08:00:00Z',
+            files: {'picker.txt': numberedLines(3)},
+          );
+          final choice = await commitChanges(
+            repository,
+            'Add the choice',
+            branch: 'options',
+            at: '2026-11-27T09:00:00Z',
+            files: {'picker.txt': 'line 1\nline 2\nline 3\nchoice\n'},
+          );
+          await commitChanges(
+            repository,
+            'Name the option',
+            branch: 'options',
+            at: '2026-11-27T10:00:00Z',
+            files: {'picker.txt': 'line 1\nline 2\nline 3\noption\n'},
+          );
+          final opened = await _reviewOn(sessionBuilder, repository);
+          (world, pageId, git) = (opened.world, opened.pageId, opened.git);
+          await world.pages.note(
+            pageId,
+            version: 0,
+            path: 'picker.txt:4',
+            element: '',
+            address: choice,
+            text: 'Is it a choice?',
+          );
+          await world.restart();
+        });
+
+        group(
+          'when the app opens its review while git\'s answer for picker.txt is held, '
+          'and its agent commits "Add the help text" meanwhile, the answer never let go,',
+          () {
+            late ReviewState told;
+            late bool heldEnded;
+
+            setUpAll(() async {
+              await git.holdAnswer('picker.txt');
+              final events = <ReviewEvent>[];
+              final following = world.reviews.get(pageId).listen(events.add);
+              addTearDown(following.cancel);
+              await until(
+                () => events.isNotEmpty && git.held,
+                what: 'the list, git\'s answer for picker.txt held',
+              );
+              final helped = await commitChanges(
+                repository,
+                'Add the help text',
+                branch: 'options',
+                at: '2026-11-27T11:00:00Z',
+                files: {'help.txt': 'Pick a choice.\n'},
+              );
+              await until(
+                () => events.any((event) => event.view?.head == helped),
+                what: 'the new head told',
+              );
+              final head = events.indexWhere(
+                (event) => event.view?.head == helped,
+              );
+              told = await toldOnceRead(
+                events,
+                (state) => state.changed.isNotEmpty,
+                since: head + 1,
+              );
+              await until(
+                () => git.heldEnded,
+                what: 'git\'s held read of picker.txt ended',
+              );
+              heldEnded = git.heldEnded;
+            });
+
+            test(
+              'then the state told after the new head has the note changed since "Add the choice".',
+              () {
+                expect(told.changed, ['n1']);
+              },
+            );
+
+            test(
+              'then git\'s read of picker.txt held for the old head ends, its answer never let go.',
+              () {
+                expect(heldEnded, isTrue);
               },
             );
           },

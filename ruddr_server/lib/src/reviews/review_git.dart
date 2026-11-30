@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../process_end.dart';
 import 'git_batch.dart';
 import 'review_diff.dart';
 
@@ -146,6 +147,18 @@ final class ReviewGitException implements Exception {
   String toString() => message;
 }
 
+/// A review's git read that its `stop` ended before git did (S229): git
+/// is ended by its pid, and what it reads is no one's. Not a
+/// [ReviewGitException]: git didn't fail.
+final class ReviewGitStopped implements Exception {
+  const ReviewGitStopped(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// A commit as git's log gives it (S115): its message's first line, and
 /// its whole message (S199), as [ReviewGit.messageOf] keeps it.
 typedef GitCommit = ({
@@ -190,6 +203,11 @@ typedef GitPaths = ({String common, String index, String objects});
 /// so those reads start no process each. Names of refs, as `HEAD` and
 /// branches, are read by a git of their own each time, as they move, and
 /// so is what no review holds.
+///
+/// A read given a `stop` ends with it (S229): once it completes before git
+/// ends, as what the read is for was dropped, the read throws
+/// [ReviewGitStopped] at once, and git is ended by its pid as the server
+/// ends what it started ([endProcess]).
 final class ReviewGit {
   ReviewGit({this.git = 'git', this.environment});
 
@@ -533,14 +551,19 @@ final class ReviewGit {
   }
 
   /// The commits of [among] that [from] doesn't hold, in [among]'s order;
-  /// all of them for a [from] the repository lacks.
+  /// all of them for a [from] the repository lacks. Ended by [stop].
   Future<List<String>> notIn(
     String folder,
     String from,
-    List<String> among,
-  ) async {
+    List<String> among, {
+    Future<void>? stop,
+  }) async {
     if (among.isEmpty) return const [];
-    final result = await _run(folder, ['rev-list', ...among, '^$from']);
+    final result = await _run(folder, [
+      'rev-list',
+      ...among,
+      '^$from',
+    ], stop: stop);
     if (result.exitCode != 0) return among;
     final left = '${result.stdout}'.split('\n').toSet();
     return [
@@ -560,7 +583,7 @@ final class ReviewGit {
   /// file's lines' text are held as it's read ([PatchBlocks]): a file's
   /// past them comes [DiffFile.cut], with no hunks (S202). Given [raw],
   /// the raw records [listed] gave of the same ends, its files aren't
-  /// listed again (S205).
+  /// listed again (S205). Ended by [stop].
   Future<List<DiffFile>> diff(
     String folder,
     String from,
@@ -570,6 +593,7 @@ final class ReviewGit {
     bool hunks = true,
     int? fileMost,
     String? raw,
+    Future<void>? stop,
   }) async {
     final args = [
       ...diffArguments.where((arg) => !arg.startsWith('--unified=')),
@@ -584,13 +608,13 @@ final class ReviewGit {
       '-z',
       '--no-abbrev',
       ...args,
-    ]);
+    ], stop: stop);
     if (!hunks) return parseDiff(raw, '');
     if (fileMost == null) {
-      return parseDiff(raw, await _out(folder, ['diff', ...args]));
+      return parseDiff(raw, await _out(folder, ['diff', ...args], stop: stop));
     }
     final blocks = PatchBlocks(most: fileMost);
-    await _streamed(folder, ['diff', ...args], blocks.add);
+    await _streamed(folder, ['diff', ...args], blocks.add, stop: stop);
     return parseDiffBlocks(raw, [
       for (final block in blocks.close())
         block == null ? null : blockLinesOf(_text.decode(block)),
@@ -697,13 +721,15 @@ final class ReviewGit {
   /// The commit each line of [path] at the end of [range] came from, by
   /// its number there, as [blameOf] gives it; with [reverse], each line of
   /// [path] at the range's start, by the last commit it was in; with
-  /// [lines], those alone. Empty when git can't blame it.
+  /// [lines], those alone. Empty when git can't blame it. Ended by
+  /// [stop].
   Future<Map<int, String>> blame(
     String folder,
     String range,
     String path, {
     bool reverse = false,
     ({int first, int last})? lines,
+    Future<void>? stop,
   }) async =>
       (await blameOf(
         folder,
@@ -711,6 +737,7 @@ final class ReviewGit {
         at: range,
         reverse: reverse,
         lines: lines,
+        stop: stop,
       ))?.lines ??
       const {};
 
@@ -722,7 +749,7 @@ final class ReviewGit {
   /// the end of a range, else of [contents], its bytes as they stand, over
   /// the repository's HEAD, a line HEAD lacks [notCommittedSha]'s; with
   /// [reverse] and [lines], as [blame] says. Null when git can't blame it,
-  /// as a file the repository doesn't hold.
+  /// as a file the repository doesn't hold. Ended by [stop].
   Future<GitBlame?> blameOf(
     String folder,
     String path, {
@@ -730,6 +757,7 @@ final class ReviewGit {
     List<int>? contents,
     bool reverse = false,
     ({int first, int last})? lines,
+    Future<void>? stop,
   }) => _blameOf(
     folder,
     path,
@@ -737,6 +765,7 @@ final class ReviewGit {
     contents: contents,
     reverse: reverse,
     lines: lines,
+    stop: stop,
   );
 
   /// [blameOf], git run with [adding] in its environment.
@@ -748,6 +777,7 @@ final class ReviewGit {
     bool reverse = false,
     ({int first, int last})? lines,
     Map<String, String>? adding,
+    Future<void>? stop,
   }) async {
     final result = await _run(
       folder,
@@ -763,6 +793,7 @@ final class ReviewGit {
       ],
       adding: adding,
       input: contents,
+      stop: stop,
     );
     if (result.exitCode != 0) return null;
     final shas = <int, String>{};
@@ -1473,8 +1504,9 @@ final class ReviewGit {
     String folder,
     List<String> args, {
     Map<String, String>? adding,
+    Future<void>? stop,
   }) async {
-    final result = await _run(folder, args, adding: adding);
+    final result = await _run(folder, args, adding: adding, stop: stop);
     if (result.exitCode != 0) {
       final words = '${result.stderr}'.trim();
       throw ReviewGitException(
@@ -1832,12 +1864,14 @@ final class ReviewGit {
   /// Runs git with [args] in [folder], as [_run] does, giving what it
   /// prints to [take] as it comes, none of it held here.
   ///
-  /// Throws [ReviewGitException] with what git said.
+  /// Throws [ReviewGitException] with what git said, and
+  /// [ReviewGitStopped] once [stop] stopped it.
   Future<void> _streamed(
     String folder,
     List<String> args,
-    void Function(List<int> bytes) take,
-  ) async {
+    void Function(List<int> bytes) take, {
+    Future<void>? stop,
+  }) async {
     final Process process;
     try {
       process = await Process.start(
@@ -1853,22 +1887,29 @@ final class ReviewGit {
       throw ReviewGitException('git ${_verbOf(args)}: ${error.message}');
     }
     unawaited(process.stdin.close());
-    final said = process.stderr.transform(_text.decoder).join();
-    await process.stdout.forEach(take);
-    final code = await process.exitCode;
-    if (code != 0) {
-      final words = (await said).trim();
-      throw ReviewGitException(
-        'git ${_verbOf(args)}: ${words.isEmpty ? 'exit $code' : words}',
-      );
-    }
+    return _unlessStopped(process, args, stop, () async {
+      final said = process.stderr.transform(_text.decoder).join();
+      await process.stdout.forEach(take);
+      final code = await process.exitCode;
+      if (code != 0) {
+        final words = (await said).trim();
+        throw ReviewGitException(
+          'git ${_verbOf(args)}: ${words.isEmpty ? 'exit $code' : words}',
+        );
+      }
+    }());
   }
 
+  /// Runs git with [args] in [folder]: what it printed, and how it ended.
+  /// Given [input], it's written to git's as it runs.
+  ///
+  /// Throws [ReviewGitStopped] once [stop] stopped it.
   Future<ProcessResult> _run(
     String folder,
     List<String> args, {
     Map<String, String>? adding,
     List<int>? input,
+    Future<void>? stop,
   }) async {
     final command = ['-C', folder, '-c', 'core.quotePath=false', ...args];
     final variables = {
@@ -1877,7 +1918,7 @@ final class ReviewGit {
       'GIT_TERMINAL_PROMPT': '0',
       'GIT_OPTIONAL_LOCKS': '0',
     };
-    if (input == null) {
+    if (input == null && stop == null) {
       return Process.run(
         git,
         command,
@@ -1888,15 +1929,51 @@ final class ReviewGit {
     }
     // What it reads, written to its input as it runs.
     final process = await Process.start(git, command, environment: variables);
-    final out = process.stdout.transform(_text.decoder).join();
-    final err = process.stderr.transform(_text.decoder).join();
-    try {
-      process.stdin.add(input);
-      await process.stdin.close();
-    } on IOException {
-      // It ended before it read it all, which its exit tells.
-    }
-    final code = await process.exitCode;
-    return ProcessResult(process.pid, code, await out, await err);
+    return _unlessStopped(process, args, stop, () async {
+      final out = process.stdout.transform(_text.decoder).join();
+      final err = process.stderr.transform(_text.decoder).join();
+      try {
+        if (input != null) process.stdin.add(input);
+        await process.stdin.close();
+      } on IOException {
+        // It ended before it read it all, which its exit tells.
+      }
+      final code = await process.exitCode;
+      return ProcessResult(process.pid, code, await out, await err);
+    }());
+  }
+
+  /// [read], what [process], the git [args] ran, gives, once it's done
+  /// (S229). Once [stop] completes first, [ReviewGitStopped] is thrown at
+  /// once, as no one waits for what git reads then, and git is ended by
+  /// its pid as the server ends what it started ([endProcess]), SIGKILL
+  /// after SIGTERM when it doesn't end on that.
+  static Future<T> _unlessStopped<T>(
+    Process process,
+    List<String> args,
+    Future<void>? stop,
+    Future<T> read,
+  ) {
+    if (stop == null) return read;
+    final done = Completer<T>();
+    // What git reads after a stop, an answer or an error, is no one's.
+    unawaited(
+      read.then(
+        (value) {
+          if (!done.isCompleted) done.complete(value);
+        },
+        onError: (Object error, StackTrace stack) {
+          if (!done.isCompleted) done.completeError(error, stack);
+        },
+      ),
+    );
+    unawaited(
+      stop.then((_) {
+        if (done.isCompleted) return;
+        done.completeError(ReviewGitStopped('git ${_verbOf(args)}: stopped'));
+        unawaited(endProcess(process));
+      }),
+    );
+    return done.future;
   }
 }
