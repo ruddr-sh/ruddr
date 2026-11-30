@@ -526,6 +526,17 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-spin`: another face, on a new chat's avatar (design page 40, the
+  /// polish page's 6; A177).
+  static const spin = GlyphData([
+    PathMark(
+      'M12.6 7.2A4.7 4.7 0 1 0 11.4 11.3M12.8 3.6v3.6H9.2',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-term`: a terminal.
   static const terminal = GlyphData([
     RectMark(2, 3, 12, 10, radius: 1.6, stroke: 1.3),

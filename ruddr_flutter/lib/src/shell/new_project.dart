@@ -10,13 +10,13 @@ import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/project.dart';
 import '../theme/form_factor.dart';
-import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/tip.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
+import '../widgets/cross_fade.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_size.dart';
@@ -654,7 +654,7 @@ class NewProjectSheet extends ConsumerWidget {
                     // New faces cross-fade in over the old with each pick,
                     // in one row, as many as fit ([facesIn]).
                     child: LayoutBuilder(
-                      builder: (context, room) => _CrossFade(
+                      builder: (context, room) => CrossFade(
                         alignment: Alignment.topLeft,
                         child: Row(
                           key: ValueKey(shown.draw),
@@ -760,25 +760,6 @@ class _Field extends StatelessWidget {
   }
 }
 
-/// [child], cross-fading in over the one before it as its key changes, as
-/// a small change of state does (motion.md), both at [alignment].
-class _CrossFade extends StatelessWidget {
-  const _CrossFade({required this.alignment, required this.child});
-
-  final Alignment alignment;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: Motion.of(context).short,
-    switchInCurve: Motion.curve,
-    switchOutCurve: Motion.reverseCurve,
-    layoutBuilder: (current, previous) =>
-        Stack(alignment: alignment, children: [...previous, ?current]),
-    child: child,
-  );
-}
-
 /// The face on its way while New project's folders are ([WaitFace]), the
 /// first of its own faces, [size] big (agents.md): working as a working
 /// agent's avatar does, or under reduced motion standing still in its
@@ -862,7 +843,7 @@ class _FolderField extends HookConsumerWidget {
                     child: Row(
                       spacing: 10,
                       children: [
-                        _CrossFade(
+                        CrossFade(
                           alignment: Alignment.center,
                           child: looking
                               ? _LookingFace(
@@ -882,7 +863,7 @@ class _FolderField extends HookConsumerWidget {
                           // another; the line glides to its two lines as
                           // the first comes over the words.
                           child: GlideSize(
-                            child: _CrossFade(
+                            child: CrossFade(
                               alignment: Alignment.centerLeft,
                               child: switch ((folder, unlisted)) {
                                 (final folder?, _) => _NameOverPath(
@@ -1017,7 +998,7 @@ class _FolderMenu extends ConsumerWidget {
         Fold(
           child: switch ((shown, unlisted)) {
             (final shown?, final words?) => group([
-              _CrossFade(
+              CrossFade(
                 alignment: Alignment.centerLeft,
                 child: switch (failed) {
                   // Why it couldn't, a click looking again unless trying

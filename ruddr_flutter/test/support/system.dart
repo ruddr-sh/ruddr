@@ -36,3 +36,8 @@ void setReducedMotion(WidgetTester tester) {
       const FakeAccessibilityFeatures(disableAnimations: true);
   addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
 }
+
+/// Turns the system's animations back on, as Windows' animation effects or
+/// Android's animations do once switched on again.
+void setMotionBackOn(WidgetTester tester) =>
+    tester.platformDispatcher.clearAccessibilityFeaturesTestValue();

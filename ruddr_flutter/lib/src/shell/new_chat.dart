@@ -40,6 +40,7 @@ class NewChat {
     this.pickedModel,
     this.pickedEffort,
     this.started,
+    this.starting,
     this.asks = 0,
     this.name,
   });
@@ -54,7 +55,9 @@ class NewChat {
   /// starts, so neither opens again.
   final Object key;
 
-  /// What its avatar is drawn from, at random, for its agent's life.
+  /// What its avatar is drawn from, at random, for its agent's life: until
+  /// its first message goes, another face draws it again
+  /// ([NewChatNotifier.anotherFace]; A177).
   final String seed;
 
   /// The project it starts in, which the project chip changes until you
@@ -126,6 +129,11 @@ class NewChat {
   /// Its chat, once the first message started the agent.
   final ChatId? started;
 
+  /// The start its first message set off, which later messages wait for.
+  /// From then on its face is its own, as are its project, its role and
+  /// what it runs on (A177).
+  final Future<ChatId>? starting;
+
   /// How many times it asked for its folder, as a message waited for one.
   final int asks;
 
@@ -175,6 +183,7 @@ class NewChat {
   }
 
   NewChat copyWith({
+    String? seed,
     Object? project = _same,
     String? folder,
     AgentKind? kind,
@@ -185,11 +194,12 @@ class NewChat {
     Object? pickedModel = _same,
     Object? pickedEffort = _same,
     ChatId? started,
+    Object? starting = _same,
     int? asks,
     Object? name = _same,
   }) => NewChat(
     key: key,
-    seed: seed,
+    seed: seed ?? this.seed,
     project: identical(project, _same) ? this.project : project as Project?,
     folder: folder ?? this.folder,
     at: at,
@@ -205,6 +215,9 @@ class NewChat {
         ? this.pickedEffort
         : pickedEffort as String?,
     started: started ?? this.started,
+    starting: identical(starting, _same)
+        ? this.starting
+        : starting as Future<ChatId>?,
     asks: asks ?? this.asks,
     name: identical(name, _same) ? this.name : name as String?,
   );
@@ -277,9 +290,6 @@ class NewChatNotifier extends Notifier<NewChat?> {
     (_) => (key: state?.key, project: state?.project?.id),
   );
 
-  /// The start under way, which later messages wait for.
-  Future<ChatId>? _starting;
-
   @override
   NewChat? build() {
     // Once its chat is in the list, the chat takes its place.
@@ -299,7 +309,6 @@ class NewChatNotifier extends Notifier<NewChat?> {
       ref,
       viewing: ref.read(rolesViewProvider)?.project,
     );
-    _starting = null;
     final draft = NewChat(
       key: Object(),
       seed: ref.read(seedProvider)(),
@@ -340,7 +349,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
   /// the roles it can take there.
   void moveTo(Project project) {
     final draft = state;
-    if (draft == null || _starting != null) return;
+    if (draft == null || draft.starting != null) return;
     state = draft.copyWith(project: project, folder: project.folder);
     unawaited(_readRoles(project.id));
   }
@@ -349,7 +358,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
   /// server places its chat in a project. It takes your roles alone.
   void moveToFolder(String folder) {
     final draft = state;
-    if (draft == null || _starting != null) return;
+    if (draft == null || draft.starting != null) return;
     state = draft.copyWith(project: null, folder: folder);
     unawaited(_readRoles(null));
   }
@@ -360,7 +369,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
   /// in place of a pick.
   void chooseRole(String? name) {
     final draft = state;
-    if (draft == null || _starting != null) return;
+    if (draft == null || draft.starting != null) return;
     final file = draft.roles?.where((file) => file.name == name).firstOrNull;
     state = draft.copyWith(
       role: name,
@@ -377,7 +386,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
   /// redraws the rows).
   void runOn(AgentKind kind) {
     final draft = state;
-    if (draft == null || _starting != null) return;
+    if (draft == null || draft.starting != null) return;
     // The agent it stands on already keeps what you picked for it.
     final same = agentOn(draft.kind, ref.read(agentsProvider).value) == kind;
     state = draft.copyWith(
@@ -392,7 +401,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
   /// it starts on else.
   void pickModel(String model) {
     final draft = state;
-    if (draft == null || _starting != null) return;
+    if (draft == null || draft.starting != null) return;
     state = draft.copyWith(pickedModel: model);
   }
 
@@ -400,7 +409,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
   /// model it starts on else.
   void pickEffort(String effort) {
     final draft = state;
-    if (draft == null || _starting != null) return;
+    if (draft == null || draft.starting != null) return;
     state = draft.copyWith(pickedEffort: effort);
   }
 
@@ -418,11 +427,25 @@ class NewChatNotifier extends Notifier<NewChat?> {
     }
   }
 
+  /// Draws it another face, from a seed other than its own, in its
+  /// project's colours still, until its first message goes and starts its
+  /// agent with the face it shows (polish.md, *6*; A177).
+  void anotherFace() {
+    final draft = state;
+    if (draft == null || draft.starting != null) return;
+    final draw = ref.read(seedProvider);
+    var seed = draw();
+    for (var tries = 0; seed == draft.seed && tries < 8; tries++) {
+      seed = draw();
+    }
+    state = draft.copyWith(seed: seed);
+  }
+
   /// Whether a message can go now: not while no folder is known, which the
   /// project chip then asks for.
   bool ready() {
     final draft = state;
-    if (draft == null || draft.folder != null || _starting != null) {
+    if (draft == null || draft.folder != null || draft.starting != null) {
       return true;
     }
     state = draft.copyWith(asks: draft.asks + 1);
@@ -432,7 +455,6 @@ class NewChatNotifier extends Notifier<NewChat?> {
   /// Leaves it. One you sent nothing to goes away.
   void leave() {
     state = null;
-    _starting = null;
   }
 
   /// Sends [text] from the new chat known by [key], with [images]: the first
@@ -456,7 +478,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
           .read(draftSyncProvider)
           .send(started.key, text, images: images);
     }
-    final starting = _starting;
+    final starting = draft.starting;
     if (starting != null) {
       final chat = await starting;
       return ref.read(draftSyncProvider).send(chat, text, images: images);
@@ -464,12 +486,15 @@ class NewChatNotifier extends Notifier<NewChat?> {
     final folder = draft.folder;
     if (folder == null) return;
     final launch = _launch(draft, folder, text, images);
-    _starting = launch;
+    state = draft.copyWith(starting: launch);
     final ChatId chat;
     try {
       chat = await launch;
     } catch (_) {
-      if (identical(_starting, launch)) _starting = null;
+      // Its start failed: what it starts with is yours to change again.
+      if (state case final now? when identical(now.starting, launch)) {
+        state = now.copyWith(starting: null);
+      }
       rethrow;
     }
     ref.read(chatKeysProvider.notifier).keep(chat, draft.key);

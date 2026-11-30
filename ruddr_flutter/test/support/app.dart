@@ -68,6 +68,14 @@ Future<void> pumpApp(
   await tester.pump();
 }
 
+/// Draws [seeds] in turn as new avatars' seeds, for [pumpApp]: the first
+/// for the first face drawn, the next for the next, the last once they've
+/// all been drawn.
+String Function() seedsInTurn(List<String> seeds) {
+  var drawn = 0;
+  return () => seeds[drawn < seeds.length ? drawn++ : seeds.length - 1];
+}
+
 /// Whether the app a test starts stands for the phone: one whose window
 /// starts at a phone's size, upright or sideways, as the phone's screen
 /// does, else the desktop. Every test runs on Android's platform, whichever

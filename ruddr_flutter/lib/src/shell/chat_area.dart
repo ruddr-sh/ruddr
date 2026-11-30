@@ -27,7 +27,6 @@ import '../widgets/whole_pixels.dart';
 import 'agent_card.dart';
 import 'bring_in.dart';
 import 'bring_in_view.dart';
-import 'chat_avatar.dart';
 import 'chat_composer.dart';
 import 'chat_name.dart';
 import 'chat_doors.dart';
@@ -39,6 +38,7 @@ import 'input_while_shown.dart';
 import 'kept_views.dart';
 import 'mentions.dart';
 import 'new_chat.dart';
+import 'new_chat_face.dart';
 import 'news.dart';
 import 'open_chat.dart';
 import 'pause.dart';
@@ -582,11 +582,12 @@ class _ChatHeadState extends ConsumerState<_ChatHead> {
         const SizedBox(width: 8),
       ],
       // Its agent's, which opens its card (design page 12); a new chat's
-      // third chip does before its first message.
+      // third chip does before its first message, its avatar drawing it
+      // another face (A177).
       if (draft == null)
         AgentAvatar(chat: chat, ring: palette.page)
       else
-        ChatAvatar(chat: chat, size: 24, dot: false, ring: palette.page),
+        NewChatFace(draft: draft, ring: palette.page),
       const SizedBox(width: 10),
     ];
     // Its preview's, as the pointer rests on its row (design page 6, *A

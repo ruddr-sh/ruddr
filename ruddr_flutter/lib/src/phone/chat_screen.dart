@@ -5,11 +5,11 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../shell/agent_card.dart';
 import '../shell/chat_area.dart';
-import '../shell/chat_avatar.dart';
 import '../shell/chat_name.dart';
 import '../shell/chat_doors.dart';
 import '../shell/chat_menu.dart';
 import '../shell/new_chat.dart';
+import '../shell/new_chat_face.dart';
 import '../shell/project_rename.dart' show ChatProjectName, RenamingAfter;
 import '../shell/state_strip.dart';
 import '../shell/team.dart';
@@ -147,11 +147,11 @@ class ChatScreen extends ConsumerWidget {
         children: [
           // Its agent's, which opens its card as a sheet (design page
           // 12, the phone); a new chat's chip does before its first
-          // message.
+          // message, its avatar drawing it another face (A177).
           if (draft == null)
             AgentAvatar(chat: chat, ring: palette.page)
           else
-            ChatAvatar(chat: chat, size: 24, dot: false, ring: palette.page),
+            NewChatFace(draft: draft, ring: palette.page),
           const SizedBox(width: 10),
           Expanded(
             child: onTheLine(

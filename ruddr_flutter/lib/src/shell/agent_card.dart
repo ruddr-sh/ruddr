@@ -16,9 +16,7 @@ import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/section_label.dart';
-import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
-import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
 import 'kept_asks.dart';
@@ -192,78 +190,28 @@ class AgentAvatar extends ConsumerWidget {
     return Popover(
       gap: 10,
       outdent: 6,
-      anchor: (context, toggle) =>
-          tipped(_AvatarButton(label: tip, onTap: toggle, child: avatar)),
-      panel: (context, close) => AgentCard(chat: chat.id),
-    );
-  }
-}
-
-/// The avatar as a button: a ring of the line 4 px around it while you rest
-/// on it (`.agw.open`).
-class _AvatarButton extends StatefulWidget {
-  const _AvatarButton({
-    required this.label,
-    required this.onTap,
-    required this.child,
-  });
-
-  final String label;
-  final VoidCallback onTap;
-  final Widget child;
-
-  @override
-  State<_AvatarButton> createState() => _AvatarButtonState();
-}
-
-class _AvatarButtonState extends State<_AvatarButton> {
-  var _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return TouchTarget(
-      child: Semantics(
-        button: true,
-        label: widget.label,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onTap,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                widget.child,
-                Positioned(
-                  left: -4,
-                  top: -4,
-                  right: -4,
-                  bottom: -4,
-                  child: IgnorePointer(
-                    child: StateFade(
-                      on: _hovered,
-                      builder: (context, t, _) => DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: palette.line2.withValues(
-                              alpha: palette.line2.a * t,
-                            ),
-                            width: 1.5,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+      anchor: (context, toggle) => tipped(
+        AvatarButton(
+          label: tip,
+          onTap: toggle,
+          // A ring of the line 4 px around it (`.agw.open`).
+          outset: 4,
+          over: (context, t) {
+            final line = Palette.of(context).line2;
+            return DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: line.withValues(alpha: line.a * t),
+                  width: 1.5,
                 ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
+          child: avatar,
         ),
       ),
+      panel: (context, close) => AgentCard(chat: chat.id),
     );
   }
 }

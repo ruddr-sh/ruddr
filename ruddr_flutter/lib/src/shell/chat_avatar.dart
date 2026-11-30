@@ -6,7 +6,10 @@ import '../model/chat.dart';
 import '../theme/palette.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
+import '../widgets/cross_fade.dart';
 import '../widgets/shown_fade.dart';
+import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
 import 'news.dart';
 import 'team.dart';
 import 'time.dart';
@@ -61,7 +64,10 @@ bool callsYou(AvatarMark? mark) => switch (mark) {
 /// saw its chat or the coordinator's, marks it. Without [dot], [need]
 /// marks it, as a row of Needs you whose count its agent changed, and,
 /// with [waits], a ring a pick of its model or effort waiting for its turn's
-/// end, as its header's avatar has (picker.md).
+/// end, as its header's avatar has (picker.md). Another face drawn for it,
+/// as a new chat's before its first message, cross-fades in over the one
+/// before, wherever it shows (A177); another chat in its place comes at
+/// once.
 class ChatAvatar extends HookConsumerWidget {
   const ChatAvatar({
     super.key,
@@ -111,15 +117,21 @@ class ChatAvatar extends HookConsumerWidget {
         : held
         ? AvatarMark.interrupted
         : null;
-    final avatar = Avatar(
-      seed: chat.avatarSeed,
-      colors: AvatarPalettes.of(chat.palette),
-      size: size,
-      mark: mark,
-      working: moving ?? chat.works,
-      quiet: chat.quietAt(now),
-      ring: ring,
-      dim: chat.paused,
+    final avatar = KeyedSubtree(
+      key: ValueKey(chat.id),
+      child: CrossFade(
+        child: Avatar(
+          key: ValueKey(chat.avatarSeed),
+          seed: chat.avatarSeed,
+          colors: AvatarPalettes.of(chat.palette),
+          size: size,
+          mark: mark,
+          working: moving ?? chat.works,
+          quiet: chat.quietAt(now),
+          ring: ring,
+          dim: chat.paused,
+        ),
+      ),
     );
     if (!waits) return avatar;
     final ground = ring ?? Palette.of(context).surface;
@@ -164,4 +176,73 @@ class PickRing extends StatelessWidget {
       boxShadow: [BoxShadow(color: ground, spreadRadius: 1.5)],
     ),
   );
+}
+
+/// An avatar, [child], as a button: a click or a tap does [onTap], screen
+/// readers name it [label], and while the pointer rests on it [over] shows
+/// over it, [outset] past its edge, from none to whole by `t` as a small
+/// change of state does (motion.md). Its agent's, the door to its card,
+/// wears a ring of the line (`.agw.open`); a new chat's, before its first
+/// message, its face darkened under ↻ ([NewChatFace]; A177). On the phone
+/// it takes a thumb's touch.
+class AvatarButton extends StatefulWidget {
+  const AvatarButton({
+    super.key,
+    required this.label,
+    required this.onTap,
+    required this.over,
+    this.outset = 0,
+    required this.child,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final Widget Function(BuildContext context, double t) over;
+  final double outset;
+  final Widget child;
+
+  @override
+  State<AvatarButton> createState() => _AvatarButtonState();
+}
+
+class _AvatarButtonState extends State<AvatarButton> {
+  var _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final outset = widget.outset;
+    return TouchTarget(
+      child: Semantics(
+        button: true,
+        label: widget.label,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                widget.child,
+                Positioned(
+                  left: -outset,
+                  top: -outset,
+                  right: -outset,
+                  bottom: -outset,
+                  child: IgnorePointer(
+                    child: StateFade(
+                      on: _hovered,
+                      builder: (context, t, _) => widget.over(context, t),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
