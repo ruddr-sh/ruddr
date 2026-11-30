@@ -75,8 +75,11 @@ class FilesWorktree {
 
 /// What a worktree holds (S132's `FilesEntry`): a folder, or a file git
 /// tracks or doesn't ignore, by its own name and its path from the
-/// worktree's top.
-typedef FilesEntry = ({String name, String path, bool folder});
+/// worktree's top; or what a folder on this machine holds, its path as
+/// the folder was written, `~/` kept, and its whole path, `~` expanded by
+/// the server's home, which a file's chip sends (S252), none for a
+/// worktree's.
+typedef FilesEntry = ({String name, String path, String? full, bool folder});
 
 /// A file of a worktree as it stands there (S132's `FilesFile`): its
 /// worktree and its path from there, its full path, its size in bytes; its

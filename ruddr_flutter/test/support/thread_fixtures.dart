@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/model/shortcuts.dart';
 
 import 'decision_fixtures.dart';
 import 'fixtures.dart';
@@ -390,8 +391,9 @@ final class ThreadedBackend extends FakeBackend {
     ChatThreadId thread,
     String text, {
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
   }) async {
     if (_writing case final writing?) await writing.future;
-    return super.writeInThread(thread, text, images: images);
+    return super.writeInThread(thread, text, images: images, chips: chips);
   }
 }

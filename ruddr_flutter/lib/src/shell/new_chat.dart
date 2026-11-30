@@ -11,6 +11,7 @@ import '../model/chat.dart';
 import '../model/project.dart';
 import '../model/role.dart';
 import '../model/thread.dart';
+import '../model/shortcuts.dart';
 import 'bring_in.dart';
 import 'chat_name.dart' show keptNamesProvider;
 import 'draft_sync.dart';
@@ -465,6 +466,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
     Object key,
     String text, {
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
   }) async {
     final draft = state;
     if (draft == null || draft.key != key) {
@@ -476,16 +478,18 @@ class NewChatNotifier extends Notifier<NewChat?> {
       if (started == null) return;
       return ref
           .read(draftSyncProvider)
-          .send(started.key, text, images: images);
+          .send(started.key, text, images: images, chips: chips);
     }
     final starting = draft.starting;
     if (starting != null) {
       final chat = await starting;
-      return ref.read(draftSyncProvider).send(chat, text, images: images);
+      return ref
+          .read(draftSyncProvider)
+          .send(chat, text, images: images, chips: chips);
     }
     final folder = draft.folder;
     if (folder == null) return;
-    final launch = _launch(draft, folder, text, images);
+    final launch = _launch(draft, folder, text, images, chips);
     state = draft.copyWith(starting: launch);
     final ChatId chat;
     try {
@@ -508,7 +512,8 @@ class NewChatNotifier extends Notifier<NewChat?> {
     _settle(ref.read(chatsProvider).value);
   }
 
-  /// Starts [draft]'s agent in [folder] with [text] and [images], on the
+  /// Starts [draft]'s agent in [folder] with [text], its [images] and its
+  /// [chips], on the
   /// agent it stands on, waiting for the registry while it's read
   /// ([launchAgentOf]): never on an agent the server doesn't know.
   Future<ChatId> _launch(
@@ -516,6 +521,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
     String folder,
     String text,
     List<YourImage> images,
+    List<MessageChip> chips,
   ) async {
     final kind = await launchAgentOf(ref, draft.kind);
     return ref
@@ -532,6 +538,7 @@ class NewChatNotifier extends Notifier<NewChat?> {
           effort: draft.pickedEffort,
           images: images,
           name: draft.name,
+          chips: chips,
         );
   }
 

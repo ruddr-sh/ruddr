@@ -242,10 +242,16 @@ class FilesTree {
         entries[(folder, true)] ??= (
           name: parts[depth - 1],
           path: folder,
+          full: null,
           folder: true,
         );
       }
-      entries[(path, false)] = (name: parts.last, path: path, folder: false);
+      entries[(path, false)] = (
+        name: parts.last,
+        path: path,
+        full: null,
+        folder: false,
+      );
     }
     return FilesTree(entries.values);
   }
@@ -255,6 +261,15 @@ class FilesTree {
   /// What [folder] holds, its top for the empty path; none for one it
   /// doesn't hold.
   List<FilesEntry> under(String folder) => _under[folder] ?? const [];
+
+  /// Each file's path, in their paths' order, as `#` lists them (A175).
+  late final List<String> filePaths = List.unmodifiable(
+    [
+      for (final entries in _under.values)
+        for (final entry in entries)
+          if (!entry.folder) entry.path,
+    ]..sort(),
+  );
 }
 
 /// What [FilesTreeAt] holds, whole, as the server keeps it, then again as a

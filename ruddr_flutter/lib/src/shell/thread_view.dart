@@ -2183,6 +2183,9 @@ class MessageWords extends StatelessWidget {
                 (sending?.images ?? images).length,
               _ => 0,
             },
+            // Yours draw the skills, commands and files you picked back
+            // as their chips (A175).
+            picks: block is YourMessage,
             joins: joins.contains(block.id),
           ),
     ];
@@ -2385,6 +2388,7 @@ class _Paragraph extends StatefulWidget {
     required this.onPage,
     required this.images,
     required this.joins,
+    this.picks = false,
   });
 
   final String text;
@@ -2400,6 +2404,10 @@ class _Paragraph extends StatefulWidget {
   final int images;
 
   final bool joins;
+
+  /// Whether it's your words, which draw your picks back as chips
+  /// ([MessageText.picks]).
+  final bool picks;
 
   @override
   State<_Paragraph> createState() => _ParagraphState();
@@ -2477,6 +2485,7 @@ class _ParagraphState extends State<_Paragraph> with TickerProviderStateMixin {
           widget.text,
           onPage: widget.onPage,
           images: widget.images,
+          picks: widget.picks,
         ),
       ),
     );

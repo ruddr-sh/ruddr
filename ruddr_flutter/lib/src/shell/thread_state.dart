@@ -12,6 +12,7 @@ import '../model/chat_map.dart';
 import '../model/chat_model.dart';
 import '../model/chat_thread.dart';
 import '../model/page.dart';
+import '../model/shortcuts.dart';
 import '../model/thread.dart';
 import 'chat_map_state.dart';
 import 'draft_sync.dart';
@@ -1698,10 +1699,19 @@ class ThreadNotifier extends Notifier<Thread> {
   /// place. A send the server refuses leaves none of it, and throws. A
   /// command, for the agent's screen (/) or its shell (!), goes alone: the
   /// transcript never brings it back as yours, so none of it shows. Its
-  /// [images] go with it, and it shows them on its way.
-  Future<void> send(String text, {List<YourImage> images = const []}) async {
+  /// [images] go with it, and it shows them on its way; and so do the
+  /// [chips] you picked in it (A175), which it shows in the agent's own
+  /// form, as its line comes back from the agent ([writtenFor]), and the
+  /// bubble draws them back as their chips.
+  Future<void> send(
+    String text, {
+    List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
+  }) async {
     if (thread == null && (text.startsWith('/') || text.startsWith('!'))) {
-      return ref.read(draftSyncProvider).send(chat, text, images: images);
+      return ref
+          .read(draftSyncProvider)
+          .send(chat, text, images: images, chips: chips);
     }
     final id = 'sending:${_sent++}';
     // Behind the turn its agent is at, as its machine tells it (chat-list/
@@ -1712,10 +1722,18 @@ class ThreadNotifier extends Notifier<Thread> {
             .value
             ?.any((each) => each.id == chat && each.atWork) ??
         false;
+    final kind = ref
+        .read(chatsProvider)
+        .value
+        ?.where((each) => each.id == chat)
+        .firstOrNull
+        ?.kind;
     final message = YourMessage(
       id: id,
       at: ref.read(clockProvider).now(),
-      text: text,
+      text: kind == null
+          ? text
+          : writtenFor(text, chips, ref.read(agentProvider(kind))),
       sending: Sending(
         behind:
             working ||
@@ -1725,6 +1743,8 @@ class ThreadNotifier extends Notifier<Thread> {
                   (item.queued || (item.sending?.behind ?? false)),
             ),
         images: images,
+        words: text,
+        chips: chips,
       ),
     );
     _kept ??= ref.keepAlive();
@@ -1732,7 +1752,7 @@ class ThreadNotifier extends Notifier<Thread> {
       items: _place([...state.items, message], _pieces),
       arrived: {...state.arrived, if (state.loaded) id},
     );
-    await _sendOut(id, text, images);
+    await _sendOut(id, text, images, chips: chips);
   }
 
   /// Sends [id], a message of yours on its way that wasn't sent, again as it
@@ -1746,23 +1766,36 @@ class ThreadNotifier extends Notifier<Thread> {
         .firstOrNull;
     if (message == null) return;
     _restate(id, notSent: false);
-    await _sendOut(id, message.text, message.sending!.images);
+    final sending = message.sending!;
+    await _sendOut(
+      id,
+      sending.words ?? message.text,
+      sending.images,
+      chips: sending.chips,
+    );
   }
 
   /// Gives [text] and [images], the message [id] on its way, to the server:
   /// once the send went through, the first of yours with its words has 10 s
   /// to come, and then its line says it wasn't sent. One the server refuses
   /// leaves the thread, and what it threw goes on.
-  Future<void> _sendOut(String id, String text, List<YourImage> images) async {
+  Future<void> _sendOut(
+    String id,
+    String text,
+    List<YourImage> images, {
+    List<MessageChip> chips = const [],
+  }) async {
     try {
       switch (thread) {
         // In a thread of the chat, tagged with it (S94).
         case final thread?:
           await ref
               .read(backendProvider)
-              .writeInThread(thread, text, images: images);
+              .writeInThread(thread, text, images: images, chips: chips);
         case null:
-          await ref.read(draftSyncProvider).send(chat, text, images: images);
+          await ref
+              .read(draftSyncProvider)
+              .send(chat, text, images: images, chips: chips);
       }
     } catch (_) {
       if (ref.mounted) {
@@ -1796,6 +1829,8 @@ class ThreadNotifier extends Notifier<Thread> {
                 behind: sending.behind,
                 notSent: notSent,
                 images: sending.images,
+                words: sending.words,
+                chips: sending.chips,
               ),
             )
           else

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/model/shortcuts.dart';
 import 'package:ruddr_flutter/src/shell/live_line.dart';
 import 'package:ruddr_flutter/src/shell/thread_state.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
@@ -35,8 +36,10 @@ class Unwritten extends FakeBackend {
     String text, {
     List<YourImage> images = const [],
     bool keepsDraft = false,
+    List<MessageChip> chips = const [],
   }) async {
     sent.add((chat, text));
+    if (chips.isNotEmpty) chipsSent.add((chat, chips));
     if (refusal case final refusal?) throw refusal;
   }
 }
@@ -54,6 +57,7 @@ class SlowToAnswer extends FakeBackend {
     String text, {
     List<YourImage> images = const [],
     bool keepsDraft = false,
+    List<MessageChip> chips = const [],
   }) {
     sent.add((chat, text));
     final answer = Completer<void>();

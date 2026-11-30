@@ -5,7 +5,11 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/agents.dart' show agentOn;
 import '../model/chat.dart';
+import '../model/shortcuts.dart';
+import 'agent_card.dart' show agentCardAsksProvider;
+import 'box_lists.dart';
 import '../model/thread.dart';
 import '../theme/motion.dart';
 import 'composer.dart';
@@ -60,12 +64,49 @@ class ChatComposer extends ConsumerWidget {
     // What you send shows in the thread at once, on its way (chat.md,
     // *Your message shows as you send it*); a new chat's first message
     // starts its agent, and shows once the server has it. Its images go
-    // with it.
-    Future<void> send(String text, List<YourImage> images) => draft == null
-        ? ref.read(threadProvider(chat.id).notifier).send(text, images: images)
+    // with it, and the chips you picked in it (A175).
+    Future<void> send(
+      String text,
+      List<YourImage> images,
+      List<MessageChip> chips,
+    ) => draft == null
+        ? ref
+              .read(threadProvider(chat.id).notifier)
+              .send(text, images: images, chips: chips)
         : ref
               .read(newChatProvider.notifier)
-              .send(draft.key, text, images: images);
+              .send(draft.key, text, images: images, chips: chips);
+    // Its `$`, `/` and `#` list for its agent, a new chat's as its Agent
+    // row stands (shortcuts.md, *Whose lists*), and /model and /effort open
+    // its agent's card.
+    final cards = ref.read(agentCardAsksProvider.notifier);
+    final lists = switch (draft) {
+      null => listsForChat(
+        ref,
+        chat.id,
+        commands: true,
+        openCard: () => cards.ask(chat.id),
+      ),
+      NewChat(:final folder?) => BoxLists(
+        agent: switch (agentOn(draft.kind, ref.watch(agentsProvider).value)) {
+          final kind? => NewChatListsFor(
+            kind,
+            folder,
+            role: draft.role,
+            project: draft.project?.id,
+          ),
+          null => null,
+        },
+        commands: true,
+        files: switch (draft.project?.id) {
+          final project? => (project: project, chat: null, folder: folder),
+          null => null,
+        },
+        openCard: () => cards.ask(NewChat.id),
+      ),
+      // With no folder yet, nothing lists for an agent.
+      NewChat() => null,
+    };
     return Composer(
       draft: known,
       hint: draft == null
@@ -74,8 +115,9 @@ class ChatComposer extends ConsumerWidget {
       autofocus: draft != null,
       typeIn: typeIn,
       floats: floats,
-      onSend: (text, images) {
-        final sending = send(text, images);
+      lists: lists,
+      onSend: (text, images, chips) {
+        final sending = send(text, images, chips);
         onSent?.call();
         return sending;
       },

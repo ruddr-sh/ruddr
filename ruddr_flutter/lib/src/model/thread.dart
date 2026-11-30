@@ -6,6 +6,7 @@ import 'chat_thread.dart';
 import 'decision.dart';
 import 'machine.dart' show UsageWindowKind;
 import 'page.dart';
+import 'shortcuts.dart' show MessageChip;
 
 /// An item of a chat's thread: what one line of its agent's transcript draws
 /// (SPEC §9.4, §9.5).
@@ -79,6 +80,8 @@ final class Sending {
     required this.behind,
     this.notSent = false,
     this.images = const [],
+    this.words,
+    this.chips = const [],
   });
 
   /// Whether it waits under the line of what the agent does now, with what
@@ -93,6 +96,12 @@ final class Sending {
   /// The images it carries, as you added them, which it shows, and which
   /// Send again sends again.
   final List<YourImage> images;
+
+  /// Your words as they went to the server, and the chips you picked in
+  /// them (A175), which Send again sends again; its text is them as the
+  /// agent gets them. None where its text is what went.
+  final String? words;
+  final List<MessageChip> chips;
 }
 
 /// An image you send with a message (S72; shell.md, *The composer*): the

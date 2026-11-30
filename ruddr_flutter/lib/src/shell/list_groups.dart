@@ -49,6 +49,7 @@ class ListSection extends StatelessWidget {
     this.count, {
     super.key,
     this.padding = const EdgeInsets.fromLTRB(8, 12, 8, 4),
+    this.note,
   });
 
   final String name;
@@ -58,6 +59,11 @@ class ListSection extends StatelessWidget {
   /// @ opens (design page 16's `.ml-h`).
   final int? count;
   final EdgeInsets padding;
+
+  /// What it says at its end, as it's written, as "as it lists them" after
+  /// an agent's skills in the list `$` opens (design page 39's `.ml-h
+  /// span`).
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
@@ -87,6 +93,18 @@ class ListSection extends StatelessWidget {
                 color: palette.ink3,
               ),
             ),
+          if (note case final note?) ...[
+            const Spacer(),
+            Text(
+              note,
+              style: TextStyle(
+                fontSize: FontSizes.xs,
+                fontWeight: FontWeight.w500,
+                height: 1.3,
+                color: palette.ink3,
+              ),
+            ),
+          ],
         ],
       ),
     );

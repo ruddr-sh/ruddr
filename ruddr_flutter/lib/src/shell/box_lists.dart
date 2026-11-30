@@ -1,0 +1,888 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+
+import '../backend/backend.dart';
+import '../model/agents.dart';
+import '../model/chat.dart';
+import '../model/files.dart';
+import '../model/project.dart';
+import '../model/shortcuts.dart';
+import '../theme/form_factor.dart';
+import '../theme/motion.dart';
+import '../widgets/floating.dart';
+import '../widgets/pointer_gate.dart';
+import 'composer_text.dart';
+import 'files_state.dart';
+import 'image_marks.dart';
+import 'mentions.dart';
+import 'time.dart';
+
+// The one list a box opens (A85, A175; mentions.md, shortcuts.md): @ lists
+// the agents you can mention; `$` the skills the agent that will read the
+// words lists, `/` its commands at the message's start, and `#` the files,
+// the project's or a folder's on the machine. A pick is a chip in your
+// words (mentions.dart's [MentionMarks]).
+
+/// Whose skills and commands a box lists (shortcuts.md, *Whose lists*): a
+/// chat's agent's ([ChatListsFor]), or a new chat's, as its Agent row
+/// stands ([NewChatListsFor]).
+@immutable
+sealed class ListsFor {
+  const ListsFor();
+}
+
+/// Chat [chat]'s agent's, as it lists them in the chat's folder and role.
+final class ChatListsFor extends ListsFor {
+  const ChatListsFor(this.chat);
+
+  final ChatId chat;
+
+  @override
+  bool operator ==(Object other) => other is ChatListsFor && other.chat == chat;
+
+  @override
+  int get hashCode => chat.hashCode;
+}
+
+/// A new chat's, for [kind]'s agent in [folder], in [role], in [project].
+final class NewChatListsFor extends ListsFor {
+  const NewChatListsFor(this.kind, this.folder, {this.role, this.project});
+
+  final AgentKind kind;
+  final String folder;
+  final String? role;
+  final ProjectId? project;
+
+  @override
+  bool operator ==(Object other) =>
+      other is NewChatListsFor &&
+      other.kind == kind &&
+      other.folder == folder &&
+      other.role == role &&
+      other.project == project;
+
+  @override
+  int get hashCode => Object.hash(kind, folder, role, project);
+}
+
+/// Whose files a box's `#` lists: [project]'s worktree at [folder], else
+/// the one [chat] works in, else its main one, as a chat's Code door picks
+/// it (A156).
+typedef FilesFor = ({ProjectId project, ChatId? chat, String? folder});
+
+/// What a box's `$`, `/` and `#` list, and for whom (shortcuts.md, *Whose
+/// lists*). Where a box has none, only @ opens its list.
+@immutable
+class BoxLists {
+  const BoxLists({
+    required this.agent,
+    this.commands = false,
+    this.files,
+    this.openCard,
+  });
+
+  /// Whose skills `$` lists, and commands `/`: none while no chat answers
+  /// the words yet, as a note's before you pick its chat, where `$` waits
+  /// for that pick.
+  final ListsFor? agent;
+
+  /// Whether `/` lists the agent's commands at the message's start, as in
+  /// a chat's box: a note's, a page's note's and a thread's reply's words
+  /// reach the agent inside a note, where a command runs nothing.
+  final bool commands;
+
+  /// Whose files `#` lists; none where no project's are known, where a path
+  /// from `~/` or `/` lists that folder all the same.
+  final FilesFor? files;
+
+  /// Opens the agent's card (picker.md), for /model and /effort typed
+  /// whole, as Enter or Send gives them; none where no card opens.
+  final VoidCallback? openCard;
+}
+
+/// What a box whose words go to chat [chat]'s agent lists: its agent's
+/// skills, with its commands where [commands] (a chat's own box), and the
+/// files of the worktree it works in, in its project; the agent's card
+/// opening for /model and /effort through [openCard]. None for no chat,
+/// where `$` waits for one ([waitingSkillsRow]), and the files of [files]
+/// where given, as a note's on a file lists its worktree's.
+BoxLists listsForChat(
+  WidgetRef ref,
+  ChatId? chat, {
+  bool commands = false,
+  FilesFor? files,
+  VoidCallback? openCard,
+}) {
+  final row = chat == null
+      ? null
+      : ref.watch(
+          chatsProvider.select(
+            (all) => all.value?.where((each) => each.id == chat).firstOrNull,
+          ),
+        );
+  return BoxLists(
+    agent: chat == null ? null : ChatListsFor(chat),
+    commands: commands,
+    files:
+        files ??
+        switch (row?.projectId) {
+          final project? => (project: project, chat: chat, folder: null),
+          null => null,
+        },
+    openCard: openCard,
+  );
+}
+
+/// What a box lists for [ListsFor]'s agent (S230): the kept lists at once,
+/// then each fresh one.
+final shortcutsProvider = StreamProvider.autoDispose
+    .family<ChatShortcuts, ListsFor>(
+      (ref, of) => switch (of) {
+        ChatListsFor(:final chat) =>
+          ref.watch(backendProvider).watchShortcuts(chat),
+        NewChatListsFor(
+          :final kind,
+          :final folder,
+          :final role,
+          :final project,
+        ) =>
+          ref
+              .watch(backendProvider)
+              .watchShortcutsFor(kind, folder, role: role, project: project),
+      },
+      retry: (_, _) => null,
+    );
+
+/// The worktree whose files [FilesFor]'s `#` lists, once its project's
+/// worktrees are read: a chat's, the one its Files door reads
+/// ([filesWorktreeProvider]); a folder's, the one Files would read picked
+/// there ([shownWorktreeOf]). It's only where the list comes from: a pick
+/// goes by its absolute path ([projectFileRows]), which the agent that gets
+/// it opens wherever it works.
+final boxFilesProvider = Provider.autoDispose.family<FilesTreeAt?, FilesFor>((
+  ref,
+  of,
+) {
+  final worktree = switch (of.folder) {
+    final folder? => switch (ref
+        .watch(filesWorktreesProvider(of.project))
+        .value) {
+      final worktrees? => shownWorktreeOf(
+        worktrees,
+        FilesPlace(worktree: folder),
+      ),
+      null => null,
+    },
+    null => ref.watch(
+      filesWorktreeProvider((project: of.project, chat: of.chat)),
+    ),
+  };
+  return worktree == null
+      ? null
+      : (project: of.project, worktree: worktree.path);
+});
+
+/// What folder [String], a path from `~/` or `/` ending in `/`, holds on
+/// this machine (S230): its folders, then its files.
+final machineFolderProvider = FutureProvider.autoDispose
+    .family<List<FilesEntry>, String>(
+      (ref, path) => ref.watch(backendProvider).machineFolder(path),
+      retry: (_, _) => null,
+    );
+
+/// What you're typing for the list a box opens, up to the caret: its mark,
+/// `@`, `$`, `/` or `#`, where it stands, and what you typed after it.
+typedef BoxQuery = ({String mark, int start, String query});
+
+/// Where a `$`, a `#` or a `/` you are typing in [value] stands, and what
+/// you typed after it up to the caret: the word the caret ends, after a
+/// space, a line's start or a chip, starting with one; `$` and `#` where
+/// [picks], `/` where [commands], at the words' start alone (shortcuts/p2
+/// A). Else an @ you are typing ([mentionQueryIn]). None while words are
+/// selected.
+BoxQuery? boxQueryIn(
+  TextEditingValue value, {
+  bool picks = false,
+  bool commands = false,
+}) {
+  final selection = value.selection;
+  if (!selection.isValid || !selection.isCollapsed) return null;
+  final text = value.text;
+  final caret = selection.baseOffset;
+  if (caret > text.length) return null;
+  // A path with a space, in `#"` and the quote it closes with, runs to the
+  // caret while its quote is open, as a folder's row puts it in.
+  if (picks) {
+    final open = caret < 2 ? -1 : text.lastIndexOf('#"', caret - 2);
+    if (open >= 0 &&
+        caret - open <= _longestPick &&
+        (open == 0 || _boundsPick(text.codeUnitAt(open - 1)))) {
+      final query = text.substring(open + 2, caret);
+      if (!query.contains('"') &&
+          !query.contains('\n') &&
+          !query.codeUnits.any(
+            (unit) => isMentionMark(unit) || isImageMark(unit),
+          )) {
+        return (mark: '#', start: open, query: query);
+      }
+    }
+  }
+  if (picks || commands) {
+    var start = caret;
+    while (start > 0 && caret - start <= _longestPick) {
+      if (_boundsPick(text.codeUnitAt(start - 1))) break;
+      start--;
+    }
+    if (start < caret && caret - start <= _longestPick) {
+      final mark = text[start];
+      final query = text.substring(start + 1, caret);
+      if (picks && mark == r'$' && !query.contains(r'$')) {
+        return (mark: mark, start: start, query: query);
+      }
+      if (picks && mark == '#') {
+        return (mark: mark, start: start, query: query);
+      }
+      if (commands &&
+          mark == '/' &&
+          !query.contains('/') &&
+          text.substring(0, start).trim().isEmpty) {
+        return (mark: mark, start: start, query: query);
+      }
+    }
+  }
+  return switch (mentionQueryIn(value)) {
+    (:final start, :final query) => (mark: '@', start: start, query: query),
+    null => null,
+  };
+}
+
+/// How much you may type after a `$`, a `#` or a `/` while its list is
+/// open: a path's worth.
+const _longestPick = 240;
+
+/// The characters a word ends at: a space, a tab and a line's end.
+final _spaces = {0x20, 0x09, 0x0A, 0x0D};
+
+/// Whether a pick's mark may stand after [unit]: a space, a line's start or
+/// a chip's or an image's mark.
+bool _boundsPick(int unit) =>
+    _spaces.contains(unit) || isMentionMark(unit) || isImageMark(unit);
+
+/// What a `#` path is typed as: in `#"` and the quote that closes it where
+/// it holds a space, as a draft writes a file's chip, else after `#`.
+String _typedPath(String path) =>
+    path.contains(RegExp(r'\s')) ? '#"$path' : '#$path';
+
+/// The command [text] starts with, typed whole, as an agent takes one at a
+/// message's start: `/config` and `/model opus`' `config` and `model`; null
+/// for words that start with none.
+String? commandTypedIn(String text) => _typedCommand.firstMatch(text)?.group(1);
+
+final _typedCommand = RegExp(r'^\s*/([A-Za-z0-9][\w:.-]*)(?=\s|$)');
+
+/// The command a box's [text] starts with, typed whole, that its agent's
+/// terminal keeps, as [lists] name them (shortcuts/p2 A; n2): Send sends
+/// nothing while it does; null for none.
+String? keptCommandIn(String text, ChatShortcuts? lists) =>
+    switch ((commandTypedIn(text), lists)) {
+      (final name?, final lists?) when lists.kept.contains(name) => name,
+      _ => null,
+    };
+
+/// Where a skill or a command comes from, as its row says it at its end
+/// (design page 39's `.ml-r .s`; the coordinator's answer 5 on A175): the
+/// agent's own skill as its program's, its own command "built in", yours,
+/// the project's, a plugin's by its name, your account's and your admin's.
+String sourceOf(
+  Shortcut shortcut,
+  AgentDescriptor agent, {
+  required bool command,
+}) => switch (shortcut.source) {
+  ShortcutSource.agent => command ? 'built in' : "${agent.program}'s",
+  ShortcutSource.user => 'yours',
+  ShortcutSource.project => 'this project',
+  ShortcutSource.plugin => shortcut.plugin ?? "a plugin's",
+  ShortcutSource.synced => "your account's",
+  ShortcutSource.admin => "your admin's",
+  ShortcutSource.unknown => '',
+};
+
+/// The rows `$` or `/` lists of [shortcuts], [agent]'s skills or commands
+/// ([command]), each whose name holds [query], as @'s list reads it
+/// ([looseMatch]), what you typed in bold; under the agent's heading, with
+/// "as it lists them" at its end but on the phone (design page 39, 1, 2;
+/// `#phone-s`).
+List<Listed> shortcutRows(
+  List<Shortcut> shortcuts,
+  AgentDescriptor agent,
+  String query, {
+  required bool command,
+  required bool phone,
+}) {
+  final heading = (
+    title: "${agent.program}'s ${command ? 'commands' : 'skills'}",
+    note: phone ? null : 'as it lists them',
+  );
+  return [
+    for (final shortcut in shortcuts)
+      if (query.isEmpty || !looseMatch(shortcut.name, query).isCollapsed)
+        PickListed(
+          heading: heading,
+          glyph: command ? ListGlyph.command : ListGlyph.skill,
+          words: shortcut.name,
+          bold: looseMatch(shortcut.name, query),
+          about: shortcut.description,
+          source: sourceOf(shortcut, agent, command: command),
+          mono: command,
+          chip: ShortcutChip(
+            command ? ChipKind.command : ChipKind.skill,
+            shortcut.name,
+          ),
+        ),
+  ];
+}
+
+/// The row `$` lists while no chat answers the words yet (design page 39,
+/// `#lists-project`): the skills come with the chat you pick, and nothing
+/// picks it.
+const waitingSkillsRow = PickListed(
+  heading: (title: 'Skills', note: null),
+  glyph: ListGlyph.skill,
+  words: 'They come with the chat that answers',
+  about: 'Pick it below. # and @ work now.',
+  off: true,
+);
+
+/// The line where `/`'s list would open while the words start with
+/// [command], typed whole, which [agent]'s terminal keeps (design page 39,
+/// `#menus-t`; n2): it's for the agent's terminal, and Send sends nothing
+/// until you change it.
+PickListed keptCommandRow(String command, AgentDescriptor agent) => PickListed(
+  heading: (title: '', note: null),
+  glyph: ListGlyph.terminal,
+  words: "$command is for ${agent.program}'s terminal",
+  about: 'Open its terminal to run it. Send sends nothing until you change it.',
+);
+
+/// How many files `#` lists at the most, past which typing more finds the
+/// one you want.
+const _mostFiles = 50;
+
+/// The rows `#` lists of a project's [paths], its worktree's files, each
+/// whose path holds [query], as @'s list reads it: those whose name holds
+/// it first, each its path in the mono type, what you typed in bold, and
+/// its extension at its end (the coordinator's answer 3 on A175); under
+/// Files and the project's [name], with it on the phone. A pick's chip is
+/// its absolute path, the worktree's, [root], joined with its own (A175's
+/// ruling), which its chip shows from the worktree that holds it
+/// ([shortPathOf]).
+List<Listed> projectFileRows(
+  Iterable<String> paths,
+  String query, {
+  required String name,
+  required bool phone,
+  required String root,
+}) {
+  final heading = phone
+      ? (title: 'Files · $name', note: null)
+      : (title: 'Files', note: name);
+  final named = <PickListed>[];
+  final rest = <PickListed>[];
+  for (final path in paths) {
+    final bold = looseMatch(path, query);
+    if (query.isNotEmpty && bold.isCollapsed) continue;
+    final row = PickListed(
+      heading: heading,
+      glyph: ListGlyph.file,
+      words: path,
+      bold: bold,
+      source: _extensionOf(path),
+      mono: true,
+      chip: ShortcutChip(ChipKind.file, '$root/$path'),
+    );
+    final cut = path.lastIndexOf('/') + 1;
+    (query.isEmpty || bold.start >= cut ? named : rest).add(row);
+  }
+  return [...named, ...rest].take(_mostFiles).toList();
+}
+
+/// The rows `#` lists of [entries], what a folder on the machine holds,
+/// each whose name holds [query]: its folders, each a row that goes into
+/// it, then its files, each its path, what you typed in bold, and its
+/// extension at its end; under Files, on this machine (design page 39,
+/// `#menus-fa`; n4). A file's chip is its whole path, as the server
+/// expanded its `~` (S252), the one way a file's chip goes (A175).
+List<Listed> machineFileRows(
+  List<FilesEntry> entries,
+  String query, {
+  required bool phone,
+}) {
+  final heading = phone
+      ? (title: 'Files · on this machine', note: null)
+      : (title: 'Files', note: 'on this machine');
+  return [
+    for (final entry in entries)
+      if (switch (looseMatch(entry.name, query)) {
+        final inName when query.isEmpty || !inName.isCollapsed => true,
+        _ => false,
+      })
+        PickListed(
+          heading: heading,
+          glyph: entry.folder ? ListGlyph.folder : ListGlyph.file,
+          words: entry.folder ? '${entry.path}/' : entry.path,
+          bold: switch (looseMatch(entry.name, query)) {
+            final inName when !inName.isCollapsed => TextRange(
+              start: entry.path.length - entry.name.length + inName.start,
+              end: entry.path.length - entry.name.length + inName.end,
+            ),
+            _ => TextRange.empty,
+          },
+          source: entry.folder ? '' : _extensionOf(entry.name),
+          mono: true,
+          chip: switch (entry.full) {
+            final full? when !entry.folder => ShortcutChip(ChipKind.file, full),
+            _ => null,
+          },
+          into: entry.folder ? '${entry.path}/' : null,
+        ),
+  ].take(_mostFiles).toList();
+}
+
+/// [path]'s extension, `md` for `docs/x.md`; none for a name with none,
+/// and for one that only starts with a dot.
+String _extensionOf(String path) {
+  final name = path.substring(path.lastIndexOf('/') + 1);
+  final dot = name.lastIndexOf('.');
+  return dot <= 0 ? '' : name.substring(dot + 1);
+}
+
+/// The folder a `#` path from `~/` or `/` lists, up to its last `/`, and
+/// what you typed after it; null for a path from neither.
+({String folder, String query})? machinePathOf(String query) {
+  if (!query.startsWith('~/') && !query.startsWith('/')) return null;
+  final cut = query.lastIndexOf('/') + 1;
+  return (folder: query.substring(0, cut), query: query.substring(cut));
+}
+
+/// Whether [chip] goes to the agent as its chip, where [lists], what the
+/// box lists for it, has it, the words that go [before] it given: a file
+/// always; a skill the agent lists; a command the agent lists, where the
+/// box offers commands, with nothing before it, as the agent takes one at
+/// the message's start alone. One with no match goes as its words, muted in
+/// the field (design page 39, `#lists-codex`). Null while the agent's lists
+/// are on their way, which Send waits for: never a guess.
+bool? chipListed(
+  ShortcutChip chip,
+  BoxLists? lists,
+  AsyncValue<ChatShortcuts>? shortcuts,
+  String before,
+) {
+  if (chip.kind == ChipKind.file) return true;
+  if (lists?.agent == null) return false;
+  if (chip.kind == ChipKind.command &&
+      (!lists!.commands || before.trim().isNotEmpty)) {
+    return false;
+  }
+  return switch (shortcuts) {
+    AsyncValue(value: final known?) => known.lists(chip.kind, chip.value),
+    AsyncValue(hasError: true) => false,
+    _ => null,
+  };
+}
+
+/// The list a box whose field [controller] holds opens (mentions.md, *@
+/// names another agent*; shortcuts.md, *The box's four lists*), for its
+/// place's [MessageBox]: it shows over the box while what you type after an
+/// @, a `$`, a `/` or a `#` finds anything, and grows from it as a popover
+/// does and folds back into it as it closes (motion.md, *Sheets, menus and
+/// popovers*). ↑ and ↓ move through it, Enter or Tab picks, as a click or
+/// a tap does, and Escape closes it and keeps what you typed. A pick takes
+/// the mark and what you typed after it for its chip, a space after it; a
+/// folder's row goes into the folder. @ lists the team of the chat the
+/// box's words are for first ([MentionsFor]); `$`, `/` and `#` list what
+/// [lists] says, where the box has any: none, and only @ opens it. While
+/// the words start with a command the agent's terminal keeps, typed whole,
+/// it says so in the list's place. It shows only while the box's field has
+/// [focus], so that a box in a view that doesn't take input, such as a
+/// chat's preview, shows none.
+BoxPicker useBoxPicker(
+  BuildContext context,
+  WidgetRef ref,
+  ComposerText controller,
+  FocusNode focus, {
+  BoxLists? lists,
+}) {
+  final marks = ref.read(mentionMarksProvider);
+  final picks = lists != null;
+  final commands = lists?.commands ?? false;
+  final focused = useListenableSelector(focus, () => focus.hasFocus);
+  final at = useListenableSelector(
+    controller,
+    () => focused
+        ? boxQueryIn(controller.value, picks: picks, commands: commands)
+        : null,
+  );
+  final typed = useListenableSelector(
+    controller,
+    () => focused && commands ? commandTypedIn(controller.text) : null,
+  );
+  // The mark Escape closed the list of, while you type after it; and the
+  // kept command whose line it closed, while the words start with it.
+  final dismissed = useState<int?>(null);
+  final keptDismissed = useState<String?>(null);
+  useEffect(() {
+    void heard() {
+      final start = dismissed.value;
+      if (start != null &&
+          boxQueryIn(
+                controller.value,
+                picks: picks,
+                commands: commands,
+              )?.start !=
+              start) {
+        dismissed.value = null;
+      }
+      if (keptDismissed.value case final command?
+          when commandTypedIn(controller.text) != command) {
+        keptDismissed.value = null;
+      }
+    }
+
+    controller.addListener(heard);
+    return () => controller.removeListener(heard);
+  }, [controller, picks, commands]);
+  final phone = FormFactor.of(context) == FormFactor.phone;
+  final agentOf = lists?.agent;
+  final shortcuts = agentOf == null
+      ? null
+      : ref.watch(shortcutsProvider(agentOf)).value;
+  final agent = shortcuts == null
+      ? null
+      : ref.watch(agentProvider(shortcuts.agent));
+  final open = at != null && dismissed.value != at.start;
+  final List<Listed> found;
+  final keptLine =
+      typed != null &&
+      shortcuts != null &&
+      agent != null &&
+      shortcuts.kept.contains(typed) &&
+      !shortcuts.card.contains(typed);
+  if (keptLine) {
+    found = keptDismissed.value == typed
+        ? const []
+        : [keptCommandRow(typed, agent)];
+  } else if (!open) {
+    found = const [];
+  } else {
+    found = switch (at.mark) {
+      r'$' when agentOf == null => const [waitingSkillsRow],
+      r'$' => switch ((shortcuts, agent)) {
+        (final known?, final agent?) => shortcutRows(
+          known.skills,
+          agent,
+          at.query,
+          command: false,
+          phone: phone,
+        ),
+        _ => const [],
+      },
+      '/' => switch ((shortcuts, agent)) {
+        (final known?, final agent?) => shortcutRows(
+          known.commands,
+          agent,
+          at.query,
+          command: true,
+          phone: phone,
+        ),
+        _ => const [],
+      },
+      '#' => _fileRows(ref, lists!, at.query, phone: phone),
+      _ => _mentionRows(context, ref, at.query),
+    };
+  }
+  // The row picked by the keys or the pointer, while you type the same.
+  final chosen = useState((start: -1, query: '', index: 0));
+  final picking = found.any((row) => row is! PickListed || row.picks);
+  final selected = !picking
+      ? -1
+      : open && chosen.value.start == at.start && chosen.value.query == at.query
+      ? math.min(chosen.value.index, math.max(0, found.length - 1))
+      : 0;
+
+  final portal = useMemoized(OverlayPortalController.new);
+  final motion = Motion.of(context);
+  final growth = useAnimationController(duration: motion.short);
+  growth.duration = motion.short;
+  final growing = useMemoized(() => Motion.curved(growth), [growth]);
+  useEffect(() => growing.dispose, [growing]);
+  // What it last showed, which it folds back with.
+  final shown = useRef<List<Listed>>(const []);
+  final shows = found.isNotEmpty;
+  // What you type after the mark is semibold while it shows; the field
+  // builds after this, with it.
+  controller.mentioning = switch (at) {
+    final at? when shows && open => TextRange(
+      start: at.start,
+      end: controller.selection.baseOffset,
+    ),
+    _ => null,
+  };
+  if (shows) shown.value = found;
+  // What floats comes and goes once the frame that changed it is built, as
+  // the portal takes no change while the tree builds.
+  void after(VoidCallback change) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) change();
+      });
+  useEffect(() {
+    // Its fold's end hides it, then and there, or, for a fold that takes no
+    // time, as under reduced motion, which ends while the box builds, once
+    // the frame is built: the list is gone from that frame already
+    // ([BoxPicker.around]).
+    void heard(AnimationStatus status) {
+      if (!status.isDismissed || !portal.isShowing) return;
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        after(() {
+          if (growth.isDismissed && portal.isShowing) portal.hide();
+        });
+      } else {
+        portal.hide();
+      }
+    }
+
+    growth.addStatusListener(heard);
+    return () => growth.removeStatusListener(heard);
+  }, [growth]);
+  useEffect(() {
+    if (shows) {
+      after(() {
+        if (!portal.isShowing) portal.show();
+      });
+      growth.forward();
+    } else {
+      growth.reverse();
+      // A reverse that takes no time doesn't report it ended.
+      if (growth.isDismissed) {
+        after(() {
+          if (growth.isDismissed && portal.isShowing) portal.hide();
+        });
+      }
+    }
+    return null;
+  }, [shows]);
+
+  void pick(Listed row) {
+    final value = controller.value;
+    final at = boxQueryIn(value, picks: picks, commands: commands);
+    if (at == null) return;
+    final caret = value.selection.baseOffset;
+    final BoxChip chip;
+    switch (row) {
+      case AgentListed(:final found):
+        chip = found.row.mention;
+      case PickListed(:final into?):
+        // Into the folder, as `#` lists it then.
+        final path = _typedPath(into);
+        controller.value = TextEditingValue(
+          text: value.text.replaceRange(at.start, caret, path),
+          selection: TextSelection.collapsed(offset: at.start + path.length),
+        );
+        return;
+      case PickListed(chip: final pick?):
+        chip = pick;
+      case PickListed():
+        return;
+    }
+    final mark = marks.markOf(chip);
+    final spaced = caret < value.text.length && value.text[caret] == ' ';
+    controller.value = TextEditingValue(
+      text: value.text.replaceRange(at.start, caret, spaced ? mark : '$mark '),
+      selection: TextSelection.collapsed(offset: at.start + mark.length + 1),
+    );
+  }
+
+  void choose(int index) {
+    if (at == null) return;
+    chosen.value = (start: at.start, query: at.query, index: index);
+  }
+
+  return BoxPicker._(
+    found: found,
+    shown: shown.value,
+    selected: selected,
+    portal: portal,
+    growing: growing,
+    pick: pick,
+    choose: choose,
+    close: () {
+      if (keptLine) {
+        keptDismissed.value = typed;
+      } else if (at != null) {
+        dismissed.value = at.start;
+      }
+    },
+    composing: () => controller.value.composing.isValid,
+  );
+}
+
+/// The agents @ lists for what you typed after it, [query]: the team of the
+/// chat the box's words are for first ([MentionsFor]), then every chat.
+List<Listed> _mentionRows(BuildContext context, WidgetRef ref, String query) {
+  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+  final rows = mentionablesFor(
+    switch (MentionsFor.of(context, ref)) {
+      final chat? => chats.where((each) => each.id == chat).firstOrNull,
+      null => null,
+    },
+    chats,
+    ref.read(clockProvider).now(),
+    agents: ref.watch(agentsProvider).value ?? Agents.none,
+  );
+  return [for (final found in findMentions(rows, query)) AgentListed(found)];
+}
+
+/// The files `#` lists for what you typed after it, [query]: a path from
+/// `~/` or `/` lists that folder on the machine; else the project's files
+/// [lists] names, once they're read.
+List<Listed> _fileRows(
+  WidgetRef ref,
+  BoxLists lists,
+  String query, {
+  required bool phone,
+}) {
+  if (machinePathOf(query) case (:final folder, query: final typed)) {
+    return switch (ref.watch(machineFolderProvider(folder)).value) {
+      final entries? => machineFileRows(entries, typed, phone: phone),
+      null => const [],
+    };
+  }
+  final files = lists.files;
+  if (files == null) return const [];
+  final at = ref.watch(boxFilesProvider(files));
+  if (at == null) return const [];
+  final tree = ref.watch(filesTreeProvider(at)).value;
+  if (tree == null) return const [];
+  final name =
+      ref
+          .watch(projectsProvider)
+          .value
+          ?.where((each) => each.id == files.project)
+          .firstOrNull
+          ?.name ??
+      '';
+  return projectFileRows(
+    tree.filePaths,
+    query,
+    name: name,
+    phone: phone,
+    root: at.worktree,
+  );
+}
+
+/// The list a box opens ([useBoxPicker]), as it stands.
+final class BoxPicker {
+  BoxPicker._({
+    required this.found,
+    required this._shown,
+    required this.selected,
+    required this._portal,
+    required this._growing,
+    required this._pick,
+    required this._choose,
+    required this._close,
+    required this._composing,
+  });
+
+  /// The rows it shows; none while it is closed.
+  final List<Listed> found;
+
+  /// Which of them Enter picks; none where nothing picks, as for the line
+  /// a command its agent's terminal keeps shows.
+  final int selected;
+
+  final List<Listed> _shown;
+  final OverlayPortalController _portal;
+  final Animation<double> _growing;
+  final void Function(Listed) _pick;
+  final void Function(int) _choose;
+  final VoidCallback _close;
+
+  /// Whether an input method composes a word in the field, whose keys are
+  /// its own.
+  final bool Function() _composing;
+
+  /// What it does with [event] while it is open: ↑ and ↓ move, Enter and
+  /// Tab pick, Escape closes; null for a key it leaves to the field, and
+  /// for every key while it is closed, or while an input method composes a
+  /// word, whose Enter ends that word as it does where no list shows. While
+  /// nothing in it picks, as the line a command its agent's terminal keeps
+  /// shows, Escape alone is its own.
+  KeyEventResult? key(KeyEvent event) {
+    if (found.isEmpty || _composing()) return null;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape) {
+      if (event is KeyDownEvent) _close();
+      return KeyEventResult.handled;
+    }
+    if (selected < 0) return null;
+    final keys = {
+      LogicalKeyboardKey.arrowDown,
+      LogicalKeyboardKey.arrowUp,
+      LogicalKeyboardKey.enter,
+      LogicalKeyboardKey.numpadEnter,
+      LogicalKeyboardKey.tab,
+    };
+    if (!keys.contains(key)) return null;
+    if (event is KeyUpEvent) return KeyEventResult.handled;
+    if (key == LogicalKeyboardKey.arrowDown) {
+      _choose(math.min(selected + 1, found.length - 1));
+    } else if (key == LogicalKeyboardKey.arrowUp) {
+      _choose(math.max(selected - 1, 0));
+    } else if (event is KeyDownEvent) {
+      _pick(found[selected]);
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// [box], with the list over it while it shows: as wide as the page has
+  /// it on the desktop, and as the box on the phone, where it rises over
+  /// the box as the keyboard shows. Once it has folded back, nothing of it
+  /// stays, from the frame in which it closed. A click or a tap on it goes
+  /// by the gate of the view [context] is in, as the box does
+  /// ([PointerGate.around]), so that none reaches a box on its way out.
+  Widget around(BuildContext context, Widget box) {
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    return Floating(
+      controller: _portal,
+      place: (floated) => FloatAbove(
+        gap: 8,
+        span: phone,
+        top: MediaQuery.paddingOf(floated).top,
+      ),
+      growth: _growing,
+      floating: (floated) => found.isEmpty && _growing.isDismissed
+          ? const SizedBox.shrink()
+          : PointerGate.around(
+              context,
+              TextFieldTapRegion(
+                child: MentionList(
+                  found: _shown,
+                  selected: found.isEmpty ? -1 : selected,
+                  width: phone ? double.infinity : MentionList.desktopWidth,
+                  onPick: (index) => _pick(_shown[index]),
+                  onRest: (index) {
+                    if (found.isNotEmpty && selected >= 0) _choose(index);
+                  },
+                ),
+              ),
+            ),
+      child: box,
+    );
+  }
+}

@@ -23,6 +23,7 @@ import '../model/project.dart';
 import '../model/project_kept.dart';
 import '../model/review.dart';
 import '../model/role.dart';
+import '../model/shortcuts.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
 import '../model/work.dart';
@@ -86,12 +87,15 @@ abstract interface class Backend {
   /// the agent gets their paths after the words (S72). One the server
   /// refuses, over 20 MB or not an image by its bytes, refuses it all. It
   /// clears the chat's draft, unless it [keepsDraft], as a note sent from
-  /// Notes does (L153, L156).
+  /// Notes does (L153, L156). Its [chips], the skills, commands and files
+  /// you picked in it, reach the agent in its own form (S230); one that
+  /// starts with a command its terminal keeps is [Refused].
   Future<void> send(
     ChatId chat,
     String text, {
     List<YourImage> images = const [],
     bool keepsDraft = false,
+    List<MessageChip> chips = const [],
   });
 
   /// The bytes of [chat]'s image [id], one a message of yours carried, as
@@ -142,7 +146,8 @@ abstract interface class Backend {
   /// agent's lists, and on what its role's file names for either you didn't
   /// pick, else on its agent's own (picker.md, *A new chat*; S85). Its chat
   /// is named [name], yours, which its agent's titles never replace, as
-  /// after [rename]; with none, its agent titles it (L178).
+  /// after [rename]; with none, its agent titles it (L178). The [chips] you
+  /// picked in [task] reach its agent in its own form, as [send]'s do.
   Future<ChatId> launch({
     required AgentKind kind,
     required String folder,
@@ -153,7 +158,29 @@ abstract interface class Backend {
     String? effort,
     List<YourImage> images = const [],
     String? name,
+    List<MessageChip> chips = const [],
   });
+
+  /// What a box in [chat] lists for its agent (S230; shortcuts.md): its
+  /// skills and commands as the agent lists them in the chat's folder and
+  /// role, and those its terminal keeps; the kept answer at once, then a
+  /// fresh one as the agent is asked again, as at a new session. An agent
+  /// that lists nothing gives empty lists.
+  Stream<ChatShortcuts> watchShortcuts(ChatId chat);
+
+  /// What a new chat's box lists for [kind]'s agent in [folder], in [role],
+  /// [project]'s own when it has one, as [watchShortcuts] gives a chat's.
+  Stream<ChatShortcuts> watchShortcutsFor(
+    AgentKind kind,
+    String folder, {
+    String? role,
+    ProjectId? project,
+  });
+
+  /// What folder [path] on this machine holds, for `#` with a path from
+  /// `~/` or `/` (S230): its folders, then its files, each path as [path]
+  /// writes the folder. One that is no folder there is [Refused].
+  Future<List<FilesEntry>> machineFolder(String path);
 
   /// The roles a new chat can start in, as the server reads its roles/
   /// folder now, by name (SPEC §19): yours, and with [project] that
@@ -647,10 +674,12 @@ abstract interface class Backend {
   /// Your note [words] on page [id]'s element at [path], whose text was
   /// [text], written on [version] at [address], the page's state (pages.md,
   /// *S52's rule* 4), with the [images] it carries, each where its token
-  /// stands in [words], kept with the page's chat's (S84). Returns its
-  /// entry, which the page's thread gains too, as its chat gains a line for
-  /// it; the server types it in to the page's agent once, each image's path
-  /// after it. One the server refuses is [Refused].
+  /// stands in [words], kept with the page's chat's (S84), and the skills
+  /// and files you picked in them, its [chips], which its agent gets in its
+  /// own form (S230). Returns its entry, which the page's thread gains too,
+  /// as its chat gains a line for it; the server types it in to the page's
+  /// agent once, each image's path after it. One the server refuses is
+  /// [Refused].
   Future<PageEntry> noteOnPage(
     PageId id, {
     required int version,
@@ -659,16 +688,19 @@ abstract interface class Backend {
     required String address,
     required String words,
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
   });
 
   /// Your [words] in page [id]'s note [note], as `n3`, with the [images]
-  /// they carry, as [noteOnPage] takes them, which open it again once
-  /// resolved. Returns its entry. One the server refuses is [Refused].
+  /// and the [chips] they carry, as [noteOnPage] takes them, which open it
+  /// again once resolved. Returns its entry. One the server refuses is
+  /// [Refused].
   Future<PageEntry> writeInPageNote(
     PageId id,
     String note,
     String words, {
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
   });
 
   /// Resolves page [id]'s note [note], as `n3`, as you, from its card's
@@ -697,15 +729,16 @@ abstract interface class Backend {
   Future<void> deletePageNote(PageId id, String note);
 
   /// Edits your [note], a note or a write as `n3`, on page [id] while it
-  /// waits to be sent (S136's pages.edit): [words] and [images] in place of
-  /// its own, which its agent gets once it's sent; the images it had go.
-  /// The page's thread shows it as edited. One the server refuses, as one
-  /// sent meanwhile, is [Refused].
+  /// waits to be sent (S136's pages.edit): [words], [images] and [chips]
+  /// in place of its own, which its agent gets once it's sent; the images
+  /// it had go. The page's thread shows it as edited. One the server
+  /// refuses, as one sent meanwhile, is [Refused].
   Future<void> editPageNote(
     PageId id,
     String note,
     String words, {
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
   });
 
   /// Clears page [id]'s mark for a reply you haven't seen, and with
@@ -991,7 +1024,8 @@ abstract interface class Backend {
 
   /// Your note [text] on lines [first] to [last] of the file at [path] of
   /// [worktree]: a thread of chat [chat], else of the chat whose agent last
-  /// wrote there, titled [topic], else by your first words.
+  /// wrote there, titled [topic], else by your first words. Its [chips]
+  /// reach the agent in its own form (S230).
   Future<ChatThread> filesNote(
     ProjectId project,
     String worktree,
@@ -1002,6 +1036,7 @@ abstract interface class Backend {
     String? topic,
     ChatId? chat,
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
   });
 
   /// The threads on lines of [worktree]'s files, each chat's, in the order
@@ -1065,23 +1100,26 @@ abstract interface class Backend {
 
   /// Starts a thread in [chat] with your [text] and its [images], sent to
   /// its agent tagged with it: from the chat's item [fromItem], by its id,
-  /// else from nothing; titled [topic], else by your first words. Returns
-  /// the thread. One the server refuses is [Refused].
+  /// else from nothing; titled [topic], else by your first words. Its
+  /// [chips] reach the agent in its own form (S230). Returns the thread.
+  /// One the server refuses is [Refused].
   Future<ChatThread> startThread(
     ChatId chat,
     String text, {
     String? topic,
     String? fromItem,
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
   });
 
   /// Your [text] and its [images] in [thread], sent to its agent tagged
-  /// with it; a resolved thread opens again. Returns the thread. One the
-  /// server refuses is [Refused].
+  /// with it, its [chips] in the agent's own form; a resolved thread opens
+  /// again. Returns the thread. One the server refuses is [Refused].
   Future<ChatThread> writeInThread(
     ChatThreadId thread,
     String text, {
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
   });
 
   /// Resolves [thread] as you, as its agent's `ruddr thread resolve`

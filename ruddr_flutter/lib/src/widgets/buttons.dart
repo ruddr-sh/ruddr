@@ -39,7 +39,10 @@ class InkIconButton extends StatefulWidget {
 
   /// What it does, for screen readers.
   final String label;
-  final VoidCallback onPressed;
+
+  /// What a click on it does; while it's null, it fades over the change of
+  /// state's time (motion.md), as an off button does, and does nothing.
+  final VoidCallback? onPressed;
   final VoidCallback? onSecondaryTap;
   final VoidCallback? onLongPress;
   final double size;
@@ -58,15 +61,17 @@ class _InkIconButtonState extends State<InkIconButton> {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final size = widget.size;
+    final enabled = widget.onPressed != null;
     return TouchTarget(
       least: widget.least,
       reach: widget.reach,
       near: widget.near,
       child: Semantics(
         button: true,
+        enabled: enabled,
         label: widget.label,
         child: MouseRegion(
-          cursor: SystemMouseCursors.click,
+          cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
           onEnter: (_) => setState(() => _hovered = true),
           onExit: (_) => setState(() => _hovered = false),
           child: GestureDetector(
@@ -74,25 +79,30 @@ class _InkIconButtonState extends State<InkIconButton> {
             onSecondaryTap: widget.onSecondaryTap,
             onLongPress: widget.onLongPress,
             child: StateFade(
-              on: _hovered,
-              builder: (context, t, glyph) => Container(
-                width: size,
-                height: size,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: Color.lerp(palette.ink, palette.page, .14 * t),
-                  shape: BoxShape.circle,
+              on: !enabled,
+              builder: (context, off, button) =>
+                  Opacity(opacity: 1 - .55 * off, child: button),
+              child: StateFade(
+                on: _hovered && enabled,
+                builder: (context, t, glyph) => Container(
+                  width: size,
+                  height: size,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Color.lerp(palette.ink, palette.page, .14 * t),
+                    shape: BoxShape.circle,
+                  ),
+                  child: glyph,
                 ),
-                child: glyph,
-              ),
-              child: Glyph(
-                widget.glyph,
-                size: size > 28
-                    ? 16
-                    : size < 28
-                    ? 12
-                    : 14,
-                color: palette.page,
+                child: Glyph(
+                  widget.glyph,
+                  size: size > 28
+                      ? 16
+                      : size < 28
+                      ? 12
+                      : 14,
+                  color: palette.page,
+                ),
               ),
             ),
           ),

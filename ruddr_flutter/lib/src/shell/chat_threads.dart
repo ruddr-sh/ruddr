@@ -35,6 +35,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/tip.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
+import 'box_lists.dart';
 import 'composer.dart';
 import 'decisions_state.dart';
 import 'find_field.dart';
@@ -1745,9 +1746,12 @@ class ThreadBox extends ConsumerWidget {
     growsUp: look != BoxLook.card,
     focus: focus,
     hint: 'Reply in ${thread.topic}…',
-    onSend: (text, images) => ref
+    // Its words reach the agent inside the thread's note: `$`, `#` and @
+    // list, `/` doesn't (shortcuts.md, *Whose lists*).
+    lists: listsForChat(ref, chat),
+    onSend: (text, images, chips) => ref
         .read(chatThreadItemsProvider((chat, thread.id)).notifier)
-        .send(text, images: images),
+        .send(text, images: images, chips: chips),
   );
 }
 
@@ -1849,7 +1853,8 @@ class ReplyCard extends HookConsumerWidget {
                   growsUp: false,
                   focus: box,
                   hint: 'Start the thread…',
-                  onSend: (text, images) async {
+                  lists: listsForChat(ref, chat),
+                  onSend: (text, images, chips) async {
                     final topic = title.text.trim();
                     final started = await ref
                         .read(backendProvider)
@@ -1859,6 +1864,7 @@ class ReplyCard extends HookConsumerWidget {
                           topic: topic.isEmpty ? null : topic,
                           fromItem: from,
                           images: images,
+                          chips: chips,
                         );
                     panel.openThread(chat, started.id);
                   },
@@ -2059,7 +2065,8 @@ class NewThreadBox extends HookConsumerWidget {
             ground: palette.page,
             focus: box,
             hint: 'Start a thread…',
-            onSend: (text, images) async {
+            lists: listsForChat(ref, chat),
+            onSend: (text, images, chips) async {
               final topic = title.text.trim();
               final started = await ref
                   .read(backendProvider)
@@ -2068,6 +2075,7 @@ class NewThreadBox extends HookConsumerWidget {
                     text,
                     topic: topic.isEmpty ? null : topic,
                     images: images,
+                    chips: chips,
                   );
               title.clear();
               panel.openThread(chat, started.id);

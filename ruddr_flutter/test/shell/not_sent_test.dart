@@ -17,12 +17,14 @@ class StillStarting extends FakeApi {
     String text, {
     List<wire.ChatImage> images = const [],
     bool keepsDraft = false,
+    List<wire.MessageChip>? chips,
   }) async {
     await super.sendToChat(
       chatId,
       text,
       images: images,
       keepsDraft: keepsDraft,
+      chips: chips,
     );
     throw wire.AgentException(
       kind: wire.AgentErrorKind.failed,
@@ -42,12 +44,14 @@ class PendingSend extends FakeApi {
     String text, {
     List<wire.ChatImage> images = const [],
     bool keepsDraft = false,
+    List<wire.MessageChip>? chips,
   }) async {
     await super.sendToChat(
       chatId,
       text,
       images: images,
       keepsDraft: keepsDraft,
+      chips: chips,
     );
     if (sends++ == 0) await first.future;
     return false;

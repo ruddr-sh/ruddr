@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart' show ChatId;
+import '../model/shortcuts.dart';
 import '../model/thread.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -22,6 +23,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
+import 'box_lists.dart';
 import 'composer_images.dart';
 import 'composer_text.dart';
 import 'draft_sync.dart';
@@ -118,6 +120,7 @@ class Composer extends StatelessWidget {
     this.autofocus = false,
     this.typeIn,
     this.floats = false,
+    this.lists,
   });
 
   /// What the chat it writes to is known by, which keeps what it holds in
@@ -127,8 +130,17 @@ class Composer extends StatelessWidget {
   /// What the empty field says.
   final String hint;
 
-  /// Sends what you wrote, with the images waiting.
-  final Future<void> Function(String text, List<YourImage> images) onSend;
+  /// Sends what you wrote, with the images waiting and the chips you
+  /// picked in it ([MessageBox.onSend]).
+  final Future<void> Function(
+    String text,
+    List<YourImage> images,
+    List<MessageChip> chips,
+  )
+  onSend;
+
+  /// What its `$`, `/` and `#` list ([MessageBox.lists]).
+  final BoxLists? lists;
 
   /// Whether what you wrote can go now. When it can't, it stays, as while a
   /// new chat asks for its folder.
@@ -207,6 +219,7 @@ class Composer extends StatelessWidget {
           autofocus: autofocus,
           typeIn: typeIn,
           floats: floats,
+          lists: lists,
         ),
       ),
     );
@@ -509,6 +522,7 @@ class MessageBox extends HookConsumerWidget {
     this.typeIn,
     this.enterSends = true,
     this.cursor,
+    this.lists,
   });
 
   /// What its place is known by, which keeps its images, and its words
@@ -525,8 +539,16 @@ class MessageBox extends HookConsumerWidget {
 
   /// Sends what you wrote, with the images waiting, which leave the box at
   /// once and come back if sending fails, so nothing you wrote is lost:
-  /// null where its place gives what it holds itself ([onEnter]).
-  final Future<void> Function(String text, List<YourImage> images)? onSend;
+  /// null where its place gives what it holds itself ([onEnter]). Each pick
+  /// goes as you'd type it, `$test` (A175), and with it its chip, where
+  /// the agent the words are for lists it, which the server writes in the
+  /// agent's own form; one it doesn't list goes as its words alone.
+  final Future<void> Function(
+    String text,
+    List<YourImage> images,
+    List<MessageChip> chips,
+  )?
+  onSend;
 
   /// What Enter, Ctrl+Enter and Send do where its place gives what it holds
   /// itself, as a decision's buttons do, with no [onSend]; null while there
@@ -627,18 +649,33 @@ class MessageBox extends HookConsumerWidget {
   /// The pointer's look over its words; the text's when null.
   final MouseCursor? cursor;
 
+  /// What its `$`, `/` and `#` list, and for whom (A175; shortcuts.md,
+  /// *Whose lists*): none where only @ opens its list, as in a decision's
+  /// box. While its words start with a command the agent's terminal keeps,
+  /// typed whole, Enter and Send send nothing, Send faded; /model and
+  /// /effort open the agent's card instead, and the box empties.
+  final BoxLists? lists;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final words = this.words ?? DraftWords(draft);
-    // Each mention is a chip in the field, and written out wherever its
-    // words go from it: to its place, the agent, the clipboard and Search
-    // (A85).
+    // Each mention and each pick is a chip in the field, and written out
+    // wherever its words go from it: to its place, the agent, the
+    // clipboard and Search (A85, A175).
     final mentions = ref.read(mentionMarksProvider);
+    final lists = this.lists;
+    final listsFor = lists?.agent;
+    final shortcuts = listsFor == null
+        ? null
+        : ref.watch(shortcutsProvider(listsFor));
     // The names a chat is written out by are its own whoever the words
-    // are for.
-    String marked(String text) =>
-        mentions.markedIn(text, ref.read(mentionTargetsProvider(null)));
+    // are for; a pick comes back as its chip as the agent lists it.
+    String marked(String text) => mentions.markedIn(
+      text,
+      ref.read(mentionTargetsProvider(null)),
+      lists: shortcuts?.value,
+    );
     final controller = useComposerText(
       text: marked(words.read(ref)),
       mentions: mentions,
@@ -655,7 +692,38 @@ class MessageBox extends HookConsumerWidget {
     );
     final ownFocus = useFocusNode();
     final focus = this.focus ?? ownFocus;
-    final picker = useMentionPicker(context, ref, controller, focus);
+    final picker = useBoxPicker(context, ref, controller, focus, lists: lists);
+    bool? listed(ShortcutChip pick, String before) =>
+        chipListed(pick, lists, shortcuts, before);
+    controller.listed = listed;
+    controller.project = lists?.files?.project;
+    // Whether a chip in it waits for its agent's lists to say if it goes as
+    // its chip: Send waits with it, as for a note's chat to answer.
+    final listsPending = useListenableSelector(controller, () {
+      final text = controller.text;
+      for (var i = 0; i < text.length; i++) {
+        if (mentions.chipOf(text.codeUnitAt(i)) case final ShortcutChip pick
+            when listed(pick, text.substring(0, i)) == null) {
+          return true;
+        }
+      }
+      return false;
+    });
+    // The command the words start with, typed whole, that the agent's
+    // terminal keeps (shortcuts/p2 A): Send sends nothing while it does,
+    // and the agent's card opens for one the card does (n2).
+    final typedCommand = useListenableSelector(
+      controller,
+      () => lists?.commands ?? false ? commandTypedIn(controller.text) : null,
+    );
+    final kept = keptCommandIn(
+      typedCommand == null ? '' : '/$typedCommand',
+      shortcuts?.value,
+    );
+    final cardOpens =
+        kept != null &&
+        lists?.openCard != null &&
+        (shortcuts?.value?.card.contains(kept) ?? false);
     // Each ask puts you in the field, the one it's built with too, which
     // takes the keys once the field is in the tree.
     useEffect(() {
@@ -740,21 +808,38 @@ class MessageBox extends HookConsumerWidget {
     // On the phone, Send's [putAway] takes the keyboard down as it goes.
     Future<bool> sendIt({bool putAway = false}) async {
       final onSend = this.onSend;
-      if (onSend == null || !written() || !(ready?.call() ?? true)) {
+      if (onSend == null ||
+          !written() ||
+          !(ready?.call() ?? true) ||
+          listsPending) {
         return false;
+      }
+      // /model and /effort typed whole open the agent's card, which does
+      // what they do, and the box empties as a sent message's does; another
+      // command the agent's terminal keeps sends nothing (n2).
+      if (kept != null) {
+        if (!cardOpens) return false;
+        lists!.openCard!();
+        controller.clear();
+        return true;
       }
       final drafts = ref.read(composerDraftsProvider.notifier);
       // The place the message is from, whichever is open when it fails.
       final from = draft;
-      final (:text, images: going) = images.take(
+      final taken = images.take(
         from,
-        mentions.writtenOut(controller.text),
+        mentions.writtenOut(controller.text, picks: false),
+      );
+      final going = taken.images;
+      final (:text, :chips) = mentions.chipsOut(
+        taken.text,
+        listed: (pick, before) => listed(pick, before) ?? false,
       );
       drafts.sent(from);
       controller.clear();
       if (putAway) focus.unfocus();
       try {
-        await onSend(text, going);
+        await onSend(text, going, chips);
         return true;
       } catch (error, stack) {
         drafts.restore(from, text, images: going);
@@ -1203,7 +1288,9 @@ class MessageBox extends HookConsumerWidget {
     // On a whole pixel of the screen, as the box is, under the desktop's
     // zoom too.
     final sendControl = SendButton(
-      onPressed: sendPressed,
+      // Faded while the words start with a command the agent's terminal
+      // keeps, which it sends nothing for.
+      onPressed: kept != null && !cardOpens ? null : sendPressed,
       // A right-click stages on the desktop, a long press on the phone,
       // with its short tick (page 22, 1 and 6).
       onSecondaryTap: onStage != null && desktop
@@ -1504,7 +1591,10 @@ class SendButton extends StatelessWidget {
     this.reach = EdgeInsets.zero,
   });
 
-  final VoidCallback onPressed;
+  /// What a click on it does; faded, doing nothing, while it's null, as
+  /// while the words start with a command the agent's terminal keeps
+  /// (A175).
+  final VoidCallback? onPressed;
 
   /// What a right-click on it does, as staging what you wrote (design page
   /// 22, 1); and a long press, on the phone (6).

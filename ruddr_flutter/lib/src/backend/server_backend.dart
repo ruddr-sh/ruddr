@@ -24,6 +24,7 @@ import '../model/project.dart';
 import '../model/project_kept.dart';
 import '../model/review.dart';
 import '../model/role.dart';
+import '../model/shortcuts.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
 import '../model/work.dart';
@@ -915,12 +916,14 @@ final class ServerBackend implements Backend {
     String text, {
     List<YourImage> images = const [],
     bool keepsDraft = false,
+    List<MessageChip> chips = const [],
   }) async {
     await _api.sendToChat(
       chat.value,
       text,
       images: wireImagesOf(images),
       keepsDraft: keepsDraft,
+      chips: wireChipsOf(chips),
     );
   }
 
@@ -1020,12 +1023,15 @@ final class ServerBackend implements Backend {
     String? effort,
     List<YourImage> images = const [],
     String? name,
+    List<MessageChip> chips = const [],
   }) async {
     final agent = await _api.launch(
       wire.LaunchRequest(
         kind: wireKindOf(kind),
         cwd: folder,
         task: task,
+        // Those you picked in it, in its agent's own form (S230).
+        chips: wireChipsOf(chips),
         // A first message without images goes as one did before them.
         images: images.isEmpty ? null : wireImagesOf(images),
         avatarSeed: seed,
@@ -1040,6 +1046,52 @@ final class ServerBackend implements Backend {
     );
     if (!_rows.containsKey(agent.chatId)) _launched[agent.chatId] = agent.id;
     return ChatId(agent.chatId);
+  }
+
+  /// Each list the server sends, after a drop its kept one first; a kind
+  /// of event the app doesn't know yet changes nothing.
+  @override
+  Stream<ChatShortcuts> watchShortcuts(ChatId chat) =>
+      _shortcutsOf(() => _api.watchShortcuts(chat.value));
+
+  @override
+  Stream<ChatShortcuts> watchShortcutsFor(
+    AgentKind kind,
+    String folder, {
+    String? role,
+    ProjectId? project,
+  }) => _shortcutsOf(
+    () => _api.watchShortcutsFor(
+      wireKindOf(kind),
+      folder,
+      role: role,
+      projectId: project?.value,
+    ),
+  );
+
+  Stream<ChatShortcuts> _shortcutsOf(
+    Stream<wire.ShortcutsEvent> Function() watch,
+  ) => _watched(watch).expand(
+    (event) => switch (event) {
+      wire.ShortcutsEvent(
+        kind: wire.ShortcutsEventKind.lists,
+        :final shortcuts?,
+      ) =>
+        [chatShortcutsOf(shortcuts)],
+      _ => const <ChatShortcuts>[],
+    },
+  );
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<List<FilesEntry>> machineFolder(String path) async {
+    try {
+      return [
+        for (final entry in await _api.machineFolder(path)) filesEntryOf(entry),
+      ];
+    } on wire.AgentException catch (error) {
+      throw refusedOf(error);
+    }
   }
 
   @override
@@ -1806,6 +1858,7 @@ final class ServerBackend implements Backend {
     required String address,
     required String words,
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
   }) => _takenOnPage(
     () => _api.notePage(
       id.value,
@@ -1815,6 +1868,7 @@ final class ServerBackend implements Backend {
       address.isEmpty ? null : address,
       words,
       images: _noteImagesOf(images),
+      chips: wireChipsOf(chips),
     ),
   );
 
@@ -1825,8 +1879,15 @@ final class ServerBackend implements Backend {
     String note,
     String words, {
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
   }) => _takenOnPage(
-    () => _api.writePage(id.value, note, words, images: _noteImagesOf(images)),
+    () => _api.writePage(
+      id.value,
+      note,
+      words,
+      images: _noteImagesOf(images),
+      chips: wireChipsOf(chips),
+    ),
   );
 
   /// [images], your note's on a page or a decision, as the server takes
@@ -1863,9 +1924,15 @@ final class ServerBackend implements Backend {
     String note,
     String words, {
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
   }) => _refusedIn(
-    () =>
-        _api.editPageNote(id.value, note, words, images: _noteImagesOf(images)),
+    () => _api.editPageNote(
+      id.value,
+      note,
+      words,
+      images: _noteImagesOf(images),
+      chips: wireChipsOf(chips),
+    ),
   );
 
   @override
@@ -2524,6 +2591,7 @@ final class ServerBackend implements Backend {
     String? topic,
     String? fromItem,
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
   }) => _thread(
     () => _api.startThread(
       chat.value,
@@ -2531,6 +2599,7 @@ final class ServerBackend implements Backend {
       topic: topic,
       fromItem: fromItem,
       images: wireImagesOf(images),
+      chips: wireChipsOf(chips),
     ),
   );
 
@@ -2540,8 +2609,14 @@ final class ServerBackend implements Backend {
     ChatThreadId thread,
     String text, {
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
   }) => _thread(
-    () => _api.writeInThread(thread.value, text, images: wireImagesOf(images)),
+    () => _api.writeInThread(
+      thread.value,
+      text,
+      images: wireImagesOf(images),
+      chips: wireChipsOf(chips),
+    ),
   );
 
   @override
@@ -2777,6 +2852,7 @@ final class ServerBackend implements Backend {
     String? topic,
     ChatId? chat,
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
   }) => _thread(
     () => _api.filesNote(
       project.value,
@@ -2788,6 +2864,7 @@ final class ServerBackend implements Backend {
       topic: topic,
       chatId: chat?.value,
       images: wireImagesOf(images),
+      chips: wireChipsOf(chips),
     ),
   );
 

@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/shell.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/model/shortcuts.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,6 +42,7 @@ class LaunchReplyLater extends FakeBackend {
     String? effort,
     List<YourImage> images = const [],
     String? name,
+    List<MessageChip> chips = const [],
   }) async {
     final chat = await super.launch(
       kind: kind,
@@ -52,6 +54,7 @@ class LaunchReplyLater extends FakeBackend {
       effort: effort,
       images: images,
       name: name,
+      chips: chips,
     );
     await reply.future;
     return chat;

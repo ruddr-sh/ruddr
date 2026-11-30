@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'chat.dart';
 import 'decision.dart' show topicLabelOf;
 import 'project.dart';
+import 'shortcuts.dart';
 
 /// A page's id: its row's on the server.
 extension type const PageId(int value) {}
@@ -310,6 +311,7 @@ class PageEntry {
     this.note,
     this.words,
     this.images = const [],
+    this.chips = const [],
     this.version,
     this.path,
     this.text,
@@ -346,6 +348,11 @@ class PageEntry {
   /// (S84): their ids, in order, the names the chat's images are served by.
   /// [words] holds `[image 1]` where each stood.
   final List<String> images;
+
+  /// The skills and files you picked in your note's or write's [words]
+  /// (S230; A175), where they stand in them, as you picked them: the
+  /// page's agent gets each in its own form.
+  final List<MessageChip> chips;
 
   /// The version a note was written on, or the one a version's entry made.
   final int? version;
@@ -401,15 +408,20 @@ class PageEntry {
   /// as a message of yours is.
   bool get yours => kind == PageEntryKind.note || kind == PageEntryKind.write;
 
-  /// It with [words] and [images] in place of its own, as an edit leaves a
-  /// note or a write (S136).
-  PageEntry edited(String? words, List<String> images) => PageEntry(
+  /// It with [words], [images] and [chips] in place of its own, as an edit
+  /// leaves a note or a write (S136; S230).
+  PageEntry edited(
+    String? words,
+    List<String> images, [
+    List<MessageChip> chips = const [],
+  ]) => PageEntry(
     kind: kind,
     at: at,
     id: id,
     note: note,
     words: words,
     images: images,
+    chips: chips,
     version: version,
     path: path,
     text: text,
@@ -435,6 +447,7 @@ class PageEntry {
       other.note == note &&
       other.words == words &&
       listEquals(other.images, images) &&
+      listEquals(other.chips, chips) &&
       other.version == version &&
       other.path == path &&
       other.text == text &&
@@ -457,7 +470,7 @@ class PageEntry {
     id,
     note,
     words,
-    Object.hashAll(images),
+    Object.hash(Object.hashAll(images), Object.hashAll(chips)),
     version,
     path,
     text,
@@ -544,7 +557,7 @@ class AgentPageView {
         thread = [
           for (final each in thread)
             each.id == edits && each.yours
-                ? each.edited(entry.words, entry.images)
+                ? each.edited(entry.words, entry.images, entry.chips)
                 : each,
         ];
       case PageEntry(

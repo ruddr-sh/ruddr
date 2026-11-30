@@ -43,6 +43,7 @@ import 'code_path.dart';
 import 'code_texts.dart';
 import 'code_wrap.dart';
 import 'code_peek.dart';
+import 'box_lists.dart';
 import 'composer.dart';
 import 'files_state.dart';
 import 'find_field.dart';
@@ -2363,7 +2364,19 @@ class FileNoteCard extends HookConsumerWidget {
                     focus: focus,
                     hint: 'Write a note…',
                     ready: () => answers != null,
-                    onSend: (text, images) async {
+                    // For the agent of the chat that answers, the worktree's
+                    // files; `$` waits for that chat (shortcuts.md, *Whose
+                    // lists*).
+                    lists: listsForChat(
+                      ref,
+                      answers,
+                      files: (
+                        project: project,
+                        chat: null,
+                        folder: worktree.path,
+                      ),
+                    ),
+                    onSend: (text, images, chips) async {
                       final topic = title.text.trim();
                       final thread = await ref
                           .read(backendProvider)
@@ -2379,6 +2392,7 @@ class FileNoteCard extends HookConsumerWidget {
                             // wrote there since it opened.
                             chat: answers,
                             images: images,
+                            chips: chips,
                           );
                       // Once its card is gone, as Files is left, the note
                       // went all the same.

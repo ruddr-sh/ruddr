@@ -20,6 +20,7 @@ import '../model/page.dart';
 import '../model/project.dart';
 import '../model/review.dart';
 import '../model/role.dart';
+import '../model/shortcuts.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
 import '../model/work.dart';
@@ -741,6 +742,7 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
         : entry.note,
     words: entry.text,
     images: List.unmodifiable(entry.images ?? const <String>[]),
+    chips: messageChipsOf(entry.chips),
     version: entry.version,
     path: entry.path,
     text: entry.element,
@@ -759,6 +761,72 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
       final chat? => ChatId(chat),
       null => null,
     },
+  );
+}
+
+/// [chips] as the app keeps them (S230): one of a kind it doesn't know yet
+/// left out.
+List<MessageChip> messageChipsOf(List<wire.MessageChip>? chips) =>
+    List.unmodifiable([
+      for (final chip in chips ?? const <wire.MessageChip>[])
+        if (switch (chip.kind) {
+              wire.MessageChipKind.skill => ChipKind.skill,
+              wire.MessageChipKind.command => ChipKind.command,
+              wire.MessageChipKind.file => ChipKind.file,
+              wire.MessageChipKind.unknown => null,
+            }
+            case final kind?)
+          MessageChip(
+            kind: kind,
+            start: chip.start,
+            end: chip.end,
+            value: chip.value,
+          ),
+    ]);
+
+/// [chips], your words', as the server takes them; none for words without
+/// any, which go as they did before them.
+List<wire.MessageChip>? wireChipsOf(List<MessageChip> chips) => chips.isEmpty
+    ? null
+    : [
+        for (final chip in chips)
+          wire.MessageChip(
+            kind: switch (chip.kind) {
+              ChipKind.skill => wire.MessageChipKind.skill,
+              ChipKind.command => wire.MessageChipKind.command,
+              ChipKind.file => wire.MessageChipKind.file,
+            },
+            start: chip.start,
+            end: chip.end,
+            value: chip.value,
+          ),
+      ];
+
+/// [lists], what a box lists for a chat's agent, as the app keeps them
+/// (S230): a skill, a command or a source of a kind the app doesn't know
+/// yet as one it does, a source as unknown.
+ChatShortcuts chatShortcutsOf(wire.ChatShortcuts lists) {
+  Shortcut shortcutOf(wire.AgentShortcut shortcut) => Shortcut(
+    name: shortcut.name,
+    description: shortcut.description,
+    hint: shortcut.hint,
+    plugin: shortcut.plugin,
+    source: switch (shortcut.source) {
+      wire.ShortcutSource.agent => ShortcutSource.agent,
+      wire.ShortcutSource.user => ShortcutSource.user,
+      wire.ShortcutSource.project => ShortcutSource.project,
+      wire.ShortcutSource.plugin => ShortcutSource.plugin,
+      wire.ShortcutSource.synced => ShortcutSource.synced,
+      wire.ShortcutSource.admin => ShortcutSource.admin,
+      wire.ShortcutSource.unknown => ShortcutSource.unknown,
+    },
+  );
+  return ChatShortcuts(
+    agent: kindOf(lists.agent),
+    skills: List.unmodifiable(lists.skills.map(shortcutOf)),
+    commands: List.unmodifiable(lists.commands.map(shortcutOf)),
+    kept: Set.unmodifiable(lists.kept),
+    card: Set.unmodifiable(lists.card),
   );
 }
 
@@ -1044,9 +1112,14 @@ FilesWorktree filesWorktreeOf(wire.FilesWorktree worktree) => FilesWorktree(
   },
 );
 
-/// [entry] of a worktree's folder, as Files' tree lists it (S132).
-FilesEntry filesEntryOf(wire.FilesEntry entry) =>
-    (name: entry.name, path: entry.path, folder: entry.folder);
+/// [entry] of a worktree's folder, as Files' tree lists it (S132), or of
+/// a folder on this machine, with its whole path (S252).
+FilesEntry filesEntryOf(wire.FilesEntry entry) => (
+  name: entry.name,
+  path: entry.path,
+  full: entry.full,
+  folder: entry.folder,
+);
 
 /// [file] of a worktree as Files reads it (S132), and WSL's distro the
 /// server runs in, which Open in VS Code reaches it through (S141).
@@ -1550,6 +1623,9 @@ Agents agentsOf(List<wire.AgentDescriptor> descriptors) => Agents(
             for (final can in descriptor.can) ?agentCanOf(can),
           }),
           compactsWhenIdle: descriptor.compactsWhenIdle,
+          skillMark: descriptor.skillMark,
+          commandMark: descriptor.commandMark,
+          fileMark: descriptor.fileMark,
         ),
   ]),
 );
@@ -1564,8 +1640,8 @@ AgentCan? agentCanOf(wire.AgentCan can) => switch (can) {
   wire.AgentCan.warmCache => AgentCan.warmCache,
   wire.AgentCan.historyExpiry => AgentCan.historyExpiry,
   wire.AgentCan.queuePull => AgentCan.queuePull,
-  // Its lists for the box (S230), which A175 reads.
-  wire.AgentCan.lists || wire.AgentCan.unknown => null,
+  wire.AgentCan.lists => AgentCan.lists,
+  wire.AgentCan.unknown => null,
 };
 
 /// How a session brought in is coming, as the window tells it: one the

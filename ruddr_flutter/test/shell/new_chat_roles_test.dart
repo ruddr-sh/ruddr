@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/model/shortcuts.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -55,6 +56,7 @@ class HeldRolesAndStarts extends HeldRoles {
     String? effort,
     List<YourImage> images = const [],
     String? name,
+    List<MessageChip> chips = const [],
   }) async {
     await _starts.future;
     return super.launch(
@@ -67,6 +69,7 @@ class HeldRolesAndStarts extends HeldRoles {
       effort: effort,
       images: images,
       name: name,
+      chips: chips,
     );
   }
 

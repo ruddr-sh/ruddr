@@ -17,11 +17,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
-import '../model/chat.dart' show Chat, Member;
+import '../model/chat.dart' show AgentKind, Chat, Member;
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
 import '../model/review.dart';
+import '../model/shortcuts.dart';
 import '../model/state.dart' show UnitStatus;
 import '../model/thread.dart' show Bubble, YourImage, YourMessage;
 import '../phone/app_bar.dart';
@@ -59,6 +60,7 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/width_builder.dart';
 import '../widgets/zoom.dart';
+import 'box_lists.dart';
 import 'composer.dart' show BoxLook, BoxSend, MessageBox;
 import 'composer_images.dart' show keptImagesOf;
 import 'on_its_way.dart'
@@ -1088,11 +1090,16 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// Sends [words], the new note's, with the [images] they carry, which the
   /// box took out as it sent, and puts them back if this throws, saying why
   /// ([_notSent]).
-  Future<void> _send(String words, List<YourImage> images) async {
+  Future<void> _send(
+    String words,
+    List<YourImage> images,
+    List<MessageChip> chips,
+  ) async {
     final click = _note;
     final shown = _life.shown;
     if (!_composing || click == null || shown == null) return;
     setState(() => _refusal = null);
+    final kept = trimmedWithChips(words, chips);
     // The page's note, with a thread of its own, on a question's element
     // too: what you write on the question itself goes to its thread
     // (decisions.md, A note on any element starts its own thread).
@@ -1104,8 +1111,9 @@ class _PagePaneState extends ConsumerState<PagePane>
           path: click.path,
           text: click.text,
           address: click.address,
-          words: words.trim(),
+          words: kept.text,
           images: images,
+          chips: kept.chips,
         );
     if (!mounted) return;
     _sent(switch (entry.note) {

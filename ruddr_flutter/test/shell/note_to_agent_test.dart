@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/model/shortcuts.dart';
 import 'package:ruddr_flutter/src/shell/mentions.dart';
 import 'package:ruddr_flutter/src/shell/send_note.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -136,11 +137,18 @@ class AnswersLater extends FakeBackend {
     String text, {
     List<YourImage> images = const [],
     bool keepsDraft = false,
+    List<MessageChip> chips = const [],
   }) async {
     final answer = Completer<void>();
     _answers.add(answer);
     await answer.future;
-    return super.send(chat, text, images: images, keepsDraft: keepsDraft);
+    return super.send(
+      chat,
+      text,
+      images: images,
+      keepsDraft: keepsDraft,
+      chips: chips,
+    );
   }
 
   /// The server takes the message, the [nth] sent, the first by default.

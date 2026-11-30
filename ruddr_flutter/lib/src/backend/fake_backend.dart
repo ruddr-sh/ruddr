@@ -26,6 +26,7 @@ import '../model/project.dart';
 import '../model/project_kept.dart';
 import '../model/review.dart';
 import '../model/role.dart';
+import '../model/shortcuts.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
 import '../model/work.dart';
@@ -285,8 +286,52 @@ class FakeBackend implements Backend {
 
   final Clock _clock;
 
-  /// What was sent, in order.
+  /// What was sent, in order, as the app sent it.
   final sent = <(ChatId, String)>[];
+
+  /// The chips each of your words carried, in order, each with where it
+  /// went: a chat, a launch's new chat or a thread start's chat by its
+  /// [ChatId], a thread by its [ChatThreadId], a page by its [PageId]
+  /// (S230).
+  final chipsSent = <(Object?, List<MessageChip>)>[];
+
+  /// What a box in each chat lists for its agent ([watchShortcuts]), as the
+  /// server tells it: set, each watch is told.
+  Map<ChatId, ChatShortcuts> get shortcuts => _shortcuts;
+  set shortcuts(Map<ChatId, ChatShortcuts> shortcuts) {
+    _shortcuts = shortcuts;
+    _shortcutsChanged.add(null);
+  }
+
+  var _shortcuts = <ChatId, ChatShortcuts>{};
+  final _shortcutsChanged = StreamController<void>.broadcast(sync: true);
+
+  /// What a new chat's box lists for each kind of agent
+  /// ([watchShortcutsFor]), in any folder, set as [shortcuts] is.
+  Map<AgentKind, ChatShortcuts> get shortcutsFor => _shortcutsFor;
+  set shortcutsFor(Map<AgentKind, ChatShortcuts> shortcuts) {
+    _shortcutsFor = shortcuts;
+    _shortcutsChanged.add(null);
+  }
+
+  var _shortcutsFor = <AgentKind, ChatShortcuts>{};
+
+  /// Each new chat's lists watched, in order: its agent, its folder, its
+  /// role and its project.
+  final shortcutsForWatched = <(AgentKind, String, String?, ProjectId?)>[];
+
+  /// What each folder on this machine holds, each entry with its whole
+  /// path, by the folder's path as `#` writes it, `~/Codes/` or `/etc/`
+  /// ([machineFolder]).
+  final machineFolders = <String, List<FilesEntry>>{};
+
+  /// [text] in the form chat [chat]'s agent gets it, each of [chips] in
+  /// its own form, as the server writes it (S230).
+  String _inAgentsForm(ChatId chat, String text, List<MessageChip> chips) {
+    if (chips.isEmpty) return text;
+    final kind = _chats.where((each) => each.id == chat).firstOrNull?.kind;
+    return kind == null ? text : writtenFor(text, chips, described.of(kind));
+  }
 
   /// The images sends and launches carried, in order, each by its chat.
   final sentImages = <(ChatId, YourImage)>[];
@@ -1141,10 +1186,17 @@ class FakeBackend implements Backend {
     String? topic,
     String? fromItem,
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
   }) async {
     threadsStarted.add((chat, text, topic: topic, fromItem: fromItem));
+    if (chips.isNotEmpty) chipsSent.add((chat, chips));
     if (threadRefusal case final reason?) throw Refused(reason);
-    return _startThread(chat, text, topic: topic, fromItem: fromItem);
+    return _startThread(
+      chat,
+      _inAgentsForm(chat, text, chips),
+      topic: topic,
+      fromItem: fromItem,
+    );
   }
 
   /// Starts the thread numbered next in [chat], as [startThread] does, on
@@ -1201,10 +1253,13 @@ class FakeBackend implements Backend {
     ChatThreadId thread,
     String text, {
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
   }) async {
     threadWrites.add((thread, text));
+    if (chips.isNotEmpty) chipsSent.add((thread, chips));
     if (threadRefusal case final reason?) throw Refused(reason);
     final row = _threadOf(thread) ?? (throw Refused('no thread $thread'));
+    text = _inAgentsForm(row.chat, text, chips);
     final now = _clock.now();
     final written = ChatThread(
       id: row.id,
@@ -1725,8 +1780,30 @@ class FakeBackend implements Backend {
     String text, {
     List<YourImage> images = const [],
     bool keepsDraft = false,
+    List<MessageChip> chips = const [],
   }) async {
+    if (chips.isNotEmpty) chipsSent.add((chat, chips));
+    // Yours that starts with a command its agent's terminal keeps never
+    // reaches it, as the server refuses it (shortcuts/p2 A).
+    final keeps = _shortcuts[chat];
+    final kind = _chats.where((each) => each.id == chat).firstOrNull?.kind;
+    final mark = kind == null ? null : described.of(kind).commandMark;
+    if (keeps != null && mark != null) {
+      final words = text.trimLeft();
+      final name = words.startsWith(mark)
+          ? RegExp(
+              r'^[A-Za-z0-9][\w:.-]*',
+            ).stringMatch(words.substring(mark.length))
+          : null;
+      if (name != null && keeps.kept.contains(name)) {
+        throw Refused(
+          '$name is for ${described.of(kind!).program}\'s terminal',
+        );
+      }
+    }
     sent.add((chat, text));
+    // The thread has it as its agent got it, each chip in its own form.
+    text = _inAgentsForm(chat, text, chips);
     final kept = _keepImages(chat, images);
     if (!keepsDraft) _storeDraft(chat, '');
     // Yours is news, typed, queued or held, as the server tells it (L101).
@@ -2092,6 +2169,7 @@ class FakeBackend implements Backend {
     String? effort,
     List<YourImage> images = const [],
     String? name,
+    List<MessageChip> chips = const [],
   }) async {
     if (!folders.contains(folder) &&
         !_chats.any((c) => c.folder == folder) &&
@@ -2145,13 +2223,14 @@ class FakeBackend implements Backend {
       ),
     ];
     _starting.add(id);
+    if (chips.isNotEmpty) chipsSent.add((id, chips));
     // Its draft, never written to: empty, numbered 0.
     _drafts[id] = const ChatDraft(text: '', version: 0);
     write(id, [
       YourMessage(
         id: 'held:${_made++}',
         at: now,
-        text: task,
+        text: _inAgentsForm(id, task, chips),
         images: _keepImages(id, images),
         queued: true,
         held: true,
@@ -4664,7 +4743,10 @@ class FakeBackend implements Backend {
     required String address,
     required String words,
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
   }) {
+    if (chips.isNotEmpty) chipsSent.add((id, chips));
+    final kept = trimmedWithChips(words, chips);
     // A review's note on the review itself keeps its path alone, with no
     // lines, commit or element, as the server's does (S206).
     final itself =
@@ -4677,8 +4759,9 @@ class FakeBackend implements Backend {
         at: _clock.now(),
         id: 'n$number',
         note: 'n$number',
-        words: words.trim(),
+        words: kept.text,
         images: _keptOnPage(id, images),
+        chips: kept.chips,
         version: itself ? null : version,
         path: path,
         text: itself ? null : text,
@@ -4693,17 +4776,23 @@ class FakeBackend implements Backend {
     String note,
     String words, {
     List<YourImage> images = const [],
-  }) => _takeOnPage(
-    id,
-    (number) => PageEntry(
-      kind: PageEntryKind.write,
-      at: _clock.now(),
-      id: 'n$number',
-      note: note,
-      words: words.trim(),
-      images: _keptOnPage(id, images),
-    ),
-  );
+    List<MessageChip> chips = const [],
+  }) {
+    if (chips.isNotEmpty) chipsSent.add((id, chips));
+    final kept = trimmedWithChips(words, chips);
+    return _takeOnPage(
+      id,
+      (number) => PageEntry(
+        kind: PageEntryKind.write,
+        at: _clock.now(),
+        id: 'n$number',
+        note: note,
+        words: kept.text,
+        images: _keptOnPage(id, images),
+        chips: kept.chips,
+      ),
+    );
+  }
 
   /// Keeps [images], your words' on page [id], with its chat's, as the
   /// server does (S84), and returns their ids, in order.
@@ -5007,8 +5096,11 @@ class FakeBackend implements Backend {
     String note,
     String words, {
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
   }) async {
     pageNotesEdited.add((id, note, words));
+    if (chips.isNotEmpty) chipsSent.add((id, chips));
+    final kept = trimmedWithChips(words, chips);
     await notedAfter;
     if (pageRefusals[id] case final reason?) throw Refused(reason);
     final page = _pages.where((each) => each.id == id).firstOrNull;
@@ -5027,8 +5119,9 @@ class FakeBackend implements Backend {
           kind: PageEntryKind.edit,
           at: _clock.now(),
           edits: note,
-          words: words.trim(),
+          words: kept.text,
           images: _keptOnPage(id, images),
+          chips: kept.chips,
         ),
       ),
     );
@@ -6139,6 +6232,47 @@ class FakeBackend implements Backend {
   Future<List<FilesWorktree>> filesWorktrees(ProjectId project) async =>
       _worktrees[project] ?? const [];
 
+  /// What [chat]'s box lists, as [shortcuts] holds it, then again as it's
+  /// set; none while it holds none for the chat.
+  @override
+  Stream<ChatShortcuts> watchShortcuts(ChatId chat) =>
+      _listsOf(() => _shortcuts[chat]);
+
+  /// What [kind]'s new chat lists, as [shortcutsFor] holds it.
+  @override
+  Stream<ChatShortcuts> watchShortcutsFor(
+    AgentKind kind,
+    String folder, {
+    String? role,
+    ProjectId? project,
+  }) {
+    shortcutsForWatched.add((kind, folder, role, project));
+    return _listsOf(() => _shortcutsFor[kind]);
+  }
+
+  Stream<ChatShortcuts> _listsOf(ChatShortcuts? Function() read) =>
+      Stream.multi((listener) {
+        ChatShortcuts? told;
+        void tell() {
+          final lists = read();
+          if (lists == null || lists == told) return;
+          told = lists;
+          listener.add(lists);
+        }
+
+        tell();
+        final changes = _shortcutsChanged.stream.listen((_) => tell());
+        listener.onCancel = changes.cancel;
+      });
+
+  /// What [machineFolders] holds for [path], as a folder's path ends in
+  /// `/`; one it holds nothing for is no folder, as the server refuses it.
+  @override
+  Future<List<FilesEntry>> machineFolder(String path) async {
+    final folder = path.endsWith('/') ? path : '$path/';
+    return machineFolders[folder] ?? (throw Refused('$path is no folder here'));
+  }
+
   /// Each of its folders and files, in their paths' order, as git lists
   /// the files, then again as one comes or changes ([tellFile]).
   @override
@@ -6158,9 +6292,19 @@ class FakeBackend implements Backend {
           }
           return [
             for (final folder in folders.toList()..sort())
-              (name: folder.split('/').last, path: folder, folder: true),
+              (
+                name: folder.split('/').last,
+                path: folder,
+                full: null,
+                folder: true,
+              ),
             for (final file in files..sort())
-              (name: file.split('/').last, path: file, folder: false),
+              (
+                name: file.split('/').last,
+                path: file,
+                full: null,
+                folder: false,
+              ),
           ];
         }
 
@@ -6375,6 +6519,7 @@ class FakeBackend implements Backend {
     String? topic,
     ChatId? chat,
     List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
   }) async {
     filesNotes.add((
       worktree: worktree,
@@ -6396,9 +6541,10 @@ class FakeBackend implements Backend {
         (throw Refused(
           'no chat wrote in $worktree: name the chat that answers your note',
         ));
+    if (chips.isNotEmpty) chipsSent.add((answers, chips));
     return _startThread(
       answers,
-      text,
+      _inAgentsForm(answers, text, chips),
       topic: topic,
       lines: (folder: worktree, path: path, first: first, last: last),
     );
@@ -6891,8 +7037,9 @@ Set<String> generatedChangesOf(Iterable<ReviewFile> files) => {
 
 /// The agents the fake's server describes, as the server's registry does
 /// (S180, L238; A147): Claude with all it can do of what an agent may
-/// lack but resets, and Codex with resets alone, each with its own mark,
-/// the server's SVG.
+/// lack but resets, and Codex with resets and its lists, each with its own
+/// mark, the server's SVG, and the marks its messages take before a skill,
+/// a command and a file (S230).
 abstract final class FakeAgents {
   static const claude = AgentDescriptor(
     kind: AgentKind.claude,
@@ -6907,8 +7054,12 @@ abstract final class FakeAgents {
       AgentCan.warmCache,
       AgentCan.historyExpiry,
       AgentCan.queuePull,
+      AgentCan.lists,
     },
     compactsWhenIdle: true,
+    skillMark: '/',
+    commandMark: '/',
+    fileMark: '@',
   );
 
   static const codex = AgentDescriptor(
@@ -6916,7 +7067,9 @@ abstract final class FakeAgents {
     name: 'Codex',
     program: 'Codex',
     mark: _codexMark,
-    can: {AgentCan.resets},
+    can: {AgentCan.resets, AgentCan.lists},
+    skillMark: r'$',
+    commandMark: '/',
   );
 
   /// Both, in the registry's order.

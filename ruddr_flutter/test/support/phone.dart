@@ -220,9 +220,9 @@ class PhoneChat extends ConsumerWidget {
                 Composer(
                   draft: open.id,
                   hint: 'Message ${open.name}…',
-                  onSend: (text, images) => ref
+                  onSend: (text, images, chips) => ref
                       .read(backendProvider)
-                      .send(open.id, text, images: images),
+                      .send(open.id, text, images: images, chips: chips),
                 ),
               ],
             ),

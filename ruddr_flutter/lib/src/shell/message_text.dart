@@ -9,13 +9,18 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:url_launcher/url_launcher.dart';
 
+import '../backend/backend.dart' show agentProvider, chatsProvider;
+import '../model/agents.dart';
 import '../model/chat.dart';
+import '../model/project.dart';
+import '../model/shortcuts.dart';
 import '../model/thread.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import 'box_lists.dart';
 import 'copy_button.dart';
 import 'image_marks.dart';
 import 'live_pages.dart';
@@ -30,7 +35,9 @@ import 'open_chat.dart';
 /// that chat's [_ChatByNumber]. Read as a line's words ([line]), each
 /// mention written out reads its name alone ([_MentionAsName]), and each
 /// chat [chats] lists written by its number `@name`, or its mention where
-/// the line draws [chips].
+/// the line draws [chips]. Your words to [agent] draw each skill, command
+/// and file you picked back as its chip ([_WrittenPicks]), as [lists], what
+/// the box listed for it, name them.
 List<md.Node> _parseMessage(
   String text, {
   MentionTargets targets = MentionTargets.none,
@@ -38,6 +45,8 @@ List<md.Node> _parseMessage(
   int images = 0,
   bool line = false,
   bool chips = false,
+  AgentDescriptor? agent,
+  ChatShortcuts? lists,
 }) {
   final nodes = md.Document(
     extensionSet: md.ExtensionSet.gitHubFlavored,
@@ -48,6 +57,7 @@ List<md.Node> _parseMessage(
       if (targets.names.isNotEmpty || targets.bare.isNotEmpty)
         _WrittenMention(targets),
       if (targets.bare.isNotEmpty) _Mention(targets.bare),
+      if (agent != null) ..._WrittenPicks.of(text, agent, lists),
       if (!targets.chats.isEmpty) _ChatByNumber(targets.chats),
       if (images > 0) _ImageToken(images),
     ],
@@ -135,6 +145,108 @@ class _Mention extends md.InlineSyntax {
     parser.addNode(_MentionMark.element(Mention(bare[name]!, name)));
     return true;
   }
+}
+
+/// A skill, a command or a file you picked, as your words reached their
+/// agent in its own form (A175; shortcuts.md, *What the agent gets*): the
+/// agent's mark before a skill's name the agent lists, before a command's
+/// it lists at the message's start, and before a file's path, quoted where
+/// it holds a space (Claude's `@`). Each parses to its pick's element
+/// ([_PickMark]), read among Markdown's syntaxes so that one in code or in
+/// a link's address stays as written. A name the lists don't hold, and a
+/// file of an agent that takes a path alone, with no mark, stays as
+/// written: nothing marks it (the coordinator's answer 1 on A175). A file
+/// is one the app lists, as an @ draws a chat's chip only where the app
+/// lists the chat (mentions.md): of the chat's worktree, in Files' tree, or
+/// on the machine, from `~/` or `/`; any other @ stays as written.
+class _WrittenPicks extends md.InlineSyntax {
+  _WrittenPicks(
+    super.pattern,
+    this.kind, {
+    required String mark,
+    this.once = false,
+  }) : super(startCharacter: mark.codeUnitAt(0));
+
+  final ChipKind kind;
+
+  /// Whether it reads one alone, the first, as a command at the message's
+  /// start.
+  final bool once;
+  var _read = false;
+
+  /// The syntaxes [text], your words to [agent], reads its picks with: a
+  /// file by its absolute path alone, as every pick sends one (A175's
+  /// ruling), with nothing read of where it is.
+  static List<md.InlineSyntax> of(
+    String text,
+    AgentDescriptor agent,
+    ChatShortcuts? lists,
+  ) {
+    String names(List<Shortcut> of) => ([
+      for (final each in of) each.name,
+    ]..sort((a, b) => b.length - a.length)).map(RegExp.escape).join('|');
+    // An absolute path, quoted where it holds a space, else up to what ends
+    // it.
+    const quoted = r'/[^"\n]*';
+    const bare = r'/[^\s"]*[^\s".,;:!?)\]]';
+    final commandMark = agent.commandMark;
+    final command = lists == null || commandMark == null
+        ? null
+        : switch (writtenCommandIn(text, commandMark)) {
+            final name? when lists.lists(ChipKind.command, name) => name,
+            _ => null,
+          };
+    return [
+      if (command != null)
+        _WrittenPicks(
+          '${RegExp.escape(commandMark!)}(${RegExp.escape(command)})'
+          r'(?![\w:-])',
+          ChipKind.command,
+          mark: commandMark,
+          once: true,
+        ),
+      if (agent.skillMark case final mark?
+          when lists != null && lists.skills.isNotEmpty)
+        _WrittenPicks(
+          r'(?<![A-Za-z0-9_$/-])'
+          '${RegExp.escape(mark)}(${names(lists.skills)})'
+          r'(?![\w:-])',
+          ChipKind.skill,
+          mark: mark,
+        ),
+      if (agent.fileMark case final mark?)
+        _WrittenPicks(
+          '(?<![A-Za-z0-9_@-])${RegExp.escape(mark)}'
+          '(?:"($quoted)"|($bare)'
+          r'(?![^\s".,;:!?)\]]))',
+          ChipKind.file,
+          mark: mark,
+        ),
+    ];
+  }
+
+  @override
+  bool tryMatch(md.InlineParser parser, [int? startMatchPos]) =>
+      !(once && _read) && super.tryMatch(parser, startMatchPos);
+
+  @override
+  bool onMatch(md.InlineParser parser, Match match) {
+    _read = true;
+    parser.addNode(
+      _PickMark.element(ShortcutChip(kind, match[1] ?? match[2]!)),
+    );
+    return true;
+  }
+}
+
+/// The command [text] starts with, after [mark], by its name, as an agent
+/// takes one at a message's start; null for none.
+String? writtenCommandIn(String text, String mark) {
+  final words = text.trimLeft();
+  if (!words.startsWith(mark)) return null;
+  return RegExp(
+    r'^[A-Za-z0-9](?:[\w:.-]*\w)?',
+  ).stringMatch(words.substring(mark.length));
 }
 
 /// A mention as your words went out of the box, `@app-implementer (chat
@@ -764,6 +876,7 @@ class MessageText extends ConsumerStatefulWidget {
     super.key,
     this.onPage = false,
     this.images = 0,
+    this.picks = false,
   });
 
   final String text;
@@ -774,6 +887,11 @@ class MessageText extends ConsumerStatefulWidget {
   /// How many images the message carried, whose tokens in it are drawn as
   /// their numbered markers (A66): those of yours.
   final int images;
+
+  /// Whether it's your words to the agent of the chat its place is for
+  /// ([MentionsFor]), which draw each skill, command and file you picked
+  /// back as its chip, as that agent got it (A175).
+  final bool picks;
 
   /// The room between blocks (app.css's `.bubble > * + *`).
   static const blockGap = 8.0;
@@ -791,11 +909,32 @@ class _MessageTextState extends ConsumerState<MessageText>
   /// point, and the lines' (lineRatioOf), last; and what a mention can name
   /// ([MentionTargets]).
   List<Widget>? _blocks;
-  (String, bool, TextStyle, Palette, double, double?, int, MentionTargets)?
+  (
+    String,
+    bool,
+    TextStyle,
+    Palette,
+    double,
+    double?,
+    int,
+    MentionTargets,
+    AgentDescriptor?,
+    ChatShortcuts?,
+    ProjectId?,
+  )?
   _drawnFrom;
 
   /// What a mention in it can name, as it was drawn.
   MentionTargets _targets = MentionTargets.none;
+
+  /// The agent your words in it went to, and what its box listed, as it was
+  /// drawn; none where it draws no picks.
+  AgentDescriptor? _agent;
+  ChatShortcuts? _lists;
+
+  /// The project whose worktrees a file's chip shows its path inside, as
+  /// it was drawn.
+  ProjectId? _project;
 
   @override
   void dispose() {
@@ -808,9 +947,35 @@ class _MessageTextState extends ConsumerState<MessageText>
     final text = DefaultTextStyle.of(context).style;
     final palette = Palette.of(context);
     final ratio = MediaQuery.devicePixelRatioOf(context);
-    final targets = ref.watch(
-      mentionTargetsProvider(MentionsFor.of(context, ref)),
-    );
+    final chat = MentionsFor.of(context, ref);
+    final targets = ref.watch(mentionTargetsProvider(chat));
+    final kind = !widget.picks || chat == null
+        ? null
+        : ref.watch(
+            chatsProvider.select(
+              (all) =>
+                  all.value?.where((each) => each.id == chat).firstOrNull?.kind,
+            ),
+          );
+    final agent = kind == null ? null : ref.watch(agentProvider(kind));
+    // By their names alone, which are all it reads (A175, round 1).
+    final lists = kind == null
+        ? null
+        : ref.watch(
+            shortcutsProvider(
+              ChatListsFor(chat!),
+            ).select((lists) => lists.value?.named),
+          );
+    final project = kind == null
+        ? null
+        : ref.watch(
+            chatsProvider.select(
+              (all) => all.value
+                  ?.where((each) => each.id == chat)
+                  .firstOrNull
+                  ?.projectId,
+            ),
+          );
     final from = (
       widget.text,
       widget.onPage,
@@ -820,10 +985,16 @@ class _MessageTextState extends ConsumerState<MessageText>
       lineRatioOf(context),
       widget.images,
       targets,
+      agent,
+      lists,
+      project,
     );
     if (_blocks == null || _drawnFrom != from) {
       _forgetLinks();
       _targets = targets;
+      _agent = agent;
+      _lists = lists;
+      _project = project;
       _blocks = _draw(text, palette, ratio);
       _drawnFrom = from;
     }
@@ -867,6 +1038,12 @@ class _MessageTextState extends ConsumerState<MessageText>
           ground: onPage ? null : palette.page,
           open: (mention) => openMentioned(ref, mention),
         ),
+        // As your bubble draws a mention (design page 39's `.msg.me
+        // .bubble .mn`).
+        _PickMark.tag: _PickMark(
+          ground: onPage ? null : palette.page,
+          project: _project,
+        ),
       },
       paddingBuilders: const {},
       listItemCrossAxisAlignment: MarkdownListItemCrossAxisAlignment.baseline,
@@ -876,7 +1053,13 @@ class _MessageTextState extends ConsumerState<MessageText>
     // items sit closer.
     final blocks = <Widget>[];
     for (final node in _shown(
-      _parseMessage(widget.text, targets: _targets, images: widget.images),
+      _parseMessage(
+        widget.text,
+        targets: _targets,
+        images: widget.images,
+        agent: _agent,
+        lists: _lists,
+      ),
     )) {
       final tag = node is md.Element ? node.tag : null;
       for (final block in builder.build([node])) {
@@ -1389,6 +1572,49 @@ class _MentionMark extends MarkdownElementBuilder {
       ),
     );
   }
+}
+
+/// A skill, a command or a file you picked, in your words, as its chip
+/// ([ShortcutChipView]) on [ground], a file's path from [project]'s
+/// worktree that holds it.
+class _PickMark extends MarkdownElementBuilder {
+  _PickMark({required this.ground, required this.project});
+
+  /// The tag the bubble gives a pick.
+  static const tag = 'pick';
+
+  /// The element [chip] parses to: its value its words, its kind its
+  /// attribute.
+  static md.Element element(ShortcutChip chip) =>
+      md.Element.text(tag, chip.value)..attributes['kind'] = chip.kind.name;
+
+  final Color? ground;
+  final ProjectId? project;
+
+  @override
+  Widget visitElementAfterWithContext(
+    BuildContext context,
+    md.Element element,
+    TextStyle? preferredStyle,
+    TextStyle? parentStyle,
+  ) => Text.rich(
+    TextSpan(
+      children: [
+        WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: ShortcutChipView(
+            chip: ShortcutChip(
+              ChipKind.values.byName(element.attributes['kind']!),
+              element.textContent,
+            ),
+            ground: ground,
+            fontSize: parentStyle?.fontSize,
+            project: project,
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// A code block's Copy, which shows with its message's, on the block's

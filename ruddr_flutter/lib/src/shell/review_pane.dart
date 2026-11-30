@@ -16,6 +16,7 @@ import '../model/code_grammar.dart';
 import '../model/highlight.dart';
 import '../model/page.dart';
 import '../model/review.dart';
+import '../model/shortcuts.dart';
 import '../model/thread.dart' show YourImage;
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -1464,7 +1465,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// thread opens inline once it went, one on the review itself under its
   /// row in Threads, and on the phone the sheet goes with one on lines, as
   /// a page's does, and shows one on the review itself.
-  Future<void> _send(String words, List<YourImage> images) async {
+  Future<void> _send(
+    String words,
+    List<YourImage> images,
+    List<MessageChip> chips,
+  ) async {
     final lines = _new;
     final at = _newAt;
     final onItself = _newOnItself;
@@ -1482,6 +1487,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         return;
     }
     setState(() => _refusal = null);
+    final kept = trimmedWithChips(words, chips);
     final entry = await ref
         .read(backendProvider)
         .noteOnPage(
@@ -1490,8 +1496,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           path: path,
           text: '',
           address: address,
-          words: words.trim(),
+          words: kept.text,
           images: images,
+          chips: kept.chips,
         );
     if (!mounted) return;
     _closeComposer();

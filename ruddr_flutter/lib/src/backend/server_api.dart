@@ -38,14 +38,32 @@ abstract interface class ServerApi {
   /// `chat.item(chatId, wholeAt)`: an item whole, from where it is (S154).
   Future<wire.ChatItem> item(int chatId, String wholeAt);
 
-  /// `agents.sendToChat(chatId, text, images:, keepsDraft:)`: whether it
-  /// waits for the agent.
+  /// `agents.sendToChat(chatId, text, images:, keepsDraft:, chips:)`:
+  /// whether it waits for the agent.
   Future<bool> sendToChat(
     int chatId,
     String text, {
     List<wire.ChatImage> images = const [],
     bool keepsDraft = false,
+    List<wire.MessageChip>? chips,
   });
+
+  /// `agents.watchShortcuts(chatId)` (S230): what a box in the chat lists
+  /// for its agent, the kept answer, then each fresh one.
+  Stream<wire.ShortcutsEvent> watchShortcuts(int chatId);
+
+  /// `agents.watchShortcutsFor(kind, folder, role:, projectId:)` (S230):
+  /// what a new chat's box lists, as [watchShortcuts] gives a chat's.
+  Stream<wire.ShortcutsEvent> watchShortcutsFor(
+    wire.AgentKind kind,
+    String folder, {
+    String? role,
+    int? projectId,
+  });
+
+  /// `files.machineFolder(path)` (S230): what a folder on this machine
+  /// holds, its folders first.
+  Future<List<wire.FilesEntry>> machineFolder(String path);
 
   /// `chat.image(chatId, imageId)`.
   Future<ByteData> chatImage(int chatId, String imageId);
@@ -358,8 +376,8 @@ abstract interface class ServerApi {
   /// `pages.setStyle(phone, style)`.
   Future<void> setPagesStyle(bool phone, wire.PagesStyle style);
 
-  /// `pages.note(pageId, version, path, element, address, text, images:)`:
-  /// its entry.
+  /// `pages.note(pageId, version, path, element, address, text, images:,
+  /// chips:)`: its entry.
   Future<wire.PageEntry> notePage(
     int pageId,
     int version,
@@ -368,14 +386,16 @@ abstract interface class ServerApi {
     String? address,
     String text, {
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
   });
 
-  /// `pages.write(pageId, note, text, images:)`: its entry.
+  /// `pages.write(pageId, note, text, images:, chips:)`: its entry.
   Future<wire.PageEntry> writePage(
     int pageId,
     String note,
     String text, {
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
   });
 
   /// `pages.resolveNote(pageId, note)`: its entry.
@@ -390,12 +410,13 @@ abstract interface class ServerApi {
   /// `pages.delete(pageId, note)`.
   Future<void> deletePageNote(int pageId, String note);
 
-  /// `pages.edit(pageId, note, text, images:)`: its entry.
+  /// `pages.edit(pageId, note, text, images:, chips:)`: its entry.
   Future<wire.PageEntry> editPageNote(
     int pageId,
     String note,
     String text, {
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
   });
 
   /// `pages.seen(pageId, version:)`.
@@ -621,7 +642,7 @@ abstract interface class ServerApi {
   );
 
   /// `files.note(projectId, worktree, path, first, last, text, topic:,
-  /// chatId:, images:)`.
+  /// chatId:, images:, chips:)`.
   Future<wire.ChatThread> filesNote(
     int projectId,
     String worktree,
@@ -632,6 +653,7 @@ abstract interface class ServerApi {
     String? topic,
     int? chatId,
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
   });
 
   /// `files.notes(projectId, worktree)`: the threads on its files' lines,
@@ -673,20 +695,22 @@ abstract interface class ServerApi {
   /// `threads.page(threadId, before)`.
   Future<wire.ChatPage> threadPage(int threadId, String? before);
 
-  /// `threads.start(chatId, text, topic:, fromItem:, images:)`.
+  /// `threads.start(chatId, text, topic:, fromItem:, images:, chips:)`.
   Future<wire.ChatThread> startThread(
     int chatId,
     String text, {
     String? topic,
     String? fromItem,
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
   });
 
-  /// `threads.write(threadId, text, images:)`.
+  /// `threads.write(threadId, text, images:, chips:)`.
   Future<wire.ChatThread> writeInThread(
     int threadId,
     String text, {
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
   });
 
   /// `threads.resolve(threadId)`.
@@ -870,6 +894,7 @@ class ClientApi implements ServerApi {
     String text, {
     List<wire.ChatImage> images = const [],
     bool keepsDraft = false,
+    List<wire.MessageChip>? chips,
   }) => client.agents.sendToChat(
     chatId,
     text,
@@ -877,7 +902,29 @@ class ClientApi implements ServerApi {
     // clears the draft too.
     images: images.isEmpty ? null : images,
     keepsDraft: keepsDraft ? true : null,
+    chips: chips,
   );
+
+  @override
+  Stream<wire.ShortcutsEvent> watchShortcuts(int chatId) =>
+      client.agents.watchShortcuts(chatId);
+
+  @override
+  Stream<wire.ShortcutsEvent> watchShortcutsFor(
+    wire.AgentKind kind,
+    String folder, {
+    String? role,
+    int? projectId,
+  }) => client.agents.watchShortcutsFor(
+    kind,
+    folder,
+    role: role,
+    projectId: projectId,
+  );
+
+  @override
+  Future<List<wire.FilesEntry>> machineFolder(String path) =>
+      client.files.machineFolder(path);
 
   @override
   Future<ByteData> chatImage(int chatId, String imageId) =>
@@ -1256,6 +1303,7 @@ class ClientApi implements ServerApi {
     String? address,
     String text, {
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
   }) => client.pages.note(
     pageId,
     version,
@@ -1264,6 +1312,7 @@ class ClientApi implements ServerApi {
     address,
     text,
     images: images,
+    chips: chips,
   );
 
   @override
@@ -1272,7 +1321,8 @@ class ClientApi implements ServerApi {
     String note,
     String text, {
     List<wire.ChatImage>? images,
-  }) => client.pages.write(pageId, note, text, images: images);
+    List<wire.MessageChip>? chips,
+  }) => client.pages.write(pageId, note, text, images: images, chips: chips);
 
   @override
   Future<wire.PageEntry> resolvePageNote(int pageId, String note) =>
@@ -1295,7 +1345,8 @@ class ClientApi implements ServerApi {
     String note,
     String text, {
     List<wire.ChatImage>? images,
-  }) => client.pages.edit(pageId, note, text, images: images);
+    List<wire.MessageChip>? chips,
+  }) => client.pages.edit(pageId, note, text, images: images, chips: chips);
 
   @override
   Future<void> seenPage(int pageId, {int? version}) =>
@@ -1544,6 +1595,7 @@ class ClientApi implements ServerApi {
     String? topic,
     int? chatId,
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
   }) => client.files.note(
     projectId,
     worktree,
@@ -1554,6 +1606,7 @@ class ClientApi implements ServerApi {
     topic: topic,
     chatId: chatId,
     images: images,
+    chips: chips,
   );
 
   @override
@@ -1605,12 +1658,14 @@ class ClientApi implements ServerApi {
     String? topic,
     String? fromItem,
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
   }) => client.threads.start(
     chatId,
     text,
     topic: topic,
     fromItem: fromItem,
     images: images,
+    chips: chips,
   );
 
   @override
@@ -1618,7 +1673,8 @@ class ClientApi implements ServerApi {
     int threadId,
     String text, {
     List<wire.ChatImage>? images,
-  }) => client.threads.write(threadId, text, images: images);
+    List<wire.MessageChip>? chips,
+  }) => client.threads.write(threadId, text, images: images, chips: chips);
 
   @override
   Future<wire.ChatThread> resolveThread(int threadId) =>

@@ -2,26 +2,23 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
+import '../model/project.dart';
+import '../model/shortcuts.dart';
 import '../theme/form_factor.dart';
-import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
-import '../widgets/floating.dart';
-import '../widgets/pointer_gate.dart';
+import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
-import 'composer_text.dart';
+import 'files_state.dart' show filesWorktreesProvider;
 import 'image_marks.dart';
 import 'list_groups.dart';
 import 'open_chat.dart';
@@ -32,12 +29,62 @@ import 'time.dart';
 // agents you can mention, this chat's team first, then every chat the rail
 // lists; a pick is a chip in your words, written out as `@name (chat N)` as
 // the words leave the box, which is all the agent gets; and every message
-// draws a mention as a chip, a click away from its chat.
+// draws a mention as a chip, a click away from its chat. The same list
+// opens for `$`, `/` and `#` (A175; shortcuts.md), and their picks are
+// chips in the same words (box_lists.dart).
+
+/// What a chip in a box's words stands for (A85, A175): an agent a mention
+/// names ([Mention]), or a skill, a command or a file you picked
+/// ([ShortcutChip]).
+@immutable
+sealed class BoxChip {
+  const BoxChip();
+
+  /// The chip as your words go out of the box: into your draft, onto the
+  /// clipboard and to Search, from which it comes back as its chip.
+  String get written;
+}
+
+/// A skill `$` lists, a command `/` lists, or a file `#` lists, picked in a
+/// box's words (A175; shortcuts.md, *What the agent gets*): its [kind] and
+/// what it names, [value], the skill's or the command's name, or the file's
+/// path.
+final class ShortcutChip extends BoxChip {
+  const ShortcutChip(this.kind, this.value);
+
+  final ChipKind kind;
+  final String value;
+
+  /// The mark it's typed with: `$`, `/` or `#`, which its chip draws.
+  String get mark => switch (kind) {
+    ChipKind.skill => r'$',
+    ChipKind.command => '/',
+    ChipKind.file => '#',
+  };
+
+  /// As you'd type it: `$test`, `/compact`, `#docs/features/terminal.md`,
+  /// a path with a space quoted, `#"a b.md"`.
+  @override
+  String get written => kind == ChipKind.file && value.contains(_space)
+      ? '#"$value"'
+      : '$mark$value';
+
+  static final _space = RegExp(r'\s');
+
+  @override
+  bool operator ==(Object other) =>
+      other is ShortcutChip && other.kind == kind && other.value == value;
+
+  @override
+  int get hashCode => Object.hash(kind, value);
+
+  @override
+  String toString() => 'ShortcutChip(${kind.name}, $value)';
+}
 
 /// An agent a mention names: its [chat], by the [name] the mention calls
 /// it.
-@immutable
-final class Mention {
+final class Mention extends BoxChip {
   const Mention(this.chat, this.name);
 
   final ChatId chat;
@@ -46,6 +93,7 @@ final class Mention {
   /// The mention as your words go out of the box, and as the agent gets
   /// them (mentions.md, *A mention sends nothing anywhere*):
   /// `@app-implementer (chat 8)`.
+  @override
   String get written => '@$name (chat ${chat.value})';
 
   @override
@@ -272,56 +320,92 @@ final writtenMentions = RegExp(
   r'(?<![A-Za-z0-9_@-])@([^@\n]{1,80}?) \(chat ([0-9]+)\)',
 );
 
-/// Where each mention stands in a box's words (A85), as an image's mark
+/// Where each chip stands in a box's words (A85, A175), as an image's mark
 /// does (A66): a character of its own from Unicode's private use area,
-/// below the images' marks, which the field draws as the mention's chip
-/// ([MentionChip]). The words write each out as its mention as they leave
-/// the box, and a mention written out comes back into it as its mark. The
-/// same mention keeps its mark while the app runs.
+/// below the images' marks, which the field draws as the chip ([MentionChip],
+/// [ShortcutChipView]). The words write each out ([BoxChip.written]) as
+/// they leave the box, and one written out comes back into it as its mark.
+/// The same chip keeps its mark while the app runs.
 const _firstMark = 0xE001, _lastMark = 0xE0FF;
 
-/// Whether [unit], a UTF-16 code unit of a box's words, is a mention's
-/// mark.
+/// Whether [unit], a UTF-16 code unit of a box's words, is a chip's mark,
+/// a mention's or a pick's.
 bool isMentionMark(int unit) => unit >= _firstMark && unit <= _lastMark;
 
-/// The mentions' marks, one for each mention, for as long as the app runs.
+/// The chips' marks, one for each chip, for as long as the app runs.
 final mentionMarksProvider = Provider<MentionMarks>((ref) => MentionMarks());
 
 class MentionMarks {
-  final _marks = <Mention, String>{};
-  final _mentions = <int, Mention>{};
+  final _marks = <BoxChip, String>{};
+  final _chips = <int, BoxChip>{};
 
   /// The mark given last, which the next follows.
   int? _last;
 
-  /// [mention]'s mark: its own, given it now if it has none.
-  String markOf(Mention mention) => _marks[mention] ??= _give(mention);
+  /// [chip]'s mark: its own, given it now if it has none.
+  String markOf(BoxChip chip) => _marks[chip] ??= _give(chip);
 
-  String _give(Mention mention) {
+  String _give(BoxChip chip) {
     final unit = _last = switch (_last) {
       final last? when last < _lastMark => last + 1,
       _ => _firstMark,
     };
-    // Round the range again, a mark names the mention given it last.
-    if (_mentions[unit] case final had?) _marks.remove(had);
-    _mentions[unit] = mention;
+    // Round the range again, a mark names the chip given it last.
+    if (_chips[unit] case final had?) _marks.remove(had);
+    _chips[unit] = chip;
     return String.fromCharCode(unit);
   }
 
   /// The mention [unit] is the mark of, if any.
-  Mention? of(int unit) => _mentions[unit];
+  Mention? of(int unit) => switch (_chips[unit]) {
+    final Mention mention => mention,
+    _ => null,
+  };
 
-  /// [text], a box's words with their mentions' marks, as they go out of
-  /// it: each mark its mention written out ([Mention.written]), and a mark
-  /// of none taken out.
-  String writtenOut(String text) {
+  /// The chip [unit] is the mark of, a mention or a pick, if any.
+  BoxChip? chipOf(int unit) => _chips[unit];
+
+  /// Whether [chip] was given a mark while the app runs, as one picked.
+  bool marked(BoxChip chip) => _marks.containsKey(chip);
+
+  /// [words], as a place keeps them with their [chips] (S230), with each
+  /// chip's mark where it stands in them, for a box to hold: what the chip
+  /// stands for is the chip, whatever its words read like.
+  String markedWith(String words, List<MessageChip> chips) {
+    final out = StringBuffer();
+    var at = 0;
+    for (final chip in [...chips]..sort((a, b) => a.start - b.start)) {
+      if (chip.start < at || chip.end > words.length || chip.end < chip.start) {
+        continue;
+      }
+      out
+        ..write(words.substring(at, chip.start))
+        ..write(markOf(ShortcutChip(chip.kind, chip.value)));
+      at = chip.end;
+    }
+    return (out..write(words.substring(at))).toString();
+  }
+
+  /// [text], a box's words with their chips' marks, as they go out of it:
+  /// each mark its chip written out ([BoxChip.written]), a pick's but where
+  /// not [picks], which keeps its mark, and a mark of none taken out.
+  String writtenOut(String text, {bool picks = true}) {
     if (!text.codeUnits.any(isMentionMark)) return text;
     final out = StringBuffer();
     for (final unit in text.codeUnits) {
       if (!isMentionMark(unit)) {
         out.writeCharCode(unit);
-      } else if (_mentions[unit] case final mention?) {
-        out.write(mention.written);
+        continue;
+      }
+      switch (_chips[unit]) {
+        case final Mention mention:
+          out.write(mention.written);
+        case final ShortcutChip pick when picks:
+          out.write(pick.written);
+        case ShortcutChip():
+          out.writeCharCode(unit);
+        case null:
+          break;
       }
     }
     return out.toString();
@@ -329,18 +413,104 @@ class MentionMarks {
 
   /// [text], words as a box keeps them, as its field holds them: each
   /// mention written out of a chat [targets] has, by a name it goes by, its
-  /// mark; anything else as it is.
-  String markedIn(String text, MentionTargets targets) {
-    if (!text.contains('(chat ')) return text;
-    return text.replaceAllMapped(writtenMentions, (match) {
-      final mention = targets.writtenAs(
-        match[1]!,
-        ChatId(int.parse(match[2]!)),
-      );
-      return mention == null ? match[0]! : markOf(mention);
-    });
+  /// mark; each pick written out its mark, where it was picked while the
+  /// app runs or [lists] lists it, a command at the words' start alone and
+  /// a file only where it was picked; anything else as it is.
+  String markedIn(String text, MentionTargets targets, {ChatShortcuts? lists}) {
+    final mentioned = !text.contains('(chat ')
+        ? text
+        : text.replaceAllMapped(writtenMentions, (match) {
+            final mention = targets.writtenAs(
+              match[1]!,
+              ChatId(int.parse(match[2]!)),
+            );
+            return mention == null ? match[0]! : markOf(mention);
+          });
+    return _picksMarkedIn(mentioned, lists);
+  }
+
+  String _picksMarkedIn(String text, ChatShortcuts? lists) {
+    if (!text.contains(_pickMarks)) return text;
+    bool keeps(ShortcutChip chip) =>
+        marked(chip) || (lists?.lists(chip.kind, chip.value) ?? false);
+    String mark(Match match, ShortcutChip chip, {String before = ''}) =>
+        keeps(chip) ? '$before${markOf(chip)}' : match[0]!;
+    return text
+        .replaceFirstMapped(
+          writtenCommand,
+          (match) => mark(
+            match,
+            ShortcutChip(ChipKind.command, match[2]!),
+            before: match[1]!,
+          ),
+        )
+        .replaceAllMapped(
+          writtenSkills,
+          (match) => mark(match, ShortcutChip(ChipKind.skill, match[1]!)),
+        )
+        .replaceAllMapped(writtenFiles, (match) {
+          final chip = ShortcutChip(ChipKind.file, match[1] ?? match[2]!);
+          return marked(chip) ? markOf(chip) : match[0]!;
+        });
+  }
+
+  static final _pickMarks = RegExp(r'[$/#]');
+
+  /// [text], a box's words as they go, its mentions written out and its
+  /// picks' marks left (`writtenOut(picks: false)`), its images' tokens in
+  /// (A66), with each pick written out, and the chips of those [listed]
+  /// says the agent takes, given the words that go [before] it, where each
+  /// stands in them (S230); one it doesn't take goes as its words.
+  ({String text, List<MessageChip> chips}) chipsOut(
+    String text, {
+    required bool Function(ShortcutChip pick, String before) listed,
+  }) {
+    final out = StringBuffer();
+    final chips = <MessageChip>[];
+    for (final unit in text.codeUnits) {
+      switch (isMentionMark(unit) ? _chips[unit] : null) {
+        case final ShortcutChip pick:
+          final start = out.length;
+          final before = out.toString();
+          out.write(pick.written);
+          if (listed(pick, before)) {
+            chips.add(
+              MessageChip(
+                kind: pick.kind,
+                start: start,
+                end: out.length,
+                value: pick.value,
+              ),
+            );
+          }
+        case final Mention mention:
+          out.write(mention.written);
+        case null when !isMentionMark(unit):
+          out.writeCharCode(unit);
+        case null:
+          break;
+      }
+    }
+    return (text: out.toString(), chips: chips);
   }
 }
+
+/// A command written out at the words' start, `/compact`: what's before it
+/// the first group, its name the second.
+final writtenCommand = RegExp(r'^(\s*)/([A-Za-z0-9](?:[\w:.-]*\w)?)(?![\w:-])');
+
+/// A skill written out, `$test`: its name the group, after no letter,
+/// digit, `_`, `-` or other `$`.
+final writtenSkills = RegExp(
+  r'(?<![A-Za-z0-9_$-])\$([A-Za-z0-9](?:[\w:.-]*\w)?)(?![\w:-])',
+);
+
+/// A file written out, `#docs/x.md` or `#"a b.md"`: its path the first
+/// group where quoted, else the second, which ends before a stop or a
+/// closing mark, after no letter, digit, `_`, `-`, `&` or other `#`.
+final writtenFiles = RegExp(
+  r'(?<![A-Za-z0-9_#&-])#(?:"([^"\n]+)"|([^\s"]*[^\s".,;:!?)\]]))',
+);
 
 /// Where an @ you are typing in [value] stands, and what you typed after it
 /// up to the caret: an @ after no letter, digit, `_`, `-` or other @, on
@@ -454,16 +624,7 @@ typedef Found = ({Mentionable row, TextRange inName, TextRange inAbout});
 /// alike (design page 16: `@app-r` finds "its app round").
 List<Found> findMentions(List<Mentionable> rows, String query) {
   final sought = _loose(query);
-  TextRange where(String text) {
-    if (sought.isEmpty) return TextRange.empty;
-    final loose = _loose(text);
-    // Read alike, it is as long as it was written, so the place holds.
-    if (loose.length != text.length) return TextRange.empty;
-    final at = loose.indexOf(sought);
-    return at < 0
-        ? TextRange.empty
-        : TextRange(start: at, end: at + sought.length);
-  }
+  TextRange where(String text) => looseMatch(text, query);
 
   return [
     for (final row in rows)
@@ -480,269 +641,102 @@ List<Found> findMentions(List<Mentionable> rows, String query) {
   ];
 }
 
+/// Where [query] stands in [text], read as the list reads them, whatever
+/// their case, a `-`, an `_` and a space alike; empty for nowhere, and for
+/// no query.
+TextRange looseMatch(String text, String query) {
+  final sought = _loose(query);
+  if (sought.isEmpty) return TextRange.empty;
+  final loose = _loose(text);
+  // Read alike, it is as long as it was written, so the place holds.
+  if (loose.length != text.length) return TextRange.empty;
+  final at = loose.indexOf(sought);
+  return at < 0
+      ? TextRange.empty
+      : TextRange(start: at, end: at + sought.length);
+}
+
 /// [text] as the list reads it against what you typed: lower case, `-` and
 /// `_` as spaces.
 String _loose(String text) =>
     text.toLowerCase().replaceAll(RegExp('[-_]'), ' ');
 
-/// The list @ opens in a box whose field [controller] holds (mentions.md,
-/// *@ names another agent*), for its place's [MessageBox]: it shows over the
-/// box while what you type after an @ finds an agent, and grows from it as
-/// a popover does and folds back into it as it closes (motion.md, *Sheets,
-/// menus and popovers*). ↑ and ↓ move through it, Enter or Tab picks, as a
-/// click or a tap does, and Escape closes it and keeps the @. A pick takes
-/// the @ and what you typed after it for the mention's chip, a space after
-/// it. It lists the team of the chat the box's words are for first
-/// ([MentionsFor]), and shows only while the box's field has [focus], so
-/// that a box in a view that doesn't take input, such as a chat's preview,
-/// shows none.
-MentionPicker useMentionPicker(
-  BuildContext context,
-  WidgetRef ref,
-  ComposerText controller,
-  FocusNode focus,
-) {
-  final marks = ref.read(mentionMarksProvider);
-  final focused = useListenableSelector(focus, () => focus.hasFocus);
-  final at = useListenableSelector(
-    controller,
-    () => focused ? mentionQueryIn(controller.value) : null,
-  );
-  // The @ Escape closed the list of, while you type after it.
-  final dismissed = useState<int?>(null);
-  useEffect(() {
-    void heard() {
-      final start = dismissed.value;
-      if (start != null && mentionQueryIn(controller.value)?.start != start) {
-        dismissed.value = null;
-      }
-    }
+/// The heading of a part of the list a box opens: its title, and what it
+/// says at its end, as "as it lists them" (design page 39's `.ml-h`).
+typedef ListHeading = ({String title, String? note});
 
-    controller.addListener(heard);
-    return () => controller.removeListener(heard);
-  }, [controller]);
-  final open = at != null && dismissed.value != at.start;
-  final List<Found> found;
-  if (open) {
-    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-    final rows = mentionablesFor(
-      switch (MentionsFor.of(context, ref)) {
-        final chat? => chats.where((each) => each.id == chat).firstOrNull,
-        null => null,
-      },
-      chats,
-      ref.read(clockProvider).now(),
-      agents: ref.watch(agentsProvider).value ?? Agents.none,
-    );
-    found = findMentions(rows, at.query);
-  } else {
-    found = const [];
-  }
-  // The row picked by the keys or the pointer, while you type the same.
-  final chosen = useState((start: -1, query: '', index: 0));
-  final selected =
-      open && chosen.value.start == at.start && chosen.value.query == at.query
-      ? math.min(chosen.value.index, math.max(0, found.length - 1))
-      : 0;
+/// A row of the list a box opens (A85, A175): an agent @ names
+/// ([AgentListed]), or what `$`, `/` and `#` list ([PickListed]).
+@immutable
+sealed class Listed {
+  const Listed();
 
-  final portal = useMemoized(OverlayPortalController.new);
-  final motion = Motion.of(context);
-  final growth = useAnimationController(duration: motion.short);
-  growth.duration = motion.short;
-  final growing = useMemoized(() => Motion.curved(growth), [growth]);
-  useEffect(() => growing.dispose, [growing]);
-  // What it last showed, which it folds back with.
-  final shown = useRef<List<Found>>(const []);
-  final shows = found.isNotEmpty;
-  // What you type after the @ is semibold while it shows; the field builds
-  // after this, with it.
-  controller.mentioning = switch (at) {
-    final at? when shows => TextRange(
-      start: at.start,
-      end: at.start + 1 + at.query.length,
-    ),
-    _ => null,
-  };
-  if (shows) shown.value = found;
-  // What floats comes and goes once the frame that changed it is built, as
-  // the portal takes no change while the tree builds.
-  void after(VoidCallback change) =>
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) change();
-      });
-  useEffect(() {
-    // Its fold's end hides it, then and there, or, for a fold that takes no
-    // time, as under reduced motion, which ends while the box builds, once
-    // the frame is built: the list is gone from that frame already
-    // ([MentionPicker.around]).
-    void heard(AnimationStatus status) {
-      if (!status.isDismissed || !portal.isShowing) return;
-      if (SchedulerBinding.instance.schedulerPhase ==
-          SchedulerPhase.persistentCallbacks) {
-        after(() {
-          if (growth.isDismissed && portal.isShowing) portal.hide();
-        });
-      } else {
-        portal.hide();
-      }
-    }
-
-    growth.addStatusListener(heard);
-    return () => growth.removeStatusListener(heard);
-  }, [growth]);
-  useEffect(() {
-    if (shows) {
-      after(() {
-        if (!portal.isShowing) portal.show();
-      });
-      growth.forward();
-    } else {
-      growth.reverse();
-      // A reverse that takes no time doesn't report it ended.
-      if (growth.isDismissed) {
-        after(() {
-          if (growth.isDismissed && portal.isShowing) portal.hide();
-        });
-      }
-    }
-    return null;
-  }, [shows]);
-
-  void pick(Mention mention) {
-    final value = controller.value;
-    final at = mentionQueryIn(value);
-    if (at == null) return;
-    final caret = value.selection.baseOffset;
-    final mark = marks.markOf(mention);
-    final spaced = caret < value.text.length && value.text[caret] == ' ';
-    controller.value = TextEditingValue(
-      text: value.text.replaceRange(at.start, caret, spaced ? mark : '$mark '),
-      selection: TextSelection.collapsed(offset: at.start + mark.length + 1),
-    );
-  }
-
-  void choose(int index) {
-    if (at == null) return;
-    chosen.value = (start: at.start, query: at.query, index: index);
-  }
-
-  return MentionPicker._(
-    found: found,
-    shown: shown.value,
-    selected: selected,
-    portal: portal,
-    growing: growing,
-    pick: pick,
-    choose: choose,
-    close: () {
-      if (at != null) dismissed.value = at.start;
-    },
-    composing: () => controller.value.composing.isValid,
-  );
+  /// The heading of the part it's in.
+  ListHeading get heading;
 }
 
-/// The list @ opens in a box ([useMentionPicker]), as it stands.
-final class MentionPicker {
-  MentionPicker._({
-    required this.found,
-    required this._shown,
-    required this.selected,
-    required this._portal,
-    required this._growing,
-    required this._pick,
-    required this._choose,
-    required this._close,
-    required this._composing,
+/// An agent @ names, as [findMentions] found it.
+final class AgentListed extends Listed {
+  const AgentListed(this.found);
+
+  final Found found;
+
+  @override
+  ListHeading get heading => found.row.team
+      ? (title: "This chat's team", note: null)
+      : (title: 'Every chat', note: null);
+}
+
+/// What a row of `$`, `/` or `#` leads with, in its glyph's square (design
+/// page 39's `.ml-r > .g`).
+enum ListGlyph { skill, command, file, folder, terminal }
+
+/// What `$`, `/` or `#` lists (design page 39's `.ml-r`): its [glyph], its
+/// [words], what you typed in them in bold ([bold]), in the mono type for a
+/// command or a path ([mono]), what it is under them ([about]), and where it
+/// comes from at its end ([source]); muted where it's a line that says why
+/// none is listed, which nothing picks ([off]). A pick makes the [chip], or,
+/// for a folder, goes into its path ([into]).
+final class PickListed extends Listed {
+  const PickListed({
+    required this.heading,
+    required this.glyph,
+    required this.words,
+    this.bold = TextRange.empty,
+    this.about = '',
+    this.source = '',
+    this.mono = false,
+    this.off = false,
+    this.chip,
+    this.into,
   });
 
-  /// The rows it shows; none while it is closed.
-  final List<Found> found;
+  @override
+  final ListHeading heading;
+  final ListGlyph glyph;
+  final String words;
+  final TextRange bold;
+  final String about;
+  final String source;
+  final bool mono;
+  final bool off;
+  final ShortcutChip? chip;
 
-  /// Which of them Enter picks.
-  final int selected;
+  /// The path a folder's row goes into, `~/Codes/`, as `#` lists it then.
+  final String? into;
 
-  final List<Found> _shown;
-  final OverlayPortalController _portal;
-  final Animation<double> _growing;
-  final void Function(Mention) _pick;
-  final void Function(int) _choose;
-  final VoidCallback _close;
-
-  /// Whether an input method composes a word in the field, whose keys are
-  /// its own.
-  final bool Function() _composing;
-
-  /// What it does with [event] while it is open: ↑ and ↓ move, Enter and
-  /// Tab pick, Escape closes; null for a key it leaves to the field, and
-  /// for every key while it is closed, or while an input method composes a
-  /// word, whose Enter ends that word as it does where no list shows.
-  KeyEventResult? key(KeyEvent event) {
-    if (found.isEmpty || _composing()) return null;
-    final key = event.logicalKey;
-    final keys = {
-      LogicalKeyboardKey.arrowDown,
-      LogicalKeyboardKey.arrowUp,
-      LogicalKeyboardKey.enter,
-      LogicalKeyboardKey.numpadEnter,
-      LogicalKeyboardKey.tab,
-      LogicalKeyboardKey.escape,
-    };
-    if (!keys.contains(key)) return null;
-    if (event is KeyUpEvent) return KeyEventResult.handled;
-    if (key == LogicalKeyboardKey.arrowDown) {
-      _choose(math.min(selected + 1, found.length - 1));
-    } else if (key == LogicalKeyboardKey.arrowUp) {
-      _choose(math.max(selected - 1, 0));
-    } else if (key == LogicalKeyboardKey.escape) {
-      if (event is KeyDownEvent) _close();
-    } else if (event is KeyDownEvent) {
-      _pick(found[selected].row.mention);
-    }
-    return KeyEventResult.handled;
-  }
-
-  /// [box], with the list over it while it shows: as wide as the page has
-  /// it on the desktop, and as the box on the phone. Once it has folded
-  /// back, nothing of it stays, from the frame in which it closed. A click
-  /// or a tap on it goes by the gate of the view [context] is in, as the
-  /// box does ([PointerGate.around]), so that none reaches a box on its way
-  /// out.
-  Widget around(BuildContext context, Widget box) {
-    final phone = FormFactor.of(context) == FormFactor.phone;
-    return Floating(
-      controller: _portal,
-      place: (floated) => FloatAbove(
-        gap: 8,
-        span: phone,
-        top: MediaQuery.paddingOf(floated).top,
-      ),
-      growth: _growing,
-      floating: (floated) => found.isEmpty && _growing.isDismissed
-          ? const SizedBox.shrink()
-          : PointerGate.around(
-              context,
-              TextFieldTapRegion(
-                child: MentionList(
-                  found: _shown,
-                  selected: found.isEmpty ? -1 : selected,
-                  width: phone ? double.infinity : MentionList.desktopWidth,
-                  onPick: (index) => _pick(_shown[index].row.mention),
-                  onRest: (index) {
-                    if (found.isNotEmpty) _choose(index);
-                  },
-                ),
-              ),
-            ),
-      child: box,
-    );
-  }
+  /// Whether a pick does anything: a line that says why none is listed,
+  /// or what a command its terminal keeps is for, does nothing.
+  bool get picks => chip != null || into != null;
 }
 
-/// The agents @ lists (design page 16's `.ml`): on the page's ground,
-/// floating, This chat's team first, then Every chat, each agent's row its
-/// avatar, its name over what it is, what you typed in either in bold, and
-/// how it stands at its end; the row Enter picks on the hover's ground.
-/// What doesn't fit scrolls.
+/// The list a box opens (design page 16's `.ml`, design page 39's): on the
+/// page's ground, floating, each part under its heading. @ lists This
+/// chat's team first, then Every chat, each agent's row its avatar, its
+/// name over what it is, what you typed in either in bold, and how it
+/// stands at its end ([MentionRow]); `$`, `/` and `#` list the agent's
+/// skills, its commands and the files, each its glyph's row ([PickRow]).
+/// The row Enter picks is on the hover's ground. What doesn't fit scrolls.
 class MentionList extends StatelessWidget {
   const MentionList({
     super.key,
@@ -756,7 +750,7 @@ class MentionList extends StatelessWidget {
   /// How wide it is on the desktop, as the page draws it.
   static const desktopWidth = 380.0;
 
-  final List<Found> found;
+  final List<Listed> found;
 
   /// Which row Enter picks; none while it folds away.
   final int selected;
@@ -778,8 +772,6 @@ class MentionList extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     const heading = EdgeInsets.fromLTRB(8, 6, 8, 4);
-    final team = found.any((found) => found.row.team);
-    final others = found.indexWhere((found) => !found.row.team);
     return Container(
       width: width,
       constraints: const BoxConstraints(maxHeight: _tallest),
@@ -797,16 +789,28 @@ class MentionList extends StatelessWidget {
           spacing: 1,
           children: [
             for (final (index, each) in found.indexed) ...[
-              if (index == 0 && team)
-                ListSection("This chat's team", null, padding: heading),
-              if (index == others)
-                ListSection('Every chat', null, padding: heading),
-              MentionRow(
-                found: each,
-                selected: index == selected,
-                onTap: () => onPick(index),
-                onRest: () => onRest(index),
-              ),
+              if (each.heading.title.isNotEmpty &&
+                  (index == 0 || each.heading != found[index - 1].heading))
+                ListSection(
+                  each.heading.title,
+                  null,
+                  padding: heading,
+                  note: each.heading.note,
+                ),
+              switch (each) {
+                AgentListed(:final found) => MentionRow(
+                  found: found,
+                  selected: index == selected,
+                  onTap: () => onPick(index),
+                  onRest: () => onRest(index),
+                ),
+                final PickListed row => PickRow(
+                  row: row,
+                  selected: index == selected,
+                  onTap: () => onPick(index),
+                  onRest: () => onRest(index),
+                ),
+              },
             ],
           ],
         ),
@@ -923,6 +927,333 @@ class MentionRow extends StatelessWidget {
   }
 }
 
+/// A row of what `$`, `/` and `#` list (design page 39's `.ml-r`), laid out
+/// as an agent's row is ([MentionRow]): its glyph's square in the avatar's
+/// place, its words over what it is, and where it comes from at its end. A
+/// line that says why none is listed is muted, and nothing picks it. On the
+/// phone, a path too long for its room is cut at its left (design page 39,
+/// `#phone-f`).
+class PickRow extends StatelessWidget {
+  const PickRow({
+    super.key,
+    required this.row,
+    required this.selected,
+    required this.onTap,
+    required this.onRest,
+  });
+
+  final PickListed row;
+  final bool selected;
+  final VoidCallback onTap;
+  final VoidCallback onRest;
+
+  @override
+  Widget build(BuildContext context) =>
+      KeptInSight(kept: selected, child: _row(context));
+
+  Widget _row(BuildContext context) {
+    final palette = Palette.of(context);
+    final sheet = Popover.inSheet(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    final wordsStyle = row.mono
+        ? TextStyle(
+            fontFamily: Fonts.code,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w500,
+            color: palette.ink,
+          )
+        : TextStyle(
+            fontSize: sheet ? SheetSizes.words : FontSizes.s,
+            fontWeight: row.off ? FontWeight.w400 : FontWeight.w500,
+            color: row.off ? palette.ink3 : palette.ink,
+          );
+    final words = row.mono && phone
+        ? LeftCutText(row.words, bold: row.bold, style: wordsStyle)
+        : Text.rich(
+            _boldIn(row.words, row.bold, wordsStyle),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          );
+    final glyph = Container(
+      width: 22,
+      height: 22,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: palette.hoverRaised,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: switch (row.glyph) {
+        ListGlyph.skill || ListGlyph.command => Text(
+          row.glyph == ListGlyph.skill ? r'$' : '/',
+          style: TextStyle(
+            fontFamily: Fonts.code,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            height: 1,
+            color: palette.ink2,
+          ),
+        ),
+        ListGlyph.file => Glyph(Glyphs.file, size: 14, color: palette.ink2),
+        ListGlyph.folder => Glyph(Glyphs.folder, size: 14, color: palette.ink2),
+        ListGlyph.terminal => Glyph(
+          Glyphs.terminal,
+          size: 14,
+          color: palette.ink2,
+        ),
+      },
+    );
+    return MouseRegion(
+      cursor: row.picks ? SystemMouseCursors.click : MouseCursor.defer,
+      onEnter: (_) => onRest(),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: row.picks ? onTap : null,
+        child: Semantics(
+          button: true,
+          enabled: row.picks,
+          selected: selected,
+          label: row.words,
+          value: [
+            row.about,
+            row.source,
+          ].where((part) => part.isNotEmpty).join(', '),
+          excludeSemantics: true,
+          child: Container(
+            constraints: BoxConstraints(minHeight: sheet ? SheetSizes.row : 0),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            decoration: BoxDecoration(
+              color: selected ? palette.hover : null,
+              borderRadius: BorderRadius.circular(Radii.control),
+            ),
+            child: Row(
+              spacing: 10,
+              children: [
+                glyph,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      words,
+                      if (row.about.isNotEmpty)
+                        Text(
+                          row.about,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: small,
+                        ),
+                    ],
+                  ),
+                ),
+                if (row.source.isNotEmpty) Text(row.source, style: small),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// [text] in [style], its [bold] part in bold.
+TextSpan _boldIn(String text, TextRange bold, TextStyle style) => TextSpan(
+  style: style,
+  children: bold.isCollapsed || !bold.isValid || bold.end > text.length
+      ? [TextSpan(text: text)]
+      : [
+          TextSpan(text: bold.textBefore(text)),
+          TextSpan(
+            text: bold.textInside(text),
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          TextSpan(text: bold.textAfter(text)),
+        ],
+);
+
+/// [text] on one line, its [bold] part in bold, cut at its left with … when
+/// it's longer than its room, so that a path keeps its file's name (design
+/// page 39, `#phone-f`).
+class LeftCutText extends StatelessWidget {
+  const LeftCutText(
+    this.text, {
+    super.key,
+    this.bold = TextRange.empty,
+    required this.style,
+  });
+
+  final String text;
+  final TextRange bold;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, room) {
+      final scaler = MediaQuery.textScalerOf(context);
+      bool fits(String shown, TextRange range) {
+        final painter = TextPainter(
+          text: _boldIn(shown, range, style),
+          textDirection: TextDirection.ltr,
+          textScaler: scaler,
+          maxLines: 1,
+        )..layout(maxWidth: room.maxWidth);
+        final fits = !painter.didExceedMaxLines;
+        painter.dispose();
+        return fits;
+      }
+
+      TextRange cutBy(int cut) => bold.isCollapsed || !bold.isValid
+          ? bold
+          : TextRange(
+              start:
+                  math.max(0, bold.start - cut) + (bold.start >= cut ? 1 : 0),
+              end: math.max(0, bold.end - cut) + 1,
+            );
+      var shown = text;
+      var range = bold;
+      if (room.maxWidth.isFinite && !fits(text, bold)) {
+        // The fewest characters cut from its start that let the rest fit.
+        var low = 1, high = text.length;
+        while (low < high) {
+          final cut = (low + high) ~/ 2;
+          if (fits('…${text.substring(cut)}', cutBy(cut))) {
+            high = cut;
+          } else {
+            low = cut + 1;
+          }
+        }
+        shown = '…${text.substring(low)}';
+        range = cutBy(low);
+      }
+      return Text.rich(
+        _boldIn(shown, range, style),
+        maxLines: 1,
+        softWrap: false,
+      );
+    },
+  );
+}
+
+/// [path] from the top of the worktree of [worktrees] that holds it, the
+/// innermost; else whole: how a file's chip shows its absolute path (A175's
+/// ruling).
+String shortPathOf(String path, Iterable<String> worktrees) {
+  var top = '';
+  for (final worktree in worktrees) {
+    final within = worktree.endsWith('/') ? worktree : '$worktree/';
+    if (within.length > top.length && path.startsWith(within)) top = within;
+  }
+  return path.substring(top.length);
+}
+
+/// A skill, a command or a file you picked, in your words (design page 39's
+/// `.mn`): its mark, `$`, `/` or `#`, in the mono type, muted, then its name
+/// or its path, in the pill a mention's chip is drawn in ([MentionChip]),
+/// on [ground] where given; a file's path from the top of [project]'s
+/// worktree that holds it ([shortPathOf]). One the box's agent doesn't list
+/// is muted and struck through ([off]), and goes as its words.
+class ShortcutChipView extends ConsumerWidget {
+  const ShortcutChipView({
+    super.key,
+    required this.chip,
+    this.ground,
+    this.fontSize,
+    this.off = false,
+    this.project,
+  });
+
+  final ShortcutChip chip;
+  final Color? ground;
+  final double? fontSize;
+  final bool off;
+  final ProjectId? project;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final shown = switch ((chip.kind, project)) {
+      (ChipKind.file, final project?) => ref.watch(
+        filesWorktreesProvider(project).select(
+          (worktrees) => shortPathOf(chip.value, [
+            for (final worktree in worktrees.value ?? const []) worktree.path,
+          ]),
+        ),
+      ),
+      _ => chip.value,
+    };
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final words = DefaultTextStyle.of(context).style.copyWith(
+      fontSize: fontSize,
+      fontWeight: FontWeight.w500,
+      fontStyle: FontStyle.normal,
+      color: off ? palette.ink3 : palette.ink,
+      decoration: off ? TextDecoration.lineThrough : TextDecoration.none,
+      decorationColor: palette.ink4,
+      height: 1,
+    );
+    return Semantics(
+      label: chip.written,
+      excludeSemantics: true,
+      child: _chipPill(
+        context,
+        ground: ground,
+        height: phone ? MentionChip.phoneHeight : MentionChip.height,
+        padding: const EdgeInsets.symmetric(horizontal: 7),
+        children: [
+          Text(
+            chip.mark,
+            style: TextStyle(
+              fontFamily: Fonts.code,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              height: 1,
+              color: palette.ink3,
+            ),
+          ),
+          Flexible(
+            child: Text(
+              shown,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: words,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A chip's pill (design page 16's and 39's `.mn`), [height] tall, on the
+/// raised hover's ground or [ground], its ring inside its edge, holding
+/// [children] in a row 4 apart.
+Widget _chipPill(
+  BuildContext context, {
+  required Color? ground,
+  required double height,
+  required EdgeInsets padding,
+  required List<Widget> children,
+}) {
+  final palette = Palette.of(context);
+  final pill = BorderRadius.circular(999);
+  return Container(
+    height: height,
+    margin: const EdgeInsets.symmetric(horizontal: 1),
+    padding: padding,
+    decoration: BoxDecoration(
+      color: ground ?? palette.hoverRaised,
+      borderRadius: pill,
+    ),
+    // Its ring inside its edge, as an inset shadow is, so it takes no room.
+    foregroundDecoration: BoxDecoration(
+      borderRadius: pill,
+      border: PixelBorder.allOf(context, color: palette.line2),
+    ),
+    child: Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: children),
+  );
+}
+
 /// A mention in your words or an agent's (design page 16's `.mn`): the
 /// agent's avatar and name in a pill, on the raised hover's ground, or on
 /// [ground], as in your bubble the page's; [onTap] opens its chat, where it
@@ -964,52 +1295,39 @@ class MentionChip extends ConsumerWidget {
       ),
     );
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final pill = BorderRadius.circular(999);
-    final chip = Container(
+    final chip = _chipPill(
+      context,
+      ground: ground,
       height: line ?? (phone ? phoneHeight : height),
-      margin: const EdgeInsets.symmetric(horizontal: 1),
       padding: const EdgeInsets.fromLTRB(2, 0, 7, 0),
-      decoration: BoxDecoration(
-        color: ground ?? palette.hoverRaised,
-        borderRadius: pill,
-      ),
-      // Its ring inside its edge, as an inset shadow is, so it takes no room.
-      foregroundDecoration: BoxDecoration(
-        borderRadius: pill,
-        border: PixelBorder.allOf(context, color: palette.line2),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 4,
-        children: [
-          if (chat != null)
-            Avatar(
-              seed: chat.avatarSeed,
-              colors: AvatarPalettes.of(chat.palette),
-              size: line == null ? face : lineFace,
-            )
-          else
-            const SizedBox(width: 2),
-          // A name longer than the room its words give the chip ends in …,
-          // as a row's does.
-          Flexible(
-            child: Text(
-              mention.name,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: DefaultTextStyle.of(context).style.copyWith(
-                fontSize: fontSize,
-                fontWeight: FontWeight.w500,
-                fontStyle: FontStyle.normal,
-                decoration: TextDecoration.none,
-                color: palette.ink,
-                height: 1,
-              ),
+      children: [
+        if (chat != null)
+          Avatar(
+            seed: chat.avatarSeed,
+            colors: AvatarPalettes.of(chat.palette),
+            size: line == null ? face : lineFace,
+          )
+        else
+          const SizedBox(width: 2),
+        // A name longer than the room its words give the chip ends in …,
+        // as a row's does.
+        Flexible(
+          child: Text(
+            mention.name,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: DefaultTextStyle.of(context).style.copyWith(
+              fontSize: fontSize,
+              fontWeight: FontWeight.w500,
+              fontStyle: FontStyle.normal,
+              decoration: TextDecoration.none,
+              color: palette.ink,
+              height: 1,
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
     return Semantics(
       button: onTap != null,

@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/model/shortcuts.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
 import 'package:ruddr_flutter/src/shell/jump_button.dart';
@@ -310,9 +311,16 @@ class HoldsChanges extends FakeBackend {
     String text, {
     List<YourImage> images = const [],
     bool keepsDraft = false,
+    List<MessageChip> chips = const [],
   }) async {
     if (holdsSends) await Completer<void>().future;
-    return super.send(chat, text, images: images, keepsDraft: keepsDraft);
+    return super.send(
+      chat,
+      text,
+      images: images,
+      keepsDraft: keepsDraft,
+      chips: chips,
+    );
   }
 }
 

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:textf/textf.dart';
 
+import '../model/project.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import 'image_marks.dart';
@@ -17,7 +18,9 @@ import 'mentions.dart';
 /// inside a word, as in snake_case, and a fenced code block's lines, where
 /// `**` and `_` mean something else. Its text is what you typed, which Send
 /// sends. An image's mark is drawn as its numbered marker (A66), and a
-/// mention's, of [mentions], as its chip (A85).
+/// chip's, of [mentions], as its chip: a mention's (A85), and a skill's, a
+/// command's or a file's you picked (A175), muted where the box's agent
+/// doesn't list it ([listed]).
 class ComposerText extends TextEditingController {
   ComposerText({super.text, this.mentions});
 
@@ -25,8 +28,19 @@ class ComposerText extends TextEditingController {
   final MentionMarks? mentions;
 
   /// The @ you are typing and what you typed after it, while the list it
-  /// opens shows, which it draws semibold (design page 16's `.typing`).
+  /// opens shows, which it draws semibold (design page 16's `.typing`); as
+  /// for a `$`, a `/` or a `#`.
   TextRange? mentioning;
+
+  /// Whether the agent the words are for takes a pick's chip as its chip,
+  /// given what the field holds [before] it; one it doesn't is drawn muted,
+  /// and goes as its words (design page 39, `#lists-codex`). Each takes it
+  /// while none is set, and while it isn't known yet (null).
+  bool? Function(ShortcutChip pick, String before)? listed;
+
+  /// The project whose worktrees a file's chip shows its path inside
+  /// ([shortPathOf]); none for its whole path.
+  ProjectId? project;
 
   /// textf's own controller, which styles the text as [_readable] gives it.
   final _textf = TextfEditingController();
@@ -102,12 +116,23 @@ class ComposerText extends TextEditingController {
           ),
         );
         start = i + 1;
-      } else if (mentions?.of(text.codeUnitAt(i)) case final mention?) {
+      } else if (mentions?.chipOf(text.codeUnitAt(i)) case final chip?) {
         runTo(i);
         spans.add(
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
-            child: MentionChip(mention: mention, fontSize: field.fontSize),
+            child: switch (chip) {
+              final Mention mention => MentionChip(
+                mention: mention,
+                fontSize: field.fontSize,
+              ),
+              final ShortcutChip pick => ShortcutChipView(
+                chip: pick,
+                fontSize: field.fontSize,
+                off: listed?.call(pick, text.substring(0, i)) == false,
+                project: project,
+              ),
+            },
           ),
         );
         start = i + 1;

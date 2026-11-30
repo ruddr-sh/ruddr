@@ -1496,6 +1496,7 @@ class _CardThread extends HookConsumerWidget {
                   final id? => (
                     draft: ('page note edit', page, id),
                     words: entry.words ?? '',
+                    chips: entry.chips,
                     images: switch (row?.chat) {
                       final chat? => () => keptImagesOf(
                         ref.read(backendProvider),
@@ -1505,10 +1506,18 @@ class _CardThread extends HookConsumerWidget {
                       // Never while it waits, which its row says.
                       null => null,
                     },
-                    keep: (words, images) => ref
+                    keep: (words, images, chips) => ref
                         .read(backendProvider)
-                        .editPageNote(page, id, words, images: images),
+                        .editPageNote(
+                          page,
+                          id,
+                          words,
+                          images: images,
+                          chips: chips,
+                        ),
                     shows: (box) => box,
+                    // As its note's box lists, for the page's chat.
+                    lists: listsForChat(ref, row?.chat),
                   ),
                   null => null,
                 },
@@ -1521,7 +1530,16 @@ class _CardThread extends HookConsumerWidget {
                     YourMessage(
                       id: entry.id ?? '',
                       at: entry.at,
-                      text: entry.words ?? '',
+                      // The skills and files you picked in it as its
+                      // agent gets them, which your words draw back as
+                      // their chips (A175).
+                      text: writtenFor(
+                        entry.words ?? '',
+                        entry.chips,
+                        ref.watch(
+                          agentProvider(chat?.kind ?? AgentKind.unknown),
+                        ),
+                      ),
                       images: entry.images,
                     ),
                   ]),
@@ -1638,9 +1656,14 @@ class NewNoteCard extends StatelessWidget {
   /// Whether what it holds can go now.
   final bool Function() ready;
 
-  /// Sends the note's words, with the images they carry, throwing what
-  /// didn't go.
-  final Future<void> Function(String words, List<YourImage> images) onSend;
+  /// Sends the note's words, with the images they carry and the chips you
+  /// picked in them, throwing what didn't go.
+  final Future<void> Function(
+    String words,
+    List<YourImage> images,
+    List<MessageChip> chips,
+  )
+  onSend;
 
   /// Says why the last didn't go.
   final void Function(String reason) onNotSent;
@@ -1663,20 +1686,27 @@ class NewNoteCard extends StatelessWidget {
       spacing: 8,
       children: [
         CardOn(element: element, rest: name),
-        // The one message box (A70), its words kept for the page.
-        MessageBox(
-          draft: newNoteDraft(page),
-          look: BoxLook.card,
-          send: BoxSend.whileWritten,
-          growsUp: false,
-          focus: focus,
-          hint: switch (agent) {
-            final agent? => 'Write a note for $agent',
-            null => 'Write a note',
-          },
-          ready: ready,
-          onSend: onSend,
-          onNotSent: onNotSent,
+        // The one message box (A70), its words kept for the page, listing
+        // for the page's chat's agent (shortcuts.md, *Whose lists*).
+        Consumer(
+          builder: (context, ref, _) => MessageBox(
+            lists: listsForChat(
+              ref,
+              ref.watch(agentPageProvider(page).select((row) => row?.chat)),
+            ),
+            draft: newNoteDraft(page),
+            look: BoxLook.card,
+            send: BoxSend.whileWritten,
+            growsUp: false,
+            focus: focus,
+            hint: switch (agent) {
+              final agent? => 'Write a note for $agent',
+              null => 'Write a note',
+            },
+            ready: ready,
+            onSend: onSend,
+            onNotSent: onNotSent,
+          ),
         ),
         if (meta != null)
           Text(

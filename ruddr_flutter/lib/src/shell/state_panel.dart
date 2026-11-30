@@ -1419,7 +1419,8 @@ class _Ask extends HookConsumerWidget {
             send: BoxSend.whileWritten,
             growsUp: false,
             hint: 'Ask about ${block.title ?? block.name}…',
-            onSend: (words, images) async {
+            // A question on a block lists @ alone (A175: no lists here).
+            onSend: (words, images, _) async {
               refusal.value = null;
               await ref
                   .read(backendProvider)

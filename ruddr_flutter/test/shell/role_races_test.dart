@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/role.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/model/shortcuts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
@@ -32,6 +33,7 @@ class FirstStartWaits extends HeldRoles {
     String? effort,
     List<YourImage> images = const [],
     String? name,
+    List<MessageChip> chips = const [],
   }) {
     if (!_attempted) {
       _attempted = true;
@@ -48,6 +50,7 @@ class FirstStartWaits extends HeldRoles {
       effort: effort,
       images: images,
       name: name,
+      chips: chips,
     );
   }
 }

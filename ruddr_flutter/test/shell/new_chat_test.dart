@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/model/shortcuts.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -135,6 +136,7 @@ class SlowStarts extends FakeBackend {
     String? effort,
     List<YourImage> images = const [],
     String? name,
+    List<MessageChip> chips = const [],
   }) async {
     await _gate.future;
     return super.launch(
@@ -147,6 +149,7 @@ class SlowStarts extends FakeBackend {
       effort: effort,
       images: images,
       name: name,
+      chips: chips,
     );
   }
 
@@ -172,6 +175,7 @@ class FailingStarts extends FakeBackend {
     String? effort,
     List<YourImage> images = const [],
     String? name,
+    List<MessageChip> chips = const [],
   }) async {
     tried++;
     throw StateError('The server is down.');

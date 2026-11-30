@@ -8,6 +8,7 @@ import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 import '../model/thread.dart';
+import '../model/shortcuts.dart';
 import 'composer.dart';
 import 'image_marks.dart';
 import 'new_chat.dart';
@@ -75,6 +76,7 @@ class DraftSync {
     String text, {
     List<YourImage> images = const [],
     bool keepsDraft = false,
+    List<MessageChip> chips = const [],
   }) {
     final backend = _ref.read(backendProvider);
     final key = keyOf(chat);
@@ -82,7 +84,13 @@ class DraftSync {
     // Nothing on its way before it puts back in the box what it sends.
     _turns.begin(key);
     return writes.send(
-      () => backend.send(chat, text, images: images, keepsDraft: keepsDraft),
+      () => backend.send(
+        chat,
+        text,
+        images: images,
+        keepsDraft: keepsDraft,
+        chips: chips,
+      ),
     );
   }
 

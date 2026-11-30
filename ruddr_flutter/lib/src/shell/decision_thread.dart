@@ -10,6 +10,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
+import '../model/shortcuts.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
@@ -24,11 +25,13 @@ import '../widgets/pending_dim.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/whole_pixels.dart';
+import 'box_lists.dart' show BoxLists;
 import 'composer.dart';
 import 'composer_images.dart' show composerImagesProvider, keptImagesOf;
 import 'decision_field.dart';
 import 'decision_text.dart';
 import 'info_run.dart';
+import 'mentions.dart' show mentionMarksProvider;
 import 'pages_state.dart';
 import 'team.dart';
 import 'thread_view.dart' show MessageWords;
@@ -149,6 +152,7 @@ class DecisionThread extends HookConsumerWidget {
             edit: (
               draft: ('decision note edit', decision.id, id),
               words: entry.text ?? '',
+              chips: const [],
               // As a page's note's edit does, since a note on the page's
               // question's element carries them (S191).
               images: () => keptImagesOf(
@@ -156,10 +160,11 @@ class DecisionThread extends HookConsumerWidget {
                 decision.chat,
                 entry.images,
               ),
-              keep: (words, images) => ref
+              keep: (words, images, _) => ref
                   .read(backendProvider)
                   .editDecisionNote(decision.id, id, words, images: images),
               shows: (box) => entryOf(entry, box: box),
+              lists: null,
             ),
             child: drawn,
           ),
@@ -540,7 +545,8 @@ class ThreadTalk extends StatelessWidget {
 
 /// How words of yours that wait for Send notes are edited (S136): the
 /// box's place among the drafts, [draft]; the words it starts with,
-/// [words]; the images they carried, read back to wait in the box with
+/// [words], with the chips its place keeps in them, [chips]; the images
+/// they carried, read back to wait in the box with
 /// them, [images], null where the box takes none;
 /// how the edit is kept, with the images the box holds then, [keep], the
 /// server's refusal coming as [Refused]; and what stands in the words'
@@ -548,9 +554,16 @@ class ThreadTalk extends StatelessWidget {
 typedef NoteEdit = ({
   Object draft,
   String words,
+  List<MessageChip> chips,
   Future<List<YourImage>> Function()? images,
-  Future<void> Function(String words, List<YourImage> images) keep,
+  Future<void> Function(
+    String words,
+    List<YourImage> images,
+    List<MessageChip> chips,
+  )
+  keep,
   Widget Function(Widget box) shows,
+  BoxLists? lists,
 });
 
 /// Your words in a thread, a page's note or write or a note on a decision,
@@ -669,9 +682,15 @@ class WaitingToSend extends HookConsumerWidget {
       }
       if (!context.mounted) return;
       empty(edit);
+      // The chips its place keeps with its words come back as the chips
+      // they are (A175, round 1).
       ref
           .read(composerDraftsProvider.notifier)
-          .restore(edit.draft, edit.words, images: images);
+          .restore(
+            edit.draft,
+            ref.read(mentionMarksProvider).markedWith(edit.words, edit.chips),
+            images: images,
+          );
       editing.value = true;
     }
 
@@ -703,8 +722,9 @@ class WaitingToSend extends HookConsumerWidget {
                       NoteEditBox(
                         draft: edit.draft,
                         takesImages: edit.images != null,
-                        onKeep: (words, images) async {
-                          await edit.keep(words, images);
+                        lists: edit.lists,
+                        onKeep: (words, images, chips) async {
+                          await edit.keep(words, images, chips);
                           if (context.mounted) editing.value = false;
                         },
                         onLeave: leave,
@@ -770,8 +790,9 @@ class WaitingToSend extends HookConsumerWidget {
 /// in, in their place (S136; decisions.md, *A note that waits can be
 /// edited*): the one composer, its words [draft]'s, which hold the words
 /// as Edit put them there, and the images it brought back with them where
-/// it [takesImages], focused, its caret at their end. Enter keeps them,
-/// with the images it holds then, through [onKeep], the server's refusal
+/// it [takesImages], focused, its caret at their end, listing what [lists]
+/// says (A175). Enter keeps them, with the images it holds then and the
+/// chips you picked, through [onKeep], the server's refusal
 /// saying why under it, the words staying; Escape, or leaving it with
 /// nothing in it, leaves them as they were, [onLeave]. While an edit is on
 /// its way, the box stays, though Send emptied it and, on the phone, took
@@ -783,14 +804,24 @@ class NoteEditBox extends HookWidget {
     required this.onKeep,
     required this.onLeave,
     this.takesImages = false,
+    this.lists,
   });
 
   final Object draft;
-  final Future<void> Function(String words, List<YourImage> images) onKeep;
+  final Future<void> Function(
+    String words,
+    List<YourImage> images,
+    List<MessageChip> chips,
+  )
+  onKeep;
   final VoidCallback onLeave;
 
   /// Whether it takes images, as the box the words were written in does.
   final bool takesImages;
+
+  /// What its `$`, `/` and `#` list, as the box the words were written in
+  /// does.
+  final BoxLists? lists;
 
   @override
   Widget build(BuildContext context) {
@@ -833,11 +864,13 @@ class NoteEditBox extends HookWidget {
                 growsUp: false,
                 focus: focus,
                 hint: 'Your note',
-                onSend: (words, images) async {
+                lists: lists,
+                onSend: (words, images, chips) async {
                   refusal.value = null;
                   keeping.value = true;
+                  final kept = trimmedWithChips(words, chips);
                   try {
-                    await onKeep(words.trim(), images);
+                    await onKeep(kept.text, images, kept.chips);
                   } finally {
                     keeping.value = false;
                   }

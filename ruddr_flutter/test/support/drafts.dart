@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/model/shortcuts.dart';
 
 /// A backend whose draft writes reach it once the test lets them through,
 /// as a slow connection's do, and which keeps what reached it, drafts and
@@ -29,9 +30,16 @@ class HeldDrafts extends FakeBackend {
     String text, {
     List<YourImage> images = const [],
     bool keepsDraft = false,
+    List<MessageChip> chips = const [],
   }) {
     reached.add(('send', text));
-    return super.send(chat, text, images: images, keepsDraft: keepsDraft);
+    return super.send(
+      chat,
+      text,
+      images: images,
+      keepsDraft: keepsDraft,
+      chips: chips,
+    );
   }
 
   /// Lets the draft writes through.
@@ -77,10 +85,17 @@ class HeldSends extends FakeBackend {
     String text, {
     List<YourImage> images = const [],
     bool keepsDraft = false,
+    List<MessageChip> chips = const [],
   }) async {
     await _gate.future;
     reached.add(('send', text));
-    return super.send(chat, text, images: images, keepsDraft: keepsDraft);
+    return super.send(
+      chat,
+      text,
+      images: images,
+      keepsDraft: keepsDraft,
+      chips: chips,
+    );
   }
 
   /// Lets the messages through.

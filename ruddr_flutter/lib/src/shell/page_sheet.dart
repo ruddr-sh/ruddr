@@ -1029,11 +1029,23 @@ class _NoteField extends HookWidget {
             send: BoxSend.whileWritten,
             growsUp: false,
             hint: open ? 'Reply…' : 'Write here and the note opens again',
-            onSend: (words, images) async {
+            // For the page's chat's agent (shortcuts.md, *Whose lists*).
+            lists: listsForChat(
+              ref,
+              ref.watch(agentPageProvider(page).select((row) => row?.chat)),
+            ),
+            onSend: (words, images, chips) async {
               refusal.value = null;
+              final kept = trimmedWithChips(words, chips);
               await ref
                   .read(backendProvider)
-                  .writeInPageNote(page, note, words.trim(), images: images);
+                  .writeInPageNote(
+                    page,
+                    note,
+                    kept.text,
+                    images: images,
+                    chips: kept.chips,
+                  );
             },
             onNotSent: (reason) {
               if (context.mounted) refusal.value = reason;

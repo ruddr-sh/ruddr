@@ -31,6 +31,10 @@ enum AgentCan {
 
   /// Up takes back what its queue holds, to edit.
   queuePull,
+
+  /// It lists its skills and commands, for a box's `$` and `/` (S230;
+  /// shortcuts.md, *Each agent lists its own*).
+  lists,
 }
 
 /// An agent Ruddr runs, as the server's registry describes it (S180, A147;
@@ -45,6 +49,9 @@ class AgentDescriptor {
     required this.mark,
     this.can = const {},
     this.compactsWhenIdle = false,
+    this.skillMark,
+    this.commandMark,
+    this.fileMark,
   });
 
   /// What the app shows for [kind] when no descriptor describes it (A147):
@@ -55,7 +62,10 @@ class AgentDescriptor {
       program = 'Agent',
       mark = '',
       can = const {},
-      compactsWhenIdle = false;
+      compactsWhenIdle = false,
+      skillMark = null,
+      commandMark = null,
+      fileMark = null;
 
   final AgentKind kind;
 
@@ -76,6 +86,17 @@ class AgentDescriptor {
   /// L238).
   final bool compactsWhenIdle;
 
+  /// The mark it takes before a skill's name, a command's at a message's
+  /// start, and a file's path, in a message for it (S230; shortcuts.md,
+  /// *What the agent gets*), from which a bubble draws your chips back:
+  /// Claude's `/`, `/` and `@`; Codex's `$`, `/` and none; Cursor's `/`,
+  /// `/` and none. None for a file that goes as its path alone, which
+  /// draws back as words, and none for a skill's or a command's of an
+  /// agent that lists none.
+  final String? skillMark;
+  final String? commandMark;
+  final String? fileMark;
+
   @override
   bool operator ==(Object other) =>
       other is AgentDescriptor &&
@@ -84,7 +105,10 @@ class AgentDescriptor {
       other.program == program &&
       other.mark == mark &&
       setEquals(other.can, can) &&
-      other.compactsWhenIdle == compactsWhenIdle;
+      other.compactsWhenIdle == compactsWhenIdle &&
+      other.skillMark == skillMark &&
+      other.commandMark == commandMark &&
+      other.fileMark == fileMark;
 
   @override
   int get hashCode => Object.hash(
@@ -94,6 +118,9 @@ class AgentDescriptor {
     mark,
     Object.hashAllUnordered(can),
     compactsWhenIdle,
+    skillMark,
+    commandMark,
+    fileMark,
   );
 
   @override

@@ -452,6 +452,7 @@ class FakeApi implements ServerApi {
     String text, {
     List<wire.ChatImage> images = const [],
     bool keepsDraft = false,
+    List<wire.MessageChip>? chips,
   }) async {
     calls.add([
       'sendToChat',
@@ -465,8 +466,68 @@ class FakeApi implements ServerApi {
         ],
       // That it leaves the chat's draft, when it does (L156).
       if (keepsDraft) 'keepsDraft',
+      ...?chipsNamed(chips),
     ]);
     return false;
+  }
+
+  /// [chips], when there are any, as a call names them: each its kind,
+  /// where it starts and ends, and its value (S230).
+  static List<Object?>? chipsNamed(List<wire.MessageChip>? chips) =>
+      chips == null || chips.isEmpty
+      ? null
+      : [
+          [
+            for (final chip in chips)
+              [chip.kind.name, chip.start, chip.end, chip.value],
+          ],
+        ];
+
+  /// Each watch of a chat's lists, by its chat, each opening in order
+  /// (S230).
+  final shortcutsStreams = <int, List<StreamController<wire.ShortcutsEvent>>>{};
+
+  @override
+  Stream<wire.ShortcutsEvent> watchShortcuts(int chatId) {
+    final controller = StreamController<wire.ShortcutsEvent>();
+    (shortcutsStreams[chatId] ??= []).add(controller);
+    return controller.stream;
+  }
+
+  /// Each watch of a new chat's lists, by its agent, folder, role and
+  /// project.
+  final shortcutsForStreams =
+      <
+        (wire.AgentKind, String, String?, int?),
+        List<StreamController<wire.ShortcutsEvent>>
+      >{};
+
+  @override
+  Stream<wire.ShortcutsEvent> watchShortcutsFor(
+    wire.AgentKind kind,
+    String folder, {
+    String? role,
+    int? projectId,
+  }) {
+    final controller = StreamController<wire.ShortcutsEvent>();
+    (shortcutsForStreams[(kind, folder, role, projectId)] ??= []).add(
+      controller,
+    );
+    return controller.stream;
+  }
+
+  /// What each folder on this machine holds, by the path asked; one with
+  /// none is refused as the server refuses it.
+  final machineFolders = <String, List<wire.FilesEntry>>{};
+
+  @override
+  Future<List<wire.FilesEntry>> machineFolder(String path) async {
+    calls.add(['machineFolder', path]);
+    return machineFolders[path] ??
+        (throw wire.AgentException(
+          kind: wire.AgentErrorKind.invalid,
+          message: '$path is no folder here',
+        ));
   }
 
   /// The images of messages of yours the server keeps, by their chat and id,
@@ -1422,6 +1483,7 @@ class FakeApi implements ServerApi {
     String? address,
     String text, {
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
   }) async {
     calls.add([
       'notePage',
@@ -1432,6 +1494,7 @@ class FakeApi implements ServerApi {
       address,
       text,
       ...?_imagesNamed(images),
+      ...?chipsNamed(chips),
     ]);
     if (pageRefusal case final refusal?) throw refusal;
     return wire.PageEntry(
@@ -1452,8 +1515,16 @@ class FakeApi implements ServerApi {
     String note,
     String text, {
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
   }) async {
-    calls.add(['writePage', pageId, note, text, ...?_imagesNamed(images)]);
+    calls.add([
+      'writePage',
+      pageId,
+      note,
+      text,
+      ...?_imagesNamed(images),
+      ...?chipsNamed(chips),
+    ]);
     if (pageRefusal case final refusal?) throw refusal;
     return wire.PageEntry(
       id: 'n4',
@@ -1497,8 +1568,16 @@ class FakeApi implements ServerApi {
     String note,
     String text, {
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
   }) async {
-    calls.add(['editPageNote', pageId, note, text, ...?_imagesNamed(images)]);
+    calls.add([
+      'editPageNote',
+      pageId,
+      note,
+      text,
+      ...?_imagesNamed(images),
+      ...?chipsNamed(chips),
+    ]);
     if (pageRefusal case final refusal?) throw refusal;
     return wire.PageEntry(
       kind: wire.PageEntryKind.edit,
@@ -2102,6 +2181,7 @@ class FakeApi implements ServerApi {
     String? topic,
     int? chatId,
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
   }) async {
     calls.add([
       'filesNote',
@@ -2113,6 +2193,7 @@ class FakeApi implements ServerApi {
       text,
       topic,
       chatId,
+      ...?chipsNamed(chips),
     ]);
     return filesNoted ??
         (throw wire.AgentException(
@@ -2164,6 +2245,7 @@ class FakeApi implements ServerApi {
     String? topic,
     String? fromItem,
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
   }) {
     calls.add([
       'startThread',
@@ -2172,6 +2254,7 @@ class FakeApi implements ServerApi {
       topic,
       fromItem,
       images?.length ?? 0,
+      ...?chipsNamed(chips),
     ]);
     return _thread();
   }
@@ -2181,8 +2264,15 @@ class FakeApi implements ServerApi {
     int threadId,
     String text, {
     List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
   }) {
-    calls.add(['writeInThread', threadId, text, images?.length ?? 0]);
+    calls.add([
+      'writeInThread',
+      threadId,
+      text,
+      images?.length ?? 0,
+      ...?chipsNamed(chips),
+    ]);
     return _thread();
   }
 

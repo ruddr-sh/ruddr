@@ -148,9 +148,26 @@ String _labelOf(AgentDescriptor agent, String? model, String? effort) =>
       (null, null) => agent.name,
     };
 
+/// Each ask to open a chat's agent's card, by its chat, a new chat's by
+/// [NewChat.id] (A175; shortcuts.md, *The box's four lists*): /model and
+/// /effort typed whole in its box open the card, which does what they do.
+/// Each ask opens it once.
+final agentCardAsksProvider = NotifierProvider<AgentCardAsks, Map<ChatId, int>>(
+  AgentCardAsks.new,
+);
+
+class AgentCardAsks extends Notifier<Map<ChatId, int>> {
+  @override
+  Map<ChatId, int> build() => const {};
+
+  /// Opens [chat]'s agent's card, where its door shows.
+  void ask(ChatId chat) => state = {...state, chat: (state[chat] ?? 0) + 1};
+}
+
 /// [chat]'s agent's avatar in its header, the door to its card (design page
 /// 12): resting on it names what it runs on, on the desktop; a click opens
-/// the card under it, a tap on the phone as a sheet. A ring on it says a
+/// the card under it, a tap on the phone as a sheet, and so does an ask
+/// from its box ([agentCardAsksProvider]). A ring on it says a
 /// pick waits. While the server lists none of its agent's models, or its
 /// row says nothing of what it runs on, it opens nothing (until S85).
 class AgentAvatar extends ConsumerWidget {
@@ -190,6 +207,7 @@ class AgentAvatar extends ConsumerWidget {
     return Popover(
       gap: 10,
       outdent: 6,
+      openOn: ref.watch(agentCardAsksProvider.select((asks) => asks[chat.id])),
       anchor: (context, toggle) => tipped(
         AvatarButton(
           label: tip,
@@ -730,7 +748,8 @@ class RunsOnFoot extends StatelessWidget {
 /// role's model and effort, else its agent's own, or what you picked; the
 /// agent alone while the server lists no models, and in place of a model
 /// none names, as while the server knows no agent's own (S98). It opens the
-/// new chat's card under it, a sheet on the phone.
+/// new chat's card under it, a sheet on the phone, and so does an ask from
+/// its box ([agentCardAsksProvider]).
 class RunsOnChip extends ConsumerWidget {
   const RunsOnChip({super.key, required this.draft, this.large = false});
 
@@ -750,6 +769,9 @@ class RunsOnChip extends ConsumerWidget {
     );
     return Popover(
       gap: 10,
+      openOn: ref.watch(
+        agentCardAsksProvider.select((asks) => asks[NewChat.id]),
+      ),
       anchor: (context, toggle) =>
           HeaderChip(label: label, large: large, onTap: toggle),
       panel: (context, close) => const NewChatCard(),
