@@ -28,7 +28,13 @@ class Floating extends StatelessWidget {
   });
 
   final OverlayPortalController controller;
-  final FloatPlace place;
+
+  /// Where it stands at its anchor, read as it shows, in the context of what
+  /// floats: what a place reads there, as the keyboard's top, comes again
+  /// only while it shows, so that a closed one, as each message's menu,
+  /// builds again for none of the keyboard's steps (A178).
+  final FloatPlace Function(BuildContext context) place;
+
   final Animation<double> growth;
 
   /// What floats.
@@ -48,7 +54,7 @@ class Floating extends StatelessWidget {
         info.childPaintTransform,
         Offset.zero & info.childSize,
       ),
-      place: place,
+      place: place(context),
       margin: margin,
       growth: growth,
       child: FadeTransition(opacity: growth, child: floating(context)),

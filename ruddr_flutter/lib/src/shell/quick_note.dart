@@ -507,7 +507,7 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
     final open = ref.watch(quickNoteProvider.select((note) => note.open));
     return Floating(
       controller: _portal,
-      place: const FloatOverEnd(gap: QuickNoteCorner.gap),
+      place: (_) => const FloatOverEnd(gap: QuickNoteCorner.gap),
       margin: QuickNoteCorner.margin,
       growth: _growing,
       floating: (context) => FadeTransition(

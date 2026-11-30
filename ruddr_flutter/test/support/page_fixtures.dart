@@ -783,6 +783,108 @@ Uint8List pageStill(int version, {int width = 904, int height = 720}) {
   return pixels.png;
 }
 
+/// The decisions page with its sheets' threads long, as A178 measures them
+/// on the phone: Design pages' chat with thirty turns before the page's
+/// card, the page with forty notes and n4's thread of twenty entries more,
+/// and P9 waiting on it with a thread of thirty, each reply in Markdown, a
+/// list, code and bold among them. Every word is made up.
+abstract final class LongSheets {
+  /// Markdown a paragraph at a time, [count] of them, numbered by [seed].
+  static String markdown(String seed, int count) => [
+    for (var n = 1; n <= count; n++)
+      switch (n % 4) {
+        0 =>
+          '- **$seed, point $n:** the sheet keeps its place\n'
+              '- the list and the box move with it\n'
+              '- nothing under it moves',
+        1 =>
+          '$seed, paragraph $n: the rail and the review move together '
+              'while the list keeps its order and each row its avatar, and '
+              'the sheet stands over the page.',
+        2 =>
+          '`dart test test/shell/page_sheet_test.dart` passes, and '
+              '*$seed* reads as it did, line $n.',
+        _ =>
+          '```\nfinal sheet = $seed.of(context); // $n\n'
+              'sheet.follow(delta);\n```',
+      },
+  ].join('\n\n');
+
+  /// Design pages' chat before the page's card: [count] turns, your
+  /// question and its agent's reply, a minute apart.
+  static List<ThreadItem> chatTurns(int count) {
+    final from = PagesPage.card.at.subtract(Duration(minutes: count + 1));
+    return [
+      for (var n = 1; n <= count; n++) ...[
+        YourMessage(
+          id: 'long-q-$n',
+          at: from.add(Duration(minutes: n)),
+          text: 'Question $n: what does the sheet do as it moves?',
+        ),
+        AgentMessage(
+          id: 'long-r-$n',
+          at: from.add(Duration(minutes: n, seconds: 30)),
+          text: markdown('Reply $n', 3),
+        ),
+      ],
+    ];
+  }
+
+  /// P9's view, its thread its note and then [count] replies and notes of
+  /// yours on its question in turn.
+  static DecisionView p9View(int count) => PagesPage.p9View.copyWith(
+    thread: [
+      ...PagesPage.p9View.thread,
+      for (var n = 1; n <= count; n++)
+        DecisionEntry(
+          id: 'p9-n${n + 1}',
+          kind: n.isOdd ? DecisionEntryKind.reply : DecisionEntryKind.note,
+          at: PagesPage.note.at.add(Duration(minutes: n)),
+          pin: n.isOdd ? null : 'q',
+          version: n.isOdd ? null : 1,
+          text: markdown('P9 entry $n', n.isOdd ? 3 : 1),
+        ),
+    ],
+  );
+
+  /// v1 with forty notes, n4's thread [replies] entries longer: the agent's
+  /// replies and your words in turn.
+  static AgentPageView view(int replies) => AgentPageView(
+    page: PagesPage.id,
+    version: 1,
+    file: PagesPage.file,
+    thread: [
+      ...PagesPage.v1FortyNotes.thread,
+      for (var n = 1; n <= replies; n++)
+        PageEntry(
+          kind: n.isOdd ? PageEntryKind.reply : PageEntryKind.write,
+          at: DateTime(2026, 11, 6, 16, n),
+          id: 'n${100 + n}',
+          note: 'n4',
+          words: markdown('n4 entry $n', n.isOdd ? 4 : 1),
+        ),
+    ],
+  );
+
+  /// The fake server with all of it.
+  static FakeBackend backend() => FakeBackend(
+    chats: DecisionsPage.chats,
+    projects: Projects.all,
+    threads: {
+      PagesPage.chat.id: [...chatTurns(30), PagesPage.card],
+    },
+    decisions: [...DecisionsPage.decisions, PagesPage.p9],
+    decisionViews: {
+      ...DecisionsPage.views,
+      PagesPage.p9.id: p9View(30),
+      PagesPage.p10.id: PagesPage.p10View,
+    },
+    pages: [PagesPage.page.copyWith(seenVersion: 1)],
+    pageViews: {PagesPage.id: view(20)},
+    pageFiles: PagesPage.files,
+  );
+}
+
 /// A Claude artifact Design pages' agent published, as its line in the
 /// chat holds it: its title and its address on claude.ai, both made up
 /// (L52).

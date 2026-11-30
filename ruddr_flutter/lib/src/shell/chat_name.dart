@@ -373,7 +373,7 @@ class RefusalUnder extends HookWidget {
     }, [coming]);
     return Floating(
       controller: portal,
-      place: const FloatBelow(gap: 6),
+      place: (_) => const FloatBelow(gap: 6),
       growth: growing,
       floating: (context) => Semantics(
         liveRegion: true,

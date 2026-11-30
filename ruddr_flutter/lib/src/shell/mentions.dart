@@ -711,10 +711,10 @@ final class MentionPicker {
     final phone = FormFactor.of(context) == FormFactor.phone;
     return Floating(
       controller: _portal,
-      place: FloatAbove(
+      place: (floated) => FloatAbove(
         gap: 8,
         span: phone,
-        top: MediaQuery.paddingOf(context).top,
+        top: MediaQuery.paddingOf(floated).top,
       ),
       growth: _growing,
       floating: (floated) => found.isEmpty && _growing.isDismissed

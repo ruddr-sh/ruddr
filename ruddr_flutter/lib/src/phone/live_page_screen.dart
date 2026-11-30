@@ -9,6 +9,7 @@ import '../shell/web_page_pane.dart';
 import '../theme/palette.dart';
 import '../widgets/count_pill.dart';
 import '../widgets/popover.dart';
+import '../widgets/over_keyboard.dart';
 import '../widgets/swipe_away.dart';
 import '../widgets/touch_target.dart';
 import 'app_bar.dart';
@@ -44,10 +45,7 @@ class LivePageScreen extends ConsumerWidget {
     final palette = Palette.of(context);
     if (alone) {
       final asked = ref.read(liveNewPageProvider.notifier);
-      return Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
+      return OverKeyboard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -78,10 +76,7 @@ class LivePageScreen extends ConsumerWidget {
           'while going back',
         );
       },
-      child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
+      child: OverKeyboard(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

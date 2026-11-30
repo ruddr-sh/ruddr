@@ -11,7 +11,7 @@ import 'package:flutter/gestures.dart'
         kLongPressTimeout,
         kTouchSlop;
 import 'package:flutter/material.dart' show Tooltip;
-import 'package:flutter/rendering.dart' show RenderProxyBox;
+import 'package:flutter/rendering.dart' show RenderBox, RenderProxyBox;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -57,6 +57,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/width_builder.dart';
 import '../widgets/zoom.dart';
 import 'composer.dart' show BoxLook, BoxSend, MessageBox;
 import 'composer_images.dart' show keptImagesOf;
@@ -336,8 +337,14 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// threads, or the one picked to show: once Threads brings it, or a note
   /// or a question is picked to show, or as it was handed over. Beside the
   /// margin, nothing lies over the page (A78).
+  /// The page's room under its head, which lays out by its width alone.
+  final _room = GlobalKey(debugLabel: "The page's room");
+
   /// How tall the page's room under its head was as it last laid out.
-  double _pageRoom = 0;
+  double get _pageRoom => switch (_room.currentContext?.findRenderObject()) {
+    final RenderBox room when room.hasSize => room.size.height,
+    _ => 0,
+  };
 
   late bool _listOpen =
       _sheeted && (_handed?.listOpen ?? widget.shows is! PageList);
@@ -1320,9 +1327,12 @@ class _PagePaneState extends ConsumerState<PagePane>
             child: ListenableBuilder(
               // As the margin slides in and out, and as its line moves.
               listenable: Listenable.merge([_marginIn, _marginWidth]),
-              builder: (context, _) => LayoutBuilder(
-                builder: (context, room) {
-                  _pageRoom = room.maxHeight;
+              // By its width alone, so that the room the keyboard or the
+              // system's bars take or give back lays it out again and
+              // builds none of it, nor what its sheet holds (A178).
+              builder: (context, _) => WidthBuilder(
+                key: _room,
+                builder: (context, width) {
                   // The page is laid out at the width it has once the panel
                   // rests, docked or given the window, from the start of the
                   // panel's motion, and shows as much of it as the room lets:
@@ -1334,8 +1344,8 @@ class _PagePaneState extends ConsumerState<PagePane>
                   // page's least, and the margin's own least in a panel too
                   // narrow for both (L95).
                   final widths = PanelWidths.of(context);
-                  final whole = widths?.whole ?? room.maxWidth;
-                  final docked = widths?.docked ?? room.maxWidth;
+                  final whole = widths?.whole ?? width;
+                  final docked = widths?.docked ?? width;
                   final rest = expanded ? whole : docked;
                   // What the pane has at rest, docked beside the panel's
                   // edge.
@@ -1354,7 +1364,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                   );
                   final marginWidth = SideWidths.marginWithin(
                     _marginWidth.value,
-                    room: room.maxWidth,
+                    room: width,
                   );
                   // The margin slides in from the panel's end as its threads
                   // come, and out as they go, docked and given the window
@@ -1365,13 +1375,13 @@ class _PagePaneState extends ConsumerState<PagePane>
                   final besideMargin = !_sheeted && (margin || grown > 0);
                   final questionWhole = widget.shows is PageQuestionShows;
                   final pageWidth = besideMargin ? held - marginAtRest : rest;
-                  final marginLeft = room.maxWidth - marginWidth * grown;
+                  final marginLeft = width - marginWidth * grown;
                   // The line between them, once the margin stands whole, on
                   // a desktop's window, as the side panel's lines are.
                   final marginLine =
                       margin &&
                       grown == 1 &&
-                      (room.maxWidth - held).abs() < .5 &&
+                      (width - held).abs() < .5 &&
                       ref.watch(windowFrameProvider) != null;
                   // The page's own pixels to the window's.
                   final scale = _viewport.width > 0
@@ -1458,11 +1468,6 @@ class _PagePaneState extends ConsumerState<PagePane>
                             page: widget.page,
                             id: question,
                             active: widget.active,
-                            maxHeight: _sheetHeightIn(
-                              context,
-                              room.maxHeight,
-                              keyboard: MediaQuery.viewInsetsOf(context).bottom,
-                            ),
                           ),
                         };
                   // In the sheet, the thread or the question it holds draws

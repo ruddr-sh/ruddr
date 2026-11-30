@@ -3080,7 +3080,7 @@ class _ReviewCodeState extends State<ReviewCode>
                     rect: tip == null ? Rect.zero : _tipAt,
                     child: Floating(
                       controller: _tipPortal,
-                      place: const FloatBelow(gap: 4),
+                      place: (_) => const FloatBelow(gap: 4),
                       growth: popups.tipGrowing,
                       floating: (context) => MouseRegion(
                         onEnter: (_) => popups.keepTip(),

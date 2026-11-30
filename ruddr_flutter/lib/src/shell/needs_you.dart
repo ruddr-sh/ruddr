@@ -717,7 +717,7 @@ class NeedRow extends HookConsumerWidget {
     // the window lets it, and no taller than the window.
     return Floating(
       controller: portal,
-      place: const FloatBeside(gap: cardGap),
+      place: (_) => const FloatBeside(gap: cardGap),
       growth: growing,
       floating: (context) => MouseRegion(
         onEnter: (_) => stay(),

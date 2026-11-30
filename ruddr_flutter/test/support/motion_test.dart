@@ -77,7 +77,7 @@ void main() {
           home: Center(
             child: Floating(
               controller: controller,
-              place: const FloatBeside(gap: 8),
+              place: (_) => const FloatBeside(gap: 8),
               growth: kAlwaysCompleteAnimation,
               floating: (_) => const Text('Card'),
               child: const Text('Anchor'),

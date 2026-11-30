@@ -147,14 +147,21 @@ class GlideScrollView extends HookWidget {
         shrinkWrap: shrinkWrap,
         slivers: slivers,
       ),
+      // What it scrolls on a layer of its own, so that a step of the scroll
+      // moves the layer and paints none of it again (A178).
       (null, _) => SingleChildScrollView(
         scrollDirection: scrollDirection,
         padding: padding,
         controller: controller ?? own,
         physics: physics,
-        child: child != null && SelectionContainer.maybeOf(context) != null
-            ? SelectionLines(child: child)
-            : child,
+        child: switch (child) {
+          null => null,
+          final child => RepaintBoundary(
+            child: SelectionContainer.maybeOf(context) != null
+                ? SelectionLines(child: child)
+                : child,
+          ),
+        },
       ),
     };
     if (!scrollbar) {
@@ -163,6 +170,10 @@ class GlideScrollView extends HookWidget {
         child: view,
       );
     }
+    // Its scroll, its scrollbar and its edge's stretch painted on a layer of
+    // their own too, so that a step of the scroll paints nothing beside
+    // the view, such as a head over it (A178).
+    view = RepaintBoundary(child: view);
     if (bars == BarsAt.none) return view;
     bool read(ScrollMetrics metrics, int depth) {
       if (depth != 0 || metrics.axis != Axis.vertical) return false;

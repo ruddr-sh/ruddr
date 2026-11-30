@@ -577,15 +577,15 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     // control near the window's end.
     return Floating(
       controller: _portal,
-      place: FloatBelow(
+      place: (floated) => FloatBelow(
         gap: widget.gap,
         outdent: widget.outdent,
         toEnd: widget.toEnd,
         orAbove: widget.orAbove,
         foot:
-            MediaQuery.sizeOf(context).height -
-            MediaQuery.viewInsetsOf(context).bottom -
-            MediaQuery.paddingOf(context).bottom,
+            MediaQuery.sizeOf(floated).height -
+            MediaQuery.viewInsetsOf(floated).bottom -
+            MediaQuery.paddingOf(floated).bottom,
       ),
       growth: _growing,
       floating: (context) => TapRegion(
@@ -2241,13 +2241,16 @@ class SheetFade extends StatefulWidget {
 }
 
 class _SheetFadeState extends State<SheetFade> {
-  /// How much of what scrolls stands below its foot, as last heard.
-  var _below = 0.0;
+  /// How far up from its foot it fades, as what stands below it was last
+  /// heard: whole while more than that does, so that a scroll that leaves
+  /// it whole builds nothing (A178).
+  var _fade = 0.0;
 
   bool _heard(ScrollMetrics metrics, int depth) {
     if (depth == 0 && metrics.axis == Axis.vertical) {
       final below = metrics.hasContentDimensions ? metrics.extentAfter : 0.0;
-      if (below != _below) setState(() => _below = below);
+      final fade = math.min(SheetFade.fade, below);
+      if (fade != _fade) setState(() => _fade = fade);
     }
     return false;
   }
@@ -2255,25 +2258,40 @@ class _SheetFadeState extends State<SheetFade> {
   @override
   Widget build(BuildContext context) {
     if (!widget.on) return widget.child;
-    final fade = math.min(SheetFade.fade, _below);
+    final fade = _fade;
+    final ground = Palette.of(context).surface;
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (notification) =>
           _heard(notification.metrics, notification.depth),
       child: NotificationListener<ScrollUpdateNotification>(
         onNotification: (notification) =>
             _heard(notification.metrics, notification.depth),
-        child: ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (bounds) => LinearGradient(
-            begin: Alignment.bottomCenter,
-            end: Alignment.topCenter,
-            colors: const [Color(0x00000000), Color(0xFF000000)],
-            stops: [
-              0,
-              bounds.height > 0 ? math.min(1, fade / bounds.height) : 0,
-            ],
-          ).createShader(bounds),
-          child: widget.child,
+        // The fade painted over it in the sheet's ground, which it stands
+        // on, rather than masked out of it: a mask draws all of it into a
+        // layer of its own each frame it moves, which the phone's raster
+        // pays for (A178).
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: [
+            widget.child,
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: fade,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                      colors: [ground, ground.withValues(alpha: 0)],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

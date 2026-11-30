@@ -62,75 +62,85 @@ class Home extends HookConsumerWidget {
     final project = projects ? ref.watch(openProjectProvider) : null;
     // How many times ⋮'s What's new was tapped, each opening its sheet.
     final asked = useState(0);
+    final bar = PhoneAppBar(
+      title: const ViewLinks(),
+      actions: [
+        // The filter, its sheet holding the projects' ticks and Group by
+        // project (the shell page's phone, note 3).
+        const ChatFilter(small: false),
+        // +, its sheet holding New chat and Bring in… (design page 17's
+        // phone).
+        const PlusMenu(small: false),
+        // ⋮, with What's new, the door to Changes (design page 13).
+        Popover(
+          anchor: (context, toggle) => IconButtonGhost(
+            glyph: Glyphs.more,
+            label: 'More',
+            small: false,
+            onPressed: toggle,
+          ),
+          panel: (context, close) => MenuPanel(
+            children: [
+              MenuItem(
+                label: 'What\'s new',
+                onTap: () {
+                  close();
+                  asked.value++;
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    // What's new, after an update, once, and from ⋮: a sheet over Home.
+    final whatsNew = _WhatsNewOnce(asked: asked.value);
+    final list = Expanded(
+      child: WaitsFor(
+        wait: waitOf(
+          listed,
+          reading: 'Reading your chats',
+          failed: "Couldn't read your chats",
+          again: () => ref.invalidate(chatsProvider),
+        ),
+        builder: (context) => _HomeList(
+          chats: chats!,
+          decisions: ref.watch(listedDecisionsProvider),
+          pages: ref.watch(agentPagesProvider).value ?? const [],
+          projects: projects,
+          project: project,
+          choices: ref.watch(railChoicesProvider),
+        ),
+      ),
+    );
+    // At its foot, the machine in Chats, and in Projects every project,
+    // where the machine was, fading in and out as the views change; under
+    // them, while the server can't be reached, the foot that says so, as
+    // the machine's does in Chats.
+    final machine = Fold(
+      fades: true,
+      child: projects ? null : const MachineFoot(),
+    );
+    final lostFoot = Fold(
+      fades: true,
+      child: projects && lost ? const MachineFoot() : null,
+    );
+    // Only the projects' foot reads the room's height; the rest is built
+    // apart from it, so that the room the keyboard or the system's bars
+    // take or give back builds the foot alone (A178).
     return LayoutBuilder(
       builder: (context, room) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PhoneAppBar(
-            title: const ViewLinks(),
-            actions: [
-              // The filter, its sheet holding the projects' ticks and Group
-              // by project (the shell page's phone, note 3).
-              const ChatFilter(small: false),
-              // +, its sheet holding New chat and Bring in… (design page
-              // 17's phone).
-              const PlusMenu(small: false),
-              // ⋮, with What's new, the door to Changes (design page 13).
-              Popover(
-                anchor: (context, toggle) => IconButtonGhost(
-                  glyph: Glyphs.more,
-                  label: 'More',
-                  small: false,
-                  onPressed: toggle,
-                ),
-                panel: (context, close) => MenuPanel(
-                  children: [
-                    MenuItem(
-                      label: 'What\'s new',
-                      onTap: () {
-                        close();
-                        asked.value++;
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          // What's new, after an update, once, and from ⋮: a sheet over
-          // Home.
-          _WhatsNewOnce(asked: asked.value),
-          Expanded(
-            child: WaitsFor(
-              wait: waitOf(
-                listed,
-                reading: 'Reading your chats',
-                failed: "Couldn't read your chats",
-                again: () => ref.invalidate(chatsProvider),
-              ),
-              builder: (context) => _HomeList(
-                chats: chats!,
-                decisions: ref.watch(listedDecisionsProvider),
-                pages: ref.watch(agentPagesProvider).value ?? const [],
-                projects: projects,
-                project: project,
-                choices: ref.watch(railChoicesProvider),
-              ),
-            ),
-          ),
-          // At its foot, the machine in Chats, and in Projects every
-          // project, where the machine was, fading in and out as the views
-          // change; under them, while the server can't be reached, the
-          // foot that says so, as the machine's does in Chats.
-          Fold(fades: true, child: projects ? null : const MachineFoot()),
+          bar,
+          whatsNew,
+          list,
+          machine,
           Fold(
             fades: true,
             child: projects ? _ProjectsFoot(most: room.maxHeight / 2) : null,
           ),
-          Fold(
-            fades: true,
-            child: projects && lost ? const MachineFoot() : null,
-          ),
+          lostFoot,
         ],
       ),
     );

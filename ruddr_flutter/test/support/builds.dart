@@ -136,3 +136,51 @@ Future<Work> workUnder(Finder finder, Future<void> Function() during) async {
   final made = elements(after.single).difference(before).length;
   return (built: built, made: made, laidOut: laidOut, painted: painted);
 }
+
+/// How many times a widget of type [T] built again while [during] ran: a
+/// build of one that had built before, but none's first (A178). It tells
+/// them apart by the element, since Flutter marks an element built only
+/// while it prints its builds.
+Future<int> rebuildsOf<T extends Widget>(Future<void> Function() during) async {
+  final built = <Element>{};
+  void mounted(Element element) {
+    if (element.widget is T) built.add(element);
+    element.visitChildren(mounted);
+  }
+
+  WidgetsBinding.instance.rootElement?.visitChildren(mounted);
+  var builds = 0;
+  final was = debugOnRebuildDirtyWidget;
+  debugOnRebuildDirtyWidget = (element, builtOnce) {
+    if (element.widget is T && !built.add(element)) builds++;
+    was?.call(element, builtOnce);
+  };
+  try {
+    await during();
+  } finally {
+    debugOnRebuildDirtyWidget = was;
+  }
+  return builds;
+}
+
+/// How many times a render object of type [T] painted while [during] ran,
+/// as Flutter's paint profiling tells each one it paints (A178).
+Future<int> paintsOf<T extends RenderObject>(
+  Future<void> Function() during,
+) async {
+  var paints = 0;
+  final was = debugOnProfilePaint;
+  final profiling = debugProfilePaintsEnabled;
+  debugProfilePaintsEnabled = true;
+  debugOnProfilePaint = (object) {
+    if (object is T) paints++;
+    was?.call(object);
+  };
+  try {
+    await during();
+  } finally {
+    debugOnProfilePaint = was;
+    debugProfilePaintsEnabled = profiling;
+  }
+  return paints;
+}

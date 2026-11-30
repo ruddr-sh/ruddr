@@ -1739,6 +1739,13 @@ class _WebViewState extends State<_WebView> {
         // neither setting.
         useWideViewPort: false,
         loadWithOverviewMode: false,
+        // On Android, the view draws into a texture in the app's own
+        // frames, never as hybrid composition's views over them, which
+        // took twice the raster a frame under a sheet on the phone and
+        // most of its frames over budget (A178). Elsewhere it's the
+        // plugin's default, which only Android reads.
+        useHybridComposition:
+            InAppWebViewPlatform.instance is! AndroidInAppWebViewPlatform,
       ),
       onWebViewCreated: (controller) =>
           widget.onCreated(controller as PlatformInAppWebViewController),

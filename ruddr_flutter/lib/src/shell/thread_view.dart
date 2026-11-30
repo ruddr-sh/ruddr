@@ -34,6 +34,7 @@ import '../widgets/selection_lines.dart';
 import '../widgets/tip.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/width_builder.dart';
 import 'attention.dart';
 import 'chat_models.dart';
 import 'chat_map_state.dart';
@@ -1103,11 +1104,12 @@ class ThreadView extends HookConsumerWidget {
           },
           // Laid out by the window's width, outside the scroll view, so that
           // the list isn't built again in the middle of its own layout at
-          // each step of a scroll, which the package's list can't take.
-          child: LayoutBuilder(
-            builder: (context, constraints) {
+          // each step of a scroll, which the package's list can't take; and
+          // by its width alone, so that a step of the phone's keyboard,
+          // which leaves it less height, builds none of its lines (A178).
+          child: WidthBuilder(
+            builder: (context, width) {
               final padding = sizes.threadPadding;
-              final width = constraints.maxWidth;
               // One column, as wide as the window lets it be (app.css's
               // `.thread`), centred on whole pixels.
               final left = switch (sizes.threadColumn) {

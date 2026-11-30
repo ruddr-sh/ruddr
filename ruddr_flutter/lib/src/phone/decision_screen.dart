@@ -35,6 +35,7 @@ import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/popover.dart';
+import '../widgets/over_keyboard.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import 'app_bar.dart';
@@ -81,8 +82,7 @@ class DecisionScreen extends HookConsumerWidget {
     final chat = chats.where((each) => each.id == decision?.chat).firstOrNull;
     final settled = _showsSettled(decision?.state);
     // An @ in its words and its thread names its chat's team first.
-    final screen = Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    final screen = OverKeyboard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

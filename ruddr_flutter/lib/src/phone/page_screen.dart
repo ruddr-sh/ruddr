@@ -18,6 +18,7 @@ import '../shell/project_decisions.dart';
 import '../shell/web_page_pane.dart' show NewPageAsked, NewPageButton;
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../widgets/over_keyboard.dart';
 import 'app_bar.dart';
 
 // A page on the phone (design page 9 v3, *Phone*; L56): the chat's pages,
@@ -152,8 +153,6 @@ class ListScreen extends HookWidget {
     final holds = useCallback((bool now) {
       if (context.mounted) written.value = now;
     }, const []);
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
-    final widens = written.value || (focused.value && keyboard);
     final words = PhoneBarTitle(
       title: this.title,
       detail: detail,
@@ -171,8 +170,8 @@ class ListScreen extends HookWidget {
       null => words,
     };
     final find = this.find;
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    // The keyboard's steps lay it out again and build none of it (A178).
+    return OverKeyboard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -182,6 +181,10 @@ class ListScreen extends HookWidget {
               null => title,
               final find => LayoutBuilder(
                 builder: (context, room) {
+                  // Whether the keyboard is up reads here, where it widens
+                  // Find, so that its steps build the title's row alone.
+                  final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+                  final widens = written.value || (focused.value && keyboard);
                   final whole = room.maxWidth;
                   final resting = FindField.besideTitle(whole - _gap);
                   return TweenAnimationBuilder<double>(

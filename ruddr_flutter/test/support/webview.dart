@@ -145,6 +145,11 @@ abstract class PlatformViewCreation {
   /// How many views were made.
   var made = 0;
 
+  /// Whether the view made last was asked of Flutter's platform views by
+  /// hybrid composition, its view over the app's frames; else it draws
+  /// into a texture in them.
+  bool? hybrid;
+
   /// What the views' next answers of whether they can go back wait for,
   /// one each in turn, as a view's history answers in its own time; none
   /// once it's spent.
@@ -186,6 +191,7 @@ abstract class PlatformViewCreation {
               in (params['initialSettings'] as Map).entries)
             '$key': value,
         });
+        hybrid = (call.arguments as Map)['hybrid'] == true;
         final channel = viewChannelOf(
           params['keepAliveId'] ?? (call.arguments as Map)['id'] as Object,
         );
