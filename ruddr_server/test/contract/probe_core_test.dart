@@ -275,4 +275,105 @@ void main() {
     },
     tags: ['hc'],
   );
+
+  group(
+    'Given a claude resolved by its absolute path that draws its kit\'s trust screen with its pointer on "No, exit", over "Yes, I trust this folder", '
+    'and that moves its pointer by Down and Up, and rests once Enter chose,',
+    () {
+      late Directory scratch;
+      late String cli;
+      late String chosen;
+
+      setUpAll(() async {
+        scratch = await Directory.systemTemp.createTemp('probe-trust.');
+        chosen = '${scratch.path}/chosen';
+        final screen = File('${scratch.path}/screen');
+        await screen.writeAsString(
+          (Kit.named('claude').json('screens/trust.json')['text']! as String)
+              .replaceAll('\n', '\r\n'),
+        );
+        final claude = File('${scratch.path}/bin/claude');
+        await claude.create(recursive: true);
+        // Raw before it draws, so no key comes cooked. Its options are the
+        // lines of the block its pointer is in, as it draws them, each
+        // without its pointer and indent, and its pointer's line is where
+        // it starts. Each byte is read alone, Down and Up as the terminal
+        // sends them in either cursor mode; the option Enter chose is
+        // written where the test reads it.
+        await claude.writeAsString('''
+#!/bin/sh
+stty raw -echo
+cat '${screen.path}'
+awk -v options='${scratch.path}/options' -v start='${scratch.path}/start' '
+  { sub(/\\r\$/, "") }
+  /^[[:space:]]*\$/ { if (found) exit; n = 0; next }
+  { line[++n] = \$0; if (index(\$0, "❯")) { found = 1; at = n } }
+  END {
+    for (i = 1; i <= n; i++) {
+      option = line[i]
+      sub(/^[[:space:]]*(❯)?[[:space:]]*/, "", option)
+      print option > options
+    }
+    print at > start
+  }' '${screen.path}'
+at=\$(cat '${scratch.path}/start')
+seen=
+while :; do
+  seen="\$seen\$(dd bs=1 count=1 2>/dev/null | od -An -tx1 | tr -d ' \\n')"
+  case \$seen in
+    *1b5b42|*1b4f42) at=\$((at + 1)); seen= ;;
+    *1b5b41|*1b4f41) at=\$((at - 1)); seen= ;;
+    *0d) break ;;
+  esac
+done
+sed -n "\${at}p" '${scratch.path}/options' > '$chosen'
+printf '\\033]7501;state=idle:app=claude\\007'
+exec cat >/dev/null
+''');
+        await Process.run('chmod', ['+x', claude.path]);
+        cli = Kit.resolve(
+          'claude',
+          path: '${scratch.path}/bin',
+          home: '${scratch.path}/home',
+        )!;
+      });
+
+      tearDownAll(() => scratch.delete(recursive: true));
+
+      group(
+        'when a scratch core launches it as a chat and the probe settles it,',
+        () {
+          late String answered;
+
+          setUpAll(() async {
+            final probe = await ProbeCore.startIn(
+              owner: '${scratch.path}/home',
+              cli: cli,
+            );
+            try {
+              final terminal = await probe.run(
+                LaunchRecipe.forAgent(
+                  kind: AgentKind.claude,
+                  chatId: 1,
+                  hooksDirectory: '${scratch.path}/hooks',
+                ),
+              );
+              await probe.settle(terminal);
+              answered = File(chosen).readAsStringSync().trim();
+            } finally {
+              await probe.stop();
+            }
+          });
+
+          test(
+            'then the option Enter chose is "Yes, I trust this folder".',
+            () {
+              expect(answered, 'Yes, I trust this folder');
+            },
+          );
+        },
+      );
+    },
+    tags: ['hc'],
+  );
 }

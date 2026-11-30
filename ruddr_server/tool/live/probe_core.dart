@@ -13,6 +13,7 @@ import 'dart:io';
 import 'package:hc_client/hc_client.dart';
 import 'package:hc_client/testing.dart' show ScratchCore;
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
+import 'package:ruddr_server/src/claude/claude_dialog.dart';
 
 import '../../test/contract/support/kit.dart';
 
@@ -204,10 +205,14 @@ final class ProbeCore {
     return null;
   }
 
-  /// Until [terminal]'s agent is idle, answering its folder's trust with
-  /// Enter, and still idle on the same turn 5 s on: past what its start
-  /// does by itself, as Codex's first start in a home of its own works a
-  /// turn of its own, through which hc takes nothing typed (S189).
+  /// Until [terminal]'s agent is idle, and still idle on the same turn 5 s
+  /// on: past what its start does by itself, as Codex's first start in a
+  /// home of its own works a turn of its own, through which hc takes
+  /// nothing typed (S189). A folder's trust it asks on the way is allowed
+  /// as Ruddr allows Claude's own dialog, by the option its screen shows
+  /// (ClaudeDialog), never by where its cursor rests: 2.1.332's rests on
+  /// "No, exit" (S234). A screen that shows no option to allow takes no
+  /// key.
   Future<void> settle(String terminal) => until<bool>(() async {
     final state = await stateOf(terminal);
     if (state == 'idle' || state == 'done') {
@@ -219,9 +224,12 @@ final class ProbeCore {
           ? true
           : null;
     }
-    if ((await screenText(terminal)).contains('trust')) {
-      await keys(terminal, ['enter']);
-      await Future<void>.delayed(const Duration(seconds: 2));
+    final screen = await screenText(terminal);
+    if (screen.contains('trust')) {
+      if (const ClaudeDialog().keysOn(screen, allow: true) case final allow?) {
+        await keys(terminal, allow);
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
     }
     return null;
   }, 'its rest');
