@@ -632,7 +632,7 @@ void main() {
     });
   });
 
-  group("Given Observações's list, a check, in the side panel,", () {
+  group("Given Observações's screen, a check, in the side panel,", () {
     late FakeBackend backend;
 
     setUp(() => backend = DecisionsPage.backend());
@@ -641,25 +641,25 @@ void main() {
         'then your answer goes, with no option and those words.', (
       tester,
     ) async {
-      await showDecision(tester, backend, DecisionsPage.listCheck.id);
+      await showDecision(tester, backend, DecisionsPage.screenCheck.id);
 
-      await writeInDecision(tester, 'The totals line up.');
+      await writeInDecision(tester, 'Looks right to me.');
       await clickFoot(tester, 'Done');
 
       expect(takenBy(backend), [
-        [DecisionEntryKind.answer, <String>[], null, 1, 'The totals line up.'],
+        [DecisionEntryKind.answer, <String>[], null, 1, 'Looks right to me.'],
       ]);
     });
 
     testWidgets('when words are written and Send is clicked, '
         'then a note goes, and no answer.', (tester) async {
-      await showDecision(tester, backend, DecisionsPage.listCheck.id);
+      await showDecision(tester, backend, DecisionsPage.screenCheck.id);
 
-      await writeInDecision(tester, 'Which month is it on?');
+      await writeInDecision(tester, 'Which build is it on?');
       await clickFoot(tester, 'Send');
 
       expect(takenBy(backend), [
-        [DecisionEntryKind.note, <String>[], 'q', 1, 'Which month is it on?'],
+        [DecisionEntryKind.note, <String>[], 'q', 1, 'Which build is it on?'],
       ]);
     });
 
@@ -670,16 +670,16 @@ void main() {
         await showDecision(
           tester,
           backend,
-          DecisionsPage.listCheck.id,
+          DecisionsPage.screenCheck.id,
           frame: FakeFrame(),
         );
 
-        await writeInDecision(tester, 'Which month is it on?');
+        await writeInDecision(tester, 'Which build is it on?');
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await deliver(tester);
 
         expect(takenBy(backend), [
-          [DecisionEntryKind.note, <String>[], 'q', 1, 'Which month is it on?'],
+          [DecisionEntryKind.note, <String>[], 'q', 1, 'Which build is it on?'],
         ]);
       },
     );
@@ -689,7 +689,7 @@ void main() {
       await showDecision(
         tester,
         backend,
-        DecisionsPage.listCheck.id,
+        DecisionsPage.screenCheck.id,
         frame: FakeFrame(),
       );
 
@@ -702,7 +702,7 @@ void main() {
 
     testWidgets('when it shows, '
         'then under the field it says it is not blocking.', (tester) async {
-      await showDecision(tester, backend, DecisionsPage.listCheck.id);
+      await showDecision(tester, backend, DecisionsPage.screenCheck.id);
 
       expect(inFoot(find.text('Not blocking')), findsOneWidget);
     });

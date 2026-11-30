@@ -15,7 +15,8 @@ import '../support/decision_panel.dart';
 import '../support/fixtures.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
-import 'call_notifications_test.dart' show callIn, listCheck, readSearchBehind;
+import 'call_notifications_test.dart'
+    show callIn, screenCheck, readSearchBehind;
 import 'decision_passing_test.dart' show answerWith, p8A, paneOf;
 import 'up_one_level_test.dart'
     show
@@ -50,8 +51,8 @@ Future<void> pickP8FromDecisions(WidgetTester tester) async {
 /// of what it takes as 14:41.
 FakeBackend p8ThenP10() => DecisionsPage.backend(
   decisions: [
-    DecisionsPage.sortOrder,
-    DecisionsPage.listCheck,
+    DecisionsPage.observacoesQuestion,
+    DecisionsPage.screenCheck,
     DecisionsPage.p8,
     DecisionsPage.p10.copyWith(openedAt: DateTime(2026, 11, 6, 14, 40)),
   ],
@@ -244,8 +245,8 @@ void main() {
         frame: FakeFrame(focused: false),
         notifications: notifications,
       );
-      await callIn(tester, backend, listCheck);
-      notifications.open(listCheck);
+      await callIn(tester, backend, screenCheck);
+      notifications.open(screenCheck);
       await letPageSettle(tester);
     }
 

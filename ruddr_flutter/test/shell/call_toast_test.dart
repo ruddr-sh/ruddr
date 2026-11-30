@@ -73,7 +73,7 @@ void main() {
       final backend = callsBackend();
       await readSearchOnDesktop(tester, backend);
 
-      await callIn(tester, backend, CallsPage.listCheck);
+      await callIn(tester, backend, CallsPage.screenCheck);
 
       expect(
         onToast(find.text('Observações · field_notebook', findRichText: true)),
@@ -81,7 +81,7 @@ void main() {
       );
       expect(onToast(find.byType(ChatAvatar)), findsOneWidget);
       expect(
-        onToast(find.text('Ready to check · Observações list')),
+        onToast(find.text('Ready to check · Observações screen')),
         findsOneWidget,
       );
       expect(toastOpen, findsOneWidget);
@@ -108,7 +108,7 @@ void main() {
       'then it is gone.', (tester) async {
     final backend = callsBackend();
     await readSearchOnDesktop(tester, backend);
-    await callIn(tester, backend, CallsPage.listCheck);
+    await callIn(tester, backend, CallsPage.screenCheck);
 
     await tester.pump(CallToastLayer.stays);
     await tester.pump(motionLimit);
@@ -121,7 +121,7 @@ void main() {
       'then it stays.', (tester) async {
     final backend = callsBackend();
     await readSearchOnDesktop(tester, backend);
-    await callIn(tester, backend, CallsPage.listCheck);
+    await callIn(tester, backend, CallsPage.screenCheck);
 
     await hoverToast(tester);
     await tester.pump(CallToastLayer.stays);
@@ -137,7 +137,7 @@ void main() {
     (tester) async {
       final backend = callsBackend();
       await readSearchOnDesktop(tester, backend);
-      await callIn(tester, backend, CallsPage.listCheck);
+      await callIn(tester, backend, CallsPage.screenCheck);
       final mouse = await hoverToast(tester);
       await tester.pump(CallToastLayer.stays);
 
@@ -156,7 +156,7 @@ void main() {
     (tester) async {
       final backend = callsBackend();
       await readSearchOnDesktop(tester, backend);
-      await callIn(tester, backend, CallsPage.listCheck);
+      await callIn(tester, backend, CallsPage.screenCheck);
       final mouse = await hoverToast(tester);
       await tester.pump(CallToastLayer.stays);
 
@@ -176,7 +176,7 @@ void main() {
   ) async {
     final backend = callsBackend();
     await readSearchOnDesktop(tester, backend);
-    await callIn(tester, backend, CallsPage.listCheck);
+    await callIn(tester, backend, CallsPage.screenCheck);
 
     await tester.tap(toastOpen);
     await tester.pump();
@@ -186,7 +186,7 @@ void main() {
     expect(container.read(openChatIdProvider), ChatState.observacoes.id);
     expect(
       container.read(sidePanelProvider).decision,
-      DecisionsPage.listCheck.id,
+      DecisionsPage.screenCheck.id,
     );
   });
 
@@ -195,7 +195,7 @@ void main() {
       'then the toast is gone.', (tester) async {
     final backend = callsBackend();
     await readSearchOnDesktop(tester, backend);
-    await callIn(tester, backend, CallsPage.listCheck);
+    await callIn(tester, backend, CallsPage.screenCheck);
 
     await tester.tap(toastOpen);
     await tester.pump();
@@ -227,7 +227,7 @@ void main() {
       "then the toast shows Retry fix's Allow? in its place.", (tester) async {
     final backend = callsBackend();
     await readSearchOnDesktop(tester, backend);
-    await callIn(tester, backend, CallsPage.listCheck);
+    await callIn(tester, backend, CallsPage.screenCheck);
 
     await callIn(tester, backend, CallsPage.retryPush);
 
@@ -236,7 +236,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      onToast(find.text('Ready to check · Observações list')),
+      onToast(find.text('Ready to check · Observações screen')),
       findsNothing,
     );
   });
@@ -248,7 +248,7 @@ void main() {
     (tester) async {
       final backend = callsBackend();
       await readSearchOnDesktop(tester, backend);
-      await callIn(tester, backend, CallsPage.listCheck);
+      await callIn(tester, backend, CallsPage.screenCheck);
       await callIn(tester, backend, CallsPage.retryPush);
 
       await tester.pump(CallToastLayer.stays);
@@ -266,7 +266,7 @@ void main() {
       final backend = callsBackend();
       await readSearchOnDesktop(tester, backend);
 
-      backend.call(CallsPage.listCheck);
+      backend.call(CallsPage.screenCheck);
       await tester.pump();
       await tester.pump();
       await tester.pump(midMotion);
@@ -293,7 +293,7 @@ void main() {
   ) async {
     final backend = callsBackend();
     await readSearchOnDesktop(tester, backend);
-    await callIn(tester, backend, CallsPage.listCheck);
+    await callIn(tester, backend, CallsPage.screenCheck);
     final standing = tester.getTopLeft(toastOpen).dy;
 
     await tester.pump(CallToastLayer.stays);
@@ -318,7 +318,7 @@ void main() {
       final backend = callsBackend();
       await readSearchOnDesktop(tester, backend);
 
-      backend.call(CallsPage.listCheck);
+      backend.call(CallsPage.screenCheck);
       await tester.pump();
       await tester.pump();
 
@@ -335,10 +335,10 @@ void main() {
       final backend = callsBackend();
       await showHomeOnPhone(tester, backend);
 
-      await callIn(tester, backend, CallsPage.listCheck);
+      await callIn(tester, backend, CallsPage.screenCheck);
 
       final toast = tester.getRect(
-        onToast(find.byKey(ValueKey(CallsPage.listCheck.id))),
+        onToast(find.byKey(ValueKey(CallsPage.screenCheck.id))),
       );
       final bar = tester.getRect(find.byType(PhoneAppBar).first);
       expect(toast.top, greaterThan(bar.bottom));
@@ -357,14 +357,14 @@ void main() {
       'then the check opens on its own screen.', (tester) async {
     final backend = callsBackend();
     await showHomeOnPhone(tester, backend);
-    await callIn(tester, backend, CallsPage.listCheck);
+    await callIn(tester, backend, CallsPage.screenCheck);
 
     await tester.tap(toastOpen);
     await tester.pump();
 
     expect(
       containerOf(tester).read(phoneDecisionProvider),
-      DecisionsPage.listCheck.id,
+      DecisionsPage.screenCheck.id,
     );
   });
 
@@ -417,7 +417,7 @@ void main() {
     (tester) async {
       final backend = callsBackend();
       await readSearchOnDesktop(tester, backend);
-      openDecision(tester, DecisionsPage.listCheck.id, expanded: true);
+      openDecision(tester, DecisionsPage.screenCheck.id, expanded: true);
       await tester.pump();
       await tester.pump(motionLimit);
       await callIn(tester, backend, CallsPage.retryPush);
@@ -441,7 +441,7 @@ void main() {
       setDesktopDrawingSize(tester);
       final backend = callsBackend();
       await readSearchOnDesktop(tester, backend);
-      openDecision(tester, DecisionsPage.listCheck.id);
+      openDecision(tester, DecisionsPage.screenCheck.id);
       await tester.pump();
       await tester.pump(motionLimit);
       await callIn(tester, backend, CallsPage.retryPush);
@@ -462,7 +462,7 @@ void main() {
       setWindowSize(tester, halfScreenWindow);
       final backend = callsBackend();
       await readSearchOnDesktop(tester, backend);
-      openDecision(tester, DecisionsPage.listCheck.id);
+      openDecision(tester, DecisionsPage.screenCheck.id);
       await tester.pump();
       await tester.pump(motionLimit);
       await callIn(tester, backend, CallsPage.retryPush);
@@ -483,7 +483,7 @@ void main() {
       setWindowSize(tester, halfScreenWindow);
       final backend = callsBackend();
       await readSearchOnDesktop(tester, backend);
-      openDecision(tester, DecisionsPage.listCheck.id);
+      openDecision(tester, DecisionsPage.screenCheck.id);
       await tester.pump();
       await tester.pump(motionLimit);
       await callIn(tester, backend, CallsPage.retryPush);

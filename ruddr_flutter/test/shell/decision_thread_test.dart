@@ -222,17 +222,17 @@ void main() {
     ]);
   });
 
-  testWidgets("Given Observações's list, a check, answered Done at 14:10, "
+  testWidgets("Given Observações's screen, a check, answered Done at 14:10, "
       'when it shows in the side panel, '
       'then its thread reads your Done, and the check done.', (tester) async {
     await showDecision(
       tester,
       DecisionsPage.backend(
         decisions: DecisionsPage.decisionsWith(
-          DecisionsPage.listCheck.copyWith(state: DecisionState.settled),
+          DecisionsPage.screenCheck.copyWith(state: DecisionState.settled),
         ),
         views: {
-          DecisionsPage.listCheck.id: DecisionsPage.listCheckView.copyWith(
+          DecisionsPage.screenCheck.id: DecisionsPage.screenCheckView.copyWith(
             thread: [
               DecisionEntry(
                 id: 'n1',
@@ -248,7 +248,7 @@ void main() {
           ),
         },
       ),
-      DecisionsPage.listCheck.id,
+      DecisionsPage.screenCheck.id,
     );
 
     expect(threadWords(tester), [

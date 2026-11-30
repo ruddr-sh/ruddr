@@ -93,7 +93,7 @@ void main() {
     },
   );
 
-  group("Given the screen of Observações's list, a check, on the phone, "
+  group("Given the screen of Observações's screen check, on the phone, "
       'and the server slow to take answers,', () {
     late FakeBackend backend;
     late Completer<void> takes;
@@ -102,15 +102,16 @@ void main() {
       // Sync, as it is made outside the test's clock: it hands on as it
       // completes.
       takes = Completer.sync();
-      backend = PhoneDecisionPage.backend(decisions: [DecisionsPage.listCheck])
-        ..decidedAfter = takes.future;
+      backend = PhoneDecisionPage.backend(
+        decisions: [DecisionsPage.screenCheck],
+      )..decidedAfter = takes.future;
     });
 
     testWidgets('when you tap Done, '
         'then in the next frame Done reads as taken, taking no tap.', (
       tester,
     ) async {
-      await showPhoneDecision(tester, backend, DecisionsPage.listCheck.id);
+      await showPhoneDecision(tester, backend, DecisionsPage.screenCheck.id);
 
       await tester.tap(screenDone);
       await tester.pump();

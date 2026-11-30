@@ -55,8 +55,8 @@ final p8 = DecisionsPage.p8.copyWith(openedAt: DateTime(2026, 11, 6, 9, 30));
 /// telling the time of what it takes as [answeredAt].
 FakeBackend round2() => DecisionsPage.backend(
   decisions: [
-    DecisionsPage.sortOrder,
-    DecisionsPage.listCheck,
+    DecisionsPage.observacoesQuestion,
+    DecisionsPage.screenCheck,
     DecisionsPage.p3,
     p8,
     p10,

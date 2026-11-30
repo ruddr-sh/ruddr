@@ -648,28 +648,25 @@ void main() {
         expect(topOf(tester, 'Observações · field_notebook'), top);
       });
 
-      testWidgets(
-        'when you send "Are the totals right?" in Observações at 14:31, '
-        'and then open Search, '
-        "then Observações's row comes to the top.",
-        (tester) async {
-          final backend = FakeBackend(
-            chats: [retryFix, search, observacoes],
-            clock: drawingClock(),
-          );
-          await pumpApp(tester, backend: backend);
-          await showChat(tester, observacoes.id);
+      testWidgets('when you send "Where are we?" in Observações at 14:31, '
+          'and then open Search, '
+          "then Observações's row comes to the top.", (tester) async {
+        final backend = FakeBackend(
+          chats: [retryFix, search, observacoes],
+          clock: drawingClock(),
+        );
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, observacoes.id);
 
-          await sendFromComposer(tester, 'Are the totals right?');
-          await deliver(tester);
-          await tester.tap(rowOf('Search · Larch'));
-          await tester.pump();
-          await tester.pump(motionLimit);
-          await tester.pump();
+        await sendFromComposer(tester, 'Where are we?');
+        await deliver(tester);
+        await tester.tap(rowOf('Search · Larch'));
+        await tester.pump();
+        await tester.pump(motionLimit);
+        await tester.pump();
 
-          expect(listedOrder(tester).first, 'Observações · field_notebook');
-        },
-      );
+        expect(listedOrder(tester).first, 'Observações · field_notebook');
+      });
 
       testWidgets(
         'when you send in Observações from another device at 14:31, its news then, '
@@ -706,7 +703,7 @@ void main() {
             retryFix,
             search,
             observacoes.copyWith(
-              latest: 'The totals are right now.',
+              latest: 'Done, as you asked.',
               latestAt: at(14, 31),
               answeredAt: at(14, 31),
               newsAt: at(14, 31),
@@ -770,10 +767,7 @@ void main() {
       backend.chats = [
         retryFix,
         search,
-        observacoes.copyWith(
-          latest: "Checking the list's totals.",
-          latestAt: at(14, 31),
-        ),
+        observacoes.copyWith(latest: "Looking into it.", latestAt: at(14, 31)),
       ];
       await deliver(tester);
       await tester.pump(motionLimit);
@@ -982,7 +976,7 @@ void main() {
         retryFixAnswered,
         ChatState.search,
         ChatState.observacoes.copyWith(
-          latest: "Checking the list's totals.",
+          latest: "Looking into it.",
           latestAt: at(14, 31),
         ),
       ];

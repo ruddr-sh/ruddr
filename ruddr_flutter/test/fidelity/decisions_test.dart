@@ -636,10 +636,10 @@ void main() {
         Brightness.light,
         backend: DecisionsPage.backend(
           decisions: DecisionsPage.decisionsWith(
-            DecisionsPage.listCheck.copyWith(state: DecisionState.settled),
+            DecisionsPage.screenCheck.copyWith(state: DecisionState.settled),
           ),
           threads: {
-            ChatState.observacoes.id: [DecisionsPage.listCheckCard],
+            ChatState.observacoes.id: [DecisionsPage.screenCheckCard],
           },
         ),
         chat: ChatState.observacoes.id,
@@ -661,10 +661,10 @@ void main() {
         Brightness.dark,
         backend: DecisionsPage.backend(
           decisions: DecisionsPage.decisionsWith(
-            DecisionsPage.listCheck.copyWith(state: DecisionState.settled),
+            DecisionsPage.screenCheck.copyWith(state: DecisionState.settled),
           ),
           threads: {
-            ChatState.observacoes.id: [DecisionsPage.listCheckCard],
+            ChatState.observacoes.id: [DecisionsPage.screenCheckCard],
           },
         ),
         chat: ChatState.observacoes.id,
@@ -872,7 +872,7 @@ void main() {
       Brightness.light,
       backend: DecisionsPage.backend(
         threads: {
-          ChatState.observacoes.id: [DecisionsPage.listCheckCard],
+          ChatState.observacoes.id: [DecisionsPage.screenCheckCard],
         },
       ),
       chat: ChatState.observacoes.id,
@@ -891,7 +891,7 @@ void main() {
       Brightness.dark,
       backend: DecisionsPage.backend(
         threads: {
-          ChatState.observacoes.id: [DecisionsPage.listCheckCard],
+          ChatState.observacoes.id: [DecisionsPage.screenCheckCard],
         },
       ),
       chat: ChatState.observacoes.id,

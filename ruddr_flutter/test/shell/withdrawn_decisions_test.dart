@@ -221,8 +221,8 @@ void main() {
   });
 
   testWidgets(
-    "Given Observações's sort order going on with A and its check, in Not blocking, "
-    "when its agent withdraws the sort order at 14:33 with its reason, "
+    "Given Observações's question going on with A and its check, in Not blocking, "
+    "when its agent withdraws the question at 14:33 with its reason, "
     "then Not blocking's row has the check alone.",
     (tester) async {
       setDesktopDrawingSize(tester);
@@ -232,9 +232,9 @@ void main() {
 
       agentWithdraws(
         backend,
-        DecisionsPage.sortOrder,
-        view: DecisionsPage.sortOrderView,
-        reason: 'Its sort order is the list check.',
+        DecisionsPage.observacoesQuestion,
+        view: DecisionsPage.observacoesQuestionView,
+        reason: 'The screen check covers it.',
         at: at1433,
       );
       await deliver(tester);

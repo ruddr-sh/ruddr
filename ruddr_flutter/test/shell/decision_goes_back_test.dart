@@ -36,8 +36,8 @@ import 'up_one_level_test.dart'
 /// without.
 FakeBackend p8Alone() => DecisionsPage.backend(
   decisions: [
-    DecisionsPage.sortOrder,
-    DecisionsPage.listCheck,
+    DecisionsPage.observacoesQuestion,
+    DecisionsPage.screenCheck,
     DecisionsPage.p8,
   ],
   threads: {DecisionsPage.designPages.id: DecisionsPage.designPagesCardThread},
@@ -174,15 +174,15 @@ void main() {
   );
 
   group(
-    "Given Observações's list check on its card in the chat, nothing else on you there,",
+    "Given Observações's screen check on its card in the chat, nothing else on you there,",
     () {
       late FakeBackend backend;
 
       setUp(
         () => backend = DecisionsPage.backend(
-          decisions: [DecisionsPage.listCheck],
+          decisions: [DecisionsPage.screenCheck],
           threads: {
-            ChatState.observacoes.id: [DecisionsPage.listCheckCard],
+            ChatState.observacoes.id: [DecisionsPage.screenCheckCard],
           },
         ),
       );
@@ -192,7 +192,7 @@ void main() {
         await pumpApp(tester, backend: backend);
         await readDecisions(tester);
         await showChat(tester, ChatState.observacoes.id);
-        openDecision(tester, DecisionsPage.listCheck.id);
+        openDecision(tester, DecisionsPage.screenCheck.id);
         await letPageSettle(tester);
       }
 

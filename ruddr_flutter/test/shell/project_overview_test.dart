@@ -81,7 +81,7 @@ void main() {
         final row = treeRow('Contagens');
         expect(inRow(row, 'Contagens · Claude'), findsOneWidget);
         expect(inRow(row, 'done'), findsOneWidget);
-        expect(inRow(row, 'Round 3 of the review is up'), findsOneWidget);
+        expect(inRow(row, 'Ready for you to look at'), findsOneWidget);
         expect(inRow(row, '168k'), findsOneWidget);
         expect(inRow(row, 'warm 12 min, compacts in 2'), findsOneWidget);
       },
@@ -107,7 +107,7 @@ void main() {
         );
         expect(inRow(row, 'implementer · Codex'), findsOneWidget);
         expect(inRow(row, 'working'), findsOneWidget);
-        expect(inRow(row, "Applying round 3's decisions"), findsOneWidget);
+        expect(inRow(row, 'Working on its task'), findsOneWidget);
         expect(inRow(row, '96k'), findsOneWidget);
         expect(inRow(row, 'unknown'), findsOneWidget);
       },
@@ -200,7 +200,7 @@ void main() {
 
       final row = treeRow('Contagens');
       expect(inRow(row, 'Contagens · Claude'), findsOneWidget);
-      expect(inRow(row, 'Round 3 of the review is up'), findsOneWidget);
+      expect(inRow(row, 'Ready for you to look at'), findsOneWidget);
       expect(inRow(row, 'done'), findsNothing);
       expect(inRow(row, '168k'), findsNothing);
       expect(inRow(row, 'warm 12 min, compacts in 2'), findsNothing);
@@ -287,7 +287,7 @@ void main() {
 
       final row = treeRow('Contagens');
       expect(inRow(row, 'Contagens · Claude'), findsOneWidget);
-      expect(inRow(row, 'Round 3 of the review is up'), findsOneWidget);
+      expect(inRow(row, 'Ready for you to look at'), findsOneWidget);
       expect(inRow(row, 'done'), findsNothing);
       expect(inRow(row, '168k'), findsNothing);
     },

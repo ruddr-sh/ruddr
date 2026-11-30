@@ -14,7 +14,7 @@ void main() {
 
     test('when a check calls, '
         'then its kind reads Ready to check.', () {
-      expect(CallsPage.listCheck.kind, 'Ready to check');
+      expect(CallsPage.screenCheck.kind, 'Ready to check');
     });
 
     test('when an Allow? calls, '
@@ -51,7 +51,7 @@ void main() {
   test("Given Observações's check, "
       'when its heading is read, '
       'then it names its chat and its kind.', () {
-    expect(CallsPage.listCheck.heading, 'Observações · Ready to check');
+    expect(CallsPage.screenCheck.heading, 'Observações · Ready to check');
   });
 
   test("Given a check whose chat's name the server didn't read, "
@@ -59,7 +59,7 @@ void main() {
       'then it is its kind alone.', () {
     final call = Call(
       id: 41,
-      item: CallsPage.listCheck.item,
+      item: CallsPage.screenCheck.item,
       at: CallsPage.at,
       avatarSeed: 'a2bu',
       decisionKind: DecisionKind.check,
@@ -116,7 +116,7 @@ void main() {
   test("Given Observações's check, "
       'when its item is written as a push carries it and read back, '
       'then it is the same item.', () {
-    final item = CallsPage.listCheck.item;
+    final item = CallsPage.screenCheck.item;
 
     final read = CallItem.fromData(item.data);
 

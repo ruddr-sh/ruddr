@@ -239,19 +239,19 @@ abstract final class QuietPage {
 
   /// The decisions in Needs you and Not blocking on the desktop, as the
   /// rail's rows were drawn at [now]: Search's, waiting for 2 min, and
-  /// Observações's sort order, going on without you for 12 min.
+  /// Observações's question, going on without you for 12 min.
   static List<Decision> decisionsAt(DateTime now) => [
     _search(now),
     Decision(
-      id: DecisionsPage.sortOrder.id,
-      project: DecisionsPage.sortOrder.project,
-      topic: DecisionsPage.sortOrder.topic,
-      code: DecisionsPage.sortOrder.code,
-      chat: DecisionsPage.sortOrder.chat,
-      state: DecisionsPage.sortOrder.state,
-      kind: DecisionsPage.sortOrder.kind,
-      latestVersion: DecisionsPage.sortOrder.latestVersion,
-      goesOnWith: DecisionsPage.sortOrder.goesOnWith,
+      id: DecisionsPage.observacoesQuestion.id,
+      project: DecisionsPage.observacoesQuestion.project,
+      topic: DecisionsPage.observacoesQuestion.topic,
+      code: DecisionsPage.observacoesQuestion.code,
+      chat: DecisionsPage.observacoesQuestion.chat,
+      state: DecisionsPage.observacoesQuestion.state,
+      kind: DecisionsPage.observacoesQuestion.kind,
+      latestVersion: DecisionsPage.observacoesQuestion.latestVersion,
+      goesOnWith: DecisionsPage.observacoesQuestion.goesOnWith,
       openedAt: now.subtract(const Duration(minutes: 12)),
     ),
   ];
@@ -302,7 +302,7 @@ abstract final class QuietPage {
   /// The decisions' views, by their ids.
   static final views = {
     DecisionsPage.search.id: DecisionsPage.searchView,
-    DecisionsPage.sortOrder.id: DecisionsPage.sortOrderView,
+    DecisionsPage.observacoesQuestion.id: DecisionsPage.observacoesQuestionView,
     closeRuddr.id: closeRuddrView,
   };
 

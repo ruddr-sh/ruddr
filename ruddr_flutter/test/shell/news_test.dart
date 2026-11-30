@@ -311,12 +311,15 @@ void main() {
   });
 
   testWidgets(
-    "Given Observações's sort order and list check going on without you, Observações never opened, "
+    "Given Observações's question and screen check going on without you, Observações never opened, "
     'when the chats show, '
     "then Observações's avatar carries no dot.",
     (tester) async {
       final backend = DecisionsPage.backend(
-        decisions: [DecisionsPage.sortOrder, DecisionsPage.listCheck],
+        decisions: [
+          DecisionsPage.observacoesQuestion,
+          DecisionsPage.screenCheck,
+        ],
       );
 
       await startOn(tester, backend);

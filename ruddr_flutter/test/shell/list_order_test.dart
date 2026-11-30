@@ -69,7 +69,7 @@ void main() {
         retryFix,
         search,
         observacoes.copyWith(
-          latest: 'The totals are right now.',
+          latest: 'Done, as you asked.',
           latestAt: at(14, 31),
           newsAt: at(14, 31),
           forYouAt: at(14, 31),
@@ -229,7 +229,7 @@ void main() {
             for (final chat in backend.chats)
               chat.id == ChatState.observacoes.id
                   ? chat.copyWith(
-                      latest: 'The totals are right now.',
+                      latest: 'Done, as you asked.',
                       latestAt: at(14, 31),
                       newsAt: at(14, 31),
                       forYouAt: at(14, 31),
@@ -288,7 +288,7 @@ void main() {
         for (final chat in backend.chats)
           chat.id == ChatState.observacoes.id
               ? chat.copyWith(
-                  latest: 'The totals are right now.',
+                  latest: 'Done, as you asked.',
                   latestAt: at(14, 31),
                   newsAt: at(14, 31),
                   forYouAt: at(14, 31),
@@ -333,7 +333,7 @@ void main() {
         for (final chat in backend.chats)
           chat.id == ChatState.observacoes.id
               ? chat.copyWith(
-                  latest: 'The totals are right now.',
+                  latest: 'Done, as you asked.',
                   latestAt: at(14, 31),
                   newsAt: at(14, 31),
                   forYouAt: at(14, 31),
@@ -379,7 +379,7 @@ void main() {
         for (final chat in backend.chats)
           chat.id == ChatState.observacoes.id
               ? chat.copyWith(
-                  latest: 'The totals are right now.',
+                  latest: 'Done, as you asked.',
                   latestAt: at(14, 31),
                   newsAt: at(14, 31),
                   forYouAt: at(14, 31),
@@ -436,7 +436,7 @@ void main() {
         for (final chat in backend.chats)
           chat.id == ChatState.observacoes.id
               ? chat.copyWith(
-                  latest: 'The totals are right now.',
+                  latest: 'Done, as you asked.',
                   latestAt: at(14, 31),
                   newsAt: at(14, 31),
                   forYouAt: at(14, 31),

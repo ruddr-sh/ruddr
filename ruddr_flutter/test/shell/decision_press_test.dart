@@ -103,7 +103,7 @@ void main() {
     },
   );
 
-  group("Given Observações's list's check card in its chat, waiting on you, "
+  group("Given Observações's screen check's card in its chat, waiting on you, "
       'and the server slow to take answers,', () {
     late FakeBackend backend;
     late Completer<void> takes;
@@ -114,7 +114,7 @@ void main() {
       takes = Completer.sync();
       backend = DecisionsPage.backend(
         threads: {
-          ChatState.observacoes.id: [DecisionsPage.listCheckCard],
+          ChatState.observacoes.id: [DecisionsPage.screenCheckCard],
         },
       )..decidedAfter = takes.future;
     });
@@ -143,20 +143,20 @@ void main() {
       await tester.pump();
       await settle(tester);
 
-      expect(takenFor(backend, DecisionsPage.listCheck.id), 1);
+      expect(takenFor(backend, DecisionsPage.screenCheck.id), 1);
     });
   });
 
-  group("Given Observações's list's check card in its chat, waiting on you, "
+  group("Given Observações's screen check's card in its chat, waiting on you, "
       'and the server refusing answers to it, as it settled meanwhile,', () {
     late FakeBackend backend;
 
     setUp(
       () => backend = DecisionsPage.backend(
         threads: {
-          ChatState.observacoes.id: [DecisionsPage.listCheckCard],
+          ChatState.observacoes.id: [DecisionsPage.screenCheckCard],
         },
-      )..refusals[DecisionsPage.listCheck.id] = 'C1 is settled already',
+      )..refusals[DecisionsPage.screenCheck.id] = 'C1 is settled already',
     );
 
     testWidgets('when its Done is clicked, '

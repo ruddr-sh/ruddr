@@ -16,8 +16,8 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 
-/// Observações's list, a check for you, called behind the window.
-final listCheck = shownAs(CallsPage.listCheck, CallShow.notification);
+/// Observações's screen, a check for you, called behind the window.
+final screenCheck = shownAs(CallsPage.screenCheck, CallShow.notification);
 
 /// Retry fix's push, an Allow? for you, called behind the window.
 final retryPush = shownAs(CallsPage.retryPush, CallShow.notification);
@@ -70,9 +70,9 @@ void main() {
       notifications: notifications,
     );
 
-    await callIn(tester, backend, listCheck);
+    await callIn(tester, backend, screenCheck);
 
-    expect(notifications.shown, [listCheck]);
+    expect(notifications.shown, [screenCheck]);
   });
 
   testWidgets("Given the desktop app behind another app, on Search's chat, "
@@ -106,9 +106,9 @@ void main() {
       frame: frame,
       notifications: notifications,
     );
-    await callIn(tester, backend, listCheck);
+    await callIn(tester, backend, screenCheck);
 
-    notifications.open(listCheck);
+    notifications.open(screenCheck);
     await tester.pump();
 
     expect(frame.calls, [FrameCall.bringForward]);
@@ -127,9 +127,9 @@ void main() {
       frame: FakeFrame(focused: false),
       notifications: notifications,
     );
-    await callIn(tester, backend, listCheck);
+    await callIn(tester, backend, screenCheck);
 
-    notifications.open(listCheck);
+    notifications.open(screenCheck);
     await tester.pump();
     await tester.pump(motionLimit);
 
@@ -137,7 +137,7 @@ void main() {
     expect(container.read(openChatIdProvider), ChatState.observacoes.id);
     expect(
       container.read(sidePanelProvider).decision,
-      DecisionsPage.listCheck.id,
+      DecisionsPage.screenCheck.id,
     );
   });
 
@@ -154,14 +154,14 @@ void main() {
         frame: FakeFrame(focused: false),
         notifications: notifications,
       );
-      await callIn(tester, backend, listCheck);
+      await callIn(tester, backend, screenCheck);
 
       backend.decisions = DecisionsPage.decisionsWith(
-        DecisionsPage.listCheck.copyWith(state: DecisionState.settled),
+        DecisionsPage.screenCheck.copyWith(state: DecisionState.settled),
       );
       await deliver(tester);
 
-      expect(notifications.removed, [listCheck]);
+      expect(notifications.removed, [screenCheck]);
     },
   );
 
@@ -178,7 +178,7 @@ void main() {
         frame: FakeFrame(focused: false),
         notifications: notifications,
       );
-      await callIn(tester, backend, listCheck);
+      await callIn(tester, backend, screenCheck);
 
       backend.decisions = DecisionsPage.decisionsWith(
         DecisionsPage.search.copyWith(state: DecisionState.settled),
@@ -257,7 +257,7 @@ void main() {
         frame: FakeFrame(focused: false),
         notifications: notifications,
       );
-      openDecision(tester, DecisionsPage.listCheck.id, expanded: true);
+      openDecision(tester, DecisionsPage.screenCheck.id, expanded: true);
       await tester.pump();
       await tester.pump(motionLimit);
       await callIn(tester, backend, retryPush);
@@ -288,7 +288,7 @@ void main() {
         frame: FakeFrame(focused: false),
         notifications: notifications,
       );
-      openDecision(tester, DecisionsPage.listCheck.id);
+      openDecision(tester, DecisionsPage.screenCheck.id);
       await tester.pump();
       await tester.pump(motionLimit);
       await callIn(tester, backend, retryPush);
@@ -357,11 +357,11 @@ void main() {
       frame: frame,
       notifications: notifications,
     );
-    await callIn(tester, backend, listCheck);
+    await callIn(tester, backend, screenCheck);
 
     await comeToFrontOn(tester, frame, ChatState.observacoes.id);
 
-    expect(notifications.removed, [listCheck]);
+    expect(notifications.removed, [screenCheck]);
   });
 
   testWidgets("Given Observações's check in a Windows notification, "
@@ -376,7 +376,7 @@ void main() {
       frame: frame,
       notifications: notifications,
     );
-    await callIn(tester, backend, listCheck);
+    await callIn(tester, backend, screenCheck);
 
     await comeToFrontOn(tester, frame, ChatState.search.id);
 
@@ -397,7 +397,7 @@ void main() {
         notifications: notifications,
       );
       await showChat(tester, ChatState.observacoes.id);
-      await callIn(tester, backend, listCheck);
+      await callIn(tester, backend, screenCheck);
 
       backend.decisions = DecisionsPage.decisionsWith(
         DecisionsPage.search.copyWith(state: DecisionState.settled),
@@ -435,7 +435,7 @@ void main() {
       final backend = callsBackend(
         decisions: [
           for (final decision in DecisionsPage.decisions)
-            if (decision.id != DecisionsPage.listCheck.id) decision,
+            if (decision.id != DecisionsPage.screenCheck.id) decision,
         ],
       );
       final notifications = FakeNotifications();
@@ -445,7 +445,7 @@ void main() {
         frame: FakeFrame(focused: false),
         notifications: notifications,
       );
-      await callIn(tester, backend, listCheck);
+      await callIn(tester, backend, screenCheck);
 
       backend.decisions = DecisionsPage.decisions;
       await deliver(tester);
@@ -462,7 +462,7 @@ void main() {
       final backend = callsBackend(
         decisions: [
           for (final decision in DecisionsPage.decisions)
-            if (decision.id != DecisionsPage.listCheck.id) decision,
+            if (decision.id != DecisionsPage.screenCheck.id) decision,
         ],
       );
       final notifications = FakeNotifications();
@@ -472,16 +472,16 @@ void main() {
         frame: FakeFrame(focused: false),
         notifications: notifications,
       );
-      await callIn(tester, backend, listCheck);
+      await callIn(tester, backend, screenCheck);
       backend.decisions = DecisionsPage.decisions;
       await deliver(tester);
 
       backend.decisions = DecisionsPage.decisionsWith(
-        DecisionsPage.listCheck.copyWith(state: DecisionState.settled),
+        DecisionsPage.screenCheck.copyWith(state: DecisionState.settled),
       );
       await deliver(tester);
 
-      expect(notifications.removed, [listCheck]);
+      expect(notifications.removed, [screenCheck]);
     },
   );
 }

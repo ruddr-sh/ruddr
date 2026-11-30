@@ -131,7 +131,7 @@ abstract final class ChatState {
     projectId: Projects.fieldNotebook.id,
     palette: Projects.fieldNotebook.palette,
     folder: '~/code/field_notebook',
-    latest: 'The list is ready to check in the live app.',
+    latest: 'Waiting for your answer.',
     latestAt: DateTime(2026, 11, 6, 14, 7),
     seed: 'a2bu',
   );
@@ -143,7 +143,7 @@ abstract final class ChatState {
     projectId: Projects.fieldNotebook.id,
     palette: Projects.fieldNotebook.palette,
     folder: '~/code/field_notebook',
-    latest: 'Round 3 of the review is up.',
+    latest: 'Ready for you to look at.',
     latestAt: DateTime(2026, 11, 6, 14, 5),
     seed: 'a2v6',
   );
@@ -167,7 +167,7 @@ abstract final class ChatState {
     projectId: Projects.fieldNotebook.id,
     palette: Projects.fieldNotebook.palette,
     folder: '~/code/field_notebook',
-    latest: 'Reorder by drag is in.',
+    latest: 'Its change is in.',
     latestAt: DateTime(2026, 11, 6, 12, 10),
     seed: 'a2ta',
   );
@@ -1302,7 +1302,7 @@ abstract final class ProjectState {
   /// When the page draws it: the chat state's 14:31.
   static final drawnAt = ChatState.drawnAt;
 
-  /// Contagens's implementer, at work on round 3.
+  /// Contagens's implementer, at work.
   static final implementer = TeamState.member(
     id: 61,
     name: 'implementer',
@@ -1312,7 +1312,7 @@ abstract final class ProjectState {
     agentId: 't51',
     state: AgentState.working,
     word: 'working',
-    status: "Applying round 3's decisions",
+    status: 'Working on its task',
   ).copyWith(context: const AgentContext(tokens: 96000, window: 272000));
 
   /// Contagens's reviewer, at work, its cache warm for the hour.
@@ -1326,13 +1326,13 @@ abstract final class ProjectState {
         agentId: 't52',
         state: AgentState.working,
         word: 'working',
-        status: "Second opinion on round 3's changes",
+        status: 'Looking over its changes',
       ).copyWith(
         context: const AgentContext(tokens: 33000, window: 600000),
         cacheWarmUntil: DateTime(2026, 11, 6, 15, 31),
       );
 
-  /// Contagens, done with round 3, over the idle rule's mark: the server
+  /// Contagens, done, over the idle rule's mark: the server
   /// times its compaction for 14:33.
   static final contagens =
       TeamState.teamOf(ChatState.contagens, [
@@ -1341,7 +1341,7 @@ abstract final class ProjectState {
       ]).copyWith(
         agentId: 't45',
         word: 'done',
-        status: 'Round 3 of the review is up',
+        status: 'Ready for you to look at',
         context: const AgentContext(tokens: 168000, window: 600000),
         cacheWarmUntil: DateTime(2026, 11, 6, 14, 43),
         autoCompact: true,
@@ -1358,13 +1358,13 @@ abstract final class ProjectState {
         seed: 'a2rr',
         agentId: 't53',
         word: 'done',
-        status: 'Captured the list at both widths',
+        status: 'Done with its turn',
       ).copyWith(
         context: const AgentContext(tokens: 52000, window: 600000),
         cacheWarmUntil: DateTime(2026, 11, 6, 15, 2),
       );
 
-  /// Observações, done, asking to run the app for you to check the list in.
+  /// Observações, done, asking to run the app for you.
   static final observacoes = TeamState.teamOf(ChatState.observacoes, [prototyper])
       .copyWith(
         approvals: [
@@ -1377,7 +1377,7 @@ abstract final class ProjectState {
         ],
         agentId: 't44',
         word: 'done',
-        status: 'The list is ready to check in the live app',
+        status: 'Waiting for your answer',
         context: const AgentContext(tokens: 74000, window: 600000),
         cacheWarmUntil: DateTime(2026, 11, 6, 15, 6),
       );
@@ -1391,7 +1391,7 @@ abstract final class ProjectState {
     seed: 'aauk',
     agentId: 't54',
     word: 'done',
-    status: 'Reorder by drag',
+    status: 'Done with its change',
   ).copyWith(context: const AgentContext(tokens: 38000, window: 272000));
 
   /// Cadernos, done, its cache cold since 13:10.
@@ -1399,7 +1399,7 @@ abstract final class ProjectState {
       TeamState.teamOf(ChatState.cadernos, [cadernosImplementer]).copyWith(
         agentId: 't46',
         word: 'done',
-        status: 'Reorder by drag is in',
+        status: 'Its change is in',
         context: const AgentContext(tokens: 61000, window: 600000),
         cacheWarmUntil: DateTime(2026, 11, 6, 13, 10),
       );

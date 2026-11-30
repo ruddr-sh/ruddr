@@ -758,7 +758,7 @@ void main() {
         tester,
         DecisionsPage.backend(
           decisions: DecisionsPage.decisionsWith(
-            DecisionsPage.listCheck.copyWith(state: DecisionState.settled),
+            DecisionsPage.screenCheck.copyWith(state: DecisionState.settled),
           ),
           threads: {
             ChatState.observacoes.id: [
@@ -768,7 +768,7 @@ void main() {
                 name: 'Bash',
                 summary: 'flutter run -d windows',
               ),
-              DecisionsPage.listCheckCard,
+              DecisionsPage.screenCheckCard,
               ToolCall(
                 id: 'wait',
                 at: DateTime(2026, 11, 6, 14, 7),
@@ -787,7 +787,7 @@ void main() {
         ChatState.observacoes.id,
       );
 
-      expect(cardWords(tester), ['Observações list', 'Done']);
+      expect(cardWords(tester), ['Observações screen', 'Done']);
     },
   );
 
@@ -955,7 +955,7 @@ void main() {
     setUp(
       () => backend = DecisionsPage.backend(
         threads: {
-          ChatState.observacoes.id: [DecisionsPage.listCheckCard],
+          ChatState.observacoes.id: [DecisionsPage.screenCheckCard],
         },
       ),
     );
@@ -970,8 +970,8 @@ void main() {
           'CHECK',
           'topic: Observacoes · C1',
           '14:06',
-          'Observações list',
-          'The list is ready to check in the live app.',
+          'Observações screen',
+          'Ready to check in the live app.',
           'Done',
           'Note',
         ]);
@@ -994,7 +994,7 @@ void main() {
         ],
         [
           [
-            DecisionsPage.listCheck.id,
+            DecisionsPage.screenCheck.id,
             DecisionEntryKind.answer,
             <String>[],
             1,
@@ -1011,14 +1011,14 @@ void main() {
       await tester.tap(
         find.descendant(
           of: decisionCard,
-          matching: find.text('Observações list'),
+          matching: find.text('Observações screen'),
         ),
       );
       await settle(tester);
 
       expect(
         wordsIn(tester, find.byType(DecisionPane)),
-        contains('Observações list'),
+        contains('Observações screen'),
       );
     });
 
@@ -1064,7 +1064,7 @@ void main() {
             'CHECK',
             'topic: Observacoes · C2',
             '14:08',
-            'Release Observações list',
+            'Release Observações screen',
             'It goes to the live app once you approve.',
             'Approve',
             'Note',
@@ -1110,7 +1110,7 @@ void main() {
           await deliver(tester);
           await settle(tester);
 
-          expect(cardWords(tester), ['Release Observações list', 'Approved']);
+          expect(cardWords(tester), ['Release Observações screen', 'Approved']);
         },
       );
     },
@@ -1166,11 +1166,11 @@ void main() {
         DecisionsPage.backend(
           threads: {
             ChatState.observacoes.id: [
-              DecisionsPage.listCheckCard,
+              DecisionsPage.screenCheckCard,
               DecisionLine(
                 id: 'decision:31:n1',
                 at: done.at,
-                decision: DecisionsPage.listCheck.id,
+                decision: DecisionsPage.screenCheck.id,
                 entry: done,
               ),
             ],
@@ -1225,7 +1225,7 @@ void main() {
         tester,
         DecisionsPage.backend(
           threads: {
-            ChatState.observacoes.id: [DecisionsPage.listCheckCard],
+            ChatState.observacoes.id: [DecisionsPage.screenCheckCard],
           },
         ),
         ChatState.observacoes.id,
@@ -1235,8 +1235,8 @@ void main() {
         'CHECK',
         'topic: Observacoes · C1',
         '14:06',
-        'Observações list',
-        'The list is ready to check in the live app.',
+        'Observações screen',
+        'Ready to check in the live app.',
         'Done',
         'Note',
       ]);
@@ -1263,7 +1263,7 @@ void main() {
         'CHECK',
         'topic: Observacoes · C2',
         '14:08',
-        'Release Observações list',
+        'Release Observações screen',
         'It goes to the live app once you approve.',
         'Approve',
         'Note',

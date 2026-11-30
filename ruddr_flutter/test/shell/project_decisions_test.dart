@@ -210,13 +210,13 @@ void main() {
               DecisionsView.reviewScreen,
               DecisionsView.knot,
               DecisionsView.kinds,
-              DecisionsView.pencil,
+              DecisionsView.herdrKind,
             ])
               decision.question,
           ]),
           [
             'Which kinds does Larch prototype with?',
-            'What replaces Pencil in field_notebook?',
+            'Which kind does herdr prototype with?',
             'Does the review screen edit code?',
             "Where does the first design's analysis run?",
           ],

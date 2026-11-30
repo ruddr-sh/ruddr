@@ -142,11 +142,11 @@ abstract final class PhoneDecisionPage {
     p13,
   ];
 
-  /// P13 the one decision waiting on you, beside Observações's sort order
-  /// and list check, which its agent goes on without.
+  /// P13 the one decision waiting on you, beside Observações's question
+  /// and screen check, which its agent goes on without.
   static final p13Alone = [
-    DecisionsPage.sortOrder,
-    DecisionsPage.listCheck,
+    DecisionsPage.observacoesQuestion,
+    DecisionsPage.screenCheck,
     p13,
   ];
 

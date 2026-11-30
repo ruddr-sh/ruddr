@@ -38,7 +38,11 @@ import '../support/system.dart';
 /// on without and [waiting], the decisions that wait on you, telling the
 /// time of what it takes as 14:41.
 FakeBackend backendWaiting(List<Decision> waiting) => DecisionsPage.backend(
-  decisions: [DecisionsPage.sortOrder, DecisionsPage.listCheck, ...waiting],
+  decisions: [
+    DecisionsPage.observacoesQuestion,
+    DecisionsPage.screenCheck,
+    ...waiting,
+  ],
   clock: Clock.fixed(DateTime(2026, 11, 6, 14, 41)),
 );
 
@@ -325,26 +329,26 @@ void main() {
   });
 
   group(
-    "Given Observações's list check shown on its card in the chat and in the side panel, its sort order, Not blocking, on you too, and P8 waiting on you in Design pages,",
+    "Given Observações's screen check shown on its card in the chat and in the side panel, its question, Not blocking, on you too, and P8 waiting on you in Design pages,",
     () {
       late FakeBackend backend;
 
       setUp(
         () => backend = DecisionsPage.backend(
           decisions: [
-            DecisionsPage.listCheck,
-            DecisionsPage.sortOrder,
+            DecisionsPage.screenCheck,
+            DecisionsPage.observacoesQuestion,
             DecisionsPage.p8,
           ],
           threads: {
-            ChatState.observacoes.id: [DecisionsPage.listCheckCard],
+            ChatState.observacoes.id: [DecisionsPage.screenCheckCard],
           },
         ),
       );
 
       testWidgets('when Done is clicked on its card, '
-          'then the panel shows the sort order.', (tester) async {
-        await showInChatAndPanel(tester, backend, DecisionsPage.listCheck);
+          'then the panel shows the question.', (tester) async {
+        await showInChatAndPanel(tester, backend, DecisionsPage.screenCheck);
 
         await tester.tap(
           find.descendant(
@@ -354,7 +358,7 @@ void main() {
         );
         await settle(tester);
 
-        expect(paneOf(DecisionsPage.sortOrder.id), findsOneWidget);
+        expect(paneOf(DecisionsPage.observacoesQuestion.id), findsOneWidget);
       });
     },
   );

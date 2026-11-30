@@ -132,13 +132,13 @@ void main() {
     );
   });
 
-  testWidgets("Given Observações's list, a check its agent goes on without, "
+  testWidgets("Given Observações's screen, a check its agent goes on without, "
       'when it shows in the side panel, '
       'then its header says it is not blocking.', (tester) async {
     await showDecision(
       tester,
       DecisionsPage.backend(),
-      DecisionsPage.listCheck.id,
+      DecisionsPage.screenCheck.id,
     );
 
     expect(

@@ -148,18 +148,18 @@ void main() {
   );
 
   group(
-    "Given the screen of Observações's list, a check, nothing else on you, Seen it. written in its field with the keyboard up,",
+    "Given the screen of Observações's screen check, nothing else on you, Seen it. written in its field with the keyboard up,",
     () {
       late FakeBackend backend;
 
       setUp(
         () => backend = PhoneDecisionPage.backend(
-          decisions: [DecisionsPage.listCheck],
+          decisions: [DecisionsPage.screenCheck],
         ),
       );
 
       Future<void> showWritten(WidgetTester tester) async {
-        await showPhoneDecision(tester, backend, DecisionsPage.listCheck.id);
+        await showPhoneDecision(tester, backend, DecisionsPage.screenCheck.id);
         await tester.showKeyboard(questionField);
         await tester.enterText(questionField, 'Seen it.');
         await tester.pump();
@@ -186,15 +186,15 @@ void main() {
   );
 
   testWidgets(
-    "Given the screen of Observações's list, a check, a server that refuses answers to it as settled already, and Seen it. written in its field with the keyboard up, "
+    "Given the screen of Observações's screen check, a server that refuses answers to it as settled already, and Seen it. written in its field with the keyboard up, "
     'when you tap Done, '
     'then the keyboard stays up.',
     (tester) async {
       final backend = PhoneDecisionPage.backend(
-        decisions: [DecisionsPage.listCheck],
+        decisions: [DecisionsPage.screenCheck],
       );
-      backend.refusals[DecisionsPage.listCheck.id] = 'C1 is settled already';
-      await showPhoneDecision(tester, backend, DecisionsPage.listCheck.id);
+      backend.refusals[DecisionsPage.screenCheck.id] = 'C1 is settled already';
+      await showPhoneDecision(tester, backend, DecisionsPage.screenCheck.id);
       await tester.showKeyboard(questionField);
       await tester.enterText(questionField, 'Seen it.');
       await tester.pump();

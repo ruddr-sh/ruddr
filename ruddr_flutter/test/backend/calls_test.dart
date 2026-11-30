@@ -10,8 +10,8 @@ import '../support/fake_api.dart';
 import '../support/heard.dart';
 import 'server_backend_test.dart' show backendOver;
 
-/// Observações's list, a check for you, as the server shows it in a toast.
-final listCheck = wire.CallView(
+/// Observações's screen, a check for you, as the server shows it in a toast.
+final screenCheck = wire.CallView(
   id: 41,
   type: wire.CallType.decision,
   chatId: 4,
@@ -22,7 +22,7 @@ final listCheck = wire.CallView(
   avatarSeed: 'a2bu',
   projectName: 'field_notebook',
   decisionKind: wire.DecisionKind.check,
-  title: 'Observações list',
+  title: 'Observações screen',
 );
 
 /// A call as the server sends it on the calls' stream.
@@ -61,7 +61,7 @@ void main() {
 
     test('when the server calls a check on Observações, '
         'then the app has its item, its words and how to show it.', () async {
-      await api.tellCall(called(listCheck));
+      await api.tellCall(called(screenCheck));
       final call = calls.said.single;
 
       expect(call.id, 41);
@@ -73,7 +73,7 @@ void main() {
       expect(call.showAs, CallShow.toast);
       expect(
         (call.chatName, call.avatarSeed, call.project, call.title),
-        ('Observações', 'a2bu', 'field_notebook', 'Observações list'),
+        ('Observações', 'a2bu', 'field_notebook', 'Observações screen'),
       );
       expect(call.kind, 'Ready to check');
     });
@@ -83,9 +83,9 @@ void main() {
       "then the app has Observações's check alone.",
       () async {
         await api.tellCall(
-          called(listCheck.copyWith(id: 40, type: wire.CallType.unknown)),
+          called(screenCheck.copyWith(id: 40, type: wire.CallType.unknown)),
         );
-        await api.tellCall(called(listCheck));
+        await api.tellCall(called(screenCheck));
 
         expect([for (final call in calls.said) call.id], [41]);
       },
@@ -96,7 +96,7 @@ void main() {
       'then the app has no call.',
       () async {
         await api.tellCall(
-          wire.CallEvent(kind: wire.CallEventKind.unknown, call: listCheck),
+          wire.CallEvent(kind: wire.CallEventKind.unknown, call: screenCheck),
         );
 
         expect(calls.said, isEmpty);
@@ -108,7 +108,7 @@ void main() {
       'then the app has the call, with no way to show it.',
       () async {
         await api.tellCall(
-          called(listCheck.copyWith(showAs: wire.CallShow.unknown)),
+          called(screenCheck.copyWith(showAs: wire.CallShow.unknown)),
         );
 
         expect(calls.said.single.showAs, isNull);
@@ -156,7 +156,7 @@ void main() {
         final opened = api.callsOpened;
         await api.close();
         await opened;
-        await api.tellCall(called(listCheck));
+        await api.tellCall(called(screenCheck));
 
         expect([for (final call in calls.said) call.id], [41]);
       },
@@ -168,9 +168,8 @@ void main() {
 
     setUp(() {
       api = FakeApi()
-        ..callReads[(4, wire.CallType.decision, 31, null)] = listCheck.copyWith(
-          showAs: null,
-        );
+        ..callReads[(4, wire.CallType.decision, 31, null)] = screenCheck
+            .copyWith(showAs: null);
     });
 
     test("when the phone reads the check's call, "
@@ -181,7 +180,7 @@ void main() {
 
       expect(
         (call?.heading, call?.title),
-        ('Observações · Ready to check', 'Observações list'),
+        ('Observações · Ready to check', 'Observações screen'),
       );
     });
 

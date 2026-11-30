@@ -363,7 +363,7 @@ void main() {
   );
 
   testWidgets(
-    "Given Observações's sort order and list check going on without you, on the desktop, "
+    "Given Observações's question and screen check going on without you, on the desktop, "
     'when the mouse rests on its row in Not blocking, '
     'then no card shows.',
     (tester) async {
@@ -379,9 +379,9 @@ void main() {
   );
 
   testWidgets(
-    "Given Observações's sort order, from 14:19, and list check, from 14:06, going on without you, on the desktop, "
+    "Given Observações's question, from 14:19, and screen check, from 14:06, going on without you, on the desktop, "
     'when its row in Not blocking is clicked, '
-    'then the sort order, the newest, opens in the side panel.',
+    'then the question, the newest, opens in the side panel.',
     (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: DecisionsPage.backend());
@@ -393,7 +393,8 @@ void main() {
       expect(
         find.byWidgetPredicate(
           (widget) =>
-              widget is DecisionPane && widget.id == DecisionsPage.sortOrder.id,
+              widget is DecisionPane &&
+              widget.id == DecisionsPage.observacoesQuestion.id,
         ),
         findsOneWidget,
       );

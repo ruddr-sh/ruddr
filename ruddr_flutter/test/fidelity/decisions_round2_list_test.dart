@@ -79,7 +79,7 @@ final p8 = Decision(
 
 /// The list's decisions: Design pages' P10, the decisions page's P9 and
 /// P10, and P8; Brief's P3; Search's page's E1 and, once its agent opened
-/// it, E2; and Observações's sort order and list check, which go on without
+/// it, E2; and Observações's question and screen check, which go on without
 /// you.
 List<Decision> listDecisions({required bool e2Opened}) => [
   p10,
@@ -89,8 +89,8 @@ List<Decision> listDecisions({required bool e2Opened}) => [
   DecisionsPage.p3,
   e1,
   if (e2Opened) e2,
-  DecisionsPage.sortOrder,
-  DecisionsPage.listCheck,
+  DecisionsPage.observacoesQuestion,
+  DecisionsPage.screenCheck,
 ];
 
 /// The card state's chats, Brief seen at 14:00, after P3 came, and Triage

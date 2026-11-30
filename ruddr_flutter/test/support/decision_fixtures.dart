@@ -317,11 +317,11 @@ abstract final class DecisionsPage {
     ),
   ];
 
-  /// Observações's list's card in its chat, at 14:06.
-  static final listCheckCard = DecisionCard(
+  /// Observações's screen check's card in its chat, at 14:06.
+  static final screenCheckCard = DecisionCard(
     id: 'decision:31',
     at: DateTime(2026, 11, 6, 14, 6),
-    decision: listCheck.id,
+    decision: screenCheck.id,
   );
 
   /// Brief's thread as the page's several state draws it: the coordinator's
@@ -366,7 +366,7 @@ abstract final class DecisionsPage {
         id: 'ctx',
         text:
             'Each stands on its own, so any mix can start. The spike only '
-            'matters while C is the pick for field_notebook:\n'
+            'matters while C is the pick:\n'
             '\n'
             '[[PROTOTYPES.md:113-116]]',
       ),
@@ -384,7 +384,7 @@ abstract final class DecisionsPage {
         id: '3',
         title: 'A spike before C',
         text:
-            "Redraw medições' 3 open decision rows, 7 frames, in rfw, and "
+            "Redraw three of herdr's rows, 7 frames, in rfw, and "
             'measure them the same way.',
         recommended: true,
       ),
@@ -398,13 +398,10 @@ abstract final class DecisionsPage {
     reference: 'PROTOTYPES.md:113-116',
     firstLine: 113,
     lines: [
-      '- **field_notebook: C on a B harness to replace Pencil, with B for '
-          'decisions',
-      '  about interactions.** It keeps the Pencil way of working (screens '
-          'built from',
-      '  one component library, as data) without the second copy, and its '
-          '130 or so',
-      '  screens make the bindings worth it.',
+      '- **C on a B harness, with B for decisions about interactions.** It',
+      '  keeps screens built from one component library, as data,',
+      '  without a second copy, and the bindings pay for themselves',
+      '  once there are enough screens.',
     ],
   );
 
@@ -431,9 +428,9 @@ abstract final class DecisionsPage {
     ],
   );
 
-  /// Observações's sort order, which its agent goes on without, with A,
+  /// Observações's question, which its agent goes on without, with A,
   /// since 14:19.
-  static final sortOrder = Decision(
+  static final observacoesQuestion = Decision(
     id: const DecisionId(30),
     project: Projects.fieldNotebook.id,
     topic: 'observacoes',
@@ -446,17 +443,17 @@ abstract final class DecisionsPage {
     openedAt: DateTime(2026, 11, 6, 14, 19),
   );
 
-  static final sortOrderView = DecisionView(
+  static final observacoesQuestionView = DecisionView(
     version: 1,
     blocks: const [
-      DecisionBlock(id: 'q', text: 'Observações: sort order'),
-      DecisionBlock(id: 'A', title: 'Newest first', recommended: true),
-      DecisionBlock(id: 'B', title: 'By amount'),
+      DecisionBlock(id: 'q', text: 'Observações: which way?'),
+      DecisionBlock(id: 'A', title: 'The first way', recommended: true),
+      DecisionBlock(id: 'B', title: 'The second way'),
     ],
   );
 
-  /// Observações's list, a check for you, since 14:06.
-  static final listCheck = Decision(
+  /// Observações's screen, a check for you, since 14:06.
+  static final screenCheck = Decision(
     id: const DecisionId(31),
     project: Projects.fieldNotebook.id,
     topic: 'observacoes',
@@ -468,14 +465,11 @@ abstract final class DecisionsPage {
     openedAt: DateTime(2026, 11, 6, 14, 6),
   );
 
-  static final listCheckView = DecisionView(
+  static final screenCheckView = DecisionView(
     version: 1,
     blocks: const [
-      DecisionBlock(id: 'q', text: 'Observações list'),
-      DecisionBlock(
-        id: 'ctx',
-        text: 'The list is ready to check in the live app.',
-      ),
+      DecisionBlock(id: 'q', text: 'Observações screen'),
+      DecisionBlock(id: 'ctx', text: 'Ready to check in the live app.'),
     ],
   );
 
@@ -492,13 +486,13 @@ abstract final class DecisionsPage {
     checkAnswer: CheckAnswer.approve,
     latestVersion: 1,
     openedAt: DateTime(2026, 11, 6, 14, 8),
-    question: 'Release Observações list',
+    question: 'Release Observações screen',
   );
 
   static final releaseCheckView = DecisionView(
     version: 1,
     blocks: const [
-      DecisionBlock(id: 'q', text: 'Release Observações list'),
+      DecisionBlock(id: 'q', text: 'Release Observações screen'),
       DecisionBlock(
         id: 'ctx',
         text: 'It goes to the live app once you approve.',
@@ -747,13 +741,13 @@ abstract final class DecisionsPage {
 
   /// The card state's decisions, in the order they were opened, and their
   /// views.
-  static final decisions = [p3, sortOrder, listCheck, search, p8];
+  static final decisions = [p3, observacoesQuestion, screenCheck, search, p8];
 
   static final views = {
     p3.id: p3View,
     search.id: searchView,
-    sortOrder.id: sortOrderView,
-    listCheck.id: listCheckView,
+    observacoesQuestion.id: observacoesQuestionView,
+    screenCheck.id: screenCheckView,
     releaseCheck.id: releaseCheckView,
     p8.id: p8View,
     p10.id: p10View,

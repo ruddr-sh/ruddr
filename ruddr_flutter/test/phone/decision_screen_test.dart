@@ -292,13 +292,16 @@ void main() {
   });
 
   group(
-    "Given Observações's sort order in Not blocking on Home, nothing waiting on you,",
+    "Given Observações's question in Not blocking on Home, nothing waiting on you,",
     () {
       late FakeBackend backend;
 
       setUp(
         () => backend = PhoneDecisionPage.backend(
-          decisions: [DecisionsPage.sortOrder, DecisionsPage.listCheck],
+          decisions: [
+            DecisionsPage.observacoesQuestion,
+            DecisionsPage.screenCheck,
+          ],
         ),
       );
 
@@ -308,12 +311,12 @@ void main() {
 
         await tapAndSettle(tester, find.text('Goes on with A, and a check'));
 
-        expect(onDecision(find.text('Observações: sort order')), findsOneWidget);
+        expect(onDecision(find.text('Observações: which way?')), findsOneWidget);
       });
 
       testWidgets(
         'when you tap its row, choose A and tap Answer, '
-        "then its screen goes, with no list check's, as it opened before it.",
+        "then its screen goes, with no screen check's, as it opened before it.",
         (tester) async {
           await showHome(tester, backend);
 
@@ -549,7 +552,7 @@ void main() {
     (tester) async {
       final backend = PhoneDecisionPage.backend(
         threads: {
-          ChatState.observacoes.id: [DecisionsPage.listCheckCard],
+          ChatState.observacoes.id: [DecisionsPage.screenCheckCard],
         },
       );
       await showHome(tester, backend);
@@ -1455,8 +1458,8 @@ void main() {
       setUp(
         () => backend = PhoneDecisionPage.backend(
           decisions: [
-            DecisionsPage.sortOrder,
-            DecisionsPage.listCheck,
+            DecisionsPage.observacoesQuestion,
+            DecisionsPage.screenCheck,
             DecisionsPage.p3,
           ],
         ),
@@ -1577,38 +1580,38 @@ void main() {
   });
 
   group(
-    "Given the screen of Observações's list, a check, nothing else on you,",
+    "Given the screen of Observações's screen check, nothing else on you,",
     () {
       late FakeBackend backend;
 
       setUp(
         () => backend = PhoneDecisionPage.backend(
-          decisions: [DecisionsPage.listCheck],
+          decisions: [DecisionsPage.screenCheck],
         ),
       );
 
       testWidgets('when it shows, '
           'then it has no dots, its one page the question.', (tester) async {
-        await showPhoneDecision(tester, backend, DecisionsPage.listCheck.id);
+        await showPhoneDecision(tester, backend, DecisionsPage.screenCheck.id);
 
         expect(find.bySemanticsLabel('The question'), findsNothing);
       });
 
       testWidgets('when you tap Done, '
           'then the server takes your answer as done.', (tester) async {
-        await showPhoneDecision(tester, backend, DecisionsPage.listCheck.id);
+        await showPhoneDecision(tester, backend, DecisionsPage.screenCheck.id);
 
         await tapAndSettle(tester, onDecision(find.text('Done')));
 
         final (id, answer) = backend.decided.single;
-        expect(id, DecisionsPage.listCheck.id);
+        expect(id, DecisionsPage.screenCheck.id);
         expect(answer.kind, DecisionEntryKind.answer);
         expect(answer.options, isEmpty);
       });
 
       testWidgets('when you tap Done, '
           'then its screen goes, as ← takes it.', (tester) async {
-        await showPhoneDecision(tester, backend, DecisionsPage.listCheck.id);
+        await showPhoneDecision(tester, backend, DecisionsPage.screenCheck.id);
 
         await tapAndSettle(tester, onDecision(find.text('Done')));
 
@@ -1618,13 +1621,13 @@ void main() {
   );
 
   testWidgets(
-    "Given the screen of Observações's list, a check, and a server that refuses answers to it as settled already, "
+    "Given the screen of Observações's screen check, and a server that refuses answers to it as settled already, "
     'when you tap Done, '
     'then the screen stays, saying why it was not sent.',
     (tester) async {
       final backend = PhoneDecisionPage.backend();
-      backend.refusals[DecisionsPage.listCheck.id] = 'C1 is settled already';
-      await showPhoneDecision(tester, backend, DecisionsPage.listCheck.id);
+      backend.refusals[DecisionsPage.screenCheck.id] = 'C1 is settled already';
+      await showPhoneDecision(tester, backend, DecisionsPage.screenCheck.id);
 
       await tapAndSettle(tester, onDecision(find.text('Done')));
 
@@ -1642,7 +1645,10 @@ void main() {
 
       setUp(
         () => backend = PhoneDecisionPage.backend(
-          decisions: [DecisionsPage.sortOrder, DecisionsPage.releaseCheck],
+          decisions: [
+            DecisionsPage.observacoesQuestion,
+            DecisionsPage.releaseCheck,
+          ],
         ),
       );
 

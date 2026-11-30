@@ -498,7 +498,7 @@ final mentionCall = Call(
   item: CallItem(
     CallType.decision,
     MentionsPage.designPages.id,
-    decision: DecisionsPage.sortOrder.id,
+    decision: DecisionsPage.observacoesQuestion.id,
   ),
   at: CallsPage.at,
   showAs: CallShow.toast,

@@ -218,7 +218,7 @@ void main() {
 
       expect(
         inRow(
-          'C2. Release Observações list',
+          'C2. Release Observações screen',
           find.text('you approved · waits on Observações'),
         ),
         findsOneWidget,
@@ -244,7 +244,7 @@ void main() {
       await clickRow(tester, 'Observacoes');
 
       expect(
-        inRow('C2. Release Observações list', find.text('Approved')),
+        inRow('C2. Release Observações screen', find.text('Approved')),
         findsOneWidget,
       );
     },

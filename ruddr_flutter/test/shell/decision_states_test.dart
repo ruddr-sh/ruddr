@@ -85,11 +85,11 @@ class HeldAnswersBackend extends FakeBackend {
   }
 }
 
-/// Observações's sort order and list check, which its agent goes on
+/// Observações's question and screen check, which its agent goes on
 /// without, and [waiting], the decisions that wait on you.
 List<Decision> onlyWaiting(List<Decision> waiting) => [
-  DecisionsPage.sortOrder,
-  DecisionsPage.listCheck,
+  DecisionsPage.observacoesQuestion,
+  DecisionsPage.screenCheck,
   ...waiting,
 ];
 
@@ -376,19 +376,21 @@ void main() {
   });
 
   group(
-    "Given Observações's list, a check, in the side panel, nothing else on you, at 14:41,",
+    "Given Observações's screen, a check, in the side panel, nothing else on you, at 14:41,",
     () {
       late FakeBackend backend;
 
-      setUp(() => backend = backendWith([DecisionsPage.listCheck], at: at1441));
+      setUp(
+        () => backend = backendWith([DecisionsPage.screenCheck], at: at1441),
+      );
 
       testWidgets('when you click Done and open it again, '
           'then its pill reads Done · waits on Observações.', (tester) async {
-        await showDecision(tester, backend, DecisionsPage.listCheck.id);
+        await showDecision(tester, backend, DecisionsPage.screenCheck.id);
 
         await clickFoot(tester, 'Done');
         await settle(tester);
-        await openAgain(tester, DecisionsPage.listCheck.id);
+        await openAgain(tester, DecisionsPage.screenCheck.id);
 
         expect(
           inPanel(find.text('Done · waits on Observações')),
@@ -398,11 +400,11 @@ void main() {
 
       testWidgets('when you click Done and open it again, '
           'then its band says it waits on Observações.', (tester) async {
-        await showDecision(tester, backend, DecisionsPage.listCheck.id);
+        await showDecision(tester, backend, DecisionsPage.screenCheck.id);
 
         await clickFoot(tester, 'Done');
         await settle(tester);
-        await openAgain(tester, DecisionsPage.listCheck.id);
+        await openAgain(tester, DecisionsPage.screenCheck.id);
 
         expect(
           inPanel(
@@ -417,11 +419,11 @@ void main() {
 
       testWidgets('when you click Done and open it again, '
           'then the field offers Done no more.', (tester) async {
-        await showDecision(tester, backend, DecisionsPage.listCheck.id);
+        await showDecision(tester, backend, DecisionsPage.screenCheck.id);
 
         await clickFoot(tester, 'Done');
         await settle(tester);
-        await openAgain(tester, DecisionsPage.listCheck.id);
+        await openAgain(tester, DecisionsPage.screenCheck.id);
 
         expect(footButton('Done'), findsNothing);
       });
@@ -583,16 +585,16 @@ void main() {
   );
 
   group(
-    "Given Observações's list check on its card in the chat and in the side panel, its answers on their way until the server takes them,",
+    "Given Observações's screen check on its card in the chat and in the side panel, its answers on their way until the server takes them,",
     () {
       late HeldAnswersBackend backend;
 
       setUp(
         () => backend = HeldAnswersBackend(
-          decisions: [DecisionsPage.listCheck],
-          views: {DecisionsPage.listCheck.id: DecisionsPage.listCheckView},
+          decisions: [DecisionsPage.screenCheck],
+          views: {DecisionsPage.screenCheck.id: DecisionsPage.screenCheckView},
           threads: {
-            ChatState.observacoes.id: [DecisionsPage.listCheckCard],
+            ChatState.observacoes.id: [DecisionsPage.screenCheckCard],
           },
         ),
       );
@@ -602,7 +604,7 @@ void main() {
         await pumpApp(tester, backend: backend);
         await readDecisions(tester);
         await showChat(tester, ChatState.observacoes.id);
-        openDecision(tester, DecisionsPage.listCheck.id);
+        openDecision(tester, DecisionsPage.screenCheck.id);
         await tester.pump();
         await settle(tester);
       }
@@ -625,7 +627,7 @@ void main() {
           backend.release.complete();
           await deliver(tester);
           await settle(tester);
-          await openAgain(tester, DecisionsPage.listCheck.id);
+          await openAgain(tester, DecisionsPage.screenCheck.id);
 
           expect(inPanel(find.textContaining('Not sent')), findsNothing);
         },
@@ -644,7 +646,7 @@ void main() {
           backend.release.complete();
           await deliver(tester);
           await settle(tester);
-          await openAgain(tester, DecisionsPage.listCheck.id);
+          await openAgain(tester, DecisionsPage.screenCheck.id);
 
           expect(inPanel(find.textContaining('Not sent')), findsNothing);
         },

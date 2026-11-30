@@ -114,7 +114,7 @@ abstract final class DecisionsView {
     question: 'Which kinds does Larch prototype with?',
     goesOnTitle: 'The harness',
   );
-  static final pencil = Decision(
+  static final herdrKind = Decision(
     id: const DecisionId(104),
     project: Projects.herdr.id,
     topic: 'prototypes',
@@ -125,7 +125,7 @@ abstract final class DecisionsView {
     latestVersion: 1,
     goesOnWith: 'C',
     openedAt: DateTime(2026, 11, 6, 10, 24),
-    question: 'What replaces Pencil in field_notebook?',
+    question: 'Which kind does herdr prototype with?',
     goesOnTitle: 'rfw on the harness',
   );
 
@@ -278,7 +278,7 @@ abstract final class DecisionsView {
     ...interview,
     nextSteps,
     kinds,
-    pencil,
+    herdrKind,
     reviewScreen,
     knot,
     ...shell,

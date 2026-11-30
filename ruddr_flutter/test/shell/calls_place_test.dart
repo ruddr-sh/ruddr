@@ -294,7 +294,7 @@ void main() {
     await readDecisions(tester);
     await showChat(tester, ChatState.search.id);
 
-    openDecision(tester, DecisionsPage.listCheck.id, expanded: true);
+    openDecision(tester, DecisionsPage.screenCheck.id, expanded: true);
     await deliver(tester);
 
     expect(
@@ -318,7 +318,7 @@ void main() {
       await readDecisions(tester);
       await showChat(tester, ChatState.search.id);
 
-      openDecision(tester, DecisionsPage.listCheck.id);
+      openDecision(tester, DecisionsPage.screenCheck.id);
       await deliver(tester);
       await settle(tester);
 
@@ -338,7 +338,7 @@ void main() {
       await readDecisions(tester);
       await showChat(tester, ChatState.search.id);
 
-      openDecision(tester, DecisionsPage.listCheck.id);
+      openDecision(tester, DecisionsPage.screenCheck.id);
       await deliver(tester);
       await settle(tester);
 

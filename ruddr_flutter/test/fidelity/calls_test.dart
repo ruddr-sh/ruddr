@@ -51,7 +51,7 @@ Future<void> drawToastOnPhone(
 /// Makes Observações's check to the app on [backend], and lets its toast
 /// come to rest.
 Future<void> letToastIn(WidgetTester tester, FakeBackend backend) async {
-  backend.call(CallsPage.listCheck);
+  backend.call(CallsPage.screenCheck);
   await tester.pump();
   await tester.pump();
   await tester.pump(motionLimit);

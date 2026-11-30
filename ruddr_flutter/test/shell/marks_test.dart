@@ -216,14 +216,14 @@ FakeBackend patchedP3() {
   );
 }
 
-/// P1, Observações's sort order, called with its question written with
+/// P1, Observações's question, called with its question written with
 /// marks.
 final markedCall = Call(
   id: 48,
   item: CallItem(
     CallType.decision,
     ChatState.observacoes.id,
-    decision: DecisionsPage.sortOrder.id,
+    decision: DecisionsPage.observacoesQuestion.id,
   ),
   at: CallsPage.at,
   showAs: CallShow.toast,
@@ -1172,7 +1172,7 @@ void main() {
   );
 
   testWidgets(
-    "Given P1's call, Observações's sort order, its question written with bold, code, a link, a list and a code block, "
+    "Given P1's call, from Observações, its question written with bold, code, a link, a list and a code block, "
     'when it comes in as a toast, '
     "then the toast reads Decision and the question's first line with its marks.",
     (tester) async {
@@ -1189,7 +1189,7 @@ void main() {
   );
 
   test(
-    "Given P1's call, Observações's sort order, its question written with bold, code, a link, a list and a code block, "
+    "Given P1's call, from Observações, its question written with bold, code, a link, a list and a code block, "
     "when it is written as Windows' notification, "
     "then its text reads the question's first line's words without their marks.",
     () {
@@ -1200,7 +1200,7 @@ void main() {
   );
 
   test(
-    "Given P1's call, Observações's sort order, its question written with bold, code, a link, a list and a code block, "
+    "Given P1's call, from Observações, its question written with bold, code, a link, a list and a code block, "
     "when the phone's notification reads it, "
     "then its body reads the question's first line's words without their marks.",
     () {

@@ -22,13 +22,13 @@ abstract final class CallsPage {
   /// When they're made: the chat state's 14:31.
   static final at = ChatState.drawnAt;
 
-  /// Observações's list, a check for you: the Decision lands state's toast.
-  static final listCheck = Call(
+  /// Observações's screen, a check for you: the Decision lands state's toast.
+  static final screenCheck = Call(
     id: 41,
     item: CallItem(
       CallType.decision,
       ChatState.observacoes.id,
-      decision: DecisionsPage.listCheck.id,
+      decision: DecisionsPage.screenCheck.id,
     ),
     at: at,
     showAs: CallShow.toast,
@@ -36,7 +36,7 @@ abstract final class CallsPage {
     avatarSeed: ChatState.observacoes.seed!,
     project: ChatState.observacoes.project,
     decisionKind: DecisionKind.check,
-    title: 'Observações list',
+    title: 'Observações screen',
   );
 
   /// Search's empty state, a decision its agent waits for: the Calls

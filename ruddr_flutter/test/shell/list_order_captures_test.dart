@@ -41,7 +41,7 @@ FakeBackend inOrder() => FakeBackend(
     ),
     ChatState.designPages.copyWith(machineAtWork: true, newsAt: at(14, 25)),
     ChatState.observacoes.copyWith(
-      latest: 'The totals are right now.',
+      latest: 'Done, as you asked.',
       latestAt: at(14, 30),
       newsAt: at(14, 30),
       forYouAt: at(14, 30),

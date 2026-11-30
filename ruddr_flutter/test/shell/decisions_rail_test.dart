@@ -128,7 +128,7 @@ void main() {
   });
 
   testWidgets(
-    "Given the card state, with Observações's sort order going on with A since 14:19 and its check since 14:06, "
+    "Given the card state, with Observações's question going on with A since 14:19 and its check since 14:06, "
     'when the rail shows, '
     "then Not blocking lists Observações's row, since its newest, with the option its agent goes on with and its check.",
     (tester) async {

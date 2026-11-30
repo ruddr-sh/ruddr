@@ -158,7 +158,7 @@ void main() {
     );
 
     testWidgets(
-      "when Observações's agent opens its sort order, going on without you, "
+      "when Observações's agent opens its question, going on without you, "
       "then Observações's row in Not blocking has the dot.",
       (tester) async {
         await startOn(tester, backend);
@@ -166,7 +166,7 @@ void main() {
         await agentsChange(tester, backend, [
           DecisionsPage.p3,
           DecisionsPage.p8,
-          DecisionsPage.sortOrder,
+          DecisionsPage.observacoesQuestion,
         ]);
 
         expect(
