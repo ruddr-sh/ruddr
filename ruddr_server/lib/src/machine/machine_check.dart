@@ -15,8 +15,9 @@ const checkArgument = '--check';
 /// Its lines are for `install.sh` to read, their fields split by tabs:
 ///
 /// - `found`, a tool's name and its full path, for each tool found;
-/// - `missing`, what's missing (a tool's name, `shell` or `settings`),
-///   what that turns off for a tool, empty for any other, and its words;
+/// - `missing`, what's missing (a tool's name, `cli` for the agents' CLI,
+///   `shell` or `settings`), what that turns off for a tool, empty for any
+///   other, and its words;
 /// - `shell`, and your login shell as the server takes it, its full path,
 ///   empty when none is known: `RUDDR_SHELL`, the settings file's or the
 ///   system's, as [ThisMachine.shell] has it, for the install to start hc's

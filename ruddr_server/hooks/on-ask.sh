@@ -11,7 +11,7 @@
 [ "${RUDDR_AGENT_KIND:-claude}" = claude ] || { cat >/dev/null; exit 0; }
 j=$(cat)
 [ "$(printf '%s' "$j" | jq -r '.tool_name // empty' 2>/dev/null)" = AskUserQuestion ] || exit 0
-if why=$(printf '%s' "$j" | jq -c '.tool_input // {}' 2>/dev/null | ruddr decision ask 2>&1); then
+if why=$(printf '%s' "$j" | jq -c '.tool_input // {}' 2>/dev/null | "${RUDDR_CLI:-ruddr}" decision ask 2>&1); then
   jq -cn --arg m "$why" \
     '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $m}}'
 else

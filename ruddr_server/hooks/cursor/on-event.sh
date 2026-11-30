@@ -109,7 +109,7 @@ if [ "${RUDDR_AGENT:-}" = 1 ] && [ "${RUDDR_AGENT_KIND:-}" = cursor ]; then
     stop) rm -f "$folder/commands/"* ;;
   esac
   if [ "$event" = preCompact ] && [ -n "${HC_TERMINAL_ID:-}" ]; then
-    hc label "$HC_TERMINAL_ID" "ruddr.summarized=$(date +%s%3N)" >/dev/null 2>&1
+    "${RUDDR_HC:-hc}" label "$HC_TERMINAL_ID" "ruddr.summarized=$(date +%s%3N)" >/dev/null 2>&1
   fi
 fi
 printf '%s\n' "$answer"

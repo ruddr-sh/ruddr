@@ -16,7 +16,7 @@ path=$(printf '%s' "$j" | jq -r '.transcript_path // empty')
 src=$(printf '%s' "$j" | jq -r '.source // "startup"')
 # One label per session as well, so a snapshot after a missed event still lists
 # every transcript (§9.1).
-hc label "$HC_TERMINAL_ID" \
+"${RUDDR_HC:-hc}" label "$HC_TERMINAL_ID" \
   "ruddr.session=$sid" "ruddr.transcript=$path" "ruddr.source=$src" \
   "ruddr.s.$sid=$(jq -cn --arg p "$path" --arg s "$src" --arg t "$(date +%s%3N)" \
     '{path: $p, source: $s, at: ($t | tonumber)}')" >/dev/null 2>&1

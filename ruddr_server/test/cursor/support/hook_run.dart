@@ -69,23 +69,37 @@ String hcEvents(String terminal, List<(String, Object?)> events) => [
 /// agent's terminal; its folders are scratch ones of its own, removed
 /// after the test or group that made it (mechanics only).
 final class HookRun {
-  HookRun._(this.root);
+  HookRun._(this.root, this.commands);
 
-  static Future<HookRun> create() async {
+  /// With the fake `hc` and `ruddr` on the hooks' PATH, or, with
+  /// [commandsOnPath] false, in a folder of their own off it, where only
+  /// their full paths, [hc] and [cli], reach them.
+  static Future<HookRun> create({bool commandsOnPath = true}) async {
     final root = await Directory.systemTemp.createTemp('hook-run.');
     addTearDown(() => root.delete(recursive: true));
+    final commands = '${root.path}/${commandsOnPath ? 'bin' : 'given'}';
     await Directory('${root.path}/bin').create();
-    final hc = File('${root.path}/bin/hc');
+    await Directory(commands).create(recursive: true);
+    final hc = File('$commands/hc');
     await hc.writeAsString(fakeCommands);
-    final ruddr = File('${root.path}/bin/ruddr');
+    final ruddr = File('$commands/ruddr');
     await ruddr.writeAsString(fakeCommands);
     final date = File('${root.path}/bin/date');
     await date.writeAsString(fakeDate);
     await Process.run('/bin/chmod', ['+x', hc.path, ruddr.path, date.path]);
-    return HookRun._(root.path);
+    return HookRun._(root.path, commands);
   }
 
   final String root;
+
+  /// The folder of the fake `hc` and `ruddr`.
+  final String commands;
+
+  /// The fake `hc`'s full path.
+  String get hc => '$commands/hc';
+
+  /// The fake `ruddr`'s full path.
+  String get cli => '$commands/ruddr';
 
   /// The file that stands for its agent's terminal.
   String get terminal => '$root/terminal';

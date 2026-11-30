@@ -83,7 +83,7 @@ RUDDR_CURSOR_HOOK_LINES=$hooked
 export RUDDR_CURSOR_HOOK_LINES
 
 if [ -n "${HC_TERMINAL_ID:-}" ]; then
-  hc label "$HC_TERMINAL_ID" \
+  "${RUDDR_HC:-hc}" label "$HC_TERMINAL_ID" \
     "ruddr.session=$id" "ruddr.transcript=$lines" "ruddr.source=$source" \
     "ruddr.s.$id=$(jq -cn --arg p "$lines" --arg s "$source" --arg t "$(date +%s%3N)" \
       '{path: $p, source: $s, at: ($t | tonumber)}')" >/dev/null 2>&1

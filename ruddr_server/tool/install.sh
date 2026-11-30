@@ -25,14 +25,15 @@
 # config/, migrations/, hooks/ and cursor/. An install stages all five in
 # build.new/ first; only once they're all there does it stop the service,
 # swap them in and start it, so the service never runs a half-new set. What it
-# replaces, the five parts and the unit, waits in build.old/ until the new
-# server has started: a swap or a start that fails puts it all back, takes
-# away what the install added where there was none, and starts the old
-# server again.
+# replaces, the five parts, the agents' CLI and the unit, waits in
+# build.old/ until the new server has started: the CLI goes in with the
+# parts, so the new server finds it as it starts (S267), and a swap or a
+# start that fails puts it all back, takes away what the install added where
+# there was none, and starts the old server again.
 # An install cut short, killed or with the machine down, is taken up by the
 # next one, which first puts back the whole set the cut one replaced, and
-# starts it. Only once the new server runs do the agents' CLI, the
-# uninstall.sh and restore.sh, and the roles change. The service runs with
+# starts it. Only once the new server runs do the uninstall.sh and
+# restore.sh, and the roles change. The service runs with
 # the environment systemd gives it, never a shell's, so it starts no core
 # and passes no session's variables to its agents (SPEC §9.1). When this shell
 # sets XDG_DATA_HOME, which systemd doesn't, the unit names it, so the two
@@ -216,12 +217,22 @@ fi
 
 mkdir -p "$service_dir" "$unit_dir"
 
+# Puts the CLI at $1 in $bin_home whole: a copy beside it, renamed over it.
+replace_cli() {
+  if ! { cp -p "$1" "$bin_home/.$cli.new" &&
+    mv "$bin_home/.$cli.new" "$bin_home/$cli"; }; then
+    rm -f "$bin_home/.$cli.new"
+    return 1
+  fi
+}
+
 # Puts back what an install set aside in build.old/: each part it moved
-# there, over what replaced it, and the unit it replaced; and takes away
-# each part, and the unit, it added where there was none, as build.old/
-# marks them with a .none file. A part the swap hadn't reached is still the
-# one that ran, and stays. Each part is tried: what can't be put back stays
-# in build.old/, for the next install to try again, and says so.
+# there, over what replaced it, the agents' CLI and the unit it replaced;
+# and takes away each part, the CLI and the unit it added where there was
+# none, as build.old/ marks them with a .none file. A part the swap hadn't
+# reached is still the one that ran, and stays. Each part is tried: what
+# can't be put back stays in build.old/, for the next install to try again,
+# and says so.
 put_back() {
   back=0
   for part in $parts; do
@@ -232,6 +243,11 @@ put_back() {
       rm -rf "${service_dir:?}/$part" || back=1
     fi
   done
+  if [ -e "$old/$cli" ]; then
+    replace_cli "$old/$cli" || back=1
+  elif [ -e "$old/$cli.none" ]; then
+    rm -f "$bin_home/$cli" || back=1
+  fi
   if [ -e "$old/$unit" ]; then
     mv -f "$old/$unit" "$unit_dir/$unit" || back=1
   elif [ -e "$old/$unit.none" ]; then
@@ -285,10 +301,11 @@ done
 
 # What this machine lacks, as the bundle's server finds it at each start:
 # its check's lines (lib/src/machine/machine_check.dart), fields split by
-# tabs. A check that fails knows nothing missing, and says so.
+# tabs. A check that fails knows nothing missing, and says so. Its CLI is
+# the bundle's, which goes in $bin_home as the new server goes in (S267).
 report=""
 check() {
-  report=$("$bundle/bundle/bin/main" --check 2> /dev/null) || {
+  report=$(RUDDR_CLI="$bundle/$cli" "$bundle/bundle/bin/main" --check 2> /dev/null) || {
     report=""
     printf '%s\n' "install.sh: the server's check of this machine failed, so what it lacks isn't known; the install goes on." >&2
   }
@@ -442,8 +459,24 @@ if [ -e "$unit_dir/$unit" ]; then
   stopped=1
 fi
 
-# Each part, and then the unit, set aside in build.old/ as it's replaced,
-# or marked there as added where there was none.
+# The agents' CLI on PATH, set aside in build.old/ whole, or marked there as
+# added where there was none.
+set_aside_cli() {
+  mkdir -p "$bin_home" || return 1
+  if [ -e "$bin_home/$cli" ] || [ -L "$bin_home/$cli" ]; then
+    if ! { cp -p "$bin_home/$cli" "$old/$cli.part" &&
+      mv "$old/$cli.part" "$old/$cli"; }; then
+      rm -f "$old/$cli.part"
+      return 1
+    fi
+  else
+    : > "$old/$cli.none"
+  fi
+}
+
+# Each part, the agents' CLI, and then the unit, set aside in build.old/ as
+# it's replaced, or marked there as added where there was none.
+cli_kept=""
 swap() {
   mkdir "$old" || return 1
   for part in $parts; do
@@ -454,6 +487,12 @@ swap() {
     fi
     mv "$stage/$part" "$service_dir/$part" || return 1
   done
+  # The agents' CLI on PATH, in before the new server starts, which looks
+  # for it as it starts (S267): whole or not at all, beside nothing else
+  # there, the old one set aside by a copy, so it's never missing. One
+  # that can't go in leaves the one before, and the install goes on,
+  # saying so once the new server runs.
+  set_aside_cli && replace_cli "$stage/$cli" || cli_kept=1
   # The unit's copy is whole or none: a part of it never stands for it.
   if [ -e "$unit_dir/$unit" ]; then
     if ! { cp -p "$unit_dir/$unit" "$old/$unit.part" &&
@@ -498,14 +537,7 @@ if [ "$status" -ne 0 ]; then
   exit "$status"
 fi
 rm -rf "$old"
-
-# The agents' CLI on PATH, whole or not at all, beside nothing else there.
-install_cli() {
-  mkdir -p "$bin_home" && cp -p "$stage/$cli" "$bin_home/.$cli.new" &&
-    mv "$bin_home/.$cli.new" "$bin_home/$cli"
-}
-if ! install_cli; then
-  rm -f "$bin_home/.$cli.new"
+if [ -n "$cli_kept" ]; then
   printf '%s\n' "install.sh: putting $cli in $bin_home failed; the server runs, but its agents can't call it. Run the install again." >&2
 fi
 rm -rf "$stage"

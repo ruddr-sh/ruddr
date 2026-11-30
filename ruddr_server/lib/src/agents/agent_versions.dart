@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import '../generated/protocol.dart';
+import '../machine/login_shell.dart';
 import 'agent_machine.dart' show olderVersion;
 import 'agent_programs.dart';
-import 'launch_recipe.dart';
 
 /// Runs [program] with [arguments], as a launch would find it.
 typedef RunProgram =
@@ -17,21 +17,22 @@ typedef VersionTimer = Timer Function(Duration after, void Function() callback);
 /// The version of Claude Code and of Codex installed on this machine
 /// (S147; agents.md, Onto a new Claude Code or Codex): each program's
 /// `--version`, run as the launch recipe runs it, through the login shell
-/// (LaunchRecipe.loginShell), as the server starts and every [every]. An
+/// (LoginShell.exec), as the server starts and every [every]. An
 /// agent on an older one moves onto it at its next rest (Relaunches).
 final class AgentVersions {
-  /// Reads each program through [shell], the login shell by default, as a
-  /// launch runs it, each check killed once it has run [checkFor]; or
-  /// through [run], a test's, instead.
+  /// Reads each program through [shell], the login shell's form, bash's by
+  /// default ([LoginShell.bash]), as a launch runs it, each check killed
+  /// once it has run [checkFor]; or through [run], a test's, instead.
   AgentVersions({
     this.run,
     this.every = const Duration(minutes: 30),
-    this.shell = LaunchRecipe.loginShell,
+    List<String>? shell,
     this.checkFor = const Duration(minutes: 1),
     DateTime Function()? now,
     VersionTimer? timer,
     void Function(String message)? log,
-  }) : _now = now ?? DateTime.now,
+  }) : shell = shell ?? LoginShell.bash.exec,
+       _now = now ?? DateTime.now,
        _timer = timer ?? Timer.new,
        _log = log ?? ((_) {});
 

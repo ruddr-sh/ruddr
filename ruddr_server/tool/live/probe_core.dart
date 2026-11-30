@@ -14,6 +14,7 @@ import 'package:hc_client/hc_client.dart';
 import 'package:hc_client/testing.dart' show ScratchCore;
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/claude/claude_dialog.dart';
+import 'package:ruddr_server/src/machine/login_shell.dart';
 
 import '../../test/contract/support/kit.dart';
 
@@ -96,13 +97,13 @@ final class ProbeCore {
   }) async {
     final program = [
       ..._run(
-        recipe.argv.skip(LaunchRecipe.loginShell.length).toList(),
+        recipe.argv.skip(LoginShell.bash.exec.length).toList(),
         hooks: recipe.env['RUDDR_HOOKS'],
       ),
       ...flags,
     ];
     final argv = [
-      ...LaunchRecipe.loginShell,
+      ...LoginShell.bash.exec,
       ...wrap == null ? program : wrap(_quoted(program)),
     ];
     final result = await hc.call('terminal.run', {

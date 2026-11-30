@@ -154,6 +154,11 @@ An agent the server launched before the rename to Ruddr carries
 former service folder's `hooks`, a link here: each hook reads the `COMMAND_*`
 one when the `RUDDR_*` one is missing, and so does the Codex entry.
 
+The hooks call hc and the agents' CLI by the full paths each launch gives
+them (S267; `docs/features/platform.md`, *What every machine needs*),
+`RUDDR_HC` and `RUDDR_CLI`, never through PATH; an agent launched before
+them calls each by its name, as before.
+
 `start-core.sh` is no agent's hook: it starts hc's core when none answers
 (S232; `docs/features/startup.md`), with hc's own `hc server start` in your
 login shell with a clean environment, only where your systemd user manager

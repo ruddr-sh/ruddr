@@ -24,8 +24,8 @@ fi
 id="a$(date +%s%N)"
 ask=$(printf '%s' "$j" | jq -c '{tool: (.tool_name // "?"),
   what: ((.tool_input.command // .tool_input.file_path // .tool_input.url // "") | tostring | gsub("\n"; " ") | .[0:160])}')
-hc label "$HC_TERMINAL_ID" "ruddr.ask.$id=$ask" >/dev/null 2>&1 || exit 0
-labels() { hc get "$HC_TERMINAL_ID" --json 2>/dev/null; }
+"${RUDDR_HC:-hc}" label "$HC_TERMINAL_ID" "ruddr.ask.$id=$ask" >/dev/null 2>&1 || exit 0
+labels() { "${RUDDR_HC:-hc}" get "$HC_TERMINAL_ID" --json 2>/dev/null; }
 label() { printf '%s' "$1" | jq -r --arg k "$2" '.labels[$k] // empty' 2>/dev/null; }
 deadline=$(( $(date +%s) + ${RUDDR_APPROVAL_TIMEOUT:-3500} ))
 ans=""
@@ -37,12 +37,12 @@ while [ -z "$ans" ] && [ "$(date +%s)" -lt "$deadline" ]; do
 done
 if [ -z "$ans" ]; then
   # Giving up: an answer written from here on finds the ack and is reported expired.
-  hc label "$HC_TERMINAL_ID" "ruddr.ack.$id=expired" "ruddr.ask.$id=" >/dev/null 2>&1
+  "${RUDDR_HC:-hc}" label "$HC_TERMINAL_ID" "ruddr.ack.$id=expired" "ruddr.ask.$id=" >/dev/null 2>&1
   exit 0
 fi
 # Written with the reply, so the read that found it holds it too.
 why=$(label "$now" "ruddr.why.$id")
-hc label "$HC_TERMINAL_ID" "ruddr.ack.$id=$ans" "ruddr.ask.$id=" "ruddr.reply.$id=" "ruddr.why.$id=" >/dev/null 2>&1
+"${RUDDR_HC:-hc}" label "$HC_TERMINAL_ID" "ruddr.ack.$id=$ans" "ruddr.ask.$id=" "ruddr.reply.$id=" "ruddr.why.$id=" >/dev/null 2>&1
 case "$ans" in
   allow) echo '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}' ;;
   *)     jq -cn --arg m "${why:-Denied from the chat}" \

@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import '../generated/protocol.dart';
+import '../machine/login_shell.dart';
+import '../machine/this_machine.dart';
 import 'agent_programs.dart';
 import 'left_out.dart';
 
@@ -44,12 +48,15 @@ final class LaunchRecipe {
   /// [cliVersion], the version of its program installed as it launches,
   /// when known (S147; [cliLabel]).
   ///
+  /// It goes through the login shell of [paths], in that shell's form, and
+  /// is given their full paths (S267; [LaunchPaths]).
+  ///
   /// On a subscription other than Main (S203; subscriptions.md), its
   /// [credential]: the subscription's id, on the terminal's
   /// [subscriptionLabel], and the file that holds its token, which the
   /// launch's login shell reads into its process's own environment and
-  /// removes before the agent starts ([credentialShell]), so the token is
-  /// never in its command line, nor in hc's records, which keep a
+  /// removes before the agent starts (LoginShell.credential), so the token
+  /// is never in its command line, nor in hc's records, which keep a
   /// terminal's whole environment as `terminal.run` gives it. With none,
   /// it runs on Main, the stored login, as before.
   ///
@@ -76,6 +83,7 @@ final class LaunchRecipe {
     Map<String, Object?>? hooksSettings,
     ({int subscription, String file})? credential,
     String? cliVersion,
+    LaunchPaths paths = const LaunchPaths(),
   }) {
     final agent = programOf(kind);
     if (agent == null) throw ArgumentError.value(kind, 'kind');
@@ -97,9 +105,12 @@ final class LaunchRecipe {
     ));
     return LaunchRecipe(
       argv: switch (credential) {
-        null => [...loginShell, ...program],
+        null => [...paths.shell.reaching(paths.reached), ...program],
         (:final file, subscription: _) => [
-          ...credentialShellOf(agent.credentialVariable!),
+          ...paths.shell.credential(
+            agent.credentialVariable!,
+            reached: paths.reached,
+          ),
           file,
           ...program,
         ],
@@ -108,6 +119,7 @@ final class LaunchRecipe {
         'RUDDR_AGENT': '1',
         'RUDDR_HOOKS': hooksDirectory,
         'RUDDR_TOKEN': ?token,
+        ...paths.env,
         ...agent.launchEnv(leftOut),
       },
       labels: {
@@ -118,6 +130,7 @@ final class LaunchRecipe {
         if (credential case (:final subscription, file: _))
           subscriptionLabel: '$subscription',
         cliLabel: ?cliVersion,
+        LaunchPaths.pathsLabel: ?paths.mark,
       },
     );
   }
@@ -137,28 +150,12 @@ final class LaunchRecipe {
   /// The label that names the chat a terminal is the agent of.
   static const chatLabel = 'ruddr.chat';
 
-  /// Through a login shell, as [loginShell], for a launch on another
-  /// subscription (S203): `$0` names the file that holds its token, read
-  /// into [variable], the agent's ([AgentProgram.credentialVariable]), and
-  /// removed, and `"$@"` is the agent's command. A file gone or empty ends
-  /// it before the agent starts, with 78, so it never runs on the stored
-  /// login in its subscription's place. `command` keeps an alias of your
-  /// profile's, as an `rm -i`, from running in place of `cat` and `rm`.
-  static List<String> credentialShellOf(String variable) => [
-    '/bin/bash',
-    '-lic',
-    '$variable=\$(command cat -- "\$0") && '
-        '[ -n "\$$variable" ] || exit 78; '
-        'command rm -f -- "\$0"; export $variable; exec "\$@"',
-  ];
-
-  /// The variable and the shell of the agent whose subscriptions Ruddr
-  /// keeps ([subscribedAgent]: Claude's), by the names they had before
-  /// each agent said its own (S180), as S179's contract suite reads them.
+  /// The variable the token of a launch on another subscription goes in
+  /// (S203; LoginShell.credential): that of the agent whose subscriptions
+  /// Ruddr keeps ([subscribedAgent]: Claude's), by the name it had before
+  /// each agent said its own (S180), as S179's contract suite reads it.
   static String get credentialVariable =>
       programOf(subscribedAgent)!.credentialVariable!;
-  static List<String> get credentialShell =>
-      credentialShellOf(credentialVariable);
 
   /// The label that carries the version of the agent's program installed
   /// as its terminal was launched (S147): what it runs until its
@@ -295,14 +292,79 @@ final class LaunchRecipe {
       programOf(kind)?.choicesIn(argv) ??
       (model: null, effort: null, permissionMode: null);
 
-  /// Through a login shell (D12): hc's PATH lacks `~/.local/bin`. `exec`
-  /// makes the agent the terminal's program, and `"$0" "$@"` passes its
-  /// arguments without quoting them again.
-  static const loginShell = ['/bin/bash', '-lic', r'exec "$0" "$@"'];
-
   final List<String> argv;
   final Map<String, String> env;
   final Map<String, String> labels;
+}
+
+/// What each agent's launch on this machine is given (S267; platform.md,
+/// What every machine needs): the login shell it goes through ([shell]),
+/// and full paths, so that neither its hooks nor the agent lean on PATH:
+/// the server's address, in `RUDDR_SERVER`, the agents' CLI's, in
+/// `RUDDR_CLI`, and hc's, in `RUDDR_HC`, each left out when it isn't known.
+/// Its shell finds the CLI and hc by their names too, where the profile left
+/// them off PATH ([reached]). None of them for a land, whose checks run
+/// Ruddr's own tests, which never see the server running.
+final class LaunchPaths {
+  const LaunchPaths({
+    this.shell = LoginShell.bash,
+    this.server,
+    this.cli,
+    this.hc,
+  });
+
+  /// The login shell, in its form.
+  final LoginShell shell;
+
+  /// The server's address, `http://localhost:<port>/`; null for none known.
+  final String? server;
+
+  /// The agents' CLI's full path (ThisMachine.cli); null for none found.
+  final String? cli;
+
+  /// hc's full path; null for none found.
+  final String? hc;
+
+  /// The variable that names the server's address, as the CLI reads it
+  /// (localServerAddress).
+  static const serverVariable = 'RUDDR_SERVER';
+
+  /// The variable that names the CLI's full path, as the machine reads it.
+  static const cliVariable = ThisMachine.cliVariable;
+
+  /// The variable that names hc's full path, as the machine reads it.
+  static String get hcVariable => Tool.hc.variable;
+
+  /// What the launch's environment is given of them.
+  Map<String, String> get env => {
+    serverVariable: ?server,
+    cliVariable: ?cli,
+    hcVariable: ?hc,
+  };
+
+  /// The CLI and hc, by their names, each by the variable that names its
+  /// path, those known (LoginShell.reaching).
+  Map<String, String> get reached => {
+    if (cli != null) 'ruddr': cliVariable,
+    if (hc != null) 'hc': hcVariable,
+  };
+
+  /// The variables of [env], each left out of a land's environment, whose
+  /// checks never see the server running.
+  static List<String> get variables => [
+    serverVariable,
+    cliVariable,
+    hcVariable,
+  ];
+
+  /// What a launch was given of them, as its terminal's [pathsLabel] keeps
+  /// it, [env] as JSON; null for none. One running whose mark isn't the
+  /// server's now, as after a restart on another port, is behind
+  /// (AgentService.behind).
+  String? get mark => env.isEmpty ? null : jsonEncode(env);
+
+  /// The label that carries the [mark] of what an agent's launch was given.
+  static const pathsLabel = 'ruddr.paths';
 }
 
 /// [text] as a TOML basic string, for a Codex `-c` value: Codex reads a

@@ -87,6 +87,65 @@ void main() {
   });
 
   group(
+    'Given three free ports, none taken, and a development run whose port\'s file names the second, where it served last,',
+    () {
+      late String folder;
+      late List<int> ports;
+
+      setUp(() async {
+        folder = await machineScratch();
+        ports = await _freePorts();
+        await File('$folder/port').writeAsString('${ports[1]}\n');
+      });
+
+      test(
+        'when the machine is found, '
+        'then its port is the second, the address each agent was given kept.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+            os: MachineOs.linux,
+            ports: ports,
+          );
+
+          expect(machine.port, ports[1]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given three free ports, another listener on the second, and a development run whose port\'s file names the second,',
+    () {
+      late String folder;
+      late List<int> ports;
+
+      setUp(() async {
+        folder = await machineScratch();
+        ports = await _freePorts();
+        await _hold(ports[1]);
+        await File('$folder/port').writeAsString('${ports[1]}\n');
+      });
+
+      test(
+        'when the machine is found, '
+        'then its port is the first.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+            os: MachineOs.linux,
+            ports: ports,
+          );
+
+          expect(machine.port, ports[0]);
+        },
+      );
+    },
+  );
+
+  group(
     'Given three free ports, other listeners on the first and the second,',
     () {
       late String folder;
@@ -1350,6 +1409,162 @@ void main() {
                   'and no server of it was found',
               '$folder/settings.yaml: `languages: go` names no command, '
                   'and no server of it was found',
+            ]);
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a development run, its home holding the agents\' CLI at .local/bin/ruddr, where the install puts it,',
+    () {
+      late String folder;
+      late String installed;
+
+      setUp(() async {
+        folder = await machineScratch();
+        installed = await stubProgram('$folder/home/.local/bin/ruddr');
+      });
+
+      test(
+        'when the machine is found, '
+        'then its CLI is that one.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+            os: MachineOs.linux,
+          );
+
+          expect(machine.cli, installed);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a home holding the agents\' CLI at .local/bin/ruddr, a development run whose settings.yaml names another as its cli, and RUDDR_CLI a third,',
+    () {
+      late String folder;
+      late String named;
+      late String variable;
+
+      setUp(() async {
+        folder = await machineScratch();
+        await stubProgram('$folder/home/.local/bin/ruddr');
+        named = await stubProgram('$folder/named/ruddr');
+        variable = await stubProgram('$folder/variable/ruddr');
+        await File('$folder/settings.yaml').writeAsString('cli: $named\n');
+      });
+
+      test(
+        'when the machine is found, '
+        'then its CLI is RUDDR_CLI\'s.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_CLI': variable,
+            },
+            os: MachineOs.linux,
+          );
+
+          expect(machine.cli, variable);
+        },
+      );
+
+      test(
+        'when the machine is found with no RUDDR_CLI, '
+        'then its CLI is the settings\'.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+            os: MachineOs.linux,
+          );
+
+          expect(machine.cli, named);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a development run whose home holds no agents\' CLI, and nothing naming one,',
+    () {
+      late String folder;
+
+      setUp(() async {
+        folder = await machineScratch();
+      });
+
+      group('when the machine is found,', () {
+        late ThisMachine machine;
+
+        setUp(() async {
+          machine = await _find(
+            folder,
+            environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+            os: MachineOs.linux,
+          );
+        });
+
+        test('then it has no CLI.', () {
+          expect(machine.cli, isNull);
+        });
+
+        test(
+          'then the CLI is missing, with what that turns off and where it was looked for.',
+          () {
+            expect(_wordsOf(machine.missing, 'cli'), [
+              'Agents can\'t call Ruddr: there\'s none at '
+                  '~/.local/bin/ruddr, where the install puts it. Install '
+                  'Ruddr again, or name it as `cli:` in settings.yaml.',
+            ]);
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a home holding the agents\' CLI at .local/bin/ruddr, and RUDDR_CLI naming /nowhere/ruddr, where none is,',
+    () {
+      late String folder;
+
+      setUp(() async {
+        folder = await machineScratch();
+        await stubProgram('$folder/home/.local/bin/ruddr');
+      });
+
+      group('when the machine is found,', () {
+        late ThisMachine machine;
+
+        setUp(() async {
+          machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-bin',
+              'RUDDR_CLI': '/nowhere/ruddr',
+            },
+            os: MachineOs.linux,
+          );
+        });
+
+        test('then it has no CLI, the home\'s left aside.', () {
+          expect(machine.cli, isNull);
+        });
+
+        test(
+          'then the CLI is missing, as RUDDR_CLI names a path where no program is.',
+          () {
+            expect(_wordsOf(machine.missing, 'cli'), [
+              'Agents can\'t call Ruddr: RUDDR_CLI names /nowhere/ruddr for '
+                  'it, which isn\'t a program here.',
             ]);
           },
         );

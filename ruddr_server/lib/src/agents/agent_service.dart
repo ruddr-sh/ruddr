@@ -122,6 +122,7 @@ final class AgentService {
     this.credentials,
     this.homes = const {},
     this.onWsl = false,
+    this.launchPaths = const LaunchPaths(),
     String? home,
     DateTime Function()? now,
     void Function(String message)? log,
@@ -192,6 +193,11 @@ final class AgentService {
   /// Whether the server runs in WSL (WslDistro): a restart's pause line
   /// names WSL's restart or shutdown there (S233; [restartWords]).
   final bool onWsl;
+
+  /// What each launch is given (S267): the login shell it goes through,
+  /// and the full paths of the server, the CLI and hc. Bash's alone by
+  /// default, for a test's.
+  final LaunchPaths launchPaths;
 
   /// The sessions that ran outside the app, which can come in (§8.5); none
   /// without it.
@@ -3929,7 +3935,7 @@ final class AgentService {
   /// credential per process): on a subscription other than Main, its id
   /// and a file of [credentials] holding its token, written now, readable
   /// by you alone, for the launch's shell to read into its process and
-  /// remove ([LaunchRecipe.credentialShell]); the file the chat's launch
+  /// remove (LoginShell.credential); the file the chat's launch
   /// before it left, should its shell not have run, goes first. Null on
   /// Main, for an agent that takes none, and for a chat whose
   /// subscription was removed since, which launches on Main.
@@ -4122,6 +4128,7 @@ final class AgentService {
       chatId: chatId,
       hooksDirectory: hooksDirectory,
       credential: credential,
+      paths: launchPaths,
       model: kept.model,
       effort: kept.effort,
       permissionMode: kept.permissionMode,
@@ -4821,6 +4828,7 @@ final class AgentService {
       chatId: chatId,
       hooksDirectory: hooksDirectory,
       credential: credential,
+      paths: launchPaths,
       model: kept.launchKept ? kept.model : _given(request.model),
       effort: kept.launchKept ? kept.effort : _given(request.effort),
       permissionMode: kept.launchKept ? kept.permissionMode : null,
@@ -6220,7 +6228,11 @@ final class AgentService {
   /// terminal's version label says so, or, from before the label, its
   /// launch gave it no token. Or it's behind its home: what its home gives
   /// a launch now isn't what its own launch had (S189; [_homeMarkOf]), as
-  /// Codex's permission hook added after it started.
+  /// Codex's permission hook added after it started. Or its paths aren't
+  /// the server's now (S267; [launchPaths]): a restart on another port, or
+  /// a CLI or hc found elsewhere, leaves its own naming what's gone. One
+  /// from before its paths had no mark, and finds the CLI and hc by their
+  /// names and the server by its port's file, as before.
   bool behind(int chatId) {
     final agent = _liveAgentOf(chatId);
     final terminal = agent == null ? null : gateway.terminals[agent.id];
@@ -6230,9 +6242,12 @@ final class AgentService {
       terminal.labels,
       hasToken: chat?.tokenHash != null,
     );
+    final paths = terminal.labels[LaunchPaths.pathsLabel];
     return version <
             LaunchRecipe.latestFor(chat?.agentKind ?? AgentKind.unknown) ||
-        terminal.labels[LaunchRecipe.homeLabel] != _homeMarkOf(chat?.agentKind);
+        terminal.labels[LaunchRecipe.homeLabel] !=
+            _homeMarkOf(chat?.agentKind) ||
+        (paths != null && paths != launchPaths.mark);
   }
 
   /// Whether a member of chat [chatId]'s team is away, or owes a move that
@@ -8610,6 +8625,7 @@ final class AgentService {
       chatId: chatId,
       hooksDirectory: hooksDirectory,
       credential: credential,
+      paths: launchPaths,
       model: pick?.model ?? chat.model,
       effort: pick?.effort ?? chat.effort,
       permissionMode: chat.permissionMode,

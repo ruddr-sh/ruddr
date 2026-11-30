@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/agents/left_out.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/login_shell.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -542,6 +543,57 @@ void main() {
         (choices.model, choices.effort, choices.permissionMode),
         (null, null, null),
       );
+    },
+  );
+
+  test(
+    'Given the command line of Claude launched through fish on Second with --model opus --effort max --permission-mode plan, given the server\'s address and the CLI\'s and hc\'s full paths, '
+    'when its choices are read, '
+    'then they are opus, max and plan.',
+    () {
+      final recipe = LaunchRecipe.forAgent(
+        kind: AgentKind.claude,
+        chatId: 12,
+        hooksDirectory: '/srv/ruddr/hooks',
+        model: 'opus',
+        effort: 'max',
+        permissionMode: 'plan',
+        credential: (subscription: 2, file: '/srv/ruddr/credentials/12'),
+        paths: LaunchPaths(
+          shell: LoginShell.of('/usr/bin/fish'),
+          server: 'http://localhost:8741/',
+          cli: '/home/you/.local/bin/ruddr',
+          hc: '/home/you/.local/bin/hc',
+        ),
+      );
+
+      final choices = LaunchRecipe.choicesIn(AgentKind.claude, recipe.argv);
+
+      expect(
+        (choices.model, choices.effort, choices.permissionMode),
+        ('opus', 'max', 'plan'),
+      );
+    },
+  );
+
+  test(
+    'Given tcsh as your login shell, '
+    'when Claude\'s recipe for chat 12 is built, '
+    'then argv runs claude through /bin/bash as an interactive login shell, as every launch went before.',
+    () {
+      final recipe = LaunchRecipe.forAgent(
+        kind: AgentKind.claude,
+        chatId: 12,
+        hooksDirectory: '/srv/ruddr/hooks',
+        paths: LaunchPaths(shell: LoginShell.of('/usr/bin/tcsh')),
+      );
+
+      expect(recipe.argv.take(4), [
+        '/bin/bash',
+        '-lic',
+        r'exec "$0" "$@"',
+        'claude',
+      ]);
     },
   );
 

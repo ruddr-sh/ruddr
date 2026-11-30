@@ -18,7 +18,7 @@
 set -u
 pid=$1
 signal=$2
-hc events --json --terminal "${HC_TERMINAL_ID:-}" 2>/dev/null | {
+"${RUDDR_HC:-hc}" events --json --terminal "${HC_TERMINAL_ID:-}" 2>/dev/null | {
   # Its first line is hc's snapshot of the terminal: it follows from here.
   IFS= read -r _ || :
   printf '\n' >"$signal"

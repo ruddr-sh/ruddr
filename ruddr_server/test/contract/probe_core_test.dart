@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/login_shell.dart';
 import 'package:test/test.dart';
 
 import '../../tool/live/agents.dart';
@@ -158,7 +159,7 @@ void main() {
             () {
               expect(given, [
                 cli,
-                ...recipe.argv.skip(LaunchRecipe.loginShell.length + 1),
+                ...recipe.argv.skip(LoginShell.bash.exec.length + 1),
                 '--disable-auto-update',
               ]);
             },

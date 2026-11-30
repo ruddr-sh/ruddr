@@ -261,9 +261,21 @@ Future<Serverpod> run(List<String> args) async {
     log: (message) => stderr.writeln('titles: $message'),
   );
   pod.experimental.shutdownTasks.addTask('Session titles', titles.close);
+  // Every launch goes through your login shell, in its form, bash's, zsh's
+  // or fish's (S267): an agent's, a land's, and each read run as a launch
+  // runs it. An agent's is given full paths besides: the server's address,
+  // the CLI's and hc's, so neither its hooks nor the agent lean on PATH.
+  final loginShell = thisMachine.loginShell;
+  final launchPaths = LaunchPaths(
+    shell: loginShell,
+    server: 'http://localhost:${pod.config.apiServer.port}/',
+    cli: thisMachine.cli,
+    hc: thisMachine[Tool.hc],
+  );
   // The versions of Claude Code and Codex installed, read as a launch
   // runs them, as the server starts and every 30 minutes (S147).
   final versions = AgentVersions(
+    shell: loginShell.exec,
     log: (message) => stderr.writeln('versions: $message'),
   );
   pod.experimental.shutdownTasks.addTask('Versions', versions.close);
@@ -295,6 +307,7 @@ Future<Serverpod> run(List<String> args) async {
     // in (SPEC §8.5); each agent's whose home was found.
     outside: OutsideSessions.ofHomes(thisMachine.homes, titles: titles),
     onWsl: wslDistro != null,
+    launchPaths: launchPaths,
     log: (message) => stderr.writeln('agents: $message'),
   );
   // The server's stop stops its agents' service (S216): nothing from hc
@@ -354,7 +367,11 @@ Future<Serverpod> run(List<String> args) async {
     files: UnitFiles(directory: pod.serverDirectory.path),
     worktrees: ReviewWorktrees(git: git),
     // A land's commands at a low CPU weight (S155).
-    landing: Landing(git: git, lowered: await Landing.lowFound()),
+    landing: Landing(
+      git: git,
+      lowered: await Landing.lowFound(),
+      shell: loginShell,
+    ),
     settings: TeamSettings(
       path: '${pod.serverDirectory.path}/team.yaml',
       log: (message) => stderr.writeln('units: $message'),
@@ -440,7 +457,7 @@ Future<Serverpod> run(List<String> args) async {
   List<String>? accountOf(AgentProgram program, List<String>? flags) =>
       switch ((thisMachine.commandOf(program), flags)) {
         (final command?, final flags?) => [
-          ...LaunchRecipe.loginShell,
+          ...loginShell.exec,
           command,
           ...flags,
         ],
@@ -454,7 +471,7 @@ Future<Serverpod> run(List<String> args) async {
           command,
           pod.serverDirectory.path,
         )) {
-          final read? => [...LaunchRecipe.loginShell, ...read],
+          final read? => [...loginShell.exec, ...read],
           null => null,
         },
         _ => null,
@@ -580,7 +597,7 @@ Future<Serverpod> run(List<String> args) async {
       for (final program in agentPrograms)
         if (program.shortcuts != null)
           if (thisMachine.commandOf(program) case final command?)
-            program.kind: [...LaunchRecipe.loginShell, command],
+            program.kind: [...loginShell.exec, command],
     },
     versionOf: versions.installed,
     log: (message) => stderr.writeln('lists: $message'),

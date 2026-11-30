@@ -32,7 +32,7 @@ if [ "${RUDDR_AGENT:-${COMMAND_AGENT:-}}" = 1 ] && [ -n "${HC_TERMINAL_ID:-}" ] 
     if [ "$last" -gt 0 ] && [ -z "$labelled" ] && [ -z "$drawn" ]; then
       # Labelled before S222, with no windows kept: those of the label it
       # left on its terminal, and the time that dates them.
-      kept=$(hc get "$HC_TERMINAL_ID" --json 2>/dev/null |
+      kept=$("${RUDDR_HC:-hc}" get "$HC_TERMINAL_ID" --json 2>/dev/null |
         jq -c '.labels["ruddr.limits"] // empty | fromjson | [(.at | tostring), (del(.at) | tojson)]' 2>/dev/null)
       labelled=$(printf '%s' "$kept" | jq -r '.[1] // empty' 2>/dev/null)
       dated=$(printf '%s' "$kept" | jq -r '.[0] // empty' 2>/dev/null)
@@ -87,7 +87,7 @@ if [ "${RUDDR_AGENT:-${COMMAND_AGENT:-}}" = 1 ] && [ -n "${HC_TERMINAL_ID:-}" ] 
 fi
 labelling=''
 if [ $# -gt 0 ]; then
-  hc label "$HC_TERMINAL_ID" "$@" >/dev/null 2>&1 &
+  "${RUDDR_HC:-hc}" label "$HC_TERMINAL_ID" "$@" >/dev/null 2>&1 &
   labelling=$!
 fi
 

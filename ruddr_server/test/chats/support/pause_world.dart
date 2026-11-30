@@ -7,6 +7,7 @@ import 'package:ruddr_server/src/agents/agent_machine.dart'
     show AgentColumns, AgentMachine;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/agent_versions.dart';
+import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
@@ -61,6 +62,7 @@ final class PauseWorld {
     this.logLines,
   );
 
+  /// Starts the services on a new fake core, or on [core] and its
   /// Starts the services on a new fake core, or on [core] and its
   /// [terminals] as another server left them. [now] is the agents' clock,
   /// [pausesNow] the pauses'; [settleAfter] how long after the server came back
@@ -131,6 +133,7 @@ final class PauseWorld {
     FakeClock? moveClock,
     Future<void> Function()? launchReadWait,
     Map<AgentKind, String> homes = const {},
+    LaunchPaths launchPaths = const LaunchPaths(),
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -160,6 +163,7 @@ final class PauseWorld {
       projectFolder: projects?.folderOf,
       credentials: credentials,
       homes: homes,
+      launchPaths: launchPaths,
       log: logLines.add,
     );
     agents.subscriptions = subscriptions;

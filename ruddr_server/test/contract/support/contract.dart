@@ -12,6 +12,7 @@ import 'package:ruddr_server/src/agents/shortcut_lists.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/picks.dart' show asksToSwitch;
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/login_shell.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
 import 'package:ruddr_server/src/machine/usage_reading.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
@@ -647,7 +648,9 @@ void contract(Kit kit) {
             'then its launch\'s shell reads the token from a file that holds it alone.',
             () {
               final argv = (run['argv']! as List).cast<String>();
-              final shell = LaunchRecipe.credentialShell;
+              final shell = LoginShell.bash.credential(
+                LaunchRecipe.credentialVariable,
+              );
 
               expect(
                 [

@@ -16,7 +16,7 @@ import 'support/scratch_machine.dart';
 /// tools, ports and core are never asked.
 void main() {
   group(
-    'Given an installed server\'s Linux, its login shell\'s PATH holding claude and git alone, hc\'s core answering on the default session\'s socket in its runtime folder, and an agent\'s hc session named in its environment,',
+    'Given an installed server\'s Linux, its login shell\'s PATH holding claude and git alone, no agents\' CLI in its home, hc\'s core answering on the default session\'s socket in its runtime folder, and an agent\'s hc session named in its environment,',
     () {
       late String folder;
       late String claude;
@@ -69,7 +69,7 @@ void main() {
         });
 
         test(
-          'then it names each other tool missing, with what that turns off.',
+          'then it names each other tool missing, with what that turns off, then the agents\' CLI.',
           () {
             expect(
               [
@@ -88,6 +88,7 @@ void main() {
                   Tool.dart,
                 ])
                   [tool.name, tool.off],
+                ['cli', ''],
               ],
             );
           },

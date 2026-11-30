@@ -97,7 +97,7 @@ trap 'rm -rf "$folder/watching" "$folder/asked"' EXIT
 asked=
 since=0
 while kill -0 "$pid" 2>/dev/null; do
-  screen=$(hc read "${HC_TERMINAL_ID:-}" 2>/dev/null)
+  screen=$("${RUDDR_HC:-hc}" read "${HC_TERMINAL_ID:-}" 2>/dev/null)
   command=
   if printf '%s\n' "$screen" | grep -Eq '^[[:space:]]*Run this command\?[[:space:]]*$'; then
     command=$(asked "$screen")

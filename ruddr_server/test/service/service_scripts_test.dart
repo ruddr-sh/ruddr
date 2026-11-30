@@ -110,6 +110,13 @@ WantedBy=default.target
         );
 
         test(
+          'then the agents\' CLI was already in ~/.local/bin as it restarted the service, for the server to find as it starts.',
+          () {
+            expect(scripts.cliAtRestarts(), ['CLI there']);
+          },
+        );
+
+        test(
           'then it turned lingering on for you, so the service runs with no session open.',
           () {
             expect(scripts.loginctlCalls(), [
@@ -3696,9 +3703,17 @@ chmod 755 "$out/bundle/bin/main"
 if [ -e "$LOGS/build-version" ]; then cat "$LOGS/build-version" > "$out/bundle/bin/main"; fi
 if [ -e "$LOGS/fail-build" ]; then exit 23; fi
 ''');
+    // Each restart notes whether the agents' CLI was in ~/.local/bin as
+    // the server started, which looks for it then.
     await _script('$root/bin/systemctl', r'''
 #!/bin/sh
 printf '%s\n' "$*" >> "$LOGS/systemctl.log"
+case "$*" in
+  *restart*)
+    if [ -x "$HOME/.local/bin/ruddr" ]; then echo 'CLI there'; else echo 'no CLI'; fi \
+      >> "$LOGS/cli-at-restart.log"
+    ;;
+esac
 ''');
     // Lingering is off until it's turned on, which fails while fail-linger
     // is there.
@@ -3882,6 +3897,10 @@ esac
 
   List<String> systemctlCalls() => _lines('$root/systemctl.log');
 
+  /// Whether the agents' CLI was in ~/.local/bin at each restart of the
+  /// service, as the fake systemctl saw it.
+  List<String> cliAtRestarts() => _lines('$root/cli-at-restart.log');
+
   List<String> loginctlCalls() => _lines('$root/loginctl.log');
 
   /// The folder the install reads the system's own files under: /proc,
@@ -3926,7 +3945,9 @@ esac
   /// Stand-ins for the machine the install checks, for the bundles built
   /// from now on, as the server's check finds it: each of [tools], by its
   /// name, with what it turns off, is found when it's in [programs] and
-  /// missing when it isn't, your login shell is the stand-in's, or the one
+  /// missing when it isn't, the agents' CLI is RUDDR_CLI's, else the one in
+  /// the home's `.local/bin`, and missing when that's no program (S267),
+  /// your login shell is the stand-in's, or the one
   /// [checkFindsShell] names, and hc's core answers once its `server start`
   /// has run, or from the start when [coreRuns].
   ///
@@ -3958,6 +3979,9 @@ while IFS="$tab" read -r name off; do
     printf "missing\t%s\t%s\t%s: there's no %s here.\n" "$name" "$off" "$off" "$name"
   fi
 done < "$LOGS/check-tools"
+cli=${RUDDR_CLI:-$HOME/.local/bin/ruddr}
+[ -x "$cli" ] ||
+  printf "missing\tcli\t\tAgents can't call Ruddr: there's none at %s.\n" "$cli"
 printf 'shell\t%s\n' "$(cat "$LOGS/check-shell")"
 if [ -e "$LOGS/core-runs" ]; then state=answers; else state=silent; fi
 printf 'core\t%s\t%s\n' "$state" "$XDG_RUNTIME_DIR/herdr-core/default.sock"

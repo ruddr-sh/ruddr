@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/login_shell.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/pause_world.dart';
@@ -35,7 +36,10 @@ void main() {
       /// The file a launch's shell reads its token from: the word after the
       /// shell's own.
       String fileOf(Map<String, Object?> run) =>
-          (run['argv']! as List)[LaunchRecipe.credentialShell.length] as String;
+          (run['argv']! as List)[LoginShell.bash
+                  .credential(LaunchRecipe.credentialVariable)
+                  .length]
+              as String;
 
       group(
         'Given Second kept, its token made up, and new chats starting on it,',
@@ -75,11 +79,16 @@ void main() {
                 expect(
                   [
                     (run['argv']! as List).take(
-                      LaunchRecipe.credentialShell.length,
+                      LoginShell.bash
+                          .credential(LaunchRecipe.credentialVariable)
+                          .length,
                     ),
                     File(fileOf(run)).readAsStringSync(),
                   ],
-                  [LaunchRecipe.credentialShell, token],
+                  [
+                    LoginShell.bash.credential(LaunchRecipe.credentialVariable),
+                    token,
+                  ],
                 );
               },
             );
@@ -129,10 +138,10 @@ void main() {
                   world.chatOf(launched.chatId).subscriptionId,
                   (runsFor(world, launched.chatId).single['argv']! as List)
                       .take(
-                        LaunchRecipe.loginShell.length,
+                        LoginShell.bash.exec.length,
                       ),
                 ],
-                [isNull, LaunchRecipe.loginShell],
+                [isNull, LoginShell.bash.exec],
               );
             },
           );
@@ -198,11 +207,16 @@ void main() {
                 expect(
                   [
                     (runs.last['argv']! as List).take(
-                      LaunchRecipe.credentialShell.length,
+                      LoginShell.bash
+                          .credential(LaunchRecipe.credentialVariable)
+                          .length,
                     ),
                     File(fileOf(runs.last)).readAsStringSync(),
                   ],
-                  [LaunchRecipe.credentialShell, token],
+                  [
+                    LoginShell.bash.credential(LaunchRecipe.credentialVariable),
+                    token,
+                  ],
                 );
               },
             );
@@ -246,10 +260,10 @@ void main() {
 
               expect(
                 [
-                  (run['argv']! as List).take(LaunchRecipe.loginShell.length),
+                  (run['argv']! as List).take(LoginShell.bash.exec.length),
                   (run['labels']! as Map)[LaunchRecipe.subscriptionLabel],
                 ],
-                [LaunchRecipe.loginShell, isNull],
+                [LoginShell.bash.exec, isNull],
               );
             },
           );
@@ -389,7 +403,7 @@ void main() {
               expect(
                 [
                   world.chatOf(launched.chatId).subscriptionId,
-                  (run['argv']! as List).take(LaunchRecipe.loginShell.length),
+                  (run['argv']! as List).take(LoginShell.bash.exec.length),
                   '$run',
                   (run['labels']! as Map).containsKey(
                     LaunchRecipe.subscriptionLabel,
@@ -398,7 +412,7 @@ void main() {
                 ],
                 [
                   isNull,
-                  LaunchRecipe.loginShell,
+                  LoginShell.bash.exec,
                   allOf(
                     isNot(contains(LaunchRecipe.credentialVariable)),
                     isNot(contains(token)),

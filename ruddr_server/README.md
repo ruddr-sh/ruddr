@@ -36,13 +36,26 @@ other part asks that:
   `~/Library/Application Support/Ruddr` on macOS
   (`../ruddr_client/lib/local_server.dart`). A development run's is the
   folder it runs from.
-- **The port:** the first free one from 8740 to 8742. It writes the one it
-  serves on in its data folder's `port`, where the agents' CLI and the
-  desktop app find it when no `RUDDR_SERVER` names one. An app that can't
+- **The port:** the first free one from 8740 to 8742, the one it served
+  on last first, so a restart keeps the address each agent was given. It
+  writes the one it serves on in its data folder's `port`, where the
+  agents' CLI and the desktop app find it when no `RUDDR_SERVER` names one. An app that can't
   read the folder, as Windows' can't read WSL's, asks the three ports, and
   takes the one whose `ruddr.identify` answers `ruddr`.
 - **Your login shell:** your own, as the system has it (`getent passwd` on
-  Linux, `dscl` on macOS), else `SHELL`.
+  Linux, `dscl` on macOS), else `SHELL`. Every agent and every land
+  launches through it (S267), as an interactive login shell, in its own
+  form for bash, zsh and fish; any other goes through `/bin/bash`. Each
+  agent's launch is given the server's address in `RUDDR_SERVER`, and the
+  full paths of the agents' CLI and of hc in `RUDDR_CLI` and `RUDDR_HC`,
+  which the hooks call. Where your profile leaves `ruddr` or `hc` off PATH,
+  an alias or a function of its own aside, the launch adds its folder at
+  PATH's end, never at its front. Its terminal keeps what it was given, as
+  `ruddr.paths`; a server that starts with other paths, as on another port
+  once its last is taken, relaunches each agent given the old at its next
+  idle moment (SPEC §8.6). A land is given none of them, the server's own
+  environment's included, so its checks never see the server running.
+- **The agents' CLI:** `~/.local/bin/ruddr`, where the install puts it.
 - **Each tool:** hc, claude, codex, git, gh, orca, Chromium (or Chrome) and
   dart, each by its full path: on your login shell's PATH, as an
   interactive login shell has it, the way agents launch; then in the usual
@@ -70,6 +83,7 @@ the data folder holds overrides alone, `~/` read as your home:
 ```yaml
 port: 8741
 shell: /usr/bin/zsh
+cli: ~/bin/ruddr
 tools:
   gh: ~/bin/gh
   chromium: /opt/google/chrome/chrome
@@ -86,9 +100,9 @@ program named alone is found as a tool is. A language of an id of its own
 comes before the usual ones, so it can take one of their extensions.
 
 A variable still wins over it: `SERVERPOD_API_SERVER_PORT` for the port,
-`RUDDR_SHELL` for the shell, and `RUDDR_<TOOL>` for a tool, such as
-`RUDDR_GH` or `RUDDR_DART`, which the service's unit sets, and Chromium's
-`CHROME_PATH` too.
+`RUDDR_SHELL` for the shell, `RUDDR_CLI` for the CLI, and `RUDDR_<TOOL>`
+for a tool, such as `RUDDR_GH` or `RUDDR_DART`, which the service's unit
+sets, and Chromium's `CHROME_PATH` too.
 
 ## Run as a service
 

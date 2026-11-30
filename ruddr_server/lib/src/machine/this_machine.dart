@@ -7,6 +7,7 @@ import 'package:yaml/yaml.dart';
 import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
 import '../languages/languages.dart';
+import 'login_shell.dart';
 import 'programs.dart';
 
 /// The kind of machine the server runs on, for its data folder and the
@@ -148,14 +149,19 @@ final class MachineException implements Exception {
 ///   system's ([installedDataFolder]): XDG's on Linux, Application Support
 ///   on macOS. A development run's is the server's own folder.
 /// - **Its settings file:** `settings.yaml` there, never needed, holds
-///   overrides alone: the `port`, the `shell`, `tools`, each tool's path
-///   by its name, `~/` for the home, and `languages`. A variable still wins
-///   over it.
+///   overrides alone: the `port`, the `shell`, the `cli`, `tools`, each
+///   tool's path by its name, `~/` for the home, and `languages`. A
+///   variable still wins over it.
 /// - **The port:** `SERVERPOD_API_SERVER_PORT`'s, as Serverpod reads it,
-///   else the settings', else the first free of [serverPorts].
+///   else the settings', else the first free of [serverPorts], the one its
+///   port's file names first, where it served last, so a restart keeps the
+///   address each agent's launch was given (S267).
 /// - **The login shell:** `RUDDR_SHELL`, else the settings', else the
 ///   user's own as the system has it (`getent` on Linux, `dscl` on macOS),
-///   else `SHELL`.
+///   else `SHELL`. Every launch goes through it ([loginShell]).
+/// - **The agents' CLI** (S267): `RUDDR_CLI`, else the settings' `cli`,
+///   else `~/.local/bin/ruddr`, where the install puts it on every system;
+///   each launch is given its full path (LaunchPaths).
 /// - **Each [Tool]:** its variable, else the settings', else found as a
 ///   full path: on the login shell's PATH, as an interactive login shell
 ///   has it, as the agents' launches run it; then in the system's usual
@@ -182,6 +188,7 @@ final class ThisMachine {
     required this.tools,
     required this.missing,
     required this.homes,
+    this.cli,
     this.languages = Languages.none,
     this.host,
     this.system,
@@ -206,6 +213,12 @@ final class ThisMachine {
 
   /// The login shell, a full path; null for none known.
   final String? shell;
+
+  /// The form every launch takes of the login shell ([shell]).
+  LoginShell get loginShell => LoginShell.of(shell);
+
+  /// The agents' CLI, its full path; null when it wasn't found.
+  final String? cli;
 
   /// Each tool found, by its full path.
   final Map<Tool, String> tools;
@@ -248,6 +261,15 @@ final class ThisMachine {
 
   /// The variable that names the login shell over everything else.
   static const shellVariable = 'RUDDR_SHELL';
+
+  /// The variable that names the agents' CLI over everything else.
+  static const cliVariable = 'RUDDR_CLI';
+
+  /// Where the install puts the agents' CLI, in the home.
+  static const cliInHome = '.local/bin/ruddr';
+
+  /// What turns off without the agents' CLI.
+  static const cliOff = 'Agents can\'t call Ruddr';
 
   /// The variable Serverpod reads the API's port from.
   static const portVariable = 'SERVERPOD_API_SERVER_PORT';
@@ -298,8 +320,16 @@ final class ThisMachine {
     } else if (ports.isEmpty) {
       port = null;
     } else {
+      // The one it served on last first, while it's free (S267): each
+      // agent's launch names the server's address, which a restart then
+      // keeps.
+      final last = portIn(dataFolder);
       port =
-          await firstFree(ports) ??
+          await firstFree([
+            if (last != null && ports.contains(last)) last,
+            for (final each in ports)
+              if (each != last) each,
+          ]) ??
           (throw MachineException(
             'ports ${ports.first} to ${ports.last} are all taken: name a free '
             'one as `port:` in $dataFolder/$settingsName',
@@ -376,6 +406,8 @@ final class ThisMachine {
       }
     }
 
+    final cli = _cliOf(environment, settings.cli, home, missing);
+
     final languages = _languagesOf(
       dart: tools[Tool.dart],
       folders: {
@@ -394,7 +426,7 @@ final class ThisMachine {
     log?.call(
       'its data in $dataFolder, '
       '${port == null ? '$portVariable\'s port' : 'port $port'}, '
-      'your shell ${shell ?? 'unknown'}; '
+      'your shell ${shell ?? 'unknown'}, the CLI ${cli ?? 'missing'}; '
       '${[for (final MapEntry(:key, :value) in tools.entries) '${key.name} $value'].join(', ')}; '
       'languages ${[for (final language in languages.all) '${language.id} ${language.command.first}'].join(', ')}',
     );
@@ -404,6 +436,7 @@ final class ThisMachine {
       dataFolder: dataFolder,
       port: port,
       shell: shell,
+      cli: cli,
       tools: tools,
       missing: missing,
       homes: {
@@ -757,6 +790,35 @@ final class ThisMachine {
     return _pathOf(marked.substring(_pathMark.length));
   }
 
+  /// The agents' CLI, as [environment]'s variable names it, else
+  /// [named], the settings', else where the install puts it in [home]; a
+  /// path named that isn't a program, or none there, is [missing].
+  static String? _cliOf(
+    Map<String, String> environment,
+    String? named,
+    String? home,
+    List<MachineGap> missing,
+  ) {
+    void gap(String why) =>
+        missing.add(MachineGap(what: 'cli', words: '$cliOff: $why.'));
+    final variable = _set(environment[cliVariable]);
+    final (source, path) = variable != null
+        ? (cliVariable, variable)
+        : (settingsName, named);
+    if (path != null) {
+      if (isRunnable(path)) return path;
+      gap('$source names $path for it, which isn\'t a program here');
+      return null;
+    }
+    final installed = home == null ? null : '$home/$cliInHome';
+    if (installed != null && isRunnable(installed)) return installed;
+    gap(
+      'there\'s none at ~/$cliInHome, where the install puts it. Install '
+      'Ruddr again, or name it as `cli:` in $settingsName',
+    );
+    return null;
+  }
+
   /// The absolute folders of a PATH; an empty or relative one names none.
   static List<String> _pathOf(String? path) => [
     for (final folder in (path ?? '').split(':'))
@@ -773,12 +835,14 @@ final class _Settings {
   const _Settings({
     this.port,
     this.shell,
+    this.cli,
     this.tools = const {},
     this.languages = const [],
   });
 
   final int? port;
   final String? shell;
+  final String? cli;
   final Map<Tool, String> tools;
   final List<_NamedLanguage> languages;
 
@@ -822,6 +886,7 @@ final class _Settings {
     };
     int? port;
     String? shell;
+    String? cli;
     final tools = <Tool, String>{};
     final languages = <_NamedLanguage>[];
     for (final MapEntry(:key, :value) in yaml.entries) {
@@ -830,6 +895,8 @@ final class _Settings {
           port = number;
         case ('shell', _) when pathOf(value) != null:
           shell = pathOf(value);
+        case ('cli', _) when pathOf(value) != null:
+          cli = pathOf(value);
         case ('tools', final Map named):
           for (final MapEntry(:key, :value) in named.entries) {
             final tool = Tool.values.where((tool) => tool.name == key);
@@ -860,6 +927,7 @@ final class _Settings {
     return _Settings(
       port: port,
       shell: shell,
+      cli: cli,
       tools: tools,
       languages: languages,
     );

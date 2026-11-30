@@ -4,6 +4,7 @@ import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/chats/auto_resume.dart' show usageResetOf;
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/login_shell.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeNote;
 import 'package:test/test.dart';
@@ -183,7 +184,9 @@ void main() {
                 'then its process restarts through the shell that reads Second\'s token, resuming its session on opus at high effort.',
                 () {
                   final argv = (restart['argv']! as List).cast<String>();
-                  final shell = LaunchRecipe.credentialShell;
+                  final shell = LoginShell.bash.credential(
+                    LaunchRecipe.credentialVariable,
+                  );
 
                   expect(
                     [
@@ -347,13 +350,13 @@ void main() {
                     [
                       world.chats.agents.chat(agent.chatId)?.subscriptionId,
                       (restart['argv']! as List).take(
-                        LaunchRecipe.loginShell.length,
+                        LoginShell.bash.exec.length,
                       ),
                       '$restart',
                     ],
                     [
                       isNull,
-                      LaunchRecipe.loginShell,
+                      LoginShell.bash.exec,
                       isNot(contains(LaunchRecipe.credentialVariable)),
                     ],
                   );
@@ -861,7 +864,9 @@ void main() {
                 'then that process runs through the shell that reads Second\'s token, resuming its session, and "Continue where you stopped." goes into it once.',
                 () {
                   final argv = (third['argv']! as List).cast<String>();
-                  final shell = LaunchRecipe.credentialShell;
+                  final shell = LoginShell.bash.credential(
+                    LaunchRecipe.credentialVariable,
+                  );
 
                   expect(
                     [

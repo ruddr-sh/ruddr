@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/agents/agent_machine.dart' show MoveKind;
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/login_shell.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:test/test.dart';
 
@@ -556,7 +557,9 @@ void main() {
               test(
                 'then, resting, it relaunches at once on Second\'s token, resuming its session.',
                 () {
-                  final shell = LaunchRecipe.credentialShell;
+                  final shell = LoginShell.bash.credential(
+                    LaunchRecipe.credentialVariable,
+                  );
 
                   expect(
                     [
