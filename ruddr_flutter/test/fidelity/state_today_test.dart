@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/state.dart';
 import 'package:ruddr_flutter/src/shell/state_today.dart';
 
@@ -72,7 +73,88 @@ Future<void> openTodayParked(WidgetTester tester) async {
   await restMouseOn(tester, barOf('The repeat', TodayWork.wait).last);
 }
 
+/// Opens Sync v2's state with its members named server-implementer and
+/// server-implementer-2, on a day when Sync log, Retry queue, Pool size,
+/// Batch limit and Export path landed ten minutes apart from 18:00 to 18:40
+/// (A186: names cut in their middle, and only the marks' words that fit).
+Future<void> openTodayCrowded(WidgetTester tester) async {
+  await showStatePage(
+    tester,
+    StatePage.backend(
+      state: StatePage.today.copyWith(
+        units: [
+          for (final (index, title) in [
+            'Sync log',
+            'Retry queue',
+            'Pool size',
+            'Batch limit',
+            'Export path',
+          ].indexed)
+            StatePage.unit(
+              'A${index + 1}',
+              title,
+              status: UnitStatus.landed,
+              place: index + 1,
+              steps: [
+                StatePage.step(
+                  UnitStepKind.landed,
+                  18,
+                  index * 10,
+                  'coordinator',
+                ),
+              ],
+            ),
+        ],
+      ),
+      chats: [
+        StatePage.syncV2.copyWith(
+          members: [
+            Member(chat: StatePage.reviewer.id, name: 'server-implementer'),
+            Member(
+              chat: StatePage.implementer.id,
+              name: 'server-implementer-2',
+            ),
+          ],
+        ),
+        StatePage.reviewer,
+        StatePage.implementer,
+        StatePage.flaky,
+      ],
+    ),
+    StatePage.syncV2.id,
+  );
+  await openState(tester);
+}
+
 void main() {
+  testWidgets(
+    'Given Sync v2 with members named server-implementer and server-implementer-2, five units landed ten minutes apart from 18:00 to 18:40, its state open, in the light theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await openTodayCrowded(tester);
+
+      final size = await captureWindow(tester, 'state-gtoday-crowded.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    'Given Sync v2 with members named server-implementer and server-implementer-2, five units landed ten minutes apart from 18:00 to 18:40, its state open, in the dark theme, '
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await openTodayCrowded(tester);
+
+      final size = await captureWindow(tester, 'state-gtoday-crowded.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
   testWidgets(
     'Given Sync v2 on a day with a unit parked at 16:10 and parked still, its state open, the mouse on its wait, in the light theme, '
     'when the window is captured, '

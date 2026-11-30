@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewPill;
@@ -16,12 +17,15 @@ import '../support/motion.dart';
 // A148: what you do on your own time is ink with round ends, as Send
 // (review-code/p4 A; shell.md, *What you do on your own time is ink*).
 
-/// [children] side by side on [theme]'s page.
-Widget onPage(ThemeData theme, List<Widget> children) => MaterialApp(
-  theme: theme,
-  home: Scaffold(
-    body: Center(
-      child: Row(mainAxisSize: MainAxisSize.min, children: children),
+/// [children] side by side on [theme]'s page, in the app's provider scope,
+/// where their tips read whether it runs on the phone.
+Widget onPage(ThemeData theme, List<Widget> children) => ProviderScope(
+  child: MaterialApp(
+    theme: theme,
+    home: Scaffold(
+      body: Center(
+        child: Row(mainAxisSize: MainAxisSize.min, children: children),
+      ),
     ),
   ),
 );

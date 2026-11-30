@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
@@ -46,8 +47,11 @@ String keyName(SingleActivator key) {
 /// Ctrl+Shift+N (design page 20's `.qtip`) and Send's names Ctrl+S (design
 /// page 22's `.tipb .kc`), written by [keyName]; with no keys, the app's
 /// plain tip. The phone shows none: it names no key, and a long press there
-/// is a row's menu (navigation.md, *Doors, menus and keys*).
-class Tip extends StatelessWidget {
+/// is a row's menu (navigation.md, *Doors, menus and keys*). The phone is
+/// the platform ([onPhoneProvider]), not the layout: a desktop window made
+/// short or narrow takes the phone's layout, and its mouse still rests on
+/// what it points at (A186).
+class Tip extends ConsumerWidget {
   const Tip({
     super.key,
     required this.tip,
@@ -71,8 +75,8 @@ class Tip extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    if (FormFactor.of(context) == FormFactor.phone) return child;
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(onPhoneProvider)) return child;
     final keys = this.keys;
     if (keys == null) {
       return Tooltip(

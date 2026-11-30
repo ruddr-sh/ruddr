@@ -1,8 +1,12 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart' show Tooltip;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/state.dart';
 import 'package:ruddr_flutter/src/shell/state_panel.dart';
 import 'package:ruddr_flutter/src/shell/state_today.dart';
@@ -36,6 +40,79 @@ Future<void> openToday(
 
 /// Whether [a] and [b] are the same place, within a pixel.
 bool near(double a, double b) => (a - b).abs() < 1;
+
+/// A window short enough that the state's panel scrolls, Today and Next
+/// whole in it.
+const short = Size(1280, 520);
+
+/// The state's panel's scroll, around Today and Next.
+ScrollPosition panelScroll(WidgetTester tester) => tester
+    .state<ScrollableState>(
+      find
+          .ancestor(
+            of: find.byType(TodayAndNext),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    )
+    .position;
+
+/// Scrolls the state's panel [part] of the way down, as its scrollbar
+/// would, and lays it out there.
+Future<void> scrollPanel(WidgetTester tester, double part) async {
+  final panel = panelScroll(tester);
+  panel.jumpTo(panel.maxScrollExtent * part);
+  await tester.pump();
+}
+
+/// Moves a touchpad's two fingers over [at] along [way], each where they
+/// stand from where they came down, as the desktop's embedder tells them,
+/// all before a frame, and lets what they move end.
+Future<void> moveFingers(
+  WidgetTester tester,
+  Offset at,
+  List<Offset> way,
+) async {
+  final touchpad = await tester.createGesture(kind: PointerDeviceKind.trackpad);
+  await touchpad.panZoomStart(at);
+  for (final pan in way) {
+    await touchpad.panZoomUpdate(at, pan: pan);
+  }
+  await touchpad.panZoomEnd();
+  await letMotionEnd(tester);
+}
+
+/// Sync v2's state on a day when 0.9.2 was released at 15:40, and Export
+/// path landed at 16:00, where the release's words would meet the
+/// landing's.
+final releasedThenExportPath = StatePage.today.copyWith(
+  units: [
+    StatePage.unit(
+      'A1',
+      'Export path',
+      status: UnitStatus.landed,
+      place: 1,
+      steps: [StatePage.step(UnitStepKind.landed, 16, 0, 'coordinator')],
+    ),
+  ],
+);
+
+/// Where [words] show in Today and Next: under their mark, and in a tip.
+({int under, int tip}) wordsShown(WidgetTester tester, String words) {
+  final tips = find
+      .descendant(of: find.byType(Tooltip), matching: find.text(words))
+      .evaluate()
+      .toSet();
+  return (
+    under: inToday(find.text(words)).evaluate().toSet().difference(tips).length,
+    tip: tips.length,
+  );
+}
+
+/// The ring of the coordinator's mark that says [words].
+Finder markOf(String words) => find.byWidgetPredicate(
+  (widget) => widget is TodayMarkView && widget.mark.label == words,
+);
 
 /// The hours its axis names at 4 h, which [xAt] reads.
 final five = StatePage.at(17, 0);
@@ -638,6 +715,17 @@ void main() {
       await letMotionEnd(tester);
 
       expect(readLineX(tester), greaterThan(before));
+    });
+
+    testWidgets("when the mouse rests on 0.9.2's release mark, "
+        'then a tip says 0.9.2 released, beside its words under it.', (
+      tester,
+    ) async {
+      await openToday(tester, backend);
+
+      await restMouseOn(tester, markOf('0.9.2 released'));
+
+      expect(wordsShown(tester, '0.9.2 released'), (under: 1, tip: 1));
     });
 
     testWidgets(
@@ -2258,6 +2346,472 @@ void main() {
               (TodayWork.fix, StatePage.at(18, 12), StatePage.at(18, 38)),
             ],
           );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Sync v2 coming back with its team's units, its state open in a short window, its panel scrolled half way down, and its day ending at now,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = StatePage.backend(state: StatePage.today));
+
+      testWidgets('when the wheel turns down over the day, '
+          'then the day stays at now, the panel staying where it is.', (
+        tester,
+      ) async {
+        await openToday(tester, backend, window: short);
+        await scrollPanel(tester, .5);
+        final before = (
+          line: readLineX(tester),
+          panel: panelScroll(tester).pixels,
+        );
+
+        await turnWheel(
+          tester,
+          tester.getCenter(barOf('Conflict resolution', TodayWork.build)),
+          100,
+        );
+        await letMotionEnd(tester);
+
+        expect(
+          (
+            atNow: near(readLineX(tester), before.line),
+            panel: panelScroll(tester).pixels,
+          ),
+          (atNow: true, panel: before.panel),
+        );
+      });
+
+      testWidgets(
+        "when a touchpad's two fingers move up 50 over the reviewer's lane's head, then back down 25, "
+        'then the day goes back, the panel staying where it is.',
+        (tester) async {
+          await openToday(tester, backend, window: short);
+          await scrollPanel(tester, .5);
+          final before = (
+            line: readLineX(tester),
+            panel: panelScroll(tester).pixels,
+          );
+
+          await moveFingers(
+            tester,
+            tester.getCenter(inToday(find.text('reviewer'))),
+            [const Offset(0, -50), const Offset(0, -25)],
+          );
+
+          expect(
+            (
+              back: readLineX(tester) > before.line,
+              panel: panelScroll(tester).pixels,
+            ),
+            (back: true, panel: before.panel),
+          );
+        },
+      );
+
+      testWidgets(
+        "when a touchpad's two fingers move down 4 over the day, then up 6, before a frame, "
+        'then the day stays at now, the panel staying where it is.',
+        (tester) async {
+          await openToday(tester, backend, window: short);
+          await scrollPanel(tester, .5);
+          final before = (
+            line: readLineX(tester),
+            panel: panelScroll(tester).pixels,
+          );
+
+          await moveFingers(
+            tester,
+            tester.getCenter(barOf('Conflict resolution', TodayWork.build)),
+            [const Offset(0, 4), const Offset(0, -2)],
+          );
+
+          expect(
+            (
+              atNow: near(readLineX(tester), before.line),
+              panel: panelScroll(tester).pixels,
+            ),
+            (atNow: true, panel: before.panel),
+          );
+        },
+      );
+
+      testWidgets("when the wheel turns up over the reviewer's lane's head, "
+          'then the day goes back, the panel staying where it is.', (
+        tester,
+      ) async {
+        await openToday(tester, backend, window: short);
+        await scrollPanel(tester, .5);
+        final before = (
+          line: readLineX(tester),
+          panel: panelScroll(tester).pixels,
+        );
+
+        await turnWheel(
+          tester,
+          tester.getCenter(inToday(find.text('reviewer'))),
+          -100,
+        );
+        await letMotionEnd(tester);
+
+        expect(
+          (
+            back: readLineX(tester) > before.line,
+            panel: panelScroll(tester).pixels,
+          ),
+          (back: true, panel: before.panel),
+        );
+      });
+
+      testWidgets("when the wheel turns up over Batch retries' block in Next, "
+          'then the day goes back, the panel staying where it is.', (
+        tester,
+      ) async {
+        await openToday(tester, backend, window: short);
+        await scrollPanel(tester, .5);
+        final before = (
+          line: readLineX(tester),
+          panel: panelScroll(tester).pixels,
+        );
+
+        await turnWheel(
+          tester,
+          tester.getCenter(nextBlockOf('Batch retries')),
+          -100,
+        );
+        await letMotionEnd(tester);
+
+        expect(
+          (
+            back: readLineX(tester) > before.line,
+            panel: panelScroll(tester).pixels,
+          ),
+          (back: true, panel: before.panel),
+        );
+      });
+
+      testWidgets("when a touchpad's two fingers move down over the day, "
+          'then the day goes back, the panel staying where it is.', (
+        tester,
+      ) async {
+        await openToday(tester, backend, window: short);
+        await scrollPanel(tester, .5);
+        final before = (
+          line: readLineX(tester),
+          panel: panelScroll(tester).pixels,
+        );
+
+        await moveFingers(
+          tester,
+          tester.getCenter(barOf('Conflict resolution', TodayWork.build)),
+          [const Offset(0, 40)],
+        );
+
+        expect(
+          (
+            back: readLineX(tester) > before.line,
+            panel: panelScroll(tester).pixels,
+          ),
+          (back: true, panel: before.panel),
+        );
+      });
+
+      testWidgets(
+        'when the wheel turns down over the row under Today and Next, '
+        'then the panel scrolls down.',
+        (tester) async {
+          await openToday(tester, backend, window: short);
+          await scrollPanel(tester, .5);
+          final before = panelScroll(tester).pixels;
+
+          await turnWheel(
+            tester,
+            tester.getBottomLeft(find.byType(TodayAndNext)) +
+                const Offset(200, 20),
+            100,
+          );
+          await letMotionEnd(tester);
+
+          expect(panelScroll(tester).pixels, greaterThan(before));
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Sync v2 coming back with its team's units, its state open in a short window, its panel scrolled half way down, and its day turned back to its oldest end,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = StatePage.backend(state: StatePage.today));
+
+      testWidgets(
+        'when the wheel turns up over the day at 11:00, '
+        'then the day stays at its oldest end, the panel staying where it is.',
+        (tester) async {
+          await openToday(tester, backend, window: short);
+          await scrollPanel(tester, .5);
+          await turnWheel(
+            tester,
+            tester.getCenter(barOf('Conflict resolution', TodayWork.build)),
+            -100000,
+          );
+          await letMotionEnd(tester);
+          final before = (
+            eleven: tester.getCenter(inToday(find.text('11:00'))).dx,
+            panel: panelScroll(tester).pixels,
+          );
+
+          await turnWheel(
+            tester,
+            Offset(
+              before.eleven,
+              tester.getCenter(inToday(find.text('reviewer'))).dy,
+            ),
+            -100,
+          );
+          await letMotionEnd(tester);
+
+          expect(
+            (
+              atOldest: near(
+                tester.getCenter(inToday(find.text('11:00'))).dx,
+                before.eleven,
+              ),
+              panel: panelScroll(tester).pixels,
+            ),
+            (atOldest: true, panel: before.panel),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Sync v2's units Sync log, Retry queue, Pool size, Batch limit and Export path, landed ten minutes apart from 18:00 to 18:40, its state open,",
+    () {
+      const titles = [
+        'Sync log',
+        'Retry queue',
+        'Pool size',
+        'Batch limit',
+        'Export path',
+      ];
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = StatePage.backend(
+          state: StatePage.today.copyWith(
+            units: [
+              for (final (index, title) in titles.indexed)
+                StatePage.unit(
+                  'A${index + 1}',
+                  title,
+                  status: UnitStatus.landed,
+                  place: index + 1,
+                  steps: [
+                    StatePage.step(
+                      UnitStepKind.landed,
+                      18,
+                      index * 10,
+                      'coordinator',
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      );
+
+      testWidgets(
+        'when it shows, '
+        "then their marks' words each stand whole in the day, no two overlapping.",
+        (tester) async {
+          await openToday(tester, backend);
+
+          final words = [
+            for (final title in titles)
+              for (final shown in inToday(
+                find.text('$title landed'),
+              ).evaluate())
+                (
+                  words: tester.getRect(find.byWidget(shown.widget)),
+                  day: tester.getRect(
+                    find
+                        .ancestor(
+                          of: find.byWidget(shown.widget),
+                          matching: find.byType(ClipRect),
+                        )
+                        .first,
+                  ),
+                ),
+          ];
+
+          expect([
+            for (final (:words, :day) in words)
+              if (words.left < day.left - .5 || words.right > day.right + .5)
+                'cut at the day\'s edge: $words',
+            for (final (index, one) in words.indexed)
+              for (final other in words.skip(index + 1))
+                if (one.words.left < other.words.right &&
+                    other.words.left < one.words.right)
+                  'overlapping: ${one.words} and ${other.words}',
+          ], isEmpty);
+        },
+      );
+
+      testWidgets('when it shows, '
+          "then Export path's mark, the latest, says Export path landed.", (
+        tester,
+      ) async {
+        await openToday(tester, backend);
+
+        expect(inToday(find.text('Export path landed')), findsOneWidget);
+      });
+    },
+  );
+
+  group(
+    "Given Sync v2's members named server-implementer and server-implementer-2,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = StatePage.backend(
+          state: StatePage.today,
+          chats: [
+            StatePage.syncV2.copyWith(
+              members: [
+                Member(chat: StatePage.reviewer.id, name: 'server-implementer'),
+                Member(
+                  chat: StatePage.implementer.id,
+                  name: 'server-implementer-2',
+                ),
+              ],
+            ),
+            StatePage.reviewer,
+            StatePage.implementer,
+            StatePage.flaky,
+          ],
+        ),
+      );
+
+      testWidgets('when its state shows, '
+          "then their lanes' heads read apart, each shown whole in its head.", (
+        tester,
+      ) async {
+        await openToday(tester, backend);
+
+        final shown = [
+          for (final name in tester.renderObjectList<RenderParagraph>(
+            inToday(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is RichText &&
+                    widget.text.toPlainText().startsWith('serv'),
+              ),
+            ),
+          ))
+            (
+              words: name.text.toPlainText(),
+              whole:
+                  name.getMaxIntrinsicWidth(double.infinity) <=
+                  name.size.width + .5,
+            ),
+        ];
+
+        expect(
+          (
+            heads: shown.length,
+            apart: shown.first.words != shown.last.words,
+            whole: shown.every((head) => head.whole),
+          ),
+          (heads: 2, apart: true, whole: true),
+        );
+      });
+    },
+  );
+
+  group(
+    "Given Sync v2 coming back with its team's units, its state open in a desktop window 900 wide and 440 tall, its panel scrolled half way down,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = StatePage.backend(state: StatePage.today));
+
+      testWidgets(
+        "when a touchpad's two fingers move down over Batch retries' block in Next, "
+        'then the day goes back, the panel staying where it is.',
+        (tester) async {
+          await openToday(tester, backend, window: const Size(900, 440));
+          await scrollPanel(tester, .5);
+          final before = (
+            line: readLineX(tester),
+            panel: panelScroll(tester).pixels,
+          );
+
+          await moveFingers(
+            tester,
+            tester.getCenter(nextBlockOf('Batch retries')),
+            [const Offset(0, 40)],
+          );
+
+          expect(
+            (
+              back: readLineX(tester) > before.line,
+              panel: panelScroll(tester).pixels,
+            ),
+            (back: true, panel: before.panel),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Sync v2 on a day when 0.9.2 was released at 15:40 and Export path landed at 16:00, its state open,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = StatePage.backend(state: releasedThenExportPath));
+
+      testWidgets(
+        "when the mouse rests on the release's mark, "
+        "then a tip says 0.9.2 released, its words under it having given way to Export path's.",
+        (tester) async {
+          await openToday(tester, backend);
+
+          await restMouseOn(tester, markOf('0.9.2 released'));
+
+          expect(wordsShown(tester, '0.9.2 released'), (under: 0, tip: 1));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Sync v2 on a day when 0.9.2 was released at 15:40 and Export path landed at 16:00, its desktop window made 900 wide and 440 tall, its state open,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = StatePage.backend(state: releasedThenExportPath));
+
+      testWidgets(
+        "when the mouse rests on the release's mark, "
+        "then a tip says 0.9.2 released, its words under it having given way to Export path's.",
+        (tester) async {
+          await showStatePage(tester, backend, StatePage.syncV2.id);
+          tester.view.physicalSize = const Size(900, 440);
+          await tester.pump();
+          await letMotionEnd(tester);
+          await openState(tester);
+
+          await restMouseOn(tester, markOf('0.9.2 released').hitTestable());
+
+          expect(wordsShown(tester, '0.9.2 released'), (under: 0, tip: 1));
         },
       );
     },

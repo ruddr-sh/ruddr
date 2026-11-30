@@ -19,14 +19,31 @@ import '../widgets/chips.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
+import '../widgets/middle_cut.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import 'chat_avatar.dart';
 import 'state_panel.dart' show ItemHistory, StateMarker;
 import 'time.dart';
 import '../widgets/unselected.dart';
 import '../widgets/primary_key.dart';
+
+/// A touchpad's two fingers, taken as they come down, before the panel's
+/// own scroll under them can take them (A186): a press is never its.
+class _TouchpadScroll extends PanGestureRecognizer {
+  _TouchpadScroll() : super(supportedDevices: {PointerDeviceKind.trackpad});
+
+  @override
+  bool isPointerAllowed(PointerEvent event) => false;
+
+  @override
+  void addAllowedPointerPanZoom(PointerPanZoomStartEvent event) {
+    super.addAllowedPointerPanZoom(event);
+    resolvePointer(event.pointer, GestureDisposition.accepted);
+  }
+}
 
 /// One finger's sideways drag across Today's day, which gives way as a
 /// second finger comes, to the pinch.
@@ -69,12 +86,17 @@ const _coordinator = 'coordinator';
 /// dashed one where you last read it; right of now, Next, each member's
 /// queue in its order, a block a unit, and how many more than fit. No
 /// legend: each bar and block shows its unit. The wheel scrolls the day
-/// back through the units' days, Ctrl with it zooms at the pointer, and on
-/// the phone a swipe moves it back and a pinch zooms it, following the
-/// fingers; 1 h, 4 h and Today set it, the lanes' heads and Next staying as
-/// it moves. Next on the selector shows the queues alone: each member with
-/// work queued keeps its head, then every block in its order, wrapping as
-/// they run past the width, the day and the coordinator's lane gone; the
+/// back through the units' days, Ctrl with it zooms at the pointer, and a
+/// touchpad's two fingers move it as the wheel does, over the lanes' heads,
+/// the day and Next alike: there the panel never scrolls, and at either end
+/// of the days the day stops (A186). On the phone a swipe moves it back and
+/// a pinch zooms it, following the fingers; 1 h, 4 h and Today set it, the
+/// lanes' heads and Next staying as it moves. A mark says its words only
+/// where they fit whole, clear of a later mark's, and a lane's name that
+/// doesn't fit is cut in its middle, so that names that differ at their
+/// end read apart. Next on the selector shows the queues alone: each member
+/// with work queued keeps its head, then every block in its order, wrapping
+/// as they run past the width, the day and the coordinator's lane gone; the
 /// two cross-fade as the selector changes.
 ///
 /// A rest on a bar, a block or a unit's mark shows its unit's card, and a
@@ -185,6 +207,9 @@ class TodayAndNext extends HookConsumerWidget {
     // Where a swipe or a pinch on the phone started: the day as it stood,
     // and its fingers' middle across it.
     final pinched = useRef<({_Window window, double x})?>(null);
+    // While a touchpad's two fingers move: the day where they last set it,
+    // and the pointer across it.
+    final touched = useRef<({_Window window, double x})?>(null);
 
     final chosen = switch (aim) {
       _ when alone.value => _Zoom.next,
@@ -265,33 +290,57 @@ class TodayAndNext extends HookConsumerWidget {
             at.difference(start).inMilliseconds / 60000 / shown.span * dayWidth;
         final ticks = _ticks(start, end, shown.span, dayWidth);
 
-        void wheel(PointerSignalEvent event) {
-          if (event is! PointerScrollEvent) return;
-          final delta = event.scrollDelta;
-          final at = clamped(aim, daily.value ? _spanTiny : _spanLeast);
-          final _Window next;
+        // Where a scroll [by], as the wheel's delta, takes the day from
+        // [from], the pointer [x] across the day: back or on, or zoomed at
+        // the pointer with Ctrl or ⌘ on macOS, what's under it staying
+        // there.
+        _Window scrolled(_Window from, Offset by, double x) {
           if (primaryHeld()) {
-            // Zoomed at the pointer, with Ctrl or ⌘ on macOS: what's under
-            // it stays there.
-            final span = (at.span * math.exp(delta.dy / 400)).clamp(
+            final span = (from.span * math.exp(by.dy / 400)).clamp(
               _spanLeast,
               _spanMost,
             );
-            final after =
-                (dayWidth - event.localPosition.dx.clamp(0, dayWidth)) /
-                dayWidth;
-            next = _Window(span, at.back + after * (at.span - span));
-          } else {
-            final moved = delta.dy + delta.dx;
-            next = _Window(at.span, at.back - moved * at.span / dayWidth);
+            final after = (dayWidth - x.clamp(0, dayWidth)) / dayWidth;
+            return _Window(span, from.back + after * (from.span - span));
           }
-          // It takes the wheel while the day moves, else what holds it
-          // scrolls.
-          if (clamped(next) == at) return;
-          GestureBinding.instance.pointerSignalResolver.register(
-            event,
-            (_) => moveTo(next, motion.short),
+          final moved = by.dy + by.dx;
+          return _Window(from.span, from.back - moved * from.span / dayWidth);
+        }
+
+        // The day as it stands, an hour at the least but Today's.
+        _Window standing() =>
+            clamped(aim, daily.value ? _spanTiny : _spanLeast);
+
+        // The wheel over the lanes' heads, the day or Next is the day's
+        // alone (A186): at either end of its days it stops, and the panel
+        // stays where it is.
+        void wheel(PointerSignalEvent event) {
+          if (event is! PointerScrollEvent) return;
+          final at = standing();
+          final next = scrolled(
+            at,
+            event.scrollDelta,
+            event.localPosition.dx - look.heads,
           );
+          final moves = clamped(next) != at;
+          GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+            if (moves) moveTo(next, motion.short);
+          });
+        }
+
+        // A touchpad's two fingers over them move the day as the wheel
+        // does, each move from where the last one set it, held at either
+        // end of the days: as they turn back, the day turns with them at
+        // once, before the frame that draws it.
+        void touchpadMoved(DragUpdateDetails details) {
+          final last = touched.value;
+          if (last == null || dayWidth <= 0) return;
+          // The fingers move what's under them, as a scroll's drag does:
+          // the wheel's way round.
+          final next = clamped(scrolled(last.window, -details.delta, last.x));
+          if (next == last.window) return;
+          touched.value = (window: next, x: last.x);
+          moveTo(next, Duration.zero);
         }
 
         // A swipe or a pinch on the phone: the moment under the fingers'
@@ -330,22 +379,42 @@ class TodayAndNext extends HookConsumerWidget {
                 if (piece.to.isAfter(start) && piece.from.isBefore(end)) piece,
             ],
         };
-        // Upright, of the marks in sight only the latest says its words, for
-        // the room.
         final marks = [
           for (final mark in team.marks)
             if (!mark.at.isBefore(start) && !mark.at.isAfter(end)) mark,
         ];
-        final worded = look.allWords
-            ? marks
-            : [
-                ?marks.fold<TodayMark?>(
-                  null,
-                  (latest, mark) => latest == null || mark.at.isAfter(latest.at)
-                      ? mark
-                      : latest,
-                ),
-              ];
+        // Where each mark in sight says its words, by its place in [marks]:
+        // the latest first, each where its words fit whole in the day and
+        // clear of a later one's, else none, its card telling them (A186);
+        // upright, only the latest's, for the room.
+        final latestFirst = [...marks.indexed]
+          ..sort(
+            (a, b) => switch (b.$2.at.compareTo(a.$2.at)) {
+              0 => b.$1.compareTo(a.$1),
+              final by => by,
+            },
+          );
+        final wordsLeft = <int, double>{};
+        final worded = <({double left, double right})>[];
+        for (final (index, mark)
+            in look.allWords ? latestFirst : latestFirst.take(1)) {
+          final (:left, :width) = _markWordsOf(
+            context,
+            mark,
+            x: xOf(mark.at),
+            width: dayWidth,
+          );
+          final right = left + width;
+          final fits =
+              left >= 0 &&
+              right <= dayWidth + .5 &&
+              worded.every(
+                (other) => right <= other.left || left >= other.right,
+              );
+          if (!fits) continue;
+          wordsLeft[index] = left;
+          worded.add((left: left, right: right));
+        }
         final seen = state.seenAt;
 
         Widget day(double? readMs) {
@@ -392,13 +461,12 @@ class TodayAndNext extends HookConsumerWidget {
                             onOpen: onOpen,
                           ),
                         if (lane.name == _coordinator)
-                          for (final mark in marks)
+                          for (final (index, mark) in marks.indexed)
                             ..._markViews(
                               context,
                               mark,
                               x: xOf(mark.at),
-                              width: dayWidth,
-                              words: worded.contains(mark),
+                              wordsLeft: wordsLeft[index],
                               card: card,
                               onOpen: onOpen,
                             ),
@@ -425,18 +493,15 @@ class TodayAndNext extends HookConsumerWidget {
           );
         }
 
-        Widget days = Listener(
-          onPointerSignal: wheel,
-          child: seen == null
-              ? day(null)
-              : TweenAnimationBuilder<double>(
-                  // Mark all read glides it to the time it reads up to.
-                  tween: Tween(end: seen.millisecondsSinceEpoch.toDouble()),
-                  duration: motion.medium,
-                  curve: Motion.curve,
-                  builder: (context, readMs, _) => day(readMs),
-                ),
-        );
+        Widget days = seen == null
+            ? day(null)
+            : TweenAnimationBuilder<double>(
+                // Mark all read glides it to the time it reads up to.
+                tween: Tween(end: seen.millisecondsSinceEpoch.toDouble()),
+                duration: motion.medium,
+                curve: Motion.curve,
+                builder: (context, readMs, _) => day(readMs),
+              );
         if (phone) {
           void begin(double x) => pinched.value = (
             window: clamped(aim, daily.value ? _spanTiny : _spanLeast),
@@ -468,8 +533,7 @@ class TodayAndNext extends HookConsumerWidget {
           );
         }
 
-        final withDay = Row(
-          key: const ValueKey(_Zoom.today),
+        Widget withDay = Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
@@ -508,6 +572,38 @@ class TodayAndNext extends HookConsumerWidget {
               ),
             ),
           ],
+        );
+        // The wheel and a touchpad's two fingers anywhere over the lanes'
+        // heads, the day and Next, its axis too, are the day's (A186).
+        withDay = Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerSignal: wheel,
+          child: withDay,
+        );
+        // In every layout: a desktop window short enough for the phone's
+        // has a touchpad too.
+        withDay = RawGestureDetector(
+          behavior: HitTestBehavior.opaque,
+          gestures: {
+            _TouchpadScroll:
+                GestureRecognizerFactoryWithHandlers<_TouchpadScroll>(
+                  _TouchpadScroll.new,
+                  (scroll) {
+                    scroll.onStart = (details) => touched.value = (
+                      window: standing(),
+                      x: details.localPosition.dx - look.heads,
+                    );
+                    scroll.onUpdate = touchpadMoved;
+                    scroll.onEnd = (_) => touched.value = null;
+                    scroll.onCancel = () => touched.value = null;
+                  },
+                ),
+          },
+          child: withDay,
+        );
+        withDay = KeyedSubtree(
+          key: const ValueKey(_Zoom.today),
+          child: withDay,
         );
         // Next alone: each member with work queued, its head then its
         // blocks, the coordinator's lane, which holds only marks, gone with
@@ -635,8 +731,8 @@ class _Look {
   final double nextInset;
   final double nextGap;
 
-  /// Whether every mark and every bar says its words, or only the latest
-  /// mark and the bars at now, for the room.
+  /// Whether every mark whose words fit and every bar says its words, or
+  /// only the latest mark and the bars at now, for the room.
   final bool allWords;
 
   /// How a member's Next draws its blocks beside the day, and alone.
@@ -1891,25 +1987,43 @@ class _Hatch extends CustomPainter {
       old.gap != gap;
 }
 
-/// A mark on the coordinator's lane (the page's `.mark`), at [x] in a lane
-/// [width] wide: a ring on the page, its glyph in it, and with [words] its
-/// words under it, at its right end near the day's.
-List<Widget> _markViews(
+/// A mark's words under it (the page's `.ml`), in the faint ink.
+TextStyle _markWordsStyle(BuildContext context) =>
+    TextStyle(fontSize: _small, color: Palette.of(context).ink3);
+
+/// Where [mark]'s words would stand under it, at [x] in a lane [width]
+/// wide, and how wide they are with the page's room around them: in the
+/// middle under it, or at its right end near the day's where they'd run
+/// past it.
+({double left, double width}) _markWordsOf(
   BuildContext context,
   TodayMark mark, {
   required double x,
   required double width,
-  required bool words,
+}) {
+  final words = _widthOf(context, mark.label, _markWordsStyle(context)) + 6;
+  final centred = x - words / 2;
+  return (
+    left: centred + words > width
+        ? math.min(width, x + 19) - words
+        : math.max(0.0, centred),
+    width: words,
+  );
+}
+
+/// A mark on the coordinator's lane (the page's `.mark`), at [x]: a ring on
+/// the page, its glyph in it, and its words under it from [wordsLeft] where
+/// they show ([_markWordsOf]). A rest on a unit's ring shows its card, and
+/// on a release's, its words in a tip.
+List<Widget> _markViews(
+  BuildContext context,
+  TodayMark mark, {
+  required double x,
+  required double? wordsLeft,
   required Widget Function(StateUnit unit) card,
   required ValueChanged<StateUnit> onOpen,
 }) {
   final palette = Palette.of(context);
-  final style = TextStyle(fontSize: _small, color: palette.ink3);
-  final labelWidth = _widthOf(context, mark.label, style) + 6;
-  final centred = x - labelWidth / 2;
-  final labelLeft = centred + labelWidth > width
-      ? math.min(width, x + 19) - labelWidth
-      : math.max(0.0, centred);
   final ring = TodayMarkView(mark: mark);
   return [
     Positioned(
@@ -1922,18 +2036,25 @@ List<Widget> _markViews(
           onOpen: onOpen,
           child: ring,
         ),
-        null => ring,
+        // A release has no card: a rest on it says its words, whether they
+        // show under it or gave way to a later mark's.
+        null => Tip(tip: mark.label, child: ring),
       },
     ),
-    if (words)
+    if (wordsLeft != null)
       Positioned(
-        left: labelLeft,
+        left: wordsLeft,
         top: 25,
         child: IgnorePointer(
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 3),
             color: palette.page,
-            child: Text(mark.label, maxLines: 1, softWrap: false, style: style),
+            child: Text(
+              mark.label,
+              maxLines: 1,
+              softWrap: false,
+              style: _markWordsStyle(context),
+            ),
           ),
         ),
       ),
@@ -2082,8 +2203,8 @@ class _LaneHead extends StatelessWidget {
 }
 
 /// Whose a lane is: its agent's avatar, and its name beside it where the
-/// lanes are [named]; upright on the phone, its face alone (design page 8's
-/// round 2, `.tgp .lh`).
+/// lanes are [named], cut in its middle where it doesn't fit; upright on
+/// the phone, its face alone (design page 8's round 2, `.tgp .lh`).
 class _LaneFace extends StatelessWidget {
   const _LaneFace({
     required this.name,
@@ -2106,13 +2227,12 @@ class _LaneFace extends StatelessWidget {
       children: [
         if (chat != null)
           ChatAvatar(chat: chat, size: 24, dot: false, ring: palette.page),
+        // Cut in its middle where it doesn't fit, so that names that
+        // differ at their end read apart (A186).
         if (named)
           Flexible(
-            child: Text(
+            child: MiddleCut(
               name,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: FontSizes.s,
                 fontWeight: FontWeight.w500,

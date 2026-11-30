@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart' show Semantics, Text, Tooltip;
+import 'package:flutter/material.dart' show Semantics, Size, Text, Tooltip;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/phone/chat_screen.dart' show ChatScreen;
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadWhole;
 import 'package:ruddr_flutter/src/shell/copy_button.dart';
@@ -16,6 +17,7 @@ import '../support/app.dart';
 import '../support/keys.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
+import '../support/state_strip.dart' show letMotionEnd;
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
 import 'new_page_test.dart' show testing;
@@ -386,4 +388,24 @@ void main() {
       },
     );
   });
+
+  testWidgets(
+    'Given Design pages open on the desktop, its window then made 900 wide and 440 tall, its chat shown as on the phone, '
+    "when the pointer rests on the chat's ⋯ in its head, "
+    'then its tip says More.',
+    (tester) async {
+      await openDesignPages(tester, withAllDoors());
+      tester.view.physicalSize = const Size(900, 440);
+      await tester.pump();
+      await letMotionEnd(tester);
+      final more = find.descendant(
+        of: find.byType(ChatScreen),
+        matching: iconNamed('More'),
+      );
+
+      await restOn(tester, more);
+
+      expect(tipSays(more, 'More'), findsOneWidget);
+    },
+  );
 }
