@@ -238,9 +238,8 @@ class ThreadView extends HookConsumerWidget {
     // stand (A64); from a server that doesn't say, a turn whose start is on
     // a page not read yet waits for it, undrawn, while the thread reads on
     // (K2). The call the agent runs shows on that line alone until it ends,
-    // whether the thread or the agent's state tells of it first (chat.md,
-    // *Its next step*). A session brought in reads as yours up to when it
-    // came in (quiet.md).
+    // as the thread tells of it (chat.md, *Its next step*). A session
+    // brought in reads as yours up to when it came in (quiet.md).
     final entries = entriesOf(
       drawnItems,
       working: working.value && !farHere,
@@ -250,8 +249,17 @@ class ThreadView extends HookConsumerWidget {
       fromStart: thread.atStart,
       lead: thread.lead,
       untold: thread.untold,
-      command: chat.command,
-      commandSince: chat.commandSince,
+      // Those place the line; what it says is the agent's now, whatever
+      // they kept while you read further up (A185): its step from the whole
+      // thread, what waits below too, while it works on a turn now, and the
+      // command it left running, since its own start, only while it runs
+      // it in the background now (A162), never once it reported back, nor
+      // the call of a turn that came meanwhile, which its card names within
+      // that turn.
+      latest: thread.items,
+      atWork: chat.atWork && !underwayOf(chat),
+      left: chat.runsInBackground ? chat.command : null,
+      leftSince: chat.runsInBackground ? chat.commandSince : null,
       createdAt: chat.createdAt,
     );
 
@@ -1619,8 +1627,8 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
           NowLine(
             :final thinking,
             :final call,
-            :final command,
-            :final commandSince,
+            :final left,
+            :final leftSince,
           ) =>
             LiveLine(
               chat: widget.leaving
@@ -1631,8 +1639,11 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
                   : widget.chat,
               thinking: thinking,
               call: widget.leaving ? null : call,
-              command: widget.leaving ? null : command,
-              commandSince: commandSince,
+              left: widget.leaving ? null : left,
+              leftSince: leftSince,
+              // As it folds away, it says what it said: the step of the
+              // agent as it was, or nothing, as at rest.
+              stepping: widget.leaving ? _chat.atWork : null,
               onTap: widget.opensRun && !widget.leaving
                   ? () => widget.liveClicks.value++
                   : null,

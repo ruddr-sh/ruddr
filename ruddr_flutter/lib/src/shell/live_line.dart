@@ -41,31 +41,44 @@ String underwayLabel(Underway step, AgentContext? context) {
 /// avatar moving, what it does, and how long it has been at it, at the
 /// row's end whatever the words' length, drawn as a message's time. Its
 /// words stand alone, with no glyph for their kind, the terminal's or any
-/// other (L94). A call it runs is drawn as its run's line draws it but for
-/// that glyph, a file's name then its folder, from the call the
-/// thread has, or the words its card names it by until the thread has it,
-/// timed from its start (*Its next step*); a thinking says Thinking; and
-/// otherwise it says what hc says the agent does, or Working. hc's words or
-/// the card's that name a file's path show it as the run draws a file, its
-/// whole path its tip (*Thinking*, 6). While a pause or a compaction goes
-/// on, it says what that is at over all of them ([underwayLabel]), a
-/// compaction timed from its start. A click on it opens the run over it, or
-/// folds it back (shell.md, *Information lines pass by*), and while the
-/// agent works on a turn, a Stop just before its time presses the agent's
-/// stop key (chat.md, *Thinking*, 5).
+/// other (L94), and never a tool's name (live-line/p1 A). Within a turn,
+/// one source names each step, and one count times them all, the turn's,
+/// from when its agent went to work (chat.md, *Its next step*): the agent's
+/// own words for it, as hc has them from the agent; with none, the call it
+/// runs, its command or its file alone, from the call the thread has, never
+/// from its card, so that a call has one form; and with neither, or a call
+/// that names nothing, Thinking while its latest step is a thinking, else
+/// Working. Words that name a file's path show it as the run draws a file,
+/// its whole path its tip (*Its next step*, 6). A command it left running
+/// once its turn ended names itself, as its card does, counted from its own
+/// start (A162). While a pause or a compaction goes on, it says what that
+/// is at over all of them ([underwayLabel]), a compaction timed from its
+/// start. With none of these, its agent at rest, as when its place is kept
+/// while you read further up, it says nothing and counts nothing, at its
+/// height (A185). A click on it
+/// opens the run over it, or folds it back (shell.md, *Information lines
+/// pass by*), and while the agent works on a turn, a Stop just before its
+/// time presses the agent's stop key (chat.md, *Thinking*, 5).
 class LiveLine extends HookConsumerWidget {
   const LiveLine({
     super.key,
     required this.chat,
     this.thinking = false,
     this.call,
-    this.command,
-    this.commandSince,
+    this.left,
+    this.leftSince,
+    this.stepping,
     this.onTap,
     this.onStop,
   });
 
   final Chat chat;
+
+  /// Whether it says the agent's step: as it did, while it folds away,
+  /// though its agent rests now, so that it keeps what it said, words or
+  /// none (A185); null for whether its [chat]'s agent works on a turn now
+  /// ([Chat.atWork]).
+  final bool? stepping;
 
   /// Whether what the agent does now is to think: the thread's latest step is
   /// a thinking.
@@ -74,10 +87,11 @@ class LiveLine extends HookConsumerWidget {
   /// The call the agent runs, once the thread has it.
   final ToolCall? call;
 
-  /// The call the agent runs, as its card names it, and since when; null
-  /// while it runs none.
-  final String? command;
-  final DateTime? commandSince;
+  /// The command the agent left running once its turn ended, as its card
+  /// names it, and since when, which counts from its own start; null within
+  /// a turn.
+  final String? left;
+  final DateTime? leftSince;
 
   /// Opens the run over it, or folds it back; null while none is there.
   final VoidCallback? onTap;
@@ -100,13 +114,28 @@ class LiveLine extends HookConsumerWidget {
     // Its switch at a limit, through its restart (S204): where it goes on,
     // untimed, in place of the end and the resume its restart takes.
     final switching = chat.switchingTo;
-    final thinking = underway == null && this.thinking;
-    final command = thinking || underway != null ? null : this.command;
-    final call = command == null ? null : this.call;
+    // A command it left running once its turn ended (A162).
+    final left = underway == null ? this.left : null;
+    // Within its turn, its words name the step, as the agent says it does:
+    // only while it works on a turn now ([Chat.atWork]; A185), never at
+    // rest, nor while it waits on an Allow?, whose card says what it asks.
+    final stepping = this.stepping ?? chat.atWork;
+    final says = underway == null && left == null && stepping
+        ? chat.status
+        : null;
+    // The call it runs, when it names something: one with no summary, as
+    // a to-do list's read, leaves the step to Thinking or Working.
+    final call = switch (this.call) {
+      ToolCall(:final summary?) && final call
+          when underway == null && summary.trim().isNotEmpty =>
+        call,
+      _ => null,
+    };
     final since = switch (underway) {
       _ when held || interruption != null || switching != null => null,
       Underway.pauseCompacting || Underway.compacting => chat.compactingSince,
-      _ when command != null => commandSince,
+      _ when left != null => leftSince,
+      _ when !stepping => null,
       _ => chat.since,
     };
     final now = useTime(
@@ -134,7 +163,7 @@ class LiveLine extends HookConsumerWidget {
     );
     // What its agent says it does, as its bubble reads it (A69), a chat
     // written by its number its chip (L248).
-    Widget says(String text) => MessageLine(
+    Widget agentWords(String text) => MessageLine(
       said(text),
       maxLines: 1,
       softWrap: false,
@@ -144,7 +173,7 @@ class LiveLine extends HookConsumerWidget {
     );
     // Words that name a file's path show it as the run draws a file: the
     // verb, then the file's name and its folder, the whole path its tip on
-    // the desktop (chat.md, *Thinking*, 6).
+    // the desktop (chat.md, *Its next step*, 6).
     Widget? file(String text) {
       if (pathWordsOf(text) case (:final verb, :final path)) {
         final (:name, :folder) = filePlaceOf(path, chatFolder: chat.folder);
@@ -174,8 +203,8 @@ class LiveLine extends HookConsumerWidget {
           // What it does takes the row, cut short as a run's line is, a
           // file's folder giving way first.
           Expanded(
-            child: switch ((underway, thinking, call, command)) {
-              _ when switching != null => says(switchingLabel(switching)),
+            child: switch ((underway, left, says, call)) {
+              _ when switching != null => agentWords(switchingLabel(switching)),
               _ when held => const SizedBox.shrink(),
               _ when interruption != null => words(
                 interruptionWords(
@@ -187,19 +216,23 @@ class LiveLine extends HookConsumerWidget {
               (final step?, _, _, _) => words(
                 underwayLabel(step, chat.context),
               ),
-              (_, true, _, _) => words('Thinking'),
-              (_, _, final call?, _) => InfoLine(
+              // As its card names it: its command, or its file, alone, with
+              // no … after it.
+              (_, final left?, _, _) =>
+                file(left) ??
+                    InfoLineRow(what: '', detail: InfoDetail.plain(left)),
+              (_, _, final says?, _) => file(says) ?? agentWords(says),
+              (_, _, _, final call?) => InfoLine(
                 item: call,
                 chat: chat,
                 live: true,
               ),
-              (_, _, _, final command?) =>
-                file(command) ??
-                    InfoLineRow(what: '', detail: InfoDetail.plain(command)),
-              _ => switch (chat.status) {
-                final status? => file(status) ?? says(status),
-                null => words('Working'),
-              },
+              // At rest, with nothing left running, underway, interrupted
+              // or switching, as while you read further up its place is
+              // kept until you're back at the foot (A185): no words and no
+              // count, at its height.
+              _ when !stepping => const SizedBox.shrink(),
+              _ => words(thinking ? 'Thinking' : 'Working'),
             },
           ),
           // Its height overflows the line's, which keeps its own.

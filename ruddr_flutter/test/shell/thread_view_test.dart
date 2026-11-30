@@ -1463,7 +1463,9 @@ void main() {
   testWidgets('Given an agent at work whose long thread ends on its thinking, '
       'scrolled up from its end, '
       'when its next call arrives, '
-      'then the thread still says it thinks.', (tester) async {
+      'then its line says Working…, as at the end, no longer that it thinks.', (
+    tester,
+  ) async {
     final backend = FakeBackend(
       chats: ChatState.chats,
       threads: {
@@ -1482,13 +1484,17 @@ void main() {
     await deliver(tester);
     await settle(tester);
 
+    Finder onItsLine(String words) => find.descendant(
+      of: find.byType(LiveLine, skipOffstage: false),
+      matching: find.text(words, skipOffstage: false),
+      skipOffstage: false,
+    );
     expect(
-      find.descendant(
-        of: find.byType(ThreadView),
-        matching: find.text('Thinking…', skipOffstage: false),
-        skipOffstage: false,
+      (
+        working: onItsLine('Working…').evaluate().length,
+        thinking: onItsLine('Thinking…').evaluate().length,
       ),
-      findsOneWidget,
+      (working: 1, thinking: 0),
     );
   });
 

@@ -707,9 +707,9 @@ class Chat {
   /// background command that hasn't reported back.
   final bool running;
 
-  /// The call its agent runs now, as its card names it, and since when, which
-  /// the thread's live line shows (chat.md, *Its next step*); null while it
-  /// runs none.
+  /// The call its agent runs now, as its card names it, and since when; null
+  /// while it runs none. The thread's live line names it only once the turn
+  /// ended, as a command left running (A162; chat.md, *Its next step*).
   final String? command;
   final DateTime? commandSince;
 

@@ -562,9 +562,10 @@ class InfoLine extends ConsumerStatefulWidget {
   final bool resting;
 
   /// Whether it is the call the live line names, where a click opens the
-  /// run over that line (chat.md, *Thinking*, 6 and 7): it copies nothing,
-  /// though a file's tip still shows its whole path on the desktop, and it
-  /// draws no glyph for its kind.
+  /// run over that line (chat.md, *Thinking*, 7): it copies nothing, though
+  /// a file's tip still shows its whole path on the desktop, and it draws no
+  /// glyph for its kind, nor its tool's name: its command or its file alone
+  /// (*Its next step*, 1).
   final bool live;
 
   @override
@@ -625,14 +626,16 @@ class _InfoLineState extends ConsumerState<InfoLine> {
         resting: widget.resting,
       ),
       // The live line names what the agent does in words alone, with no
-      // glyph for their kind (L94).
+      // glyph for their kind (L94), nor a tool's name (live-line/p1 A).
       _ => InfoLineRow(
         glyph: widget.resting
             ? Glyphs.chevronRight
             : widget.live
             ? null
             : _glyphOf(item),
-        what: _whatOf(item, ref.watch(agentProvider(widget.chat.kind)).name),
+        what: widget.live
+            ? ''
+            : _whatOf(item, ref.watch(agentProvider(widget.chat.kind)).name),
         detail: _detailOf(item, widget.chat.folder),
       ),
     };

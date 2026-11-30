@@ -212,7 +212,7 @@ void main() {
   testWidgets(
     'Given Design pages on a turn in its terminal t3 as its machine tells it, running dart test in it since 14:29:48, while hc says it is done, '
     'when its chat opens, '
-    'then its thread ends on a line naming dart test, with a Stop.',
+    'then its thread ends on a line saying Working… until its thread has the call, with a Stop.',
     (tester) async {
       final backend = FakeBackend(
         chats: chatsWith(
@@ -241,7 +241,7 @@ void main() {
       await showChat(tester, ChatState.designPages.id);
 
       expect(
-        [onLine('dart test').evaluate().length, lineStop.evaluate().length],
+        [onLine('Working…').evaluate().length, lineStop.evaluate().length],
         [1, 1],
       );
     },
