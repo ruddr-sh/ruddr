@@ -133,6 +133,10 @@ import 'package:ruddr_server/src/generated/reviews/review_lines.dart'
     as _inhllwl4;
 import 'package:ruddr_server/src/generated/reviews/review_place.dart'
     as _ii08vbso;
+import 'package:ruddr_server/src/generated/reviews/review_post_sheet.dart'
+    as _ikew8ind;
+import 'package:ruddr_server/src/generated/reviews/review_posted.dart'
+    as _it1q06u8;
 import 'package:ruddr_server/src/generated/reviews/review_side.dart'
     as _ikbun945;
 import 'package:ruddr_server/src/generated/reviews/review_symbol_place.dart'
@@ -141,6 +145,8 @@ import 'package:ruddr_server/src/generated/reviews/review_text.dart'
     as _ibmyhy2k;
 import 'package:ruddr_server/src/generated/reviews/review_token.dart'
     as _ikrgcnie;
+import 'package:ruddr_server/src/generated/reviews/review_verdict.dart'
+    as _i2j9tn10;
 import 'package:ruddr_server/src/generated/reviews/work_event.dart'
     as _i3i4obnl;
 import 'package:ruddr_server/src/generated/roles/agent_role.dart' as _inchexlm;
@@ -4862,6 +4868,43 @@ class _PagesEndpoint {
     });
   }
 
+  _ida.Future<String> draft(
+    _ist.TestSessionBuilder sessionBuilder,
+    String token,
+    String note,
+    String markdown,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pages',
+            method: 'draft',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pages',
+          methodName: 'draft',
+          parameters: _ist.testObjectToJson({
+            'token': token,
+            'note': note,
+            'markdown': markdown,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<String> resolve(
     _ist.TestSessionBuilder sessionBuilder,
     String token,
@@ -6736,6 +6779,263 @@ class _ReviewsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_i2a16p86.ReviewBlame?>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_imjfxj41.PageEntry> noteOnGitHub(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    int thread,
+    String text,
+    bool draft, {
+    List<_iq5rt0mt.ChatImage>? images,
+    List<_ihhibz0x.MessageChip>? chips,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'noteOnGitHub',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'noteOnGitHub',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'thread': thread,
+            'text': text,
+            'draft': draft,
+            'images': images,
+            'chips': chips,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_imjfxj41.PageEntry>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_imjfxj41.PageEntry> askDraft(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String note,
+    String text,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'askDraft',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'askDraft',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'note': note,
+            'text': text,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_imjfxj41.PageEntry>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_imjfxj41.PageEntry> askSummary(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String text,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'askSummary',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'askSummary',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'text': text,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_imjfxj41.PageEntry>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_imjfxj41.PageEntry> editDraft(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String note,
+    String text,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'editDraft',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'editDraft',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'note': note,
+            'text': text,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_imjfxj41.PageEntry>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_imjfxj41.PageEntry> discardDraft(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String note,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'discardDraft',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'discardDraft',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'note': note,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_imjfxj41.PageEntry>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_ikew8ind.ReviewPostSheet> postSheet(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'postSheet',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'postSheet',
+          parameters: _ist.testObjectToJson({'pageId': pageId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_ikew8ind.ReviewPostSheet>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_it1q06u8.ReviewPosted> post(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    _i2j9tn10.ReviewVerdict verdict,
+    String summary,
+    String stamp,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'post',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'post',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'verdict': verdict,
+            'summary': summary,
+            'stamp': stamp,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_it1q06u8.ReviewPosted>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

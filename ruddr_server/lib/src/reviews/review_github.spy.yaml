@@ -1,0 +1,18 @@
+### A PR's own parts of its review (S258; review.md, Round 4: "A PR only
+### adds its own parts: Conversation, GitHub's threads and Post review"),
+### as gh reads them while a device follows the review: its Conversation
+### as GitHub keeps it, GitHub's threads on its lines, and your review
+### begun on GitHub and not submitted.
+class: ReviewGitHub
+fields:
+  ### Conversation, oldest first: its description, then its people's
+  ### comments and reviews and its pushes, in the order GitHub's timeline
+  ### holds them.
+  talk: List<ReviewTalk>
+  ### GitHub's threads on its lines, each its first comment with its
+  ### replies, in the order GitHub lists their first comments. Your
+  ### review's comments that wait on GitHub are [pending]'s, never here.
+  threads: List<ReviewGitHubThread>
+  ### Your review begun on GitHub and not submitted, which GitHub shows
+  ### only to you; null for none.
+  pending: ReviewPending?

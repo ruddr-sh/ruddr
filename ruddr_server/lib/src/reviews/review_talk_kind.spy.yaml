@@ -1,0 +1,16 @@
+### What an item of a PR's Conversation is (S258).
+enum: ReviewTalkKind
+serialized: byName
+default: unknown
+values:
+  ### The PR's description, first.
+  - description
+  ### A comment on its Conversation.
+  - comment
+  ### A review submitted, with its verdict.
+  - review
+  ### Commits pushed, those one after another between two other items.
+  - push
+  ### A force push of its branch, by its actor.
+  - forcePush
+  - unknown

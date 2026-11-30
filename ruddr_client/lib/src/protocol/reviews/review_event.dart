@@ -14,6 +14,7 @@ import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../reviews/review_code.dart' as _iunitmmt;
 import '../reviews/review_event_kind.dart' as _isi8meq7;
+import '../reviews/review_github.dart' as _i297h423;
 import '../reviews/review_state.dart' as _in6lh1ju;
 import '../reviews/review_view.dart' as _ir7wrehd;
 
@@ -25,6 +26,7 @@ abstract class ReviewEvent
     this.view,
     this.state,
     this.code,
+    this.github,
   });
 
   factory ReviewEvent({
@@ -32,6 +34,7 @@ abstract class ReviewEvent
     _ir7wrehd.ReviewView? view,
     _in6lh1ju.ReviewState? state,
     _iunitmmt.ReviewCode? code,
+    _i297h423.ReviewGitHub? github,
   }) = _ReviewEventImpl;
 
   factory ReviewEvent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -54,6 +57,11 @@ abstract class ReviewEvent
           : _iiuo4gst.Protocol().deserialize<_iunitmmt.ReviewCode>(
               jsonSerialization['code'],
             ),
+      github: jsonSerialization['github'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_i297h423.ReviewGitHub>(
+              jsonSerialization['github'],
+            ),
     );
   }
 
@@ -68,6 +76,10 @@ abstract class ReviewEvent
   /// A file's code (S116).
   _iunitmmt.ReviewCode? code;
 
+  /// A PR's own parts (S258): a snapshot's, as last read, and a GitHub
+  /// event's, read again.
+  _i297h423.ReviewGitHub? github;
+
   /// Returns a shallow copy of this [ReviewEvent]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -76,6 +88,7 @@ abstract class ReviewEvent
     _ir7wrehd.ReviewView? view = const _UndefinedReviewEvent$view(),
     _in6lh1ju.ReviewState? state = const _UndefinedReviewEvent$state(),
     _iunitmmt.ReviewCode? code = const _UndefinedReviewEvent$code(),
+    _i297h423.ReviewGitHub? github = const _UndefinedReviewEvent$github(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -85,6 +98,7 @@ abstract class ReviewEvent
       if (view != null) 'view': view?.toJson(),
       if (state != null) 'state': state?.toJson(),
       if (code != null) 'code': code?.toJson(),
+      if (github != null) 'github': github?.toJson(),
     };
   }
 
@@ -96,6 +110,7 @@ abstract class ReviewEvent
       if (view != null) 'view': view?.toJsonForProtocol(),
       if (state != null) 'state': state?.toJsonForProtocol(),
       if (code != null) 'code': code?.toJsonForProtocol(),
+      if (github != null) 'github': github?.toJsonForProtocol(),
     };
   }
 
@@ -120,17 +135,24 @@ class _UndefinedReviewEvent$code extends _isc.UndefinedSentinel
   const _UndefinedReviewEvent$code();
 }
 
+class _UndefinedReviewEvent$github extends _isc.UndefinedSentinel
+    implements _i297h423.ReviewGitHub {
+  const _UndefinedReviewEvent$github();
+}
+
 class _ReviewEventImpl extends ReviewEvent {
   _ReviewEventImpl({
     required _isi8meq7.ReviewEventKind kind,
     _ir7wrehd.ReviewView? view,
     _in6lh1ju.ReviewState? state,
     _iunitmmt.ReviewCode? code,
+    _i297h423.ReviewGitHub? github,
   }) : super._(
          kind: kind,
          view: view,
          state: state,
          code: code,
+         github: github,
        );
 
   /// Returns a shallow copy of this [ReviewEvent]
@@ -142,12 +164,16 @@ class _ReviewEventImpl extends ReviewEvent {
     _ir7wrehd.ReviewView? view = const _UndefinedReviewEvent$view(),
     _in6lh1ju.ReviewState? state = const _UndefinedReviewEvent$state(),
     _iunitmmt.ReviewCode? code = const _UndefinedReviewEvent$code(),
+    _i297h423.ReviewGitHub? github = const _UndefinedReviewEvent$github(),
   }) {
     return ReviewEvent(
       kind: kind ?? this.kind,
       view: view is _isc.UndefinedSentinel ? this.view?.copyWith() : view,
       state: state is _isc.UndefinedSentinel ? this.state?.copyWith() : state,
       code: code is _isc.UndefinedSentinel ? this.code?.copyWith() : code,
+      github: github is _isc.UndefinedSentinel
+          ? this.github?.copyWith()
+          : github,
     );
   }
 }

@@ -260,4 +260,94 @@ class ReviewsEndpoint extends Endpoint {
   /// there.
   Future<ReviewBlame?> blame(Session session, int pageId, String path) =>
       RuddrServices.reviews.blame(pageId, path);
+
+  /// Your [text] in GitHub's thread [thread] of PR review [pageId], by its
+  /// first comment's id, with its [images] and [chips] as `pages.note`
+  /// takes them (S258): your first there begins a note of its own, quoting
+  /// its comments for the agent; with [draft], it's Draft comment, asking
+  /// the agent for your reply, which [text] may leave blank. Returns its
+  /// entry. An agent's process is refused (§20, Only the app speaks for
+  /// you).
+  Future<PageEntry> noteOnGitHub(
+    Session session,
+    int pageId,
+    int thread,
+    String text,
+    bool draft, {
+    List<ChatImage>? images,
+    List<MessageChip>? chips,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.noteOnGitHub(
+      pageId,
+      thread,
+      text,
+      draft: draft,
+      images: images ?? const [],
+      chips: chips ?? const [],
+    );
+  });
+
+  /// Draft comment in note [note]'s thread of PR review [pageId] (S258):
+  /// your [text], which may be blank, asking the agent for your reply on
+  /// GitHub, in a thread on lines, one of GitHub's, or your review's
+  /// summary's. Returns its entry. An agent's process is refused.
+  Future<PageEntry> askDraft(
+    Session session,
+    int pageId,
+    String note,
+    String text,
+  ) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.askDraft(pageId, note, text);
+  });
+
+  /// Draft comment on your review of PR review [pageId] (S258): your
+  /// [text], which may be blank, asking the agent for its summary. Returns
+  /// its entry. An agent's process is refused.
+  Future<PageEntry> askSummary(Session session, int pageId, String text) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        return RuddrServices.reviews.askSummary(pageId, text);
+      });
+
+  /// Your edit of the draft in note [note]'s thread of PR review [pageId]
+  /// (S258): [text] in its place. Returns its entry. An agent's process is
+  /// refused.
+  Future<PageEntry> editDraft(
+    Session session,
+    int pageId,
+    String note,
+    String text,
+  ) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.editDraft(pageId, note, text);
+  });
+
+  /// Your discard of the draft in note [note]'s thread of PR review
+  /// [pageId] (S258): it never reaches GitHub. Returns its entry. An
+  /// agent's process is refused.
+  Future<PageEntry> discardDraft(Session session, int pageId, String note) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        return RuddrServices.reviews.discardDraft(pageId, note);
+      });
+
+  /// Post's sheet of PR review [pageId] (S258; github.md, Post shows what
+  /// leaves), read again from GitHub as it opens: what it sends, in order,
+  /// as whom, who GitHub notifies, and its stamp for [post]. An agent's
+  /// process is refused.
+  Future<ReviewPostSheet> postSheet(Session session, int pageId) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        return RuddrServices.reviews.postSheet(pageId);
+      });
+
+  /// Post review of PR review [pageId] (S258; github.md, What Post sends),
+  /// on your click on its sheet, with your [verdict] and [summary]: its
+  /// sheet read again, nothing sent when it moved since [stamp]. Returns
+  /// what it sent. An agent's process is refused.
+  Future<ReviewPosted> post(
+    Session session,
+    int pageId,
+    ReviewVerdict verdict,
+    String summary,
+    String stamp,
+  ) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.post(pageId, verdict, summary, stamp);
+  });
 }

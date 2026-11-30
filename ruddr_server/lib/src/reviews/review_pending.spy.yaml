@@ -1,0 +1,13 @@
+### Your review of a PR begun on GitHub and not submitted (S258;
+### github.md, What Post sends), which GitHub shows only to you: Post
+### review submits it, with your summary and verdict.
+class: ReviewPending
+fields:
+  ### Its id on GitHub.
+  id: int
+  ### The commit it was begun on, where it lands.
+  commit: String
+  ### Its words so far on GitHub; null for none.
+  body: String?
+  ### Its comments, by file and line, as GitHub keeps them.
+  comments: List<ReviewPostComment>

@@ -1,0 +1,14 @@
+### A reply on a GitHub thread that a Post review sends after its review
+### (S258; github.md, What Post sends): your draft in that thread.
+class: ReviewPostReply
+fields:
+  ### Its thread in the review's page, by its note's id, as `n3`.
+  note: String
+  ### The GitHub thread it answers, by its first comment's id.
+  to: int
+  ### The thread's file and its last line at the PR's head; null for one
+  ### outdated or on the whole file.
+  path: String
+  line: int?
+  ### Its Markdown.
+  body: String

@@ -233,12 +233,21 @@ import 'reviews/review_file.dart' as _idwnjs5l;
 import 'reviews/review_file_status.dart' as _iafrekxi;
 import 'reviews/review_folder_view.dart' as _isdmqnj1;
 import 'reviews/review_found_symbol.dart' as _ijb1a1bk;
+import 'reviews/review_github.dart' as _iwhl2975;
+import 'reviews/review_github_comment.dart' as _iodztgep;
+import 'reviews/review_github_thread.dart' as _i9ndl5do;
 import 'reviews/review_group.dart' as _isoojfr7;
 import 'reviews/review_landed.dart' as _ijdh77j4;
 import 'reviews/review_line.dart' as _inq9r5xv;
 import 'reviews/review_line_kind.dart' as _i62g39y0;
 import 'reviews/review_lines.dart' as _iigtmeow;
+import 'reviews/review_pending.dart' as _ihcdp5m2;
 import 'reviews/review_place.dart' as _iuio2prm;
+import 'reviews/review_post_comment.dart' as _ip563wxo;
+import 'reviews/review_post_reply.dart' as _iitm34dz;
+import 'reviews/review_post_review.dart' as _irp4dsap;
+import 'reviews/review_post_sheet.dart' as _iyoi8x4p;
+import 'reviews/review_posted.dart' as _ij9cqlgd;
 import 'reviews/review_push_view.dart' as _ip6qijdd;
 import 'reviews/review_row.dart' as _ihqrywpl;
 import 'reviews/review_seen.dart' as _ib4pe2cb;
@@ -248,10 +257,14 @@ import 'reviews/review_state.dart' as _ijvy3j7o;
 import 'reviews/review_symbol.dart' as _iz4mag5x;
 import 'reviews/review_symbol_place.dart' as _i7lak8g6;
 import 'reviews/review_symbol_use.dart' as _in6dn2md;
+import 'reviews/review_talk.dart' as _ikcajcoq;
+import 'reviews/review_talk_kind.dart' as _i6hd6g3u;
+import 'reviews/review_talk_state.dart' as _io2u0b8o;
 import 'reviews/review_text.dart' as _i3vt4tuk;
 import 'reviews/review_token.dart' as _igzuigd5;
 import 'reviews/review_token_kind.dart' as _iqz0giyj;
 import 'reviews/review_unit_view.dart' as _if1pg745;
+import 'reviews/review_verdict.dart' as _ig2kz3v8;
 import 'reviews/review_view.dart' as _i5q8ky6w;
 import 'reviews/work_event.dart' as _i2sw5gxi;
 import 'reviews/work_event_kind.dart' as _ipltfs0v;
@@ -488,12 +501,21 @@ export 'reviews/review_file.dart';
 export 'reviews/review_file_status.dart';
 export 'reviews/review_folder_view.dart';
 export 'reviews/review_found_symbol.dart';
+export 'reviews/review_github.dart';
+export 'reviews/review_github_comment.dart';
+export 'reviews/review_github_thread.dart';
 export 'reviews/review_group.dart';
 export 'reviews/review_landed.dart';
 export 'reviews/review_line.dart';
 export 'reviews/review_line_kind.dart';
 export 'reviews/review_lines.dart';
+export 'reviews/review_pending.dart';
 export 'reviews/review_place.dart';
+export 'reviews/review_post_comment.dart';
+export 'reviews/review_post_reply.dart';
+export 'reviews/review_post_review.dart';
+export 'reviews/review_post_sheet.dart';
+export 'reviews/review_posted.dart';
 export 'reviews/review_push_view.dart';
 export 'reviews/review_row.dart';
 export 'reviews/review_seen.dart';
@@ -503,10 +525,14 @@ export 'reviews/review_state.dart';
 export 'reviews/review_symbol.dart';
 export 'reviews/review_symbol_place.dart';
 export 'reviews/review_symbol_use.dart';
+export 'reviews/review_talk.dart';
+export 'reviews/review_talk_kind.dart';
+export 'reviews/review_talk_state.dart';
 export 'reviews/review_text.dart';
 export 'reviews/review_token.dart';
 export 'reviews/review_token_kind.dart';
 export 'reviews/review_unit_view.dart';
+export 'reviews/review_verdict.dart';
 export 'reviews/review_view.dart';
 export 'reviews/work_event.dart';
 export 'reviews/work_event_kind.dart';
@@ -758,12 +784,21 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iafrekxi.ReviewFileStatus>,
           _isc.getType<_isdmqnj1.ReviewFolderView>,
           _isc.getType<_ijb1a1bk.ReviewFoundSymbol>,
+          _isc.getType<_iwhl2975.ReviewGitHub>,
+          _isc.getType<_iodztgep.ReviewGitHubComment>,
+          _isc.getType<_i9ndl5do.ReviewGitHubThread>,
           _isc.getType<_isoojfr7.ReviewGroup>,
           _isc.getType<_ijdh77j4.ReviewLanded>,
           _isc.getType<_inq9r5xv.ReviewLine>,
           _isc.getType<_i62g39y0.ReviewLineKind>,
           _isc.getType<_iigtmeow.ReviewLines>,
+          _isc.getType<_ihcdp5m2.ReviewPending>,
           _isc.getType<_iuio2prm.ReviewPlace>,
+          _isc.getType<_ip563wxo.ReviewPostComment>,
+          _isc.getType<_iitm34dz.ReviewPostReply>,
+          _isc.getType<_irp4dsap.ReviewPostReview>,
+          _isc.getType<_iyoi8x4p.ReviewPostSheet>,
+          _isc.getType<_ij9cqlgd.ReviewPosted>,
           _isc.getType<_ip6qijdd.ReviewPushView>,
           _isc.getType<_ihqrywpl.ReviewRow>,
           _isc.getType<_ib4pe2cb.ReviewSeen>,
@@ -773,10 +808,14 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iz4mag5x.ReviewSymbol>,
           _isc.getType<_i7lak8g6.ReviewSymbolPlace>,
           _isc.getType<_in6dn2md.ReviewSymbolUse>,
+          _isc.getType<_ikcajcoq.ReviewTalk>,
+          _isc.getType<_i6hd6g3u.ReviewTalkKind>,
+          _isc.getType<_io2u0b8o.ReviewTalkState>,
           _isc.getType<_i3vt4tuk.ReviewText>,
           _isc.getType<_igzuigd5.ReviewToken>,
           _isc.getType<_iqz0giyj.ReviewTokenKind>,
           _isc.getType<_if1pg745.ReviewUnitView>,
+          _isc.getType<_ig2kz3v8.ReviewVerdict>,
           _isc.getType<_i5q8ky6w.ReviewView>,
           _isc.getType<_i2sw5gxi.WorkEvent>,
           _isc.getType<_ipltfs0v.WorkEventKind>,
@@ -1013,12 +1052,21 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iafrekxi.ReviewFileStatus?>,
           _isc.getType<_isdmqnj1.ReviewFolderView?>,
           _isc.getType<_ijb1a1bk.ReviewFoundSymbol?>,
+          _isc.getType<_iwhl2975.ReviewGitHub?>,
+          _isc.getType<_iodztgep.ReviewGitHubComment?>,
+          _isc.getType<_i9ndl5do.ReviewGitHubThread?>,
           _isc.getType<_isoojfr7.ReviewGroup?>,
           _isc.getType<_ijdh77j4.ReviewLanded?>,
           _isc.getType<_inq9r5xv.ReviewLine?>,
           _isc.getType<_i62g39y0.ReviewLineKind?>,
           _isc.getType<_iigtmeow.ReviewLines?>,
+          _isc.getType<_ihcdp5m2.ReviewPending?>,
           _isc.getType<_iuio2prm.ReviewPlace?>,
+          _isc.getType<_ip563wxo.ReviewPostComment?>,
+          _isc.getType<_iitm34dz.ReviewPostReply?>,
+          _isc.getType<_irp4dsap.ReviewPostReview?>,
+          _isc.getType<_iyoi8x4p.ReviewPostSheet?>,
+          _isc.getType<_ij9cqlgd.ReviewPosted?>,
           _isc.getType<_ip6qijdd.ReviewPushView?>,
           _isc.getType<_ihqrywpl.ReviewRow?>,
           _isc.getType<_ib4pe2cb.ReviewSeen?>,
@@ -1028,10 +1076,14 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_iz4mag5x.ReviewSymbol?>,
           _isc.getType<_i7lak8g6.ReviewSymbolPlace?>,
           _isc.getType<_in6dn2md.ReviewSymbolUse?>,
+          _isc.getType<_ikcajcoq.ReviewTalk?>,
+          _isc.getType<_i6hd6g3u.ReviewTalkKind?>,
+          _isc.getType<_io2u0b8o.ReviewTalkState?>,
           _isc.getType<_i3vt4tuk.ReviewText?>,
           _isc.getType<_igzuigd5.ReviewToken?>,
           _isc.getType<_iqz0giyj.ReviewTokenKind?>,
           _isc.getType<_if1pg745.ReviewUnitView?>,
+          _isc.getType<_ig2kz3v8.ReviewVerdict?>,
           _isc.getType<_i5q8ky6w.ReviewView?>,
           _isc.getType<_i2sw5gxi.WorkEvent?>,
           _isc.getType<_ipltfs0v.WorkEventKind?>,
@@ -1173,6 +1225,11 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_iz4mag5x.ReviewSymbol>?>,
           _isc.getType<List<_iv26w7fn.ReviewCodePart>?>,
           _isc.getType<List<_idwnjs5l.ReviewFile>>,
+          _isc.getType<List<_ikcajcoq.ReviewTalk>>,
+          _isc.getType<List<_i9ndl5do.ReviewGitHubThread>>,
+          _isc.getType<List<_iodztgep.ReviewGitHubComment>>,
+          _isc.getType<List<_ip563wxo.ReviewPostComment>>,
+          _isc.getType<List<_iitm34dz.ReviewPostReply>>,
           _isc.getType<List<_i1gvg0tt.ReviewCommit>>,
           _isc.getType<List<_ib4pe2cb.ReviewSeen>>,
           _isc.getType<List<_ib4pe2cb.ReviewSeen>?>,
@@ -1407,12 +1464,21 @@ class Protocol extends _isc.SerializationManager
           'ReviewFileStatus',
           'ReviewFolderView',
           'ReviewFoundSymbol',
+          'ReviewGitHub',
+          'ReviewGitHubComment',
+          'ReviewGitHubThread',
           'ReviewGroup',
           'ReviewLanded',
           'ReviewLine',
           'ReviewLineKind',
           'ReviewLines',
+          'ReviewPending',
           'ReviewPlace',
+          'ReviewPostComment',
+          'ReviewPostReply',
+          'ReviewPostReview',
+          'ReviewPostSheet',
+          'ReviewPosted',
           'ReviewPushView',
           'ReviewRow',
           'ReviewSeen',
@@ -1422,10 +1488,14 @@ class Protocol extends _isc.SerializationManager
           'ReviewSymbol',
           'ReviewSymbolPlace',
           'ReviewSymbolUse',
+          'ReviewTalk',
+          'ReviewTalkKind',
+          'ReviewTalkState',
           'ReviewText',
           'ReviewToken',
           'ReviewTokenKind',
           'ReviewUnitView',
+          'ReviewVerdict',
           'ReviewView',
           'WorkEvent',
           'WorkEventKind',
@@ -2051,6 +2121,15 @@ class Protocol extends _isc.SerializationManager
     if (t == _ijb1a1bk.ReviewFoundSymbol) {
       return _ijb1a1bk.ReviewFoundSymbol.fromJson(data) as T;
     }
+    if (t == _iwhl2975.ReviewGitHub) {
+      return _iwhl2975.ReviewGitHub.fromJson(data) as T;
+    }
+    if (t == _iodztgep.ReviewGitHubComment) {
+      return _iodztgep.ReviewGitHubComment.fromJson(data) as T;
+    }
+    if (t == _i9ndl5do.ReviewGitHubThread) {
+      return _i9ndl5do.ReviewGitHubThread.fromJson(data) as T;
+    }
     if (t == _isoojfr7.ReviewGroup) {
       return _isoojfr7.ReviewGroup.fromJson(data) as T;
     }
@@ -2066,8 +2145,26 @@ class Protocol extends _isc.SerializationManager
     if (t == _iigtmeow.ReviewLines) {
       return _iigtmeow.ReviewLines.fromJson(data) as T;
     }
+    if (t == _ihcdp5m2.ReviewPending) {
+      return _ihcdp5m2.ReviewPending.fromJson(data) as T;
+    }
     if (t == _iuio2prm.ReviewPlace) {
       return _iuio2prm.ReviewPlace.fromJson(data) as T;
+    }
+    if (t == _ip563wxo.ReviewPostComment) {
+      return _ip563wxo.ReviewPostComment.fromJson(data) as T;
+    }
+    if (t == _iitm34dz.ReviewPostReply) {
+      return _iitm34dz.ReviewPostReply.fromJson(data) as T;
+    }
+    if (t == _irp4dsap.ReviewPostReview) {
+      return _irp4dsap.ReviewPostReview.fromJson(data) as T;
+    }
+    if (t == _iyoi8x4p.ReviewPostSheet) {
+      return _iyoi8x4p.ReviewPostSheet.fromJson(data) as T;
+    }
+    if (t == _ij9cqlgd.ReviewPosted) {
+      return _ij9cqlgd.ReviewPosted.fromJson(data) as T;
     }
     if (t == _ip6qijdd.ReviewPushView) {
       return _ip6qijdd.ReviewPushView.fromJson(data) as T;
@@ -2096,6 +2193,15 @@ class Protocol extends _isc.SerializationManager
     if (t == _in6dn2md.ReviewSymbolUse) {
       return _in6dn2md.ReviewSymbolUse.fromJson(data) as T;
     }
+    if (t == _ikcajcoq.ReviewTalk) {
+      return _ikcajcoq.ReviewTalk.fromJson(data) as T;
+    }
+    if (t == _i6hd6g3u.ReviewTalkKind) {
+      return _i6hd6g3u.ReviewTalkKind.fromJson(data) as T;
+    }
+    if (t == _io2u0b8o.ReviewTalkState) {
+      return _io2u0b8o.ReviewTalkState.fromJson(data) as T;
+    }
     if (t == _i3vt4tuk.ReviewText) {
       return _i3vt4tuk.ReviewText.fromJson(data) as T;
     }
@@ -2107,6 +2213,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _if1pg745.ReviewUnitView) {
       return _if1pg745.ReviewUnitView.fromJson(data) as T;
+    }
+    if (t == _ig2kz3v8.ReviewVerdict) {
+      return _ig2kz3v8.ReviewVerdict.fromJson(data) as T;
     }
     if (t == _i5q8ky6w.ReviewView) {
       return _i5q8ky6w.ReviewView.fromJson(data) as T;
@@ -2903,6 +3012,19 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _ijb1a1bk.ReviewFoundSymbol.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_iwhl2975.ReviewGitHub?>()) {
+      return (data != null ? _iwhl2975.ReviewGitHub.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iodztgep.ReviewGitHubComment?>()) {
+      return (data != null
+              ? _iodztgep.ReviewGitHubComment.fromJson(data)
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<_i9ndl5do.ReviewGitHubThread?>()) {
+      return (data != null ? _i9ndl5do.ReviewGitHubThread.fromJson(data) : null)
+          as T;
+    }
     if (t == _isc.getType<_isoojfr7.ReviewGroup?>()) {
       return (data != null ? _isoojfr7.ReviewGroup.fromJson(data) : null) as T;
     }
@@ -2919,8 +3041,31 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_iigtmeow.ReviewLines?>()) {
       return (data != null ? _iigtmeow.ReviewLines.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_ihcdp5m2.ReviewPending?>()) {
+      return (data != null ? _ihcdp5m2.ReviewPending.fromJson(data) : null)
+          as T;
+    }
     if (t == _isc.getType<_iuio2prm.ReviewPlace?>()) {
       return (data != null ? _iuio2prm.ReviewPlace.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ip563wxo.ReviewPostComment?>()) {
+      return (data != null ? _ip563wxo.ReviewPostComment.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_iitm34dz.ReviewPostReply?>()) {
+      return (data != null ? _iitm34dz.ReviewPostReply.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_irp4dsap.ReviewPostReview?>()) {
+      return (data != null ? _irp4dsap.ReviewPostReview.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_iyoi8x4p.ReviewPostSheet?>()) {
+      return (data != null ? _iyoi8x4p.ReviewPostSheet.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_ij9cqlgd.ReviewPosted?>()) {
+      return (data != null ? _ij9cqlgd.ReviewPosted.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_ip6qijdd.ReviewPushView?>()) {
       return (data != null ? _ip6qijdd.ReviewPushView.fromJson(data) : null)
@@ -2952,6 +3097,17 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _in6dn2md.ReviewSymbolUse.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_ikcajcoq.ReviewTalk?>()) {
+      return (data != null ? _ikcajcoq.ReviewTalk.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i6hd6g3u.ReviewTalkKind?>()) {
+      return (data != null ? _i6hd6g3u.ReviewTalkKind.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_io2u0b8o.ReviewTalkState?>()) {
+      return (data != null ? _io2u0b8o.ReviewTalkState.fromJson(data) : null)
+          as T;
+    }
     if (t == _isc.getType<_i3vt4tuk.ReviewText?>()) {
       return (data != null ? _i3vt4tuk.ReviewText.fromJson(data) : null) as T;
     }
@@ -2964,6 +3120,10 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_if1pg745.ReviewUnitView?>()) {
       return (data != null ? _if1pg745.ReviewUnitView.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_ig2kz3v8.ReviewVerdict?>()) {
+      return (data != null ? _ig2kz3v8.ReviewVerdict.fromJson(data) : null)
           as T;
     }
     if (t == _isc.getType<_i5q8ky6w.ReviewView?>()) {
@@ -3719,6 +3879,36 @@ class Protocol extends _isc.SerializationManager
               .toList()
           as T;
     }
+    if (t == List<_ikcajcoq.ReviewTalk>) {
+      return (data as List)
+              .map((e) => deserialize<_ikcajcoq.ReviewTalk>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_i9ndl5do.ReviewGitHubThread>) {
+      return (data as List)
+              .map((e) => deserialize<_i9ndl5do.ReviewGitHubThread>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_iodztgep.ReviewGitHubComment>) {
+      return (data as List)
+              .map((e) => deserialize<_iodztgep.ReviewGitHubComment>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_ip563wxo.ReviewPostComment>) {
+      return (data as List)
+              .map((e) => deserialize<_ip563wxo.ReviewPostComment>(e))
+              .toList()
+          as T;
+    }
+    if (t == List<_iitm34dz.ReviewPostReply>) {
+      return (data as List)
+              .map((e) => deserialize<_iitm34dz.ReviewPostReply>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_i1gvg0tt.ReviewCommit>) {
       return (data as List)
               .map((e) => deserialize<_i1gvg0tt.ReviewCommit>(e))
@@ -4217,12 +4407,21 @@ class Protocol extends _isc.SerializationManager
       _iafrekxi.ReviewFileStatus => 'ReviewFileStatus',
       _isdmqnj1.ReviewFolderView => 'ReviewFolderView',
       _ijb1a1bk.ReviewFoundSymbol => 'ReviewFoundSymbol',
+      _iwhl2975.ReviewGitHub => 'ReviewGitHub',
+      _iodztgep.ReviewGitHubComment => 'ReviewGitHubComment',
+      _i9ndl5do.ReviewGitHubThread => 'ReviewGitHubThread',
       _isoojfr7.ReviewGroup => 'ReviewGroup',
       _ijdh77j4.ReviewLanded => 'ReviewLanded',
       _inq9r5xv.ReviewLine => 'ReviewLine',
       _i62g39y0.ReviewLineKind => 'ReviewLineKind',
       _iigtmeow.ReviewLines => 'ReviewLines',
+      _ihcdp5m2.ReviewPending => 'ReviewPending',
       _iuio2prm.ReviewPlace => 'ReviewPlace',
+      _ip563wxo.ReviewPostComment => 'ReviewPostComment',
+      _iitm34dz.ReviewPostReply => 'ReviewPostReply',
+      _irp4dsap.ReviewPostReview => 'ReviewPostReview',
+      _iyoi8x4p.ReviewPostSheet => 'ReviewPostSheet',
+      _ij9cqlgd.ReviewPosted => 'ReviewPosted',
       _ip6qijdd.ReviewPushView => 'ReviewPushView',
       _ihqrywpl.ReviewRow => 'ReviewRow',
       _ib4pe2cb.ReviewSeen => 'ReviewSeen',
@@ -4232,10 +4431,14 @@ class Protocol extends _isc.SerializationManager
       _iz4mag5x.ReviewSymbol => 'ReviewSymbol',
       _i7lak8g6.ReviewSymbolPlace => 'ReviewSymbolPlace',
       _in6dn2md.ReviewSymbolUse => 'ReviewSymbolUse',
+      _ikcajcoq.ReviewTalk => 'ReviewTalk',
+      _i6hd6g3u.ReviewTalkKind => 'ReviewTalkKind',
+      _io2u0b8o.ReviewTalkState => 'ReviewTalkState',
       _i3vt4tuk.ReviewText => 'ReviewText',
       _igzuigd5.ReviewToken => 'ReviewToken',
       _iqz0giyj.ReviewTokenKind => 'ReviewTokenKind',
       _if1pg745.ReviewUnitView => 'ReviewUnitView',
+      _ig2kz3v8.ReviewVerdict => 'ReviewVerdict',
       _i5q8ky6w.ReviewView => 'ReviewView',
       _i2sw5gxi.WorkEvent => 'WorkEvent',
       _ipltfs0v.WorkEventKind => 'WorkEventKind',
@@ -4667,6 +4870,12 @@ class Protocol extends _isc.SerializationManager
         return 'ReviewFolderView';
       case _ijb1a1bk.ReviewFoundSymbol():
         return 'ReviewFoundSymbol';
+      case _iwhl2975.ReviewGitHub():
+        return 'ReviewGitHub';
+      case _iodztgep.ReviewGitHubComment():
+        return 'ReviewGitHubComment';
+      case _i9ndl5do.ReviewGitHubThread():
+        return 'ReviewGitHubThread';
       case _isoojfr7.ReviewGroup():
         return 'ReviewGroup';
       case _ijdh77j4.ReviewLanded():
@@ -4677,8 +4886,20 @@ class Protocol extends _isc.SerializationManager
         return 'ReviewLineKind';
       case _iigtmeow.ReviewLines():
         return 'ReviewLines';
+      case _ihcdp5m2.ReviewPending():
+        return 'ReviewPending';
       case _iuio2prm.ReviewPlace():
         return 'ReviewPlace';
+      case _ip563wxo.ReviewPostComment():
+        return 'ReviewPostComment';
+      case _iitm34dz.ReviewPostReply():
+        return 'ReviewPostReply';
+      case _irp4dsap.ReviewPostReview():
+        return 'ReviewPostReview';
+      case _iyoi8x4p.ReviewPostSheet():
+        return 'ReviewPostSheet';
+      case _ij9cqlgd.ReviewPosted():
+        return 'ReviewPosted';
       case _ip6qijdd.ReviewPushView():
         return 'ReviewPushView';
       case _ihqrywpl.ReviewRow():
@@ -4697,6 +4918,12 @@ class Protocol extends _isc.SerializationManager
         return 'ReviewSymbolPlace';
       case _in6dn2md.ReviewSymbolUse():
         return 'ReviewSymbolUse';
+      case _ikcajcoq.ReviewTalk():
+        return 'ReviewTalk';
+      case _i6hd6g3u.ReviewTalkKind():
+        return 'ReviewTalkKind';
+      case _io2u0b8o.ReviewTalkState():
+        return 'ReviewTalkState';
       case _i3vt4tuk.ReviewText():
         return 'ReviewText';
       case _igzuigd5.ReviewToken():
@@ -4705,6 +4932,8 @@ class Protocol extends _isc.SerializationManager
         return 'ReviewTokenKind';
       case _if1pg745.ReviewUnitView():
         return 'ReviewUnitView';
+      case _ig2kz3v8.ReviewVerdict():
+        return 'ReviewVerdict';
       case _i5q8ky6w.ReviewView():
         return 'ReviewView';
       case _i2sw5gxi.WorkEvent():
@@ -5368,6 +5597,15 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'ReviewFoundSymbol') {
       return deserialize<_ijb1a1bk.ReviewFoundSymbol>(data['data']);
     }
+    if (dataClassName == 'ReviewGitHub') {
+      return deserialize<_iwhl2975.ReviewGitHub>(data['data']);
+    }
+    if (dataClassName == 'ReviewGitHubComment') {
+      return deserialize<_iodztgep.ReviewGitHubComment>(data['data']);
+    }
+    if (dataClassName == 'ReviewGitHubThread') {
+      return deserialize<_i9ndl5do.ReviewGitHubThread>(data['data']);
+    }
     if (dataClassName == 'ReviewGroup') {
       return deserialize<_isoojfr7.ReviewGroup>(data['data']);
     }
@@ -5383,8 +5621,26 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'ReviewLines') {
       return deserialize<_iigtmeow.ReviewLines>(data['data']);
     }
+    if (dataClassName == 'ReviewPending') {
+      return deserialize<_ihcdp5m2.ReviewPending>(data['data']);
+    }
     if (dataClassName == 'ReviewPlace') {
       return deserialize<_iuio2prm.ReviewPlace>(data['data']);
+    }
+    if (dataClassName == 'ReviewPostComment') {
+      return deserialize<_ip563wxo.ReviewPostComment>(data['data']);
+    }
+    if (dataClassName == 'ReviewPostReply') {
+      return deserialize<_iitm34dz.ReviewPostReply>(data['data']);
+    }
+    if (dataClassName == 'ReviewPostReview') {
+      return deserialize<_irp4dsap.ReviewPostReview>(data['data']);
+    }
+    if (dataClassName == 'ReviewPostSheet') {
+      return deserialize<_iyoi8x4p.ReviewPostSheet>(data['data']);
+    }
+    if (dataClassName == 'ReviewPosted') {
+      return deserialize<_ij9cqlgd.ReviewPosted>(data['data']);
     }
     if (dataClassName == 'ReviewPushView') {
       return deserialize<_ip6qijdd.ReviewPushView>(data['data']);
@@ -5413,6 +5669,15 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'ReviewSymbolUse') {
       return deserialize<_in6dn2md.ReviewSymbolUse>(data['data']);
     }
+    if (dataClassName == 'ReviewTalk') {
+      return deserialize<_ikcajcoq.ReviewTalk>(data['data']);
+    }
+    if (dataClassName == 'ReviewTalkKind') {
+      return deserialize<_i6hd6g3u.ReviewTalkKind>(data['data']);
+    }
+    if (dataClassName == 'ReviewTalkState') {
+      return deserialize<_io2u0b8o.ReviewTalkState>(data['data']);
+    }
     if (dataClassName == 'ReviewText') {
       return deserialize<_i3vt4tuk.ReviewText>(data['data']);
     }
@@ -5424,6 +5689,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ReviewUnitView') {
       return deserialize<_if1pg745.ReviewUnitView>(data['data']);
+    }
+    if (dataClassName == 'ReviewVerdict') {
+      return deserialize<_ig2kz3v8.ReviewVerdict>(data['data']);
     }
     if (dataClassName == 'ReviewView') {
       return deserialize<_i5q8ky6w.ReviewView>(data['data']);

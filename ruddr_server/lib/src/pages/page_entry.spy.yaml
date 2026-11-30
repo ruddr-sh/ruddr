@@ -72,3 +72,16 @@ fields:
   ### A finding's (S131): the reviewer who gave it, and the unit's round.
   by: String?
   round: int?
+  ### Your note's or write's in a review that asks its agent for your
+  ### reply on GitHub, Draft comment (S258): true; null for any other.
+  draft: bool?
+  ### A review's note in a thread of GitHub's (S258): that thread, by its
+  ### first comment's id on GitHub. A posted's: what GitHub made of the
+  ### draft, a reply's own id, or the id of the review a comment on lines
+  ### or your summary went in.
+  github: int?
+  ### A posted's (S258): the page on GitHub of what it sent.
+  url: String?
+  ### A posted's (S258): the id of the draft it sent, so a draft written
+  ### in its note's thread while it went stays the thread's draft.
+  sent: String?

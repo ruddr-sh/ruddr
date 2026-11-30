@@ -97,8 +97,9 @@ final class GitHubPages {
 /// minute doubling while it repeats; the log says so once, and again when
 /// GitHub answers.
 ///
-/// A write, Post's (S150; github.md, What Post sends), goes once: only a
-/// 401, for which GitHub wrote nothing, sends it again.
+/// A write, Post's (S150, S258; github.md, What Post sends), goes once:
+/// only a 401, for which GitHub wrote nothing, sends it again. A GraphQL
+/// read (S258) goes the same way, a POST that's never conditional.
 ///
 /// Calls only go to the API's own origin, so the token reaches nothing
 /// else.
@@ -238,7 +239,44 @@ final class GitHubClient {
   ///
   /// Throws [GitHubException] as a read does, [GitHubFailure.refused] for
   /// any answer but a 2xx.
-  Future<Object?> post(String path, Map<String, Object?> body) async {
+  Future<Object?> post(String path, Map<String, Object?> body) =>
+      _postJson(path, body);
+
+  /// Reads [query], a GraphQL query of GitHub's with its [variables], as
+  /// your gh login, and returns its `data` (S258: a review thread's
+  /// resolved state, which REST doesn't carry). It's a POST, so it's never
+  /// conditional and always costs the GraphQL limit; it goes as a [post]
+  /// does, and the rate limit holds it as it holds a read.
+  ///
+  /// Throws [GitHubException] as a read does, [GitHubFailure.refused] for
+  /// any answer but a 2xx, and for one whose `errors` GitHub filled.
+  Future<Map<String, Object?>> graphql(
+    String query, {
+    Map<String, Object?> variables = const {},
+  }) async {
+    final answer = await _postJson('/graphql', {
+      'query': query,
+      'variables': variables,
+    });
+    if (answer case {'errors': final List errors} when errors.isNotEmpty) {
+      final said = [
+        for (final error in errors)
+          if (error case {'message': final String message}) message,
+      ].join('; ');
+      throw GitHubException(
+        GitHubFailure.refused,
+        'GitHub\'s GraphQL answered errors: $said',
+      );
+    }
+    if (answer case {'data': final Map<String, Object?> data}) return data;
+    throw const GitHubException(
+      GitHubFailure.refused,
+      'GitHub\'s GraphQL answered no data',
+    );
+  }
+
+  /// POSTs [body], as JSON, to [path], as [post] says.
+  Future<Object?> _postJson(String path, Map<String, Object?> body) async {
     final url = _resolve(path);
     _holdForLimit();
     final token = await _tokenNow();

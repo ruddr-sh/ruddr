@@ -1,0 +1,9 @@
+### What a Post review sent (S258).
+class: ReviewPosted
+fields:
+  ### The review's page on GitHub; null when none went, only replies.
+  url: String?
+  ### How many comments on lines its review carried, and how many replies
+  ### went after it.
+  comments: int
+  replies: int

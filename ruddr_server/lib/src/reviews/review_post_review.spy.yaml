@@ -1,0 +1,18 @@
+### The review a Post review sends (S258): your review begun on GitHub,
+### or the one drafted in Ruddr, on its commit.
+class: ReviewPostReview
+fields:
+  ### Your review begun on GitHub, by its id; null for the one drafted in
+  ### Ruddr.
+  pendingId: int?
+  ### The commit it lands on: the one a review begun on GitHub was begun
+  ### on; the newest a draft of the one drafted in Ruddr was written on,
+  ### else the PR's head.
+  commit: String
+  ### How many commits the PR's head is past it.
+  past: int
+  ### Your summary as drafted in Ruddr, else a review begun on GitHub's
+  ### words there; null for none yet.
+  summary: String?
+  ### Its comments on lines, by file and line.
+  comments: List<ReviewPostComment>

@@ -88,6 +88,16 @@ class PagesEndpoint extends Endpoint {
     String markdown,
   ) => RuddrServices.pages.reply(token, note, markdown);
 
+  /// `ruddr note draft`: drafts your reply for GitHub in [note]'s thread,
+  /// as `pr-rocket-sled-7/n3`, with [markdown], on a PR's review (S258),
+  /// which only your Post review sends. Returns the draft's full id.
+  Future<String> draft(
+    Session session,
+    String token,
+    String note,
+    String markdown,
+  ) => RuddrServices.pages.draft(token, note, markdown);
+
   /// `ruddr note resolve`: resolves [note], as `decisions/n3`, with no
   /// change. Returns the CLI's line, as `decisions/n3 · resolved`.
   Future<String> resolve(Session session, String token, String note) =>

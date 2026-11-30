@@ -8,3 +8,6 @@ fields:
   state: ReviewState?
   ### A file's code (S116).
   code: ReviewCode?
+  ### A PR's own parts (S258): a snapshot's, as last read, and a GitHub
+  ### event's, read again.
+  github: ReviewGitHub?

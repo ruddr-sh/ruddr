@@ -50,6 +50,7 @@ import '../serial.dart';
 import '../timing/call_timing.dart';
 
 part 'pages.dart';
+part 'pull_github.dart';
 part 'reviews.dart';
 part 'work.dart';
 

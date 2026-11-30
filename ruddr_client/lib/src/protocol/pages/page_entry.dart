@@ -42,6 +42,10 @@ abstract class PageEntry
     this.toChatId,
     this.by,
     this.round,
+    this.draft,
+    this.github,
+    this.url,
+    this.sent,
   });
 
   factory PageEntry({
@@ -67,6 +71,10 @@ abstract class PageEntry
     int? toChatId,
     String? by,
     int? round,
+    bool? draft,
+    int? github,
+    String? url,
+    String? sent,
   }) = _PageEntryImpl;
 
   factory PageEntry.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -117,6 +125,12 @@ abstract class PageEntry
       toChatId: jsonSerialization['toChatId'] as int?,
       by: jsonSerialization['by'] as String?,
       round: jsonSerialization['round'] as int?,
+      draft: jsonSerialization['draft'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['draft']),
+      github: jsonSerialization['github'] as int?,
+      url: jsonSerialization['url'] as String?,
+      sent: jsonSerialization['sent'] as String?,
     );
   }
 
@@ -212,6 +226,23 @@ abstract class PageEntry
 
   int? round;
 
+  /// Your note's or write's in a review that asks its agent for your
+  /// reply on GitHub, Draft comment (S258): true; null for any other.
+  bool? draft;
+
+  /// A review's note in a thread of GitHub's (S258): that thread, by its
+  /// first comment's id on GitHub. A posted's: what GitHub made of the
+  /// draft, a reply's own id, or the id of the review a comment on lines
+  /// or your summary went in.
+  int? github;
+
+  /// A posted's (S258): the page on GitHub of what it sent.
+  String? url;
+
+  /// A posted's (S258): the id of the draft it sent, so a draft written
+  /// in its note's thread while it went stays the thread's draft.
+  String? sent;
+
   /// Returns a shallow copy of this [PageEntry]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -239,6 +270,10 @@ abstract class PageEntry
     int? toChatId,
     String? by,
     int? round,
+    bool? draft,
+    int? github,
+    String? url,
+    String? sent,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -266,6 +301,10 @@ abstract class PageEntry
       if (toChatId != null) 'toChatId': toChatId,
       if (by != null) 'by': by,
       if (round != null) 'round': round,
+      if (draft != null) 'draft': draft,
+      if (github != null) 'github': github,
+      if (url != null) 'url': url,
+      if (sent != null) 'sent': sent,
     };
   }
 
@@ -296,6 +335,10 @@ abstract class PageEntry
       if (toChatId != null) 'toChatId': toChatId,
       if (by != null) 'by': by,
       if (round != null) 'round': round,
+      if (draft != null) 'draft': draft,
+      if (github != null) 'github': github,
+      if (url != null) 'url': url,
+      if (sent != null) 'sent': sent,
     };
   }
 
@@ -331,6 +374,10 @@ class _PageEntryImpl extends PageEntry {
     int? toChatId,
     String? by,
     int? round,
+    bool? draft,
+    int? github,
+    String? url,
+    String? sent,
   }) : super._(
          id: id,
          kind: kind,
@@ -354,6 +401,10 @@ class _PageEntryImpl extends PageEntry {
          toChatId: toChatId,
          by: by,
          round: round,
+         draft: draft,
+         github: github,
+         url: url,
+         sent: sent,
        );
 
   /// Returns a shallow copy of this [PageEntry]
@@ -384,6 +435,10 @@ class _PageEntryImpl extends PageEntry {
     Object? toChatId = _Undefined,
     Object? by = _Undefined,
     Object? round = _Undefined,
+    Object? draft = _Undefined,
+    Object? github = _Undefined,
+    Object? url = _Undefined,
+    Object? sent = _Undefined,
   }) {
     return PageEntry(
       id: id is String? ? id : this.id,
@@ -418,6 +473,10 @@ class _PageEntryImpl extends PageEntry {
       toChatId: toChatId is int? ? toChatId : this.toChatId,
       by: by is String? ? by : this.by,
       round: round is int? ? round : this.round,
+      draft: draft is bool? ? draft : this.draft,
+      github: github is int? ? github : this.github,
+      url: url is String? ? url : this.url,
+      sent: sent is String? ? sent : this.sent,
     );
   }
 }

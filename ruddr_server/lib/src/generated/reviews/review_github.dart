@@ -1,0 +1,136 @@
+/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */
+/*   To generate run: "serverpod generate"    */
+
+// ignore_for_file: implementation_imports
+// ignore_for_file: library_private_types_in_public_api
+// ignore_for_file: non_constant_identifier_names
+// ignore_for_file: public_member_api_docs
+// ignore_for_file: type_literal_in_constant_pattern
+// ignore_for_file: use_super_parameters
+// ignore_for_file: invalid_use_of_internal_member
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
+import 'package:serverpod/serverpod.dart' as _is;
+import '../reviews/review_github_thread.dart' as _ixny7e7i;
+import '../reviews/review_pending.dart' as _i0il9jft;
+import '../reviews/review_talk.dart' as _i72o365c;
+
+/// A PR's own parts of its review (S258; review.md, Round 4: "A PR only
+/// adds its own parts: Conversation, GitHub's threads and Post review"),
+/// as gh reads them while a device follows the review: its Conversation
+/// as GitHub keeps it, GitHub's threads on its lines, and your review
+/// begun on GitHub and not submitted.
+abstract class ReviewGitHub
+    implements _is.SerializableModel, _is.ProtocolSerialization {
+  ReviewGitHub._({
+    required this.talk,
+    required this.threads,
+    this.pending,
+  });
+
+  factory ReviewGitHub({
+    required List<_i72o365c.ReviewTalk> talk,
+    required List<_ixny7e7i.ReviewGitHubThread> threads,
+    _i0il9jft.ReviewPending? pending,
+  }) = _ReviewGitHubImpl;
+
+  factory ReviewGitHub.fromJson(Map<String, dynamic> jsonSerialization) {
+    return ReviewGitHub(
+      talk: _i9eg9cwp.Protocol().deserialize<List<_i72o365c.ReviewTalk>>(
+        jsonSerialization['talk'],
+      ),
+      threads: _i9eg9cwp.Protocol()
+          .deserialize<List<_ixny7e7i.ReviewGitHubThread>>(
+            jsonSerialization['threads'],
+          ),
+      pending: jsonSerialization['pending'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_i0il9jft.ReviewPending>(
+              jsonSerialization['pending'],
+            ),
+    );
+  }
+
+  /// Conversation, oldest first: its description, then its people's
+  /// comments and reviews and its pushes, in the order GitHub's timeline
+  /// holds them.
+  List<_i72o365c.ReviewTalk> talk;
+
+  /// GitHub's threads on its lines, each its first comment with its
+  /// replies, in the order GitHub lists their first comments. Your
+  /// review's comments that wait on GitHub are [pending]'s, never here.
+  List<_ixny7e7i.ReviewGitHubThread> threads;
+
+  /// Your review begun on GitHub and not submitted, which GitHub shows
+  /// only to you; null for none.
+  _i0il9jft.ReviewPending? pending;
+
+  /// Returns a shallow copy of this [ReviewGitHub]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  ReviewGitHub copyWith({
+    List<_i72o365c.ReviewTalk>? talk,
+    List<_ixny7e7i.ReviewGitHubThread>? threads,
+    _i0il9jft.ReviewPending? pending = const _UndefinedReviewGitHub$pending(),
+  });
+  @override
+  Map<String, dynamic> toJson() {
+    return {
+      '__className__': 'ReviewGitHub',
+      'talk': talk.toJson(valueToJson: (v) => v.toJson()),
+      'threads': threads.toJson(valueToJson: (v) => v.toJson()),
+      if (pending != null) 'pending': pending?.toJson(),
+    };
+  }
+
+  @override
+  Map<String, dynamic> toJsonForProtocol() {
+    return {
+      '__className__': 'ReviewGitHub',
+      'talk': talk.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      'threads': threads.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (pending != null) 'pending': pending?.toJsonForProtocol(),
+    };
+  }
+
+  @override
+  String toString() {
+    return _is.SerializationManager.encode(this);
+  }
+}
+
+class _UndefinedReviewGitHub$pending extends _is.UndefinedSentinel
+    implements _i0il9jft.ReviewPending {
+  const _UndefinedReviewGitHub$pending();
+}
+
+class _ReviewGitHubImpl extends ReviewGitHub {
+  _ReviewGitHubImpl({
+    required List<_i72o365c.ReviewTalk> talk,
+    required List<_ixny7e7i.ReviewGitHubThread> threads,
+    _i0il9jft.ReviewPending? pending,
+  }) : super._(
+         talk: talk,
+         threads: threads,
+         pending: pending,
+       );
+
+  /// Returns a shallow copy of this [ReviewGitHub]
+  /// with some or all fields replaced by the given arguments.
+  @_is.useResult
+  @override
+  ReviewGitHub copyWith({
+    List<_i72o365c.ReviewTalk>? talk,
+    List<_ixny7e7i.ReviewGitHubThread>? threads,
+    _i0il9jft.ReviewPending? pending = const _UndefinedReviewGitHub$pending(),
+  }) {
+    return ReviewGitHub(
+      talk: talk ?? this.talk.map((e0) => e0.copyWith()).toList(),
+      threads: threads ?? this.threads.map((e0) => e0.copyWith()).toList(),
+      pending: pending is _is.UndefinedSentinel
+          ? this.pending?.copyWith()
+          : pending,
+    );
+  }
+}

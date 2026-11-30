@@ -47,6 +47,7 @@ Usage: ruddr <group> <command> …, a line each below.
   page publish      Ends a round: the page's next version.
   page drop         Takes a page opened by mistake off your chat.
   note reply        Answers a note in its thread.
+  note draft        Drafts the owner's reply for GitHub.
   note resolve      Resolves a note with no change.
   review open       Opens a review of your branch or a PR on your chat.
   thread open       Starts a thread in your chat on a topic.

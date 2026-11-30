@@ -126,6 +126,10 @@ import 'package:ruddr_client/src/protocol/reviews/review_lines.dart'
     as _iysc3k2w;
 import 'package:ruddr_client/src/protocol/reviews/review_place.dart'
     as _icxckvz5;
+import 'package:ruddr_client/src/protocol/reviews/review_post_sheet.dart'
+    as _i3r5dunm;
+import 'package:ruddr_client/src/protocol/reviews/review_posted.dart'
+    as _iwiefbt8;
 import 'package:ruddr_client/src/protocol/reviews/review_side.dart'
     as _i959two0;
 import 'package:ruddr_client/src/protocol/reviews/review_symbol_place.dart'
@@ -134,6 +138,8 @@ import 'package:ruddr_client/src/protocol/reviews/review_text.dart'
     as _i0jico3z;
 import 'package:ruddr_client/src/protocol/reviews/review_token.dart'
     as _ixlkkxto;
+import 'package:ruddr_client/src/protocol/reviews/review_verdict.dart'
+    as _icv3t28p;
 import 'package:ruddr_client/src/protocol/reviews/work_event.dart' as _ir1gyqf1;
 import 'package:ruddr_client/src/protocol/roles/agent_role.dart' as _ikkvequ9;
 import 'package:ruddr_client/src/protocol/roles/role_template.dart'
@@ -2294,6 +2300,23 @@ class EndpointPages extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr note draft`: drafts your reply for GitHub in [note]'s thread,
+  /// as `pr-rocket-sled-7/n3`, with [markdown], on a PR's review (S258),
+  /// which only your Post review sends. Returns the draft's full id.
+  _ida.Future<String> draft(
+    String token,
+    String note,
+    String markdown,
+  ) => caller.callServerEndpoint<String>(
+    'pages',
+    'draft',
+    {
+      'token': token,
+      'note': note,
+      'markdown': markdown,
+    },
+  );
+
   /// `ruddr note resolve`: resolves [note], as `decisions/n3`, with no
   /// change. Returns the CLI's line, as `decisions/n3 · resolved`.
   _ida.Future<String> resolve(
@@ -3178,6 +3201,129 @@ class EndpointReviews extends _isc.EndpointRef {
     {
       'pageId': pageId,
       'path': path,
+    },
+  );
+
+  /// Your [text] in GitHub's thread [thread] of PR review [pageId], by its
+  /// first comment's id, with its [images] and [chips] as `pages.note`
+  /// takes them (S258): your first there begins a note of its own, quoting
+  /// its comments for the agent; with [draft], it's Draft comment, asking
+  /// the agent for your reply, which [text] may leave blank. Returns its
+  /// entry. An agent's process is refused (§20, Only the app speaks for
+  /// you).
+  _ida.Future<_ie1o6zhp.PageEntry> noteOnGitHub(
+    int pageId,
+    int thread,
+    String text,
+    bool draft, {
+    List<_invvmr0o.ChatImage>? images,
+    List<_ib9qcymk.MessageChip>? chips,
+  }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    'reviews',
+    'noteOnGitHub',
+    {
+      'pageId': pageId,
+      'thread': thread,
+      'text': text,
+      'draft': draft,
+      'images': images,
+      'chips': chips,
+    },
+  );
+
+  /// Draft comment in note [note]'s thread of PR review [pageId] (S258):
+  /// your [text], which may be blank, asking the agent for your reply on
+  /// GitHub, in a thread on lines, one of GitHub's, or your review's
+  /// summary's. Returns its entry. An agent's process is refused.
+  _ida.Future<_ie1o6zhp.PageEntry> askDraft(
+    int pageId,
+    String note,
+    String text,
+  ) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    'reviews',
+    'askDraft',
+    {
+      'pageId': pageId,
+      'note': note,
+      'text': text,
+    },
+  );
+
+  /// Draft comment on your review of PR review [pageId] (S258): your
+  /// [text], which may be blank, asking the agent for its summary. Returns
+  /// its entry. An agent's process is refused.
+  _ida.Future<_ie1o6zhp.PageEntry> askSummary(
+    int pageId,
+    String text,
+  ) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    'reviews',
+    'askSummary',
+    {
+      'pageId': pageId,
+      'text': text,
+    },
+  );
+
+  /// Your edit of the draft in note [note]'s thread of PR review [pageId]
+  /// (S258): [text] in its place. Returns its entry. An agent's process is
+  /// refused.
+  _ida.Future<_ie1o6zhp.PageEntry> editDraft(
+    int pageId,
+    String note,
+    String text,
+  ) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    'reviews',
+    'editDraft',
+    {
+      'pageId': pageId,
+      'note': note,
+      'text': text,
+    },
+  );
+
+  /// Your discard of the draft in note [note]'s thread of PR review
+  /// [pageId] (S258): it never reaches GitHub. Returns its entry. An
+  /// agent's process is refused.
+  _ida.Future<_ie1o6zhp.PageEntry> discardDraft(
+    int pageId,
+    String note,
+  ) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    'reviews',
+    'discardDraft',
+    {
+      'pageId': pageId,
+      'note': note,
+    },
+  );
+
+  /// Post's sheet of PR review [pageId] (S258; github.md, Post shows what
+  /// leaves), read again from GitHub as it opens: what it sends, in order,
+  /// as whom, who GitHub notifies, and its stamp for [post]. An agent's
+  /// process is refused.
+  _ida.Future<_i3r5dunm.ReviewPostSheet> postSheet(int pageId) =>
+      caller.callServerEndpoint<_i3r5dunm.ReviewPostSheet>(
+        'reviews',
+        'postSheet',
+        {'pageId': pageId},
+      );
+
+  /// Post review of PR review [pageId] (S258; github.md, What Post sends),
+  /// on your click on its sheet, with your [verdict] and [summary]: its
+  /// sheet read again, nothing sent when it moved since [stamp]. Returns
+  /// what it sent. An agent's process is refused.
+  _ida.Future<_iwiefbt8.ReviewPosted> post(
+    int pageId,
+    _icv3t28p.ReviewVerdict verdict,
+    String summary,
+    String stamp,
+  ) => caller.callServerEndpoint<_iwiefbt8.ReviewPosted>(
+    'reviews',
+    'post',
+    {
+      'pageId': pageId,
+      'verdict': verdict,
+      'summary': summary,
+      'stamp': stamp,
     },
   );
 }

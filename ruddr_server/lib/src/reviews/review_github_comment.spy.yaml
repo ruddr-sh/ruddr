@@ -1,0 +1,14 @@
+### A comment of a GitHub thread on a PR's lines (S258).
+class: ReviewGitHubComment
+fields:
+  ### Its id on GitHub.
+  id: int
+  ### Who wrote it, by their GitHub login, and their face there.
+  who: String
+  avatarUrl: String?
+  ### When it was written, in UTC.
+  at: DateTime
+  ### Its Markdown.
+  body: String
+  ### Its page on GitHub.
+  url: String?

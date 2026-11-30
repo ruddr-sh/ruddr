@@ -1,0 +1,30 @@
+### A thread of GitHub's on a PR's lines (S258; review.md, Round 4:
+### "GitHub in the same thread"): its first comment and its replies, read
+### beside the review's own threads, never written into its page's.
+class: ReviewGitHubThread
+fields:
+  ### Its first comment's id on GitHub, which its replies answer.
+  id: int
+  ### Its file, from the repository's top.
+  path: String
+  ### Its lines at the PR's head: its last, and its first when it spans
+  ### several; null for one whose lines the head no longer has
+  ### ([outdated]), and for one on the whole file.
+  line: int?
+  startLine: int?
+  ### Its lines where it was written, at [commit].
+  originalLine: int?
+  originalStartLine: int?
+  ### The end it's on: the head's lines, or the base's.
+  side: ReviewSide
+  ### The commit its first comment was written on.
+  commit: String
+  ### Whether the head no longer has its lines, which piles it at its
+  ### file's foot.
+  outdated: bool
+  ### Whether it's resolved on GitHub, as GitHub's GraphQL reads it.
+  ### Ruddr's own Resolve stays in its page's thread and never reaches
+  ### GitHub.
+  resolved: bool
+  ### Its comments, oldest first.
+  comments: List<ReviewGitHubComment>

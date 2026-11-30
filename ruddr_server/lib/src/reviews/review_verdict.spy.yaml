@@ -1,0 +1,10 @@
+### Your verdict on a PR, as Post review sends it (S258; github.md, What
+### Post sends).
+enum: ReviewVerdict
+serialized: byName
+default: unknown
+values:
+  - comment
+  - approve
+  - requestChanges
+  - unknown

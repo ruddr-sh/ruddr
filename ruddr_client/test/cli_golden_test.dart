@@ -2797,6 +2797,67 @@ void main() {
   );
 
   test(
+    "Given a draft for GitHub in a page note's thread, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["note", "draft", "pr-rocket-sled-7/n1"],
+        replies: ["pr-rocket-sled-7/n2"],
+        input: "Thanks, fixed.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "pr-rocket-sled-7/n2\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/draft",
+            "body": {
+              "token": "test-token",
+              "note": "pr-rocket-sled-7/n1",
+              "markdown": "Thanks, fixed.",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a draft for GitHub in a page note's thread, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["note", "draft", "pr-rocket-sled-7/n1"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "Thanks, fixed.\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/draft",
+            "body": {
+              "token": "test-token",
+              "note": "pr-rocket-sled-7/n1",
+              "markdown": "Thanks, fixed.",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
     "Given a page note to resolve, when its command succeeds, then its request and printed result match the golden.",
     () async {
       final result = await cli.run(

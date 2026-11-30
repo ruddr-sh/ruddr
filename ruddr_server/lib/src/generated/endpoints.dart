@@ -34,6 +34,8 @@ import 'package:ruddr_server/src/generated/projects/note_view.dart'
     as _i0g739lz;
 import 'package:ruddr_server/src/generated/reviews/review_side.dart'
     as _ikbun945;
+import 'package:ruddr_server/src/generated/reviews/review_verdict.dart'
+    as _i2j9tn10;
 import 'package:ruddr_server/src/generated/roles/role_template.dart'
     as _ihfn8etx;
 import 'package:ruddr_server/src/generated/roles/team_template.dart'
@@ -3430,6 +3432,36 @@ class Endpoints extends _is.EndpointDispatch {
                 params['markdown'],
               ),
         ),
+        'draft': _is.MethodConnector(
+          name: 'draft',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'note': _is.ParameterDescription(
+              name: 'note',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'markdown': _is.ParameterDescription(
+              name: 'markdown',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).draft(
+                session,
+                params['token'],
+                params['note'],
+                params['markdown'],
+              ),
+        ),
         'resolve': _is.MethodConnector(
           name: 'resolve',
           params: {
@@ -4835,6 +4867,223 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['pageId'],
                     params['path'],
+                  ),
+        ),
+        'noteOnGitHub': _is.MethodConnector(
+          name: 'noteOnGitHub',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'thread': _is.ParameterDescription(
+              name: 'thread',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'draft': _is.ParameterDescription(
+              name: 'draft',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+            'images': _is.ParameterDescription(
+              name: 'images',
+              type: _is.getType<List<_iq5rt0mt.ChatImage>?>(),
+              nullable: true,
+            ),
+            'chips': _is.ParameterDescription(
+              name: 'chips',
+              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .noteOnGitHub(
+                    session,
+                    params['pageId'],
+                    params['thread'],
+                    params['text'],
+                    params['draft'],
+                    images: params['images'],
+                    chips: params['chips'],
+                  ),
+        ),
+        'askDraft': _is.MethodConnector(
+          name: 'askDraft',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'note': _is.ParameterDescription(
+              name: 'note',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).askDraft(
+                    session,
+                    params['pageId'],
+                    params['note'],
+                    params['text'],
+                  ),
+        ),
+        'askSummary': _is.MethodConnector(
+          name: 'askSummary',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .askSummary(
+                    session,
+                    params['pageId'],
+                    params['text'],
+                  ),
+        ),
+        'editDraft': _is.MethodConnector(
+          name: 'editDraft',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'note': _is.ParameterDescription(
+              name: 'note',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'text': _is.ParameterDescription(
+              name: 'text',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).editDraft(
+                    session,
+                    params['pageId'],
+                    params['note'],
+                    params['text'],
+                  ),
+        ),
+        'discardDraft': _is.MethodConnector(
+          name: 'discardDraft',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'note': _is.ParameterDescription(
+              name: 'note',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .discardDraft(
+                    session,
+                    params['pageId'],
+                    params['note'],
+                  ),
+        ),
+        'postSheet': _is.MethodConnector(
+          name: 'postSheet',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).postSheet(
+                    session,
+                    params['pageId'],
+                  ),
+        ),
+        'post': _is.MethodConnector(
+          name: 'post',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'verdict': _is.ParameterDescription(
+              name: 'verdict',
+              type: _is.getType<_i2j9tn10.ReviewVerdict>(),
+              nullable: false,
+            ),
+            'summary': _is.ParameterDescription(
+              name: 'summary',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'stamp': _is.ParameterDescription(
+              name: 'stamp',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).post(
+                    session,
+                    params['pageId'],
+                    params['verdict'],
+                    params['summary'],
+                    params['stamp'],
                   ),
         ),
         'work': _is.MethodStreamConnector(

@@ -27,6 +27,10 @@ enum ReviewEventKind implements _is.SerializableModel {
   /// A file's code, as its language's server read it at the review's
   /// head (S116): its tokens at both ends and its changes' symbols.
   code,
+
+  /// A PR's Conversation, GitHub's threads on its lines or your review
+  /// begun on GitHub moved (S258), as gh read them again.
+  github,
   unknown;
 
   static ReviewEventKind fromJson(String name) {
@@ -39,6 +43,8 @@ enum ReviewEventKind implements _is.SerializableModel {
         return ReviewEventKind.state;
       case 'code':
         return ReviewEventKind.code;
+      case 'github':
+        return ReviewEventKind.github;
       case 'unknown':
         return ReviewEventKind.unknown;
       default:

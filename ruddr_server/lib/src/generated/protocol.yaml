@@ -133,6 +133,7 @@ pages:
   - publishWithDecision:
   - drop:
   - reply:
+  - draft:
   - resolve:
   - resolveNote:
   - watch:
@@ -188,6 +189,13 @@ reviews:
   - texts:
   - code:
   - blame:
+  - noteOnGitHub:
+  - askDraft:
+  - askSummary:
+  - editDraft:
+  - discardDraft:
+  - postSheet:
+  - post:
 roles:
   - list:
   - role:

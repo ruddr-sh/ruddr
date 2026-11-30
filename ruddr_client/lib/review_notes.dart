@@ -8,3 +8,10 @@ library;
 /// The path of a note on the review itself, as `pages.note` takes it and
 /// its entry keeps it: one that names no lines, no commit and no element.
 const reviewItselfPath = 'review';
+
+/// The path of your review's summary's thread in a PR's review (S258;
+/// review.md, Round 4: "Your review waits at its foot, its summary drafted
+/// by the coordinator, until Post review"): Draft comment on your review
+/// begins it, and its draft is the summary Post review sends. Like
+/// [reviewItselfPath], it names no lines, commit or element.
+const reviewSummaryPath = 'summary';

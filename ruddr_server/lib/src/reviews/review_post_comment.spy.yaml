@@ -1,0 +1,26 @@
+### A comment on lines that a Post review sends (S258; github.md, Post
+### shows what leaves: "Each comment shows its file and line, then its
+### text"): one of your review begun on GitHub, or your draft in Ruddr.
+class: ReviewPostComment
+fields:
+  ### One of your review begun on GitHub: its id there; null for a draft
+  ### of yours in Ruddr.
+  id: int?
+  ### A draft in Ruddr: its thread in the review's page, by its note's id,
+  ### as `n3`; null for one on GitHub.
+  note: String?
+  ### Its file, from the repository's top, and its lines there: its last,
+  ### and its first when it spans several; null for one on the whole file.
+  path: String
+  line: int?
+  startLine: int?
+  side: ReviewSide
+  ### Its Markdown.
+  body: String
+  ### On Post's sheet: whether a commit past the one its review lands on
+  ### changes its file.
+  touched: bool?
+  ### On Post's sheet, a draft's: whether its lines changed between the
+  ### older commit it was written on and the one its review lands on,
+  ### which stops Post until it's written again.
+  moved: bool?

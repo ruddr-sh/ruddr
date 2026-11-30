@@ -2053,6 +2053,10 @@ final class ServerBackend implements Backend {
         // through the one check.
         case wire.ReviewEvent(kind: wire.ReviewEventKind.code, :final code?):
           if (!keep(code)) return;
+        // A PR's Conversation, GitHub's threads and your review begun on
+        // GitHub (S258): none drawn yet, until A190 draws them.
+        case wire.ReviewEvent(kind: wire.ReviewEventKind.github):
+          return;
         default:
           return;
       }

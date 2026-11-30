@@ -1,0 +1,207 @@
+import 'fake_github.dart';
+
+/// A PR's parts in GitHub's shapes (S258), with made-up content, as a
+/// public PR's read through REST answered them (the timeline, review
+/// comments and reviews of a serverpod PR, read-only, 2026-11-30): each
+/// builder takes the values a scenario names, the rest GitHub's.
+
+/// A GitHub account, [login], with its face.
+Map<String, Object?> gitHubUser(String login) => {
+  'login': login,
+  'id': login.hashCode & 0xfffffff,
+  'avatar_url': 'https://avatars.example/$login',
+  'type': 'User',
+};
+
+/// PR [number] of [repository], as `acme/rocket-sled`: [title] and its
+/// description [body] by [author], opened [at], its head [head] on
+/// [headRef] over [baseRef], whose tip is [base], both in [cloneUrl].
+Map<String, Object?> pullShape({
+  required String repository,
+  required int number,
+  required String title,
+  required String author,
+  required DateTime at,
+  required String? body,
+  required String head,
+  required String headRef,
+  required String base,
+  required String baseRef,
+  required String cloneUrl,
+}) => {
+  'number': number,
+  'title': title,
+  'user': gitHubUser(author),
+  'body': body,
+  'created_at': gitHubTime(at),
+  'html_url': 'https://github.com/$repository/pull/$number',
+  'head': {
+    'sha': head,
+    'ref': headRef,
+    'repo': {'clone_url': cloneUrl},
+  },
+  'base': {
+    'sha': base,
+    'ref': baseRef,
+    'repo': {'clone_url': cloneUrl},
+  },
+};
+
+/// A commit of a PR's list: [sha] over [parent], [message] by [author] at
+/// [at].
+Map<String, Object?> pullCommitShape(
+  String sha, {
+  required String parent,
+  required String message,
+  required String author,
+  required DateTime at,
+}) => {
+  'sha': sha,
+  'parents': [
+    {'sha': parent},
+  ],
+  'commit': {
+    'message': message,
+    'author': {'name': author, 'date': gitHubTime(at)},
+  },
+};
+
+/// A timeline's commit pushed: [sha], by [author] as git names them,
+/// committed [at].
+Map<String, Object?> committedEvent(
+  String sha, {
+  required String author,
+  required DateTime at,
+  required String message,
+}) => {
+  'sha': sha,
+  'author': {
+    'name': author,
+    'email': '${author.toLowerCase()}@example.com',
+    'date': gitHubTime(at),
+  },
+  'committer': {
+    'name': author,
+    'email': '${author.toLowerCase()}@example.com',
+    'date': gitHubTime(at),
+  },
+  'message': message,
+  'event': 'committed',
+};
+
+/// A timeline's comment [id] on a PR's Conversation, [body] by [who] at
+/// [at].
+Map<String, Object?> commentedEvent({
+  required int id,
+  required String who,
+  required DateTime at,
+  required String body,
+  required String repository,
+  required int number,
+}) => {
+  'id': id,
+  'event': 'commented',
+  'user': gitHubUser(who),
+  'body': body,
+  'created_at': gitHubTime(at),
+  'updated_at': gitHubTime(at),
+  'html_url': 'https://github.com/$repository/pull/$number#issuecomment-$id',
+  'author_association': 'CONTRIBUTOR',
+};
+
+/// A timeline's review [id] submitted [at] by [who], its [state] as
+/// GitHub writes it (`approved`, `changes_requested`, `commented`), with
+/// its [body], on [commit].
+Map<String, Object?> reviewedEvent({
+  required int id,
+  required String who,
+  required DateTime at,
+  required String state,
+  required String body,
+  required String commit,
+  required String repository,
+  required int number,
+}) => {
+  'id': id,
+  'event': 'reviewed',
+  'user': gitHubUser(who),
+  'body': body,
+  'commit_id': commit,
+  'state': state,
+  'submitted_at': gitHubTime(at),
+  'html_url':
+      'https://github.com/$repository/pull/$number#pullrequestreview-$id',
+  'author_association': 'MEMBER',
+};
+
+/// A timeline's force push of a PR's branch to [sha] by [who] at [at].
+Map<String, Object?> forcePushedEvent({
+  required String sha,
+  required String who,
+  required DateTime at,
+}) => {
+  'id': at.millisecondsSinceEpoch,
+  'event': 'head_ref_force_pushed',
+  'actor': gitHubUser(who),
+  'commit_id': sha,
+  'created_at': gitHubTime(at),
+};
+
+/// A review comment [id] of review [review] by [who] at [at], [body] on
+/// [path]'s [line] (and from [startLine]) at the head, written on
+/// [commit]; a reply to [inReplyTo] when given. With [outdated], the head
+/// no longer has its lines: GitHub's `line` is null, its `original_line`
+/// [line].
+Map<String, Object?> reviewCommentShape({
+  required int id,
+  required int review,
+  required String who,
+  required DateTime at,
+  required String body,
+  required String path,
+  required int line,
+  int? startLine,
+  String side = 'RIGHT',
+  required String commit,
+  int? inReplyTo,
+  bool outdated = false,
+  required String repository,
+  required int number,
+}) => {
+  'id': id,
+  'pull_request_review_id': review,
+  'user': gitHubUser(who),
+  'body': body,
+  'path': path,
+  'commit_id': commit,
+  'original_commit_id': commit,
+  'created_at': gitHubTime(at),
+  'updated_at': gitHubTime(at),
+  'html_url': 'https://github.com/$repository/pull/$number#discussion_r$id',
+  'line': outdated ? null : line,
+  'original_line': line,
+  'start_line': outdated ? null : startLine,
+  'original_start_line': startLine,
+  'side': side,
+  'start_side': startLine == null ? null : side,
+  'subject_type': 'line',
+  'in_reply_to_id': ?inReplyTo,
+};
+
+/// A review [id] of a PR's list of reviews, by [who], in [state] as GitHub
+/// writes it (`PENDING` for one begun and not submitted), on [commit],
+/// with its [body].
+Map<String, Object?> reviewShape({
+  required int id,
+  required String who,
+  required String state,
+  required String commit,
+  String body = '',
+}) => {
+  'id': id,
+  'user': gitHubUser(who),
+  'body': body,
+  'state': state,
+  'commit_id': commit,
+  'submitted_at': state == 'PENDING' ? null : '2026-11-29T10:00:00Z',
+};

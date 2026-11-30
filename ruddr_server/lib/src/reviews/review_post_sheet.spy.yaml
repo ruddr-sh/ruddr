@@ -1,0 +1,23 @@
+### Post's sheet for a PR's review (S258; github.md, Post shows what
+### leaves: "Its sheet lists what it sends, in order, who it's sent as and
+### who GitHub notifies"): read again from GitHub as it opens.
+class: ReviewPostSheet
+fields:
+  ### Who it's sent as: your gh login.
+  login: String
+  ### The PR's repository, as `acme/rocket-sled`, and its number.
+  repository: String
+  number: int
+  ### Who GitHub notifies: the PR's author, then those in the threads it
+  ### replies in, by login, you aside.
+  notifies: List<String>
+  ### The review it sends first.
+  review: ReviewPostReview
+  ### The replies it sends after it, by file and line.
+  replies: List<ReviewPostReply>
+  ### Your drafts on lines in Ruddr that wait for your next Post review,
+  ### as your review begun on GitHub goes first.
+  waiting: int
+  ### What it was read at, which Post sends back: Post stops, sending
+  ### nothing, once what it reads differs.
+  stamp: String

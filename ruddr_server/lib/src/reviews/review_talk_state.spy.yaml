@@ -1,0 +1,11 @@
+### A submitted review's verdict in a PR's Conversation (S258), as GitHub
+### names it.
+enum: ReviewTalkState
+serialized: byName
+default: unknown
+values:
+  - approved
+  - changesRequested
+  - commented
+  - dismissed
+  - unknown

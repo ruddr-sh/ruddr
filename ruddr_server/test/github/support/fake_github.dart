@@ -46,6 +46,14 @@ typedef PostedToGitHub = ({
 /// - `POST /repos/{o}/{r}/issues` with a JSON `title` and `body` makes the
 ///   repository's next issue, kept in [issues], and answers 201 with its
 ///   `number` and `html_url`, as GitHub does (S150).
+/// - Post review's writes (S258; github.md, What Post sends) answer as
+///   GitHub documents them, with made-up ids: `POST …/pulls/{n}/reviews`
+///   and `…/reviews/{id}/events` 200 with the review's `id`, `state` and
+///   `html_url`, `…/comments/{id}/replies` 201 with the reply's `id` and
+///   `html_url`. [writes] lists them, and the PR's lists hold what they
+///   wrote, as GitHub's do. [loseNextAnswer] loses one's answer.
+/// - `POST /graphql` answers a PR's `reviewThreads`, their first comments
+///   and whether each is resolved, from [resolvedThreads].
 ///
 /// Gone after the test or group that started it.
 final class FakeGitHub {
@@ -91,6 +99,30 @@ final class FakeGitHub {
 
   /// The issues posted, in order.
   final issues = <PostedToGitHub>[];
+
+  /// Each answer's status, in the order it answered: the request's method
+  /// and path with its query.
+  final answered = <({String method, String path, int status})>[];
+
+  /// Whether each review thread of a PR is resolved, by its first
+  /// comment's id, by the PR, as `acme/rocket-sled#7` (S258), as GraphQL's
+  /// `reviewThreads` reads them.
+  final resolvedThreads = <String, Map<int, bool>>{};
+
+  /// The writes it took but issues' and GraphQL's reads (S258), in order:
+  /// each POST's path and its JSON body.
+  List<({String path, Map<String, Object?> body})> get writes => [
+    for (final request in requests)
+      if (request.method == 'POST' &&
+          request.path != '/graphql' &&
+          !RegExp(r'^/repos/[^/]+/[^/]+/issues$').hasMatch(request.path))
+        (
+          path: request.path,
+          body: jsonDecode(request.body) as Map<String, Object?>,
+        ),
+  ];
+
+  var _written = 0;
 
   /// The notifications' Last-Modified.
   DateTime notificationsModified = DateTime.utc(2026, 11, 10, 20);
@@ -147,6 +179,18 @@ final class FakeGitHub {
     body: body == null ? null : jsonEncode(body),
   ));
 
+  /// Loses the answer to the next request to [path] (with its query): its
+  /// connection closes before any answer, as one lost on its way back
+  /// does. With [taken], GitHub took its write first, as Post review's
+  /// writes are taken; else it took nothing. [then] runs once it's lost.
+  void loseNextAnswer(
+    String path, {
+    required bool taken,
+    void Function()? then,
+  }) => _lost.add((path: path, taken: taken, then: then));
+
+  final _lost = <({String path, bool taken, void Function()? then})>[];
+
   /// A notification thread in GitHub's shape: [id] on a pull request of
   /// acme/rocket-sled, updated at [updatedAt].
   Map<String, Object?> thread({
@@ -190,7 +234,27 @@ final class FakeGitHub {
       if (request.path == path) request,
   ];
 
+  /// Answers [request], its status kept in [answered] as its answer
+  /// closes, before the client can read it.
   Future<void> _answer(HttpRequest request) async {
+    final response = request.response;
+    final path = request.uri.hasQuery
+        ? '${request.uri.path}?${request.uri.query}'
+        : request.uri.path;
+    await _respond(request, () {
+      answered.add((
+        method: request.method,
+        path: path,
+        status: response.statusCode,
+      ));
+      return response.close();
+    });
+  }
+
+  Future<void> _respond(
+    HttpRequest request,
+    Future<void> Function() close,
+  ) async {
     final headers = <String, String>{};
     request.headers.forEach(
       (name, values) => headers[name.toLowerCase()] = values.join(', '),
@@ -206,6 +270,16 @@ final class FakeGitHub {
       body: body,
     ));
     final response = request.response;
+    final lost = _lost.indexWhere((lost) => lost.path == path);
+    if (lost >= 0) {
+      final (path: _, :taken, :then) = _lost.removeAt(lost);
+      if (taken && request.method == 'POST') {
+        _postReview(request.uri.path, body);
+      }
+      then?.call();
+      (await response.detachSocket(writeHeaders: false)).destroy();
+      return;
+    }
     final canned = _next.indexWhere(
       (next) => next.path == null || next.path == path,
     );
@@ -217,14 +291,14 @@ final class FakeGitHub {
         response.headers.contentType = ContentType.json;
         response.write(body);
       }
-      return response.close();
+      return close();
     }
     final authorization = headers['authorization'];
     if (authorization != 'Bearer $token' && authorization != 'token $token') {
       response.statusCode = HttpStatus.unauthorized;
       response.headers.contentType = ContentType.json;
       response.write(badCredentials);
-      return response.close();
+      return close();
     }
     if (remaining == 0) {
       _rateLimit(response);
@@ -241,12 +315,29 @@ final class FakeGitHub {
           'status': '403',
         }),
       );
-      return response.close();
+      return close();
     }
     final issuesOf = request.method == 'POST'
         ? RegExp(r'^/repos/([^/]+/[^/]+)/issues$').firstMatch(path)
         : null;
-    if (issuesOf != null) return _postIssue(response, issuesOf[1]!, body);
+    if (issuesOf != null) {
+      _postIssue(response, issuesOf[1]!, body);
+      return close();
+    }
+    if (request.method == 'POST') {
+      if (request.uri.path == '/graphql') {
+        _graphql(response, body);
+        return close();
+      }
+      if (_postReview(request.uri.path, body) case final answer?) {
+        remaining--;
+        _rateLimit(response);
+        response.statusCode = answer.status;
+        response.headers.contentType = ContentType.json;
+        response.write(jsonEncode(answer.body));
+        return close();
+      }
+    }
     final answer = request.method != 'GET'
         ? null
         : request.uri.path == '/user'
@@ -289,7 +380,7 @@ final class FakeGitHub {
         '{"message":"Not Found","documentation_url":'
         '"https://docs.github.com/rest","status":"404"}',
       );
-      return response.close();
+      return close();
     }
     final etag = '"${sha256.convert(utf8.encode(answer.body))}"';
     response.headers
@@ -311,18 +402,19 @@ final class FakeGitHub {
     if (notModified) {
       _rateLimit(response);
       response.statusCode = HttpStatus.notModified;
-      return response.close();
+      return close();
     }
     remaining--;
     _rateLimit(response);
     response.headers.contentType = ContentType.json;
     response.write(answer.body);
-    return response.close();
+    return close();
   }
 
   /// Makes [repository]'s next issue of [body], a request's, and answers
-  /// 201 with it; 422 for a body with no title, as GitHub does.
-  Future<void> _postIssue(
+  /// 201 with it; 422 for a body with no title, as GitHub does. Its caller
+  /// closes the answer.
+  void _postIssue(
     HttpResponse response,
     String repository,
     String body,
@@ -338,7 +430,7 @@ final class FakeGitHub {
         '{"message":"Validation Failed","documentation_url":'
         '"https://docs.github.com/rest","status":"422"}',
       );
-      return response.close();
+      return;
     }
     final number =
         issues.where((issue) => issue.repository == repository).length + 1;
@@ -358,7 +450,150 @@ final class FakeGitHub {
         'state': 'open',
       }),
     );
-    return response.close();
+  }
+
+  /// The answer to Post review's write at [path] with [body], as GitHub
+  /// documents it, with made-up ids, taken into the PR's lists as GitHub
+  /// takes it (S258's review): a review into its reviews, a review begun
+  /// and submitted there in its state, a reply into its review comments
+  /// on its thread's lines. Null for no write of Post's.
+  ({int status, Map<String, Object?> body})? _postReview(
+    String path,
+    String body,
+  ) {
+    final fields = jsonDecode(body) as Map<String, Object?>;
+    final id = 9000 + ++_written;
+    String pageOf(RegExpMatch match, String anchor) =>
+        'https://github.com/${match[1]}/pull/${match[2]}#$anchor';
+    String stateOf(Object? event) => switch (event) {
+      'APPROVE' => 'APPROVED',
+      'REQUEST_CHANGES' => 'CHANGES_REQUESTED',
+      _ => 'COMMENTED',
+    };
+    final user = {'login': login, 'id': 1, 'type': 'User'};
+    if (RegExp(
+          r'^/repos/([^/]+/[^/]+)/pulls/(\d+)/reviews$',
+        ).firstMatch(path)
+        case final review?) {
+      final written = {
+        'id': id,
+        'user': user,
+        'body': fields['body'] ?? '',
+        'state': stateOf(fields['event']),
+        'commit_id': fields['commit_id'],
+        'submitted_at': '2026-11-29T12:00:00Z',
+        'html_url': pageOf(review, 'pullrequestreview-$id'),
+      };
+      _listed(path, (items) => [...items, written]);
+      return (status: HttpStatus.ok, body: written);
+    }
+    if (RegExp(
+          r'^/repos/([^/]+/[^/]+)/pulls/(\d+)/reviews/(\d+)/events$',
+        ).firstMatch(path)
+        case final events?) {
+      final submitted = int.parse(events[3]!);
+      final state = stateOf(fields['event']);
+      _listed(
+        '/repos/${events[1]}/pulls/${events[2]}/reviews',
+        (items) => [
+          for (final item in items)
+            if (item case {'id': final int id} when id == submitted)
+              {
+                ...item,
+                'state': state,
+                'body': fields['body'] ?? item['body'],
+                'submitted_at': '2026-11-29T12:00:00Z',
+              }
+            else
+              item,
+        ],
+      );
+      return (
+        status: HttpStatus.ok,
+        body: {
+          'id': submitted,
+          'state': state,
+          'html_url': pageOf(events, 'pullrequestreview-${events[3]}'),
+        },
+      );
+    }
+    if (RegExp(
+          r'^/repos/([^/]+/[^/]+)/pulls/(\d+)/comments/(\d+)/replies$',
+        ).firstMatch(path)
+        case final reply?) {
+      final to = int.parse(reply[3]!);
+      final comments = '/repos/${reply[1]}/pulls/${reply[2]}/comments';
+      final root = _lists[comments]?.items
+          .whereType<Map<String, Object?>>()
+          .where((item) => item['id'] == to)
+          .firstOrNull;
+      final written = {
+        ...?root,
+        'id': id,
+        'pull_request_review_id': id,
+        'user': user,
+        'body': fields['body'],
+        'created_at': '2026-11-29T12:00:00Z',
+        'updated_at': '2026-11-29T12:00:00Z',
+        'in_reply_to_id': to,
+        'html_url': pageOf(reply, 'discussion_r$id'),
+      };
+      _listed(comments, (items) => [...items, written]);
+      return (status: HttpStatus.created, body: written);
+    }
+    return null;
+  }
+
+  /// Changes the list put at [path] by [change], as a write changes it;
+  /// one never put starts empty.
+  void _listed(
+    String path,
+    List<Object?> Function(List<Object?> items) change,
+  ) {
+    final list = _lists[path];
+    _lists[path] = (
+      items: change(list?.items ?? const []),
+      modified: list?.modified ?? DateTime.utc(2026, 11, 29, 12),
+    );
+  }
+
+  /// Answers GraphQL's read of a PR's `reviewThreads` from
+  /// [resolvedThreads], every thread on one page. Its caller closes the
+  /// answer.
+  void _graphql(HttpResponse response, String body) {
+    final variables =
+        (jsonDecode(body) as Map<String, Object?>)['variables']
+            as Map<String, Object?>;
+    final threads =
+        resolvedThreads['${variables['owner']}/${variables['name']}'
+            '#${variables['number']}'] ??
+        const <int, bool>{};
+    response.headers.contentType = ContentType.json;
+    response.write(
+      jsonEncode({
+        'data': {
+          'repository': {
+            'pullRequest': {
+              'reviewThreads': {
+                'pageInfo': {'hasNextPage': false, 'endCursor': null},
+                'nodes': [
+                  for (final MapEntry(key: id, value: resolved)
+                      in threads.entries)
+                    {
+                      'isResolved': resolved,
+                      'comments': {
+                        'nodes': [
+                          {'databaseId': id},
+                        ],
+                      },
+                    },
+                ],
+              },
+            },
+          },
+        },
+      }),
+    );
   }
 
   ({String body, DateTime modified, String? link, bool notifications})

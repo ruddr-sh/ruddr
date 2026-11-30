@@ -753,20 +753,68 @@ final class PageService {
   /// Throws [AgentException]: `unauthorized` as [open]; `invalid` for an
   /// id that isn't `<topic>/n<N>`, no Markdown, or a page another chat
   /// holds; `notFound` for no page on the topic, or no such note.
-  Future<String> reply(String token, String note, String markdown) async {
+  Future<String> reply(String token, String note, String markdown) =>
+      _answer(token, note, markdown, kind: 'reply', starterOf: _starterOf);
+
+  /// Drafts your reply for GitHub in [note]'s thread, as `ruddr note draft`
+  /// does (S258; review.md, Round 2: "Draft comment asks the agent for
+  /// your reply, which stands in the thread, Draft, yours to edit or
+  /// discard"): [markdown] as the thread's draft, in place of any before
+  /// it, which Post review sends from the app and nothing else does. The
+  /// thread is a PR's review's on lines, one of GitHub's, or your review's
+  /// summary's. It's an answer for you, as a reply is ([reply]). Returns
+  /// the draft's full id, as `pr-rocket-sled-7/n5`.
+  ///
+  /// Throws [AgentException]: as [reply] does, and `invalid` for a page of
+  /// no PR's review, or a note on the review itself.
+  Future<String> draft(String token, String note, String markdown) => _answer(
+    token,
+    note,
+    markdown,
+    kind: 'draft',
+    starterOf: (row, thread, id) {
+      if (row.kind != PageKind.review ||
+          _decisions.reviews._rows[row.id]?.source != ReviewSource.pr) {
+        throw DecisionService._invalid(
+          '${row.topic} reviews no PR: a draft goes to GitHub, from a '
+          'PR\'s review',
+        );
+      }
+      return _PullGitHub._draftThreadOf(row, thread, id);
+    },
+  );
+
+  /// The agent's answer of [kind], `reply` or `draft`, to [note] in its
+  /// thread on the caller's page, [markdown]: its entry after the note
+  /// [starterOf] finds its thread starts with, the page marked for you
+  /// ([read]) and its event for you told, with no call. Returns its full
+  /// id.
+  ///
+  /// Throws [AgentException] as [reply] does, and as [starterOf] does.
+  Future<String> _answer(
+    String token,
+    String note,
+    String markdown, {
+    required String kind,
+    required String Function(
+      Page row,
+      List<Map<String, Object?>> thread,
+      String id,
+    )
+    starterOf,
+  }) async {
     final caller = await _decisions._callerOf(token);
     final text = DecisionService.trimmedMarkdown(markdown);
     if (text.isEmpty) {
-      throw DecisionService._invalid('reply needs its Markdown, piped in');
+      throw DecisionService._invalid('$kind needs its Markdown, piped in');
     }
     final (topic, id) = _fullIdOf(note);
     return _decisions._write(() async {
       final row = _heldBy(caller, topic);
       final thread = await _threadOf(row);
-      final starter = _noteOf(thread, id);
-      if (starter == null) throw DecisionService._notFound('no note $note');
+      final starter = starterOf(row, thread, id);
       final added = await _addToThread(row, {
-        'kind': 'reply',
+        'kind': kind,
         'id': 'n${_nextNumber(thread)}',
         'note': starter,
         'text': text,
@@ -774,13 +822,25 @@ final class PageService {
       if (!row.replyUnseen) {
         await _update(row.copyWith(replyUnseen: true), (t) => [t.replyUnseen]);
       }
-      // Its agent's reply to your note is an event for you (S89, S211).
+      // Its agent's answer to your note is an event for you (S89, S211).
       unawaited(
         _decisions.agents?.forYou(row.chatId, ForYouKind.reply, added.at),
       );
       return '$topic/${added.id}';
     });
   }
+
+  /// The note [id] of [row]'s [thread], whose thread it's in, as a reply
+  /// answers it.
+  ///
+  /// Throws [AgentException] `notFound` for no such note.
+  static String _starterOf(
+    Page row,
+    List<Map<String, Object?>> thread,
+    String id,
+  ) =>
+      _noteOf(thread, id) ??
+      (throw DecisionService._notFound('no note ${row.topic}/$id'));
 
   /// Resolves [note], as `decisions/n3`, on the caller's page with no
   /// change, as `ruddr note resolve` does: as far as its agent had been
@@ -1645,7 +1705,7 @@ final class PageService {
       if (entry['id'] != id) continue;
       final note = switch (entry['kind']) {
         'note' => id,
-        'write' || 'reply' => entry['note'] as String?,
+        'write' || 'reply' || 'draft' => entry['note'] as String?,
         _ => null,
       };
       return gone.contains(id) || gone.contains(note) ? null : note;
@@ -1784,7 +1844,8 @@ final class PageService {
         case {'kind': 'note', 'id': final String note}
             when !gone.contains(note):
           notes.add(note);
-        case {'kind': 'reply', 'note': final String note}:
+        case {'kind': 'reply' || 'draft', 'note': final String note}
+            when _agentSaid(entry):
           final number = _numberOf(entry['id']);
           if (number > (lastReply[note] ?? 0)) lastReply[note] = number;
         case {'kind': 'read', 'note': final String note}:
@@ -1801,14 +1862,21 @@ final class PageService {
     ];
   }
 
-  /// The number of the latest reply in [note]'s thread, as 5 for n5; 0 for
-  /// none.
+  /// The number of the latest reply in [note]'s thread, as 5 for n5, its
+  /// agent's draft for GitHub one too (S258); 0 for none.
   static int _lastReplyIn(List<Map<String, Object?>> thread, String note) =>
       thread.fold(0, (last, entry) {
-        if (entry['kind'] != 'reply' || entry['note'] != note) return last;
+        if (!_agentSaid(entry) || entry['note'] != note) return last;
         final number = _numberOf(entry['id']);
         return number > last ? number : last;
       });
+
+  /// Whether [entry] is its agent's word in a note's thread: a reply, or a
+  /// draft for GitHub it wrote as Draft comment asked (S258), never your
+  /// edit of one.
+  static bool _agentSaid(Map<String, Object?> entry) =>
+      entry['kind'] == 'reply' ||
+      (entry['kind'] == 'draft' && entry['yours'] != true);
 
   /// When [thread]'s last version was published; null for none.
   static DateTime? _lastVersionAt(List<Map<String, Object?>> thread) {
@@ -1945,6 +2013,19 @@ final class PageService {
   /// the review itself (S206), the review, `review-picker page note n4 on
   /// the review · “…”`.
   static String _watchedLineOf(Page row, Map<String, Object?> entry) {
+    final line = _noteLineOf(row, entry);
+    if (entry['draft'] != true) return line;
+    // Draft comment (S258): the call that answers it, on its own line.
+    final thread = entry['kind'] == 'write' ? entry['note'] : entry['id'];
+    return '$line\n  Draft comment: draft it for GitHub with `ruddr note '
+        'draft ${row.topic}/$thread`; it waits for the owner\'s Post review.';
+  }
+
+  /// [entry], your note or write on [row], as [_watchedLineOf] starts it.
+  /// A review's note in a thread of GitHub's (S258) names the thread's file
+  /// and lines, then quotes its comments, a line each; one on your
+  /// review's summary, the summary.
+  static String _noteLineOf(Page row, Map<String, Object?> entry) {
     final said = switch (entry['text']) {
       final String text when text.isNotEmpty => ' · “$text”',
       _ => '',
@@ -1954,6 +2035,16 @@ final class PageService {
     }
     if (row.kind == PageKind.review && _onItself(entry)) {
       return '${row.topic} page note ${entry['id']} on the review$said';
+    }
+    if (row.kind == PageKind.review && entry['path'] == reviewSummaryPath) {
+      return '${row.topic} page note ${entry['id']} on your review\'s '
+          'summary$said';
+    }
+    if (row.kind == PageKind.review && entry['github'] != null) {
+      final quoted = '${entry['element'] ?? ''}';
+      return '${row.topic} page note ${entry['id']} in GitHub\'s thread on '
+          '${entry['path']}$said'
+          '${quoted.isEmpty ? '' : '\n${quoted.split('\n').map((line) => '  $line').join('\n')}'}';
     }
     if (row.kind == PageKind.review) {
       return '${row.topic} page note ${entry['id']} on ${entry['path']} at '
@@ -2202,6 +2293,10 @@ final class PageService {
     toChatId: line['toChatId'] as int?,
     by: line['by'] as String?,
     round: line['round'] as int?,
+    draft: line['draft'] as bool?,
+    github: line['github'] as int?,
+    url: line['url'] as String?,
+    sent: line['sent'] as String?,
   );
 
   /// Writes [row]'s [columns], keeps it, and tells the watchers.

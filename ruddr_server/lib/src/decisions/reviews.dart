@@ -288,6 +288,10 @@ final class ReviewService {
   /// The projects' work, as Code's Work lists it (S130).
   late final _work = _WorkRows(this);
 
+  /// A PR's own parts of its review (S258): its Conversation, GitHub's
+  /// threads, your drafts for GitHub, and Post review.
+  late final _github = _PullGitHub(this);
+
   /// Project [projectId]'s work, as `reviews.work` streams it (S130;
   /// [_WorkRows]): a snapshot of its rows, then each row as it changes or
   /// goes.
@@ -383,6 +387,7 @@ final class ReviewService {
     }
     await _servers.close();
     await _work.close();
+    await _github.close();
     await _views.close();
   }
 
@@ -778,7 +783,12 @@ final class ReviewService {
               state: await _stateOf(pageId),
             );
             if (cancelled) return;
-            controller.add(snapshot);
+            // A PR's own parts as last read (S258), taken as it follows
+            // what's read after them.
+            controller.add(switch (_github.readOf(pageId)) {
+              final github? => snapshot.copyWith(github: github),
+              null => snapshot,
+            });
             changes = _views.stream
                 .where((told) => told.pageId == pageId)
                 .map((told) => told.event)
@@ -786,6 +796,7 @@ final class ReviewService {
             viewing = true;
             _viewers[pageId] = (_viewers[pageId] ?? 0) + 1;
             _readNotes(pageId);
+            if (row.source == ReviewSource.pr) _github.read(pageId);
           });
         } on Object catch (error, stack) {
           controller.addError(error, stack);
@@ -806,6 +817,59 @@ final class ReviewService {
     );
     return controller.stream;
   }
+
+  /// Your note in GitHub's thread [thread] of PR review [pageId], your
+  /// first there beginning a note of its own; with [draft], Draft comment
+  /// (S258; [_PullGitHub.noteOnThread]). Returns its entry.
+  Future<PageEntry> noteOnGitHub(
+    int pageId,
+    int thread,
+    String text, {
+    required bool draft,
+    List<ChatImage> images = const [],
+    List<MessageChip> chips = const [],
+  }) => _github.noteOnThread(
+    pageId,
+    thread,
+    text,
+    draft: draft,
+    images: images,
+    chips: chips,
+  );
+
+  /// Draft comment in note [note]'s thread of PR review [pageId] (S258;
+  /// [_PullGitHub.askDraft]). Returns its entry.
+  Future<PageEntry> askDraft(int pageId, String note, String text) =>
+      _github.askDraft(pageId, note, text);
+
+  /// Draft comment on your review of PR review [pageId], for its summary
+  /// (S258; [_PullGitHub.askSummary]). Returns its entry.
+  Future<PageEntry> askSummary(int pageId, String text) =>
+      _github.askSummary(pageId, text);
+
+  /// Your edit of the draft in note [note]'s thread of PR review [pageId]
+  /// (S258; [_PullGitHub.editDraft]). Returns its entry.
+  Future<PageEntry> editDraft(int pageId, String note, String text) =>
+      _github.editDraft(pageId, note, text);
+
+  /// Your discard of the draft in note [note]'s thread of PR review
+  /// [pageId] (S258; [_PullGitHub.discardDraft]). Returns its entry.
+  Future<PageEntry> discardDraft(int pageId, String note) =>
+      _github.discardDraft(pageId, note);
+
+  /// Post's sheet of PR review [pageId], read again from GitHub (S258;
+  /// [_PullGitHub.sheet]).
+  Future<ReviewPostSheet> postSheet(int pageId) => _github.sheet(pageId);
+
+  /// Post review of PR review [pageId], with your [verdict] and [summary],
+  /// nothing sent when its sheet moved since [stamp] (S258;
+  /// [_PullGitHub.post]).
+  Future<ReviewPosted> post(
+    int pageId,
+    ReviewVerdict verdict,
+    String summary,
+    String stamp,
+  ) => _github.post(pageId, verdict, summary, stamp);
 
   /// What review [pageId]'s card draws of it (S154): its view's source,
   /// title, branches and head, and how many folders, files, units and
@@ -1768,6 +1832,8 @@ final class ReviewService {
     if (row.source != ReviewSource.pr) return _readFolders(pageId);
     await _holdFor(pageId, row.folder);
     final read = await _pullHead(row);
+    // Its own parts too, while a device follows it (S258).
+    if (_viewers.containsKey(pageId)) _github.read(pageId);
     if (read == null ||
         (read.head == row.head &&
             read.base == row.base &&
@@ -6542,19 +6608,22 @@ final class ReviewService {
       );
 
   /// Whether the last word in [note]'s thread, its note, your writes and
-  /// its agent's replies, is its agent's.
+  /// its agent's replies and drafts for GitHub (S258), is its agent's.
   static bool _agentSaidLast(List<Map<String, Object?>> thread, String note) {
     final gone = PageService._deletedIn(thread);
-    String? last;
+    bool? agents;
     for (final entry in thread) {
       if (gone.contains(entry['id'])) continue;
       final kind = entry['kind'];
       if ((kind == 'note' && entry['id'] == note) ||
-          ((kind == 'write' || kind == 'reply') && entry['note'] == note)) {
-        last = kind as String;
+          (kind == 'write' && entry['note'] == note)) {
+        agents = false;
+      } else if (entry['note'] == note && PageService._agentSaid(entry)) {
+        // Its reply, or its draft for GitHub (S258).
+        agents = true;
       }
     }
-    return last == 'reply';
+    return agents ?? false;
   }
 
   /// The ids of [notes] whose lines their folder's head, or what isn't
@@ -6580,8 +6649,21 @@ final class ReviewService {
 
   /// Whether the diff from [note]'s commit to [to], in [source]'s folder,
   /// touches its lines of [file], its path there; true for one git can't
-  /// read. Its git is ended by [stop] ([ReviewGitStopped]).
+  /// read ([_linesOn]). Its git is ended by [stop] ([ReviewGitStopped]).
   Future<bool> _touches(
+    _Source source,
+    String file,
+    _LinesNote note,
+    String to, {
+    Future<void>? stop,
+  }) async => await _linesOn(source, file, note, to, stop: stop) == null;
+
+  /// Where [note]'s lines of [file], its path in [source]'s folder, are at
+  /// [to], when the diff from its commit doesn't touch them: moved by what
+  /// the changes above them added or took away (S258's review). Null when
+  /// a change touches them, the file goes or is renamed, or git can't read
+  /// it. Its git is ended by [stop] ([ReviewGitStopped]).
+  Future<({int first, int last})?> _linesOn(
     _Source source,
     String file,
     _LinesNote note,
@@ -6597,19 +6679,25 @@ final class ReviewService {
         context: 0,
         stop: stop,
       );
+      var by = 0;
       for (final diffed in files) {
-        if (diffed.status == 'D' || diffed.path != file) return true;
+        if (diffed.status == 'D' || diffed.path != file) return null;
         for (final hunk in diffed.hunks) {
+          // A hunk that only adds lines adds them after its old start.
           final touches = hunk.oldCount == 0
               ? hunk.oldStart >= note.first && hunk.oldStart < note.last
               : hunk.oldStart <= note.last &&
                     hunk.oldStart + hunk.oldCount - 1 >= note.first;
-          if (touches) return true;
+          if (touches) return null;
+          final above = hunk.oldCount == 0
+              ? hunk.oldStart < note.first
+              : hunk.oldStart + hunk.oldCount - 1 < note.first;
+          if (above) by += hunk.newCount - hunk.oldCount;
         }
       }
-      return false;
+      return (first: note.first + by, last: note.last + by);
     } on ReviewGitException {
-      return true;
+      return null;
     }
   }
 
@@ -6707,6 +6795,7 @@ final class ReviewService {
       final head = pull['head'] as Map<String, Object?>;
       final base = pull['base'] as Map<String, Object?>;
       final repository = base['repo'] as Map<String, Object?>;
+      final author = pull['user'];
       return (
         address: address,
         headSha: head['sha'] as String,
@@ -6715,6 +6804,22 @@ final class ReviewService {
         cloneUrl: repository['clone_url'] as String,
         title: pull['title'] as String?,
         changed: read.changed,
+        description: (
+          who: switch (author) {
+            {'login': final String login} => login,
+            _ => null,
+          },
+          avatarUrl: switch (author) {
+            {'avatar_url': final String url} => url,
+            _ => null,
+          },
+          at: switch (pull['created_at']) {
+            final String at => DateTime.tryParse(at)?.toUtc(),
+            _ => null,
+          },
+          body: pull['body'] as String?,
+          url: pull['html_url'] as String?,
+        ),
       );
     } on GitHubException catch (error) {
       throw DecisionService._invalid(
@@ -6767,6 +6872,7 @@ final class ReviewService {
       _decisions._log('review ${row.pageId}: ${error.message}');
       return null;
     }
+    _github.took(row.pageId, pull);
     if (pull.title != row.title) {
       _rows[row.pageId] = await _updated(
         row.copyWith(title: pull.title),
@@ -7116,7 +7222,8 @@ typedef _PullAddress = ({
   String url,
 });
 
-/// A PR as gh reads it, and whether it changed since gh's last read of it.
+/// A PR as gh reads it, and whether it changed since gh's last read of it;
+/// its description as its Conversation starts with it (S258).
 typedef _Pull = ({
   _PullAddress address,
   String headSha,
@@ -7125,6 +7232,17 @@ typedef _Pull = ({
   String cloneUrl,
   String? title,
   bool changed,
+  _PullDescription description,
+});
+
+/// A PR's description (S258): its author's login and face, when it was
+/// opened, its Markdown and its page on GitHub, each as gh gave it.
+typedef _PullDescription = ({
+  String? who,
+  String? avatarUrl,
+  DateTime? at,
+  String? body,
+  String? url,
 });
 
 /// A file's lines a finding names (S131): its path, and its first and

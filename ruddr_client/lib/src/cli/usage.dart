@@ -716,6 +716,15 @@ const commandHelps = [
       Answers the note <note>, as design/n3, in its thread with the
       Markdown you pipe in. It never calls the owner. Prints the reply's
       id.'''),
+  CommandHelp('note', 'draft', 'Drafts the owner\'s reply for GitHub.', '''
+  $cliName note draft <note> <<'MD'
+      Drafts the owner's reply for GitHub in the thread of <note>, as
+      pr-rocket-sled-7/n3, on a PR's review, with the Markdown you pipe
+      in, when their Draft comment asks for it: a reply in GitHub's
+      thread, a comment on their note's lines, or their review's summary.
+      It replaces the thread's draft before it and waits there for the
+      owner's Post review: nothing reaches GitHub before it. Prints the
+      draft's id.'''),
   CommandHelp('note', 'resolve', 'Resolves a note with no change.', '''
   $cliName note resolve <note>
       Resolves the note <note>, as design/n3, with no change, as when you

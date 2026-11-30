@@ -84,6 +84,22 @@ enum PageEntryKind implements _isc.SerializableModel {
   /// (S136), in its note's thread: its words and images, in place of the
   /// ones it had. Its agent gets it as edited, never its earlier words.
   edit,
+
+  /// A draft for GitHub in a review's thread (S258; review.md, Round 2:
+  /// "Draft comment asks the agent for your reply, which stands in the
+  /// thread, Draft, yours to edit or discard"): its agent's, asked with
+  /// Draft comment (`ruddr note draft`), or your edit of it, marked
+  /// `yours`. The latest in a thread is its draft, until a discard or
+  /// Post review takes it. Nothing reaches GitHub until Post review.
+  draft,
+
+  /// Your discard of a thread's draft (S258): it never reaches GitHub.
+  discard,
+
+  /// Post review sent a thread's draft (S258): what GitHub made of it in
+  /// `github`, a reply's own id, or for a comment on lines or your
+  /// summary, the id of the review it went in; its page in `url`.
+  posted,
   unknown;
 
   static PageEntryKind fromJson(String name) {
@@ -118,6 +134,12 @@ enum PageEntryKind implements _isc.SerializableModel {
         return PageEntryKind.finding;
       case 'edit':
         return PageEntryKind.edit;
+      case 'draft':
+        return PageEntryKind.draft;
+      case 'discard':
+        return PageEntryKind.discard;
+      case 'posted':
+        return PageEntryKind.posted;
       case 'unknown':
         return PageEntryKind.unknown;
       default:
