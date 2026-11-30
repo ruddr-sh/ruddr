@@ -68,7 +68,12 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
     _leaving?.dispose();
     _leaving = null;
     if (!_whole) return;
-    if (_shownIn?.context.findRenderObject() case final RenderBox box) {
+    // Of the box it stands in once back, inside its view's Unzoomed, so
+    // that it's drawn in the space it was taken in: the view's own box,
+    // outside it, holds the app's zoom, the desktop's or the phone's, and
+    // drew it that much smaller until the view painted (L267).
+    if (_shownIn?._stage.currentContext?.findRenderObject()
+        case final RenderBox box) {
       _leaving = WindowShots.shoot(box);
     }
   }
@@ -596,6 +601,10 @@ class _LifeView extends StatefulWidget {
 }
 
 class _LifeViewState extends State<_LifeView> {
+  /// The box its views, and what the window drew of them, stand in, at
+  /// 100%.
+  final _stage = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -633,6 +642,7 @@ class _LifeViewState extends State<_LifeView> {
     final life = widget.life;
     return Unzoomed(
       child: Stack(
+        key: _stage,
         fit: StackFit.expand,
         children: [
           // Each by its view, wrapped alike, so that a view loading beside

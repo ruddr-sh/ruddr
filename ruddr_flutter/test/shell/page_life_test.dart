@@ -54,6 +54,29 @@ Future<FakeBackend> openAtTheCard(
   return backend;
 }
 
+/// Where the window draws what it drew of a page as it went, against the
+/// place it stands in, the page's, wherever that is in this frame: across
+/// it, within a pixel of each of its edges, else at what share of its
+/// width; or nothing of it.
+String drawnOfThePage(WidgetTester tester) {
+  final shown = find.byType(WindowShotView);
+  if (shown.evaluate().isEmpty) return 'nothing of what it drew';
+  final place = tester.getRect(shown);
+  final drawnAt = MatrixUtils.transformRect(
+    tester.renderObject<RenderBox>(shown).getTransformTo(null),
+    tester.widget<WindowShotView>(shown).shot.rect,
+  );
+  final edges = [
+    drawnAt.left - place.left,
+    drawnAt.top - place.top,
+    drawnAt.right - place.right,
+    drawnAt.bottom - place.bottom,
+  ];
+  return edges.every((edge) => edge.abs() < 1)
+      ? "across the page's place"
+      : 'at ${(drawnAt.width / place.width).toStringAsFixed(2)} of its width';
+}
+
 void main() {
   group(
     "Given the decisions page in Design pages' panel at its From the card state, 340 px down, its views loading in 300 ms,",
@@ -417,6 +440,91 @@ void main() {
           await tester.pump();
 
           expect(drawn(), 'its view');
+        },
+      );
+    },
+  );
+
+  group(
+    "Given the decisions page in Cadernos' panel, in a desktop window, under the app's zoom, its view painting a while after it shows again, as WebView2 does, "
+    'and Triage open,',
+    () {
+      late FakePageWeb web;
+
+      setUp(() {
+        web = FakePageWeb()..paintsLate = true;
+      });
+
+      testWidgets(
+        'when Cadernos opens again, '
+        "then each frame until its view paints draws what the window drew of the page across the page's place, within a pixel of each of its edges.",
+        (tester) async {
+          await startWithPage(
+            tester,
+            PagesPage.backend(),
+            web,
+            frame: FakeFrame(),
+          );
+          await showChat(tester, ChatState.cadernos.id);
+          await openPageIn(tester);
+          await showChat(tester, ChatState.triage.id);
+          await letPageSettle(tester);
+          String drawn() => drawnOfThePage(tester);
+
+          openChat(tester, ChatState.cadernos.id);
+          await tester.pump();
+          final frames = [
+            drawn(),
+            ...await eachFrame(
+              tester,
+              const Duration(milliseconds: 100),
+              drawn,
+            ),
+          ];
+          web.shown.paint();
+          await letPageSettle(tester);
+
+          expect(frames.toSet().join(', '), "across the page's place");
+        },
+      );
+    },
+  );
+
+  group(
+    "Given the decisions page open from Cadernos on the phone, under the phone's zoom, its view painting a while after it shows again, as WebView2 does, "
+    'and Triage open,',
+    () {
+      late FakePageWeb web;
+
+      setUp(() {
+        web = FakePageWeb()..paintsLate = true;
+      });
+
+      testWidgets(
+        'when Cadernos opens again, '
+        "then each frame until its view paints draws what the window drew of the page across the page's place, within a pixel of each of its edges.",
+        (tester) async {
+          await startPhoneWithPage(tester, PagesPage.backend(), web);
+          await showChat(tester, ChatState.cadernos.id);
+          await openPageIn(tester);
+          await showChat(tester, ChatState.triage.id);
+          await letPageSettle(tester);
+          String drawn() => drawnOfThePage(tester);
+
+          openChat(tester, ChatState.cadernos.id);
+          await tester.pump();
+          final frames = [
+            drawn(),
+            ...await eachFrame(
+              tester,
+              const Duration(milliseconds: 100),
+              drawn,
+            ),
+          ];
+          web.shown.paint();
+          await letPageSettle(tester);
+
+          expect(frames.toSet().join(', '), "across the page's place");
         },
       );
     },
