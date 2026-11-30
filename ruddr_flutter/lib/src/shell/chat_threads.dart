@@ -618,13 +618,13 @@ class NewThreadAsk extends Notifier<ChatId?> {
 
 /// Chat [chat]'s threads in the panel or on the phone's screen (design
 /// page 11, lane B; threads.md, *The panel is a page's margin*): on the
-/// margin's ground, the cards in every list's three groups, a thread given
-/// the whole panel in their place; and the box that starts one at the
-/// foot. A chat with no thread yet has the margin's ground alone over its
-/// box, no group's head on it (L159). Find is its first row in the side
-/// panel, and on the phone in its screen's app bar ([ThreadsFind];
-/// navigation.md, *Doors, menus and keys*, rule 4), and while it looks, the
-/// cards it finds alone, Settled open for them.
+/// margin's ground, the cards in their two groups under the filter at
+/// their head, a thread given the whole panel in their place; and the box
+/// that starts one at the foot. A chat with no thread yet has the margin's
+/// ground alone over its box, no group's head on it (L159). Find is its
+/// first row in the side panel, and on the phone in its screen's app bar
+/// ([ThreadsFind]; navigation.md, *Doors, menus and keys*, rule 4), and
+/// while it looks, the cards it finds alone, every one, as All shows them.
 class ChatThreads extends ConsumerWidget {
   const ChatThreads({super.key, required this.chat});
 
@@ -945,33 +945,11 @@ class _MarginThreads extends HookConsumerWidget {
       (_, final thread?) => 'thread:${thread.value}',
       _ => null,
     };
-    final palette = Palette.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!finding)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(marginSide, 8, marginSide, 0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: ThreadsFilterTabs(
-                chosen: filter.value,
-                // The thread open folds as you choose a filter that doesn't
-                // show it (rule 10); one that leaves its filter as it's
-                // open, resolved under Open, stays until it folds.
-                onChosen: (chosen) {
-                  final open = threads
-                      .where((thread) => thread.id == focused)
-                      .firstOrNull
-                      ?.open;
-                  if (open != null && !chosen.shows(open: open)) {
-                    panel.showThreads(const ThreadList());
-                  }
-                  filter.value = chosen;
-                },
-              ),
-            ),
-          ),
+          _FilterHead(filter: filter, threads: threads, focused: focused),
         Expanded(
           child: MarginCards(
             top: _top,
@@ -983,24 +961,70 @@ class _MarginThreads extends HookConsumerWidget {
             onTapAround: shows is ThreadList
                 ? null
                 : () => panel.showThreads(const ThreadList()),
-            empty: shown == ThreadsFilter.resolved
-                ? Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                    child: Text(
-                      'No resolved threads',
-                      style: TextStyle(
-                        fontSize: FontSizes.xs,
-                        height: 1.4,
-                        color: palette.ink3,
-                      ),
-                    ),
-                  )
-                : null,
+            empty: shown == ThreadsFilter.resolved ? const _NoResolved() : null,
           ),
         ),
       ],
     );
   }
+}
+
+/// A chat's Threads' filter at its head (patches/c6, rule 10), in the
+/// side panel and on the phone's screen alike: Open, Resolved and All,
+/// [filter] the one chosen. The thread [focused] folds as you choose a
+/// filter that doesn't show it; one that leaves its filter as it's open,
+/// resolved under Open, stays until it folds.
+class _FilterHead extends ConsumerWidget {
+  const _FilterHead({
+    required this.filter,
+    required this.threads,
+    required this.focused,
+  });
+
+  final ValueNotifier<ThreadsFilter> filter;
+  final List<ChatThread> threads;
+  final ChatThreadId? focused;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Padding(
+    padding: const EdgeInsets.fromLTRB(marginSide, 8, marginSide, 0),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: ThreadsFilterTabs(
+        chosen: filter.value,
+        onChosen: (chosen) {
+          final open = threads
+              .where((thread) => thread.id == focused)
+              .firstOrNull
+              ?.open;
+          if (open != null && !chosen.shows(open: open)) {
+            ref
+                .read(sidePanelProvider.notifier)
+                .showThreads(const ThreadList());
+          }
+          filter.value = chosen;
+        },
+      ),
+    ),
+  );
+}
+
+/// What a chat's Threads shows under Resolved with no resolved thread.
+class _NoResolved extends StatelessWidget {
+  const _NoResolved({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+    child: Text(
+      'No resolved threads',
+      style: TextStyle(
+        fontSize: FontSizes.xs,
+        height: 1.4,
+        color: Palette.of(context).ink3,
+      ),
+    ),
+  );
 }
 
 /// The groups of a chat's threads [filter] shows, each with its head, by
@@ -1054,8 +1078,9 @@ List<(Standing?, List<ChatThread>)> _filtered(
 
 /// [threads]' cards on the phone's screen (design page 11, *Phone*, lane
 /// B): the same cards in their groups, scrolling, Answered at its line
-/// until a tap opens it whole in its card; Settled folded under its row
-/// until a tap, open while Find looks ([finding]), as the margin's is.
+/// until a tap opens it whole in its card; under the margin's filter at
+/// its head, Open, Resolved and All, Open each time it opens, every thread
+/// while Find looks ([finding]), as the margin's are ([_filtered]; L269).
 class _PhoneCards extends HookConsumerWidget {
   const _PhoneCards({
     required this.chat,
@@ -1071,58 +1096,71 @@ class _PhoneCards extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settledOpen = useState(false);
+    final filter = useState(ThreadsFilter.open);
     final held = ref.watch(heldWaitingProvider(chat));
+    final shown = finding ? ThreadsFilter.all : filter.value;
     final focused = switch (shows) {
       ThreadFocus(:final thread) => thread,
       _ => null,
     };
-    final groups = _grouped(
-      threads,
-      held,
-      reading: _useReadPlace(threads, focused, held),
+    final reading = _useReadPlace(threads, focused, held);
+    final parts = _filtered(
+      _grouped(threads, held, reading: reading),
+      shown,
+      focused: focused,
+      reading: reading,
     );
-    return GlideScrollView(
-      padding: const EdgeInsets.fromLTRB(marginSide, 2, marginSide, 10),
-      child: GlideColumn(
-        gap: marginGap,
-        children: [
-          if (shows case ThreadReply(:final from))
-            ReplyCard(key: ValueKey('reply:$from'), chat: chat, from: from),
-          for (final standing in Standing.values)
-            if (groups[standing] case final group?) ...[
-              ListSection(
-                standing.label,
-                group.length,
-                key: ValueKey(standing),
-                padding: const EdgeInsets.fromLTRB(2, 10, 2, 0),
-              ),
-              if (standing == Standing.settled)
-                ResolvedRow(
-                  key: const ValueKey('resolved'),
-                  count: group.length,
-                  open: settledOpen.value || finding,
-                  onTap: () => settledOpen.value = !settledOpen.value,
-                ),
-              for (final thread in group)
-                if (standing != Standing.settled ||
-                    settledOpen.value ||
-                    finding ||
-                    thread.id == focused)
-                  ThreadCard(
-                    key: ValueKey(thread.id),
+    final reply = switch (shows) {
+      ThreadReply(:final from) => from,
+      _ => null,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!finding)
+          _FilterHead(filter: filter, threads: threads, focused: focused),
+        Expanded(
+          child: GlideScrollView(
+            padding: const EdgeInsets.fromLTRB(marginSide, 2, marginSide, 10),
+            child: GlideColumn(
+              gap: marginGap,
+              children: [
+                if (reply != null)
+                  ReplyCard(
+                    key: ValueKey('reply:$reply'),
                     chat: chat,
-                    thread: thread,
-                    look: _lookOf(
-                      thread,
-                      whole: thread.id == focused,
-                      held: held,
-                    ),
-                    focused: thread.id == focused,
+                    from: reply,
                   ),
-            ],
-        ],
-      ),
+                if (parts.isEmpty &&
+                    reply == null &&
+                    shown == ThreadsFilter.resolved)
+                  const _NoResolved(key: ValueKey('no resolved')),
+                for (final (head, group) in parts) ...[
+                  if (head case final standing?)
+                    ListSection(
+                      standing.label,
+                      group.length,
+                      key: ValueKey(standing),
+                      padding: const EdgeInsets.fromLTRB(2, 10, 2, 0),
+                    ),
+                  for (final thread in group)
+                    ThreadCard(
+                      key: ValueKey(thread.id),
+                      chat: chat,
+                      thread: thread,
+                      look: _lookOf(
+                        thread,
+                        whole: thread.id == focused,
+                        held: held,
+                      ),
+                      focused: thread.id == focused,
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

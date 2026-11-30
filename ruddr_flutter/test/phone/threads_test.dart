@@ -1,11 +1,14 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/phone/threads_screen.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+import 'package:ruddr_flutter/src/shell/margin.dart'
+    show ThreadsFilter, ThreadsFilterTabs;
 
-import '../shell/chat_threads_test.dart' show longReply;
+import '../shell/chat_threads_test.dart' show headingOf, longReply;
 import '../support/chat_menu.dart' show chooseInChatMenu;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -15,7 +18,9 @@ import '../support/threads.dart';
 
 // A chat's threads on the phone (design page 11, *Phone*, lane B;
 // threads.md, *The phone*): a screen over the chat from its app bar's
-// Threads, Answered at its line until a tap opens it whole in its card;
+// Threads, under the margin's filter at its head, Open, Resolved and All,
+// with no Settled group (L269), Answered at its line until a tap opens it
+// whole in its card;
 // Back folds it, then goes up to the chat. A chat with no thread yet has
 // no Threads, and New thread in its ⋮ opens the screen on the box alone
 // (L162).
@@ -26,6 +31,18 @@ Future<void> pressBack(WidgetTester tester) async {
   await tester.binding.handlePopRoute();
   await settle(tester);
 }
+
+/// The tab [label] of the Threads screen's filter at its head.
+Finder filterTab(String label) => find.descendant(
+  of: find.byType(ThreadsFilterTabs),
+  matching: find.text(label),
+);
+
+/// The threads whose cards the Threads screen shows, by their ids.
+List<ChatThreadId> shownIds(WidgetTester tester) => [
+  for (final card in tester.widgetList<ThreadCard>(find.byType(ThreadCard)))
+    card.thread.id,
+];
 
 void main() {
   group('Given Design pages with no thread yet, on the phone,', () {
@@ -181,6 +198,125 @@ void main() {
       );
     });
   });
+
+  group(
+    'Given Design pages with A context with no window waiting on you, Pause beside the name and Done until Clear all answered, and four threads resolved, on the phone,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = Threaded.backend();
+      });
+
+      testWidgets(
+        'when its Threads is tapped in the app bar, '
+        'then Open, Resolved and All stand at its head, Open chosen, with no Settled group and no resolved thread.',
+        (tester) async {
+          await startThreadedPhone(tester, backend);
+
+          await goThrough(tester, PanelKind.threads);
+          await settle(tester);
+
+          expect(
+            (
+              tabs: ['Open', 'Resolved', 'All']
+                  .where((label) => filterTab(label).evaluate().length == 1)
+                  .join(' · '),
+              chosen: tester
+                  .widget<ThreadsFilterTabs>(find.byType(ThreadsFilterTabs))
+                  .chosen,
+              settled: headingOf('Settled').evaluate().length,
+              resolved: shownIds(tester)
+                  .where(Threaded.resolved.map((thread) => thread.id).contains)
+                  .length,
+            ),
+            (
+              tabs: 'Open · Resolved · All',
+              chosen: ThreadsFilter.open,
+              settled: 0,
+              resolved: 0,
+            ),
+          );
+        },
+      );
+
+      testWidgets('when its Threads is tapped and its Resolved, '
+          'then its cards are the four resolved threads alone.', (
+        tester,
+      ) async {
+        await startThreadedPhone(tester, backend);
+        await goThrough(tester, PanelKind.threads);
+
+        await tapThenSettle(tester, filterTab('Resolved'));
+
+        expect(
+          shownIds(tester),
+          unorderedEquals([for (final thread in Threaded.resolved) thread.id]),
+        );
+      });
+
+      testWidgets(
+        'when its Threads is tapped and its All, '
+        'then every thread stands in its group, A context with no window under Waiting on you and the others under Answered.',
+        (tester) async {
+          await startThreadedPhone(tester, backend);
+          await goThrough(tester, PanelKind.threads);
+
+          await tapThenSettle(tester, filterTab('All'));
+
+          expect(
+            {
+              for (final thread in Threaded.threads)
+                thread.topic: groupOf(tester, thread),
+            },
+            {
+              for (final thread in Threaded.threads)
+                thread.topic: thread == Threaded.context
+                    ? 'Waiting on you'
+                    : 'Answered',
+            },
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets('Given Design pages on the phone, its Threads shown under Open, '
+      'when its agent resolves A context with no window, '
+      'then its card leaves the list.', (tester) async {
+    final backend = Threaded.backend();
+    await startThreadedPhone(tester, backend);
+    await goThrough(tester, PanelKind.threads);
+    await settle(tester);
+
+    backend.tellThread(Threaded.contextResolved);
+    await settle(tester);
+
+    expect(cardOf(Threaded.context), findsNothing);
+  });
+
+  testWidgets(
+    'Given Design pages on the phone, its Threads shown under Resolved, '
+    'when its agent resolves A context with no window, '
+    'then its card shows among the resolved threads.',
+    (tester) async {
+      final backend = Threaded.backend();
+      await startThreadedPhone(tester, backend);
+      await goThrough(tester, PanelKind.threads);
+      await tapThenSettle(tester, filterTab('Resolved'));
+
+      backend.tellThread(Threaded.contextResolved);
+      await settle(tester);
+
+      expect(
+        shownIds(tester),
+        unorderedEquals([
+          for (final thread in Threaded.resolved) thread.id,
+          Threaded.context.id,
+        ]),
+      );
+    },
+  );
 
   group(
     'Given A context with no window open on the phone, its last message a 40-line reply of yours,',
