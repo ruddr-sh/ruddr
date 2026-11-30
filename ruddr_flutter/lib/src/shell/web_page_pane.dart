@@ -10,6 +10,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../backend/backend.dart' show chatsProvider;
 import '../model/chat.dart';
 import '../model/links.dart';
 import '../model/thread.dart';
@@ -30,6 +31,7 @@ import 'chat_pages.dart' show ListedRow;
 import 'decisions_state.dart';
 import 'list_groups.dart' show ListSection;
 import 'live_pages.dart';
+import 'on_its_way.dart' show OnItsWayFace, ViewFailed, ViewWait;
 import 'message_text.dart';
 import 'page_web.dart';
 import 'pages_state.dart' show pageSpotsProvider;
@@ -154,9 +156,42 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
                             // standing in its place until it paints, and
                             // a new one once its renderer went (A93), at
                             // 100% (L189).
-                            child:
-                                life?.view(key: ObjectKey(life)) ??
-                                const SizedBox.expand(),
+                            child: switch (life) {
+                              final life? => ListenableBuilder(
+                                listenable: life,
+                                builder: (context, _) => life.view(
+                                  key: ObjectKey(life),
+                                  over: [
+                                    // Why its page didn't load, over what
+                                    // its view shows of that (L256).
+                                    if (siteFailedWait(
+                                          life.failure,
+                                          again: life.again,
+                                        )
+                                        case final wait?)
+                                      Positioned.fill(
+                                        child: ColoredBox(
+                                          color: palette.page,
+                                          child: OnItsWayFace(
+                                            wait: wait,
+                                            chat: ref.watch(
+                                              chatsProvider.select(
+                                                (chats) => chats.value
+                                                    ?.where(
+                                                      (each) =>
+                                                          each.id == page?.chat,
+                                                    )
+                                                    .firstOrNull,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              null => const SizedBox.expand(),
+                            },
                           ),
                         ),
                       ),
@@ -1898,3 +1933,17 @@ class _EngineChip extends ConsumerWidget {
     );
   }
 }
+
+/// Why a site's page didn't load, as its place says it (L256; loading.md,
+/// *Out of reach*): that it couldn't open the site, by its address's name,
+/// and why, in words of the web view's reason, the words the button that
+/// tries [again]; null for [failure] none.
+ViewWait? siteFailedWait(LoadFailed? failure, {required VoidCallback again}) =>
+    switch (failure) {
+      null => null,
+      LoadFailed(:final url, :final reason) => ViewFailed(
+        "Couldn't open ${url.host.isEmpty ? '$url' : url.host}",
+        why: reason,
+        again: again,
+      ),
+    };

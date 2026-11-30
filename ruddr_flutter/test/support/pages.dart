@@ -45,9 +45,14 @@ class FakePageSurface implements PageSurface {
     this.loadTakes = Duration.zero,
     this.paintsLate = false,
     bool paintWaits = false,
+    this.fails,
   }) : _painting = paintWaits ? Completer<void>() : null;
 
   final Uint8List? still;
+
+  /// Why a load of each address fails, as its view tells its main frame's
+  /// failure (L256); null for one that loads.
+  final LoadFailed? Function(Uri url)? fails;
 
   /// Whether, woken, it draws nothing until [paint], as WebView2 paints a
   /// kept view a few frames after it shows again (L195).
@@ -186,6 +191,10 @@ class FakePageSurface implements PageSurface {
     loads.add(url);
     drawnAt = 0;
     if (loadTakes > Duration.zero) await Future<void>.delayed(loadTakes);
+    if (fails?.call(url) case final failed?) {
+      tell(PageFailed(failed));
+      throw failed;
+    }
     final address = url.hasFragment ? '#${url.fragment}' : '';
     tell(PageReady(address: address, name: stateNames[address]));
   }
@@ -361,9 +370,18 @@ class _FakeViewState extends State<_FakeView> {
 /// out at, whether it is suspended, and each time it woke ([resumes]); and
 /// it hands the app the head's keys pressed in it ([press]).
 class FakeSiteSurface implements SiteSurface {
-  FakeSiteSurface({this.still, this.paintsLate = false});
+  FakeSiteSurface({this.still, this.paintsLate = false, this.fails});
 
   final Uint8List? still;
+
+  /// Why a load of each address fails to reach it, as its view tells its
+  /// main frame's failure (L256); null for one that loads.
+  final LoadFailed? Function(Uri url)? fails;
+
+  final _failures = StreamController<LoadFailed?>.broadcast();
+
+  @override
+  Stream<LoadFailed?> get failures => _failures.stream;
 
   /// Whether, woken, it draws nothing until [paint], as WebView2 paints a
   /// kept view a few frames after it shows again (L195).
@@ -479,6 +497,13 @@ class FakeSiteSurface implements SiteSurface {
   @override
   Future<void> load(Uri url) async {
     loads.add(url);
+    if (!_failures.isClosed) _failures.add(null);
+    if (fails?.call(url) case final failed?) {
+      scheduleMicrotask(() {
+        if (!_failures.isClosed) _failures.add(failed);
+      });
+      return;
+    }
     scheduleMicrotask(() => go(url, title: titles[url] ?? ''));
   }
 
@@ -508,6 +533,7 @@ class FakeSiteSurface implements SiteSurface {
     unawaited(_events.close());
     unawaited(_keys.close());
     unawaited(_gone.close());
+    unawaited(_failures.close());
   }
 }
 
@@ -566,6 +592,33 @@ class FakePageWeb implements PageWeb {
   final surfaces = <FakePageSurface>[];
   final renders = <Uri>[];
 
+  /// How the server fails each new surface's loads, as the app's server
+  /// answers its view: with [status], and why, as the server said; none
+  /// for loads that it serves (L256).
+  ({int status, Object? why})? failing;
+
+  /// Why the app's server failed each address it couldn't serve last, by
+  /// its path.
+  final _whys = <String, Object>{};
+
+  @override
+  Object? whyFailed(Uri url) => _whys[url.path];
+
+  /// How a load of [url] fails, as [failing] says, keeping why.
+  LoadFailed? _failingAt(Uri url) {
+    final failing = this.failing;
+    if (failing == null) {
+      _whys.remove(url.path);
+      return null;
+    }
+    if (failing.why case final why?) _whys[url.path] = why;
+    return LoadFailed(url, status: failing.status);
+  }
+
+  /// Why each new web page's surface fails to reach each address; none for
+  /// one it reaches (L256).
+  LoadFailed? Function(Uri url)? siteFails;
+
   /// The surface the window made last.
   FakePageSurface get shown => surfaces.last;
 
@@ -599,6 +652,7 @@ class FakePageWeb implements PageWeb {
             loadTakes: loadTakes,
             paintsLate: paintsLate,
             paintWaits: paintWaits,
+            fails: _failingAt,
           )
           ..stateNames.addAll(stateNames)
           ..goneNotes.addAll(goneNotes)
@@ -614,8 +668,11 @@ class FakePageWeb implements PageWeb {
 
   @override
   SiteSurface site() {
-    final site = FakeSiteSurface(still: siteStill, paintsLate: sitePaintsLate)
-      ..titles.addAll(siteTitles);
+    final site = FakeSiteSurface(
+      still: siteStill,
+      paintsLate: sitePaintsLate,
+      fails: (url) => siteFails?.call(url),
+    )..titles.addAll(siteTitles);
     sites.add(site);
     return site;
   }

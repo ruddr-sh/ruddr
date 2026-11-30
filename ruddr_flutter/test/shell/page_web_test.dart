@@ -1,9 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/page_kit.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/page.dart' show PageId;
 import 'package:ruddr_flutter/src/shell/page_script.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 
@@ -20,6 +24,17 @@ Future<(int, String?, String)> fetch(Uri url) async {
   } finally {
     client.close(force: true);
   }
+}
+
+/// A server whose read of each page's file fails with [error].
+class _FailingBackend extends FakeBackend {
+  _FailingBackend(this.error);
+
+  final Object error;
+
+  @override
+  Future<Uint8List> agentPageFile(PageId id, int version, String path) =>
+      Future.error(error);
 }
 
 void main() {
@@ -83,6 +98,28 @@ void main() {
       expect(status, 404);
     });
 
+    test(
+      "when a file the version never kept is fetched, "
+      "then why it wasn't served is the server's refusal, which trying again can't change.",
+      () async {
+        final url = await web.urlOf(
+          PagesPage.id,
+          1,
+          'design/decisions/app.css',
+        );
+
+        await fetch(url);
+
+        expect(
+          switch (web.whyFailed(url)) {
+            Refused(:final passes) => (refused: true, passes: passes),
+            _ => (refused: false, passes: false),
+          },
+          (refused: true, passes: false),
+        );
+      },
+    );
+
     test('when an address outside its versions is fetched, '
         'then none is found.', () async {
       final page = await web.urlOf(PagesPage.id, 1, PagesPage.file);
@@ -99,6 +136,30 @@ void main() {
       expect(url.host, '127.0.0.1');
     });
   });
+
+  group(
+    "Given the app serving the page's versions over 127.0.0.1, the server's reads of them not answering in 20 s,",
+    () {
+      late WebPageWeb web;
+      final slow = TimeoutException('pages.file', const Duration(seconds: 20));
+
+      setUp(() => web = WebPageWeb(_FailingBackend(slow)));
+
+      tearDown(() => web.dispose());
+
+      test(
+        "when v1's file is fetched, "
+        "then it is answered as a bad gateway, why it wasn't served the server's timeout.",
+        () async {
+          final url = await web.urlOf(PagesPage.id, 1, PagesPage.file);
+
+          final (status, _, _) = await fetch(url);
+
+          expect((status, web.whyFailed(url)), (502, slow));
+        },
+      );
+    },
+  );
 
   group(
     "Given the app serving pages, the server's kit a rule of its own (S208),",

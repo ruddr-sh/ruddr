@@ -102,6 +102,17 @@ class WebViewChannels {
     messenger.setMockMethodCallHandler(_page, inPage);
   }
 
+  /// Has the view made last tell the app [call], as WebView2 tells it, on
+  /// its own: a load's failure, as [answeredCall] or [unreachedCall]. A
+  /// view kept alive speaks on its keeping's channel.
+  Future<void> tells(WidgetTester tester, MethodCall call) =>
+      tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'com.pichillilorenzo/flutter_inappwebview_'
+        '${made.last['keepAliveId'] ?? id}',
+        const StandardMethodCodec().encodeMethodCall(call),
+        (_) {},
+      );
+
   /// The arguments of each function with the body [body] the view ran in
   /// the page, in turn.
   List<Map<String, dynamic>> pageRunsOf(String body) => [
@@ -239,6 +250,11 @@ abstract class PlatformViewCreation {
   /// Android tells it, on its own.
   Future<void> loads(WidgetTester tester, Uri url) =>
       _tellsLast(tester, MethodCall('onLoadStop', {'url': '$url'}));
+
+  /// Has the view made last tell the app [call], as the platform tells it,
+  /// on its own: a load's failure, as [answeredCall] or [unreachedCall].
+  Future<void> tells(WidgetTester tester, MethodCall call) =>
+      _tellsLast(tester, call);
 
   Future<void> _tellsLast(WidgetTester tester, MethodCall call) =>
       tester.binding.defaultBinaryMessenger.handlePlatformMessage(
@@ -419,9 +435,11 @@ class MacHeadlessRun extends PlatformHeadlessRun {
 /// [size] big in the app's points, at the window's top left or [at] from it
 /// in the app's points as that changes, under the app's zoom of [zoom], on
 /// a screen of a pixel a point, and lets the view take its size; each time
-/// its surface tells its renderer went goes to [onGone], and each place a
-/// site's tells it is at to [onSite]. Returns the view's middle, in the
-/// window's points.
+/// its surface tells its renderer went goes to [onGone], each place a
+/// site's tells it is at to [onSite], each failure of its page's load a
+/// site's tells, and each start that ends it, to [onFailure], and what a
+/// page's tells to [onPage]. Returns the view's middle, in the window's
+/// points.
 Future<Offset> showPageView(
   WidgetTester tester, {
   required Size size,
@@ -430,6 +448,8 @@ Future<Offset> showPageView(
   bool site = false,
   void Function()? onGone,
   void Function(SiteAt at)? onSite,
+  void Function(PageEvent event)? onPage,
+  void Function(LoadFailed? failed)? onFailure,
 }) async {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -444,11 +464,17 @@ Future<Offset> showPageView(
     gone = surface.gone;
     final told = surface.events.listen((at) => onSite?.call(at));
     addTearDown(told.cancel);
+    final failures = surface.failures.listen(
+      (failed) => onFailure?.call(failed),
+    );
+    addTearDown(failures.cancel);
   } else {
     final surface = web.surface();
     addTearDown(surface.dispose);
     build = surface.build;
     gone = surface.gone;
+    final told = surface.events.listen((event) => onPage?.call(event));
+    addTearDown(told.cancel);
   }
   final heard = gone.listen((_) => onGone?.call());
   addTearDown(heard.cancel);
@@ -484,3 +510,35 @@ Future<Offset> showPageView(
   return (Offset(size.width, size.height) / 2 + (at?.value ?? Offset.zero)) *
       zoom;
 }
+
+/// The plugin's message that a load of [url] was answered with [status],
+/// in the view's main frame, or, not [mainFrame], for a picture or a script
+/// inside its page, as a platform's web view tells it.
+MethodCall answeredCall(Uri url, int status, {bool mainFrame = true}) =>
+    MethodCall('onReceivedHttpError', {
+      'request': _requestOf(url, mainFrame),
+      'errorResponse': {'statusCode': status, 'reasonPhrase': ''},
+    });
+
+/// The request of a load of [url], its frame said as [mainFrame], or not at
+/// all, null, as a Mac's failed navigation says none.
+Map<String, Object?> _requestOf(Uri url, bool? mainFrame) => {
+  'url': '$url',
+  'method': 'GET',
+  'isForMainFrame': ?mainFrame,
+};
+
+/// The plugin's message that a load of [url] couldn't reach it, for the
+/// reason [type], the platform's own number for it, in the view's main
+/// frame, or, not [mainFrame], for a picture or a script inside its page,
+/// or with no frame said, null, as a Mac says none; as a platform's web
+/// view tells it.
+MethodCall unreachedCall(
+  Uri url,
+  int type, {
+  bool? mainFrame = true,
+  String description = '',
+}) => MethodCall('onReceivedError', {
+  'request': _requestOf(url, mainFrame),
+  'error': {'type': type, 'description': description},
+});

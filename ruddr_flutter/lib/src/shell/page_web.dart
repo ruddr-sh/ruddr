@@ -130,6 +130,101 @@ final class PagePlaces extends PageEvent {
   final double height;
 }
 
+/// The page didn't load (L256): its view's main frame failed, as [failed]
+/// says, whether before its script was ready or after.
+final class PageFailed extends PageEvent {
+  const PageFailed(this.failed);
+
+  final LoadFailed failed;
+}
+
+/// Why a view's page didn't load (L256; loading.md, *Out of reach*): its
+/// main frame's, at [url], never a picture's or a script's inside it. The
+/// server that served it answered [status], as a 404; or the web view
+/// couldn't reach it, as [type] says, [reason] in words, as "its address
+/// wasn't found".
+@immutable
+final class LoadFailed implements Exception {
+  const LoadFailed(this.url, {this.status, this.type, this.reason});
+
+  /// The main frame's failure in [request]'s answer, [status], as a view
+  /// tells it.
+  LoadFailed.answered(WebResourceRequest request, int? status)
+    : this(request.url.uriValue, status: status);
+
+  /// The main frame's failure to reach [request]'s address, as a view tells
+  /// it in [error].
+  LoadFailed.unreached(WebResourceRequest request, WebResourceError error)
+    : this(
+        request.url.uriValue,
+        type: error.type,
+        reason: reasonOf(error.type, error.description),
+      );
+
+  final Uri url;
+  final int? status;
+  final WebResourceErrorType? type;
+  final String? reason;
+
+  @override
+  bool operator ==(Object other) =>
+      other is LoadFailed &&
+      other.url == url &&
+      other.status == status &&
+      other.type == type &&
+      other.reason == reason;
+
+  @override
+  int get hashCode => Object.hash(url, status, type, reason);
+
+  @override
+  String toString() => 'LoadFailed: $url, ${status ?? reason}';
+}
+
+/// Why a web view couldn't reach an address, [type], in words, after the
+/// site's name (L256), as "Couldn't open example.com · its address wasn't
+/// found"; the view's own [description] for a failure with none of its
+/// own.
+String reasonOf(WebResourceErrorType type, String description) {
+  for (final (types, words) in _reasons) {
+    if (types.contains(type)) return words;
+  }
+  return description.trim().isEmpty ? "it didn't load" : description.trim();
+}
+
+final _reasons = [
+  ({WebResourceErrorType.HOST_LOOKUP}, "its address wasn't found"),
+  (
+    {
+      WebResourceErrorType.CANNOT_CONNECT_TO_HOST,
+      WebResourceErrorType.SERVER_UNREACHABLE,
+    },
+    'it refused the connection',
+  ),
+  ({WebResourceErrorType.TIMEOUT}, "it didn't answer in time"),
+  ({WebResourceErrorType.NOT_CONNECTED_TO_INTERNET}, "you're not online"),
+  (
+    {
+      WebResourceErrorType.CONNECTION_ABORTED,
+      WebResourceErrorType.RESET,
+      WebResourceErrorType.NETWORK_CONNECTION_LOST,
+    },
+    'its connection was lost',
+  ),
+  (
+    {
+      WebResourceErrorType.FAILED_SSL_HANDSHAKE,
+      WebResourceErrorType.SECURE_CONNECTION_FAILED,
+      WebResourceErrorType.SERVER_CERTIFICATE_HAS_BAD_DATE,
+      WebResourceErrorType.SERVER_CERTIFICATE_HAS_UNKNOWN_ROOT,
+      WebResourceErrorType.SERVER_CERTIFICATE_NOT_YET_VALID,
+      WebResourceErrorType.SERVER_CERTIFICATE_UNTRUSTED,
+    },
+    "its certificate isn't trusted",
+  ),
+  ({WebResourceErrorType.TOO_MANY_REDIRECTS}, 'it redirects without end'),
+];
+
 /// A note as the layer follows it: its element, found again by its text
 /// first, then its path.
 @immutable
@@ -490,6 +585,12 @@ abstract class SiteSurface implements WebSurface {
   /// The head's keys, as they are pressed in the page.
   Stream<SiteKey> get keys;
 
+  /// Why its page didn't load, as its main frame failed to reach its
+  /// address, each time one does; null as its next page starts loading
+  /// (L256). A page the site answers with an error of its own, as its 404,
+  /// is its own page, and shows.
+  Stream<LoadFailed?> get failures;
+
   /// Tells once its view's renderer went, as Android ends it under memory
   /// pressure (A93), or as WebKit ends its content process on a Mac (A123):
   /// the view shows nothing more, and the page falls asleep in its place.
@@ -528,6 +629,11 @@ abstract class PageWeb {
   /// Where [version] of page [page] is served, its file [file] at
   /// [address].
   Future<Uri> urlOf(PageId page, int version, String file, {String address});
+
+  /// Why the app's server couldn't serve the file at [url] the last time it
+  /// was asked, in what the server said, as [Refused] or a timeout; null
+  /// once it served it, or for none it failed (L256).
+  Object? whyFailed(Uri url);
 
   /// A new surface, which the panel shows while it holds a page.
   PageSurface surface();
@@ -580,6 +686,12 @@ class WebPageWeb implements PageWeb {
 
   /// One render at a time, as each takes its own renderer.
   Future<void> _rendering = Future.value();
+
+  /// Why each address it failed to serve last failed, by its path.
+  final _whys = <String, Object>{};
+
+  @override
+  Object? whyFailed(Uri url) => _whys[url.path];
 
   @override
   Future<Uri> urlOf(
@@ -634,11 +746,16 @@ class WebPageWeb implements PageWeb {
         return;
       }
       final bytes = await backend.agentPageFile(PageId(page), version, path);
+      _whys.remove(request.uri.path);
       response.headers.contentType = contentTypeOf(path);
       response.add(bytes);
-    } on Refused {
-      response.statusCode = HttpStatus.notFound;
-    } catch (_) {
+    } on Refused catch (refused) {
+      _whys[request.uri.path] = refused;
+      response.statusCode = refused.passes
+          ? HttpStatus.serviceUnavailable
+          : HttpStatus.notFound;
+    } catch (error) {
+      _whys[request.uri.path] = error;
       response.statusCode = HttpStatus.badGateway;
     } finally {
       await response.close();
@@ -868,6 +985,7 @@ class _WebSurface implements PageSurface {
             onBuilt: _builtNow,
             onPan: _pans.add,
             onGone: _lost,
+            onFailed: _failedNow,
           );
         },
       );
@@ -908,6 +1026,19 @@ class _WebSurface implements PageSurface {
     if (_view case final view?) {
       _WebSite._quietly(() => view.disposeKeepAlive(_keepAlive));
     }
+  }
+
+  /// Its page didn't load: a load waiting for its script fails, and it
+  /// tells, as it does after one, whose script was ready on what the view
+  /// showed for its error (L256).
+  void _failedNow(LoadFailed failed) {
+    final ready = _ready;
+    if (ready != null && !ready.isCompleted) {
+      ready
+        ..future.ignore()
+        ..completeError(failed);
+    }
+    if (!_events.isClosed) _events.add(PageFailed(failed));
   }
 
   /// Its renderer went: a page loading waits no more, and it tells.
@@ -1184,6 +1315,7 @@ class _WebSite implements SiteSurface {
   final _events = StreamController<SiteAt>.broadcast();
   final _keys = StreamController<SiteKey>.broadcast();
   final _gone = StreamController<void>.broadcast();
+  final _failures = StreamController<LoadFailed?>.broadcast();
   final _keepAlive = InAppWebViewKeepAlive();
 
   /// The view's controller as it was last built, and once it first was.
@@ -1245,6 +1377,9 @@ class _WebSite implements SiteSurface {
   Stream<SiteKey> get keys => _keys.stream;
 
   @override
+  Stream<LoadFailed?> get failures => _failures.stream;
+
+  @override
   Stream<void> get gone => _gone.stream;
 
   @override
@@ -1271,6 +1406,13 @@ class _WebSite implements SiteSurface {
             },
             onGone: () {
               if (!_gone.isClosed) _gone.add(null);
+            },
+            answers: false,
+            onStarted: () {
+              if (!_failures.isClosed) _failures.add(null);
+            },
+            onFailed: (failed) {
+              if (!_failures.isClosed) _failures.add(failed);
             },
           );
         },
@@ -1475,6 +1617,7 @@ class _WebSite implements SiteSurface {
     unawaited(_events.close());
     unawaited(_keys.close());
     unawaited(_gone.close());
+    unawaited(_failures.close());
     if (_built == 0) _letGo();
   }
 
@@ -1695,6 +1838,9 @@ class _WebView extends StatefulWidget {
     this.onAddress,
     this.onTitle,
     this.onLoaded,
+    this.onStarted,
+    this.onFailed,
+    this.answers = true,
   });
 
   final PlatformWebViewEnvironment? environment;
@@ -1708,6 +1854,18 @@ class _WebView extends StatefulWidget {
   final void Function(Uri url)? onAddress;
   final void Function(String title)? onTitle;
   final void Function()? onLoaded;
+
+  /// Its main frame starts loading a page.
+  final void Function()? onStarted;
+
+  /// Its main frame's page didn't load (L256): it couldn't reach its
+  /// address, or, with [answers], its server answered with an error. A
+  /// load it was taken from, as by the next, failed nowhere.
+  final void Function(LoadFailed failed)? onFailed;
+
+  /// Whether a server's error answer fails its page, as the app's own
+  /// server's does, rather than show it, as a site's own 404 page shows.
+  final bool answers;
 
   @override
   State<_WebView> createState() => _WebViewState();
@@ -1756,6 +1914,28 @@ class _WebViewState extends State<_WebView> {
           ? null
           : (_, title) => widget.onTitle!(title ?? ''),
       onLoadStop: widget.onLoaded == null ? null : (_, _) => widget.onLoaded!(),
+      onLoadStart: widget.onStarted == null
+          ? null
+          : (_, _) => widget.onStarted!(),
+      // Only the main frame's: one the view doesn't say a frame of, as a
+      // Mac's failed navigation, is its page's (L256).
+      onReceivedError: widget.onFailed == null
+          ? null
+          : (_, request, error) {
+              if (!(request.isForMainFrame ?? true) ||
+                  error.type == WebResourceErrorType.CANCELLED) {
+                return;
+              }
+              widget.onFailed!(LoadFailed.unreached(request, error));
+            },
+      onReceivedHttpError: widget.onFailed == null || !widget.answers
+          ? null
+          : (_, request, response) {
+              if (!(request.isForMainFrame ?? true)) return;
+              widget.onFailed!(
+                LoadFailed.answered(request, response.statusCode),
+              );
+            },
       onRenderProcessGone: (_, _) => widget.onGone(),
       onWebContentProcessDidTerminate: (_) => widget.onGone(),
     ),

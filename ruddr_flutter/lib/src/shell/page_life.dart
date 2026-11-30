@@ -203,8 +203,25 @@ class AgentPageLife extends PageLife<PageSurface> {
   PageSpot? _handed;
 
   /// The version a load failed at, which it asks for again only once
-  /// another is wanted.
+  /// another is wanted, or you try again ([again]).
   int? _failed;
+
+  /// Why its page couldn't open, while it shows none (L256; loading.md,
+  /// *Out of reach*): in what the server said when it said why ([PageWeb.
+  /// whyFailed]), else as its view's main frame failed ([LoadFailed]);
+  /// null while it opens or shows its page. A newer version that fails to
+  /// load beside the one shown leaves that one showing.
+  Object? get failure => _failure;
+  Object? _failure;
+
+  /// Opens its page again, as you try again where it couldn't.
+  void again() {
+    if (_disposed || _failure == null) return;
+    _failure = null;
+    _failed = null;
+    _told();
+    unawaited(_follow());
+  }
 
   /// How many views it opened anew, its renderers gone, and the one a load
   /// is on its way in: a load in a view that went holds nothing up.
@@ -275,6 +292,10 @@ class AgentPageLife extends PageLife<PageSurface> {
               _address = address;
             case PagePlaces(:final y):
               _y = y;
+            // As its view tells it, after its script was ready too, as on
+            // what WebView2 shows for an error (L256).
+            case PageFailed(:final failed):
+              _fail(failed);
             default:
           }
           if (!_events.isClosed) _events.add(event);
@@ -319,7 +340,12 @@ class AgentPageLife extends PageLife<PageSurface> {
     } catch (error, stack) {
       if (opened == _opened && !_disposed) {
         _failed = view.version;
-        _report(error, stack, 'while loading a page');
+        if (_shown == null) {
+          // It shows why, in its view's place (L256).
+          _fail(error);
+        } else {
+          _report(error, stack, 'while loading a page');
+        }
         // What it shows of it shows, where it stands.
         if (_well) {
           _well = false;
@@ -330,6 +356,21 @@ class AgentPageLife extends PageLife<PageSurface> {
       if (_loadingIn == opened) _loadingIn = null;
     }
     if (opened == _opened) await _follow();
+  }
+
+  /// Its page couldn't open, as [error] says: it shows none, and says why,
+  /// in what the app's server heard from the server when that's why
+  /// (L256).
+  void _fail(Object error) {
+    if (_disposed) return;
+    final why = switch (error) {
+      LoadFailed(:final url) => _web.whyFailed(url) ?? error,
+      _ => error,
+    };
+    if (_shown case final shown?) _failed = shown;
+    _shown = null;
+    _failure = why;
+    _told();
   }
 
   /// Whether [surface] is no longer its view, its renderer having gone.
@@ -502,6 +543,7 @@ class AgentPageLife extends PageLife<PageSurface> {
     _shown = null;
     _put = null;
     _failed = null;
+    _failure = null;
     _well = _y > 0;
     _picture?.dispose();
     _picture = null;
@@ -565,13 +607,30 @@ class SiteLife extends PageLife<SiteSurface> {
       surface.events.listen(onAt),
       surface.keys.listen(onKey),
       surface.gone.listen((_) => onGone()),
+      surface.failures.listen((failed) {
+        if (failed == _failure) return;
+        _failure = failed;
+        _told();
+      }),
     ]);
   }
 
   final _heard = <StreamSubscription<Object?>>[];
 
+  /// Why its page didn't load, as its view couldn't reach its address,
+  /// until the next one starts (L256).
+  LoadFailed? get failure => _failure;
+  LoadFailed? _failure;
+
   /// Loads [url] in its view.
   Future<void> load(Uri url) => surface.load(url);
+
+  /// Loads the address its page couldn't reach again, as you try again.
+  void again() {
+    if (_failure case LoadFailed(:final url)) {
+      unawaited(surface.load(url).catchError((Object _) {}));
+    }
+  }
 
   /// Leaves the screen: what the window draws of it now stands in its
   /// place once it shows again, until it paints, and it's suspended.

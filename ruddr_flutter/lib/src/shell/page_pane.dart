@@ -61,7 +61,8 @@ import '../widgets/width_builder.dart';
 import '../widgets/zoom.dart';
 import 'composer.dart' show BoxLook, BoxSend, MessageBox;
 import 'composer_images.dart' show keptImagesOf;
-import 'on_its_way.dart' show WaitsFor, readingOf, waitOf;
+import 'on_its_way.dart'
+    show ViewFailed, ViewWait, WaitsFor, readingOf, waitOf, whyOf;
 import 'decision_seen.dart';
 import 'decision_thread.dart';
 import 'decision_text.dart';
@@ -658,6 +659,9 @@ class _PagePaneState extends ConsumerState<PagePane>
         });
       case PageFound(:final found):
         _placed(found);
+      // Its life shows why, in its view's place (L256).
+      case PageFailed():
+        break;
       case PagePlaces(:final notes, :final questions, :final y, :final height):
         _scroll.value = PageScroll(
           y: y,
@@ -1404,6 +1408,18 @@ class _PagePaneState extends ConsumerState<PagePane>
                   // standing in its place until it paints (L195); a newer
                   // version loading beside it; and the panel's well while
                   // it goes down where you left it (L192).
+                  // What it reads, else why its page couldn't open, over
+                  // what its view shows of that, as a web view's own error
+                  // page (L256).
+                  final wait =
+                      viewWait ??
+                      pageFailedWait(
+                        _life.failure,
+                        page: page,
+                        version: view?.version,
+                        chatName: chatName,
+                        again: _life.again,
+                      );
                   final pageView = ColoredBox(
                     color: palette.well,
                     child: Listener(
@@ -1413,9 +1429,13 @@ class _PagePaneState extends ConsumerState<PagePane>
                         over: [
                           Positioned.fill(
                             child: IgnorePointer(
-                              ignoring: viewWait == null,
+                              ignoring: wait == null,
                               child: WaitsFor(
-                                wait: viewWait,
+                                wait: wait,
+                                frame: (face) => ColoredBox(
+                                  color: palette.well,
+                                  child: face,
+                                ),
                                 chat: ref.watch(
                                   chatsProvider.select(
                                     (chats) => chats.value
@@ -1718,3 +1738,39 @@ String? noteOfCard(String? key) => key != null && key.startsWith(_noteKey)
 
 /// The light line's key for a question whole in the margin, as `whole:9`.
 const _wholeKey = 'whole:';
+
+/// Why [page]'s [version] couldn't open, as its view's place says it
+/// (L256; loading.md, *Out of reach*); null for [failure] none. One the
+/// server doesn't have, which trying again can't change, says so, with no
+/// button; any other says it couldn't open the page, by its title, in its
+/// chat [chatName], as its list and its bar name them, and why, in the
+/// server's own words when it gave some, else the web view's, the words
+/// the button that tries [again].
+ViewWait? pageFailedWait(
+  Object? failure, {
+  required AgentPage? page,
+  required int? version,
+  required String? chatName,
+  required VoidCallback again,
+}) {
+  if (failure == null) return null;
+  final gone = switch (failure) {
+    Refused(passes: false) => true,
+    LoadFailed(status: 404) => true,
+    _ => false,
+  };
+  if (gone) {
+    return ViewFailed(
+      "This page isn't on the server: "
+      '${[?page?.topic, if (version != null) 'v$version'].join(', ')}',
+    );
+  }
+  final name = page?.titleLabel ?? 'the page';
+  return ViewFailed(
+    chatName == null
+        ? "Couldn't open $name"
+        : "Couldn't open $name, in $chatName",
+    why: whyOf(failure) ?? (failure is LoadFailed ? failure.reason : null),
+    again: again,
+  );
+}
