@@ -1,0 +1,235 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'window_place.dart';
+
+// WSL as the Windows app asks it (startup.md, *The app, on Windows*): which
+// distros run, which starts nothing, its default, and a start, through
+// `wsl.exe` with no window.
+
+/// WSL on this machine: which distros run, its default, and a start.
+/// Windows' runs `wsl.exe` ([WslExe]); a test answers one of its own.
+abstract interface class Wsl {
+  /// The names of the distros running now. It starts nothing.
+  Future<Set<String>> running();
+
+  /// WSL's default distro, by its name; null for none.
+  Future<String?> defaultDistro();
+
+  /// Starts [distro], else WSL's default, and returns once it runs. One that
+  /// doesn't start throws [WslFailed], in WSL's own words; one that hasn't
+  /// [within] is stopped, so that a start after it begins afresh, and
+  /// throws [WslFailed.late].
+  Future<void> start(String? distro, {required Duration within});
+}
+
+/// Why WSL didn't start, in its own words: the first line it wrote.
+final class WslFailed implements Exception {
+  const WslFailed(this.words);
+
+  /// It hadn't started [within] its time.
+  WslFailed.late(Duration within)
+    : words = "didn't start in ${within.inSeconds} s";
+
+  final String words;
+
+  @override
+  String toString() => words;
+}
+
+/// WSL on this machine, which `main` sets on Windows; none elsewhere, where
+/// nothing asks it.
+final wslProvider = Provider<Wsl?>((ref) => null);
+
+/// Windows' WSL, through `wsl.exe`, which the app runs with no window and
+/// which never takes the focus (A179's probe): its words in UTF-8, as
+/// `WSL_UTF8` asks ([wslText]). A test names another [executable].
+final class WslExe implements Wsl {
+  const WslExe({this.executable = 'wsl.exe'});
+
+  final String executable;
+
+  /// A list that fails, as `--running` may with none running, names none.
+  @override
+  Future<Set<String>> running() async {
+    final ran = await _run(['--list', '--running', '--quiet']);
+    return ran.code == 0 ? distrosIn(ran.out) : const {};
+  }
+
+  @override
+  Future<String?> defaultDistro() async {
+    final ran = await _run(['--list', '--verbose']);
+    return ran.code == 0 ? defaultDistroIn(ran.out) : null;
+  }
+
+  /// Runs `/bin/true` in it, which starts it, and ends there; a `wsl.exe`
+  /// still running [within] is stopped, by its own process.
+  @override
+  Future<void> start(String? distro, {required Duration within}) async {
+    final ({int code, String out, String err}) ran;
+    try {
+      ran = await _run([
+        if (distro != null) ...['-d', distro],
+        '--exec',
+        '/bin/true',
+      ], within: within);
+    } on ProcessException catch (failed) {
+      throw WslFailed(firstLineOf(failed.message) ?? 'wsl.exe failed');
+    }
+    if (ran.code == 0) return;
+    throw WslFailed(
+      firstLineOf(ran.out) ??
+          firstLineOf(ran.err) ??
+          'wsl.exe ended with ${ran.code}',
+    );
+  }
+
+  /// Runs [executable] with [arguments], stopped once it ran [within], when
+  /// given, which throws [WslFailed.late] once it ended.
+  Future<({int code, String out, String err})> _run(
+    List<String> arguments, {
+    Duration? within,
+  }) async {
+    final process = await Process.start(
+      executable,
+      arguments,
+      environment: const {'WSL_UTF8': '1'},
+    );
+    final out = process.stdout.fold(
+      <int>[],
+      (all, bytes) => all..addAll(bytes),
+    );
+    final err = process.stderr.fold(
+      <int>[],
+      (all, bytes) => all..addAll(bytes),
+    );
+    final int code;
+    try {
+      code = await (within == null
+          ? process.exitCode
+          : process.exitCode.timeout(within));
+    } on TimeoutException {
+      process.kill();
+      await process.exitCode;
+      out.ignore();
+      err.ignore();
+      throw WslFailed.late(within!);
+    }
+    return (code: code, out: wslText(await out), err: wslText(await err));
+  }
+}
+
+/// What `wsl.exe` wrote, [bytes]: UTF-8, as `WSL_UTF8` asks, or UTF-16, as
+/// a WSL that doesn't read it writes, its first character's high byte 0.
+String wslText(List<int> bytes) {
+  final bom = bytes.length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE;
+  if (!bom && (bytes.length < 2 || bytes[1] != 0)) {
+    return utf8.decode(bytes, allowMalformed: true);
+  }
+  final units = [
+    for (var at = bom ? 2 : 0; at + 1 < bytes.length; at += 2)
+      bytes[at] | bytes[at + 1] << 8,
+  ];
+  return String.fromCharCodes(units);
+}
+
+/// The distros `wsl.exe --list --quiet` names in [text], one a line: a
+/// line with a space in it, as words saying none runs, names none.
+Set<String> distrosIn(String text) => {
+  for (final line in const LineSplitter().convert(text))
+    if (line.trim() case final name when name.isNotEmpty)
+      if (!name.contains(RegExp(r'\s'))) name,
+};
+
+/// The distro `wsl.exe --list --verbose` marks with `*` in [text], its
+/// default; null for none.
+String? defaultDistroIn(String text) {
+  for (final line in const LineSplitter().convert(text)) {
+    final words = line.trim().split(RegExp(r'\s+'));
+    if (words.length >= 2 && words.first == '*') return words[1];
+  }
+  return null;
+}
+
+/// The first line of [text] with words on it, trimmed; null for none.
+String? firstLineOf(String text) => const LineSplitter()
+    .convert(text)
+    .map((line) => line.trim())
+    .where((line) => line.isNotEmpty)
+    .firstOrNull;
+
+/// The file this machine keeps the distro its server last named in, beside
+/// the window's other files ([keptFileHere]).
+class WslFile {
+  WslFile(this.file);
+
+  final File file;
+
+  /// `wsl.json` where the app keeps its files on this device. None without
+  /// a folder for it.
+  static WslFile? here() => switch (keptFileHere('wsl.json')) {
+    final file? => WslFile(file),
+    null => null,
+  };
+
+  /// The distro kept; null while none is, or what's kept names none.
+  Future<String?> read() async {
+    try {
+      return decode(await file.readAsString());
+    } on FileSystemException {
+      // None kept yet.
+      return null;
+    }
+  }
+
+  /// Keeps [distro], whole or not at all ([writeWhole]).
+  Future<void> write(String distro) => writeWhole(file, encode(distro));
+
+  /// [kept] as the distro it names; null for none.
+  static String? decode(String kept) {
+    try {
+      if (jsonDecode(kept) case {
+        'distro': final String distro,
+      } when distro.isNotEmpty) {
+        return distro;
+      }
+    } on FormatException {
+      // Not a distro.
+    }
+    return null;
+  }
+
+  static String encode(String distro) => jsonEncode({'distro': distro});
+}
+
+/// Where this machine keeps the distro its server last named, which `main`
+/// sets on Windows; none in tests, unless one gives it.
+final wslFileProvider = Provider<WslFile?>((ref) => null);
+
+/// The distro kept as the window starts ([WslFile]), which `main` sets.
+final wslDistroAtStartProvider = Provider<String?>((ref) => null);
+
+/// The distro the server last named, kept for the next window: the one
+/// whose running says WSL runs, and that Start the WSL starts; none until
+/// the server names one, when WSL's default stands for it.
+final wslDistroProvider = NotifierProvider<WslDistro, String?>(WslDistro.new);
+
+class WslDistro extends Notifier<String?> {
+  /// The keeping of each change so far, in turn.
+  Future<void> _kept = Future.value();
+
+  @override
+  String? build() => ref.read(wslDistroAtStartProvider);
+
+  /// The server named [distro]: kept, for the next window too.
+  void named(String distro) {
+    if (distro == state) return;
+    state = distro;
+    final file = ref.read(wslFileProvider);
+    if (file == null) return;
+    _kept = _kept.then((_) => file.write(distro)).catchError((Object _) {});
+  }
+}

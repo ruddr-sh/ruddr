@@ -25,6 +25,7 @@ class Machine {
     this.vm,
     this.holders,
     this.wslDistro,
+    this.coreAnswers,
   });
 
   /// Windows' CPU in use, in percent: busy time, as Process Explorer shows
@@ -85,12 +86,20 @@ class Machine {
   /// WSL, as on a Mac or Linux, and from a server before S250.
   final String? wslDistro;
 
+  /// Whether hc's core answers the server (S232; startup.md): told as the
+  /// core goes and comes; null from a server before S232.
+  final bool? coreAnswers;
+
   /// It with [remaining], [providers] and [subscriptions] as given, as a
-  /// vendor's reading changes them alone, the rest as it was.
+  /// vendor's reading changes them alone, the distro the server runs in,
+  /// [wslDistro], and whether hc's core [coreAnswers], as its start changes
+  /// it; the rest as it was.
   Machine copyWith({
     List<UsageWindow>? remaining,
     List<ProviderReading>? providers,
     List<Subscription>? subscriptions,
+    String? wslDistro,
+    bool? coreAnswers,
   }) => Machine(
     cpu: cpu,
     ramTotal: ramTotal,
@@ -106,7 +115,8 @@ class Machine {
     os: os,
     vm: vm,
     holders: holders,
-    wslDistro: wslDistro,
+    wslDistro: wslDistro ?? this.wslDistro,
+    coreAnswers: coreAnswers ?? this.coreAnswers,
   );
 }
 

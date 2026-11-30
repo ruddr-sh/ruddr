@@ -1119,6 +1119,12 @@ abstract interface class Backend {
   /// Measures the disk now, as ↻ asks: the reading comes on [watchDisk].
   Future<void> measureDisk();
 
+  /// Starts hc's core when none answers (S232; startup.md), as the foot's
+  /// "start it" asks: returns once one answers, as [watchMachine]'s
+  /// `coreAnswers` then tells. One the server couldn't start is [Refused],
+  /// in its words.
+  Future<void> startCore();
+
   /// Reads each vendor's account now, as Providers opens (S145): what it
   /// reads comes on [watchMachine].
   Future<void> readProviders();

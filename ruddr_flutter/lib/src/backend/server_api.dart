@@ -707,6 +707,9 @@ abstract interface class ServerApi {
   /// `machine.measureDisk()`.
   Future<void> measureDisk();
 
+  /// `machine.startCore()` (S232).
+  Future<void> startCore();
+
   /// `machine.readProviders()`.
   Future<void> readProviders();
 
@@ -1641,6 +1644,9 @@ class ClientApi implements ServerApi {
 
   @override
   Future<void> measureDisk() => client.machine.measureDisk();
+
+  @override
+  Future<void> startCore() => client.machine.startCore();
 
   @override
   Future<void> readProviders() => client.machine.readProviders();

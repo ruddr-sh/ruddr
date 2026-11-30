@@ -2225,6 +2225,15 @@ class FakeApi implements ServerApi {
   @override
   Future<void> measureDisk() async => calls.add(['measureDisk']);
 
+  /// What `machine.startCore()` throws, while it's set.
+  Object? coreStartFailure;
+
+  @override
+  Future<void> startCore() async {
+    calls.add(['startCore']);
+    if (coreStartFailure case final failure?) throw failure;
+  }
+
   @override
   Future<void> readProviders() async => calls.add(['readProviders']);
 

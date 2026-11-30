@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' show TextField;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
@@ -25,12 +26,13 @@ import 'phone.dart';
 // their tests open them and read them.
 
 /// Starts the app on [backend] in a desktop window the size of the shell
-/// page's, or [window], at the time its figures were read, and lets the
-/// machine's first reading reach the status bar.
+/// page's, or [window], at the time its figures were read, with any other
+/// [overrides], and lets the machine's first reading reach the status bar.
 Future<void> showDesktop(
   WidgetTester tester,
   FakeBackend backend, {
   Size? window,
+  List<Override> overrides = const [],
 }) async {
   setDesktopDrawingSize(tester);
   if (window != null) tester.view.physicalSize = window;
@@ -39,19 +41,25 @@ Future<void> showDesktop(
     backend: backend,
     frame: FakeFrame(),
     clock: drawingClock(MachinePage.readAt),
+    overrides: overrides,
   );
   await deliver(tester);
 }
 
 /// Starts the app on [backend] at the phone drawing's size, at the time
-/// the shell page's figures were read, and lets the machine's first reading
-/// reach Home's foot.
-Future<void> showPhone(WidgetTester tester, FakeBackend backend) async {
+/// the shell page's figures were read, with any other [overrides], and lets
+/// the machine's first reading reach Home's foot.
+Future<void> showPhone(
+  WidgetTester tester,
+  FakeBackend backend, {
+  List<Override> overrides = const [],
+}) async {
   setPhoneDrawingSize(tester);
   await pumpApp(
     tester,
     backend: backend,
     clock: drawingClock(MachinePage.readAt),
+    overrides: overrides,
   );
   await deliver(tester);
 }

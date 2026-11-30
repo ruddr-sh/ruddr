@@ -6576,6 +6576,26 @@ class FakeBackend implements Backend {
   /// Where the disk goes, as the server measured it last.
   DiskReading? get disk => _disk;
 
+  /// How many times hc's core was asked to start, as the foot's "start it"
+  /// asks.
+  var coreStarts = 0;
+
+  /// What a start of hc's core waits for, while it's set, as hc's own
+  /// start takes its time; and why the server couldn't start one, while
+  /// it's set.
+  Future<void>? coreStartHeld;
+  String? coreStartRefused;
+
+  /// Counts the ask, then, unless refused, tells the machine its core
+  /// answers, as the server does once one does.
+  @override
+  Future<void> startCore() async {
+    coreStarts++;
+    if (coreStartHeld case final held?) await held;
+    if (coreStartRefused case final why?) throw Refused(why);
+    machine = _machine.copyWith(coreAnswers: true);
+  }
+
   /// How many times each vendor's account was asked to be read, as
   /// Providers opens.
   var providerReads = 0;

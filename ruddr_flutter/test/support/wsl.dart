@@ -1,0 +1,113 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/machine.dart';
+import 'package:ruddr_flutter/src/shell/out_of_reach.dart'
+    show unreachedFigures;
+import 'package:ruddr_flutter/src/shell/startup.dart';
+import 'package:ruddr_flutter/src/shell/status_bar.dart';
+import 'package:ruddr_flutter/src/shell/wsl.dart';
+
+// WSL as the startup tests answer it (startup.md; A179), in place of
+// Windows' `wsl.exe`, and the window's foot as they read it.
+
+/// WSL as a test answers it: the distros [runningNow], its default, and
+/// each start asked, by its distro, none for the default. A start waits for
+/// [held] while it's set, stopped as late once its time runs out, as
+/// `wsl.exe` is, unless not [stopsLate], and throws [failure] while that is
+/// set; one that ends puts its distro among those running.
+class FakeWsl implements Wsl {
+  FakeWsl({
+    Set<String> running = const {},
+    this.defaultName = 'Ubuntu',
+    this.stopsLate = true,
+  }) : runningNow = {...running};
+
+  final Set<String> runningNow;
+  final String? defaultName;
+
+  /// Whether a held start is stopped once its time runs out: a test that
+  /// ends while one is under way, well within its time, leaves no timer
+  /// behind without it.
+  final bool stopsLate;
+
+  /// Each start asked, in order.
+  final starts = <String?>[];
+
+  Completer<void>? held;
+  WslFailed? failure;
+
+  @override
+  Future<Set<String>> running() async => {...runningNow};
+
+  @override
+  Future<String?> defaultDistro() async => defaultName;
+
+  @override
+  Future<void> start(String? distro, {required Duration within}) async {
+    starts.add(distro);
+    if (held case final held?) {
+      await (stopsLate
+          ? held.future.timeout(
+              within,
+              onTimeout: () => throw WslFailed.late(within),
+            )
+          : held.future);
+    }
+    if (failure case final failure?) throw failure;
+    runningNow.add(distro ?? defaultName!);
+  }
+}
+
+/// The server as the window meets it when the look as it started found
+/// none: no reading of its machine comes until [readMachine] gives one, as
+/// once a server that starts later answers.
+class ServerNotUpYet extends FakeBackend {
+  final _readings = StreamController<Machine>.broadcast();
+
+  @override
+  Stream<Machine> watchMachine() => _readings.stream;
+
+  /// The server's machine read as [machine].
+  void readMachine(Machine machine) => _readings.add(machine);
+}
+
+/// The file the distro is kept in, as a test keeps it: each distro kept,
+/// in turn, and the last read back; the file itself is never touched.
+class KeptWsl extends WslFile {
+  KeptWsl() : super(File('wsl.json'));
+
+  final distros = <String>[];
+
+  @override
+  Future<String?> read() async => distros.lastOrNull;
+
+  @override
+  Future<void> write(String distro) async => distros.add(distro);
+}
+
+/// What the status bar's start says now, its words in their order; null
+/// while it says nothing, as always.
+String? footSays(WidgetTester tester) {
+  final line = find.byType(FootLineView);
+  if (line.evaluate().isEmpty) return null;
+  return [
+    for (final text in tester.widgetList<Text>(
+      find.descendant(of: line, matching: find.byType(Text)),
+    ))
+      text.data,
+  ].join(' · ');
+}
+
+/// Whether the status bar's figures are dimmed, as out of reach dims them.
+bool figuresDimmed(WidgetTester tester) => tester
+    .widgetList<Opacity>(
+      find.descendant(
+        of: find.byType(StatusBar),
+        matching: find.byType(Opacity),
+      ),
+    )
+    .any((dim) => dim.opacity == unreachedFigures);

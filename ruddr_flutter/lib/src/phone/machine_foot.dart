@@ -42,9 +42,19 @@ class MachineFoot extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     // While the server can't be reached, the foot is painted and says so in
-    // place of the figures, which are from before (loading.md).
+    // place of the figures, which are from before (loading.md); so it does
+    // while the server answers and hc's core doesn't, with nothing to tap:
+    // the desktop's foot starts it (design page 41, What holds for all).
     final reach = ref.watch(serverReachProvider);
-    final paint = reach.lost ? unreachedPaint(palette, palette.page) : null;
+    final coreMissing =
+        !reach.lost &&
+        ref.watch(
+              machineProvider.select((machine) => machine.value?.coreAnswers),
+            ) ==
+            false;
+    final paint = reach.lost || coreMissing
+        ? unreachedPaint(palette, palette.page)
+        : null;
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
       decoration: BoxDecoration(
@@ -57,7 +67,9 @@ class MachineFoot extends ConsumerWidget {
       child: paint != null
           ? Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: UnreachedFoot(reach: reach),
+              child: reach.lost
+                  ? UnreachedFoot(reach: reach)
+                  : const PhoneFootWords(words: "hc's core isn't running"),
             )
           : PauseAllPopovers(
               builder: (context, pulls) => _PauseAllFoot(

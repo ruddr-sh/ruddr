@@ -11,7 +11,7 @@ import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
-import 'on_its_way.dart' show secondsLeft, secondsLeftChange;
+import 'on_its_way.dart' show WaitFace, secondsLeft, secondsLeftChange;
 import 'time.dart';
 
 // Out of reach (loading.md; design page 26, loading/p2 A, p3 A): when the
@@ -87,23 +87,57 @@ const unreachedFigures = .45;
 /// status bar's start (page 26's `.reach`): its icon in the warning's
 /// colour, "Can't reach the server", and since when and when it tries
 /// again; "Try again now" as their tip. A click opens every stream waiting
-/// to open again at once.
+/// to open again at once, unless [onTap] does more, as asking WSL whether
+/// it runs (`StartupState.tryNow`).
 class UnreachedButton extends HookConsumerWidget {
-  const UnreachedButton({super.key, required this.reach});
+  const UnreachedButton({super.key, required this.reach, this.onTap});
 
   final ServerReach reach;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final now = useTime(
       ref.watch(clockProvider),
       (now) => tryingAgainChanges(reach, now),
     );
-    final hovered = useState(false);
     final since = reach.since;
-    return Tip(
+    return FootButton(
+      words: "Can't reach the server",
+      detail: [
+        if (since != null) 'since ${stampLabel(since, now)}',
+        tryingAgain(reach, now),
+      ].join(' · '),
       tip: 'Try again now',
+      onTap: onTap ?? ref.read(serverReachProvider.notifier).tryNow,
+    );
+  }
+}
+
+/// What went wrong at the status bar's start, painted, its words the
+/// button that sets it right (page 26's `.reach`; design page 41's foot):
+/// its icon in the warning's colour, [words], then [detail] muted, with
+/// [tip] as its tip; tinted while the pointer is over it.
+class FootButton extends HookWidget {
+  const FootButton({
+    super.key,
+    required this.words,
+    required this.detail,
+    required this.tip,
+    required this.onTap,
+  });
+
+  final String words;
+  final String detail;
+  final String tip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final hovered = useState(false);
+    return Tip(
+      tip: tip,
       child: TouchTarget(
         child: Semantics(
           button: true,
@@ -112,45 +146,76 @@ class UnreachedButton extends HookConsumerWidget {
             onEnter: (_) => hovered.value = true,
             onExit: (_) => hovered.value = false,
             child: GestureDetector(
-              onTap: ref.read(serverReachProvider.notifier).tryNow,
-              child: Container(
-                height: 22,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                decoration: BoxDecoration(
-                  color: hovered.value
-                      ? palette.levelWarn.withValues(alpha: .14)
-                      : null,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 8,
-                  children: [
-                    Glyph(Glyphs.offline, size: 14, color: palette.levelWarn),
-                    Text(
-                      "Can't reach the server",
-                      style: TextStyle(
-                        fontSize: FontSizes.s,
-                        color: palette.ink,
-                      ),
-                    ),
-                    Text(
-                      [
-                        if (since != null) 'since ${stampLabel(since, now)}',
-                        tryingAgain(reach, now),
-                      ].join(' · '),
-                      style: TextStyle(
-                        fontSize: FontSizes.s,
-                        color: palette.ink2,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
+              onTap: onTap,
+              child: FootWords(
+                words: words,
+                detail: detail,
+                ground: hovered.value
+                    ? palette.levelWarn.withValues(alpha: .14)
+                    : null,
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// What the status bar's start says (page 26's `.reach`; design page 41's
+/// foot): the warning's offline icon, [words] in the ink, then [detail]
+/// muted; or, while something is [going], Ruddr's face moving beside
+/// [words], muted (`.reach.go`); on [ground], as a pointer over it tints
+/// it.
+class FootWords extends StatelessWidget {
+  const FootWords({
+    super.key,
+    required this.words,
+    this.detail,
+    this.going = false,
+    this.ground,
+  });
+
+  final String words;
+  final String? detail;
+  final bool going;
+  final Color? ground;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final detail = this.detail;
+    return Container(
+      height: 22,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        color: ground,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 8,
+        children: [
+          going
+              ? const WaitFace(size: 14, working: true)
+              : Glyph(Glyphs.offline, size: 14, color: palette.levelWarn),
+          Text(
+            words,
+            style: TextStyle(
+              fontSize: FontSizes.s,
+              color: going ? palette.ink2 : palette.ink,
+            ),
+          ),
+          if (detail != null)
+            Text(
+              detail,
+              style: TextStyle(
+                fontSize: FontSizes.s,
+                color: palette.ink2,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -169,7 +234,6 @@ class UnreachedFoot extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final now = useTime(
       ref.watch(clockProvider),
       (now) => tryingAgainChanges(reach, now),
@@ -180,39 +244,57 @@ class UnreachedFoot extends HookConsumerWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: ref.read(serverReachProvider.notifier).tryNow,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 40),
-          child: Row(
-            spacing: 8,
-            children: [
-              Glyph(Glyphs.offline, size: 16, color: palette.levelWarn),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 2,
-                  children: [
-                    Text(
-                      "Can't reach your server",
-                      style: TextStyle(fontSize: 13, color: palette.ink),
-                    ),
-                    Text(
-                      [
-                        if (tailscale) 'Tailscale may be off',
-                        tryingAgain(reach, now),
-                      ].join(' · '),
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: palette.ink2,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+        child: PhoneFootWords(
+          words: "Can't reach your server",
+          detail: [
+            if (tailscale) 'Tailscale may be off',
+            tryingAgain(reach, now),
+          ].join(' · '),
         ),
+      ),
+    );
+  }
+}
+
+/// What Home's foot says on the phone in place of the machine's figures
+/// (page 26's `.pfoot .reach`): its icon in the warning's colour by
+/// [words], and under them [detail], muted, when there's any.
+class PhoneFootWords extends StatelessWidget {
+  const PhoneFootWords({super.key, required this.words, this.detail});
+
+  final String words;
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final detail = this.detail;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 40),
+      child: Row(
+        spacing: 8,
+        children: [
+          Glyph(Glyphs.offline, size: 16, color: palette.levelWarn),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                Text(words, style: TextStyle(fontSize: 13, color: palette.ink)),
+                if (detail != null)
+                  Text(
+                    detail,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: palette.ink2,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

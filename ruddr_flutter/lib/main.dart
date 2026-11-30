@@ -23,9 +23,11 @@ import 'src/shell/pc_presence.dart';
 import 'src/shell/rail_choices.dart';
 import 'src/shell/reopen.dart';
 import 'src/shell/side_widths.dart';
+import 'src/shell/startup.dart' show serverFoundAtStartProvider;
 import 'src/shell/system_notifications.dart';
 import 'src/shell/window_frame.dart';
 import 'src/shell/window_place.dart';
+import 'src/shell/wsl.dart';
 
 /// The server the build names with `--dart-define=RUDDR_SERVER=<url>`, or
 /// none.
@@ -70,6 +72,12 @@ Future<void> main(List<String> args) async {
           ].join(Platform.pathSeparator),
         )
       : null;
+  // The distro its server last named, which Start the WSL starts, on
+  // Windows, where this machine's server runs in WSL (startup.md); none for
+  // a build that names its server.
+  final wsl = windows && local != null;
+  final wslFile = wsl ? WslFile.here() : null;
+  final wslDistro = await wslFile?.read();
   final push = defaultTargetPlatform == TargetPlatform.android
       ? await FirebasePush.start()
       : null;
@@ -117,6 +125,13 @@ Future<void> main(List<String> args) async {
           windows ? WindowsPresence() : null,
         ),
         systemNotificationsProvider.overrideWithValue(notifications),
+        // WSL, which the foot asks whether it runs, and starts (A179).
+        wslProvider.overrideWithValue(wsl ? const WslExe() : null),
+        wslFileProvider.overrideWithValue(wslFile),
+        wslDistroAtStartProvider.overrideWithValue(wslDistro),
+        // Whether the look as the app started found its server, which asks
+        // WSL at once when it didn't (startup.md).
+        serverFoundAtStartProvider.overrideWithValue(local?.trusted ?? true),
         pushProvider.overrideWithValue(push),
         // The executable as the app starts: an install renames it aside
         // and puts the new one in its place. None on macOS, where a .app

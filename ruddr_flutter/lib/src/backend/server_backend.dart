@@ -2829,6 +2829,9 @@ final class ServerBackend implements Backend {
   Future<void> measureDisk() => _api.measureDisk();
 
   @override
+  Future<void> startCore() => _refusedIn(_api.startCore);
+
+  @override
   Future<void> readProviders() => _refusedIn(_api.readProviders);
 
   @override

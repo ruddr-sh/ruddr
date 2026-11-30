@@ -22,6 +22,7 @@ import 'out_of_reach.dart';
 import 'pause_all.dart';
 import 'providers_panel.dart';
 import 'quick_note.dart';
+import 'startup.dart';
 import 'time.dart';
 import 'window_frame.dart';
 import 'window_keys.dart' show Keys;
@@ -44,7 +45,10 @@ import 'window_keys.dart' show Keys;
 /// While the server can't be reached, it is painted in the warning's tint,
 /// and at its start "Can't reach the server", since when and when it tries
 /// again, are the button that tries again now, the figures dimmed after it
-/// (loading.md, *Out of reach*).
+/// (loading.md, *Out of reach*). On Windows, with WSL off, its start offers
+/// Start the WSL instead, and says each step on the way back; and with no
+/// core answering the server, it says so, and starts it on a click
+/// (startup.md; [useFootLine]).
 ///
 /// A window too narrow for all of it cuts off its end.
 class StatusBar extends HookConsumerWidget {
@@ -59,12 +63,18 @@ class StatusBar extends HookConsumerWidget {
     final machine = ref.watch(machineProvider).value ?? const Machine();
     // While the server can't be reached, the bar is painted in the
     // warning's tint and says so at its start, its words the button that
-    // tries again; the figures dim, as they're from before (loading.md).
+    // tries again; the figures dim, as they're from before (loading.md). On
+    // Windows, with WSL off, it offers to start it instead, and says each
+    // step on the way back; with no core answering the server, it says so
+    // (startup.md).
     final reach = ref.watch(serverReachProvider);
-    final paint = reach.lost ? unreachedPaint(palette, palette.surface) : null;
-    Widget dim(Widget figures) => paint == null
-        ? figures
-        : Opacity(opacity: unreachedFigures, child: figures);
+    final said = useFootLine(ref);
+    final paint = said?.painted ?? false
+        ? unreachedPaint(palette, palette.surface)
+        : null;
+    final dimmed = reach.lost || (said?.dimmed ?? false);
+    Widget dim(Widget figures) =>
+        dimmed ? Opacity(opacity: unreachedFigures, child: figures) : figures;
     final now = useTime(
       ref.watch(clockProvider),
       (now) => nextResetChange(barReadingOf(machine), now),
@@ -200,19 +210,20 @@ class StatusBar extends HookConsumerWidget {
             spacing: 12,
             children: [noteButton, line, dim(machineEnd)],
           );
-    final start = paint == null
-        ? vendorsEnd
-        : Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(left: 10, right: 2),
-                child: Center(child: UnreachedButton(reach: reach)),
-              ),
-              dim(vendorsEnd),
-            ],
-          );
+    final start = switch (said) {
+      null => dim(vendorsEnd),
+      final said => Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 10, right: 2),
+            child: Center(child: FootLineView(said)),
+          ),
+          dim(vendorsEnd),
+        ],
+      ),
+    };
     // Its line is drawn over it, taking no room, so that each end's control
     // starts at the bar's top.
     return Container(

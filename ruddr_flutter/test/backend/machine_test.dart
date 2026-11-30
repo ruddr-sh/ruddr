@@ -419,6 +419,13 @@ void main() {
       },
     );
 
+    test("when a reading comes saying hc's core doesn't answer the server, "
+        "then the machine says hc's core doesn't answer.", () async {
+      await api.tellMachine(reading(wire.Machine(coreAnswers: false)));
+
+      expect(machines.said.single.coreAnswers, isFalse);
+    });
+
     test('when a reading comes with the WSL distro its server runs in, '
         'then the machine names that distro.', () async {
       await api.tellMachine(reading(wire.Machine(wslDistro: 'Ubuntu-24.04')));
@@ -791,6 +798,41 @@ void main() {
       ['measureDisk'],
     ]);
   });
+
+  test('Given the machine, '
+      "when the app asks to start hc's core, "
+      'then the server is asked to.', () async {
+    final api = FakeApi();
+
+    await backendOver(api).startCore();
+
+    expect(api.calls, [
+      ['startCore'],
+    ]);
+  });
+
+  test(
+    "Given a server that can't start hc's core, as no systemd user manager answers, "
+    "when the app asks to start hc's core, "
+    "then it fails as the server's refusal, in its words.",
+    () async {
+      final api = FakeApi()
+        ..coreStartFailure = wire.AgentException(
+          kind: wire.AgentErrorKind.invalid,
+          message: 'no systemd user manager answers',
+        );
+
+      final failure = await backendOver(api).startCore().then<Object?>(
+        (_) => null,
+        onError: (Object error) => error,
+      );
+
+      expect(switch (failure) {
+        Refused(:final reason) => reason,
+        _ => failure,
+      }, 'no systemd user manager answers');
+    },
+  );
 
   test('Given the machine, '
       "when Providers opens and asks to read each vendor's account, "
