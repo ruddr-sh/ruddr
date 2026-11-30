@@ -35,7 +35,11 @@ void main() {
             );
             final repository = await gitRepository(name: 'app');
             coordinator = await world.coordinatorInRepository(repository);
-            await writeIn(repository, 'design/index.html', '<p>Drawn</p>');
+            await writeIn(
+              repository,
+              'design/index.html',
+              '<section id="d" data-states="anew"><p>Drawn</p></section>',
+            );
             await world.pages.open(
               coordinator.token,
               file: '$repository/design/index.html',

@@ -578,6 +578,7 @@ final class DecisionService {
         pageOn: _pinOf(pageOn),
       ),
       markdown: markdown,
+      blocks: blocks,
       code: code,
       from: _pinOf(fromNote),
       addresses: addresses,
@@ -585,17 +586,21 @@ final class DecisionService {
   }
 
   /// [asked], once its pins are checked in the write that opens it: a
-  /// page's question's page is one the caller's chat holds, and the note
-  /// it's from, `--from`, one of the page's, copied in as its thread's
-  /// first. Returns its row to write, opened now, and that note.
+  /// page's question's page is one the caller's chat holds; the note it's
+  /// from, `--from`, one of the page's, copied in as its thread's first;
+  /// and each state its address and its options' name, one the page has
+  /// (S254; [PageService._drawsIn]), in [version], the one a publish has
+  /// just written for it, else the page's latest. Returns its row to
+  /// write, opened now, and that note.
   ///
-  /// Throws [AgentException]: `invalid` for a page another chat holds, or
-  /// one its agent dropped; `notFound` for no page on its topic, or a note
-  /// that is no note on it.
+  /// Throws [AgentException]: `invalid` for a page another chat holds, one
+  /// its agent dropped, or one without a state it names; `notFound` for no
+  /// page on its topic, or a note that is no note on it.
   Future<({Decision draft, Map<String, Object?>? copied})> _pinned(
     _Caller caller,
-    _Asked asked,
-  ) async {
+    _Asked asked, {
+    int? version,
+  }) async {
     final topic = asked.draft.topic;
     Map<String, Object?>? copied;
     if (isOnPage(asked.draft) || asked.from != null) {
@@ -608,6 +613,7 @@ final class DecisionService {
             .firstOrNull;
         if (copied == null) throw _notFound('$topic has no note $from');
       }
+      await pages._drawsIn(page, asked, version ?? page.latestVersion);
     }
     return (
       draft: asked.draft.copyWith(
@@ -3574,6 +3580,7 @@ typedef _Caller = ({int chatId, int projectId, String folder, bool member});
 typedef _Asked = ({
   Decision draft,
   String markdown,
+  List<DecisionBlock> blocks,
   List<DecisionCode> code,
   String? from,
   bool addresses,

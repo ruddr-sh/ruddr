@@ -1665,7 +1665,7 @@ void main() {
   );
 
   group(
-    'Given a chat the server launched in the git repository "app", which holds design/index.html,',
+    'Given a chat the server launched in the git repository "app", which holds design/index.html, its section d declaring the state card,',
     () {
       late String repository;
       late String token;
@@ -1673,9 +1673,9 @@ void main() {
       setUp(() async {
         repository = await gitRepository(name: 'app');
         await Directory('$repository/design').create();
-        await File(
-          '$repository/design/index.html',
-        ).writeAsString('<p>Drawn</p>');
+        await File('$repository/design/index.html').writeAsString(
+          '<section id="d" data-states="card"><p>Drawn</p></section>',
+        );
         token = await launchedToken(cwd: repository);
       });
 

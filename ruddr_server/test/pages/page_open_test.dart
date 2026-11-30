@@ -12,7 +12,8 @@ import '../team/support/team_support.dart';
 /// missing.css, which isn't there, and a.png and b.png from a srcset, by
 /// relative addresses; it links to other.html, loads a font over https,
 /// draws an image from data:, and names ghost.png and x.json only in its
-/// script and commented.png only in a comment.
+/// script, commented.png only in a comment, and shown.png only as a
+/// textarea's text.
 const decisionsPage = '''<!doctype html>
 <html><head><title>Decisions &amp; pages</title>
 <link rel="stylesheet" href="../shell/app.css">
@@ -25,6 +26,7 @@ const decisionsPage = '''<!doctype html>
 <img src="data:image/png;base64,AAAA">
 <img srcset="a.png 1x, b.png 2x">
 <!-- <img src="commented.png"> -->
+<textarea><img src="shown.png"></textarea>
 </body></html>
 ''';
 

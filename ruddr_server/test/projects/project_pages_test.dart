@@ -108,7 +108,7 @@ void main() {
             kind: DecisionKind.one,
             waits: true,
             markdown: which,
-            pageAt: '#rules',
+            pageOn: '#rules',
           );
           questionId = (await world.rowsOf(app)).single.id!;
           await openPage(world, app, repository, 'docs');
@@ -259,7 +259,7 @@ void main() {
               kind: DecisionKind.one,
               waits: true,
               markdown: which,
-              pageAt: '#rules',
+              pageOn: '#rules',
             );
             final questionId = (await world.rowsOf(app)).single.id!;
             List<String> order() => [
@@ -336,7 +336,7 @@ void main() {
             kind: DecisionKind.one,
             waits: true,
             markdown: which,
-            pageAt: '#rules',
+            pageOn: '#rules',
           );
           questionId = (await world.rowsOf(app)).single.id!;
           told = await watching(world, world.projectOf(app));

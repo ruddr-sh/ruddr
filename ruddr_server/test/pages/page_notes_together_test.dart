@@ -22,7 +22,11 @@ void main() {
         String repository,
         Teammate caller,
       ) async {
-        await writeIn(repository, 'design/index.html', '<p>Drawn</p>');
+        await writeIn(
+          repository,
+          'design/index.html',
+          '<section id="d" data-states="card"><p>Drawn</p></section>',
+        );
         await world.pages.open(
           caller.token,
           file: '$repository/design/index.html',

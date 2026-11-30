@@ -27,7 +27,11 @@ void main() {
           world = await DecisionWorld.start(sessionBuilder, typesNotes: true);
           final repository = await gitRepository(name: 'app');
           coordinator = await world.coordinatorInRepository(repository);
-          await writeIn(repository, 'design/index.html', '<p>Drawn</p>');
+          await writeIn(
+            repository,
+            'design/index.html',
+            '<section id="d" data-states="card"><p>Drawn</p></section>',
+          );
           await world.pages.open(
             coordinator.token,
             file: '$repository/design/index.html',
@@ -200,72 +204,83 @@ void main() {
       );
     });
 
-    group('Given the page on "design" at v1, with no question on it,', () {
-      late DecisionWorld world;
-      late Teammate coordinator;
-      late String repository;
+    group(
+      'Given the page on "design" at v1, its section list declaring the state a, with no question on it,',
+      () {
+        late DecisionWorld world;
+        late Teammate coordinator;
+        late String repository;
 
-      setUp(() async {
-        world = await DecisionWorld.start(sessionBuilder);
-        repository = await gitRepository(name: 'app');
-        coordinator = await world.coordinatorInRepository(repository);
-        await writeIn(repository, 'design/index.html', '<p>Drawn</p>');
-        await world.pages.open(
-          coordinator.token,
-          file: '$repository/design/index.html',
-          topic: 'design',
+        setUp(() async {
+          world = await DecisionWorld.start(sessionBuilder);
+          repository = await gitRepository(name: 'app');
+          coordinator = await world.coordinatorInRepository(repository);
+          await writeIn(
+            repository,
+            'design/index.html',
+            '<section id="list" data-states="a"><p>Drawn</p></section>',
+          );
+          await world.pages.open(
+            coordinator.token,
+            file: '$repository/design/index.html',
+            topic: 'design',
+          );
+        });
+
+        test(
+          'when its agent opens "Where does Try it open?" at "list-a", its state named without its #, '
+          'then the decision keeps the state as "#list-a".',
+          () async {
+            await world.decisions.open(
+              coordinator.token,
+              topic: 'design',
+              kind: DecisionKind.one,
+              waits: true,
+              markdown: tryIt,
+              pageAt: 'list-a',
+            );
+
+            expect((await world.rowsOf(coordinator)).single.pageAt, '#list-a');
+          },
         );
-      });
 
-      test(
-        'when its agent opens "Where does Try it open?" at "list-a", its state named without its #, '
-        'then the decision keeps the state as "#list-a".',
-        () async {
-          await world.decisions.open(
-            coordinator.token,
-            topic: 'design',
-            kind: DecisionKind.one,
-            waits: true,
-            markdown: tryIt,
-            pageAt: 'list-a',
-          );
+        test(
+          'when its agent opens "Where does Try it open?" at "#list-a", '
+          'then the decision keeps the state as "#list-a".',
+          () async {
+            await world.decisions.open(
+              coordinator.token,
+              topic: 'design',
+              kind: DecisionKind.one,
+              waits: true,
+              markdown: tryIt,
+              pageAt: '#list-a',
+            );
 
-          expect((await world.rowsOf(coordinator)).single.pageAt, '#list-a');
-        },
-      );
+            expect((await world.rowsOf(coordinator)).single.pageAt, '#list-a');
+          },
+        );
 
-      test(
-        'when its agent opens "Where does Try it open?" at "#list-a", '
-        'then the decision keeps the state as "#list-a".',
-        () async {
-          await world.decisions.open(
-            coordinator.token,
-            topic: 'design',
-            kind: DecisionKind.one,
-            waits: true,
-            markdown: tryIt,
-            pageAt: '#list-a',
-          );
+        test(
+          'when its agent publishes v2 with "Where does Try it open?" at "list-a", its state named without its #, '
+          'then the question keeps the state as "#list-a".',
+          () async {
+            await writeIn(
+              repository,
+              'design/index.html',
+              '<section id="list" data-states="a"><p>Drawn again</p></section>',
+            );
+            await world.pages.publish(
+              coordinator.token,
+              topic: 'design',
+              decision: tryIt,
+              pageAt: 'list-a',
+            );
 
-          expect((await world.rowsOf(coordinator)).single.pageAt, '#list-a');
-        },
-      );
-
-      test(
-        'when its agent publishes v2 with "Where does Try it open?" at "list-a", its state named without its #, '
-        'then the question keeps the state as "#list-a".',
-        () async {
-          await writeIn(repository, 'design/index.html', '<p>Drawn again</p>');
-          await world.pages.publish(
-            coordinator.token,
-            topic: 'design',
-            decision: tryIt,
-            pageAt: 'list-a',
-          );
-
-          expect((await world.rowsOf(coordinator)).single.pageAt, '#list-a');
-        },
-      );
-    });
+            expect((await world.rowsOf(coordinator)).single.pageAt, '#list-a');
+          },
+        );
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }

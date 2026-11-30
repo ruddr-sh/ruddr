@@ -538,9 +538,12 @@ const commandHelps = [
       the element the selector finds; --from starts its thread with that
       note of the page's, as n3. An option drawn on the page names its
       state on its heading, before or after `{rec}`:
-      `## B. <title> {#b-state}`. Keep the page to drawings and their
-      rules: its questions live in Ruddr. A question the page's next
-      version draws goes with it: `page publish --decision`.''',
+      `## B. <title> {#b-state}`. A state is one the page's published
+      version declares, at `#<section>-<state>`: `data-states` on an
+      element with that id. One it doesn't is refused, with the states it
+      has. Keep the page to drawings and their rules: its questions live
+      in Ruddr. A question the page's next version draws goes with it:
+      `page publish --decision`.''',
   ),
   CommandHelp(
     'decision',
@@ -687,8 +690,9 @@ const commandHelps = [
       owner from the start: the file holds the question's Markdown, as
       `decision open` takes it, and it waits for their answer, pinned to
       the page by --at, --on or --from, one at least, as `decision open`
-      pins one; --answers goes beside them. Both or neither: a question
-      that can't open publishes no version, and the call says why. Prints
+      pins one, its states the file's as it publishes it; --answers goes
+      beside them. Both or neither: a question that can't open publishes
+      no version, and the call says why. Prints
       `<topic> · v2 · opened p9`.''',
   ),
   CommandHelp(

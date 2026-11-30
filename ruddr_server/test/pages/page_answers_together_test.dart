@@ -26,7 +26,11 @@ void main() {
         Teammate caller, {
         required String topic,
       }) async {
-        await writeIn(repository, '$topic/index.html', '<p>Drawn</p>');
+        await writeIn(
+          repository,
+          '$topic/index.html',
+          '<section id="d" data-states="card"><p>Drawn</p></section>',
+        );
         await world.pages.open(
           caller.token,
           file: '$repository/$topic/index.html',

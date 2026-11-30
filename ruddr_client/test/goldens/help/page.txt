@@ -31,8 +31,9 @@ Usage:
       owner from the start: the file holds the question's Markdown, as
       `decision open` takes it, and it waits for their answer, pinned to
       the page by --at, --on or --from, one at least, as `decision open`
-      pins one; --answers goes beside them. Both or neither: a question
-      that can't open publishes no version, and the call says why. Prints
+      pins one, its states the file's as it publishes it; --answers goes
+      beside them. Both or neither: a question that can't open publishes
+      no version, and the call says why. Prints
       `<topic> · v2 · opened p9`.
   ruddr page drop <topic>
       Takes your chat's page on <topic>, opened by mistake, off your chat,

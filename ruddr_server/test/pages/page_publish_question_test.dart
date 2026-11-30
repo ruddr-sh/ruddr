@@ -20,12 +20,21 @@ const picker =
     '## B. Tabs up to five {#b-tabs}\n'
     '## C. Not now';
 
-/// "Which views?": numbered, any of which can be chosen, 1 drawn at #tabs
-/// and 2 at #stack.
+/// "Which views?": numbered, any of which can be chosen, 1 drawn at
+/// #v-tabs and 2 at #v-stack.
 const views =
     '# Which views?\n'
-    '## 1. Tabs {#tabs}\n'
-    '## 2. Stack {#stack}';
+    '## 1. Tabs {#v-tabs}\n'
+    '## 2. Stack {#v-stack}';
+
+/// Page "picker" as its version [text] draws it, declaring the states its
+/// questions name (S254): its section k in the state picker, a in
+/// dropdown, b in tabs, and v in tabs and stack.
+String pickerPage(String text) =>
+    '<section id="k" data-states="picker"><p>$text</p></section>'
+    '<section id="a" data-states="dropdown"></section>'
+    '<section id="b" data-states="tabs"></section>'
+    '<section id="v" data-states="tabs stack"></section>';
 
 /// A page published with its decision (S181; decisions.md, A page is
 /// published with its decision): `ruddr page publish --decision` publishes
@@ -87,7 +96,7 @@ void main() {
               last: 'Drawn.',
               repository: repository,
             );
-            await writeIn(repository, 'picker/index.html', '<p>v1</p>');
+            await writeIn(repository, 'picker/index.html', pickerPage('v1'));
             await world.world.pages.open(
               chat.token,
               file: '$repository/picker/index.html',
@@ -107,7 +116,11 @@ void main() {
               late DecisionViewEvent view;
 
               setUpAll(() async {
-                await writeIn(repository, 'picker/index.html', '<p>v2</p>');
+                await writeIn(
+                  repository,
+                  'picker/index.html',
+                  pickerPage('v2'),
+                );
                 line = await world.world.pages.publish(
                   chat.token,
                   topic: 'picker',
@@ -186,13 +199,13 @@ void main() {
           addTearDown(() => RuddrServices.decisions = null);
           repository = await gitRepository(name: 'app');
           chat = await world.coordinatorInRepository(repository);
-          await writeIn(repository, 'picker/index.html', '<p>v1</p>');
+          await writeIn(repository, 'picker/index.html', pickerPage('v1'));
           await world.pages.open(
             chat.token,
             file: '$repository/picker/index.html',
             topic: 'picker',
           );
-          await writeIn(repository, 'picker/index.html', '<p>v2</p>');
+          await writeIn(repository, 'picker/index.html', pickerPage('v2'));
         });
 
         test(
@@ -422,13 +435,13 @@ void main() {
             world = await DecisionWorld.start(sessionBuilder);
             final repository = await gitRepository(name: 'app');
             chat = await world.coordinatorInRepository(repository);
-            await writeIn(repository, 'picker/index.html', '<p>v1</p>');
+            await writeIn(repository, 'picker/index.html', pickerPage('v1'));
             await world.pages.open(
               chat.token,
               file: '$repository/picker/index.html',
               topic: 'picker',
             );
-            await writeIn(repository, 'picker/index.html', '<p>v2</p>');
+            await writeIn(repository, 'picker/index.html', pickerPage('v2'));
             await world.pages.publish(
               chat.token,
               topic: 'picker',
@@ -514,7 +527,7 @@ void main() {
             world = await DecisionWorld.start(sessionBuilder);
             repository = await gitRepository(name: 'app');
             chat = await world.coordinatorInRepository(repository);
-            await writeIn(repository, 'picker/index.html', '<p>v1</p>');
+            await writeIn(repository, 'picker/index.html', pickerPage('v1'));
             await world.pages.open(
               chat.token,
               file: '$repository/picker/index.html',
@@ -537,7 +550,11 @@ void main() {
               late DecisionViewEvent view;
 
               setUpAll(() async {
-                await writeIn(repository, 'picker/index.html', '<p>v2</p>');
+                await writeIn(
+                  repository,
+                  'picker/index.html',
+                  pickerPage('v2'),
+                );
                 line = await world.pages.publish(
                   chat.token,
                   topic: 'picker',
@@ -578,7 +595,10 @@ void main() {
               test(
                 'then the app decodes its options 1 and 2 at their states off the wire.',
                 () {
-                  expect(addressesIn(view), [('1', '#tabs'), ('2', '#stack')]);
+                  expect(addressesIn(view), [
+                    ('1', '#v-tabs'),
+                    ('2', '#v-stack'),
+                  ]);
                 },
               );
             },

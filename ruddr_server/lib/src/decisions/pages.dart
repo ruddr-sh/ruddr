@@ -502,7 +502,9 @@ final class PageService {
   /// names it; no one is told of it until that entry is written, and a
   /// failure to write it takes the question back. So no read of the page
   /// finds the version without its question, or the question without its
-  /// version, and one that can't open publishes no version.
+  /// version, and one that can't open publishes no version. Its states are
+  /// checked in the version as it was written (S254), never in the file,
+  /// which a save can change meanwhile.
   ///
   /// Throws [AgentException]: `unauthorized` as [open]; `invalid` for a
   /// page another chat holds, or a note that isn't on it; `notFound` for
@@ -567,15 +569,29 @@ final class PageService {
       if (!await File('$root/${row.file}').exists()) {
         throw DecisionService._notFound('no file ${row.file} in your folder');
       }
-      final pinned = asked == null
-          ? null
-          : await _decisions._pinned(caller, asked);
       final version = await _snapshot(
         root: root,
         path: row.file,
         folder: row.folder,
         number: await _nextVersion(row.folder, row.latestVersion),
       );
+      final ({Decision draft, Map<String, Object?>? copied})? pinned;
+      try {
+        pinned = asked == null
+            ? null
+            : await _decisions._pinned(
+                caller,
+                asked,
+                version: version.version,
+              );
+      } on Object {
+        // A question its version can't hold publishes neither (S254): the
+        // version written for it goes, and the next one takes its number.
+        await Directory(
+          '$_directory/${row.folder}/v${version.version}',
+        ).delete(recursive: true);
+        rethrow;
+      }
       // Its question is written before the version is published, and no
       // one is told of it until the version's entry is: a version written
       // whole but never published is none (_nextVersion), and a question
@@ -2374,6 +2390,51 @@ final class PageService {
     );
   }
 
+  /// Refuses [asked], a question pinned to [row]'s page, for a state its
+  /// address, `--at`, or an option's, `{#…}` on its heading, names that the
+  /// page doesn't declare (S254; decisions.md, A page is published with
+  /// its decision): the page as its version [version] holds it, the one
+  /// the owner reads the question on ([_drawnOf]), its states read by
+  /// [_statesOf].
+  ///
+  /// Throws [AgentException] `invalid` naming the states the page has, or,
+  /// for one that declares none, saying to pin its question with `--on`.
+  Future<void> _drawsIn(Page row, _Asked asked, int version) async {
+    final named = [
+      if (asked.draft.pageAt case final at?) (at: at, option: null),
+      for (final block in asked.blocks.skip(2))
+        if (block.address case final at?) (at: at, option: block.id),
+    ];
+    if (named.isEmpty) return;
+    final states = _statesOf(await _drawnOf(row, version));
+    for (final (:at, :option) in named) {
+      if (states.contains(at)) continue;
+      final whose = option == null ? '' : ' for option $option';
+      if (states.isEmpty) {
+        throw DecisionService._invalid(
+          '${row.topic}\'s page declares no states (data-states on an '
+          'element with an id), so it has no $at$whose: '
+          '${option == null ? 'pin its question with --on instead' : 'leave its {$at} out'}',
+        );
+      }
+      throw DecisionService._invalid(
+        '${row.topic} has no $at$whose; its states: ${states.join(', ')}',
+      );
+    }
+  }
+
+  /// The page [row]'s version [version] draws, as [_drawsIn] reads its
+  /// states: the file the app opens of it ([_openedAs]), the page the
+  /// server drew for a Markdown file. Empty for a review's, which has none.
+  Future<String> _drawnOf(Page row, int version) async {
+    if (row.kind == PageKind.review) return '';
+    final file = File(
+      '$_directory/${row.folder}/v$version/files/${_openedAs(row.file)}',
+    );
+    if (!await file.exists()) return '';
+    return utf8.decode(await file.readAsBytes(), allowMalformed: true);
+  }
+
   /// Whether the file at [path] is a page or a stylesheet, whose loads a
   /// version keeps too; null for any other.
   static _LoadsIn? _kindOf(String path) {
@@ -2389,8 +2450,9 @@ final class PageService {
   /// `@import` in its `<style>`s and `style` attributes; a stylesheet's
   /// `url()` and `@import`. Never `<a href>`, an address with a scheme, as
   /// `https:` or `data:`, one from `//` or `/`, or one of the page itself,
-  /// `#…`; nothing in a script, which a version doesn't read, or a
-  /// comment. Each without its query or fragment.
+  /// `#…`; nothing in a script, which a version doesn't read, a comment,
+  /// or the text of a textarea or another element that holds text alone
+  /// ([_tagsIn]). Each without its query or fragment.
   static List<String> _loadsOf(String text, _LoadsIn kind) {
     final found = <String>[];
     for (var value in _addressesOf(text, kind)) {
@@ -2455,31 +2517,12 @@ final class PageService {
       fromStyle(text);
       return found;
     }
-    final html = text
-        .replaceAll(RegExp(r'<!--[\s\S]*?-->'), '')
-        .replaceAllMapped(
-          RegExp(
-            r'(<script\b[^>]*>)[\s\S]*?</script\s*>',
-            caseSensitive: false,
-          ),
-          (match) => match.group(1)!,
-        );
-    for (final match in RegExp(
-      r'<style\b[^>]*>([\s\S]*?)</style\s*>',
-      caseSensitive: false,
-    ).allMatches(html)) {
-      fromStyle(match.group(1)!);
+    final tags = _tagsIn(text).toList();
+    for (final tag in tags) {
+      if (tag.name == 'style') fromStyle(tag.text ?? '');
     }
-    final attribute = RegExp(
-      r'''([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?''',
-    );
-    for (final tag in RegExp(
-      r'<([a-zA-Z][a-zA-Z0-9-]*)((?:[^>"\x27]|"[^"]*"|\x27[^\x27]*\x27)*)>',
-    ).allMatches(html)) {
-      final name = tag.group(1)!.toLowerCase();
-      for (final pair in attribute.allMatches(tag.group(2)!)) {
-        final key = pair.group(1)!.toLowerCase();
-        final value = pair.group(2) ?? pair.group(3) ?? pair.group(4);
+    for (final (:name, :attributes, text: _) in tags) {
+      for (final (key, value) in attributes) {
         if (value == null) continue;
         switch (key) {
           case 'src':
@@ -2495,6 +2538,93 @@ final class PageService {
           case 'style':
             fromStyle(_unescaped(value));
         }
+      }
+    }
+    return found;
+  }
+
+  /// The elements whose content a browser reads as text alone, never as
+  /// tags: a script's, a style's, a textarea's, a title's, and those that
+  /// hold markup for a browser that can't draw them.
+  static const _textOnly = {
+    'script',
+    'style',
+    'textarea',
+    'title',
+    'xmp',
+    'iframe',
+    'noembed',
+    'noframes',
+    'noscript',
+  };
+
+  /// Each tag that opens an element in [page], in its order, as a browser
+  /// reads them: none in a comment, or in the content of an element that
+  /// holds text alone ([_textOnly]), as a textarea showing markup does.
+  /// Each gives its name, lowercase; its attributes as written, each name
+  /// lowercase, its value as written, its character references unread,
+  /// and none for an attribute with no value; and, for an element that
+  /// holds text alone, that text, up to its end tag or the page's end.
+  static Iterable<_Tag> _tagsIn(String page) sync* {
+    final attribute = RegExp(
+      r'''([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?''',
+    );
+    final tagOrComment = RegExp(
+      r'<!--[\s\S]*?-->'
+      r'|<([a-zA-Z][a-zA-Z0-9-]*)((?:[^>"\x27]|"[^"]*"|\x27[^\x27]*\x27)*)>',
+    );
+    var at = 0;
+    while (true) {
+      final tag = tagOrComment.allMatches(page, at).firstOrNull;
+      if (tag == null) return;
+      at = tag.end;
+      final name = tag.group(1)?.toLowerCase();
+      if (name == null) continue;
+      String? text;
+      if (_textOnly.contains(name)) {
+        final end = RegExp(
+          '</$name\\s*>',
+          caseSensitive: false,
+        ).allMatches(page, at).firstOrNull;
+        text = page.substring(at, end?.start ?? page.length);
+        at = end?.end ?? page.length;
+      }
+      yield (
+        name: name,
+        attributes: [
+          for (final pair in attribute.allMatches(tag.group(2)!))
+            (
+              pair.group(1)!.toLowerCase(),
+              pair.group(2) ?? pair.group(3) ?? pair.group(4),
+            ),
+        ],
+        text: text,
+      );
+    }
+  }
+
+  /// The states [text], a page, declares (S254; decisions.md, A page is
+  /// published with its decision), as their addresses, `#<id>-<state>`:
+  /// each of the states in `data-states` on an element with an `id`, in
+  /// the page's order, each once. Its tags are read as [_loadsOf] reads
+  /// them ([_tagsIn]); of an attribute written twice, the first counts, as
+  /// a browser takes it.
+  static List<String> _statesOf(String text) {
+    final found = <String>[];
+    for (final (name: _, :attributes, text: _) in _tagsIn(text)) {
+      String? valueOf(String key) => switch (attributes
+          .where((attribute) => attribute.$1 == key)
+          .firstOrNull) {
+        (_, final value?) => _unescaped(value).trim(),
+        _ => null,
+      };
+      final id = valueOf('id');
+      final states = valueOf('data-states');
+      if (id == null || id.isEmpty || states == null) continue;
+      for (final state in states.split(RegExp(r'\s+'))) {
+        if (state.isEmpty) continue;
+        final address = '#$id-$state';
+        if (!found.contains(address)) found.add(address);
       }
     }
     return found;
@@ -2553,6 +2683,14 @@ final class PageService {
 
 /// What a file a version keeps is, whose own loads it keeps too.
 enum _LoadsIn { html, css }
+
+/// A tag that opens an element of a page, as [PageService._tagsIn] reads
+/// it: its name, its attributes, and the text of one that holds text alone.
+typedef _Tag = ({
+  String name,
+  List<(String, String?)> attributes,
+  String? text,
+});
 
 /// A line a chat's agent is owed of a page's note or write, as
 /// [PageService._owedTo] gives it: its time, its place in the order the

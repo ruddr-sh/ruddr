@@ -25,8 +25,9 @@ void main() {
   withServerpod(
     'A page taken off its chat',
     (sessionBuilder, _) {
-      /// Opens design/<topic>.html, in [repository], titled [title], as
-      /// [caller]'s page on [topic], and returns its row's id.
+      /// Opens design/<topic>.html, in [repository], titled [title], its
+      /// section d drawn in the states map, list and key, as [caller]'s
+      /// page on [topic], and returns its row's id.
       Future<int> openPage(
         DecisionWorld world,
         String repository,
@@ -37,7 +38,8 @@ void main() {
         await writeIn(
           repository,
           'design/$topic.html',
-          '<title>$title</title><p>Drawn</p>',
+          '<title>$title</title>'
+              '<section id="d" data-states="map list key"><p>Drawn</p></section>',
         );
         await world.pages.open(
           caller.token,
