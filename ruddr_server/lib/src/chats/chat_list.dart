@@ -93,12 +93,13 @@ final class ChatList {
   final _background = <int, List<BackgroundCommand>>{};
 
   /// Each chat's read of its background commands under way, the next one
-  /// after it.
+  /// after it, or after its drop (S274).
   final _backgroundReads = <int, Future<void>>{};
 
   /// Each chat's reads of its background commands, by its id: one under
-  /// way as its transcript switched, or as the chat went, is dropped and
-  /// shows none (S185; SPEC §12.5), the read after it the new one's.
+  /// way as its transcript switched, as its agent ended, its tail with it,
+  /// or as the chat went, is dropped and shows none (S185, S274; SPEC
+  /// §12.5), the read after it the new one's.
   final _commandReads = KeyedReads<int, Null>((_) => null);
   final _tails = <int, ChatTail>{};
 
@@ -580,6 +581,9 @@ final class ChatList {
     } else {
       final tail = _tails.remove(chatId);
       unawaited(tail?.close());
+      // Its tail's reads go with it: the next tail's, as a fresh start's,
+      // waits for none of them (S274).
+      _commandReads.drop(chatId);
       // What its record holds past where its tail read as its agent ended,
       // its last artifact among it, which no tail tells now (S171).
       if (tail != null) _readArtifactsOf(chatId);
@@ -1145,9 +1149,13 @@ final class ChatList {
   }
 
   /// Reads again what [chatId]'s agent left running in the background
-  /// (S58), after the read under way: its record told all its live
-  /// terminal's process runs now (S239), and its row shows its newest if
-  /// it's the newest running.
+  /// (S58), after the read under way, or once that one is dropped: its
+  /// record told all its live terminal's process runs now (S239), and its
+  /// row shows its newest if it's the newest running. A read dropped, as
+  /// its transcript switched or its tail went, ends there and holds the
+  /// next back no more (S274; [KeyedRead.whenDropped]): the record's read
+  /// it began tells nothing once overtaken, switched or on another
+  /// terminal ([AgentService.readBackground]).
   void _readBackground(int chatId) {
     final read = (_backgroundReads[chatId] ?? Future<void>.value()).then((
       _,
@@ -1157,7 +1165,10 @@ final class ChatList {
       try {
         // Its record hears all of them, each read: no launch takes it while
         // one runs (S156), and one it held that no read shows has ended.
-        final running = await agents.readBackground(chatId);
+        final running = await Future.any([
+          agents.readBackground(chatId),
+          read.whenDropped.then((_) => null),
+        ]);
         // Its agent may have ended, or its transcript switched, meanwhile.
         if (_closed ||
             !_tails.containsKey(chatId) ||

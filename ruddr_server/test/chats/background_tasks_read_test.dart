@@ -343,6 +343,157 @@ void main() {
       );
 
       group(
+        'Given a Claude chat resting on session "s274-before", its chat list\'s own read of its background tasks waiting on that transcript,',
+        () {
+          late HeldTranscript held;
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            final path = '${(await scratchFolder()).path}/s274-before.jsonl';
+            held = HeldTranscript(path);
+            addTearDown(held.release);
+            world = await held.run(() => PauseWorld.start(builder));
+            agent = await world.launch();
+            await writeLines(path, [
+              claudePrompt(
+                's274-before',
+                'Start here.',
+                DateTime.now().toUtc(),
+              ),
+            ]);
+            await world.labelSession(
+              agent.id,
+              sessionId: 's274-before',
+              path: path,
+            );
+            await world.status(agent.id, 'idle');
+            await world.agents.readBackground(agent.chatId);
+            held.holdLengths();
+            // A line its tail reads has its chat list read its tasks again,
+            // the one read of that transcript asked from now on.
+            await appendLines(path, [
+              claudePrompt('s274-before', 'Go on.', DateTime.now().toUtc()),
+            ]);
+            await held.held.timeout(hangAfter);
+          });
+
+          group(
+            'when its session switches to "s274-after", which starts a task,',
+            () {
+              late String started;
+              late Set<String> tasks;
+
+              setUpAll(() async {
+                final at = DateTime.now().toUtc();
+                started = taskAt(at);
+                final next = '${(await scratchFolder()).path}/s274-after.jsonl';
+                await writeLines(next, [claudeTaskStarted('after', at)]);
+                await world.labelSession(
+                  agent.id,
+                  sessionId: 's274-after',
+                  path: next,
+                  source: 'clear',
+                );
+                await until(
+                  () => tasksOf(world, agent.chatId).contains(started),
+                  what: 'its record to hold the new session\'s task',
+                );
+                tasks = tasksOf(world, agent.chatId);
+              });
+
+              test(
+                'then its record holds that task alone, as the read the switch dropped still waits.',
+                () {
+                  expect(tasks, {started});
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat resting on session "s274-fresh", its chat list\'s own read of its background tasks waiting on that transcript,',
+        () {
+          late HeldTranscript held;
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            final path = '${(await scratchFolder()).path}/s274-fresh.jsonl';
+            held = HeldTranscript(path);
+            addTearDown(held.release);
+            world = await held.run(() => PauseWorld.start(builder));
+            agent = await world.launch();
+            final at = DateTime.now().toUtc();
+            await writeLines(path, [
+              claudePrompt('s274-fresh', 'Start here.', at),
+              claudeTurnEnd('s274-fresh-end', at),
+            ]);
+            await world.labelSession(
+              agent.id,
+              sessionId: 's274-fresh',
+              path: path,
+            );
+            await world.status(agent.id, 'idle');
+            await world.untilTailReads(agent.chatId, path);
+            held.holdLengths();
+            // A line its tail reads has its chat list read its tasks again,
+            // the one read of that transcript asked from now on.
+            await appendLines(path, [
+              claudePrompt('s274-fresh', 'Go on.', DateTime.now().toUtc()),
+            ]);
+            await held.held.timeout(hangAfter);
+          });
+
+          group(
+            'when Start fresh replaces its terminal with one on session "s274-fresh-after", which starts a task,',
+            () {
+              late String started;
+              late Set<String> tasks;
+
+              setUpAll(() async {
+                final next =
+                    '${(await scratchFolder()).path}/s274-fresh-after.jsonl';
+                world.terminals.onRun = (address) {
+                  world.reportSession(
+                    address,
+                    sessionId: 's274-fresh-after',
+                    path: next,
+                  );
+                };
+                final fresh = await world.agents.startFresh(agent.chatId);
+                await hcHolds(
+                  world.agents.gateway,
+                  address: fresh.id,
+                  shows: (terminal) =>
+                      terminal.labels['ruddr.transcript'] == next,
+                );
+                // Its task starts once its terminal is made: one from
+                // before it would be an earlier process's.
+                final at = DateTime.now().toUtc();
+                started = taskAt(at);
+                await writeLines(next, [claudeTaskStarted('after', at)]);
+                await until(
+                  () => tasksOf(world, agent.chatId).contains(started),
+                  what: 'its record to hold the new session\'s task',
+                );
+                tasks = tasksOf(world, agent.chatId);
+              });
+
+              test(
+                'then its record holds that task alone, as the read its old tail left still waits.',
+                () {
+                  expect(tasks, {started});
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given a Claude chat resting on session "s239-twice" with a background task it started, its record holding it, and a read of its background tasks waiting on that transcript,',
         () {
           late HeldTranscript held;
