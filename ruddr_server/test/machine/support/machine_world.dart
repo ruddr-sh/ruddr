@@ -14,6 +14,7 @@ import 'package:ruddr_server/src/machine/system_reader.dart';
 import 'package:test/test.dart';
 
 import '../../agents/support/fake_terminals.dart';
+import '../../agents/support/timer_gate.dart';
 import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
 
@@ -51,8 +52,10 @@ final class MachineWorld {
   /// of [agents], its terminal's process the pid given. The server's own
   /// process is [serverPid], and hc tells its core's and holders' as [hc];
   /// without them, hc can't be asked. A turn comes each [every] while no
-  /// loop gives lines. What the server knows its processes and agents run
-  /// for is [known], none when not given.
+  /// loop gives lines; with [turnsDriven], only when [turn] gives it
+  /// (S257), so no read lands amid what a test writes. What the server
+  /// knows its processes and agents run for is [known], none when not
+  /// given.
   static Future<MachineWorld> start({
     List<Map<String, Object?>>? windows,
     List<(AgentKind, Map<String, Object?>)> labelled = const [],
@@ -71,6 +74,7 @@ final class MachineWorld {
     int? serverPid,
     ({int core, List<int> holders})? hc,
     Duration every = const Duration(milliseconds: 50),
+    bool turnsDriven = false,
     AccountReads? accounts,
     Duration accountsEvery = const Duration(hours: 1),
     MachineKnown Function()? known,
@@ -160,7 +164,10 @@ final class MachineWorld {
       known: known,
       now: now,
     );
-    await world.machine.start();
+    final turns = world._turns = turnsDriven
+        ? TimerGate(every, periodic: true)
+        : null;
+    await (turns?.run(world.machine.start) ?? world.machine.start());
     addTearDown(world.machine.close);
     return world;
   }
@@ -170,6 +177,16 @@ final class MachineWorld {
   final FakeTerminals terminals;
   final HcGateway gateway;
   late final MachineService machine;
+  TimerGate? _turns;
+
+  /// Gives the machine its turn now, which reads it as its timer would
+  /// each [MachineService.every]: the world's turns must be driven
+  /// ([start]'s `turnsDriven`). What the read finds comes as its event.
+  void turn() {
+    final turns = _turns;
+    if (turns == null) throw StateError('the machine\'s turns aren\'t driven');
+    turns.fire();
+  }
 
   /// WSL's /proc/meminfo, as the world reads it.
   String get meminfo => '$folder/meminfo';
@@ -446,9 +463,7 @@ String processesReading({
   String counter(String Function(({int memory, num seconds}) figures) raw) =>
       '@{ ${[for (final MapEntry(:key, value: figures) in counters.entries) '${_quoted(key)} = [pscustomobject]@{ RawValue = ${raw(figures)} }'].join('; ')} }';
   final memory = counter((figures) => '${figures.memory * mib}');
-  final busy = counter(
-    (figures) => '${(figures.seconds * 10000000).round()}',
-  );
+  final busy = counter((figures) => '${(figures.seconds * 10000000).round()}');
   final processes = [
     for (final MapEntry(key: pid, value: (:parent, :line))
         in commandLines.entries)
