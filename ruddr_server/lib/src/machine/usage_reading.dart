@@ -62,13 +62,10 @@ final class UsageReading {
 /// A chat's status line's reading of one of Claude's subscriptions other
 /// than Main (S222; MachineService.subscriptionReads): the subscription,
 /// the chat whose terminal labelled it, none for a terminal that names
-/// none, the windows it showed [before], its chats' newest or its check's
-/// as it was added (Subscriptions.addedReading), none for the first, and
-/// the [reading], which it keeps now.
+/// none, and the [reading], which it keeps now.
 typedef SubscriptionRead = ({
   int subscriptionId,
   int? chatId,
-  UsageReading? before,
   UsageReading reading,
 });
 

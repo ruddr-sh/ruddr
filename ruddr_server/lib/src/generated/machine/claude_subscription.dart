@@ -127,9 +127,9 @@ abstract class ClaudeSubscription
   /// Add guesses nothing.
   _idjx4ap3.SubscriptionPlan? plan;
 
-  /// When the server last asked its plan (S222): the time of the reading
-  /// that showed its allowance changed, or of the first reading of an
-  /// unset one, so a restart never asks for it again; null for none asked.
+  /// When the server asked its plan (S222): the time of the first reading
+  /// of an unset one, so a restart never asks for it again; null for none
+  /// asked. No reading asks a set one (S245).
   DateTime? planAskedAt;
 
   /// The server's decision that asks its plan now (S222), whose answer
@@ -423,9 +423,9 @@ class ClaudeSubscriptionTable extends _is.Table<int?> {
   /// Add guesses nothing.
   late final _is.ColumnEnum<_idjx4ap3.SubscriptionPlan> plan;
 
-  /// When the server last asked its plan (S222): the time of the reading
-  /// that showed its allowance changed, or of the first reading of an
-  /// unset one, so a restart never asks for it again; null for none asked.
+  /// When the server asked its plan (S222): the time of the first reading
+  /// of an unset one, so a restart never asks for it again; null for none
+  /// asked. No reading asks a set one (S245).
   late final _is.ColumnDateTime planAskedAt;
 
   /// The server's decision that asks its plan now (S222), whose answer

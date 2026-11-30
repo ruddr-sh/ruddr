@@ -11,8 +11,8 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
 
-/// The server's own question of Second's plan, as PlanQuestions opens one
-/// (S222): Max recommended, then Pro and Ultra.
+/// The server's own question of Second's plan, as a change opened one
+/// before S245 (S222; PlanQuestions): Max recommended, then Pro and Ultra.
 const secondsPlan =
     '# What plan is Second on now?\n'
     'Second\'s allowance changed: its week shows more room than before '

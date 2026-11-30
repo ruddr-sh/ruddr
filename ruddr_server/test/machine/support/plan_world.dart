@@ -3,8 +3,6 @@ import 'dart:io';
 import 'package:ruddr_server/src/decisions/decision_markdown.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/plan_questions.dart';
-import 'package:ruddr_server/src/machine/provider_accounts.dart'
-    show TokenCheck;
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:test/test.dart';
 
@@ -32,23 +30,17 @@ final class PlanWorld {
   );
 
   /// Starts it, the server's clock reading [now], none of the
-  /// subscriptions kept before it, each added through [check] when given,
-  /// as Add's token check reads it; Main's plan read by [loginPlan] when
+  /// subscriptions kept before it; Main's plan read by [loginPlan] when
   /// given, as its login names it.
   static Future<PlanWorld> start(
     TestSessionBuilder builder, {
     required DateTime Function() now,
-    Future<TokenCheck> Function(String token)? check,
     Future<SubscriptionPlan?> Function()? loginPlan,
   }) async {
     // Its agents its decisions open in, as `run` wires them.
     final decisions = await DecisionWorld.start(builder, typesNotes: true);
     final coordinator = await decisions.coordinatorOf('plans.');
-    final subscriptions = await keptSubscriptions(
-      builder,
-      check: check,
-      now: now,
-    );
+    final subscriptions = await keptSubscriptions(builder, now: now);
     final (machine, questions) = await _serve(
       decisions,
       subscriptions,

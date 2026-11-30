@@ -3,22 +3,21 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/claude/claude_program.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/plan_questions.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/machine_world.dart' show secondsOf;
 import 'support/plan_world.dart';
-import 'support/subscriptions.dart' show checkReportingWeek;
 
 /// The server asks a subscription's plan (S222; subscriptions.md, A
 /// subscription's plan; the coordinator's answer to S222's ask): an unset
-/// one once, with nothing picked, at its first reading; a set one again
-/// when its readings show its allowance changed, the plan its figures
-/// point to first and recommended, never for its 5 hours going, which an
-/// idle subscription shows (S235); once per change, kept across a
-/// restart; in the chat that read it; your answer sets it, and its row
-/// setting it withdraws the question.
+/// one once, with nothing picked, at its first reading, kept across a
+/// restart; in the chat that read it; no reading asks a set one, neither a
+/// week with more room nor 5 hours coming or going (S245, subscriptions/p3
+/// A); your answer sets it, a question a change opened before S245's too,
+/// and its row setting it withdraws the question; Main's follows its login.
 void main() {
   final now = DateTime.utc(2026, 11, 27, 9, 30);
   final weekEnds = DateTime.utc(2026, 11, 29, 4);
@@ -44,6 +43,16 @@ void main() {
       'resets_at': secondsOf(weekEnds),
     },
   };
+
+  /// A question of Second's plan as a change opened it before S245: Max
+  /// recommended, then Pro and Ultra.
+  const changedPlan =
+      '# What plan is Second on now?\n'
+      'Second\'s allowance changed: its week shows more room than before '
+      'with the same reset.\n'
+      '## A. Max {rec}\n'
+      '## B. Pro\n'
+      '## C. Ultra\n';
 
   withServerpod(
     'The server asks a subscription\'s plan',
@@ -133,171 +142,12 @@ void main() {
           );
 
           group(
-            'when its chat\'s status line first reads its windows at 09:00, the server starts again, its chat reads them at 09:10, and you then answer Max to the first question,',
+            'when its chat\'s status line first reads its windows at 09:00, and its row then sets Max,',
             () {
               setUp(() async {
                 world.machine.limits(
                   chat,
                   readingOf(DateTime.utc(2026, 11, 27, 9), weekUsed: 20),
-                );
-                await until(() => world.question('p1') != null, what: 'p1');
-                await until(
-                  () => world.subscriptions.byId(second)?.planAskedAt != null,
-                  what: 'its ask kept',
-                );
-                await world.startAgain(now: () => now);
-                chat = await world.chatOn(second);
-                world.machine.limits(
-                  chat,
-                  readingOf(DateTime.utc(2026, 11, 27, 9, 10), weekUsed: 21),
-                );
-                await world.decisions.decisions.answer(
-                  world.question('p1')!.id!,
-                  version: 1,
-                  options: ['B'],
-                );
-                await until(
-                  () => world.subscriptions.byId(second)?.plan != null,
-                  what: 'Second\'s plan',
-                );
-              });
-
-              test('then the server asked it no second time.', () {
-                expect(
-                  [
-                    world.subscriptions.byId(second)?.plan,
-                    world.question('p2'),
-                  ],
-                  [SubscriptionPlan.max, isNull],
-                );
-              });
-            },
-          );
-        },
-      );
-
-      group(
-        'Given Second on Pro, a coordinator\'s chat on it in a project, its status line reading its week 60% used at 09:00,',
-        () {
-          late PlanWorld world;
-          late int second;
-          late String chat;
-
-          setUp(() async {
-            world = await PlanWorld.start(builder, now: () => now);
-            second = (await world.subscriptions.add(
-              'Second',
-              token,
-              plan: SubscriptionPlan.pro,
-            )).id!;
-            chat = await world.chatOn(second);
-            world.machine.limits(
-              chat,
-              readingOf(DateTime.utc(2026, 11, 27, 9), weekUsed: 60),
-            );
-            await until(
-              () => world.readAtOf(second) == DateTime.utc(2026, 11, 27, 9),
-              what: 'its 09:00 reading',
-            );
-          });
-
-          group(
-            'when it reads its week 12% used at 09:10 with the same reset, fivefold the room, as a plan raised to Max gives,',
-            () {
-              setUp(() async {
-                world.machine.limits(
-                  chat,
-                  readingOf(DateTime.utc(2026, 11, 27, 9, 10), weekUsed: 12),
-                );
-                await until(() => world.question('p1') != null, what: 'p1');
-              });
-
-              test(
-                'then a question of its plan waits for you, Max first and recommended, then Pro and Ultra.',
-                () {
-                  expect(
-                    [world.question('p1')?.state, world.optionsOf('p1')],
-                    [
-                      DecisionState.waiting,
-                      [('Max', true), ('Pro', false), ('Ultra', false)],
-                    ],
-                  );
-                },
-              );
-            },
-          );
-
-          group(
-            'when it reads its week 59% used at 09:10, a point\'s change, and then 12% at 09:20, both with the same reset,',
-            () {
-              setUp(() async {
-                world.machine.limits(
-                  chat,
-                  readingOf(DateTime.utc(2026, 11, 27, 9, 10), weekUsed: 59),
-                );
-                await until(
-                  () =>
-                      world.readAtOf(second) ==
-                      DateTime.utc(2026, 11, 27, 9, 10),
-                  what: 'its 09:10 reading',
-                );
-                world.machine.limits(
-                  chat,
-                  readingOf(DateTime.utc(2026, 11, 27, 9, 20), weekUsed: 12),
-                );
-                await until(() => world.question('p1') != null, what: 'p1');
-              });
-
-              test(
-                'then the one question asked is 09:20\'s, Max recommended: a point\'s change asks nothing.',
-                () {
-                  expect(world.optionsOf('p1').first, ('Max', true));
-                },
-              );
-            },
-          );
-
-          group(
-            'when it reads its week 12% used at 09:10 with the same reset, and you answer Max,',
-            () {
-              setUp(() async {
-                world.machine.limits(
-                  chat,
-                  readingOf(DateTime.utc(2026, 11, 27, 9, 10), weekUsed: 12),
-                );
-                await until(() => world.question('p1') != null, what: 'p1');
-                await world.decisions.decisions.answer(
-                  world.question('p1')!.id!,
-                  version: 1,
-                  options: ['A'],
-                );
-                await until(
-                  () =>
-                      world.subscriptions.byId(second)?.plan ==
-                      SubscriptionPlan.max,
-                  what: 'Second on Max',
-                );
-              });
-
-              test('then Second is on Max, and its question settled.', () {
-                expect(
-                  [
-                    world.subscriptions.byId(second)?.plan,
-                    world.question('p1')?.state,
-                  ],
-                  [SubscriptionPlan.max, DecisionState.settled],
-                );
-              });
-            },
-          );
-
-          group(
-            'when it reads its week 12% used at 09:10 with the same reset, and its row then sets Max,',
-            () {
-              setUp(() async {
-                world.machine.limits(
-                  chat,
-                  readingOf(DateTime.utc(2026, 11, 27, 9, 10), weekUsed: 12),
                 );
                 await until(
                   () =>
@@ -322,44 +172,69 @@ void main() {
       );
 
       group(
-        'Given Second on Pro, added at 09:00 with its token check reading its week 60% used, and a coordinator\'s chat on it in a project,',
+        'Given Second and Third, added with no plan, in a coordinator\'s project, and Second\'s first reading, at 09:00, from the terminal of a chat the server doesn\'t have, so no question of its plan could open,',
         () {
           late PlanWorld world;
-          late String chat;
+          late int second;
+          late int third;
 
           setUp(() async {
-            world = await PlanWorld.start(
-              builder,
-              now: () => now,
-              check: checkReportingWeek(
-                usedPercent: 60,
-                weekEnds: weekEnds,
-                now: () => DateTime.utc(2026, 11, 27, 9),
-              ).checkClaudeToken,
+            world = await PlanWorld.start(builder, now: () => now);
+            second = (await world.subscriptions.add('Second', token)).id!;
+            third = (await world.subscriptions.add('Third', token)).id!;
+            final stray = await world.machine.agent(
+              AgentKind.claude,
+              chatId: 999999,
+              subscription: second,
             );
-            final second = (await world.subscriptions.add(
-              'Second',
-              token,
-              plan: SubscriptionPlan.pro,
-            )).id!;
-            chat = await world.chatOn(second);
+            world.machine.limits(
+              stray,
+              readingOf(DateTime.utc(2026, 11, 27, 9), weekUsed: 20),
+            );
+            await until(
+              () => world.subscriptions.byId(second)?.planAskedAt != null,
+              what: 'its ask kept',
+            );
           });
 
           group(
-            'when its chat\'s status line first reads its week 12% used at 09:10 with the same reset,',
+            'when the server starts again, the coordinator\'s chat on Second reads its windows at 09:10, and then its chat on Third first reads its windows at 09:15,',
             () {
               setUp(() async {
+                await world.startAgain(now: () => now);
+                final onSecond = await world.chatOn(second);
+                final onThird = await world.chatOn(third);
                 world.machine.limits(
-                  chat,
-                  readingOf(DateTime.utc(2026, 11, 27, 9, 10), weekUsed: 12),
+                  onSecond,
+                  readingOf(DateTime.utc(2026, 11, 27, 9, 10), weekUsed: 21),
                 );
-                await until(() => world.question('p1') != null, what: 'p1');
+                await until(
+                  () =>
+                      world.readAtOf(second) ==
+                      DateTime.utc(2026, 11, 27, 9, 10),
+                  what: 'its 09:10 reading',
+                );
+                world.machine.limits(
+                  onThird,
+                  readingOf(DateTime.utc(2026, 11, 27, 9, 15), weekUsed: 20),
+                );
+                await until(
+                  () => world.subscriptions.byId(third)?.planQuestionId != null,
+                  what: 'Third\'s question kept',
+                );
               });
 
               test(
-                'then a question of its plan waits for you, Max first and recommended.',
+                'then the one question opened is Third\'s: Second is asked no second time.',
                 () {
-                  expect(world.optionsOf('p1').first, ('Max', true));
+                  expect(
+                    [
+                      world.subscriptions.byId(third)?.planQuestionId,
+                      world.question('p2'),
+                      world.subscriptions.byId(second)?.planQuestionId,
+                    ],
+                    [world.question('p1')?.id, isNull, isNull],
+                  );
                 },
               );
             },
@@ -368,11 +243,90 @@ void main() {
       );
 
       group(
-        'Given Second on Max, a coordinator\'s chat on it in a project, its status line reading its 5 hours 30% used until 12:00 and its week 20% at 09:00,',
+        'Given Second on Pro and Third added with no plan, a coordinator\'s chat on each in a project, Second\'s status line reading its week 60% used at 09:00,',
         () {
           late PlanWorld world;
           late int second;
-          late String chat;
+          late int third;
+          late String onSecond;
+          late String onThird;
+
+          setUp(() async {
+            world = await PlanWorld.start(builder, now: () => now);
+            second = (await world.subscriptions.add(
+              'Second',
+              token,
+              plan: SubscriptionPlan.pro,
+            )).id!;
+            third = (await world.subscriptions.add('Third', token)).id!;
+            onSecond = await world.chatOn(second);
+            onThird = await world.chatOn(third);
+            world.machine.limits(
+              onSecond,
+              readingOf(DateTime.utc(2026, 11, 27, 9), weekUsed: 60),
+            );
+            await until(
+              () => world.readAtOf(second) == DateTime.utc(2026, 11, 27, 9),
+              what: 'its 09:00 reading',
+            );
+          });
+
+          group(
+            'when Second\'s reads its week 12% used at 09:10 with the same reset, fivefold the room, as a plan raised to Max would give, and then Third\'s chat first reads its windows at 09:15,',
+            () {
+              setUp(() async {
+                world.machine.limits(
+                  onSecond,
+                  readingOf(DateTime.utc(2026, 11, 27, 9, 10), weekUsed: 12),
+                );
+                await until(
+                  () =>
+                      world.readAtOf(second) ==
+                      DateTime.utc(2026, 11, 27, 9, 10),
+                  what: 'its 09:10 reading',
+                );
+                world.machine.limits(
+                  onThird,
+                  readingOf(DateTime.utc(2026, 11, 27, 9, 15), weekUsed: 20),
+                );
+                await until(
+                  () => world.subscriptions.byId(third)?.planQuestionId != null,
+                  what: 'Third\'s question kept',
+                );
+              });
+
+              test(
+                'then the one question opened is Third\'s, and Second, still on Pro, is asked nothing.',
+                () {
+                  expect(
+                    [
+                      world.subscriptions.byId(third)?.planQuestionId,
+                      world.question('p2'),
+                      world.subscriptions.byId(second)?.plan,
+                      world.subscriptions.byId(second)?.planAskedAt,
+                    ],
+                    [
+                      world.question('p1')?.id,
+                      isNull,
+                      SubscriptionPlan.pro,
+                      isNull,
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second on Max and Third added with no plan, a coordinator\'s chat on each in a project, Second\'s status line reading its 5 hours 30% used until 12:00 and its week 20% at 09:00,',
+        () {
+          late PlanWorld world;
+          late int second;
+          late int third;
+          late String onSecond;
+          late String onThird;
 
           setUp(() async {
             world = await PlanWorld.start(builder, now: () => now);
@@ -381,9 +335,11 @@ void main() {
               token,
               plan: SubscriptionPlan.max,
             )).id!;
-            chat = await world.chatOn(second);
+            third = (await world.subscriptions.add('Third', token)).id!;
+            onSecond = await world.chatOn(second);
+            onThird = await world.chatOn(third);
             world.machine.limits(
-              chat,
+              onSecond,
               readingOf(
                 DateTime.utc(2026, 11, 27, 9),
                 weekUsed: 20,
@@ -398,11 +354,11 @@ void main() {
           });
 
           group(
-            'when it reads its week 20% used and no 5 hours at 09:10, before their reset, and then its week 16% used at 09:20 with the same reset,',
+            'when Second\'s reads its week 20% used and no 5 hours at 09:10, before their reset, and then Third\'s chat first reads its windows at 09:15,',
             () {
               setUp(() async {
                 world.machine.limits(
-                  chat,
+                  onSecond,
                   readingOf(DateTime.utc(2026, 11, 27, 9, 10), weekUsed: 20),
                 );
                 await until(
@@ -412,32 +368,141 @@ void main() {
                   what: 'its 09:10 reading',
                 );
                 world.machine.limits(
-                  chat,
-                  readingOf(DateTime.utc(2026, 11, 27, 9, 20), weekUsed: 16),
+                  onThird,
+                  readingOf(DateTime.utc(2026, 11, 27, 9, 15), weekUsed: 20),
                 );
-                await until(() => world.question('p1') != null, what: 'p1');
                 await until(
-                  () =>
-                      world.subscriptions.byId(second)?.planQuestionId != null,
-                  what: 'its question kept',
+                  () => world.subscriptions.byId(third)?.planQuestionId != null,
+                  what: 'Third\'s question kept',
                 );
               });
 
               test(
-                'then the one question asked is 09:20\'s, Max recommended: its 5 hours going asks nothing.',
+                'then the one question opened is Third\'s: Second\'s 5 hours going asks nothing.',
                 () {
                   expect(
                     [
-                      world.subscriptions.byId(second)?.planAskedAt,
-                      world.optionsOf('p1').first,
+                      world.subscriptions.byId(third)?.planQuestionId,
                       world.question('p2'),
+                      world.subscriptions.byId(second)?.planAskedAt,
                     ],
-                    [DateTime.utc(2026, 11, 27, 9, 20), ('Max', true), isNull],
+                    [world.question('p1')?.id, isNull, isNull],
                   );
                 },
               );
             },
           );
+
+          group(
+            'when Second\'s reads its week 20% used and no 5 hours at 09:10, then its 5 hours 5% used until 14:20 and its week 20% at 09:20, and then Third\'s chat first reads its windows at 09:25,',
+            () {
+              setUp(() async {
+                world.machine.limits(
+                  onSecond,
+                  readingOf(DateTime.utc(2026, 11, 27, 9, 10), weekUsed: 20),
+                );
+                await until(
+                  () =>
+                      world.readAtOf(second) ==
+                      DateTime.utc(2026, 11, 27, 9, 10),
+                  what: 'its 09:10 reading',
+                );
+                world.machine.limits(
+                  onSecond,
+                  readingOf(
+                    DateTime.utc(2026, 11, 27, 9, 20),
+                    weekUsed: 20,
+                    hoursUsed: 5,
+                    hoursEnd: DateTime.utc(2026, 11, 27, 14, 20),
+                  ),
+                );
+                await until(
+                  () =>
+                      world.readAtOf(second) ==
+                      DateTime.utc(2026, 11, 27, 9, 20),
+                  what: 'its 09:20 reading',
+                );
+                world.machine.limits(
+                  onThird,
+                  readingOf(DateTime.utc(2026, 11, 27, 9, 25), weekUsed: 20),
+                );
+                await until(
+                  () => world.subscriptions.byId(third)?.planQuestionId != null,
+                  what: 'Third\'s question kept',
+                );
+              });
+
+              test(
+                'then the one question opened is Third\'s: Second\'s 5 hours appearing asks nothing.',
+                () {
+                  expect(
+                    [
+                      world.subscriptions.byId(third)?.planQuestionId,
+                      world.question('p2'),
+                      world.subscriptions.byId(second)?.planAskedAt,
+                    ],
+                    [world.question('p1')?.id, isNull, isNull],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second on Pro, a coordinator\'s chat on it in a project, and plan/p1, a question of its plan a change opened at 09:00 before S245, Max recommended, still open,',
+        () {
+          late PlanWorld world;
+          late int second;
+
+          setUp(() async {
+            world = await PlanWorld.start(builder, now: () => now);
+            second = (await world.subscriptions.add(
+              'Second',
+              token,
+              plan: SubscriptionPlan.pro,
+            )).id!;
+            await world.chatOn(second);
+            final question = await world.decisions.decisions.openServerDecision(
+              world.coordinator.chatId,
+              topic: PlanQuestions.topic,
+              kind: DecisionKind.one,
+              markdown: changedPlan,
+            );
+            await world.subscriptions.asked(
+              second,
+              at: DateTime.utc(2026, 11, 27, 9),
+              questionId: question,
+            );
+          });
+
+          group('when the server starts again, and you answer Max,', () {
+            setUp(() async {
+              await world.startAgain(now: () => now);
+              await world.decisions.decisions.answer(
+                world.question('p1')!.id!,
+                version: 1,
+                options: ['A'],
+              );
+              await until(
+                () =>
+                    world.subscriptions.byId(second)?.plan ==
+                    SubscriptionPlan.max,
+                what: 'Second on Max',
+              );
+            });
+
+            test('then Second is on Max, and its question settled.', () {
+              expect(
+                [
+                  world.subscriptions.byId(second)?.plan,
+                  world.question('p1')?.state,
+                ],
+                [SubscriptionPlan.max, DecisionState.settled],
+              );
+            });
+          });
         },
       );
 

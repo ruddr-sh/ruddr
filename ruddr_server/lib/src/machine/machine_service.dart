@@ -540,7 +540,7 @@ $out.Flush()
   /// Each reading a chat's status line gave of one of the subscriptions
   /// other than Main (S222; PlanQuestions), as it's kept, the newest of
   /// that subscription's: those the start reads first, then each newer
-  /// one, with the one kept before it.
+  /// one.
   Stream<SubscriptionRead> get subscriptionReads => _subscriptionReads.stream;
 
   /// Reads Main's plan from its login ([loginPlan]), keeping the last one
@@ -1200,8 +1200,7 @@ $out.Flush()
   /// Takes [terminal]'s windows, as its agent reads its limits label
   /// (AgentProgram.usageOfLimits), as its subscription's when they are
   /// newer than the ones kept (S203), and tells [subscriptionReads] of one
-  /// other than Main's (S222), with the windows it showed before them,
-  /// its check's as it was added among them. Returns whether they were.
+  /// other than Main's (S222). Returns whether they were.
   bool _takeLimits(HcTerminal terminal) {
     final program = programLabelled(terminal.labels);
     final reading = program?.usageOfLimits(terminal.labels[limitsLabel]);
@@ -1211,7 +1210,6 @@ $out.Flush()
     );
     final kept = _labelled[program.kind]?[on];
     if (kept != null && !reading.at.isAfter(kept.at)) return false;
-    final before = _windowsOf(program.kind, on);
     (_labelled[program.kind] ??= {})[on] = reading;
     if (on != null &&
         program.kind == subscribedAgent &&
@@ -1219,7 +1217,6 @@ $out.Flush()
       _subscriptionReads.add((
         subscriptionId: on,
         chatId: int.tryParse(terminal.labels[LaunchRecipe.chatLabel] ?? ''),
-        before: before,
         reading: reading,
       ));
     }
