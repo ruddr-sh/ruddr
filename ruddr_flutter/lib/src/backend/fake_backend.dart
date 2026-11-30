@@ -2696,6 +2696,66 @@ class FakeBackend implements Backend {
     SubscriptionChange Function(String id) change,
   ) => write(chat, [change('switch:${++_switchLines}')]);
 
+  /// How many lost connections' lines this backend wrote, which numbers
+  /// their ids as the server's records do (`lost:<id>`).
+  var _lostLines = 0;
+
+  /// Each chat's run of Ruddr's tries that is still going, by its chat.
+  final _lostRuns = <ChatId, LostConnection>{};
+
+  /// [chat]'s agent failing for [cause] at [at], in its own [words], as the
+  /// server records it (S244): the first failure stops its turn and writes
+  /// its one line, with no try yet; each failure after it is one more of
+  /// Ruddr's tries, told again in place on that line.
+  void connectionFails(
+    ChatId chat, {
+    required InterruptionCause cause,
+    required String words,
+    required DateTime at,
+  }) {
+    final run = _lostRuns[chat];
+    final line = LostConnection(
+      id: run?.id ?? 'lost:${++_lostLines}',
+      at: run?.at ?? at,
+      cause: cause,
+      since: run?.since ?? at,
+      tries: run == null ? 0 : run.tries + 1,
+      words: words,
+      wordsAt: at,
+    );
+    _lostRuns[chat] = line;
+    write(chat, [line]);
+  }
+
+  /// [chat]'s run of tries ended at [at], [why]: once [LostConnectionEnd.back],
+  /// on the next of Ruddr's tries, or with [onTry] false, on a message of
+  /// yours that got through; told again in place on its line.
+  void connectionRunEnds(
+    ChatId chat, {
+    required LostConnectionEnd why,
+    required DateTime at,
+    bool onTry = true,
+  }) {
+    final run = _lostRuns.remove(chat);
+    if (run == null) return;
+    final back = why == LostConnectionEnd.back;
+    write(chat, [
+      LostConnection(
+        id: run.id,
+        at: run.at,
+        cause: run.cause,
+        since: run.since,
+        tries: back && onTry ? run.tries + 1 : run.tries,
+        words: run.words,
+        wordsAt: run.wordsAt,
+        backAt: back ? at : null,
+        backOn: back && onTry ? run.tries + 1 : null,
+        endedAt: at,
+        endedFor: why,
+      ),
+    ]);
+  }
+
   /// Has [chat]'s agent move to [subscription] at its next rest, as the
   /// server takes it (S221): its row carries the pick, and its line says
   /// it, by you, until [applySubscriptionPick] moves it; the one it runs on

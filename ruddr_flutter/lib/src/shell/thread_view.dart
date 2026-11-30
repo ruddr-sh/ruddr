@@ -47,6 +47,7 @@ import 'history_wait.dart';
 import 'on_its_way.dart';
 import 'page_card.dart';
 import 'info_run.dart';
+import 'interrupted.dart';
 import 'jump_button.dart';
 import 'live_line.dart';
 import 'margin.dart' show AgentNote, YourNote;
@@ -1704,6 +1705,29 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             what: newVersionLabel(item),
             detail: InfoDetail.plain(newVersionDetail(item, widget.now)),
             warn: item.failure != null,
+          ),
+          // A lost connection's or capacity's run of Ruddr's tries, its one
+          // line where the turn stopped, told again in place (S244; design
+          // page 43): its tip the agent's own words, on a hover, and on the
+          // phone on a long press, as a tip does there.
+          LostConnectionPiece(:final item) => Consumer(
+            builder: (context, ref, _) {
+              final agent = ref.watch(agentProvider(widget.chat.kind));
+              final (:what, :detail) = lostConnectionWords(item, agent);
+              final line = InfoLineRow(
+                glyph: Glyphs.lostConnection,
+                what: what,
+                detail: switch (detail) {
+                  final detail? => InfoDetail.plain(detail),
+                  null => null,
+                },
+                strong: true,
+              );
+              return switch (lostConnectionTip(item, agent)) {
+                final tip? => Tooltip(message: tip, child: line),
+                null => line,
+              };
+            },
           ),
           // Where it started fresh, across the chat: what's above it the
           // new session doesn't have (design page 17, Started fresh).

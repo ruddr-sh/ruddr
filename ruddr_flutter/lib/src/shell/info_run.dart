@@ -911,6 +911,8 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     RunsOnChange(:final runsOn) => runsOnLabel(runsOn),
     final SubscriptionChange change => subscriptionLabel(change, agent),
     NewVersion() => newVersionLabel(item),
+    // Its piece draws its own line (S244).
+    LostConnection() => '',
     // Each draws its own line.
     RunRest() ||
     // Each draws its own line.
@@ -1263,6 +1265,7 @@ class InfoLineRow extends StatelessWidget {
     this.when,
     this.trailing,
     this.warn = false,
+    this.strong = false,
     this.link,
     this.onLink,
     this.code,
@@ -1290,6 +1293,10 @@ class InfoLineRow extends StatelessWidget {
   /// Whether it is a line about something that needed you (app.css's
   /// `.info.warn`): its icon on the accent, and what happened darker.
   final bool warn;
+
+  /// Whether it is Ruddr's line of a lost connection (design page 43's
+  /// `.info.lost`): its icon and what happened darker, on the second ink.
+  final bool strong;
 
   /// The part of [what] that opens what it names, its first, on a click or
   /// a tap ([onLink]), as a decision's code opens the decision; the rest of
@@ -1337,7 +1344,11 @@ class InfoLineRow extends StatelessWidget {
                 Glyph(
                   glyph,
                   size: 14,
-                  color: warn ? palette.accent : palette.ink4,
+                  color: warn
+                      ? palette.accent
+                      : strong
+                      ? palette.ink2
+                      : palette.ink4,
                 ),
                 const SizedBox(width: 8),
               ],
@@ -1357,7 +1368,7 @@ class InfoLineRow extends StatelessWidget {
                     code: code,
                     style: TextStyle(
                       fontWeight: FontWeight.w500,
-                      color: warn ? palette.ink2 : null,
+                      color: warn || strong ? palette.ink2 : null,
                     ),
                   ),
                 ),

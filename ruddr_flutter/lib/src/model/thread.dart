@@ -400,6 +400,65 @@ final class NewVersion extends ThreadItem {
   final String? failure;
 }
 
+/// Why a run of Ruddr's tries of a lost connection or capacity ended (S244;
+/// [LostConnection.endedFor]); [unknown] for one a newer server tells.
+enum LostConnectionEnd {
+  back,
+  paused,
+  archived,
+  fresh,
+  ended,
+  interrupted,
+  usageLimit,
+  login,
+  failed,
+  gaveUp,
+  unknown,
+}
+
+/// A lost connection or capacity, Ruddr's one line where the turn stopped
+/// (S244; agents.md, *Auto resume*, *In the chat, once*): one run of its
+/// tries, in place of what each try drew, told again in place as each try
+/// fails, and closed once one gets through.
+final class LostConnection extends ThreadItem {
+  const LostConnection({
+    required super.id,
+    required super.at,
+    required this.cause,
+    this.since,
+    this.tries = 0,
+    this.words,
+    this.wordsAt,
+    this.backAt,
+    this.backOn,
+    this.endedAt,
+    this.endedFor,
+  });
+
+  /// Why its turn stopped, as its latest failure tells it: a lost
+  /// connection or capacity.
+  final InterruptionCause cause;
+
+  /// When the turn stopped: the run's first failure.
+  final DateTime? since;
+
+  /// How many tries Ruddr made so far.
+  final int tries;
+
+  /// The agent's own words of the run's latest failure, its tip, and when
+  /// it told them; null for none told.
+  final String? words;
+  final DateTime? wordsAt;
+
+  /// Once a try got through: when it went in, and which try it was.
+  final DateTime? backAt;
+  final int? backOn;
+
+  /// When the run ended, and why; null while Ruddr tries.
+  final DateTime? endedAt;
+  final LostConnectionEnd? endedFor;
+}
+
 /// What the agent's program says outside the conversation, such as a turn
 /// cut short or a finished job, or the server says of the chat, such as that
 /// its session waits to come in.
@@ -1071,6 +1130,17 @@ final class NewVersionLine extends ThreadEntry {
   List<ThreadItem> get items => [item];
 }
 
+/// A lost connection's line, standing alone where the turn stopped, as a
+/// pick's line does (S244).
+final class LostConnectionPiece extends ThreadEntry {
+  const LostConnectionPiece(this.item);
+
+  final LostConnection item;
+
+  @override
+  List<ThreadItem> get items => [item];
+}
+
 /// A decision's card, which stands alone, as an Allow?'s does, and never
 /// folds into a run (quiet.md, *A check is a decision whose one answer is
 /// Done*: it sits where it was raised), settled or not (decisions.md, *The
@@ -1338,6 +1408,8 @@ List<ThreadEntry> entriesOf(
         entries.add(SwitchLine(item));
       case NewVersion():
         entries.add(NewVersionLine(item));
+      case LostConnection():
+        entries.add(LostConnectionPiece(item));
       case Asked() || ApprovalLine() || Stopped():
         entries.add(Attention(item));
       case DecisionCard():

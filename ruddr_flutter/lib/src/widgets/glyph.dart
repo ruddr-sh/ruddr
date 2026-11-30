@@ -648,6 +648,19 @@ abstract final class Glyphs {
     PathMark('M3 2.8l10.2 10.4', stroke: 1.4, cap: StrokeCap.round),
   ]);
 
+  /// `#i-nonet` (design page 43): a signal's arcs struck through, as a
+  /// lost connection's line leads with it (S244).
+  static const lostConnection = GlyphData([
+    PathMark(
+      'M1.8 6.4a9 9 0 0 1 12.4 0M4 8.8a5.8 5.8 0 0 1 8 0'
+      'M6.2 11.1a2.6 2.6 0 0 1 3.6 0',
+      stroke: 1.5,
+      cap: StrokeCap.round,
+    ),
+    CircleMark(8, 13.2, 1),
+    PathMark('M2.5 2.5l11 11', stroke: 1.5, cap: StrokeCap.round),
+  ]);
+
   /// `#i-grid`: a project's Overview.
   static const grid = GlyphData([
     RectMark(2.5, 2.5, 4.4, 4.4, radius: 1.2, stroke: 1.35),

@@ -5,6 +5,7 @@ import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/machine.dart' show UsageWindowKind;
+import '../model/thread.dart';
 import 'time.dart';
 
 // Auto resume (S146, A127; agents.md, *Auto resume*): the words an
@@ -240,6 +241,83 @@ String _hoursOf(Interruption interruption, DateTime? until) {
       : until.difference(since).inMinutes / 60;
   final whole = hours.round() < 1 ? 1 : hours.round();
   return '$whole ${whole == 1 ? 'hour' : 'hours'}';
+}
+
+/// What a lost connection's or capacity's line says (S244; agents.md,
+/// *Auto resume*, *In the chat, once*), its agent by [agent]'s name: while
+/// Ruddr tries, its cause and when the turn stopped, "Lost connection at
+/// 03:31", "Claude is at capacity at 03:31", then how many tries, "· 5
+/// tries"; once a try got through, how long it lasted, "Lost connection
+/// from 03:31 to 05:49", "Claude was at capacity from 03:31 to 05:49", then
+/// on which try, "· back on the 12th try", or "· back" where a message of
+/// yours got through with no try. A run that ended otherwise says how long
+/// it lasted and its tries, "· 3 tries", its tip why it ended
+/// ([lostConnectionTip]).
+({String what, String? detail}) lostConnectionWords(
+  LostConnection line,
+  AgentDescriptor agent,
+) {
+  final since = line.since ?? line.at;
+  final until = line.backAt ?? line.endedAt;
+  final tries = switch (line.tries) {
+    < 1 => null,
+    1 => '· 1 try',
+    final n => '· $n tries',
+  };
+  if (until == null) {
+    return (
+      what: '${interruptionCause(line.cause, agent)} at ${_clock(since)}',
+      detail: tries,
+    );
+  }
+  final cause = switch (line.cause) {
+    InterruptionCause.capacity => '${agent.name} was at capacity',
+    final cause => interruptionCause(cause, agent),
+  };
+  return (
+    what: '$cause from ${_clock(since)} to ${_clock(until)}',
+    detail: switch ((line.endedFor, line.backOn)) {
+      (LostConnectionEnd.back, final on?) => '· back on the ${ordinal(on)} try',
+      (LostConnectionEnd.back, null) => '· back',
+      _ => tries,
+    },
+  );
+}
+
+/// A lost connection's line's tip (S244): the agent's own words of its
+/// latest failure, whole, after who said them and when, "Claude, at 04:04:
+/// …"; for a run that ended other than back, why first, as "Paused.". Null
+/// with neither.
+String? lostConnectionTip(LostConnection line, AgentDescriptor agent) {
+  final why = switch (line.endedFor) {
+    null || LostConnectionEnd.back => null,
+    LostConnectionEnd.paused => 'Paused.',
+    LostConnectionEnd.archived => 'Archived.',
+    LostConnectionEnd.fresh => 'Started fresh.',
+    LostConnectionEnd.ended => 'Its agent ended.',
+    LostConnectionEnd.interrupted => 'Interrupted.',
+    LostConnectionEnd.usageLimit => "${agent.name}'s usage limit ran out.",
+    LostConnectionEnd.login => "${agent.name}'s login was refused.",
+    LostConnectionEnd.failed => 'Stopped by an error.',
+    LostConnectionEnd.gaveUp => 'Ruddr gave up.',
+    LostConnectionEnd.unknown => 'Ended.',
+  };
+  final said = switch ((line.words?.trim(), line.wordsAt)) {
+    (final words?, final at?) when words.isNotEmpty =>
+      '${agent.name}, at ${_clock(at)}: $words',
+    (final words?, null) when words.isNotEmpty => '${agent.name}: $words',
+    _ => null,
+  };
+  final parts = [?why, ?said];
+  return parts.isEmpty ? null : parts.join('\n');
+}
+
+/// [at]'s time of day, as a line where a chat's turn stopped says it:
+/// "03:31".
+String _clock(DateTime at) {
+  final local = at.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(local.hour)}:${two(local.minute)}';
 }
 
 /// [n] as an ordinal: 2nd, 3rd, 4th, 11th, 21st.

@@ -19,6 +19,7 @@ String shapeOf(ThreadEntry entry) => switch (entry) {
   PauseLine(:final item) => 'pause: ${item.id}',
   RunsOnLine(:final item) => 'runs on: ${item.id}',
   NewVersionLine(:final item) => 'new version: ${item.id}',
+  LostConnectionPiece(:final item) => 'lost connection: ${item.id}',
   SwitchLine(:final item) => 'switch: ${item.id}',
   Attention(:final item) => 'attention: ${item.id}',
   DecisionCardPiece(:final item) => 'card: ${item.id}',
@@ -255,6 +256,35 @@ void main() {
       'run: send',
     ]);
   });
+
+  test(
+    "Given a lost connection's line where its agent's turn stopped, between two calls, "
+    'when the thread is drawn, '
+    'then it is a line of its own between two runs.',
+    () {
+      final at = DateTime(2026, 11, 6, 3, 31);
+
+      final items = [
+        ToolCall(id: 'ls', at: at, name: 'Bash', summary: 'ruddr agent ls'),
+        LostConnection(
+          id: 'lost:1',
+          at: at,
+          cause: InterruptionCause.connection,
+          since: at,
+          tries: 3,
+        ),
+        ToolCall(id: 'send', at: at, name: 'Bash', summary: 'ruddr agent send'),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), [
+        'run: ls',
+        'lost connection: lost:1',
+        'run: send',
+      ]);
+    },
+  );
 
   test("Given its agent's pause between calls, "
       'when the thread is drawn, '

@@ -235,19 +235,24 @@ Chat chatOf(
   );
 }
 
+/// [cause], an interruption's or a lost connection's line's: one this app
+/// doesn't know reads as [InterruptionCause.other].
+InterruptionCause interruptionCauseOf(wire.InterruptionCause? cause) =>
+    switch (cause) {
+      wire.InterruptionCause.connection => InterruptionCause.connection,
+      wire.InterruptionCause.capacity => InterruptionCause.capacity,
+      wire.InterruptionCause.usageLimit => InterruptionCause.usageLimit,
+      wire.InterruptionCause.login => InterruptionCause.login,
+      wire.InterruptionCause.restart => InterruptionCause.other,
+      wire.InterruptionCause.unknown || null => InterruptionCause.other,
+    };
+
 /// [interruption], a row's (S146; agents.md, *Auto resume*), as the window
 /// holds it: a cause this app doesn't know reads as [InterruptionCause.other].
 Interruption? interruptionOf(wire.Interruption? interruption) =>
     switch (interruption) {
       final interruption? => Interruption(
-        cause: switch (interruption.cause) {
-          wire.InterruptionCause.connection => InterruptionCause.connection,
-          wire.InterruptionCause.capacity => InterruptionCause.capacity,
-          wire.InterruptionCause.usageLimit => InterruptionCause.usageLimit,
-          wire.InterruptionCause.login => InterruptionCause.login,
-          wire.InterruptionCause.restart => InterruptionCause.other,
-          wire.InterruptionCause.unknown || null => InterruptionCause.other,
-        },
+        cause: interruptionCauseOf(interruption.cause),
         since: interruption.since,
         attempt: interruption.attempt ?? 0,
         nextTryAt: interruption.nextTryAt,
@@ -2103,6 +2108,39 @@ ThreadItem? itemOf(wire.ChatItem item) {
         failure: item.failure,
       ),
       _ => null,
+    },
+    // A lost connection's or capacity's run of Ruddr's tries, its one line
+    // where the turn stopped, told again in place as each try fails, from
+    // the server's records (S244; agents.md, *Auto resume*, *In the chat,
+    // once*). One with no run is none.
+    wire.ChatItemKind.lostConnection => switch (item.lostConnection) {
+      final line? => LostConnection(
+        id: id,
+        at: at,
+        cause: interruptionCauseOf(line.cause),
+        since: line.since,
+        tries: line.tries ?? 0,
+        words: line.words,
+        wordsAt: line.wordsAt,
+        backAt: line.backAt,
+        backOn: line.backOn,
+        endedAt: line.endedAt,
+        endedFor: switch (line.endedFor) {
+          wire.LostConnectionEnd.back => LostConnectionEnd.back,
+          wire.LostConnectionEnd.paused => LostConnectionEnd.paused,
+          wire.LostConnectionEnd.archived => LostConnectionEnd.archived,
+          wire.LostConnectionEnd.fresh => LostConnectionEnd.fresh,
+          wire.LostConnectionEnd.ended => LostConnectionEnd.ended,
+          wire.LostConnectionEnd.interrupted => LostConnectionEnd.interrupted,
+          wire.LostConnectionEnd.usageLimit => LostConnectionEnd.usageLimit,
+          wire.LostConnectionEnd.login => LostConnectionEnd.login,
+          wire.LostConnectionEnd.failed => LostConnectionEnd.failed,
+          wire.LostConnectionEnd.gaveUp => LostConnectionEnd.gaveUp,
+          wire.LostConnectionEnd.unknown => LostConnectionEnd.unknown,
+          null => null,
+        },
+      ),
+      null => null,
     },
     // The agent's own calls of the agents' CLI (SPEC §20), each one line in
     // place of its tool call; what the CLI printed comes with Codex's.
