@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
@@ -183,6 +185,26 @@ void setClipboardText(WidgetTester tester, String text) {
   addTearDown(
     () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
   );
+}
+
+/// Puts [text] on the system's clipboard, as [setClipboardText] does, until
+/// the test ends, but a clipboard slow to answer: a read of it gets its
+/// text only once the completer this returns completes.
+Completer<void> setSlowClipboardText(WidgetTester tester, String text) {
+  final answers = Completer<void>();
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'Clipboard.getData') await answers.future;
+    return switch (call.method) {
+      'Clipboard.getData' => {'text': text},
+      'Clipboard.hasStrings' => {'value': true},
+      _ => null,
+    };
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  return answers;
 }
 
 /// The system's clipboard, as [fakeClipboard] keeps it in a test.

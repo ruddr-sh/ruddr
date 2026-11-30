@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart'
+    show GestureBinding, PointerDeviceKind, PointerScrollEvent;
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -44,33 +46,59 @@ bool hasLiveTerminal(Chat chat) =>
     chat.agentId != null && chat.stop != AgentStop.exited && !chat.paused;
 
 /// A chat's live terminal as it stands: the emulator, which tells the view
-/// that draws it as each output changes it, and how many columns wide it is.
+/// that draws it as each output changes it, how many columns wide it is,
+/// and whether it's narrower than the agent's screen's readers need.
 @immutable
 class LiveScreen {
-  const LiveScreen({required this.terminal, this.cols = 0});
+  const LiveScreen({required this.terminal, this.cols = 0, this.narrow});
 
   final xterm.Terminal terminal;
 
   /// Its width in cells, as its stream told it last; none before it did.
   final int cols;
+
+  /// Whether its stream says it's narrower than the agent's screen's
+  /// readers need (S228; terminal.md, *Its size*), which the narrow line
+  /// says; null until its stream told its size.
+  final bool? narrow;
 }
 
 /// [chat]'s agent's terminal, watched as soon as a view asks for it and
-/// until none does ([Backend.terminal]): each output written into its
-/// emulator as it comes, a character split between two kept whole, and how
-/// much of it was drawn told back once a frame has drawn it. After a drop
-/// it is watched again by the backend, in a terminal of its own from the
-/// new watch's first event, which paints the screen whole, so what showed
-/// until then stays until it does. Its program's end ends it, and a
-/// refusal leaves what it showed. A new agent in the chat, as when it
-/// resumes, is a new terminal.
+/// until none does ([Backend.terminal]), from the view's size on
+/// ([tellSize]): each output written into its emulator as it comes, a
+/// character split between two kept whole, and how much of it was drawn
+/// told back once a frame has drawn it. After a drop it is watched again by
+/// the backend, in a terminal of its own from the new watch's first event,
+/// which paints the screen whole, so what showed until then stays until it
+/// does. Its program's end ends it, and a refusal leaves what it showed. A
+/// new agent in the chat, as when it resumes, is a new terminal.
+///
+/// What you type goes to it as bytes, as a terminal sends them, in the
+/// program's modes ([press], [paste]; terminal.md, *Your keys reach the
+/// program as bytes*): the emulator's own encoder makes them, and kitty's
+/// key encodings, which it doesn't know, come from the flags the program
+/// set ([KittyFlags]), each terminal's from its watch's paint on, as hc
+/// paints them. It all goes in the order you typed it, a paste
+/// whose text the clipboard hasn't given yet holding what you typed after
+/// it; once the watch ends, what still waits goes nowhere.
 class LiveTerminal extends Notifier<LiveScreen> {
   LiveTerminal(this.chat);
 
   final ChatId chat;
 
-  /// What tells the watch how much of its output was drawn.
-  StreamController<int>? _drawn;
+  /// What tells the watch the view's size, how much of its output was
+  /// drawn, and what you type.
+  StreamController<TerminalViewEvent>? _view;
+
+  /// The view's size as last told.
+  TerminalViewSized? _sized;
+
+  /// The kitty keyboard flags the program set, its terminal's.
+  final _kitty = KittyFlags();
+
+  /// Whether its output is being written, while what the emulator answers
+  /// the program's own queries goes nowhere: hc's terminal answers them.
+  var _writing = false;
 
   /// How many bytes of the watch's output were written, and whether a
   /// frame will tell them.
@@ -79,6 +107,10 @@ class LiveTerminal extends Notifier<LiveScreen> {
 
   /// Whether the watch's next event starts a terminal of its own.
   var _anew = false;
+
+  /// What you typed behind a paste whose text hasn't come yet, in the order
+  /// you typed it: each a [_Paste], or what you typed, as its bytes go.
+  final _waiting = <Object>[];
 
   ByteConversionSink? _decoder;
 
@@ -93,26 +125,139 @@ class LiveTerminal extends Notifier<LiveScreen> {
     );
     _written = 0;
     _anew = false;
+    _sized = null;
     final screen = LiveScreen(terminal: _terminal());
-    final drawn = _drawn = StreamController<int>();
+    final view = _view = StreamController<TerminalViewEvent>();
     final watch = backend
-        .terminal(chat, drawn.stream)
+        .terminal(chat, view.stream)
         // A refusal ends it, and what it showed stays.
         .listen(_heard, onError: (Object _) {});
     ref.onDispose(() {
-      _drawn = null;
+      _view = null;
+      _waiting.clear();
       unawaited(watch.cancel());
-      unawaited(drawn.close());
+      unawaited(view.close());
     });
     return screen;
   }
 
+  /// A terminal of its own, which has no kitty flags until its watch's
+  /// paint sets them.
   xterm.Terminal _terminal() {
-    final terminal = xterm.Terminal(maxLines: terminalScrollback);
+    _kitty.clear();
+    final terminal =
+        xterm.Terminal(
+            maxLines: terminalScrollback,
+            inputHandler: const xterm.CascadeInputHandler([
+              _Arrows(),
+              xterm.defaultInputHandler,
+            ]),
+            mouseHandler: const xterm.CascadeMouseHandler([
+              _WheelReports(),
+              xterm.defaultMouseHandler,
+            ]),
+          )
+          ..onOutput = (data) {
+            if (!_writing) type(data);
+          };
     _decoder = const Utf8Decoder(
       allowMalformed: true,
-    ).startChunkedConversion(_Writes(terminal));
+    ).startChunkedConversion(_Writes(terminal, this));
     return terminal;
+  }
+
+  /// Tells the watch the view's size, [cols] by [rows] in cells at its
+  /// font: as it opens, which the watch waits for, and again as it
+  /// changes. The terminal takes the narrowest open view's (S228).
+  void tellSize(int cols, int rows) {
+    final sized = TerminalViewSized(cols: cols, rows: rows);
+    if (sized == _sized) return;
+    _sized = sized;
+    _view?.add(sized);
+  }
+
+  /// Types [data] into the agent's terminal, as its bytes, after any paste
+  /// still waiting for its text.
+  void type(String data) {
+    if (data.isEmpty) return;
+    if (_waiting.isNotEmpty) {
+      _waiting.add(data);
+      return;
+    }
+    _view?.add(TerminalTyped(utf8.encode(data)));
+  }
+
+  /// Presses [key] in the agent's terminal, as [keyOf] names it, its bytes
+  /// as a terminal sends them in the program's modes: an arrow in its
+  /// cursor mode, and Esc and Ctrl+C as kitty encodes them once the program
+  /// asked for kitty's (terminal.md, *Your keys reach the program as
+  /// bytes*), on the screen in force. A character types itself.
+  void press(String key) {
+    final terminal = state.terminal;
+    final kitty = _kitty.disambiguates(alternate: terminal.isUsingAltBuffer);
+    switch (key) {
+      case 'enter':
+        terminal.keyInput(xterm.TerminalKey.enter);
+      case 'esc' when kitty:
+        type('\x1b[27u');
+      case 'esc':
+        terminal.keyInput(xterm.TerminalKey.escape);
+      case 'tab':
+        terminal.keyInput(xterm.TerminalKey.tab);
+      case 'shift+tab':
+        terminal.keyInput(xterm.TerminalKey.tab, shift: true);
+      case 'backspace':
+        terminal.keyInput(xterm.TerminalKey.backspace);
+      case 'up':
+        terminal.keyInput(xterm.TerminalKey.arrowUp);
+      case 'down':
+        terminal.keyInput(xterm.TerminalKey.arrowDown);
+      case 'left':
+        terminal.keyInput(xterm.TerminalKey.arrowLeft);
+      case 'right':
+        terminal.keyInput(xterm.TerminalKey.arrowRight);
+      case 'ctrl+c' when kitty:
+        type('\x1b[99;5u');
+      case 'ctrl+c':
+        terminal.charInput('c'.codeUnitAt(0), ctrl: true);
+      default:
+        terminal.textInput(key);
+    }
+  }
+
+  /// Pastes [text], the clipboard's as it comes, in the agent's terminal,
+  /// bracketed once the program asked for it, as a terminal pastes: before
+  /// what you type after it, and nothing when it comes empty or fails.
+  void paste(Future<String?> text) {
+    final paste = _Paste();
+    _waiting.add(paste);
+    unawaited(
+      text
+          .then<void>((text) => paste.text = text, onError: (Object _) {})
+          .whenComplete(() {
+            paste.came = true;
+            _release();
+          }),
+    );
+  }
+
+  /// Sends what waited, in order, up to the first paste whose text hasn't
+  /// come.
+  void _release() {
+    final waiting = [..._waiting];
+    _waiting.clear();
+    for (final each in waiting) {
+      switch (each) {
+        case _Paste(came: true, :final text?) when text.isNotEmpty:
+          state.terminal.paste(text);
+        case _Paste(came: true):
+          break;
+        case _Paste():
+          _waiting.add(each);
+        case final String typed:
+          type(typed);
+      }
+    }
   }
 
   void _heard(TerminalEvent event) {
@@ -125,9 +270,13 @@ class LiveTerminal extends Notifier<LiveScreen> {
         // The watch again counts its own output, from 0.
         _anew = true;
         _written = 0;
-      case TerminalSized(:final cols, :final rows):
+      case TerminalSized(:final cols, :final rows, :final narrow):
         state.terminal.resize(cols, rows);
-        state = LiveScreen(terminal: state.terminal, cols: cols);
+        state = LiveScreen(
+          terminal: state.terminal,
+          cols: cols,
+          narrow: narrow,
+        );
       case TerminalOutput(:final bytes):
         _decoder?.add(bytes);
         _written += bytes.length;
@@ -146,25 +295,49 @@ class LiveTerminal extends Notifier<LiveScreen> {
     SchedulerBinding.instance
       ..addPostFrameCallback((_) {
         _telling = false;
-        if (_drawn case final drawn? when !drawn.isClosed) {
-          drawn.add(_written);
+        if (_view case final view? when !view.isClosed) {
+          view.add(TerminalDrawn(_written));
         }
       })
       ..scheduleFrame();
   }
 }
 
-/// Writes the text a decoder gives into [terminal], as it comes. A sequence
-/// xterm can't take, such as a colour missing its values, throws once xterm
-/// has read it, as any program's output can hold one: the rest goes on
-/// from there, as a terminal leaves out what it can't read.
+/// A paste in a terminal, waiting for the clipboard's [text] until it
+/// [came].
+final class _Paste {
+  String? text;
+  var came = false;
+}
+
+/// Writes the text a decoder gives into [terminal], as it comes, [live]'s
+/// kitty flags reading it too, each of their sequences once what came
+/// before it is written, on the screen that then is in force. A sequence
+/// xterm can't take, such as a colour missing its values, throws once
+/// xterm has read it, as any program's output can hold one: the rest goes
+/// on from there, as a terminal leaves out what it can't read.
 class _Writes implements Sink<String> {
-  _Writes(this.terminal);
+  _Writes(this.terminal, this.live);
 
   final xterm.Terminal terminal;
+  final LiveTerminal live;
 
   @override
   void add(String data) {
+    live._writing = true;
+    try {
+      live._kitty.read(
+        data,
+        write: _write,
+        alternate: () => terminal.isUsingAltBuffer,
+      );
+    } finally {
+      live._writing = false;
+    }
+  }
+
+  void _write(String data) {
+    if (data.isEmpty) return;
     var text = data;
     // Writing nothing goes on from where the throw left xterm. Each throw
     // has read at least its sequence, one of [data]'s or the one an earlier
@@ -183,17 +356,166 @@ class _Writes implements Sink<String> {
   void close() {}
 }
 
+/// The arrows as a terminal sends them, in the program's cursor keys mode:
+/// `CSI` in the normal mode, and `SS3` once the program turned on the
+/// application mode (DECCKM). xterm 4.0.0's keytab reads that mode from the
+/// keypad's (`input/handler.dart:119`), which a program sets apart. An
+/// arrow with a modifier goes on to xterm's keytab.
+final class _Arrows implements xterm.TerminalInputHandler {
+  const _Arrows();
+
+  @override
+  String? call(xterm.TerminalKeyboardEvent event) {
+    if (event.shift || event.ctrl || event.alt) return null;
+    final last = switch (event.key) {
+      xterm.TerminalKey.arrowUp => 'A',
+      xterm.TerminalKey.arrowDown => 'B',
+      xterm.TerminalKey.arrowRight => 'C',
+      xterm.TerminalKey.arrowLeft => 'D',
+      _ => null,
+    };
+    if (last == null) return null;
+    return '\x1b${event.state.cursorKeysMode ? 'O' : '['}$last';
+  }
+}
+
+/// The wheel as a terminal reports it to a program that asked for it, in
+/// the encoding it asked for: up as 64, down as 65, and sideways as 66 and
+/// 67. xterm 4.0.0 reports them as 68 to 71 (`mouse/button.dart:8`), which
+/// a program reads as the wheel with Shift held. Every other button goes
+/// on to xterm's own reports.
+final class _WheelReports implements xterm.TerminalMouseHandler {
+  const _WheelReports();
+
+  @override
+  String? call(xterm.TerminalMouseEvent event) {
+    if (!event.state.mouseMode.reportScroll ||
+        event.buttonState != xterm.TerminalMouseButtonState.down) {
+      return null;
+    }
+    final code = switch (event.button) {
+      xterm.TerminalMouseButton.wheelUp => 64,
+      xterm.TerminalMouseButton.wheelDown => 65,
+      xterm.TerminalMouseButton.wheelLeft => 66,
+      xterm.TerminalMouseButton.wheelRight => 67,
+      _ => null,
+    };
+    if (code == null) return null;
+    // Cells are counted from 1.
+    final x = event.position.x + 1;
+    final y = event.position.y + 1;
+    return switch (event.state.mouseReportMode) {
+      xterm.MouseReportMode.sgr => '\x1b[<$code;$x;${y}M',
+      xterm.MouseReportMode.urxvt => '\x1b[${32 + code};$x;${y}M',
+      final mode =>
+        '\x1b[M${String.fromCharCode(32 + code)}'
+            '${_place(x, mode)}${_place(y, mode)}',
+    };
+  }
+
+  /// A cell's place, [at], as the normal and UTF-8 encodings send it: past
+  /// what each can say, a null.
+  static String _place(int at, xterm.MouseReportMode mode) =>
+      at > (mode == xterm.MouseReportMode.utf ? 2015 : 223)
+      ? '\x00'
+      : String.fromCharCode(32 + at);
+}
+
+/// The kitty keyboard protocol's flags a terminal's program set, read from
+/// its output as it comes, which xterm doesn't read, in a stack for each
+/// screen, the main one's and the alternate one's, as kitty keeps them:
+/// `CSI > flags u` pushes flags, `CSI < n u` pops the last n, one with
+/// none, and `CSI = flags ; mode u` sets the last pushed's to exactly those
+/// with mode 1 or none, turns those on with mode 2, or off with mode 3, a
+/// stack with none taking them as its first. hc's paint sets them so, the
+/// screen's own after a `CSI = 0 ; 1 u` near its start (hc 0.1.18). A
+/// sequence split between two outputs is read whole.
+final class KittyFlags {
+  final _main = <int>[];
+  final _alternate = <int>[];
+  var _held = '';
+
+  /// The flags in force on the main screen, or on the [alternate] one: the
+  /// last its stack holds, none with none.
+  int flags({required bool alternate}) =>
+      (alternate ? _alternate : _main).lastOrNull ?? 0;
+
+  /// Whether keys go disambiguated on the main screen, or on the
+  /// [alternate] one, kitty's first flag: Esc, and a key with Ctrl or Alt,
+  /// as `CSI` codes.
+  bool disambiguates({required bool alternate}) =>
+      flags(alternate: alternate) & 1 != 0;
+
+  /// Forgets every flag, as a new terminal has none.
+  void clear() {
+    _main.clear();
+    _alternate.clear();
+    _held = '';
+  }
+
+  static final _sequence = RegExp(r'\x1b\[([<>=])([0-9;]*)u');
+  static final _unfinished = RegExp(r'\x1b(\[([<>=][0-9;]*)?)?$');
+
+  /// Reads [output], the program's, as it comes: [write] writes it into the
+  /// terminal up to each sequence's end, which then takes effect on the
+  /// stack of the screen in force, the alternate one's while [alternate].
+  void read(
+    String output, {
+    required void Function(String text) write,
+    required bool Function() alternate,
+  }) {
+    final held = _held;
+    final text = held + output;
+    var written = 0;
+    for (final match in _sequence.allMatches(text)) {
+      final end = match.end - held.length;
+      write(output.substring(written, end));
+      written = end;
+      final stack = alternate() ? _alternate : _main;
+      final values = [
+        for (final value in match.group(2)!.split(';'))
+          int.tryParse(value) ?? 0,
+      ];
+      switch (match.group(1)) {
+        case '>':
+          stack.add(values.first);
+        case '<':
+          final pops = values.first == 0 ? 1 : values.first;
+          for (var pop = 0; pop < pops && stack.isNotEmpty; pop++) {
+            stack.removeLast();
+          }
+        case '=':
+          final set = values.first;
+          final mode = values.length > 1 && values[1] != 0 ? values[1] : 1;
+          final now = stack.lastOrNull ?? 0;
+          final flagged = switch (mode) {
+            2 => now | set,
+            3 => now & ~set,
+            _ => set,
+          };
+          if (stack.isEmpty) {
+            stack.add(flagged);
+          } else {
+            stack.last = flagged;
+          }
+      }
+    }
+    write(output.substring(written));
+    _held = _unfinished.firstMatch(text)?.group(0) ?? '';
+  }
+}
+
 /// The terminal's own sixteen colours, as xterm's default theme has them,
-/// on the screen's ground, in its ink, with its cursor in that ink and what
-/// you select in its selection's colour (app.css's `.screen`): the same in
-/// both themes, as the screen is.
+/// on the chat's own ground, in its ink, with its cursor in that ink and
+/// what you select in the screen's selection colour (terminal.md, *Filling
+/// the chat*; the page's `.tw.edge`): the chat in another form.
 xterm.TerminalTheme terminalThemeOf(Palette palette) {
   const own = xterm.TerminalThemes.defaultTheme;
   return xterm.TerminalTheme(
-    cursor: palette.screenInk,
+    cursor: palette.ink,
     selection: palette.screenSel.withValues(alpha: .35),
-    foreground: palette.screenInk,
-    background: palette.screenBg,
+    foreground: palette.ink,
+    background: palette.page,
     black: own.black,
     red: own.red,
     green: own.green,
@@ -218,16 +540,27 @@ xterm.TerminalTheme terminalThemeOf(Palette palette) {
 
 /// [chat]'s agent's live terminal ([liveTerminalProvider]), drawn by
 /// xterm's own view at the terminal's own size, [fontSize] in the screen's
-/// mono, in its colours ([terminalThemeOf]), with its cursor, [padding]
-/// inside its ground. It opens on the screen the terminal shows now, keeps
-/// to its foot as output comes while you're there, and scrolls back
-/// through what it streamed, its wheel gliding. Where the terminal is wider
-/// than its room it pans across from its left edge, its lines never
-/// wrapping nor shrinking: a drag on a touch screen moves it both ways,
-/// and on the desktop Shift with the wheel, or a trackpad's sideways
-/// scroll, moves it across. It takes no key or tap of its own: [focus],
-/// once it has the focus, fills its cursor; with none, a tap takes no
-/// focus.
+/// mono, in the chat's colours ([terminalThemeOf]), with its cursor,
+/// [padding] inside its ground, filling its room edge to edge (terminal.md,
+/// *Filling the chat*). It tells the terminal its room's size in cells
+/// ([LiveTerminal.tellSize]), which the narrowest open view's wins, and a
+/// wider room shows it at its own type size, with room to its right.
+///
+/// It draws down to the last row written, or the cursor's, at its foot: a
+/// short session fits its content, with no blank rows to scroll through,
+/// and an app on the alternate screen has the whole room (*Scrolling*). It
+/// opens there, keeps to its foot as output comes while you're there, and
+/// scrolls back through hc's history and what it streamed since, its wheel
+/// gliding. A program that turned on mouse reporting takes the wheel as
+/// its input instead, on either screen, as in any terminal, at the cell
+/// under the pointer; on a touch screen a drag up or down is its wheel,
+/// a turn for each row's height (terminal/p4 A). A turn sideways, or with
+/// Shift held, and a drag across, pan it still. Where the terminal is
+/// wider than its room it pans across from its left edge, its lines never
+/// wrapping nor shrinking: a drag on a touch screen moves it both ways, and
+/// on the desktop Shift with the wheel, or a trackpad's sideways scroll,
+/// moves it across. It takes no key or tap of its own: [focus], once it has
+/// the focus, fills its cursor; with none, a tap takes no focus.
 class TerminalScreen extends HookConsumerWidget {
   const TerminalScreen({
     super.key,
@@ -246,6 +579,8 @@ class TerminalScreen extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final screen = ref.watch(liveTerminalProvider(chat));
+    final live = ref.read(liveTerminalProvider(chat).notifier);
+    final terminal = screen.terminal;
     final across = useWheelGlideController();
     final down = useWheelGlideController(opensAtEnd: true);
     final none = useFocusNode(
@@ -262,6 +597,23 @@ class TerminalScreen extends HookConsumerWidget {
     final scaler = MediaQuery.textScalerOf(context);
     final cell = useMemoized(() => _cellOf(style, scaler), [fontSize, scaler]);
     final theme = useMemoized(() => terminalThemeOf(palette), [palette]);
+    final changes = useMemoized(() => _Changes(terminal), [terminal]);
+    // How many lines it holds, and how many of them it draws.
+    final (lines, drawn) = useListenableSelector(
+      changes,
+      () => _linesOf(terminal),
+    );
+    // Whether the program takes the wheel, on either screen. xterm's own
+    // view reports it on the alternate one at the window's place rather
+    // than the cell's (`ui/scroll_handler.dart:122`), so it never does.
+    final wheels = useListenableSelector(
+      changes,
+      () => terminal.mouseMode.reportScroll,
+    );
+    // The view, whose cells a touch's drag turns the wheel over.
+    final viewKey = useMemoized(GlobalKey.new);
+    // How far a touch's drag went down that turned no wheel yet.
+    final dragged = useRef(0.0);
     // A touch's drag pans it both ways at once, as far as it goes either
     // way, and flings on; the two scrolls take no touch of their own, so
     // that neither holds a drag to its one way. A trackpad's scroll and the
@@ -280,8 +632,35 @@ class TerminalScreen extends HookConsumerWidget {
       }
     }
 
+    // While the program takes the wheel, a drag up or down turns it, a turn
+    // for each row's height, at the cell under the finger: down turns it
+    // up, as the view scrolls, and across still pans.
+    void drag(DragUpdateDetails details) {
+      if (!terminal.mouseMode.reportScroll) return pan(details.delta);
+      pan(Offset(details.delta.dx, 0));
+      dragged.value += details.delta.dy;
+      final turns = (dragged.value / cell.height).truncate();
+      if (turns == 0) return;
+      dragged.value -= turns * cell.height;
+      final box = viewKey.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null) return;
+      _turn(
+        terminal,
+        up: turns > 0,
+        turns: turns.abs(),
+        at: _cellAt(
+          terminal,
+          box.globalToLocal(details.globalPosition),
+          cell,
+          padding,
+          box.size.height,
+        ),
+      );
+    }
+
     void fling(Velocity velocity) {
-      final speed = velocity.pixelsPerSecond;
+      var speed = velocity.pixelsPerSecond;
+      if (terminal.mouseMode.reportScroll) speed = Offset(speed.dx, 0);
       for (final (controller, move) in [(across, speed.dx), (down, speed.dy)]) {
         if (!controller.hasClients) continue;
         final position = controller.position;
@@ -298,45 +677,185 @@ class TerminalScreen extends HookConsumerWidget {
       child: GestureDetector(
         supportedDevices: const {PointerDeviceKind.touch},
         // A touch stops a fling where it is, as a scroll's does.
-        onPanDown: (_) => pan(Offset.zero),
-        onPanUpdate: (details) => pan(details.delta),
+        onPanDown: (_) {
+          dragged.value = 0;
+          pan(Offset.zero);
+        },
+        onPanUpdate: drag,
         onPanEnd: (details) => fling(details.velocity),
         child: LayoutBuilder(
-          builder: (context, room) => GlideScrollView(
-            scrollbar: true,
-            controller: across,
-            scrollDirection: Axis.horizontal,
-            child: SizedBox(
-              width: math.max(
-                room.maxWidth,
-                (screen.cols * cell.width + padding.horizontal).ceilToDouble(),
-              ),
-              height: room.maxHeight,
-              // The view sets the window's padding inside it, which the
-              // screen's own room already keeps.
-              child: MediaQuery.removePadding(
-                context: context,
-                removeLeft: true,
-                removeTop: true,
-                removeRight: true,
-                removeBottom: true,
-                child: xterm.TerminalView(
-                  screen.terminal,
-                  theme: theme,
-                  textStyle: style,
-                  padding: padding,
-                  scrollController: down,
-                  focusNode: focus ?? none,
-                  autoResize: false,
-                  readOnly: true,
-                  hardwareKeyboardOnly: true,
-                  simulateScroll: false,
-                  mouseCursor: SystemMouseCursors.basic,
+          builder: (context, room) {
+            // The room's size in cells, which sizes the terminal.
+            final cols = ((room.maxWidth - padding.horizontal) / cell.width)
+                .floor();
+            final rows = ((room.maxHeight - padding.vertical) / cell.height)
+                .floor();
+            if (cols > 0 && rows > 0) live.tellSize(cols, rows);
+            // The rows under the last it draws hang below the room's foot,
+            // cut there; with fewer lines than the room holds, they stand
+            // at its foot.
+            final under = (lines - drawn) * cell.height;
+            final tall = math.min(
+              room.maxHeight + under,
+              lines * cell.height + padding.vertical,
+            );
+            Widget view = xterm.TerminalView(
+              terminal,
+              theme: theme,
+              textStyle: style,
+              padding: padding,
+              scrollController: down,
+              focusNode: focus ?? none,
+              autoResize: false,
+              readOnly: true,
+              hardwareKeyboardOnly: true,
+              simulateScroll: false,
+              mouseCursor: SystemMouseCursors.basic,
+            );
+            if (wheels) {
+              view = Listener(
+                onPointerSignal: (event) {
+                  // Only a turn up or down is the program's: one sideways,
+                  // or with Shift held, pans the view, as a touch's drag
+                  // across does.
+                  if (event is! PointerScrollEvent ||
+                      event.scrollDelta.dy == 0 ||
+                      HardwareKeyboard.instance.isShiftPressed) {
+                    return;
+                  }
+                  GestureBinding.instance.pointerSignalResolver.register(
+                    event,
+                    (event) => _wheel(
+                      terminal,
+                      event as PointerScrollEvent,
+                      cell,
+                      padding,
+                      tall,
+                    ),
+                  );
+                },
+                // Its own scroll takes no wheel while the program does.
+                child: ScrollConfiguration(
+                  behavior: ScrollConfiguration.of(
+                    context,
+                  ).copyWith(physics: const NeverScrollableScrollPhysics()),
+                  child: view,
+                ),
+              );
+            }
+            return GlideScrollView(
+              scrollbar: true,
+              controller: across,
+              scrollDirection: Axis.horizontal,
+              child: SizedBox(
+                width: math.max(
+                  room.maxWidth,
+                  (screen.cols * cell.width + padding.horizontal)
+                      .ceilToDouble(),
+                ),
+                height: room.maxHeight,
+                child: Stack(
+                  clipBehavior: Clip.hardEdge,
+                  children: [
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: -under,
+                      height: tall,
+                      // The view sets the window's padding inside it, which
+                      // the screen's own room already keeps.
+                      child: MediaQuery.removePadding(
+                        key: viewKey,
+                        context: context,
+                        removeLeft: true,
+                        removeTop: true,
+                        removeRight: true,
+                        removeBottom: true,
+                        child: view,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ),
+            );
+          },
         ),
+      ),
+    );
+  }
+
+  /// How many lines [terminal] holds, its screen's among them, and how many
+  /// of them it draws: on the alternate screen all, on the main one those
+  /// down to the last row written, or the cursor's when it's lower.
+  static (int, int) _linesOf(xterm.Terminal terminal) {
+    final buffer = terminal.buffer;
+    final lines = buffer.lines.length;
+    if (terminal.isUsingAltBuffer) return (lines, lines);
+    final top = lines - terminal.viewHeight;
+    var last = buffer.cursorY;
+    for (var row = terminal.viewHeight - 1; row > last; row--) {
+      if (buffer.lines[top + row].getTrimmedLength() > 0) {
+        last = row;
+        break;
+      }
+    }
+    return (lines, math.min(lines, top + last + 1));
+  }
+
+  /// Gives [event], a wheel's turn over [terminal]'s view [tall] high, to
+  /// its program, a line at a time, at the cell under it, as a terminal
+  /// reports the wheel.
+  static void _wheel(
+    xterm.Terminal terminal,
+    PointerScrollEvent event,
+    Size cell,
+    EdgeInsets padding,
+    double tall,
+  ) => _turn(
+    terminal,
+    up: event.scrollDelta.dy < 0,
+    turns: math.max(1, (event.scrollDelta.dy.abs() / cell.height).round()),
+    at: _cellAt(terminal, event.localPosition, cell, padding, tall),
+  );
+
+  /// Turns the wheel [up] or down, [turns] lines, over the cell [at] of
+  /// [terminal]'s screen, for its program, as a terminal reports the wheel.
+  static void _turn(
+    xterm.Terminal terminal, {
+    required bool up,
+    required int turns,
+    required xterm.CellOffset at,
+  }) {
+    for (var turn = 0; turn < turns; turn++) {
+      terminal.mouseInput(
+        up
+            ? xterm.TerminalMouseButton.wheelUp
+            : xterm.TerminalMouseButton.wheelDown,
+        xterm.TerminalMouseButtonState.down,
+        at,
+      );
+    }
+  }
+
+  /// The cell of [terminal]'s screen at [local], a place in its view [tall]
+  /// high, the nearest one when it's past the screen's edge.
+  static xterm.CellOffset _cellAt(
+    xterm.Terminal terminal,
+    Offset local,
+    Size cell,
+    EdgeInsets padding,
+    double tall,
+  ) {
+    // Its screen's rows end at the view's foot, above its padding.
+    final top = tall - padding.bottom - terminal.viewHeight * cell.height;
+    return xterm.CellOffset(
+      ((local.dx - padding.left) / cell.width).floor().clamp(
+        0,
+        terminal.viewWidth - 1,
+      ),
+      ((local.dy - top) / cell.height).floor().clamp(
+        0,
+        terminal.viewHeight - 1,
       ),
     );
   }
@@ -352,4 +871,18 @@ class TerminalScreen extends HookConsumerWidget {
     painter.dispose();
     return cell;
   }
+}
+
+/// [terminal]'s changes, as each output tells them, as a [Listenable].
+class _Changes implements Listenable {
+  _Changes(this.terminal);
+
+  final xterm.Terminal terminal;
+
+  @override
+  void addListener(VoidCallback listener) => terminal.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) =>
+      terminal.removeListener(listener);
 }

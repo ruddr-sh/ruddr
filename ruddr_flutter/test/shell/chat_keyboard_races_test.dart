@@ -203,7 +203,7 @@ void main() {
 
       expect(keyBefore, isNull);
       expect(keyAfter, isNotNull);
-      expect(backend.pressed, isEmpty);
+      expect(backend.typedIn(started.id), isEmpty);
     },
   );
 }

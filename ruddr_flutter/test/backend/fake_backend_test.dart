@@ -63,14 +63,17 @@ void main() {
 
   test(
     "Given Retry fix's agent's screen, "
-    'when its terminal is watched, '
+    'when its terminal is watched from a view 100 by 30, '
     'then its size comes first and the screen painted after it, each line from the start of the next.',
     () async {
       final backend = FakeBackend(chats: [FailedState.blocked])
         ..screens[ChatState.retryFix.id] = FailedState.screen;
 
       final first = await backend
-          .terminal(ChatState.retryFix.id, const Stream.empty())
+          .terminal(
+            ChatState.retryFix.id,
+            Stream.value(const TerminalViewSized(cols: 100, rows: 30)),
+          )
           .take(2)
           .toList();
 
@@ -91,7 +94,10 @@ void main() {
     final heard = <TerminalEvent>[];
     final done = Completer<void>();
     backend
-        .terminal(ChatState.retryFix.id, const Stream.empty())
+        .terminal(
+          ChatState.retryFix.id,
+          Stream.value(const TerminalViewSized(cols: 100, rows: 30)),
+        )
         .listen(heard.add, onDone: done.complete);
     await pumpEventQueue();
 
@@ -102,7 +108,7 @@ void main() {
   });
 
   test(
-    "Given Retry fix's agent's terminal watched, "
+    "Given Retry fix's agent's terminal watched from a view 100 by 30, "
     'when its watch drops, '
     "then the watch hears the drop and its size and screen anew after it, as the server's backend watches it again.",
     () async {
@@ -110,7 +116,10 @@ void main() {
         ..screens[ChatState.retryFix.id] = 'ready';
       final heard = <TerminalEvent>[];
       final watch = backend
-          .terminal(ChatState.retryFix.id, const Stream.empty())
+          .terminal(
+            ChatState.retryFix.id,
+            Stream.value(const TerminalViewSized(cols: 100, rows: 30)),
+          )
           .listen(heard.add);
       addTearDown(watch.cancel);
       await pumpEventQueue();
@@ -126,32 +135,85 @@ void main() {
     },
   );
 
-  test('Given Retry fix\'s agent, '
-      'when Esc is pressed in it, '
-      'then its thread gets no line.', () async {
-    final backend = FakeBackend(chats: [FailedState.blocked]);
-    final changes = <ThreadChange>[];
-    final watching = backend
-        .watchThread(ChatState.retryFix.id)
-        .listen(changes.add);
-    addTearDown(watching.cancel);
+  group(
+    "Given Retry fix's agent's terminal watched from a desktop's view 131 by 60,",
+    () {
+      late FakeBackend backend;
+      late List<TerminalEvent> desktop;
 
-    await backend.keys(ChatState.retryFix.id, 'esc');
-    await Future<void>.delayed(Duration.zero);
+      setUp(() async {
+        backend = FakeBackend(chats: [FailedState.blocked]);
+        desktop = [];
+        final watch = backend
+            .terminal(
+              ChatState.retryFix.id,
+              Stream.value(const TerminalViewSized(cols: 131, rows: 60)),
+            )
+            .listen(desktop.add);
+        addTearDown(watch.cancel);
+        await pumpEventQueue();
+      });
 
-    expect(changes, isEmpty);
-  });
+      test(
+        "when a phone's view 56 by 40 watches it too, "
+        'then the desktop hears it take the narrower size, narrow.',
+        () async {
+          final phone = backend
+              .terminal(
+                ChatState.retryFix.id,
+                Stream.value(const TerminalViewSized(cols: 56, rows: 40)),
+              )
+              .listen((_) {});
+          addTearDown(phone.cancel);
+          await pumpEventQueue();
 
-  test('Given Retry fix\'s agent, '
-      'when ! is pressed in it, '
-      'then the press fails and nothing is pressed.', () async {
-    final backend = FakeBackend(chats: [FailedState.blocked]);
+          expect(desktop, [
+            const TerminalSized(cols: 131, rows: 60),
+            const TerminalSized(cols: 56, rows: 40, narrow: true),
+          ]);
+        },
+      );
 
-    final press = backend.keys(ChatState.retryFix.id, '!');
+      test("when a second desktop's view 131 by 40 watches it too, "
+          'then the first hears it take the shorter size.', () async {
+        final second = backend
+            .terminal(
+              ChatState.retryFix.id,
+              Stream.value(const TerminalViewSized(cols: 131, rows: 40)),
+            )
+            .listen((_) {});
+        addTearDown(second.cancel);
+        await pumpEventQueue();
 
-    await expectLater(press, throwsArgumentError);
-    expect(backend.pressed, isEmpty);
-  });
+        expect(desktop, [
+          const TerminalSized(cols: 131, rows: 60),
+          const TerminalSized(cols: 131, rows: 40),
+        ]);
+      });
+
+      test(
+        "when a phone's view 56 by 40 watches it too and lets go, "
+        "then the desktop hears it narrowed, then back at the desktop's size.",
+        () async {
+          final phone = backend
+              .terminal(
+                ChatState.retryFix.id,
+                Stream.value(const TerminalViewSized(cols: 56, rows: 40)),
+              )
+              .listen((_) {});
+          await pumpEventQueue();
+          await phone.cancel();
+          await pumpEventQueue();
+
+          expect(desktop, [
+            const TerminalSized(cols: 131, rows: 60),
+            const TerminalSized(cols: 56, rows: 40, narrow: true),
+            const TerminalSized(cols: 131, rows: 60),
+          ]);
+        },
+      );
+    },
+  );
 
   test(
     'Given the server\'s line that a second agent was stopped, told to Retry fix, '

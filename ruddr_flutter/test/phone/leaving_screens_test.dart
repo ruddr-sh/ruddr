@@ -17,6 +17,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/terminal.dart';
 import 'emergency_test.dart' as emergency;
 
 /// What the phone's frame reads what it shows from.
@@ -160,7 +161,7 @@ void main() {
           );
           await emergency.pumpThrough(tester);
 
-          expect(backend.pressed, isEmpty);
+          expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
         },
       );
 
@@ -186,7 +187,7 @@ void main() {
         await tester.testTextInput.receiveAction(TextInputAction.done);
         await emergency.pumpThrough(tester);
 
-        expect(backend.pressed, isEmpty);
+        expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
       });
     },
   );
@@ -214,7 +215,7 @@ void main() {
       await tester.tap(emergency.onScreen(find.text('Esc')));
       await emergency.pumpThrough(tester);
 
-      expect(backend.pressed, [(ChatState.retryFix.id, 'esc')]);
+      expect(backend.typedIn(ChatState.retryFix.id), keyBytes.esc);
     },
   );
 

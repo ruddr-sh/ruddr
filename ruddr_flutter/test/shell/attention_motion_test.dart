@@ -195,7 +195,7 @@ void main() {
 
     expect(find.text('Send Ctrl+C to the agent?'), findsOneWidget);
     expect(drawnShareOf(tester, find.byType(AskCtrlCBox)), 1);
-    expect(backend.pressed, isEmpty);
+    expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
     expect(tester.hasRunningAnimations, isFalse);
   });
 

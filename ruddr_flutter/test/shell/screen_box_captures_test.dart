@@ -144,7 +144,9 @@ void main() {
     'then the capture is the size of a phone drawing.',
     (tester) async {
       await showPhoneScreen(tester, retryFix());
-      await tester.tap(terminalIn(find.byType(EmergencyScreen)));
+      await tester.tapAt(
+        terminalShows(tester, find.byType(EmergencyScreen)).center,
+      );
       await tester.pump(kDoubleTapTimeout);
       await settle(tester);
 

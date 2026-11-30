@@ -634,29 +634,34 @@ class FakeApi implements ServerApi {
   }
 
   /// Each watch of a chat's terminal, in order ([terminal]): what the test
-  /// sends on it as the server, and how much of its output it was told was
-  /// drawn, each count in order. One the server refused isn't among them.
+  /// sends on it as the server, and what its view told it, each in order:
+  /// its size, how much of its output was drawn, and what was typed. One
+  /// the server refused isn't among them.
   final terminalWatches =
-      <({StreamController<wire.TerminalEvent> events, List<int> drawn})>[];
+      <
+        ({
+          StreamController<wire.TerminalEvent> events,
+          List<wire.TerminalView> told,
+        })
+      >[];
 
   /// What fails each watch of a terminal in place of its events, as the
   /// server's refusal; none while null.
   Object? terminalRefusal;
 
   @override
-  Stream<wire.TerminalEvent> terminal(int chatId, Stream<int> drawn) {
+  Stream<wire.TerminalEvent> terminal(
+    int chatId,
+    Stream<wire.TerminalView> view,
+  ) {
     calls.add(['terminal', chatId]);
     if (terminalRefusal case final refusal?) return Stream.error(refusal);
     final events = StreamController<wire.TerminalEvent>();
-    final told = <int>[];
-    drawn.listen(told.add);
-    terminalWatches.add((events: events, drawn: told));
+    final told = <wire.TerminalView>[];
+    view.listen(told.add);
+    terminalWatches.add((events: events, told: told));
     return events.stream;
   }
-
-  @override
-  Future<void> keys(String agentId, String key) async =>
-      calls.add(['keys', agentId, key]);
 
   /// Each launch's request, whole, in order: its model and effort among the
   /// rest (S85).

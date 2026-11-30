@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
@@ -9,26 +7,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
+import '../support/images.dart' show setClipboardText, setSlowClipboardText;
 import '../support/motion.dart';
 import '../support/terminal.dart';
 import 'chat_keyboard_races_test.dart' as races;
 import 'leaving_chat_test.dart' as leaving;
-
-/// A backend whose first key waits on [first], as a terminal slow to take
-/// it, while the agent's screen shows the failed state's text.
-class PendingKey extends FakeBackend {
-  PendingKey({super.chats}) {
-    screens[ChatState.retryFix.id] = FailedState.screen;
-  }
-
-  final first = Completer<void>();
-
-  @override
-  Future<void> keys(ChatId chat, String key) async {
-    pressed.add((chat, key));
-    if (pressed.length == 1) await first.future;
-  }
-}
+import 'live_terminal_test.dart' show letItDraw;
+import 'screen_view_test.dart' show openRetryFixScreen, pressAltGr, pressCtrlC;
 
 /// Opens [chat], then its screen from its card, and clicks into its
 /// terminal, which takes the keys.
@@ -44,121 +29,352 @@ Future<void> showScreenWithKeys(WidgetTester tester, ChatId chat) async {
   await clickIntoScreen(tester);
 }
 
-/// Goes back from the screen to its chat.
-Future<void> backToChat(WidgetTester tester) async {
-  await tester.tap(
-    find.descendant(of: find.byType(ScreenView), matching: find.text('Chat')),
-  );
-  await tester.pump();
-  await tester.pump(motionLimit);
-  await tester.pump();
-}
-
-/// Opens the screen again from the chat's card, and clicks into its
-/// terminal again.
-Future<void> openScreenAgainWithKeys(WidgetTester tester) async {
-  await tester.tap(find.text('Open screen'));
-  await tester.pump();
-  await tester.pump(motionLimit);
-  await tester.pump();
-  await clickIntoScreen(tester);
-}
-
 /// Clicks into the agent's screen, which takes the keys.
 Future<void> clickIntoScreen(WidgetTester tester) =>
     clickIntoTerminal(tester, find.byType(ScreenView));
 
-/// Fails the first key, and takes the failure it reports.
-Future<Object?> failFirstKey(WidgetTester tester, PendingKey backend) async {
-  backend.first.completeError(StateError('terminal disconnected'));
+/// Retry fix's agent, its screen showing the failed state's.
+FakeBackend retryFix() => FakeBackend(
+  chats: FailedState.atRest(FailedState.blocked),
+  threads: {ChatState.retryFix.id: FailedState.thread},
+)..screens[ChatState.retryFix.id] = FailedState.screen;
+
+/// Opens Retry fix's screen on [backend], its program printing [output]
+/// once it shows, and clicks into its terminal, which takes the keys.
+Future<void> openWithKeysAfter(
+  WidgetTester tester,
+  FakeBackend backend,
+  List<String> output,
+) async {
+  await openRetryFixScreen(tester, backend);
+  for (final printed in output) {
+    backend.printOnTerminal(ChatState.retryFix.id, printed);
+    await tester.pump();
+  }
+  await clickIntoScreen(tester);
+}
+
+/// Presses Ctrl+V.
+Future<void> pressCtrlV(WidgetTester tester) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
   await tester.pump();
-  return tester.takeException();
+  await tester.pump();
 }
 
 void main() {
-  testWidgets('Given a pressed in the screen and still being sent, '
-      'and b pressed after it, '
-      'when the key a fails, '
-      'then nothing more goes to the agent.', (tester) async {
-    final backend = PendingKey(chats: [FailedState.blocked]);
-    await pumpApp(tester, backend: backend);
-    await showScreenWithKeys(tester, ChatState.retryFix.id);
+  testWidgets("Given Retry fix's screen open, its terminal holding your keys, "
+      'when you type a, AltGr+W, b, AltGr+Q and c, '
+      'then the agent gets a?b/c, in the order typed.', (tester) async {
+    final backend = retryFix();
+    await openWithKeysAfter(tester, backend, []);
+
     await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await pressAltGr(tester, LogicalKeyboardKey.keyW, '?');
     await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+    await pressAltGr(tester, LogicalKeyboardKey.keyQ, '/');
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
     await tester.pump();
 
-    await failFirstKey(tester, backend);
-
-    expect(backend.pressed.map((press) => press.$2), ['a']);
+    expect(backend.typedIn(ChatState.retryFix.id), 'a?b/c');
   });
 
-  testWidgets('Given the key a pressed in the screen failed, '
-      'when you press b after it, '
-      'then b goes to the agent.', (tester) async {
-    final backend = PendingKey(chats: [FailedState.blocked]);
-    await pumpApp(tester, backend: backend);
-    await showScreenWithKeys(tester, ChatState.retryFix.id);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
-    await tester.pump();
-    await failFirstKey(tester, backend);
+  testWidgets(
+    "Given Retry fix's screen open, its terminal holding your keys, its program having turned on the cursor keys' application mode, "
+    'when you press the up arrow, '
+    'then the agent gets the up arrow as that mode sends it.',
+    (tester) async {
+      final backend = retryFix();
+      await openWithKeysAfter(tester, backend, ['\x1b[?1h']);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
-    await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
 
-    expect(backend.pressed.map((press) => press.$2), ['a', 'b']);
-  });
+      expect(backend.typedIn(ChatState.retryFix.id), '\x1bOA');
+    },
+  );
 
-  testWidgets('Given a pressed in the screen and still being sent, '
-      'when you go back to the chat, open the screen again, click into it and press b, '
-      'then b goes to the agent only once a has gone.', (tester) async {
-    final backend = PendingKey(chats: [FailedState.blocked]);
-    await pumpApp(tester, backend: backend);
-    await showScreenWithKeys(tester, ChatState.retryFix.id);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
-    await tester.pump();
+  testWidgets(
+    "Given Retry fix's screen open, its terminal holding your keys, its program having turned the cursor keys' application mode on and off again, "
+    'when you press the up arrow, '
+    'then the agent gets the up arrow as the normal mode sends it.',
+    (tester) async {
+      final backend = retryFix();
+      await openWithKeysAfter(tester, backend, ['\x1b[?1h', '\x1b[?1l']);
 
-    await backToChat(tester);
-    await openScreenAgainWithKeys(tester);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
-    await tester.pump();
-    final whileAWaits = [for (final (_, key) in backend.pressed) key];
-    backend.first.complete();
-    await tester.pump();
-    final once = [for (final (_, key) in backend.pressed) key];
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
 
-    expect(
-      [whileAWaits, once],
-      [
-        ['a'],
-        ['a', 'b'],
-      ],
-    );
-  });
+      expect(backend.typedIn(ChatState.retryFix.id), keyBytes.up);
+    },
+  );
 
-  testWidgets('Given a pressed in the screen and still being sent, '
-      'when you press Esc on the screen, '
-      'then Esc goes to the agent only once a has gone.', (tester) async {
-    final backend = PendingKey(chats: [FailedState.blocked]);
-    await pumpApp(tester, backend: backend);
-    await showScreenWithKeys(tester, ChatState.retryFix.id);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
-    await tester.pump();
+  testWidgets(
+    "Given Retry fix's screen open, its terminal holding your keys, its program asking for bracketed paste, git push on the clipboard, "
+    'when you press Ctrl+V, '
+    "then the agent gets git push between the paste's brackets.",
+    (tester) async {
+      final backend = retryFix();
+      await openWithKeysAfter(tester, backend, ['\x1b[?2004h']);
+      setClipboardText(tester, 'git push');
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pump();
-    final whileAWaits = [for (final (_, key) in backend.pressed) key];
-    backend.first.complete();
-    await tester.pump();
-    final once = [for (final (_, key) in backend.pressed) key];
+      await pressCtrlV(tester);
 
-    expect(
-      [whileAWaits, once],
-      [
-        ['a'],
-        ['a', 'esc'],
-      ],
-    );
-  });
+      expect(
+        backend.typedIn(ChatState.retryFix.id),
+        '\x1b[200~git push\x1b[201~',
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen open, its terminal holding your keys, its program not asking for bracketed paste, git push on the clipboard, "
+    'when you press Ctrl+V, '
+    'then the agent gets git push as typed.',
+    (tester) async {
+      final backend = retryFix();
+      await openWithKeysAfter(tester, backend, []);
+      setClipboardText(tester, 'git push');
+
+      await pressCtrlV(tester);
+
+      expect(backend.typedIn(ChatState.retryFix.id), 'git push');
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen open, its terminal holding your keys, its program asking for bracketed paste, git push on a clipboard slow to answer, "
+    'when you press Ctrl+V and then Enter, the clipboard answering after both, '
+    "then the agent gets git push between the paste's brackets, and Enter after it.",
+    (tester) async {
+      final backend = retryFix();
+      await openWithKeysAfter(tester, backend, ['\x1b[?2004h']);
+      final clipboard = setSlowClipboardText(tester, 'git push');
+
+      await pressCtrlV(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      clipboard.complete();
+      await tester.pump();
+
+      expect(
+        backend.typedIn(ChatState.retryFix.id),
+        '\x1b[200~git push\x1b[201~${keyBytes.enter}',
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen open, its terminal holding your keys, git push on a clipboard slow to answer, "
+    'when you press Ctrl+V and go back to the chat, the clipboard answering once the screen closed, '
+    'then nothing goes to the agent.',
+    (tester) async {
+      final backend = retryFix();
+      await openWithKeysAfter(tester, backend, []);
+      final clipboard = setSlowClipboardText(tester, 'git push');
+
+      await pressCtrlV(tester);
+      await tester.tap(find.text('Chat'));
+      await settle(tester);
+      clipboard.complete();
+      await tester.pump();
+
+      expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen opening on a program that pushed kitty's keyboard flags before it, as hc paints it, its terminal holding your keys, "
+    'when you press Esc, '
+    "then the agent gets Esc as kitty's protocol encodes it.",
+    (tester) async {
+      final backend = retryFix()
+        ..screens[ChatState.retryFix.id] = hcPaintKittyPushed;
+      await openWithKeysAfter(tester, backend, []);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      expect(backend.typedIn(ChatState.retryFix.id), '\x1b[27u');
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen opening on a program that pushed kitty's keyboard flags before it, as hc paints it, its terminal holding your keys, the program popping them once it opened, "
+    'when you press Esc, '
+    "then the agent gets Esc's own byte.",
+    (tester) async {
+      final backend = retryFix()
+        ..screens[ChatState.retryFix.id] = hcPaintKittyPushed;
+      await openWithKeysAfter(tester, backend, ['\x1b[<u']);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      expect(backend.typedIn(ChatState.retryFix.id), keyBytes.esc);
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen opening on a program on the alternate screen that pushed kitty's keyboard flags there, as hc paints it, its terminal holding your keys, "
+    'when you press Esc, '
+    "then the agent gets Esc as kitty's protocol encodes it.",
+    (tester) async {
+      final backend = retryFix()
+        ..screens[ChatState.retryFix.id] = hcPaintKittyPushedOnAlternate;
+      await openWithKeysAfter(tester, backend, []);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      expect(backend.typedIn(ChatState.retryFix.id), '\x1b[27u');
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen open on a program that pushed kitty's keyboard flags, as hc painted it, and pushed them again once it opened, its terminal holding your keys, "
+    'when its watch drops while the program pops its second push, hc paints it again, and the program pops its first push before you press Esc, '
+    "then the agent gets Esc's own byte, the new paint's flags all popped.",
+    (tester) async {
+      final backend = retryFix()
+        ..screens[ChatState.retryFix.id] = hcPaintKittyPushed;
+      await openWithKeysAfter(tester, backend, ['\x1b[>1u']);
+
+      backend.dropTerminal(ChatState.retryFix.id);
+      await letItDraw(tester);
+      backend.printOnTerminal(ChatState.retryFix.id, '\x1b[<u');
+      await letItDraw(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      expect(backend.typedIn(ChatState.retryFix.id), keyBytes.esc);
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen open, its terminal holding your keys, its program having pushed kitty's keyboard flags on its main screen, "
+    'when the program goes to the alternate screen and you press Esc, '
+    "then the agent gets Esc's own byte, the alternate screen's flags being its own.",
+    (tester) async {
+      final backend = retryFix();
+      await openWithKeysAfter(tester, backend, ['\x1b[>1u']);
+
+      backend.printOnTerminal(ChatState.retryFix.id, '\x1b[?1049h');
+      await letItDraw(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      expect(backend.typedIn(ChatState.retryFix.id), keyBytes.esc);
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen open, its terminal holding your keys, its program on the alternate screen having pushed kitty's keyboard flags there, "
+    'when the program goes back to the main screen and you press Esc, '
+    "then the agent gets Esc's own byte, the main screen's flags being its own.",
+    (tester) async {
+      final backend = retryFix();
+      await openWithKeysAfter(tester, backend, ['\x1b[?1049h\x1b[>1u']);
+
+      backend.printOnTerminal(ChatState.retryFix.id, '\x1b[?1049l');
+      await letItDraw(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      expect(backend.typedIn(ChatState.retryFix.id), keyBytes.esc);
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen open, its terminal holding your keys, its program having pushed kitty's keyboard flags and then turned their first off, CSI = 1 ; 3 u, "
+    'when you press Esc, '
+    "then the agent gets Esc's own byte.",
+    (tester) async {
+      final backend = retryFix();
+      await openWithKeysAfter(tester, backend, ['\x1b[>1u', '\x1b[=1;3u']);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      expect(backend.typedIn(ChatState.retryFix.id), keyBytes.esc);
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen open, its terminal holding your keys, its program having pushed kitty's keyboard flags with none on, CSI > 0 u, and then turned their first on, CSI = 1 ; 2 u, "
+    'when you press Esc, '
+    "then the agent gets Esc as kitty's protocol encodes it.",
+    (tester) async {
+      final backend = retryFix();
+      await openWithKeysAfter(tester, backend, ['\x1b[>0u', '\x1b[=1;2u']);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      expect(backend.typedIn(ChatState.retryFix.id), '\x1b[27u');
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen open, its terminal holding your keys, its program having pushed kitty's keyboard flags, "
+    'when you press Esc, '
+    "then the agent gets Esc as kitty's protocol encodes it.",
+    (tester) async {
+      final backend = retryFix();
+      await openWithKeysAfter(tester, backend, ['\x1b[>1u']);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      expect(backend.typedIn(ChatState.retryFix.id), '\x1b[27u');
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen open, its terminal holding your keys, its program having pushed kitty's keyboard flags in two outputs, split inside the push, "
+    'when you press Esc, '
+    "then the agent gets Esc as kitty's protocol encodes it.",
+    (tester) async {
+      final backend = retryFix();
+      await openWithKeysAfter(tester, backend, ['\x1b[>', '1u']);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      expect(backend.typedIn(ChatState.retryFix.id), '\x1b[27u');
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen open, its terminal holding your keys, its program having pushed kitty's keyboard flags and popped them, "
+    'when you press Esc, '
+    "then the agent gets Esc's own byte.",
+    (tester) async {
+      final backend = retryFix();
+      await openWithKeysAfter(tester, backend, ['\x1b[>1u', '\x1b[<u']);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      expect(backend.typedIn(ChatState.retryFix.id), keyBytes.esc);
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen open, its terminal holding your keys, its program having pushed kitty's keyboard flags, "
+    'when you press Ctrl+C and then Enter, '
+    "then the agent gets Ctrl+C as kitty's protocol encodes it.",
+    (tester) async {
+      final backend = retryFix();
+      await openWithKeysAfter(tester, backend, ['\x1b[>1u']);
+
+      await pressCtrlC(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+
+      expect(backend.typedIn(ChatState.retryFix.id), '\x1b[99;5u');
+    },
+  );
 
   testWidgets('Given the screen has keyboard focus, '
       'when you press Meta and Down together, '
@@ -173,7 +389,7 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
     await tester.pump();
 
-    expect(backend.pressed, isEmpty);
+    expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
   });
 
   testWidgets('Given the screen has keyboard focus, '
@@ -194,7 +410,7 @@ void main() {
     await tester.pump(motionLimit);
 
     expect(find.text('Send Ctrl+C to the agent?'), findsNothing);
-    expect(backend.pressed, isEmpty);
+    expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
   });
 
   testWidgets(
@@ -225,7 +441,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
 
-      expect(backend.pressed, [(started.id, 'enter')]);
+      expect(backend.typedIn(started.id), keyBytes.enter);
     },
   );
 }

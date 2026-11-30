@@ -168,15 +168,16 @@ void main() {
         'Hello.',
         seed: 'as56',
       );
-      final drawn = StreamController<int>();
-      addTearDown(drawn.close);
+      final view = StreamController<TerminalViewEvent>();
+      addTearDown(view.close);
+      view.add(const TerminalViewSized(cols: 120, rows: 40));
       final printed = StringBuffer();
       final got = Completer<void>();
       var bytesDrawn = 0;
-      final watch = backend.terminal(chat, drawn.stream).listen((event) {
+      final watch = backend.terminal(chat, view.stream).listen((event) {
         if (event case TerminalOutput(:final bytes)) {
           printed.write(utf8.decode(bytes, allowMalformed: true));
-          drawn.add(bytesDrawn += bytes.length);
+          view.add(TerminalDrawn(bytesDrawn += bytes.length));
           if ('$printed'.contains('got: Both widths, please.') &&
               !got.isCompleted) {
             got.complete();
@@ -189,23 +190,6 @@ void main() {
       await got.future.timeout(patience, onTimeout: () {});
 
       expect('$printed', contains('got: Both widths, please.'));
-    },
-  );
-
-  test(
-    'Given the server on a free port over a scratch core with a fake Claude, '
-    'when you press Esc in a chat\'s screen, '
-    'then the server takes the press.',
-    () async {
-      final chat = await startReady(
-        await folderFor('keys'),
-        'Hello.',
-        seed: 'as56',
-      );
-
-      final press = backend.keys(chat, 'esc');
-
-      await expectLater(press, completes);
     },
   );
 

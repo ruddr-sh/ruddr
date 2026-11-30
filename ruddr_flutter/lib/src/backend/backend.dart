@@ -115,27 +115,24 @@ abstract interface class Backend {
   /// agent took it or it expired (SPEC §10).
   Future<void> answer(ChatId chat, Approval approval, {required bool allow});
 
-  /// [chat]'s agent's live terminal, watched, for the screen view (S142;
-  /// shell.md, *The agent's live terminal*): its size, then its output from
+  /// [chat]'s agent's live terminal, watched, for the screen view (S142,
+  /// S228; terminal.md): its size, then its output from hc's history and
   /// the screen it shows now on, a new size before the output drawn at it,
-  /// and its end when its program ends, the last. It only watches: what you
-  /// type goes by [keys], and the agent's terminal is never resized.
+  /// and its end when its program ends, the last.
   ///
-  /// [drawn] tells how many bytes of its output have been drawn, in all, as
-  /// they are: past a mebibyte sent and not drawn, the server sends no more
-  /// until they are, and then paints the screen afresh. A drop of the
-  /// server's connection is watched again, as the other streams are, a
-  /// [TerminalDropped] telling it, after which the count starts again from
-  /// 0. Its end ends it; a refusal, as for a chat with no live agent, ends
-  /// it as [Refused]; cancelling it lets hc's viewer go.
-  Stream<TerminalEvent> terminal(ChatId chat, Stream<int> drawn);
-
-  /// Presses one [key] in [chat]'s agent's terminal: a character [canPress]
-  /// takes, or `enter`, `esc`, `tab`, `shift+tab`, `backspace`, `up`,
-  /// `down`, `left`, `right` or `ctrl+c`. A press leaves no line in the
-  /// thread: the screen shows what it did (shell.md, *Information lines pass
-  /// by*).
-  Future<void> keys(ChatId chat, String key);
+  /// [view] tells the view's size first, as it opens, which the watch waits
+  /// for, and again as it changes: the terminal takes the narrowest open
+  /// view's size ([TerminalViewSized]). It tells how many bytes of the
+  /// output have been drawn, in all, as they are ([TerminalDrawn]): past a
+  /// mebibyte sent and not drawn, the server sends no more until they are,
+  /// and then paints the screen afresh. And it tells what you type, as a
+  /// terminal sends it ([TerminalTyped]). A drop of the server's connection
+  /// is watched again, as the other streams are, a [TerminalDropped]
+  /// telling it, the view's last size told first again, after which the
+  /// count starts again from 0. Its end ends it; a refusal, as for a chat
+  /// with no live agent, ends it as [Refused]; cancelling it lets hc's
+  /// viewer go.
+  Stream<TerminalEvent> terminal(ChatId chat, Stream<TerminalViewEvent> view);
 
   /// Starts [kind]'s agent in [folder] with [task] as its first message, and
   /// [images] with it as [send] sends them, in a new chat whose avatar is
@@ -1181,36 +1178,6 @@ class Refused implements Exception {
 /// does once you confirm.
 class NoFolder extends Refused {
   const NoFolder(super.reason);
-}
-
-/// The keys that aren't characters, by the name [Backend.keys] takes.
-const namedKeys = {
-  'enter',
-  'esc',
-  'tab',
-  'shift+tab',
-  'backspace',
-  'up',
-  'down',
-  'left',
-  'right',
-  'ctrl+c',
-};
-
-/// The punctuation hc presses as itself; it presses no other (hc 0.1.18).
-const _pressedPunctuation = "-.,/';=[]`\\";
-
-/// Whether [Backend.keys] can press [key]: one of [namedKeys], or a letter,
-/// a digit, a space or the punctuation hc types.
-bool canPress(String key) {
-  if (namedKeys.contains(key)) return true;
-  if (key.length != 1) return false;
-  final code = key.codeUnitAt(0);
-  return (code >= 0x41 && code <= 0x5a) ||
-      (code >= 0x61 && code <= 0x7a) ||
-      (code >= 0x30 && code <= 0x39) ||
-      key == ' ' ||
-      _pressedPunctuation.contains(key);
 }
 
 /// The backend the app runs on, which `main` sets.

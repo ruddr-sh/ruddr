@@ -317,17 +317,31 @@ class FakeBackend implements Backend {
   /// The Allow?s answered, in order: their ids, and whether you allowed.
   final answered = <(String, bool)>[];
 
-  /// The keys pressed, in order, as [keys] took them.
-  final pressed = <(ChatId, String)>[];
-
   /// What each chat's agent's screen shows, as text: what its terminal
   /// paints first as a view watches it ([terminal]), each line from the
   /// start of the next.
   final screens = <ChatId, String>{};
 
-  /// Each chat's terminal's size, in cells, as [terminal] tells it first:
-  /// 100 by 30 where none is set.
+  /// Each chat's terminal's size, in cells, where a test holds it at one,
+  /// as hc keeps a size: [terminal] tells it first. With none, the
+  /// terminal takes the narrowest open view's size, as the server sizes it
+  /// (S228).
   final terminalSizes = <ChatId, (int, int)>{};
+
+  /// Each size a view of each chat's terminal told, in order (S228).
+  final terminalViewSizes = <ChatId, List<(int, int)>>{};
+
+  /// What views typed into each chat's terminal, as bytes, in order
+  /// (terminal.md, *Your keys reach the program as bytes*).
+  final terminalTyped = <ChatId, List<int>>{};
+
+  /// What views typed into [chat]'s terminal, as text.
+  String typedIn(ChatId chat) =>
+      utf8.decode(terminalTyped[chat] ?? const [], allowMalformed: true);
+
+  /// The columns below which a terminal is narrower than its screen's
+  /// readers need, as the server tells it (S228; terminal.md, *Its size*).
+  static const readersColumns = 100;
 
   /// How many times a chat's terminal was watched, each view's attach and
   /// each attach again counted.
@@ -1918,75 +1932,138 @@ class FakeBackend implements Backend {
     ];
   }
 
-  /// Watches [chat]'s terminal as the server's backend does: its size, then
-  /// its screen, as [screens] holds it, then what [printOnTerminal] prints
-  /// on it, a size from [resizeTerminal], and its end from [endTerminal],
-  /// after which it closes. [dropTerminal] drops it and watches it again,
-  /// at once: its drop, then its size and screen anew. What [drawn] tells
-  /// lands in [terminalDrawn]. [terminalRefusal] fails it as it opens.
+  /// Watches [chat]'s terminal as the server's backend does, once [view]
+  /// told its first size: its size, then its screen, as [screens] holds it,
+  /// then what [printOnTerminal] prints on it, a size from [resizeTerminal],
+  /// and its end from [endTerminal], after which it closes. Its size is the
+  /// one [terminalSizes] holds, else the narrowest open view's, each view's
+  /// sizes kept in [terminalViewSizes], narrow under [readersColumns]; as a
+  /// view lets go, the others hear the narrowest still open's.
+  /// [dropTerminal] drops it and watches it again, at once: its drop, then
+  /// its size and screen anew. What [view] tells drawn lands in
+  /// [terminalDrawn], and what it types in [terminalTyped].
+  /// [terminalRefusal] fails it as it opens.
   @override
-  Stream<TerminalEvent> terminal(ChatId chat, Stream<int> drawn) =>
-      Stream.multi((listener) {
-        terminalWatches++;
-        if (terminalRefusal case final refusal?) {
-          listener
-            ..addError(refusal)
-            ..closeSync();
-          return;
-        }
-        watchingTerminal.update(chat, (open) => open + 1, ifAbsent: () => 1);
-        void paint() {
-          final (cols, rows) = terminalSizes[chat] ?? (100, 30);
-          listener.add(TerminalSized(cols: cols, rows: rows));
-          if (screens[chat] case final screen? when screen.isNotEmpty) {
-            listener.add(
-              TerminalOutput(utf8.encode(screen.replaceAll('\n', '\r\n'))),
+  Stream<TerminalEvent> terminal(
+    ChatId chat,
+    Stream<TerminalViewEvent> view,
+  ) => Stream.multi((listener) {
+    terminalWatches++;
+    if (terminalRefusal case final refusal?) {
+      listener
+        ..addError(refusal)
+        ..closeSync();
+      return;
+    }
+    watchingTerminal.update(chat, (open) => open + 1, ifAbsent: () => 1);
+    final watch = Object();
+    (int, int)? sized;
+    // The narrowest open view's size, the shorter of two as wide, as the
+    // server's sizer picks it.
+    TerminalSized sizeNow() {
+      final (cols, rows) =
+          terminalSizes[chat] ??
+          [
+            for (final size in _viewSizes[chat]?.values ?? <(int, int)>[]) size,
+          ].reduce(
+            (a, b) => b.$1 < a.$1 || (b.$1 == a.$1 && b.$2 < a.$2) ? b : a,
+          );
+      return TerminalSized(
+        cols: cols,
+        rows: rows,
+        narrow: cols < readersColumns,
+      );
+    }
+
+    void paint() {
+      listener.add(sizeNow());
+      if (screens[chat] case final screen? when screen.isNotEmpty) {
+        listener.add(
+          TerminalOutput(utf8.encode(screen.replaceAll('\n', '\r\n'))),
+        );
+      }
+    }
+
+    StreamSubscription<void>? news;
+    late final StreamSubscription<TerminalViewEvent> told;
+    var open = true;
+    // It lets go at once, waiting on nothing: a widget test's clock never
+    // runs what a cancel's future waits on.
+    void close() {
+      if (!open) return;
+      open = false;
+      watchingTerminal.update(chat, (open) => open - 1);
+      final sizes = _viewSizes[chat];
+      final had = sizes?.remove(watch);
+      unawaited(told.cancel());
+      unawaited(news?.cancel());
+      // Letting go returns it to the narrowest view still open.
+      if (had != null &&
+          terminalSizes[chat] == null &&
+          (sizes?.isNotEmpty ?? false)) {
+        _terminalNews.add((chat, sizeNow()));
+      }
+    }
+
+    told = view.listen((event) {
+      switch (event) {
+        case TerminalViewSized(:final cols, :final rows):
+          terminalViewSizes.putIfAbsent(chat, () => []).add((cols, rows));
+          (_viewSizes[chat] ??= {})[watch] = (cols, rows);
+          final first = sized == null;
+          sized = (cols, rows);
+          if (first) {
+            // The views already open hear it take the narrowest.
+            if (terminalSizes[chat] == null && _viewSizes[chat]!.length > 1) {
+              _terminalNews.add((chat, sizeNow()));
+            }
+            paint();
+            news = _terminalNews.stream.where((news) => news.$1 == chat).listen(
+              (news) {
+                switch (news.$2) {
+                  case final TerminalEnded end:
+                    listener
+                      ..add(end)
+                      ..closeSync();
+                    close();
+                  case final TerminalDropped dropped:
+                    terminalWatches++;
+                    listener.add(dropped);
+                    paint();
+                  case final event:
+                    listener.add(event);
+                }
+              },
             );
+          } else {
+            _terminalNews.add((chat, sizeNow()));
           }
-        }
+        case TerminalDrawn(:final count):
+          terminalDrawn[chat] = count;
+        case TerminalTyped(:final bytes):
+          terminalTyped.putIfAbsent(chat, () => []).addAll(bytes);
+      }
+    });
 
-        paint();
-        final told = drawn.listen((count) => terminalDrawn[chat] = count);
-        late final StreamSubscription<void> news;
-        var open = true;
-        Future<void> close() async {
-          if (!open) return;
-          open = false;
-          watchingTerminal.update(chat, (open) => open - 1);
-          await told.cancel();
-          await news.cancel();
-        }
+    listener.onCancel = close;
+  });
 
-        news = _terminalNews.stream.where((news) => news.$1 == chat).listen((
-          news,
-        ) {
-          switch (news.$2) {
-            case final TerminalEnded end:
-              listener
-                ..add(end)
-                ..closeSync();
-              unawaited(close());
-            case final TerminalDropped dropped:
-              terminalWatches++;
-              listener.add(dropped);
-              paint();
-            case final event:
-              listener.add(event);
-          }
-        });
-        listener.onCancel = close;
-      });
+  /// Each open watch's view's size, by chat.
+  final _viewSizes = <ChatId, Map<Object, (int, int)>>{};
 
   /// Prints [text] on [chat]'s terminal, to each view that watches it, as
   /// its program prints it: escapes, colours and all.
   void printOnTerminal(ChatId chat, String text) =>
       _terminalNews.add((chat, TerminalOutput(utf8.encode(text))));
 
-  /// Resizes [chat]'s terminal to [cols] by [rows], as each view that
-  /// watches it hears, and as the next one does first.
+  /// Resizes [chat]'s terminal to [cols] by [rows], and holds it there, as
+  /// each view that watches it hears, and as the next one does first.
   void resizeTerminal(ChatId chat, int cols, int rows) {
     terminalSizes[chat] = (cols, rows);
-    _terminalNews.add((chat, TerminalSized(cols: cols, rows: rows)));
+    _terminalNews.add((
+      chat,
+      TerminalSized(cols: cols, rows: rows, narrow: cols < readersColumns),
+    ));
   }
 
   /// Ends [chat]'s terminal's program: each watch hears its end, and
@@ -1998,14 +2075,6 @@ class FakeBackend implements Backend {
   /// goes, and watches it again, as the server's backend does.
   void dropTerminal(ChatId chat) =>
       _terminalNews.add((chat, const TerminalDropped()));
-
-  /// Presses [key] as the server does: one the terminal can't take fails,
-  /// and a press leaves no line (shell.md, *Information lines pass by*).
-  @override
-  Future<void> keys(ChatId chat, String key) async {
-    if (!canPress(key)) throw ArgumentError.value(key, 'key', "can't press");
-    pressed.add((chat, key));
-  }
 
   /// Starts a chat as the server does: its row says New chat until the agent
   /// names it, and your task is its first message, which the server keeps

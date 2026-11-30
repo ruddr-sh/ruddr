@@ -38,7 +38,9 @@ Future<void> askWithKeyboardUp(WidgetTester tester, FakeBackend backend) async {
   await settle(tester);
   await tester.tap(find.text('Open screen'));
   await settle(tester);
-  await tester.tap(terminalIn(find.byType(EmergencyScreen)));
+  await tester.tapAt(
+    terminalShows(tester, find.byType(EmergencyScreen)).center,
+  );
   await tester.pump(kDoubleTapTimeout);
   await tester.tap(onScreen(find.text('^C')));
   await settle(tester);
@@ -58,7 +60,7 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
 
-      expect(backend.pressed, isEmpty);
+      expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
       expect(onScreen(find.text('Send Ctrl+C to the agent?')), findsOneWidget);
     });
 
@@ -89,7 +91,7 @@ void main() {
       await tester.tap(onScreen(find.text('Cancel')));
       await settle(tester);
 
-      expect(backend.pressed, isEmpty);
+      expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
     });
 
     testWidgets(
@@ -107,10 +109,7 @@ void main() {
         await tester.testTextInput.receiveAction(TextInputAction.done);
         await tester.pump();
 
-        expect(backend.pressed, [
-          (ChatState.retryFix.id, 'y'),
-          (ChatState.retryFix.id, 'enter'),
-        ]);
+        expect(backend.typedIn(ChatState.retryFix.id), 'y${keyBytes.enter}');
       },
     );
   });

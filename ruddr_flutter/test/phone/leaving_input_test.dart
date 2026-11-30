@@ -55,6 +55,6 @@ void main() {
     await tester.tap(emergency.onScreen(find.text('Esc')));
     await emergency.pumpThrough(tester);
 
-    expect(backend.pressed, isEmpty);
+    expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
   });
 }

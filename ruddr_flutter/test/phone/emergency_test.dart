@@ -1,5 +1,5 @@
 import 'package:clock/clock.dart';
-import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout, kPanSlop;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/phone/emergency_screen.dart';
@@ -51,9 +51,15 @@ Finder get keysNote => onScreen(
   ),
 );
 
+/// The narrow line on the terminal, while it's narrower than the readers
+/// need.
+Finder get narrowLine => onScreen(
+  find.text('A narrow terminal might lead Ruddr to miss a question'),
+);
+
 /// Taps the screen's terminal, which brings the keyboard up for it.
 Future<void> tapTerminal(WidgetTester tester) async {
-  await tester.tap(terminalIn(emergency));
+  await tester.tapAt(terminalShows(tester, emergency).center);
   await tester.pump(kDoubleTapTimeout);
 }
 
@@ -499,13 +505,17 @@ void main() {
       );
     });
 
-    testWidgets('when you drag its terminal sideways, '
+    testWidgets('and its terminal held at 220 columns, wider than the phone, '
+        'when you drag its terminal sideways, '
         'then its lines, which never wrap, pan along.', (tester) async {
       setPhoneDrawingSize(tester);
-      final backend = FakeBackend(
-        chats: FailedState.atRest(FailedState.blocked),
-        threads: {ChatState.retryFix.id: FailedState.thread},
-      )..screens[ChatState.retryFix.id] = FailedState.screen;
+      final backend =
+          FakeBackend(
+              chats: FailedState.atRest(FailedState.blocked),
+              threads: {ChatState.retryFix.id: FailedState.thread},
+            )
+            ..terminalSizes[ChatState.retryFix.id] = (220, 30)
+            ..screens[ChatState.retryFix.id] = FailedState.screen;
       final start = clock.now();
       await pumpApp(
         tester,
@@ -525,7 +535,10 @@ void main() {
       await pumpThrough(tester);
       final before = terminalCell(tester, emergency, line: 0, column: 0).dx;
 
-      await tester.drag(terminalIn(emergency), const Offset(-100, 0));
+      await tester.dragFrom(
+        terminalShows(tester, emergency).center,
+        const Offset(-100, 0),
+      );
       await tester.pump();
 
       expect(
@@ -533,6 +546,84 @@ void main() {
         lessThan(before),
       );
     });
+
+    testWidgets(
+      'and its program on the alternate screen with mouse reporting on, '
+      "when you drag up from its sixth row's second column, three rows' height past the drag's start, "
+      "then the agent gets the wheel turned down three times, at the second column of the row under your finger as it goes.",
+      (tester) async {
+        final backend = FakeBackend(
+          chats: FailedState.atRest(FailedState.blocked),
+          threads: {ChatState.retryFix.id: FailedState.thread},
+        )..screens[ChatState.retryFix.id] = 'ready';
+        await pushRetryFixScreen(tester, backend);
+        backend.printOnTerminal(
+          ChatState.retryFix.id,
+          '\x1b[?1049h\x1b[?1000h\x1b[?1006h',
+        );
+        await tester.pump();
+        await tester.pump();
+        final sixth = terminalCell(tester, emergency, line: 5, column: 1);
+        // A row's height on the phone's screen.
+        final row =
+            sixth.dy - terminalCell(tester, emergency, line: 4, column: 1).dy;
+
+        // Its start, well past a drag's slop, moves nothing, and ends in
+        // the sixth row's middle.
+        final drag = await tester.startGesture(
+          sixth + const Offset(0, kPanSlop * 3),
+        );
+        await drag.moveTo(sixth);
+        for (var turn = 0; turn < 3; turn++) {
+          await drag.moveBy(Offset(0, -row));
+        }
+        await drag.up();
+        await tester.pump();
+
+        expect(
+          backend.typedIn(ChatState.retryFix.id),
+          '\x1b[<65;2;5M\x1b[<65;2;4M\x1b[<65;2;3M',
+        );
+      },
+    );
+
+    testWidgets(
+      'and its terminal held at 220 columns, wider than the phone, its program on the alternate screen with mouse reporting on, '
+      'when you drag its terminal sideways, '
+      'then its lines pan along, and nothing goes to the agent.',
+      (tester) async {
+        final backend =
+            FakeBackend(
+                chats: FailedState.atRest(FailedState.blocked),
+                threads: {ChatState.retryFix.id: FailedState.thread},
+              )
+              ..terminalSizes[ChatState.retryFix.id] = (220, 30)
+              ..screens[ChatState.retryFix.id] = 'ready';
+        await pushRetryFixScreen(tester, backend);
+        backend.printOnTerminal(
+          ChatState.retryFix.id,
+          '\x1b[?1049h\x1b[?1000h\x1b[?1006h',
+        );
+        await tester.pump();
+        await tester.pump();
+        final before = terminalCell(tester, emergency, line: 0, column: 0).dx;
+
+        await tester.dragFrom(
+          terminalShows(tester, emergency).center,
+          const Offset(-100, 0),
+        );
+        await tester.pump();
+
+        expect(
+          (
+            panned:
+                terminalCell(tester, emergency, line: 0, column: 0).dx < before,
+            typed: backend.typedIn(ChatState.retryFix.id),
+          ),
+          (panned: true, typed: ''),
+        );
+      },
+    );
 
     testWidgets(
       'when you drag across its terminal and back to where you touched before lifting, '
@@ -586,7 +677,7 @@ void main() {
 
       await tapTerminal(tester);
 
-      expect(backend.pressed, isEmpty);
+      expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
       expect(tester.testTextInput.isVisible, isTrue);
       expect(
         tester.widget<EditableText>(keyboardField).focusNode.hasFocus,
@@ -905,15 +996,16 @@ void main() {
           await tester.pump();
         }
 
-        expect(backend.pressed, [
-          (ChatState.retryFix.id, 'esc'),
-          (ChatState.retryFix.id, 'tab'),
-          (ChatState.retryFix.id, 'enter'),
-          (ChatState.retryFix.id, 'up'),
-          (ChatState.retryFix.id, 'left'),
-          (ChatState.retryFix.id, 'down'),
-          (ChatState.retryFix.id, 'right'),
-        ]);
+        expect(
+          backend.typedIn(ChatState.retryFix.id),
+          keyBytes.esc +
+              keyBytes.tab +
+              keyBytes.enter +
+              keyBytes.up +
+              keyBytes.left +
+              keyBytes.down +
+              keyBytes.right,
+        );
       });
 
       testWidgets('when you tap ^C, '
@@ -951,7 +1043,7 @@ void main() {
           findsOneWidget,
         );
         expect(boxField.hitTestable(), findsNothing);
-        expect(backend.pressed, isEmpty);
+        expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
       });
 
       testWidgets('when you tap ^C, '
@@ -1059,7 +1151,7 @@ void main() {
         await tester.tap(onScreen(find.text('Send')));
         await pumpThrough(tester);
 
-        expect(backend.pressed, [(ChatState.retryFix.id, 'ctrl+c')]);
+        expect(backend.typedIn(ChatState.retryFix.id), keyBytes.ctrlC);
       });
 
       testWidgets('when you tap ^C and then Cancel, '
@@ -1092,7 +1184,7 @@ void main() {
         await tester.tap(onScreen(find.text('Cancel')));
         await pumpThrough(tester);
 
-        expect(backend.pressed, isEmpty);
+        expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
         expect(boxField.hitTestable(), findsOneWidget);
       });
 
@@ -1128,7 +1220,7 @@ void main() {
         await tester.tap(onScreen(find.text('Esc')), warnIfMissed: false);
         await pumpThrough(tester);
 
-        expect(backend.pressed, isEmpty);
+        expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
       });
 
       testWidgets('when you write y in the box and tap Send, '
@@ -1161,7 +1253,7 @@ void main() {
         await tester.pump();
 
         expect(backend.sent, [(ChatState.retryFix.id, 'y')]);
-        expect(backend.pressed, isEmpty);
+        expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
       });
 
       testWidgets(
@@ -1197,10 +1289,7 @@ void main() {
           await tester.testTextInput.receiveAction(TextInputAction.done);
           await tester.pump();
 
-          expect(backend.pressed, [
-            (ChatState.retryFix.id, 'y'),
-            (ChatState.retryFix.id, 'enter'),
-          ]);
+          expect(backend.typedIn(ChatState.retryFix.id), 'y${keyBytes.enter}');
         },
       );
 
@@ -1228,12 +1317,12 @@ void main() {
           tester.testTextInput.enterText(' ');
           await tester.pump();
 
-          expect(backend.pressed, [(ChatState.retryFix.id, 'backspace')]);
+          expect(backend.typedIn(ChatState.retryFix.id), keyBytes.backspace);
         },
       );
 
       testWidgets('when you tap its terminal and type go? on the keyboard, '
-          'then the agent gets g and o, ? being a character hc can\'t press.', (
+          'then the agent gets go?, its question mark as typed.', (
         tester,
       ) async {
         setPhoneDrawingSize(tester);
@@ -1263,10 +1352,7 @@ void main() {
         tester.testTextInput.enterText('  go?');
         await tester.pump();
 
-        expect(backend.pressed, [
-          (ChatState.retryFix.id, 'g'),
-          (ChatState.retryFix.id, 'o'),
-        ]);
+        expect(backend.typedIn(ChatState.retryFix.id), 'go?');
       });
 
       testWidgets('when the keyboard comes up, '
@@ -1418,7 +1504,7 @@ void main() {
       await tester.tap(find.text('Open screen'));
       await pumpThrough(tester);
 
-      await tester.tap(terminalIn(emergency));
+      await tester.tapAt(terminalShows(tester, emergency).center);
       await tester.pump();
       final shown = drawnOpacityOf(tester, keysNote);
       final moving = tester.hasRunningAnimations;
@@ -1467,6 +1553,75 @@ void main() {
         1,
       );
       expect(tester.hasRunningAnimations, isFalse);
+    },
+  );
+
+  testWidgets("Given Retry fix's agent on the phone, "
+      'when its screen is pushed over its chat, '
+      "then its terminal spans the phone's width, edge to edge.", (
+    tester,
+  ) async {
+    final backend = FakeBackend(
+      chats: FailedState.atRest(FailedState.blocked),
+      threads: {ChatState.retryFix.id: FailedState.thread},
+    )..screens[ChatState.retryFix.id] = FailedState.screen;
+
+    await pushRetryFixScreen(tester, backend);
+
+    final room = terminalShows(tester, emergency);
+    final screen = tester.getRect(emergency);
+    expect(
+      (left: room.left, right: room.right),
+      (left: screen.left, right: screen.right),
+    );
+  });
+
+  testWidgets(
+    "Given Retry fix's agent on the phone, "
+    'when its screen is pushed over its chat, '
+    "then its terminal takes the phone's width, its last column in sight with nothing to pan.",
+    (tester) async {
+      final backend = FakeBackend(
+        chats: FailedState.atRest(FailedState.blocked),
+        threads: {ChatState.retryFix.id: FailedState.thread},
+      )..screens[ChatState.retryFix.id] = FailedState.screen;
+
+      await pushRetryFixScreen(tester, backend);
+
+      final last = terminalSize(tester, emergency).cols - 1;
+      expect(
+        terminalShows(
+          tester,
+          emergency,
+        ).contains(terminalCell(tester, emergency, line: 0, column: last)),
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen pushed on the phone, its terminal sized by the phone's view, narrower than the readers need, "
+    'when you tap its terminal, '
+    'then the narrow line stands above the keys note, the two aligned at its right.',
+    (tester) async {
+      final backend = FakeBackend(
+        chats: FailedState.atRest(FailedState.blocked),
+        threads: {ChatState.retryFix.id: FailedState.thread},
+      )..screens[ChatState.retryFix.id] = FailedState.screen;
+      await pushRetryFixScreen(tester, backend);
+
+      await tapTerminal(tester);
+      await pumpThrough(tester);
+
+      final line = tester.getRect(narrowLine);
+      final note = tester.getRect(keysNote);
+      expect(
+        (
+          above: line.bottom <= note.top,
+          alignedRight: (line.right - note.right).abs() < 0.5,
+        ),
+        (above: true, alignedRight: true),
+      );
     },
   );
 }

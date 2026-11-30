@@ -116,7 +116,7 @@ void main() {
         tester.widget<EditableText>(boxField).controller.text,
         'keep this',
       );
-      expect(backend.pressed, [(ChatState.retryFix.id, 'esc')]);
+      expect(backend.typedIn(ChatState.retryFix.id), keyBytes.esc);
     },
   );
 
@@ -138,14 +138,17 @@ void main() {
     await settle(tester);
     final before = terminalCell(tester, emergency, line: 0, column: 0).dy;
 
-    await tester.drag(terminalIn(emergency), const Offset(0, 200));
+    await tester.dragFrom(
+      terminalShows(tester, emergency).center,
+      const Offset(0, 200),
+    );
     await settle(tester);
 
     expect(
       terminalCell(tester, emergency, line: 0, column: 0).dy,
       greaterThan(before),
     );
-    expect(backend.pressed, isEmpty);
+    expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
   });
 
   testWidgets(
@@ -284,7 +287,7 @@ void main() {
         tester.widget<EditableText>(boxField).controller.text,
         'first draft',
       );
-      expect(backend.pressed, isEmpty);
+      expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
     },
   );
 }

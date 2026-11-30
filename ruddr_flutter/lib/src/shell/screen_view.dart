@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -27,63 +29,18 @@ import 'open_chat.dart';
 import 'window_bar.dart';
 import 'window_keys.dart';
 
-/// What each chat's screen sends its agent. Keys go out one at a time, in
-/// the order pressed, whether or not the screen still shows; one that fails
-/// drops those that waited behind it, which would go in after only a part
-/// of what came before.
-final screenKeysProvider = NotifierProvider.family<ScreenKeys, void, ChatId>(
-  ScreenKeys.new,
-);
-
-class ScreenKeys extends Notifier<void> {
-  ScreenKeys(this.chat);
-
-  final ChatId chat;
-
-  /// The keys that wait to go out, done once the last of them went.
-  Future<void> _out = Future.value();
-
-  /// Moves on with each key that fails, which drops whatever waited behind
-  /// it.
-  var _drops = 0;
-
-  @override
-  void build() {}
-
-  /// Presses [key] in the agent, once the keys before it went.
-  void press(String key) {
-    final backend = ref.read(backendProvider);
-    final drop = _drops;
-    _out = _out.then((_) async {
-      if (drop != _drops) return;
-      try {
-        await backend.keys(chat, key);
-      } catch (error, stack) {
-        _drops++;
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stack,
-            library: 'ruddr',
-            context: ErrorDescription('while pressing a key in the agent'),
-          ),
-        );
-      }
-    });
-  }
-}
-
 /// The agent's screen in place of its chat (the shell page, emergency;
-/// terminal.md): its live terminal, streamed as it changes
-/// ([TerminalScreen]), over the chat's own box, which waits docked at its
-/// foot as a sliver ([BoxSliver]). A click on the sliver slides the box up
-/// over the terminal's prompt, the same composer as the chat's
-/// ([ChatComposer]), with what's staged on its top edge ([StagedOver]), and
-/// it slides back down after a send, or Esc. A click in the terminal takes
-/// the keys, one per press, Ctrl+C asking first in the box's place, until a
-/// click anywhere else, or Ctrl+`, gives them back; they go out in turn
-/// ([screenKeysProvider]). Esc goes back to the chat, unless the terminal
-/// has your keys, which passes it on to the agent.
+/// terminal.md): its live terminal, streamed as it changes, filling the
+/// chat's area under its header edge to edge ([TerminalScreen]), over the
+/// chat's own box, which waits docked at its foot as a sliver
+/// ([BoxSliver]). A click on the sliver slides the box up over the
+/// terminal's prompt, the same composer as the chat's ([ChatComposer]),
+/// with what's staged on its top edge ([StagedOver]), and it slides back
+/// down after a send, or Esc. A click in the terminal takes the keys, each
+/// press going to it as bytes ([LiveTerminal.press]), Ctrl+C asking first
+/// in the box's place, until a click anywhere else, or Ctrl+`, gives them
+/// back. Esc goes back to the chat, unless the terminal has your keys,
+/// which passes it on to the agent.
 class ScreenView extends HookConsumerWidget {
   const ScreenView({super.key, required this.known, required this.chat});
 
@@ -93,10 +50,9 @@ class ScreenView extends HookConsumerWidget {
 
   final Chat chat;
 
-  /// How tall it is at the least: its header, 49 px, and the room above the
-  /// screen's text, 16, and under it, where the box waits docked, the text
-  /// then having none.
-  static const least = 49.0 + 16 + _dock;
+  /// How tall it is at the least: its header, 49 px, and the room under the
+  /// terminal, where the box waits docked, the terminal then having none.
+  static const least = 49.0 + _dock;
 
   /// The room under the terminal, where the box waits docked (`.dockpad`):
   /// its sliver, and a gap above it, so that at rest the sliver never
@@ -109,7 +65,7 @@ class ScreenView extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final keys = ref.read(screenKeysProvider(chat.id).notifier);
+    LiveTerminal live() => ref.read(liveTerminalProvider(chat.id).notifier);
     final asking = useState(false);
     // The box slid up, by the ask that put you in it; null while it waits
     // docked.
@@ -156,7 +112,7 @@ class ScreenView extends HookConsumerWidget {
 
     void askedCtrlC(bool yes) {
       asking.value = false;
-      if (yes) keys.press('ctrl+c');
+      if (yes) live().press('ctrl+c');
       focus.requestFocus();
     }
 
@@ -284,7 +240,7 @@ class ScreenView extends HookConsumerWidget {
               children: [
                 Positioned.fill(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, _dock),
+                    padding: const EdgeInsets.only(bottom: _dock),
                     child: TapRegion(
                       groupId: keysGroup,
                       onTapOutside: (_) => giveBack(),
@@ -297,9 +253,10 @@ class ScreenView extends HookConsumerWidget {
                           if (key == 'ctrl+c') {
                             asking.value = true;
                           } else {
-                            keys.press(key);
+                            live().press(key);
                           }
                         },
+                        onPaste: (text) => live().paste(text),
                         asking: asking.value,
                         onAnswer: askedCtrlC,
                       ),
@@ -434,6 +391,76 @@ class BoxSliver extends StatelessWidget {
   }
 }
 
+/// The muted notes at the terminal's top right, right-aligned, taking no
+/// click: first the narrow line while the terminal is [narrow] (n21, n32),
+/// standing at once as the terminal's first size tells it and fading as
+/// that changes later, then, while your keys go to it, the keys note
+/// ([KeysNote]), whose second line says how they come back, [giveBack].
+class TerminalNotes extends StatelessWidget {
+  const TerminalNotes({
+    super.key,
+    required this.narrow,
+    required this.keys,
+    required this.giveBack,
+  });
+
+  /// Whether the terminal is narrow; null until its size is told.
+  final bool? narrow;
+  final bool keys;
+  final String giveBack;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (narrow case final narrow?) NarrowNote(shown: narrow),
+          KeysNote(shown: keys, giveBack: giveBack),
+        ],
+      ),
+    );
+  }
+}
+
+/// The muted line at the terminal's top right while it's narrower than the
+/// agent's screen's readers need, [shown] (`.narrow`; terminal.md, *Its
+/// size*). It fades in as the terminal narrows, opening its room above the
+/// keys note, and fades out as it widens, its room folding away.
+class NarrowNote extends StatelessWidget {
+  const NarrowNote({super.key, required this.shown});
+
+  final bool shown;
+
+  /// The room between it and the keys note under it.
+  static const _gap = 5.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return StateFade(
+      on: shown,
+      builder: (context, t, line) => t == 0
+          ? const SizedBox.shrink()
+          : ClipRect(
+              child: Align(
+                alignment: Alignment.topRight,
+                heightFactor: t,
+                child: Opacity(opacity: t, child: line),
+              ),
+            ),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: _gap),
+        child: Text(
+          'A narrow terminal might lead Ruddr to miss a question',
+          softWrap: false,
+          style: TextStyle(fontSize: 11, color: Palette.of(context).ink3),
+        ),
+      ),
+    );
+  }
+}
+
 /// The muted note at the terminal's top right while your keys go to it
 /// (`.kmute`; terminal.md, n25), right-aligned on two lines: the second
 /// says how they come back, [giveBack]. It fades in as the terminal takes
@@ -456,11 +483,7 @@ class KeysNote extends StatelessWidget {
           'Your keys go to the terminal as you type.\n$giveBack',
           textAlign: TextAlign.right,
           softWrap: false,
-          style: TextStyle(
-            fontSize: 11.5,
-            height: 1.5,
-            color: palette.screenDim,
-          ),
+          style: TextStyle(fontSize: 11.5, height: 1.5, color: palette.ink3),
         ),
       ),
     );
@@ -485,7 +508,7 @@ TextSpan screenSpan(String text, Palette palette) {
   );
 }
 
-/// The key [Backend.keys] presses for [event], with Shift held as
+/// The key [LiveTerminal.press] presses for [event], with Shift held as
 /// [shifted], Ctrl as [ctrl] and Alt as [alt]: a named key, or the
 /// character it types. Ctrl with Alt is how Windows reports AltGr, so a key
 /// that types a character with both held types that character, and is
@@ -498,10 +521,14 @@ String? keyOf(
   required bool alt,
 }) {
   final key = event.logicalKey;
-  final character = event.character;
-  if (ctrl && alt) {
-    return character != null && canPress(character) ? character : null;
-  }
+  final character = switch (event.character) {
+    // A control character is a key's own, named below.
+    final typed?
+        when typed.runes.every((rune) => rune >= 0x20 && rune != 0x7f) =>
+      typed,
+    _ => null,
+  };
+  if (ctrl && alt) return character;
   if (alt) return null;
   if (ctrl) return key == LogicalKeyboardKey.keyC ? 'ctrl+c' : null;
   if (key == LogicalKeyboardKey.enter ||
@@ -515,22 +542,24 @@ String? keyOf(
   if (key == LogicalKeyboardKey.arrowDown) return 'down';
   if (key == LogicalKeyboardKey.arrowLeft) return 'left';
   if (key == LogicalKeyboardKey.arrowRight) return 'right';
-  if (character != null && canPress(character)) return character;
-  return null;
+  return character;
 }
 
-/// The agent's live terminal on its ground (app.css's `.screen`;
-/// [TerminalScreen]), whose lines never wrap and which scrolls both ways.
-/// A click in it, [onClick], takes the keys, and then each key goes to the
-/// agent but Ctrl+`, which gives them back, [onGiveBack]; a drag only
-/// selects. The keys note stands at its top right while they're yours.
-class _Screen extends HookWidget {
+/// The agent's live terminal on the chat's ground, edge to edge
+/// ([TerminalScreen]), whose lines never wrap. A click in it, [onClick],
+/// takes the keys, and then each key goes to the agent but Ctrl+`, which
+/// gives them back, [onGiveBack], and Ctrl+V, Shift+Insert or ⌘V, which
+/// paste the clipboard's text, [onPaste]; a drag only selects. The narrow
+/// line stands at its top right while the terminal is narrow, and the keys
+/// note while they're yours.
+class _Screen extends HookConsumerWidget {
   const _Screen({
     required this.chat,
     required this.focus,
     required this.onClick,
     required this.onGiveBack,
     required this.onKey,
+    required this.onPaste,
     required this.asking,
     required this.onAnswer,
   });
@@ -544,14 +573,19 @@ class _Screen extends HookWidget {
   final VoidCallback onGiveBack;
   final void Function(String key) onKey;
 
+  /// Pastes the clipboard's text, as it comes.
+  final void Function(Future<String?> text) onPaste;
+
   /// Whether Ctrl+C waits for your yes, which Enter gives and Esc takes back.
   final bool asking;
   final void Function(bool send) onAnswer;
 
   @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
     final yours = useListenable(focus).hasFocus;
+    final narrow = ref.watch(
+      liveTerminalProvider(chat).select((screen) => screen.narrow),
+    );
     return ClickBeside(
       onClick: onClick,
       child: Focus(
@@ -563,6 +597,16 @@ class _Screen extends HookWidget {
           // VS Code's own terminal.
           if (Keys.terminal.accepts(event, keyboard)) {
             onGiveBack();
+            return KeyEventResult.handled;
+          }
+          // A paste goes as the terminal pastes, bracketed once the program
+          // asks for it, before what you type after it.
+          if (!asking && _pastes(event, keyboard)) {
+            onPaste(
+              Clipboard.getData(
+                Clipboard.kTextPlain,
+              ).then((data) => data?.text),
+            );
             return KeyEventResult.handled;
           }
           // The terminal presses no key with Meta, and one held with it
@@ -583,38 +627,42 @@ class _Screen extends HookWidget {
           onKey(key);
           return KeyEventResult.handled;
         },
-        child: Container(
-          clipBehavior: Clip.hardEdge,
-          decoration: BoxDecoration(
-            color: palette.screenBg,
-            borderRadius: BorderRadius.circular(Radii.card),
-          ),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              TerminalScreen(
-                chat: chat,
-                fontSize: 12.5,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
-                ),
-                focus: focus,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            TerminalScreen(
+              chat: chat,
+              fontSize: 12.5,
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+              focus: focus,
+            ),
+            Positioned(
+              top: 8,
+              right: 12,
+              child: TerminalNotes(
+                narrow: narrow,
+                keys: yours,
+                giveBack: 'Press Ctrl+` to give the input back.',
               ),
-              Positioned(
-                top: 8,
-                right: 12,
-                child: KeysNote(
-                  shown: yours,
-                  giveBack: 'Press Ctrl+` to give the input back.',
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
+}
+
+/// Whether [event] pastes the clipboard, as a terminal takes Ctrl+V,
+/// Shift+Insert, and ⌘V on the Mac, [keyboard] holding them.
+bool _pastes(KeyEvent event, HardwareKeyboard keyboard) {
+  final key = event.logicalKey;
+  if (key == LogicalKeyboardKey.insert) {
+    return keyboard.isShiftPressed &&
+        !keyboard.isControlPressed &&
+        !keyboard.isAltPressed;
+  }
+  if (key != LogicalKeyboardKey.keyV || keyboard.isAltPressed) return false;
+  return keyboard.isControlPressed != keyboard.isMetaPressed;
 }
 
 /// Ctrl+C's question in the box's place (terminal.md): on the box's ground

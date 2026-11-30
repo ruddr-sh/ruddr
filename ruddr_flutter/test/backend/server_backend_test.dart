@@ -297,23 +297,6 @@ void main() {
       ]);
     });
 
-    test('when you press Esc in its screen, '
-        'then t8 gets the press.', () async {
-      await backend.keys(ChatState.search.id, 'esc');
-
-      expect(api.calls, [
-        ['keys', 't8', 'esc'],
-      ]);
-    });
-
-    test('when you press a key hc can\'t, '
-        'then the press fails and nothing goes.', () async {
-      final press = backend.keys(ChatState.search.id, '!');
-
-      expect(press, throwsArgumentError);
-      expect(api.calls, isEmpty);
-    });
-
     test(
       'when its terminal is watched and the server sends its size and its output, '
       "then Search's chat's terminal comes, its size and its output each as the app's own.",
@@ -439,63 +422,73 @@ void main() {
       },
     );
 
-    group("when its terminal is watched and the server's connection drops,", () {
-      late List<TerminalEvent> heard;
-      late StreamController<int> drawn;
+    group(
+      "when its terminal is watched from a view 131 by 60 and the server's connection drops,",
+      () {
+        late List<TerminalEvent> heard;
+        late StreamController<TerminalViewEvent> view;
 
-      setUp(() async {
-        heard = [];
-        drawn = StreamController<int>();
-        final watch = backend
-            .terminal(ChatState.search.id, drawn.stream)
-            .listen(heard.add);
-        addTearDown(watch.cancel);
-        await pumpEventQueue();
-        api.terminalWatches.single.events.add(
-          wire.TerminalEvent(
-            kind: wire.TerminalEventKind.size,
-            cols: 120,
-            rows: 40,
-          ),
-        );
-        drawn.add(512);
-        await pumpEventQueue();
-        api.terminalWatches.single.events.addError(
-          const wire.WebSocketClosedException(),
-        );
-        await api.terminalWatches.single.events.close();
-        await pumpEventQueue();
-        api.terminalWatches.last.events.add(
-          wire.TerminalEvent(
-            kind: wire.TerminalEventKind.size,
-            cols: 100,
-            rows: 30,
-          ),
-        );
-        drawn.add(64);
-        await pumpEventQueue();
-      });
+        setUp(() async {
+          heard = [];
+          view = StreamController<TerminalViewEvent>();
+          final watch = backend
+              .terminal(ChatState.search.id, view.stream)
+              .listen(heard.add);
+          addTearDown(watch.cancel);
+          view.add(const TerminalViewSized(cols: 131, rows: 60));
+          await pumpEventQueue();
+          api.terminalWatches.single.events.add(
+            wire.TerminalEvent(
+              kind: wire.TerminalEventKind.size,
+              cols: 120,
+              rows: 40,
+            ),
+          );
+          view.add(const TerminalDrawn(512));
+          await pumpEventQueue();
+          api.terminalWatches.single.events.addError(
+            const wire.WebSocketClosedException(),
+          );
+          await api.terminalWatches.single.events.close();
+          await pumpEventQueue();
+          api.terminalWatches.last.events.add(
+            wire.TerminalEvent(
+              kind: wire.TerminalEventKind.size,
+              cols: 100,
+              rows: 30,
+            ),
+          );
+          view.add(const TerminalDrawn(64));
+          await pumpEventQueue();
+        });
 
-      test(
-        "then it is watched again, the drop told between the two watches' events.",
-        () {
-          expect(api.terminalWatches, hasLength(2));
-          expect(heard, [
-            const TerminalSized(cols: 120, rows: 40),
-            const TerminalDropped(),
-            const TerminalSized(cols: 100, rows: 30),
-          ]);
-        },
-      );
+        test(
+          "then it is watched again, the drop told between the two watches' events.",
+          () {
+            expect(api.terminalWatches, hasLength(2));
+            expect(heard, [
+              const TerminalSized(cols: 120, rows: 40),
+              const TerminalDropped(),
+              const TerminalSized(cols: 100, rows: 30),
+            ]);
+          },
+        );
 
-      test(
-        'then each count of what was drawn goes to the watch open when it was told.',
-        () {
-          expect(api.terminalWatches.first.drawn, [512]);
-          expect(api.terminalWatches.last.drawn, [64]);
-        },
-      );
-    });
+        test(
+          "then each watch hears the view's size first, then each count of what was drawn while it was open.",
+          () {
+            expect(api.terminalWatches.first.told.map(toldOf), [
+              ['size', 131, 60],
+              ['drawn', 512],
+            ]);
+            expect(api.terminalWatches.last.told.map(toldOf), [
+              ['size', 131, 60],
+              ['drawn', 64],
+            ]);
+          },
+        );
+      },
+    );
 
     test('when the server refuses its terminal, '
         'then the watch fails with the server\'s words.', () async {
@@ -520,16 +513,56 @@ void main() {
       );
     });
 
-    test('when the app tells how much of its terminal it drew, '
-        'then the server hears each count, in order.', () async {
-      final watch = backend
-          .terminal(ChatState.search.id, Stream.fromIterable([512, 2048]))
-          .listen((_) {});
-      addTearDown(watch.cancel);
-      await pumpEventQueue();
+    test(
+      "when the app's view tells its size, how much of its terminal it drew and what you typed, "
+      'then the server hears each, in order.',
+      () async {
+        final watch = backend
+            .terminal(
+              ChatState.search.id,
+              Stream.fromIterable([
+                const TerminalViewSized(cols: 131, rows: 60),
+                const TerminalDrawn(512),
+                TerminalTyped(utf8.encode('?')),
+                const TerminalDrawn(2048),
+              ]),
+            )
+            .listen((_) {});
+        addTearDown(watch.cancel);
+        await pumpEventQueue();
 
-      expect(api.terminalWatches.single.drawn, [512, 2048]);
-    });
+        expect(api.terminalWatches.single.told.map(toldOf), [
+          ['size', 131, 60],
+          ['drawn', 512],
+          ['input', '?'],
+          ['drawn', 2048],
+        ]);
+      },
+    );
+
+    test(
+      'when its terminal is watched and the server sends a size narrower than the readers need, '
+      "then Search's chat's terminal comes at that size, narrow.",
+      () async {
+        final heard = <TerminalEvent>[];
+        final watch = backend
+            .terminal(ChatState.search.id, const Stream.empty())
+            .listen(heard.add);
+        addTearDown(watch.cancel);
+        await pumpEventQueue();
+        api.terminalWatches.single.events.add(
+          wire.TerminalEvent(
+            kind: wire.TerminalEventKind.size,
+            cols: 56,
+            rows: 40,
+            narrow: true,
+          ),
+        );
+        await pumpEventQueue();
+
+        expect(heard, [const TerminalSized(cols: 56, rows: 40, narrow: true)]);
+      },
+    );
 
     test('when you allow its Allow?, '
         'then the server gets the answer for it.', () async {
@@ -916,3 +949,13 @@ void main() {
     });
   });
 }
+
+/// What a terminal's view told its watch: its kind's name, then its size,
+/// its count drawn, or what was typed, as text.
+List<Object?> toldOf(wire.TerminalView view) => [
+  view.kind.name,
+  ?view.cols,
+  ?view.rows,
+  ?view.drawn,
+  if (view.bytes case final bytes?) utf8.decode(Uint8List.sublistView(bytes)),
+];

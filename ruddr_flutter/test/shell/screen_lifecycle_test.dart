@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
@@ -13,18 +11,6 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/terminal.dart';
-
-class PendingKey extends FakeBackend {
-  PendingKey({super.chats});
-
-  final first = Completer<void>();
-
-  @override
-  Future<void> keys(ChatId chat, String key) async {
-    pressed.add((chat, key));
-    if (pressed.length == 1) await first.future;
-  }
-}
 
 Finder screenWords(String text) => find.descendant(
   of: find.byType(ScreenView),
@@ -95,41 +81,20 @@ void main() {
     );
   });
 
-  testWidgets('Given a pressed in the screen and still being sent, '
-      'when you press b and Enter before that key returns, '
-      'then each reaches the terminal in order.', (tester) async {
-    final backend = PendingKey(chats: [FailedState.blocked]);
+  testWidgets("Given Retry fix's screen open, its terminal holding your keys, "
+      'when you press a, b and Enter, '
+      'then each reaches the terminal in order, as its bytes.', (tester) async {
+    final backend = FakeBackend(chats: [FailedState.blocked])
+      ..screens[ChatState.retryFix.id] = FailedState.screen;
     await pumpApp(tester, backend: backend);
     await showScreenWithKeys(tester, ChatState.retryFix.id);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
-    await tester.pump();
 
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    backend.first.complete();
     await tester.pump();
 
-    expect(backend.pressed.map((press) => press.$2), ['a', 'b', 'enter']);
-  });
-
-  testWidgets('Given n pressed in the screen and still being sent, '
-      'and o and Enter pressed after it, '
-      'when that key fails, '
-      'then o and Enter are not sent as a different command.', (tester) async {
-    final backend = PendingKey(chats: [FailedState.blocked]);
-    await pumpApp(tester, backend: backend);
-    await showScreenWithKeys(tester, ChatState.retryFix.id);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyO);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
-
-    backend.first.completeError(StateError('terminal disconnected'));
-    await tester.pump();
-    final error = tester.takeException();
-
-    expect(error, isA<StateError>());
-    expect(backend.pressed.map((press) => press.$2), ['n']);
+    expect(backend.typedIn(ChatState.retryFix.id), 'ab${keyBytes.enter}');
   });
 
   testWidgets('Given the screen has keyboard focus, '
@@ -145,7 +110,7 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
     await tester.pump();
 
-    expect(backend.pressed, isEmpty);
+    expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
   });
 
   testWidgets("Given Retry fix's agent's screen open, "
@@ -186,7 +151,7 @@ void main() {
     await tester.pump();
 
     expect(fading, 1);
-    expect(backend.pressed, isEmpty);
+    expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
   });
 
   testWidgets('Given the screen has keyboard focus, '
@@ -205,7 +170,7 @@ void main() {
     await tester.pump();
 
     expect(fading, 1);
-    expect(backend.pressed, isEmpty);
+    expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
   });
 
   testWidgets('Given you wrote in the screen\'s box, slid up, '
@@ -243,11 +208,11 @@ void main() {
     final fading = find.byType(ScreenView).evaluate().length;
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
-    final pressed = [...backend.pressed];
+    final typed = backend.typedIn(ChatState.retryFix.id);
     await tester.pump(motionLimit);
 
     expect(fading, 1);
-    expect(pressed, isEmpty);
+    expect(typed, isEmpty);
   });
 
   testWidgets('Given the screen has keyboard focus, '
@@ -262,10 +227,10 @@ void main() {
     await tester.pump(midMotion);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
-    final pressed = [...backend.pressed];
+    final typed = backend.typedIn(ChatState.retryFix.id);
     await tester.pump(motionLimit);
 
-    expect(pressed, isEmpty);
+    expect(typed, isEmpty);
   });
 
   testWidgets('Given the screen has keyboard focus, '
@@ -281,7 +246,7 @@ void main() {
     await tester.pump();
     await tester.pump(motionLimit);
 
-    expect(backend.pressed, isEmpty);
+    expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
   });
 
   testWidgets('Given the screen has keyboard focus, '
@@ -301,7 +266,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
 
-    expect(backend.pressed, [(ChatState.retryFix.id, 'enter')]);
+    expect(backend.typedIn(ChatState.retryFix.id), keyBytes.enter);
   });
 
   testWidgets(
@@ -319,14 +284,14 @@ void main() {
       backend.printOnTerminal(ChatState.retryFix.id, '\r\nThe tests pass.');
       await tester.pump();
       final fading = find.byType(ScreenView).evaluate().length;
-      await tester.tap(terminalIn(find.byType(ScreenView)));
+      await tester.tapAt(terminalShows(tester, find.byType(ScreenView)).center);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
-      final pressed = [...backend.pressed];
+      final typed = backend.typedIn(ChatState.retryFix.id);
       await tester.pump(motionLimit);
 
       expect(fading, 1);
-      expect(pressed, isEmpty);
+      expect(typed, isEmpty);
     },
   );
 }

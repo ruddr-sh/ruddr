@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:clock/clock.dart';
@@ -6,8 +7,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/live_terminal.dart';
 import 'package:ruddr_flutter/src/shell/screen_view.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/shell/window_bar.dart' show WindowDrag;
 import 'package:xterm/xterm.dart' show TerminalThemes;
 
 import '../support/app.dart';
@@ -75,6 +79,68 @@ Future<void> letItDraw(WidgetTester tester) async {
   await tester.pump();
   await tester.pump();
 }
+
+/// Lines numbered from 1 to [count], as a program prints them, one under
+/// the other.
+String numberedLines(int count) =>
+    [for (var line = 1; line <= count; line++) 'line $line'].join('\n');
+
+/// Retry fix's agent, its screen showing [screen].
+FakeBackend retryFixShowing(String screen) => FakeBackend(
+  chats: FailedState.atRest(FailedState.blocked),
+  threads: {ChatState.retryFix.id: FailedState.thread},
+)..screens[ChatState.retryFix.id] = screen;
+
+/// Turns the mouse's wheel over the middle of the screen view's terminal,
+/// [by] pixels down, or up when it's less than 0, and lets it settle.
+Future<void> wheelOverTerminal(WidgetTester tester, double by) async {
+  final mouse = TestPointer(1, PointerDeviceKind.mouse);
+  await tester.sendEventToBinding(
+    mouse.hover(terminalShows(tester, screenView).center),
+  );
+  await tester.sendEventToBinding(mouse.scroll(Offset(0, by)));
+  await settle(tester);
+}
+
+/// Turns the mouse's wheel over the middle of the cell at [column] on
+/// [line] of the screen view's terminal, [by] pixels across and down, up
+/// and left being less than 0, and lets it settle.
+Future<void> wheelOverCell(
+  WidgetTester tester, {
+  required int line,
+  required int column,
+  required Offset by,
+}) async {
+  final mouse = TestPointer(1, PointerDeviceKind.mouse);
+  await tester.sendEventToBinding(
+    mouse.hover(terminalCell(tester, screenView, line: line, column: column)),
+  );
+  await tester.sendEventToBinding(mouse.scroll(by));
+  await settle(tester);
+}
+
+/// Watches Retry fix's terminal from a second view [cols] by [rows], as a
+/// phone's, until the test ends or it lets go.
+StreamSubscription<TerminalEvent> watchFromAnotherView(
+  FakeBackend backend, {
+  required int cols,
+  required int rows,
+}) {
+  final watch = backend
+      .terminal(
+        ChatState.retryFix.id,
+        Stream.value(TerminalViewSized(cols: cols, rows: rows)),
+      )
+      .listen((_) {});
+  addTearDown(watch.cancel);
+  return watch;
+}
+
+/// The narrow line on the screen view's terminal.
+Finder get narrowLine => find.descendant(
+  of: screenView,
+  matching: find.text('A narrow terminal might lead Ruddr to miss a question'),
+);
 
 void main() {
   testWidgets("Given Retry fix's screen open, "
@@ -474,6 +540,398 @@ void main() {
 
       expect(screenView, findsNothing);
       expect(find.byType(ThreadView), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's agent, its screen showing ready on its first row, "
+    'when its screen opens, '
+    'then ready stands on the last row its room draws, at its foot.',
+    (tester) async {
+      final backend = retryFixShowing('ready');
+
+      await openRetryFixScreen(tester, backend);
+
+      final room = terminalShows(tester, screenView);
+      final ready = terminalCell(tester, screenView, line: 0, column: 0);
+      final cell = terminalCellSize(tester, screenView);
+      expect(
+        room.bottom - (ready.dy + cell.height / 2),
+        moreOrLessEquals(terminalPadding(tester, screenView).bottom),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen open, its terminal showing ready on its first row, "
+    'when you turn the wheel up over it, '
+    'then ready stays where it stood, no blank row above it to scroll through.',
+    (tester) async {
+      final backend = retryFixShowing('ready');
+      await openRetryFixScreen(tester, backend);
+      final before = terminalCell(tester, screenView, line: 0, column: 0);
+
+      await wheelOverTerminal(tester, -2000);
+
+      expect(terminalCell(tester, screenView, line: 0, column: 0), before);
+    },
+  );
+
+  group(
+    "Given Retry fix's agent, 120 numbered lines printed on its terminal before its screen opens,",
+    () {
+      testWidgets('when its screen opens, '
+          'then its last line shows and its first is out of sight, above.', (
+        tester,
+      ) async {
+        final backend = retryFixShowing(numberedLines(120));
+
+        await openRetryFixScreen(tester, backend);
+
+        final shows = terminalShows(tester, screenView);
+        expect(
+          (
+            first: shows.contains(
+              terminalCell(tester, screenView, line: 0, column: 0),
+            ),
+            last: shows.contains(
+              terminalCell(tester, screenView, line: 119, column: 0),
+            ),
+          ),
+          (first: false, last: true),
+        );
+      });
+
+      testWidgets('when you turn the wheel up over its screen, '
+          'then its first line comes into sight.', (tester) async {
+        final backend = retryFixShowing(numberedLines(120));
+        await openRetryFixScreen(tester, backend);
+
+        await wheelOverTerminal(tester, -100000);
+
+        expect(
+          terminalShows(
+            tester,
+            screenView,
+          ).contains(terminalCell(tester, screenView, line: 0, column: 0)),
+          isTrue,
+        );
+      });
+
+      testWidgets(
+        'and its program turning on mouse reporting once it opened, '
+        "when you turn the wheel up over the third column of its last line, the last row of its screen, "
+        'then the agent gets the wheel as its input at that cell, as the program asked for it.',
+        (tester) async {
+          final backend = retryFixShowing(numberedLines(120));
+          await openRetryFixScreen(tester, backend);
+          backend.printOnTerminal(
+            ChatState.retryFix.id,
+            '\x1b[?1000h\x1b[?1006h',
+          );
+          await letItDraw(tester);
+          final rows = terminalSize(tester, screenView).rows;
+
+          await wheelOverCell(
+            tester,
+            line: 119,
+            column: 2,
+            by: const Offset(0, -100),
+          );
+
+          expect(
+            backend.typedIn(ChatState.retryFix.id),
+            matches(RegExp('^(\x1b\\[<64;3;${rows}M)+\$')),
+          );
+        },
+      );
+
+      testWidgets('and its program turning on mouse reporting once it opened, '
+          'when you turn the wheel up over its screen, '
+          'then the view stays, its first line out of sight.', (tester) async {
+        final backend = retryFixShowing(numberedLines(120));
+        await openRetryFixScreen(tester, backend);
+        backend.printOnTerminal(
+          ChatState.retryFix.id,
+          '\x1b[?1000h\x1b[?1006h',
+        );
+        await letItDraw(tester);
+
+        await wheelOverTerminal(tester, -100000);
+
+        expect(
+          terminalShows(
+            tester,
+            screenView,
+          ).contains(terminalCell(tester, screenView, line: 0, column: 0)),
+          isFalse,
+        );
+      });
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen open, its program on the alternate screen with mouse reporting on, "
+    'when you turn the wheel up over the second column of its third row, '
+    'then the agent gets the wheel as its input at that cell, as the program asked for it.',
+    (tester) async {
+      final backend = retryFixShowing('ready');
+      await openRetryFixScreen(tester, backend);
+      backend.printOnTerminal(
+        ChatState.retryFix.id,
+        '\x1b[?1049h\x1b[?1000h\x1b[?1006h',
+      );
+      await letItDraw(tester);
+
+      await wheelOverCell(
+        tester,
+        line: 2,
+        column: 1,
+        by: const Offset(0, -100),
+      );
+
+      expect(
+        backend.typedIn(ChatState.retryFix.id),
+        matches(RegExp(r'^(\x1b\[<64;2;3M)+$')),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen open, its program on the alternate screen with mouse reporting on, "
+    'when you scroll sideways over the second column of its third row, '
+    'then nothing goes to the agent.',
+    (tester) async {
+      final backend = retryFixShowing('ready');
+      await openRetryFixScreen(tester, backend);
+      backend.printOnTerminal(
+        ChatState.retryFix.id,
+        '\x1b[?1049h\x1b[?1000h\x1b[?1006h',
+      );
+      await letItDraw(tester);
+
+      await wheelOverCell(tester, line: 2, column: 1, by: const Offset(100, 0));
+
+      expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's terminal 220 columns wide, wider than its screen's room in the window, 20 lines on it, its program turning on mouse reporting once it opened, "
+    'when you turn the wheel with Shift held over its first line, '
+    'then its last column comes into sight, and nothing goes to the agent.',
+    (tester) async {
+      final backend = retryFixShowing(numberedLines(20))
+        ..terminalSizes[ChatState.retryFix.id] = (220, 30);
+      await openRetryFixScreen(tester, backend);
+      backend.printOnTerminal(ChatState.retryFix.id, '\x1b[?1000h\x1b[?1006h');
+      await letItDraw(tester);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      final mouse = TestPointer(1, PointerDeviceKind.mouse);
+      await tester.sendEventToBinding(
+        mouse.hover(terminalCell(tester, screenView, line: 0, column: 2)),
+      );
+      await tester.sendEventToBinding(mouse.scroll(const Offset(0, 4000)));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await settle(tester);
+
+      expect(
+        (
+          inSight: terminalShows(
+            tester,
+            screenView,
+          ).contains(terminalCell(tester, screenView, line: 0, column: 219)),
+          typed: backend.typedIn(ChatState.retryFix.id),
+        ),
+        (inSight: true, typed: ''),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's agent, "
+    'when its screen opens in a desktop window, '
+    "then it tells the server its room's size, in the whole cells it holds, once.",
+    (tester) async {
+      final backend = retryFixShowing('ready');
+
+      await openRetryFixScreen(tester, backend);
+
+      final inside = terminalPadding(
+        tester,
+        screenView,
+      ).deflateRect(terminalShows(tester, screenView));
+      final cell = terminalCellSize(tester, screenView);
+      expect(backend.terminalViewSizes[ChatState.retryFix.id], [
+        (
+          (inside.width / cell.width).floor(),
+          (inside.height / cell.height).floor(),
+        ),
+      ]);
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen open in a desktop window, "
+    'when the window widens, '
+    "then it tells the server its room's new size, in the whole cells it holds.",
+    (tester) async {
+      final backend = retryFixShowing('ready');
+      await openRetryFixScreen(tester, backend);
+      final opened = backend.terminalViewSizes[ChatState.retryFix.id]!.single;
+
+      setWindowSize(tester, const Size(1600, 800));
+      await tester.pump();
+      await tester.pump();
+
+      final inside = terminalPadding(
+        tester,
+        screenView,
+      ).deflateRect(terminalShows(tester, screenView));
+      final cell = terminalCellSize(tester, screenView);
+      expect(backend.terminalViewSizes[ChatState.retryFix.id], [
+        opened,
+        (
+          (inside.width / cell.width).floor(),
+          (inside.height / cell.height).floor(),
+        ),
+      ]);
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen open in a desktop window, "
+    "when a phone's view 56 columns wide watches its terminal too, "
+    'then the desktop draws it 56 columns wide at its own type size, with room to its right.',
+    (tester) async {
+      final backend = retryFixShowing('ready');
+      await openRetryFixScreen(tester, backend);
+      final cell = terminalCellSize(tester, screenView);
+
+      watchFromAnotherView(backend, cols: 56, rows: 40);
+      await letItDraw(tester);
+
+      expect(
+        (
+          size: terminalSize(tester, screenView),
+          cell: terminalCellSize(tester, screenView),
+          roomRight:
+              terminalCell(tester, screenView, line: 0, column: 55).dx <
+              terminalShows(tester, screenView).right - cell.width,
+        ),
+        (size: (cols: 56, rows: 40), cell: cell, roomRight: true),
+      );
+    },
+  );
+
+  testWidgets("Given Retry fix's screen open in a desktop window, "
+      "when a phone's view 56 columns wide watches its terminal too, "
+      "then the narrow line shows at its terminal's top right.", (
+    tester,
+  ) async {
+    final backend = retryFixShowing('ready');
+    await openRetryFixScreen(tester, backend);
+
+    watchFromAnotherView(backend, cols: 56, rows: 40);
+    await letItDraw(tester);
+    await tester.pump(motionLimit);
+
+    final room = terminalShows(tester, screenView);
+    final line = tester.getRect(narrowLine);
+    expect(
+      (
+        inside: room.contains(line.topLeft) && room.contains(line.bottomRight),
+        right: line.center.dx > room.center.dx,
+        top: line.center.dy < room.center.dy,
+        drawn: drawnOpacityOf(tester, narrowLine),
+      ),
+      (inside: true, right: true, top: true, drawn: 1),
+    );
+  });
+
+  testWidgets("Given Retry fix's screen open in a desktop window, "
+      "when a phone's view 56 columns wide watches its terminal too, "
+      'then the narrow line fades in, partway at mid-motion.', (tester) async {
+    final backend = retryFixShowing('ready');
+    await openRetryFixScreen(tester, backend);
+
+    watchFromAnotherView(backend, cols: 56, rows: 40);
+    await letItDraw(tester);
+    await tester.pump(midMotion);
+
+    expect(drawnOpacityOf(tester, narrowLine), inExclusiveRange(0, 1));
+  });
+
+  testWidgets(
+    "Given Retry fix's screen open in a desktop window, a phone's view 56 columns wide watching its terminal too, "
+    'when the phone lets go, '
+    'then the narrow line is gone once its fade ends.',
+    (tester) async {
+      final backend = retryFixShowing('ready');
+      await openRetryFixScreen(tester, backend);
+      final phone = watchFromAnotherView(backend, cols: 56, rows: 40);
+      await letItDraw(tester);
+      await tester.pump(motionLimit);
+
+      unawaited(phone.cancel());
+      await letItDraw(tester);
+      await tester.pump(motionLimit);
+
+      expect(narrowLine, findsNothing);
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen open in a desktop window, "
+    'when it shows, '
+    "then its terminal spans the chat's area from edge to edge, from its header down to the docked box.",
+    (tester) async {
+      final backend = retryFixShowing('ready');
+
+      await openRetryFixScreen(tester, backend);
+
+      final room = terminalShows(tester, screenView);
+      final area = tester.getRect(screenView);
+      final header = tester.getRect(
+        find.descendant(of: screenView, matching: find.byType(WindowDrag)),
+      );
+      final sliver = tester.getRect(find.byType(BoxSliver));
+      expect(
+        (
+          left: room.left,
+          right: room.right,
+          top: room.top,
+          aboveSliver: room.bottom <= sliver.top,
+        ),
+        (
+          left: area.left,
+          right: area.right,
+          top: header.bottom,
+          aboveSliver: true,
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen open in a desktop window, "
+    'when it shows, '
+    "then its terminal's corners show the chat's own ground, with no card on it.",
+    (tester) async {
+      final backend = retryFixShowing('ready');
+
+      await openRetryFixScreen(tester, backend);
+
+      final room = terminalShows(tester, screenView);
+      final painted = await paintWindow(tester);
+      expect(
+        (
+          topLeft: painted.at(room.topLeft + const Offset(1, 1)),
+          topRight: painted.at(room.topRight + const Offset(-2, 1)),
+        ),
+        (topLeft: Palette.light.page, topRight: Palette.light.page),
+      );
     },
   );
 }

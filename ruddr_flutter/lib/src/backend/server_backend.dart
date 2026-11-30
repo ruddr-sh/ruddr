@@ -959,23 +959,29 @@ final class ServerBackend implements Backend {
     await _api.answer(approval.id, allow: allow);
   }
 
-  /// The server's `agents.terminal`, opened again after each drop as the
-  /// app's other streams are ([reconnecting]), and after hc's connection
-  /// went, while its program runs on (SPEC §7.5), a [TerminalDropped]
-  /// telling each, until its program's end: an event of a kind the app
-  /// doesn't know, or one missing what its kind tells, is left out (SPEC
-  /// §12.1). What [drawn] tells goes to the watch open, whose count starts
-  /// from 0. The server's refusal ends it, as [Refused], in its words.
+  /// The server's `agents.sizedTerminal`, opened again after each drop as
+  /// the app's other streams are ([reconnecting]), and after hc's
+  /// connection went, while its program runs on (SPEC §7.5), a
+  /// [TerminalDropped] telling each, until its program's end: an event of a
+  /// kind the app doesn't know, or one missing what its kind tells, is left
+  /// out (SPEC §12.1). What [view] tells goes to the watch open: each opens
+  /// with the view's last size, and its drawn count starts from 0. The
+  /// server's refusal ends it, as [Refused], in its words.
   @override
-  Stream<TerminalEvent> terminal(ChatId chat, Stream<int> drawn) =>
+  Stream<TerminalEvent> terminal(ChatId chat, Stream<TerminalViewEvent> view) =>
       Stream.multi((listener) {
-        StreamController<int>? telling;
-        final told = drawn.listen((count) => telling?.add(count));
+        StreamController<wire.TerminalView>? telling;
+        TerminalViewSized? sized;
+        final told = view.listen((event) {
+          if (event is TerminalViewSized) sized = event;
+          telling?.add(terminalViewOf(event));
+        });
         final events =
             reconnecting(
               () {
                 unawaited(telling?.close());
-                final opening = telling = StreamController<int>();
+                final opening = telling = StreamController<wire.TerminalView>();
+                if (sized case final sized?) opening.add(terminalViewOf(sized));
                 return _api
                     .terminal(chat.value, opening.stream)
                     .expand((event) => [?terminalEventOf(event)]);
@@ -1002,14 +1008,6 @@ final class ServerBackend implements Backend {
           unawaited(telling?.close());
         };
       });
-
-  @override
-  Future<void> keys(ChatId chat, String key) async {
-    if (!canPress(key)) {
-      throw ArgumentError.value(key, 'key', "can't press");
-    }
-    return _api.keys(_agentOf(chat), key);
-  }
 
   @override
   Future<ChatId> launch({

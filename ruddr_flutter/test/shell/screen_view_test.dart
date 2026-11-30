@@ -294,7 +294,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
 
-    expect(backend.pressed, [(ChatState.retryFix.id, 'esc')]);
+    expect(backend.typedIn(ChatState.retryFix.id), keyBytes.esc);
   });
 
   testWidgets('Given Retry fix\'s screen open, '
@@ -311,10 +311,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
     await tester.pump();
 
-    expect(backend.pressed, [
-      (ChatState.retryFix.id, 'down'),
-      (ChatState.retryFix.id, '2'),
-    ]);
+    expect(backend.typedIn(ChatState.retryFix.id), '${keyBytes.down}2');
   });
 
   testWidgets('Given Retry fix\'s screen open, '
@@ -327,7 +324,7 @@ void main() {
     await openRetryFixScreen(tester, backend);
 
     final drag = await tester.startGesture(
-      tester.getCenter(terminalIn(find.byType(ScreenView))),
+      terminalShows(tester, find.byType(ScreenView)).center,
       kind: PointerDeviceKind.mouse,
     );
     await tester.pump(kPressTimeout * 2);
@@ -337,7 +334,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
 
-    expect(backend.pressed, isEmpty);
+    expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
   });
 
   testWidgets('Given Retry fix\'s screen open, '
@@ -361,7 +358,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
 
-    expect(backend.pressed, isEmpty);
+    expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
   });
 
   testWidgets('Given Retry fix\'s screen open, '
@@ -394,7 +391,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
 
-    expect(backend.pressed, isEmpty);
+    expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
   });
 
   testWidgets('Given Retry fix\'s screen open, '
@@ -448,7 +445,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
 
-    expect(backend.pressed, isEmpty);
+    expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
   });
 
   testWidgets('Given Retry fix\'s screen open, '
@@ -483,7 +480,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
 
-    expect(backend.pressed, isEmpty);
+    expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
   });
 
   testWidgets('Given Retry fix\'s screen open, '
@@ -497,14 +494,14 @@ void main() {
 
     await clickIntoScreen(tester);
     await tester.tapAt(
-      tester.getRect(terminalIn(find.byType(ScreenView))).topCenter -
+      terminalShows(tester, find.byType(ScreenView)).topCenter -
           const Offset(0, 8),
     );
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
 
-    expect(backend.pressed, isEmpty);
+    expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
   });
 
   testWidgets('Given Retry fix\'s screen open, '
@@ -519,26 +516,23 @@ void main() {
     await clickIntoScreen(tester);
     await pressAltGr(tester, LogicalKeyboardKey.keyQ, '/');
 
-    expect(backend.pressed, [(ChatState.retryFix.id, '/')]);
+    expect(backend.typedIn(ChatState.retryFix.id), '/');
   });
 
-  testWidgets(
-    'Given Retry fix\'s screen open, '
-    'when you click into its terminal and press AltGr+W, which Windows reports as Ctrl+Alt+W typing ?, '
-    'then nothing goes to the agent, neither ?, which hc can\'t press, nor w.',
-    (tester) async {
-      final backend = FakeBackend(
-        chats: FailedState.atRest(FailedState.blocked),
-        threads: {ChatState.retryFix.id: FailedState.thread},
-      )..screens[ChatState.retryFix.id] = FailedState.screen;
-      await openRetryFixScreen(tester, backend);
+  testWidgets('Given Retry fix\'s screen open, '
+      'when you click into its terminal and press AltGr+W, which Windows reports as Ctrl+Alt+W typing ?, '
+      'then ? goes to the agent.', (tester) async {
+    final backend = FakeBackend(
+      chats: FailedState.atRest(FailedState.blocked),
+      threads: {ChatState.retryFix.id: FailedState.thread},
+    )..screens[ChatState.retryFix.id] = FailedState.screen;
+    await openRetryFixScreen(tester, backend);
 
-      await clickIntoScreen(tester);
-      await pressAltGr(tester, LogicalKeyboardKey.keyW, '?');
+    await clickIntoScreen(tester);
+    await pressAltGr(tester, LogicalKeyboardKey.keyW, '?');
 
-      expect(backend.pressed, isEmpty);
-    },
-  );
+    expect(backend.typedIn(ChatState.retryFix.id), '?');
+  });
 
   testWidgets('Given Retry fix\'s screen open, '
       'when you click into its terminal and press Ctrl+C, '
@@ -562,7 +556,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(backend.pressed, isEmpty);
+    expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
   });
 
   testWidgets('Given Retry fix\'s screen open, '
@@ -599,7 +593,7 @@ void main() {
     await tester.tap(inScreenView('Send'));
     await tester.pump();
 
-    expect(backend.pressed, [(ChatState.retryFix.id, 'ctrl+c')]);
+    expect(backend.typedIn(ChatState.retryFix.id), keyBytes.ctrlC);
   });
 
   testWidgets('Given Retry fix\'s screen open, '
@@ -616,7 +610,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
 
-    expect(backend.pressed, [(ChatState.retryFix.id, 'ctrl+c')]);
+    expect(backend.typedIn(ChatState.retryFix.id), keyBytes.ctrlC);
   });
 
   testWidgets('Given Retry fix\'s screen open, '
@@ -633,7 +627,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
 
-    expect(backend.pressed, isEmpty);
+    expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
   });
 
   testWidgets(
@@ -799,7 +793,7 @@ void main() {
         await tester.pump();
 
         expect(backend.sent, [(ChatState.retryFix.id, 'Run the tests.')]);
-        expect(backend.pressed, isEmpty);
+        expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
       });
 
       testWidgets('when you tap Send, '
@@ -944,7 +938,7 @@ void main() {
           await tester.pump();
 
           await tester.tapAt(
-            tester.getRect(terminalIn(find.byType(ScreenView))).topLeft +
+            terminalShows(tester, find.byType(ScreenView)).topLeft +
                 const Offset(40, 40),
           );
           await tester.pump(kDoubleTapTimeout);
@@ -953,7 +947,7 @@ void main() {
           await tester.pump();
 
           expect(box, findsNothing);
-          expect(backend.pressed, [(ChatState.retryFix.id, 'down')]);
+          expect(backend.typedIn(ChatState.retryFix.id), keyBytes.down);
         },
       );
     },

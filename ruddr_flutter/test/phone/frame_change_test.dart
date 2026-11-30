@@ -170,7 +170,7 @@ void main() {
       await settle(tester);
 
       expect(typedOn(tester, ScreenView), 'status');
-      expect(backend.pressed, isEmpty);
+      expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
       expect(tester.takeException(), isNull);
     },
   );
@@ -202,7 +202,7 @@ void main() {
 
       expect(left, 0);
       expect(typedOn(tester, EmergencyScreen), 'status');
-      expect(backend.pressed, isEmpty);
+      expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
       expect(find.byType(ChatScreen), findsNothing);
       expect(find.byType(ChatScreen, skipOffstage: false), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -238,7 +238,7 @@ void main() {
 
       expect(find.byType(EmergencyScreen), findsNothing);
       expect(onChat(find.text('Open screen')), findsOneWidget);
-      expect(backend.pressed, isEmpty);
+      expect(backend.typedIn(ChatState.retryFix.id), isEmpty);
       expect(tester.takeException(), isNull);
     },
   );

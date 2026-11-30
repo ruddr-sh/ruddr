@@ -1,4 +1,3 @@
-import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/shell/screen_view.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -96,7 +95,7 @@ void main() {
 
   test('Given a key that types !, '
       'when the screen view asks what to press, '
-      'then it presses nothing, as hc can\'t.', () {
+      'then it presses !, which goes as its byte.', () {
     final key = keyOf(
       down(
         PhysicalKeyboardKey.digit1,
@@ -108,49 +107,7 @@ void main() {
       alt: false,
     );
 
-    expect(key, isNull);
-  });
-
-  test('Given the keys hc names, '
-      'when asked whether they can be pressed, '
-      'then each can.', () {
-    final keys = [
-      'enter',
-      'esc',
-      'tab',
-      'shift+tab',
-      'backspace',
-      'up',
-      'down',
-      'left',
-      'right',
-      'ctrl+c',
-    ];
-
-    final pressable = keys.where(canPress);
-
-    expect(pressable, keys);
-  });
-
-  test('Given a letter, a digit, a space and the punctuation hc types, '
-      'when asked whether they can be pressed, '
-      'then each can.', () {
-    final keys = ['a', 'Z', '7', ' ', "-.,/';=[]`\\"];
-
-    final pressable = [
-      for (final key in keys)
-        for (final character in key.split('')) canPress(character),
-    ];
-
-    expect(pressable, everyElement(isTrue));
-  });
-
-  test('Given !, é, two letters and ctrl+x, '
-      'when asked whether they can be pressed, '
-      'then none can.', () {
-    final pressable = ['!', 'é', 'ab', 'ctrl+x'].map(canPress);
-
-    expect(pressable, everyElement(isFalse));
+    expect(key, '!');
   });
 
   test('Given Q with Ctrl and Alt held, typing / as AltGr+Q does on Windows, '
@@ -168,7 +125,7 @@ void main() {
 
   test('Given W with Ctrl and Alt held, typing ? as AltGr+W does on Windows, '
       'when the screen view asks what to press, '
-      'then it presses nothing, as hc can\'t.', () {
+      'then it presses ?, the character AltGr typed.', () {
     final key = keyOf(
       down(PhysicalKeyboardKey.keyW, LogicalKeyboardKey.keyW, character: '?'),
       shifted: false,
@@ -176,7 +133,7 @@ void main() {
       alt: true,
     );
 
-    expect(key, isNull);
+    expect(key, '?');
   });
 
   test('Given C with Ctrl and Alt held, typing no character, '

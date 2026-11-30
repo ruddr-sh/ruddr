@@ -36,6 +36,7 @@ import '../support/pages.dart';
 import '../support/quiet_fixtures.dart';
 import '../support/state_strip.dart';
 import '../support/system.dart';
+import '../support/terminal.dart';
 import 'page_margin_test.dart' show p9Card;
 import 'page_pane_test.dart' show pageWords, ruleClicked;
 import 'screen_keys_test.dart' show clickIntoScreen, showScreenWithKeys;
@@ -723,7 +724,7 @@ void main() {
 
       await pressEscape(tester);
 
-      expect(backend.pressed, [(ChatState.retryFix.id, 'esc')]);
+      expect(backend.typedIn(ChatState.retryFix.id), keyBytes.esc);
       expect(sidePanel, findsOneWidget);
     },
   );

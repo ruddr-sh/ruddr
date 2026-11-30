@@ -21,7 +21,7 @@ import 'app_bar.dart';
 /// An agent's screen pushed over its chat (the shell page's phone,
 /// Emergency; terminal.md, *On the phone*), from Open screen on its card or
 /// Terminal in its menu: the same live terminal as the desktop's screen view
-/// ([TerminalScreen]), unwrapped so the agent's layout holds, over the keys
+/// ([TerminalScreen]), edge to edge and sized to the phone, over the keys
 /// a phone's keyboard lacks, one press per tap, and the chat's own box
 /// ([ChatComposer]), with what's staged on its top edge, under the keys
 /// ([StagedOver]). A tap in the terminal brings the keyboard up, whose
@@ -56,7 +56,7 @@ class EmergencyScreen extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final keys = ref.read(screenKeysProvider(chat.id).notifier);
+    LiveTerminal live() => ref.read(liveTerminalProvider(chat.id).notifier);
     final asking = useState(false);
     // Where the phone's keyboard types into the terminal, no one seeing it:
     // its focus is the keys being yours.
@@ -69,13 +69,13 @@ class EmergencyScreen extends HookConsumerWidget {
       if (key == 'ctrl+c') {
         asking.value = true;
       } else {
-        keys.press(key);
+        live().press(key);
       }
     }
 
     void answered(bool yes) {
       asking.value = false;
-      if (yes) keys.press('ctrl+c');
+      if (yes) live().press('ctrl+c');
     }
 
     // What's staged waits on the box's top edge, in room the screen keeps
@@ -138,19 +138,16 @@ class EmergencyScreen extends HookConsumerWidget {
               children: [
                 LayoutId(
                   id: ComposerPart.above,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: TapRegion(
-                      groupId: keysGroup,
-                      onTapOutside: (_) {
-                        if (typing.hasFocus) typing.unfocus();
-                      },
-                      child: _Terminal(
-                        chat: chat.id,
-                        typing: typing,
-                        waiting: asking.value,
-                        onKey: press,
-                      ),
+                  child: TapRegion(
+                    groupId: keysGroup,
+                    onTapOutside: (_) {
+                      if (typing.hasFocus) typing.unfocus();
+                    },
+                    child: _Terminal(
+                      chat: chat.id,
+                      typing: typing,
+                      waiting: asking.value,
+                      onKey: press,
                     ),
                   ),
                 ),
@@ -261,12 +258,13 @@ class EmergencyScreen extends HookConsumerWidget {
   }
 }
 
-/// The agent's live terminal on its ground (app.css's `.screen`, 11 px on
-/// the phone; [TerminalScreen]): its lines never wrap, so the agent's
-/// layout holds, and it scrolls both ways. A tap in it brings the keyboard
-/// up on [typing], whose keys go to the agent, [onKey], as you type, the
-/// keys note at its top right meanwhile; a drag only scrolls.
-class _Terminal extends HookWidget {
+/// The agent's live terminal on the chat's ground, edge to edge, 11 px on
+/// the phone (the page's `.ph-tw .tw`; [TerminalScreen]): its lines never
+/// wrap, so the agent's layout holds. A tap in it brings the keyboard up on
+/// [typing], whose keys go to the agent, [onKey], as you type, the keys
+/// note at its top right meanwhile, under the narrow line while the
+/// terminal is narrow; a drag only scrolls.
+class _Terminal extends HookConsumerWidget {
   const _Terminal({
     required this.chat,
     required this.typing,
@@ -284,58 +282,54 @@ class _Terminal extends HookWidget {
   final void Function(String key) onKey;
 
   @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
     final yours = useListenable(typing).hasFocus;
+    final narrow = ref.watch(
+      liveTerminalProvider(chat).select((screen) => screen.narrow),
+    );
     final field = useMemoized(GlobalKey<EditableTextState>.new);
     return ClickBeside(
       // The keyboard comes up, again when it was put away.
       onClick: () => field.currentState?.requestKeyboard(),
-      child: Container(
-        clipBehavior: Clip.hardEdge,
-        decoration: BoxDecoration(
-          color: palette.screenBg,
-          borderRadius: BorderRadius.circular(Radii.card),
-        ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            TerminalScreen(
-              chat: chat,
-              fontSize: 11,
-              padding: const EdgeInsets.all(12),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          TerminalScreen(
+            chat: chat,
+            fontSize: 11,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          ),
+          Positioned(
+            top: 8,
+            right: 8,
+            child: TerminalNotes(
+              narrow: narrow,
+              keys: yours,
+              giveBack: 'Tap the box to give the input back.',
             ),
-            Positioned(
-              top: 8,
-              right: 8,
-              child: KeysNote(
-                shown: yours,
-                giveBack: 'Tap the box to give the input back.',
-              ),
+          ),
+          Positioned(
+            left: 0,
+            top: 0,
+            width: 1,
+            height: 1,
+            child: KeyboardKeys(
+              field: field,
+              focus: typing,
+              waiting: waiting,
+              onKey: onKey,
             ),
-            Positioned(
-              left: 0,
-              top: 0,
-              width: 1,
-              height: 1,
-              child: KeyboardKeys(
-                field: field,
-                focus: typing,
-                waiting: waiting,
-                onKey: onKey,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
 /// Where the phone's keyboard types into the agent's terminal, which no
-/// one sees: each character goes as typed, and backspace and Enter as
-/// keys, with no suggestion nor correction between (terminal.md, *On the
-/// phone*). While the keys [waiting] for Ctrl+C's answer, what it types
+/// one sees: each character goes as typed, whatever it is, and backspace
+/// and Enter as keys, with no suggestion nor correction between
+/// (terminal.md, *On the phone*). While the keys [waiting] for Ctrl+C's answer, what it types
 /// goes nowhere, and the keyboard stays up.
 class KeyboardKeys extends HookWidget {
   const KeyboardKeys({
@@ -394,7 +388,7 @@ class KeyboardKeys extends HookWidget {
               in text.substring(start, text.length - end).characters) {
             if (character == '\n') {
               onKey('enter');
-            } else if (canPress(character)) {
+            } else if (character.runes.every((rune) => rune >= 0x20)) {
               onKey(character);
             }
           }

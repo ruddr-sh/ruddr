@@ -105,11 +105,11 @@ abstract interface class ServerApi {
   /// `approvals.answer(approvalId, allow)`.
   Future<wire.ApprovalAnswer> answer(String approvalId, {required bool allow});
 
-  /// `agents.terminal(chatId, drawn)` (S142).
-  Stream<wire.TerminalEvent> terminal(int chatId, Stream<int> drawn);
-
-  /// `agents.keys(agentId, key)`.
-  Future<void> keys(String agentId, String key);
+  /// `agents.sizedTerminal(chatId, view)` (S142, S228).
+  Stream<wire.TerminalEvent> terminal(
+    int chatId,
+    Stream<wire.TerminalView> view,
+  );
 
   /// `agents.launch(request)`.
   Future<wire.AgentView> launch(wire.LaunchRequest request);
@@ -948,12 +948,10 @@ class ClientApi implements ServerApi {
   }) => client.approvals.answer(approvalId, allow);
 
   @override
-  Stream<wire.TerminalEvent> terminal(int chatId, Stream<int> drawn) =>
-      _watched(() => client.agents.terminal(chatId, drawn));
-
-  @override
-  Future<void> keys(String agentId, String key) =>
-      client.agents.keys(agentId, key);
+  Stream<wire.TerminalEvent> terminal(
+    int chatId,
+    Stream<wire.TerminalView> view,
+  ) => _watched(() => client.agents.sizedTerminal(chatId, view));
 
   @override
   Future<wire.AgentView> launch(wire.LaunchRequest request) =>

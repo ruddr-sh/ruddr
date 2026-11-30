@@ -2607,13 +2607,32 @@ wire.AppPlace appPlaceOf(AppPlace place) => wire.AppPlace(
 
 /// [event], the live terminal's envelope (S142), as the app's own: null for
 /// a kind the app doesn't know, or one missing what its kind tells.
+/// [event], what a view of a live terminal tells, as the server's
+/// `agents.sizedTerminal` takes it (S228).
+wire.TerminalView terminalViewOf(TerminalViewEvent event) => switch (event) {
+  TerminalViewSized(:final cols, :final rows) => wire.TerminalView(
+    kind: wire.TerminalViewKind.size,
+    cols: cols,
+    rows: rows,
+  ),
+  TerminalDrawn(:final count) => wire.TerminalView(
+    kind: wire.TerminalViewKind.drawn,
+    drawn: count,
+  ),
+  TerminalTyped(:final bytes) => wire.TerminalView(
+    kind: wire.TerminalViewKind.input,
+    bytes: ByteData.sublistView(bytes),
+  ),
+};
+
 TerminalEvent? terminalEventOf(wire.TerminalEvent event) => switch (event) {
   wire.TerminalEvent(
     kind: wire.TerminalEventKind.size,
     :final cols?,
     :final rows?,
+    :final narrow,
   ) =>
-    TerminalSized(cols: cols, rows: rows),
+    TerminalSized(cols: cols, rows: rows, narrow: narrow ?? false),
   wire.TerminalEvent(kind: wire.TerminalEventKind.output, :final bytes?) =>
     TerminalOutput(Uint8List.sublistView(bytes)),
   wire.TerminalEvent(kind: wire.TerminalEventKind.ended) =>
