@@ -946,6 +946,11 @@ Future<Serverpod> run(List<String> args) async {
     stderr.writeln('hc: no core started: $error');
   }
   await agents.start();
+  // A member's name is one chat's in its team (S256): each member that
+  // comes in takes it, and a team from before that held one twice is left
+  // so, in the background, once hc's first snapshot, however late, tells
+  // who ended.
+  unawaited(team.settleNames());
   // Before the rows' tails, whose first lines find their threads.
   await threads.start();
   chatList.start();

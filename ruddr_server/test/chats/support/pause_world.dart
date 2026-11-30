@@ -265,6 +265,8 @@ final class PauseWorld {
     transcripts.start();
     await log.start();
     await agents.start();
+    // In the background, as `run` has it (S256).
+    unawaited(team.settleNames());
     list.start();
     compactor.start();
     addTearDown(world.close);

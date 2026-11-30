@@ -243,6 +243,8 @@ final class ChatWorld {
     transcripts.start();
     await projects?.start();
     await agents.start();
+    // In the background, as `run` has it (S256).
+    world.namesSettled = team.settleNames();
     await world.asks.start();
     await beforeRows?.call(world);
     world.list.start();
@@ -259,6 +261,12 @@ final class ChatWorld {
 
   /// The agents' team, as the agents' CLI drives it (SPEC §20).
   final TeamService team;
+
+  /// The team's names settling (S256; TeamService.settleNames), in the
+  /// background from the agents' start, as `run` has it: each member that
+  /// comes in takes its name from then. Complete once the names a team
+  /// held twice are one chat's.
+  late final Future<void> namesSettled;
 
   /// The projects its chats join, when it was started with them.
   final ProjectService? projects;

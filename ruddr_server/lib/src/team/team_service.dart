@@ -1,6 +1,8 @@
 import 'dart:async';
 
-import '../agents/agent_machine.dart' show Asker;
+import '../agents/agent_machine.dart'
+    show Archive, Asker, Launched, Refusal, Refused;
+import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_programs.dart' show agentNames;
 import '../agents/agent_service.dart';
 import '../chats/compactions.dart';
@@ -85,8 +87,9 @@ final class TeamService {
   /// with its model and effort, with [task] as its first message, the
   /// caller's mail as [send] types one (S120), in the caller's folder or in
   /// the worktree of [worktree]. Its name is [name],
-  /// else the role, numbered when taken (`implementer-2`). Returns it, and
-  /// the member's chat.
+  /// else the role, numbered when taken (`implementer-2`); a member that
+  /// ended under it leaves the team for Archived once this one is in
+  /// ([settleNames]). Returns it, and the member's chat.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a member as caller, no task, a name that isn't an
@@ -168,8 +171,9 @@ final class TeamService {
   /// folder, as its transcript names it, with no first message, and with
   /// [stop] a Claude session that runs is stopped there first. Again, as
   /// often as it's asked: the caller's member [name] holding [session] is
-  /// already in, or replayed when its launch got stuck. Returns what it
-  /// did, the member's name and its chat.
+  /// already in, or replayed when its launch got stuck. A member that
+  /// ended under [name] leaves the team for Archived once this one is in
+  /// ([settleNames]). Returns what it did, the member's name and its chat.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a member as caller, a name that isn't an hc name,
@@ -261,7 +265,9 @@ final class TeamService {
   /// taken (`review-pages`, `review-pages-2`),
   /// with no role. It answers once its chat stands, as
   /// [AgentService.beginBringIn] does, and comes in once that chat's agent
-  /// is in. A repeat comes to the member the session is already.
+  /// is in; a member that ended under its name leaves the team for
+  /// Archived then ([settleNames]). A repeat comes to the member the
+  /// session is already.
   ///
   /// Throws [AgentException]: `notFound` for no such chat; `invalid` for a
   /// member's chat, or a session whose folder is another project's; and
@@ -861,11 +867,16 @@ final class TeamService {
         (throw _notFound(name, why: 'no chat $number'));
   }
 
-  /// [team]'s member named [name], the newest, live ones first.
-  Chat? _memberNamed(int team, String name) {
+  /// [team]'s member named [name], the newest, live ones first; of those
+  /// [among] takes, when given.
+  Chat? _memberNamed(
+    int team,
+    String name, {
+    bool Function(Chat member)? among,
+  }) {
     final named = [
       for (final member in _membersOf(team))
-        if (member.memberName == name) member,
+        if (member.memberName == name && (among?.call(member) ?? true)) member,
     ];
     return named
             .where((member) => agents.recordOf(member.id!)?.endedAt == null)
@@ -890,18 +901,115 @@ final class TeamService {
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
   }
 
-  /// The names [team] holds: its members' whose chat hasn't ended, or
-  /// whose terminal never came, since hc may still run a start whose answer
-  /// it lost (S11): that name is free once its fate is known. Then the
-  /// starts pending, and `coordinator`.
+  /// The names [team] holds: its members' that [_holds], the starts
+  /// pending, and `coordinator`.
   Set<String> _takenIn(int team) => {
     coordinator,
     for (final member in _membersOf(team))
-      if (agents.rowOf(member.id!) case final row
-          when row == null || row.endedAt == null || row.hcAddress == null)
-        ?member.memberName,
+      if (_holds(member)) ?member.memberName,
     ...?_starting[team],
   };
+
+  /// Whether [member] holds its name in its team: its chat hasn't ended,
+  /// or its terminal never came, since hc may still run a start whose
+  /// answer it lost (S11): that name is free once its fate is known.
+  bool _holds(Chat member) {
+    final row = agents.rowOf(member.id!);
+    return row == null || row.endedAt == null || row.hcAddress == null;
+  }
+
+  /// Takes [team]'s other chats named [name] out of it, now that chat
+  /// [keep] has the name (S256): a name is one chat's in its team, so a
+  /// send, a unit and the team's strip reach that one alone. Each that
+  /// ended, whose name was free ([_holds]), goes to Archived as Archive
+  /// takes it there, then leaves the team as Detach takes it out
+  /// ([AgentService.detach]), its history and session kept, so it can be
+  /// reopened from Archived. In that order, one a stop cuts short is
+  /// still in the team, where the next start's [settleNames] finds it. One
+  /// that can't is logged, and stays.
+  Future<void> _leaveName(int team, String name, {required int keep}) async {
+    for (final member in _membersOf(team)) {
+      if (member.memberName != name || member.id == keep || _holds(member)) {
+        continue;
+      }
+      final chatId = member.id!;
+      try {
+        // One archived already stays so.
+        if (await agents.ask(chatId, const Archive()) case Refused(
+          :final reason,
+          kind: != Refusal.shares,
+        )) {
+          _log('chat $chatId stays in chat $team\'s team: $reason');
+          continue;
+        }
+        await agents.detach(chatId);
+        _log(
+          'chat $chatId left chat $team\'s team for Archived: '
+          '$name is chat $keep\'s',
+        );
+      } on Object catch (error) {
+        _log('could not take chat $chatId out of chat $team\'s team: $error');
+      }
+    }
+  }
+
+  /// Keeps each name of each team one chat's (S256): a member takes its
+  /// name from the members that ended under it ([_leaveName]) once a
+  /// launch of its record joins, hc's answer taken after its session
+  /// loaded (SPEC §8.5; [Launched]), whichever way it came: a start, a
+  /// bring-in or a drop, a launch whose answer hc lost and later told, or
+  /// a bring-in a restart took up. One whose agent never joined, as one
+  /// starting, refused, failed or waiting where it runs, takes nothing, and
+  /// the member that held the name keeps its place. And once, as the
+  /// server starts, a team from before that holds a name twice keeps it
+  /// with the member [_memberNamed] finds among those that ran ([_ran]).
+  /// It acts once the server's state is whole ([AgentService.ready]), hc's
+  /// first snapshot in, however late.
+  Future<void> settleNames() async {
+    _joins ??= agents.followWhole(agents.moved, _onMoved);
+    try {
+      await agents.ready;
+    } on Object catch (error) {
+      // Stopped first.
+      _log('could not settle the teams\' names: $error');
+      return;
+    }
+    final teams = {
+      for (final chat in agents.chats.values) ?chat.coordinatorChatId,
+    };
+    for (final team in teams) {
+      final names = {for (final member in _membersOf(team)) ?member.memberName};
+      for (final name in names) {
+        if (_memberNamed(team, name, among: _ran) case final kept?) {
+          await _leaveName(team, name, keep: kept.id!);
+        }
+      }
+    }
+  }
+
+  /// The moves [settleNames] follows for each member's join.
+  StreamSubscription<AgentMovedEvent>? _joins;
+
+  /// A launch of a member's record joined, its terminal live where it had
+  /// none: the member takes its name ([settleNames]). hc's report of a
+  /// terminal alone, as while its session loads, never does.
+  void _onMoved(AgentMovedEvent event) {
+    if (event.move is! Launched ||
+        event.before.liveTerminal != null ||
+        event.moved.record.liveTerminal == null) {
+      return;
+    }
+    final chat = agents.chat(event.chatId);
+    final team = chat?.coordinatorChatId;
+    final name = chat?.memberName;
+    if (team == null || name == null) return;
+    unawaited(_leaveName(team, name, keep: event.chatId));
+  }
+
+  /// Whether [member]'s agent ran: its record holds a terminal, as a join
+  /// gives it and a pause or an end keeps it. One whose agent never joined
+  /// has none, and hc's report alone gives none.
+  bool _ran(Chat member) => agents.recordOf(member.id!)?.latestTerminal != null;
 
   /// [role], else `role-2`, `role-3`…, the first not [taken], within hc's
   /// 32 characters.
