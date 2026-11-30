@@ -110,6 +110,7 @@ class _PageMarginState extends ConsumerState<PageMargin> {
     ) = widget;
     final palette = Palette.of(context);
     final motion = Motion.of(context);
+    final waits = threadsWaitOf(ref, page);
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -158,21 +159,33 @@ class _PageMarginState extends ConsumerState<PageMargin> {
                           ),
                         ),
                       ),
-                      _ => _MarginCards(
+                      // Until the page's view comes, its agent's face where
+                      // its cards will stand, under the head, once it has
+                      // been on its way a while (loading.md, *No empty
+                      // state before the view knows*).
+                      _ => WaitsFor(
                         key: const ValueKey(PageList),
-                        page: page,
-                        shows: shows,
-                        active: active,
-                        places: places,
-                        showingNotes: showingNotes,
-                        showingQuestions: showingQuestions,
-                        pageWidth: pageWidth,
-                        cards: cards,
-                        rested: rested,
-                        onShowVersion: onShowVersion,
-                        composer: composer,
-                        filter: _filter,
-                        onLevel: widget.onLevel,
+                        wait: waits.wait,
+                        chat: waits.chat,
+                        frame: (face) => Padding(
+                          padding: const EdgeInsets.only(top: marginHead),
+                          child: face,
+                        ),
+                        builder: (_) => _MarginCards(
+                          page: page,
+                          shows: shows,
+                          active: active,
+                          places: places,
+                          showingNotes: showingNotes,
+                          showingQuestions: showingQuestions,
+                          pageWidth: pageWidth,
+                          cards: cards,
+                          rested: rested,
+                          onShowVersion: onShowVersion,
+                          composer: composer,
+                          filter: _filter,
+                          onLevel: widget.onLevel,
+                        ),
                       ),
                     },
                   ),
@@ -276,9 +289,11 @@ class _MarginHead extends ConsumerWidget {
         ],
       );
     } else {
-      final notes =
-          ref.watch(pageViewProvider(page)).value?.notes ?? const <PageNote>[];
-      final count = questions.length + notes.where((note) => note.open).length;
+      // How many, once the page's view says.
+      final notes = ref.watch(pageViewProvider(page)).value?.notes;
+      final count = notes == null
+          ? null
+          : questions.length + notes.where((note) => note.open).length;
       parts = Row(
         key: const ValueKey('cards'),
         spacing: 6,
@@ -290,7 +305,7 @@ class _MarginHead extends ConsumerWidget {
               color: palette.ink,
             ),
           ),
-          Text('$count', style: small),
+          if (count != null) Text('$count', style: small),
           // At its end, and as narrow as the margin goes, narrowing with
           // it.
           Expanded(
@@ -627,7 +642,6 @@ class _BarPosition extends ScrollPositionWithSingleContext {
 /// says how to pin a note.
 class _MarginCards extends ConsumerStatefulWidget {
   const _MarginCards({
-    super.key,
     required this.page,
     required this.shows,
     required this.active,

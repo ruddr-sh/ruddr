@@ -48,6 +48,7 @@ import 'review_state.dart';
 import 'window_keys.dart' show Keys;
 import '../widgets/primary_key.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/still_bars.dart';
 
 // A review's code, drawn natively (review.md, *Built in Ruddr*; round 2 of
 // design page 4's `.cd`): each line with its numbers and sign in the
@@ -4939,11 +4940,13 @@ const codeTypeSize = 12.5;
 /// ([CodePeekUses]), as the first design lists them, each a click away ([onUse]).
 ///
 /// It opens at once (A133): while its definition, [read], is on its way,
-/// Definition and Close alone, and, once the wait has held a while, the
-/// line of what's on its way where its lines will come, reading [name]'s
-/// definition, or finding its usages or implementations ([finding];
-/// loading.md); its place, its lines and what goes with them fade in as
-/// they come, as [settle] goes.
+/// Definition and Close, and still bars where its lines will come, as
+/// many as a definition in the review's repository shows ([peekLines]),
+/// which a screen reader reads as reading [name]'s definition, or finding
+/// its usages or implementations ([finding]; loading.md, *Motion*); its
+/// place, its lines and what goes with them fade in as they come, over the
+/// bars as they fade out, as [settle] goes. Once its reading failed, what
+/// failed and why stands where its lines will come.
 class ReviewPeek extends StatelessWidget {
   const ReviewPeek(
     this.read, {
@@ -5020,6 +5023,13 @@ class ReviewPeek extends StatelessWidget {
       fontFamily: Fonts.mono,
       fontSize: 11.5,
       color: palette.ink2,
+    );
+    // Where its lines will be while they're on their way, as many as a
+    // definition in the review's repository shows (loading.md, *Motion*).
+    const bars = StillBars(
+      count: peekLines,
+      rowHeight: codeLineHeight,
+      start: _peekTextStart * codeScale,
     );
     return Padding(
       padding: const EdgeInsets.fromLTRB(_boxEnd, _peekTop, 12, _peekBottom),
@@ -5135,49 +5145,80 @@ class ReviewPeek extends StatelessWidget {
                   ),
                 ),
                 if (read == null)
-                  _PeekReading(name, finding: finding, failed: failed)
+                  switch (failed) {
+                    final failed? => _PeekFailed(failed),
+                    null => Semantics(
+                      label: switch (finding) {
+                        null => "Reading $name's definition",
+                        CodeUses.usages => "Finding $name's usages",
+                        CodeUses.implementations =>
+                          "Finding $name's implementations",
+                      },
+                      child: bars,
+                    ),
+                  }
                 else
-                  faded(
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (uses != null)
-                          _PeekUses(read, uses, onUse: onUse)
-                        else
-                          _PeekLines(
-                            read,
-                            rows: rows,
-                            wraps: wraps,
-                            onName: onName,
-                          ),
-                        const SizedBox(height: _peekLinesFoot),
-                        if (uses == null && read.inDiff && onGoTo != null)
-                          Container(
-                            height: _peekFoot,
-                            padding: const EdgeInsets.fromLTRB(12, 7, 12, 10),
-                            alignment: Alignment.centerLeft,
-                            decoration: BoxDecoration(
-                              border: PixelBorder.of(
-                                context,
-                                top: BorderSide(color: palette.line),
+                  // Its lines fade in where the bars stood, as they fade
+                  // out under them.
+                  Stack(
+                    children: [
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        right: 0,
+                        child: FadeTransition(
+                          opacity: ReverseAnimation(settle),
+                          child: bars,
+                        ),
+                      ),
+                      faded(
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (uses != null)
+                              _PeekUses(read, uses, onUse: onUse)
+                            else
+                              _PeekLines(
+                                read,
+                                rows: rows,
+                                wraps: wraps,
+                                onName: onName,
                               ),
-                            ),
-                            child: HeadLink(
-                              label: 'Go to it in this diff',
-                              onPressed: onGoTo,
-                              child: Text(
-                                'Go to it in this diff',
-                                style: TextStyle(
-                                  fontSize: FontSizes.s,
-                                  color: palette.ink2,
-                                  decoration: TextDecoration.underline,
-                                  decorationColor: palette.accent,
+                            const SizedBox(height: _peekLinesFoot),
+                            if (uses == null && read.inDiff && onGoTo != null)
+                              Container(
+                                height: _peekFoot,
+                                padding: const EdgeInsets.fromLTRB(
+                                  12,
+                                  7,
+                                  12,
+                                  10,
+                                ),
+                                alignment: Alignment.centerLeft,
+                                decoration: BoxDecoration(
+                                  border: PixelBorder.of(
+                                    context,
+                                    top: BorderSide(color: palette.line),
+                                  ),
+                                ),
+                                child: HeadLink(
+                                  label: 'Go to it in this diff',
+                                  onPressed: onGoTo,
+                                  child: Text(
+                                    'Go to it in this diff',
+                                    style: TextStyle(
+                                      fontSize: FontSizes.s,
+                                      color: palette.ink2,
+                                      decoration: TextDecoration.underline,
+                                      decorationColor: palette.accent,
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
-                          ),
-                      ],
-                    ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
               ],
             ),
@@ -5204,37 +5245,18 @@ String usesLabel(CodeUses kind, int? count) {
   };
 }
 
-/// Where a peek's lines will come while its definition is on its way:
-/// nothing until the wait has held [onItsWayAfter], then the line of what's
-/// on its way, reading [name]'s definition, or finding its usages or
-/// implementations ([finding]); once it failed, at once, what failed and
-/// why, the line reading it again, and the line of what's on its way at
-/// once as it's read again, the wait having held (loading.md).
-class _PeekReading extends HookWidget {
-  const _PeekReading(this.name, {this.finding, this.failed});
+/// Why a peek's reading failed, where its lines will come, the line
+/// reading it again (loading.md).
+class _PeekFailed extends StatelessWidget {
+  const _PeekFailed(this.failed);
 
-  final String name;
-  final CodeUses? finding;
-  final ViewFailed? failed;
+  final ViewFailed failed;
 
   @override
-  Widget build(BuildContext context) {
-    final failed = this.failed;
-    final held = useOnItsWay(true) != null;
-    if (failed == null && !held) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-      child: failed == null
-          ? OnItsWayLine(
-              what: switch (finding) {
-                null => "Reading $name's definition",
-                CodeUses.usages => "Finding $name's usages",
-                CodeUses.implementations => "Finding $name's implementations",
-              },
-            )
-          : OnItsWayLine.failed(failed),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+    child: OnItsWayLine.failed(failed),
+  );
 }
 
 /// A definition's lines in its peek, each in the rows [rows] has it, as its
@@ -5642,9 +5664,10 @@ class _NameTapsState extends State<_NameTaps> {
 /// What a name's language says of it, under it as the pointer rests on it
 /// (A102): its Markdown drawn as a message's is, on a card like the
 /// peek's, no wider than [_widest], and no taller than the room under its
-/// name, scrolling what's longer. While [text] is on its way, the line of
-/// what's on its way stands in it, reading [name] (A133; loading.md), and
-/// the words fade in as they come; once its reading failed, what failed and
+/// name, scrolling what's longer. While [text] is on its way, still bars
+/// stand where its words will be, which a screen reader reads as reading
+/// [name] (A133; loading.md, *Motion*), and the words fade in as they come,
+/// as the bars go; once its reading failed, what failed and
 /// why stands in it, the line reading it again.
 class ReviewHover extends StatelessWidget {
   const ReviewHover(this.text, {super.key, required this.name, this.failed});
@@ -5656,6 +5679,14 @@ class ReviewHover extends StatelessWidget {
   final String name;
 
   static const _widest = 480.0;
+
+  /// Its still bars while its words are on their way: as many as what a
+  /// name's language says most often takes, its signature and a line of
+  /// its documentation; each on a line of its words, in as much room as
+  /// half its widest.
+  static const _bars = 2;
+  static const _barRow = 20.0;
+  static const _barsWidth = _widest / 2;
 
   @override
   Widget build(BuildContext context) {
@@ -5689,9 +5720,14 @@ class ReviewHover extends StatelessWidget {
                   key: const ValueKey('failed'),
                   child: OnItsWayLine.failed(failed),
                 ),
-                (null, null) => KeyedSubtree(
+                // Still bars where its words will be (loading.md, *Motion*).
+                (null, null) => Semantics(
                   key: const ValueKey('reading'),
-                  child: OnItsWayLine(what: 'Reading $name'),
+                  label: 'Reading $name',
+                  child: const SizedBox(
+                    width: _barsWidth,
+                    child: StillBars(count: _bars, rowHeight: _barRow),
+                  ),
                 ),
               },
             ),

@@ -609,7 +609,7 @@ void main() {
 
       testWidgets(
         "when model, where it's declared on the peek's line 41, is clicked while its usages are on their way, and the wait holds, "
-        "then the peek says it's finding model's usages.",
+        "then the peek shows still bars where its usages will come, which a screen reader reads as finding model's usages.",
         (tester) async {
           await openModelPeek(tester, backend);
           final held = Completer<void>();
@@ -622,7 +622,15 @@ void main() {
           await tester.pump(onItsWayAfter);
           await tester.pump();
 
-          expect(inPeek(find.text("Finding model's usages…")), findsOneWidget);
+          expect(
+            (
+              bars: barsIn(theDefinition).evaluate().isNotEmpty,
+              said: inPeek(
+                find.bySemanticsLabel("Finding model's usages"),
+              ).evaluate().length,
+            ),
+            (bars: true, said: 1),
+          );
         },
       );
 

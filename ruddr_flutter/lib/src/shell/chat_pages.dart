@@ -18,6 +18,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/coming_picture.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart';
@@ -645,7 +646,6 @@ class _Picture extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final motion = Motion.of(context);
     final bytes = this.bytes;
     final pixels = width * MediaQuery.devicePixelRatioOf(context);
     final decoded =
@@ -667,34 +667,20 @@ class _Picture extends StatelessWidget {
             borderRadius: shape,
             border: PixelBorder.allOf(context, color: palette.line),
           ),
-          child: AnimatedSwitcher(
-            duration: motion.medium,
-            switchInCurve: Motion.curve,
-            switchOutCurve: Motion.reverseCurve,
-            layoutBuilder: (current, previous) =>
-                Stack(fit: StackFit.expand, children: [...previous, ?current]),
-            child: bytes == null
-                ? plain
-                      ? ColoredBox(
-                          key: const ValueKey('plain'),
-                          color: palette.well,
-                          child: Center(
-                            child: Glyph(glyph, size: 20, color: palette.ink4),
-                          ),
-                        )
-                      : const SizedBox.expand(key: ValueKey('none'))
-                : Image(
-                    key: ValueKey(shown),
-                    image: ResizeImage.resizeIfNeeded(
-                      decoded,
-                      null,
-                      MemoryImage(bytes),
+          child: ComingPicture(
+            of: shown,
+            bytes: bytes,
+            empty: plain
+                ? ColoredBox(
+                    key: const ValueKey('plain'),
+                    color: palette.well,
+                    child: Center(
+                      child: Glyph(glyph, size: 20, color: palette.ink4),
                     ),
-                    fit: BoxFit.cover,
-                    alignment: Alignment.topLeft,
-                    gaplessPlayback: true,
-                    excludeFromSemantics: true,
-                  ),
+                  )
+                : null,
+            decodeWidth: decoded,
+            alignment: Alignment.topLeft,
           ),
         ),
       ),

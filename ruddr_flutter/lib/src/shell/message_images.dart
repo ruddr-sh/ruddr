@@ -10,6 +10,7 @@ import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../widgets/coming_picture.dart';
 import '../widgets/whole_pixels.dart';
 import 'image_marks.dart';
 import 'message_text.dart';
@@ -154,7 +155,7 @@ class _KeptShot extends ConsumerWidget {
 
 /// An image in your bubble (app.css's `.shot`): 160 by 80, rounded and
 /// ringed as the page draws it, on the page's ground, which its image
-/// covers once its [bytes] are there, with its marker's [number] in its
+/// covers once its [bytes] are there, fading in ([ComingPicture]), with its marker's [number] in its
 /// corner when the words draw its marker. A click opens it whole.
 class MessageShot extends StatelessWidget {
   const MessageShot({
@@ -200,17 +201,12 @@ class MessageShot extends StatelessWidget {
         borderRadius: BorderRadius.circular(_radius),
         border: PixelBorder.allOf(context, color: palette.line),
       ),
-      child: bytes == null
-          ? null
-          : Image(
-              image: ResizeImage.resizeIfNeeded(
-                (size.width * ratio).ceil(),
-                null,
-                MemoryImage(bytes),
-              ),
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-            ),
+      // Empty until its bytes come, then it fades in (loading.md).
+      child: ComingPicture(
+        of: label,
+        bytes: bytes,
+        decodeWidth: (size.width * ratio).ceil(),
+      ),
     );
     final number = this.number;
     return Semantics(

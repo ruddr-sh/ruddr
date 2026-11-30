@@ -17,6 +17,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/coming_picture.dart';
 import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart';
 import '../widgets/least_height.dart';
@@ -2451,7 +2452,6 @@ class CaptureWell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final motion = Motion.of(context);
     final bytes = this.bytes;
     final size = bytes == null ? shape : pngSizeOf(bytes) ?? shape;
     final ratio = lineRatioOf(context);
@@ -2476,31 +2476,23 @@ class CaptureWell extends StatelessWidget {
         ),
         child: AspectRatio(
           aspectRatio: size.width / size.height,
-          child: AnimatedSwitcher(
-            duration: motion.medium,
-            switchInCurve: Motion.curve,
-            switchOutCurve: Motion.reverseCurve,
-            layoutBuilder: (current, previous) =>
-                Stack(fit: StackFit.expand, children: [...previous, ?current]),
-            child: switch ((name, bytes)) {
-              (null, _) => Center(
+          child: ComingPicture(
+            of: (name, read),
+            bytes: name == null ? null : bytes,
+            empty: switch (name) {
+              null => Center(
                 key: const ValueKey('missing'),
                 child: Text(
                   'Missing',
                   style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
                 ),
               ),
-              (final name?, final bytes?) => Image.memory(
-                bytes,
-                key: ValueKey((name, read)),
-                fit: BoxFit.fill,
-                gaplessPlayback: true,
-                semanticLabel: name,
-              ),
-              (final name?, null) => SizedBox.expand(
+              final name => SizedBox.expand(
                 key: ValueKey(('reading', name, read)),
               ),
             },
+            fit: BoxFit.fill,
+            label: name,
           ),
         ),
       ),

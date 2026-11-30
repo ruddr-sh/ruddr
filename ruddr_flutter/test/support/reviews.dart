@@ -20,6 +20,7 @@ import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/middle_cut.dart';
+import 'package:ruddr_flutter/src/widgets/still_bars.dart';
 
 import 'app.dart' show showChat;
 import 'captures.dart';
@@ -635,6 +636,13 @@ List<String> definitionLines(WidgetTester tester) => [
 
 /// What a name's language says of it, floating under it.
 Finder get theHover => find.byType(ReviewHover);
+
+/// The still bars [within] holds where its lines or words will come, as a
+/// popup that opens at once shows them while they're on their way.
+Finder barsIn(Finder within) => find.descendant(
+  of: find.descendant(of: within, matching: find.byType(StillBars)),
+  matching: find.byType(DecoratedBox),
+);
 
 /// How far the hover has grown in: 0 gone, 1 whole.
 double hoverOpacityOf(WidgetTester tester) => tester

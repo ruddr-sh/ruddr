@@ -194,130 +194,173 @@ class PageThreadList extends HookConsumerWidget {
         onTap: () => panel.showOnPage(PageQuestionShows(question.id)),
       ),
     };
+    // Until the page's view comes, its threads can't say how many there
+    // are, or that there are none: its agent's face in their place, under
+    // their title, once it has been on its way a while (loading.md, *No
+    // empty state before the view knows*), and they fade in as it goes.
+    final waits = threadsWaitOf(ref, page);
     // Fading at its foot while more of it stands below, its scroll handing
     // the sheet a pull past its top (A96).
-    return SheetFade(
-      child: GlideScrollView.slivers(
-        controller: scroll,
-        shrinkWrap: true,
-        slivers: [
-          SliverList.list(
-            children: [
-              _SheetTitleRow(
-                page: row,
-                count: threads.length,
-                toSend: ref.watch(pageNotesToSendProvider(page)),
-              ),
-              if (questions.isNotEmpty || leaving.leaving.isNotEmpty) ...[
-                // The heading folds away with its last question (motion.md,
-                // Lists).
-                Grow(
-                  key: const ValueKey('questions'),
-                  open: questions.isNotEmpty,
-                  grows: false,
-                  onGone: () {},
-                  child: _Section(
-                    label: 'Questions',
-                    count: '${questions.length}',
-                  ),
+    return WaitsFor(
+      wait: waits.wait,
+      chat: waits.chat,
+      expand: false,
+      frame: (face) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SheetTitleRow(
+            page: row,
+            count: null,
+            toSend: ref.watch(pageNotesToSendProvider(page)),
+          ),
+          Flexible(child: face),
+        ],
+      ),
+      builder: (_) => SheetFade(
+        child: GlideScrollView.slivers(
+          controller: scroll,
+          shrinkWrap: true,
+          slivers: [
+            SliverList.list(
+              children: [
+                _SheetTitleRow(
+                  page: row,
+                  count: threads.length,
+                  toSend: ref.watch(pageNotesToSendProvider(page)),
                 ),
-                for (final question in questions)
+                if (questions.isNotEmpty || leaving.leaving.isNotEmpty) ...[
+                  // The heading folds away with its last question (motion.md,
+                  // Lists).
                   Grow(
-                    key: ValueKey(question.id),
-                    open: true,
+                    key: const ValueKey('questions'),
+                    open: questions.isNotEmpty,
                     grows: false,
                     onGone: () {},
-                    child: questionRowOf(question),
-                  ),
-                // A question that settled, as it was, folding away (L135).
-                for (final MapEntry(key: id, value: question)
-                    in leaving.leaving.entries)
-                  Grow(
-                    key: ValueKey(id),
-                    open: false,
-                    grows: false,
-                    onGone: () => leaving.gone(id),
-                    child: questionRowOf(question),
-                  ),
-              ],
-            ],
-          ),
-          // Note's box opens in, and folds away, as what's below glides
-          // (motion.md): in a sliver of its own, always built, it does so
-          // wherever the list stands, and its height moves none of the rows
-          // the list built under it.
-          SliverToBoxAdapter(
-            child: row?.review ?? false
-                ? Fold(cutsOpen: false, child: newNote)
-                : _Section(
-                    label: 'Threads',
-                    count: threads.isEmpty
-                        ? '0'
-                        : '${threads.length}, in page order',
-                  ),
-          ),
-          SliverList.list(
-            children: [
-              if (threads.isEmpty && !noting)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  child: Text(
-                    'Long-press anything on the page to pin a note to it.',
-                    style: TextStyle(
-                      fontSize: FontSizes.xs,
-                      height: 1.4,
-                      color: palette.ink3,
+                    child: _Section(
+                      label: 'Questions',
+                      count: '${questions.length}',
                     ),
                   ),
-                ),
-              if (row?.review ?? false) ...[
-                for (final group in [Standing.waiting, Standing.answered])
-                  if ([
-                        for (final note in threads)
-                          if (noteStandingOf(note, row) == group) note,
-                      ]
-                      case final held when held.isNotEmpty) ...[
-                    _Section(label: group.label, count: '${held.length}'),
-                    for (final note in held) rowOf(note),
-                  ],
-              ] else
-                for (final note in threads) rowOf(note),
-              if (resolved.isNotEmpty || settled.isNotEmpty) ...[
-                ResolvedRow(
-                  count: settled.length + resolved.length,
-                  open: resolvedOpen.value,
-                  onTap: () => resolvedOpen.value = !resolvedOpen.value,
-                ),
-                Fold(
-                  child: resolvedOpen.value
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // Its questions above its threads, as the open
-                            // list has them (L135).
-                            for (final question in settled)
-                              Grow(
-                                key: ValueKey(question.id),
-                                open: true,
-                                grows: fresh.contains(question.id),
-                                onGone: () {},
-                                child: questionRowOf(question),
-                              ),
-                            for (final note in resolved) rowOf(note),
-                          ],
-                        )
-                      : null,
-                ),
+                  for (final question in questions)
+                    Grow(
+                      key: ValueKey(question.id),
+                      open: true,
+                      grows: false,
+                      onGone: () {},
+                      child: questionRowOf(question),
+                    ),
+                  // A question that settled, as it was, folding away (L135).
+                  for (final MapEntry(key: id, value: question)
+                      in leaving.leaving.entries)
+                    Grow(
+                      key: ValueKey(id),
+                      open: false,
+                      grows: false,
+                      onGone: () => leaving.gone(id),
+                      child: questionRowOf(question),
+                    ),
+                ],
               ],
-            ],
-          ),
-        ],
+            ),
+            // Note's box opens in, and folds away, as what's below glides
+            // (motion.md): in a sliver of its own, always built, it does so
+            // wherever the list stands, and its height moves none of the rows
+            // the list built under it.
+            SliverToBoxAdapter(
+              child: row?.review ?? false
+                  ? Fold(cutsOpen: false, child: newNote)
+                  : _Section(
+                      label: 'Threads',
+                      count: threads.isEmpty
+                          ? '0'
+                          : '${threads.length}, in page order',
+                    ),
+            ),
+            SliverList.list(
+              children: [
+                if (threads.isEmpty && !noting)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    child: Text(
+                      'Long-press anything on the page to pin a note to it.',
+                      style: TextStyle(
+                        fontSize: FontSizes.xs,
+                        height: 1.4,
+                        color: palette.ink3,
+                      ),
+                    ),
+                  ),
+                if (row?.review ?? false) ...[
+                  for (final group in [Standing.waiting, Standing.answered])
+                    if ([
+                          for (final note in threads)
+                            if (noteStandingOf(note, row) == group) note,
+                        ]
+                        case final held when held.isNotEmpty) ...[
+                      _Section(label: group.label, count: '${held.length}'),
+                      for (final note in held) rowOf(note),
+                    ],
+                ] else
+                  for (final note in threads) rowOf(note),
+                if (resolved.isNotEmpty || settled.isNotEmpty) ...[
+                  ResolvedRow(
+                    count: settled.length + resolved.length,
+                    open: resolvedOpen.value,
+                    onTap: () => resolvedOpen.value = !resolvedOpen.value,
+                  ),
+                  Fold(
+                    child: resolvedOpen.value
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // Its questions above its threads, as the open
+                              // list has them (L135).
+                              for (final question in settled)
+                                Grow(
+                                  key: ValueKey(question.id),
+                                  open: true,
+                                  grows: fresh.contains(question.id),
+                                  onGone: () {},
+                                  child: questionRowOf(question),
+                                ),
+                              for (final note in resolved) rowOf(note),
+                            ],
+                          )
+                        : null,
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
+}
+
+/// What page [page]'s threads wait for before they can say how many there
+/// are: its view, read with its notes ([pageViewProvider]), on its way or
+/// failed; and its chat, whose agent's face stands in their place while
+/// they wait (loading.md, *Whose face*).
+({ViewWait? wait, Chat? chat}) threadsWaitOf(WidgetRef ref, PageId page) {
+  final holder = ref.watch(agentPageProvider(page).select((row) => row?.chat));
+  return (
+    wait: waitOf(
+      ref.watch(pageViewProvider(page).select(readingOf)),
+      reading: 'Reading the threads',
+      failed: "Couldn't read the threads",
+      again: () => readPageViewAgain(ref, page),
+    ),
+    chat: ref.watch(
+      chatsProvider.select(
+        (chats) => chats.value?.where((each) => each.id == holder).firstOrNull,
+      ),
+    ),
+  );
 }
 
 /// The open [questions] that left them since the last build, each as it
@@ -391,7 +434,9 @@ class _SheetTitleRow extends StatelessWidget {
   });
 
   final AgentPage? page;
-  final int count;
+
+  /// How many threads are open: null until the page's view says.
+  final int? count;
   final int toSend;
 
   @override
@@ -403,14 +448,15 @@ class _SheetTitleRow extends StatelessWidget {
         TextSpan(
           children: [
             const TextSpan(text: 'Threads'),
-            TextSpan(
-              text: '  $count',
-              style: TextStyle(
-                fontSize: SheetSizes.words,
-                fontWeight: FontWeight.w500,
-                color: Palette.of(context).ink3,
+            if (count != null)
+              TextSpan(
+                text: '  $count',
+                style: TextStyle(
+                  fontSize: SheetSizes.words,
+                  fontWeight: FontWeight.w500,
+                  color: Palette.of(context).ink3,
+                ),
               ),
-            ),
           ],
         ),
       ),

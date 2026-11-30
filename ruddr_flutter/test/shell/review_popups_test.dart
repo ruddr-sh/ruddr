@@ -19,9 +19,9 @@ import 'review_language_test.dart'
 // The code's popups, one at a time (A133; the review's speed page, causes
 // 11 and 12): a definition takes the tip's place, and no tip opens while it
 // stands; a click outside closes either, as the app's popovers do; and a
-// definition opens at once under its line, the line of what's on its way
-// standing where its lines will come once the wait has held a while, its
-// lines fading in as they come, as a tip's words do.
+// definition opens at once under its line, still bars standing where its
+// lines will come, its lines fading in over them as they come, as a tip's
+// words do over its own (L258; loading.md, *Motion*).
 
 /// The picker's line 43, whose `state` has no definition its language
 /// finds.
@@ -271,8 +271,8 @@ void main() {
       );
 
       testWidgets(
-        'when model on line 42 is clicked with Ctrl held while its definition is on its way, and 600 ms pass, '
-        "then \"Reading model's definition…\" stands in its card, under its head.",
+        'when model on line 42 is clicked with Ctrl held while its definition is on its way, '
+        "then its card holds still bars under its head, as many as a definition in the review's repository shows, and no line.",
         (tester) async {
           final held = Completer<void>();
           addTearDown(held.complete);
@@ -280,17 +280,15 @@ void main() {
           await openPicker(tester, backend);
 
           await ctrlClickOnly(tester, line42, 'model');
-          await tester.pump(const Duration(milliseconds: 600));
+          await tester.pump(motionLimit);
 
-          final reading = find.descendant(
-            of: theDefinition,
-            matching: find.text("Reading model's definition…"),
-          );
+          final bars = barsIn(theDefinition);
           expect(
             (
-              reading: reading.evaluate().length,
+              bars: bars.evaluate().length,
+              lines: definitionLines(tester).length,
               under:
-                  tester.getTopLeft(reading).dy >
+                  tester.getTopLeft(bars.first).dy >
                   tester
                       .getBottomLeft(
                         find.descendant(
@@ -300,7 +298,42 @@ void main() {
                       )
                       .dy,
             ),
-            (reading: 1, under: true),
+            (bars: peekLines, lines: 0, under: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when model on line 42 is clicked with Ctrl held while its definition is on its way, and it comes, '
+        'then midway its bars are fading out under its lines, its first line where its first bar stood.',
+        (tester) async {
+          final held = Completer<void>();
+          backend.reviewLanguageHeld[modelAt] = held.future;
+          await openPicker(tester, backend);
+          await ctrlClickOnly(tester, line42, 'model');
+          await tester.pump(motionLimit);
+
+          held.complete();
+          await untilItsLinesCome(tester);
+          await tester.pump(midMotion);
+
+          final bar = barsIn(theDefinition).first;
+          final fading = opacityOf(tester, bar);
+          expect(
+            (
+              fading: fading > 0 && fading < 1,
+              where: tester
+                  .getRect(
+                    find
+                        .descendant(
+                          of: theDefinition,
+                          matching: find.byType(ReviewPeekLine),
+                        )
+                        .first,
+                  )
+                  .contains(tester.getCenter(bar)),
+            ),
+            (fading: true, where: true),
           );
         },
       );
@@ -376,7 +409,7 @@ void main() {
 
       testWidgets(
         'when the pointer rests on watch on line 12 for the hover delay while what its language says is on its way, '
-        "then its tip stands, \"Reading watch…\" in it.",
+        'then its tip stands, still bars in it where its words will be, which a screen reader reads as reading watch.',
         (tester) async {
           final held = Completer<void>();
           addTearDown(held.complete);
@@ -389,11 +422,17 @@ void main() {
           await tester.pump(motionLimit);
 
           expect(
-            find.descendant(
-              of: theHover,
-              matching: find.text('Reading watch…'),
+            (
+              bars: barsIn(theHover).evaluate().isNotEmpty,
+              said: find
+                  .descendant(
+                    of: theHover,
+                    matching: find.bySemanticsLabel('Reading watch'),
+                  )
+                  .evaluate()
+                  .length,
             ),
-            findsOneWidget,
+            (bars: true, said: 1),
           );
         },
       );
