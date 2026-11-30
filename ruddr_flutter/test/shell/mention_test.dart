@@ -106,7 +106,7 @@ void main() {
   testWidgets(
     "Given Search's thread ending with your message naming Retry fix's tester and a coordinator, "
     'when Search opens, '
-    "then neither is a chip, as neither is Search's team nor a chat the rail lists.",
+    "then @tester is Retry fix's tester's chip, another team's member, and @coordinator stays as written, as Search has none.",
     (tester) async {
       await showThread(tester, TeamState.search.id, [
         yours('Ask @tester and @coordinator for their logs.'),
@@ -114,13 +114,10 @@ void main() {
 
       expect(
         (
-          chips: chipsInThread(tester).length,
-          written: find
-              .textContaining('@tester and @coordinator')
-              .evaluate()
-              .length,
+          chips: chipsInThread(tester).join(', '),
+          written: find.textContaining('@coordinator').evaluate().length,
         ),
-        (chips: 0, written: 1),
+        (chips: '${TeamState.tester.id}', written: 1),
       );
     },
   );
@@ -166,6 +163,42 @@ void main() {
       ]);
 
       expect(chipsInThread(tester), [ChatState.retryFix.id]);
+    },
+  );
+
+  testWidgets(
+    "Given Triage's thread ending with its reply naming implementer bare, a name Search's, Retry fix's and Contagens's teams each have, "
+    'when Triage opens, '
+    'then it stays as written, no chip.',
+    (tester) async {
+      await showThread(tester, ChatState.triage.id, [
+        yours('Who builds it?'),
+        reply('@implementer builds the empty state.'),
+      ]);
+
+      expect(
+        (
+          chips: chipsInThread(tester).length,
+          written: find.textContaining('@implementer builds').evaluate().length,
+        ),
+        (chips: 0, written: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Search's thread ending with your message naming a chat not titled yet as it went, @New chat (chat 11), "
+    'when Search opens, '
+    "then that chat's chip stands in its place.",
+    (tester) async {
+      await showThread(
+        tester,
+        TeamState.search.id,
+        [yours('Ask @New chat (chat 11) what it reads.')],
+        chats: [...TeamState.atRest, MentionsPage.untitled],
+      );
+
+      expect(chipsInThread(tester), [MentionsPage.untitled.id]);
     },
   );
 

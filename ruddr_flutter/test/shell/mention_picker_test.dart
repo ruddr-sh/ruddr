@@ -409,6 +409,92 @@ void main() {
     },
   );
 
+  group(
+    "Given Design pages open in herdr with its team, Retry fix's team, tester and implementer, in pebble_sync, and a chat not titled yet in Basalt upkeep,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = MentionsPage.backend(chats: MentionsPage.twoTeams));
+
+      testWidgets(
+        'when @ is written in its composer, '
+        "then the list shows its team first, then every other chat with its project beside its name, Retry fix's tester and implementer after Retry fix.",
+        (tester) async {
+          await showDesignPages(tester, backend);
+
+          await writeAndSettle(tester, '@');
+
+          expect(linesListed(tester), [
+            "THIS CHAT'S TEAM",
+            'app-implementer',
+            'member · Opus · max',
+            'Idle',
+            'app-reviewer',
+            'member · Astra · xhigh',
+            'Idle',
+            'light-implementer',
+            'member · Opus · high',
+            'Idle',
+            'EVERY CHAT',
+            'Brief',
+            'herdr · coordinator · its app round',
+            '14:31',
+            'Retry fix',
+            'pebble_sync · coordinator · the app retry',
+            '14:30',
+            'tester',
+            'pebble_sync · dart test test/integration',
+            '14:30',
+            'implementer',
+            'pebble_sync · Pushed the retry',
+            '14:30',
+            'Search',
+            'Larch',
+            '14:29',
+            'Contagens',
+            'field_notebook',
+            '14:05',
+            'Triage',
+            'Basalt upkeep',
+            '13:52',
+            'New chat',
+            'Basalt upkeep',
+            '13:40',
+          ]);
+        },
+      );
+
+      testWidgets(
+        'when @New is written in its composer, '
+        'then the list shows the chat not titled yet alone, as the rail names it, New chat.',
+        (tester) async {
+          await showDesignPages(tester, backend);
+
+          await writeAndSettle(tester, '@New');
+
+          expect(namesListed(tester), ['New chat']);
+        },
+      );
+
+      testWidgets(
+        'when tester is picked for Ask @tes and the message sent with Ctrl+Enter, '
+        "then Design pages' agent alone gets it, the chip written out as @tester (chat 94).",
+        (tester) async {
+          await showDesignPages(tester, backend);
+          await writeAndSettle(tester, 'Ask @tes');
+          await press(tester, LogicalKeyboardKey.enter);
+
+          await ctrlEnter(tester);
+          await tester.pump();
+
+          expect(backend.sent, [
+            (MentionsPage.designPages.id, 'Ask @tester (chat 94) '),
+          ]);
+        },
+      );
+    },
+  );
+
   testWidgets('Given reduced motion and Design pages open, '
       'when @ is written in its composer, '
       'then a frame later the list is whole.', (tester) async {

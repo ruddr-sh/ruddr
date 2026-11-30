@@ -110,6 +110,82 @@ abstract final class MentionsPage {
     latestAt: at(14, 30),
   );
 
+  /// Retry fix's tester, of its team in pebble_sync, running the
+  /// integration tests.
+  static final retryTester = TeamState.member(
+    id: 94,
+    name: 'tester',
+    of: retryFix,
+    kind: AgentKind.codex,
+    seed: 'ajuy',
+    agentId: 't74',
+    word: 'idle',
+    status: 'dart test test/integration',
+  );
+
+  /// Retry fix's implementer, of its team in pebble_sync, idle since its
+  /// push.
+  static final retryImplementer = TeamState.member(
+    id: 95,
+    name: 'implementer',
+    of: retryFix,
+    kind: AgentKind.claude,
+    seed: '252m',
+    agentId: 't75',
+    word: 'idle',
+    status: 'Pushed the retry',
+  );
+
+  /// Retry fix with its team, its tester and its implementer.
+  static final retryTeam = Chat(
+    id: retryFix.id,
+    name: retryFix.name,
+    project: retryFix.project,
+    projectId: retryFix.projectId,
+    palette: retryFix.palette,
+    folder: retryFix.folder,
+    seed: retryFix.seed,
+    role: retryFix.role,
+    status: retryFix.status,
+    latest: retryFix.latest,
+    latestAt: retryFix.latestAt,
+    members: [
+      for (final member in [retryTester, retryImplementer])
+        Member(chat: member.id, name: member.memberName!),
+    ],
+  );
+
+  /// A chat in Basalt upkeep its agent hasn't titled yet, which the rail
+  /// names New chat.
+  static final untitled = Chat(
+    id: const ChatId(11),
+    name: 'New chat',
+    titled: false,
+    project: Projects.serverpod.name,
+    projectId: Projects.serverpod.id,
+    palette: Projects.serverpod.palette,
+    folder: '~/code/serverpod',
+    seed: 'a2nc',
+    latest: 'Reading the issue tracker.',
+    latestAt: at(13, 40),
+  );
+
+  /// Every chat the page draws, as [chats] has them, but Retry fix with its
+  /// team in pebble_sync, and one chat not titled yet in Serverpod
+  /// upkeep.
+  static final twoTeams = [
+    designPages,
+    ...members,
+    brief,
+    retryTeam,
+    retryTester,
+    retryImplementer,
+    ChatState.search,
+    ChatState.contagens,
+    ChatState.triage,
+    untitled,
+  ];
+
   /// Every chat the page draws: Design pages and its team, Brief, Retry
   /// fix, and the shell page's others.
   static final chats = [
@@ -159,12 +235,14 @@ abstract final class MentionsPage {
     text: 'L93 landed: Changes stays a sheet on the phone.',
   );
 
-  /// The page's states' backend: its chats, and Design pages' thread as
-  /// [thread] has it, its first word alone when none is given.
-  static FakeBackend backend({List<ThreadItem>? thread}) => FakeBackend(
-    chats: chats,
-    threads: {
-      designPages.id: thread ?? [landed],
-    },
-  );
+  /// The page's states' backend: its chats, [chats] unless given, and
+  /// Design pages' thread as [thread] has it, its first word alone when
+  /// none is given.
+  static FakeBackend backend({List<ThreadItem>? thread, List<Chat>? chats}) =>
+      FakeBackend(
+        chats: chats ?? MentionsPage.chats,
+        threads: {
+          designPages.id: thread ?? [landed],
+        },
+      );
 }

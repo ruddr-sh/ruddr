@@ -26,9 +26,10 @@ import 'team.dart';
 import 'time.dart';
 
 // Mentions (mentions.md; design page 16, v2; A85): @ in any box opens the
-// agents you can mention, this chat's team first, then every chat the rail
-// lists; a pick is a chip in your words, written out as `@name (chat N)` as
-// the words leave the box, which is all the agent gets; and every message
+// agents you can mention, this chat's team first, then every chat in every
+// project, other teams' members included (L271); a pick is a chip in your
+// words, written out as `@name (chat N)` as the words leave the box, which
+// is all the agent gets; and every message
 // draws a mention as a chip, a click away from its chat. The same list
 // opens for `$`, `/` and `#` (A175; shortcuts.md), and their picks are
 // chips in the same words (box_lists.dart).
@@ -133,17 +134,23 @@ List<Mention> teamOf(Chat chat, List<Chat> chats) {
 }
 
 /// The chats the list @ opens has after [open]'s team, under Every chat:
-/// those the rail lists, as it parts them with no row leading for its dot
-/// ([needsYouFirst]), but [open], its team and those not titled yet.
+/// every chat in every project (mentions.md, rule 1; L271), as the rail
+/// parts them with no row leading for its dot ([needsYouFirst]), each
+/// team's live members after its coordinator, as its strip has them, and
+/// one not titled yet by the name the rail gives it; but [open] and its
+/// team.
 List<Chat> everyChatFor(Chat? open, List<Chat> chats) {
   final team = {
     if (open != null)
       for (final mention in teamOf(open, chats)) mention.chat,
   };
   return [
-    for (final chat in listedChats(needsYouFirst(chats)))
-      if (chat.id != open?.id && !team.contains(chat.id) && chat.titled) chat,
-  ];
+    for (final chat in listedChats(needsYouFirst(chats))) ...[
+      chat,
+      for (final member in membersOf(chat, chats))
+        if (!hasEnded(member)) member,
+    ],
+  ].where((chat) => chat.id != open?.id && !team.contains(chat.id)).toList();
 }
 
 /// Every chat the app lists by its number, archived and ended ones too, each
@@ -205,8 +212,9 @@ final chatListNumbers = RegExp('[0-9]+');
 /// it, for the chat [open] (mentions.md, *Every message draws its mentions
 /// as chips*): each chat by the names a mention written out may call it
 /// ([names]), each name a bare @ gives to its chat ([bare]): [open]'s
-/// team's first, then the chats' under Every chat, in the rail's order; and
-/// each chat by its number ([chats]).
+/// team's first, then the chats' under Every chat ([everyChatFor]), but a
+/// name two of those go by, which names neither (L271), and [open]'s own;
+/// and each chat by its number ([chats]).
 @immutable
 final class MentionTargets {
   const MentionTargets._(this.names, this.bare, this.chats);
@@ -215,29 +223,39 @@ final class MentionTargets {
     final names = <ChatId, Set<String>>{};
     void name(ChatId chat, String name) => (names[chat] ??= {}).add(name);
     for (final chat in chats) {
-      if (chat.titled) name(chat.id, chat.name);
+      name(chat.id, chat.name);
       if (chat.memberName case final member?) name(chat.id, member);
       if (chat.members.isNotEmpty) name(chat.id, 'coordinator');
       for (final member in chat.members) {
         name(member.chat, member.name);
       }
     }
-    final bare = <String, ChatId>{};
+    final team = <String, ChatId>{};
     if (open != null) {
       for (final mention in teamOf(open, chats)) {
-        bare.putIfAbsent(mention.name, () => mention.chat);
+        team.putIfAbsent(mention.name, () => mention.chat);
       }
     }
+    // Its own name, which names no one else, as its team's names don't.
+    final own = {?open?.name, ?open?.memberName};
+    final others = <String, Set<ChatId>>{};
     for (final chat in everyChatFor(open, chats)) {
-      bare.putIfAbsent(chat.name, () => chat.id);
+      (others[chat.name] ??= {}).add(chat.id);
     }
+    final bare = {
+      ...team,
+      for (final MapEntry(key: name, value: ids) in others.entries)
+        if (!team.containsKey(name) && !own.contains(name) && ids.length == 1)
+          name: ids.single,
+    };
     return MentionTargets._(names, bare, ChatNames.of(chats));
   }
 
   static const none = MentionTargets._({}, {}, ChatNames.none);
 
-  /// The names each chat may be written out by: its title, its name in its
-  /// team, and `coordinator` for a team's coordinator.
+  /// The names each chat may be written out by: its name, the rail's for
+  /// one not titled yet, its name in its team, and `coordinator` for a
+  /// team's coordinator.
   final Map<ChatId, Set<String>> names;
 
   /// The chat each name a bare @ names.
@@ -272,8 +290,7 @@ final class MentionTargets {
 }
 
 /// What a mention can name in words for a chat's agent (MentionTargets): its
-/// team, and the chats the rail lists, as they are now; the rail's alone
-/// for none.
+/// team, and every other chat, as they are now; every chat alone for none.
 final mentionTargetsProvider = Provider.family<MentionTargets, ChatId?>((
   ref,
   chat,

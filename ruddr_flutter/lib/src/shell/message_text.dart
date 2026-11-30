@@ -120,7 +120,7 @@ class _ImageToken extends md.InlineSyntax {
 
 /// An @ naming an agent the app lists by one of the names in [bare]
 /// (mentions.md, *Every message draws its mentions as chips*), its chat's
-/// team's first, else the rail's ([MentionTargets.bare]), which the
+/// team's first, else every other chat's ([MentionTargets.bare]), which the
 /// Markdown parser reads among its own syntaxes, so that one in code or in
 /// a link's address stays as written. It reads an @ as the server does (SPEC
 /// §20, *Names*): not after a letter, a digit, `_`, `-` or another @, nor
@@ -868,7 +868,7 @@ void openWebPage(WidgetRef ref, Uri url, {ChatId? from}) =>
 /// chat (mentions.md, *Every message draws its mentions as chips*): one
 /// written out, `@app-implementer (chat 8)`, as your words go, and an @
 /// naming one bare, as an agent's may, the team of the chat its place is
-/// for first ([MentionsFor]), then the rail's chats
+/// for first ([MentionsFor]), then every other chat
 /// ([mentionTargetsProvider]). Every other @ stays as it was written.
 class MessageText extends ConsumerStatefulWidget {
   const MessageText(
