@@ -569,7 +569,11 @@ final class ChatList {
       chatId,
       row.copyWith(
         agentId: agent?.id,
-        status: agent?.status,
+        status: _withWords(
+          row,
+          agent?.status,
+          live ? _tails[chatId]?.words : null,
+        ),
         stopped: _stopOf(chatId, hasAgent: agent != null),
         pendingApprovals: _forwarded(chatId, agent?.pendingApprovals ?? []),
         stopForward: asks?.stopForwardOf(chatId),
@@ -592,6 +596,29 @@ final class ChatList {
       _setRunning(chatId, announce: announce);
     }
   }
+
+  /// [status], hc's of [row]'s agent, with the agent's words for what it
+  /// does now as its program gives them (S255; AgentProgram.stepWords;
+  /// other-agents.md, part 4): what it reports to hc; [notes], its newest
+  /// progress note in the turn under way as its live tail reads it
+  /// ([ChatTail.words]); else none, and its chat's line shows the call it
+  /// runs. Its status's message carries them, the one field the app reads
+  /// them from for every agent. They are what it does while it works: a
+  /// blocked or resting agent's message is hc's own, the words its stop
+  /// is told by when it reports one (SPEC §10), none from its transcript.
+  static AgentStatusView? _withWords(
+    ChatListRow row,
+    AgentStatusView? status,
+    String? notes,
+  ) => switch ((status, programOf(row.agentKind)?.stepWords)) {
+    (null, _) => null,
+    (final status?, StepWords.reported) => status,
+    (final status?, _) when status.state != AgentState.working => status,
+    (final status?, StepWords.progressNotes) => status.copyWith(
+      message: notes,
+    ),
+    (final status?, StepWords.none || null) => status.copyWith(message: null),
+  };
 
   /// [approvals] of chat [chatId], each with its forward (S55).
   List<ApprovalRequest> _forwarded(
@@ -1016,6 +1043,13 @@ final class ChatList {
       case TailWrote(:final at):
         _update(chatId, row.copyWith(latestLineAt: at));
         _readBackground(chatId);
+      // Its words for what it does now, for an agent whose progress notes
+      // give them (S255).
+      case TailWords(:final words):
+        _update(
+          chatId,
+          row.copyWith(status: _withWords(row, row.status, words)),
+        );
       // What the session runs on, for its row and its later launches (S85).
       case TailRunsOn(:final model, :final effort):
         agents.runsOnRead(chatId, model: model, effort: effort);

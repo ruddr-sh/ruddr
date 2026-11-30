@@ -82,15 +82,15 @@ void main() {
           );
         });
 
-        test('then each call ends, by its call\'s id.', () {
+        test('then each call runs until its result, by its call\'s id.', () {
           expect(
             [
-              for (final entry in entries)
-                if (entry is CallEnded) entry.callId,
+              for (final item in itemsOf(ChatItemKind.toolCall))
+                (item.running, item.toolCallId),
             ],
             [
-              for (final item in itemsOf(ChatItemKind.toolCall))
-                item.toolCallId,
+              for (final item in itemsOf(ChatItemKind.toolResult))
+                (true, item.toolCallId),
             ],
           );
         });

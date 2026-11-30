@@ -163,6 +163,10 @@ final class ClaudeProgram extends AgentProgram {
 
   // 4. Its state, where its transcript is, and how it stops.
 
+  /// Its record through hc, which says what it's doing (S255).
+  @override
+  StepWords get stepWords => StepWords.reported;
+
   @override
   bool get labelsRunsOn => true;
 

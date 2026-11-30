@@ -172,6 +172,11 @@ final class CursorProgram extends AgentProgram {
 
   // 4. Its state, where its transcript is, and how it stops.
 
+  /// None (S255): its hooks tell hc its state alone, and its store marks
+  /// none of its words a progress note.
+  @override
+  StepWords get stepWords => StepWords.none;
+
   @override
   bool get labelsRunsOn => false;
 

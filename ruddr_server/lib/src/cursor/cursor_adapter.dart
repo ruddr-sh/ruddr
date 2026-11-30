@@ -17,8 +17,9 @@ import 'cursor_models.dart';
 /// - `assistantText` is the agent's words, and `thinking` its thought,
 ///   when it says one.
 /// - `toolCall` is a tool it called, its shell's by the command it ran, as
-///   Codex's commands read, Ruddr's own calls as their lines; the
-///   `toolResult` that follows ends its call.
+///   Codex's commands read, Ruddr's own calls as their lines, running
+///   until the `toolResult` that follows, its result, which ends it as
+///   Claude's results end theirs (S255).
 /// - `turnEnded` is a turn's end; its `failure`, `login`, a launch's that
 ///   found Cursor logged out. Its stop's names its `model` and its
 ///   `tokens`, summed over its model's calls (S187's probe, 2026-11-27),
@@ -99,7 +100,14 @@ final class CursorAdapter implements TranscriptAdapter {
       },
       'toolCall' => _call(id, json, at),
       'toolResult' => switch (stringOf(json['callId'])) {
-        final callId? => CallEnded(callId),
+        final callId? => ItemEntry(
+          chatItem(
+            id: id,
+            kind: ChatItemKind.toolResult,
+            at: at,
+            toolCallId: callId,
+          ),
+        ),
         _ => const Skipped(),
       },
       // A summary, as its hook tells it starting (`preCompact`): its chat's
@@ -123,7 +131,7 @@ final class CursorAdapter implements TranscriptAdapter {
   /// A tool it called: its shell's as the command it ran, Ruddr's own
   /// calls as their lines, as Codex's commands read (CodexAdapter); any
   /// other by its tool, `readToolCall` as `read`, and the first text its
-  /// arguments hold.
+  /// arguments hold. A call runs until its result.
   static TranscriptEntry _call(
     String id,
     Map<String, Object?> json,
@@ -171,6 +179,7 @@ final class CursorAdapter implements TranscriptAdapter {
           toolName: 'command',
           toolCallId: callId,
           toolSummary: oneLine(script),
+          running: true,
         ),
       );
     }
@@ -184,6 +193,7 @@ final class CursorAdapter implements TranscriptAdapter {
             : tool,
         toolCallId: callId,
         toolSummary: firstStringOf(args),
+        running: true,
       ),
     );
   }

@@ -568,8 +568,10 @@ final class ChatStreams {
                 // queue's moves come as items; a turn that ended short, its
                 // row's interruption (S146); an interrupt, its own line; a
                 // turn nothing typed, its notice's line and the row's work; its
-                // agent's version, its record's (S147).
+                // agent's version, its record's (S147); its words for what it
+                // does now, its row's status (S255).
                 TailTurnStarted() ||
+                TailWords() ||
                 TailTurnBegan() ||
                 TailTurnFailed() ||
                 TailTurnInterrupted() ||

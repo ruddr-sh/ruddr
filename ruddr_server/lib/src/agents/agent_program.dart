@@ -203,6 +203,13 @@ abstract base class AgentProgram {
 
   // 4. Its state, where its transcript is, and how it stops.
 
+  /// Where its words for what it does now come from (S255; live-line/p1
+  /// A; other-agents.md, part 4), which name each step on its chat's line
+  /// (chat.md, *Its next step*). Its chat's row carries them in its
+  /// status's message, the one field the app reads them from for every
+  /// agent (ChatList).
+  StepWords get stepWords;
+
   /// Whether its hooks label its terminal with the model and effort it
   /// runs on, at once as they change (S48), as Claude's status line does;
   /// else its transcript names them, as Codex's does.
@@ -471,6 +478,23 @@ abstract interface class HistoryRule {
     String path,
     void Function(String message) log,
   );
+}
+
+/// Where an agent's words for what it does now come from (S255;
+/// AgentProgram.stepWords).
+enum StepWords {
+  /// What it reports to hc beside its state, as Claude's record says what
+  /// it's doing.
+  reported,
+
+  /// Its newest progress note in the turn under way, which its transcript
+  /// labels (ChatTail.words), as Codex's, which reports hc its state
+  /// alone: none from the turn's start until its first note, and none once
+  /// the turn ends.
+  progressNotes,
+
+  /// Neither: it has none, and its chat's line shows the call it runs.
+  none,
 }
 
 /// How an agent's input box gives its queued messages back (S57;

@@ -177,6 +177,11 @@ final class CodexProgram extends AgentProgram {
 
   // 4. Its state, where its transcript is, and how it stops.
 
+  /// Its newest progress note in the turn, its `AgentMessage` with `phase:
+  /// commentary` (S255): it reports hc its state alone.
+  @override
+  StepWords get stepWords => StepWords.progressNotes;
+
   @override
   bool get labelsRunsOn => false;
 

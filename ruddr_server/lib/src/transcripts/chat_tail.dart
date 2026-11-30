@@ -200,6 +200,17 @@ final class TailTitle extends TailEvent {
   final String title;
 }
 
+/// The agent's words for what it does now changed, as its transcript tells
+/// them ([ChatTail.words]; S255): [words], its newest progress note in the
+/// turn under way, or none. Told as the line that changed them is read,
+/// after the items of the lines before it and before all it tells itself:
+/// its items, the call it runs, its turn's start or its end.
+final class TailWords extends TailEvent {
+  const TailWords(this.words);
+
+  final String? words;
+}
+
 /// The agent wrote to its transcript, any line, drawn or not; [at] is when
 /// its latest line was written: the file's modification time once the tail
 /// has read to its end, never when the tail read it.
@@ -334,6 +345,11 @@ final class ChatTail {
   /// Whether the turn under way answers you so far (S82).
   final _turn = TurnAnswers();
 
+  /// The turn under way's words as the lines read so far leave them
+  /// ([words]), and as they were last told.
+  String? _turnWords;
+  String? _wordsTold;
+
   /// Which thread the lines go to (S94).
   var _routing = ThreadRouting();
   final _sameMillisecond = <int, int>{};
@@ -352,6 +368,37 @@ final class ChatTail {
   void _tell(TailEvent event) {
     heard?.call(event);
     _events.add(event);
+  }
+
+  /// The agent's words for what it does now, as its transcript tells them
+  /// (S255; other-agents.md, part 4): its newest progress note in the turn
+  /// under way, its text as the thread has it. None from the turn's start
+  /// until its first note, and none once the turn ends; a newer note
+  /// replaces it, and its calls and their output leave it. A transcript it
+  /// follows from its end, as after a restart or a resume, gives its open
+  /// turn's, read back as its turn is ([_readBack]). Each change is told
+  /// as [TailWords].
+  String? get words => _wordsTold;
+
+  /// The turn's words once [entry], a line after those that left [words],
+  /// is read: a line that starts a turn, or ends one, leaves none, and a
+  /// progress note gives its own.
+  static String? _wordsAfter(String? words, TranscriptEntry entry) {
+    var now = turnStartOf(entry) == null ? words : null;
+    if (entry case ItemEntry(:final item, :final after)) {
+      for (final each in [item, ...after]) {
+        if (each.kind == ChatItemKind.progressNote) now = each.text;
+      }
+    }
+    return endsTurn(entry) ? null : now;
+  }
+
+  /// Tells the turn's words as the lines read leave them, once they
+  /// changed.
+  void _tellWords() {
+    if (_turnWords == _wordsTold) return;
+    _wordsTold = _turnWords;
+    _tell(TailWords(_wordsTold));
   }
 
   /// Where the lines it read in [path] end (S140): every line before it
@@ -532,6 +579,7 @@ final class ChatTail {
     _key = key;
     _path = path;
     _turn.reset();
+    _turnWords = null;
     _routing = ThreadRouting();
     _startedAt = 0;
     _ready = () async {
@@ -548,6 +596,8 @@ final class ChatTail {
       if (announce && queued.isNotEmpty) {
         _tell(TailItems(queued, const []));
       }
+      // Its open turn's words, or none: another transcript's go (S255).
+      _tellWords();
       final file = _file = FileTail(path, from: start, log: _log);
       _lines = file.lines.listen(_onLines);
     }();
@@ -562,8 +612,9 @@ final class ChatTail {
   /// reads back from it to the turn's start, the newest point where the
   /// transcript shows the queue empty (a turn's end, or the file's start),
   /// however far that is, then replays from there the queue's operations
-  /// (SPEC §9.4), the lines its messages turned into (S220), and what tells
-  /// whether the turn answers you (S82).
+  /// (SPEC §9.4), the lines its messages turned into (S220), what tells
+  /// whether the turn answers you (S82), and its progress notes, for its
+  /// words ([words], S255).
   ///
   /// Only the lines the adapter's cheap tests pick are parsed: its queue's
   /// hints, and what may tell the turn's answer, never a call's output.
@@ -603,6 +654,7 @@ final class ChatTail {
         begun = null;
       }
       _turn.takeEntry(entry);
+      _turnWords = _wordsAfter(_turnWords, entry);
       // The thread whose run the turn under way is, if any (S94).
       switch (entry) {
         case ItemEntry(:final item):
@@ -807,6 +859,14 @@ final class ChatTail {
         _key,
         line.offset,
       );
+      // The words it leaves, before what it tells (S255), after what the
+      // lines before it drew: the row that shows its call running, or its
+      // turn's start or end, says them already.
+      _turnWords = _wordsAfter(_turnWords, entry);
+      if (_turnWords != _wordsTold) {
+        flush();
+        _tellWords();
+      }
       // A line that starts its turn, before what it draws (S211).
       if (turnStartOf(entry) case final at?) {
         flush();
