@@ -187,7 +187,7 @@ pre.code code { padding: 0; background: none; font: inherit; color: inherit; }
 /// frame with a drawing's section and its states, and the pieces, for the
 /// agent to fill, named [title] under its [eyebrow]; the frame's script
 /// last, design/_template's: each section's state tabs, its stage's fit
-/// and its address, as `#a-one`.
+/// and its address, `#<section>-<state>`, as `#drawing-one`.
 String kitTemplate({required String title, required String eyebrow}) {
   const escape = HtmlEscape();
   final named = escape.convert(title);
@@ -216,9 +216,10 @@ $kitBase</style>
     <p class="dp-lede">What the page shows, in a sentence or two.</p>
   </header>
 
-  <!-- A drawing: its states as tabs, its stage fitted to the window, its rules pinned under it. data-key is the
-       section's letter in its address, data-states its states, data-def the first shown, data-w its drawing's width. -->
-  <section class="dp-sec" id="drawing" data-key="a" data-states="one two" data-def="one" data-w="1180">
+  <!-- A drawing: its states as tabs, its stage fitted to the window, its rules pinned under it. data-states
+       are its states, data-def the first shown, data-w its drawing's width; its address is #<its id>-<state>, as
+       #drawing-two, which a link or a question's --at names. -->
+  <section class="dp-sec" id="drawing" data-states="one two" data-def="one" data-w="1180">
     <div class="dp-sec-h"><h2>A drawing</h2><span class="dp-size">what it draws</span></div>
     <div class="dp-tabbar" role="tablist" aria-label="A drawing">
       <div class="dp-grp"><span>1 · Its states</span><button class="dp-tab" role="tab" data-go="one">One</button><button class="dp-tab" role="tab" data-go="two">Two</button></div>
@@ -262,7 +263,8 @@ $_frameScript</script>
 }
 
 /// The frame's script, design/_template's for every section: its state
-/// tabs, its stage's fit, and its address, as `#a-one`.
+/// tabs, its stage's fit, and its address, `#<section>-<state>`, as
+/// `#drawing-one`.
 const _frameScript = r'''
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
@@ -270,7 +272,7 @@ const _frameScript = r'''
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const has = (list, s) => list != null && list.split(' ').includes(s);
   const secs = $$('.dp-sec[data-states]').map((sec) => ({
-    sec, key: sec.dataset.key, states: sec.dataset.states.split(' '), def: sec.dataset.def, w: Number(sec.dataset.w || 0),
+    sec, states: sec.dataset.states.split(' '), def: sec.dataset.def, w: Number(sec.dataset.w || 0),
     stage: $('.dp-stage', sec), box: $('.dp-fit', sec), zl: $('.dp-zoom span', sec), zb: $('[data-zoom]', sec), full: false,
   }));
   function show(S, s, opt = {}) {
@@ -279,7 +281,7 @@ const _frameScript = r'''
       el.toggleAttribute('hidden', (el.dataset.on != null && !has(el.dataset.on, s)) || has(el.dataset.off, s));
     }
     for (const b of $$('[data-go]', S.sec)) b.setAttribute('aria-selected', String(b.dataset.go === s));
-    if (opt.hash) { try { history.replaceState(null, '', '#' + S.key + '-' + s); } catch (e) { /* the frame may refuse */ } }
+    if (opt.hash) { try { history.replaceState(null, '', '#' + S.sec.id + '-' + s); } catch (e) { /* the frame may refuse */ } }
     if (opt.scroll) S.sec.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
   }
   function fit(S) {
@@ -306,10 +308,11 @@ const _frameScript = r'''
     if ('ResizeObserver' in window && S.stage) new ResizeObserver(() => fit(S)).observe(S.stage);
   }
   addEventListener('resize', () => secs.forEach(fit));
+  // The section whose id and a - start the address, the longest when two ids start alike; the rest is its state.
   const fromHash = () => {
-    const m = /^#([a-z])-([a-z]+)$/.exec(location.hash);
-    const S = m && secs.find((x) => x.key === m[1]);
-    if (S) show(S, m[2], { scroll: true });
+    const at = location.hash.slice(1);
+    const S = secs.filter((x) => at.startsWith(x.sec.id + '-')).sort((x, y) => y.sec.id.length - x.sec.id.length)[0];
+    if (S) show(S, at.slice(S.sec.id.length + 1), { scroll: true });
   };
   fromHash();
   addEventListener('hashchange', fromHash);

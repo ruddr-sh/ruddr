@@ -263,14 +263,14 @@ void main() {
             });
 
             test(
-              'then its drawing shows state two alone, its tab selected, at the address #a-two.',
+              'then its drawing shows state two alone, its tab selected, at the address #drawing-two.',
               () {
                 expect(
                   [drawn['shown'], drawn['selected'], drawn['address']],
                   [
                     ['two'],
                     ['two'],
-                    '#a-two',
+                    '#drawing-two',
                   ],
                 );
               },
@@ -282,6 +282,38 @@ void main() {
                 expect(drawn['zoomHidden'], isTrue);
               },
             );
+          },
+        );
+
+        test(
+          'when this machine\'s Chromium opens it at #drawing-two, '
+          'then its drawing shows state two alone, its tab selected, not its first state one.',
+          () async {
+            final browser = await HeadlessChromium.launch(
+              toolHere(Tool.chromium) ??
+                  (throw StateError('the kit\'s tests need Chromium')),
+              home: Platform.environment['HOME']!,
+            );
+            addTearDown(browser.stop);
+
+            await browser.open(
+              copy.replace(fragment: 'drawing-two'),
+              dark: false,
+            );
+            final drawn =
+                await browser.evaluate('''(() => {
+                  const all = (s) => Array.from(document.querySelectorAll(s));
+                  return [
+                    all('#drawing [data-on]').filter((e) => !e.hidden).map((e) => e.dataset.on),
+                    all('#drawing [data-go]').filter((b) => b.getAttribute('aria-selected') === 'true').map((b) => b.dataset.go),
+                  ];
+                })()''')
+                    as List<Object?>;
+
+            expect(drawn, [
+              ['two'],
+              ['two'],
+            ]);
           },
         );
       },
