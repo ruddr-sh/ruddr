@@ -821,6 +821,12 @@ abstract final class _Rules {
       Paused() when live != null || !after.hasSession =>
         'paused with a terminal or no session',
       Ended() when live != null => 'ended with a terminal',
+      // A restart's pause keeps what was under way, which goes on from it
+      // (S233; startup/p2 A): the server's pause alone, of a chat not
+      // archived.
+      Paused(cause: PauseCause.server)
+          when after.interruption != null && !after.archived =>
+        null,
       Pausing() ||
       Paused() ||
       Ended() when after.interruption != null => 'its interruption kept',

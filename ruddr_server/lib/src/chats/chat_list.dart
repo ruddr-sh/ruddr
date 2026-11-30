@@ -1220,6 +1220,15 @@ final class ChatList {
     // it takes them: one switched to another transcript meanwhile, as a
     // `/clear` switches it, writes none (S185; [_sessionReads]).
     final session = _sessionReads.begin(chat.id!, at: null);
+    // Its record's latest terminal, when hc runs it no more as the read
+    // begins: what the read finds of its session's transcript is what that
+    // terminal left, nothing writing there since (S233). hc's word, which
+    // the start's snapshot gives before its record hears the loss.
+    final latest = agents.recordOf(chat.id!)?.latestTerminal;
+    final lost =
+        latest == null || (agents.agents[latest.address]?.live ?? false)
+        ? null
+        : latest.address;
     try {
       // Its threads' lines are theirs (S94): its latest message is its own.
       final files = transcripts.chatFiles(
@@ -1239,6 +1248,7 @@ final class ChatList {
         adapter,
         answersReadTo: agents.chat(chat.id!)?.answersReadTo,
         titled: index == null,
+        session: agents.chat(chat.id!)?.sessionId,
       );
       // A title the read back didn't reach, as one a long turn followed:
       // the last the start of the transcript it stopped in tells (S197).
@@ -1333,8 +1343,14 @@ final class ChatList {
           (terminal) => m.TurnEnded(terminal, at: at, read: true),
         );
       }
-      // Its record takes what they told of its turns (S133).
-      agents.tellTurn(chat.id!, m.TurnsRead.new);
+      // Its record takes what they told of its turns (S133), as one whose
+      // terminal was lost does: whether its session's transcript ends at
+      // rest, read back from its end by place (S233).
+      agents.tellTurnsRead(
+        chat.id!,
+        lost: lost,
+        atRest: summary.sessionAtRest,
+      );
       _answersRead(
         chat.id!,
         readTo: summary.answersReadTo,

@@ -500,6 +500,23 @@ void main() {
     expect(chat.interruption?.cause, InterruptionCause.other);
   });
 
+  test(
+    "Given a row whose agent a restart stopped in its turn, its interruption the restart's, "
+    'when the app maps it, '
+    'then it reads as another cause, until the app draws its own (A180).',
+    () {
+      final chat = chatOf(
+        retryFixRow().copyWith(
+          interruption: wire.Interruption(
+            cause: wire.InterruptionCause.restart,
+          ),
+        ),
+      );
+
+      expect(chat.interruption?.cause, InterruptionCause.other);
+    },
+  );
+
   test('Given a row whose agent is done, with a screen from before, '
       'when the app maps it, '
       'then its agent rests, and no screen needs you.', () {

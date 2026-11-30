@@ -52,6 +52,11 @@ fields:
   ### as its `<ruddr-resume>` note, so that the app knows it by its label,
   ### never by its words. Null for any other item.
   ruddrResume: bool?
+  ### A pause's line a restart made ([ChatItemKind.paused], in its own
+  ### chat; S233): what stopped its terminal, as hc told it, "WSL
+  ### restarted", "WSL shut down" or "hc's holder stopped". Null for every
+  ### other item.
+  pauseWhy: String?
   ### The chat's own images your message carried (S72), in order: their
   ### ids, the names `chat.image` serves them by. The agent got each one's
   ### path; the text keeps the words alone, and an image the transcript

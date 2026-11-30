@@ -44,14 +44,15 @@ final class ResumeWorld {
   /// [decisionSessions] when given. With [subscriptions], a Claude chat on
   /// one launches with its token, its file in [credentials], new chats
   /// start on the one [startsOn] names, and a usage limit's chat goes on
-  /// with the one [room] has room on (S204). A chat's switch's lines, and
-  /// its limit question's answer (S182), are in its pages. A usage limit's
+  /// with the one [room] has room on (S204). A chat's pause and resume
+  /// lines, its switch's lines, and its limit question's answer (S182),
+  /// are in its pages. A usage limit's
   /// question is looked for [questionWithin]. A chat's images are kept in
   /// [images] when given. The agents' own writes run through
   /// [agentSessions] when given (S207). With [waitsForHc] false, it starts
   /// before hc's first snapshot comes, as the server's services do, and
   /// its auto resume takes up what was kept once the server's state is
-  /// whole (S216).
+  /// whole (S216). With [onWsl], it runs as a server in WSL does (S233).
   static Future<ResumeWorld> start(
     TestSessionBuilder sessionBuilder, {
     required FakeClock clock,
@@ -70,7 +71,27 @@ final class ResumeWorld {
     Duration questionWithin = const Duration(seconds: 10),
     WithSession? agentSessions,
     bool waitsForHc = true,
+    bool onWsl = false,
   }) async {
+    // The chats the scenarios before it left in the database are none of
+    // its own: once its scenario is done, those it made go as a deletion
+    // takes them, and the next world starts without them. A restart's
+    // pause keeps an open interruption (S233), which would go on in a
+    // world that isn't theirs. A restart's world, which makes none, leaves
+    // them to the world that made them.
+    final session = sessionBuilder.build();
+    final before = {for (final chat in await Chat.db.find(session)) chat.id};
+    addTearDown(() async {
+      final made = await Chat.db.find(
+        session,
+        where: (t) => t.deletedAt.equals(null),
+      );
+      final at = DateTime.now().toUtc();
+      await Chat.db.update(session, [
+        for (final chat in made)
+          if (!before.contains(chat.id)) chat.copyWith(deletedAt: at),
+      ]);
+    });
     final logLines = <String>[];
     final ChatWorld chats;
     DecisionWorld? decisions;
@@ -96,9 +117,15 @@ final class ResumeWorld {
         credentials: credentials,
         startsOn: startsOn,
         images: images,
-        recordedLines: (chatId) => started.agents.switchLinesOf(chatId),
+        // Its pauses' and resumes' lines and its switches', as `run` gives
+        // its pages (§21, S204).
+        recordedLines: (chatId) => [
+          ...started.agents.pauseLinesOf(chatId),
+          ...started.agents.switchLinesOf(chatId),
+        ],
         agentSessions: agentSessions,
         waitsForHc: waitsForHc,
+        onWsl: onWsl,
       );
     }
     final resume = AutoResume(

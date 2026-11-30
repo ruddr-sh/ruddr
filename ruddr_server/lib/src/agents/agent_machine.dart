@@ -262,6 +262,10 @@ abstract final class AgentMachine {
       _Recovery.apply(step, recovered);
     } else if (move is TeamMoved || move is RoomChanged) {
       // Nothing of its own: the rules look again.
+    } else if (move case TranscriptsRead(:final lost?, :final atRest?)) {
+      _readAfterLoss(step, lost, atRest: atRest);
+    } else if (move is TranscriptsRead) {
+      // Nothing of its own: the rules look again.
     } else if (move is LimitMet) {
       _limitMet(step);
     } else if (_Commands.apply(step) case final refused?) {
@@ -269,6 +273,53 @@ abstract final class AgentMachine {
     }
     _Rules.run(step);
     return step.finish(reported);
+  }
+
+  /// Its session's transcript, read back from its end once its terminal
+  /// [lost] was lost, tells whether a turn was open when it was lost
+  /// (S233; [TranscriptsRead]), which its record, as it last heard that
+  /// terminal, may not know: a turn ended, or begun, while the server was
+  /// down, such as one a background job's completion started. The
+  /// restart's interruption follows it: an untried one goes for a turn
+  /// [atRest]; for one open, an interruption opens as `_terminalClosed`
+  /// opens one for a turn its record knew open, while nothing came after
+  /// that loss but the server's pause of it, unless that terminal last
+  /// waited on you, as on your Allow?, as its record kept it
+  /// ([TerminalRec.waitedOnYou], what [TerminalRec.turnOpen] reads of hc's
+  /// word): its turn goes on once you answer, never by itself.
+  static void _readAfterLoss(
+    _Step step,
+    String lost, {
+    required bool atRest,
+  }) {
+    final record = step.record;
+    final t = record.latestTerminal;
+    if (t == null || t.live || t.address != lost) return;
+    final open = record.openInterruption?.interruption;
+    if (atRest) {
+      if (open != null &&
+          open.cause == InterruptionCause.restart &&
+          (open.attempt ?? 0) == 0) {
+        step.closeInterruption();
+      }
+      return;
+    }
+    final closed = t.closedSeq ?? 0;
+    if (open != null ||
+        record.archived ||
+        record.openMove != null ||
+        record.openPause != null ||
+        t.phase != TerminalPhase.lost ||
+        !record.hasSession ||
+        !t.firstStatus ||
+        t.waitedOnYou ||
+        record.moves.any((it) => it.id > closed) ||
+        record.pauses.any(
+          (it) => it.id > closed && it.cause != PauseCause.server,
+        )) {
+      return;
+    }
+    _Rules.restartOpens(step);
   }
 
   /// Its usage limit's question met a `/compact` of Ruddr's under way

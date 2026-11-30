@@ -22,6 +22,7 @@ abstract final class _Rules {
       _compactions(s);
       _pauses(s);
       _ended(s);
+      _inTurn(s);
       _terminalClosed(s);
       _turnEnded(s);
       _held(s);
@@ -268,9 +269,12 @@ abstract final class _Rules {
     } else if (move.kind == MoveKind.tryAgain &&
         // A try on another subscription (S204) goes on with the turn its
         // limit stopped, whose terminal went with its turns, on its restart
-        // or on a launch after hc refused that one's.
+        // or on a launch after hc refused that one's; one from a restart's
+        // pause, with the turn the restart or its interruption cut short
+        // (S233).
         (record.turn == LastTurn.working ||
-            record.interruption?.switchingTo != null)) {
+            record.interruption?.switchingTo != null ||
+            move.from is Paused)) {
       s.moveRec(move.copyWith(step: MoveStep.typing));
       _Commands.typeIn(
         s,
@@ -793,15 +797,21 @@ abstract final class _Rules {
       return;
     }
     // Lost after its first report, as after WSL restarts: it pauses on its
-    // session, an open interruption going with the pause (S99, today's
-    // behaviour; the coordinator's ruling 2026-11-24, row 16 corrected).
+    // session (S99; the coordinator's ruling 2026-11-24, row 16 corrected).
+    // What was under way goes on from that pause by itself (S233;
+    // startup/p2 A): an interruption open then stays as it is, its cause
+    // and its time; a turn open then, by its transcript and not blocked on
+    // you, opens one of its own, the restart's. Auto resume tries either,
+    // its try resuming it from the pause; an archived chat's goes. An
+    // interruption a turn took up since, its try's or yours, is that
+    // turn's, which the loss cut short: it goes, and that turn decides as
+    // any turn does, so one blocked on your Allow? stays paused.
     final closed = t.closedSeq ?? 0;
     final since = [
       ...record.moves,
       ...record.pauses,
     ].any((it) => it.id > closed);
     if (since) return;
-    s.closeInterruption();
     if (s.record.donePause == null) {
       s.pause(
         PauseRec(
@@ -813,6 +823,51 @@ abstract final class _Rules {
         ),
       );
     }
+    final open = s.record.openInterruption;
+    final takenUp =
+        open != null &&
+        s.record.turns.any((it) => it.id > open.id && it.id < closed);
+    if (s.record.archived || takenUp) s.closeInterruption();
+    if (!s.record.archived && s.record.openInterruption == null && t.inTurn) {
+      restartOpens(s);
+    }
+  }
+
+  /// The restart's interruption opens, untried, for a turn its lost
+  /// terminal cut short (S233): as that terminal closed with its turn open
+  /// ([_terminalClosed]), or as its transcript, read once it was lost,
+  /// tells one open then ([AgentMachine._readAfterLoss]).
+  static void restartOpens(_Step s) {
+    final at = s.now.toUtc();
+    s.interruption(
+      InterruptionRec(
+        s.id(),
+        interruption: Interruption(
+          cause: InterruptionCause.restart,
+          since: at,
+          lastAt: at,
+          attempt: 0,
+        ),
+      ),
+    );
+  }
+
+  /// Its live terminal keeps whether its turn is open as hc's word and its
+  /// transcript tell it, and whether it waits on you (S233): a restart
+  /// reads what it kept, as hc's word went with the terminal. Kept only
+  /// once hc has told a word of it: a record restored at a start keeps
+  /// what it stored until hc tells again.
+  static void _inTurn(_Step s) {
+    final live = s.record.liveTerminal;
+    if (live == null ||
+        live.status == AgentState.unknown ||
+        (live.inTurn == live.turnOpen &&
+            live.waitedOnYou == live.blockedOnYou)) {
+      return;
+    }
+    s.terminal(
+      live.copyWith(inTurn: live.turnOpen, waitedOnYou: live.blockedOnYou),
+    );
   }
 
   /// A later turn got through: the interruption before it closes.

@@ -267,6 +267,11 @@ Future<Serverpod> run(List<String> args) async {
     log: (message) => stderr.writeln('versions: $message'),
   );
   pod.experimental.shutdownTasks.addTask('Versions', versions.close);
+  // The WSL distro the server runs in, found once (S141): the machine's
+  // loop finds WSL's disk image by it, Files and the reviews name it for
+  // Open in VS Code (S184), Machine names it for the Windows app's Start the
+  // WSL (S250), and a restart's pause line names WSL (S233).
+  final wslDistro = WslDistro.find(environment);
   final agents = RuddrServices.agents = AgentService(
     gateway: gateway,
     // The folder a launch's `~` names.
@@ -289,6 +294,7 @@ Future<Serverpod> run(List<String> args) async {
     // Where the agents keep their sessions: read only, to bring a session
     // in (SPEC §8.5); each agent's whose home was found.
     outside: OutsideSessions.ofHomes(thisMachine.homes, titles: titles),
+    onWsl: wslDistro != null,
     log: (message) => stderr.writeln('agents: $message'),
   );
   // The server's stop stops its agents' service (S216): nothing from hc
@@ -369,11 +375,6 @@ Future<Serverpod> run(List<String> args) async {
     agents: agents,
     log: (message) => stderr.writeln('asks: $message'),
   );
-  // The WSL distro the server runs in, found once (S141): the loop below
-  // finds WSL's disk image by it, Files and the reviews name it for Open in
-  // VS Code (S184), and Machine names it for the Windows app's Start the
-  // WSL (S250).
-  final wslDistro = WslDistro.find(environment);
   // In the data directory, beside the roles: the service's own folder, or
   // the checkout's for a development run (README).
   final decisions = RuddrServices.decisions = DecisionService(

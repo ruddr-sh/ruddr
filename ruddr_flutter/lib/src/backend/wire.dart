@@ -244,6 +244,7 @@ Interruption? interruptionOf(wire.Interruption? interruption) =>
           wire.InterruptionCause.capacity => InterruptionCause.capacity,
           wire.InterruptionCause.usageLimit => InterruptionCause.usageLimit,
           wire.InterruptionCause.login => InterruptionCause.login,
+          wire.InterruptionCause.restart => InterruptionCause.other,
           wire.InterruptionCause.unknown || null => InterruptionCause.other,
         },
         since: interruption.since,
@@ -1935,6 +1936,7 @@ ThreadItem? itemOf(wire.ChatItem item) {
       at: at,
       resumed: item.kind == wire.ChatItemKind.resumed,
       member: item.toName,
+      why: item.pauseWhy,
     ),
     // Where the agent started fresh, from the server's records (S101;
     // agents.md, Start fresh): its line across its own chat alone, as its

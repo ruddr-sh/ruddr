@@ -1288,15 +1288,7 @@ final class AgentRecord {
 
   /// Whether its live terminal's turn is open, as its transcript reads it
   /// ([atWork], rule 1), and not blocked on you.
-  bool get _turnOpen {
-    final live = liveTerminal;
-    if (live == null || live.status == AgentState.blocked || live.asks) {
-      return false;
-    }
-    final begun = live.begunAt;
-    final ended = live.endedAt;
-    return begun != null && (ended == null || begun.isAfter(ended));
-  }
+  bool get _turnOpen => liveTerminal?.turnOpen ?? false;
 
   AgentRecord copyWith({
     DateTime? since,

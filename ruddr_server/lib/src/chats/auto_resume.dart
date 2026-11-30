@@ -255,6 +255,9 @@ final class AutoResume {
       _restartMissed(event.chatId);
       _readyMaybe(event.chatId);
     });
+    // The terminals one restart of hc lost go on in order once all of
+    // theirs are in, whatever each record took to store its loss (S233).
+    follow(agents.resynced, (_) => _track(_inTurn(_restartsFirst)));
     follow(
       agents.lanesAnswered,
       (agentId) => _readyMaybe(agents.agents[agentId]?.chatId),
@@ -286,16 +289,28 @@ final class AutoResume {
   }
 
   /// Takes up each chat's interruption as a start finds it kept, the
-  /// earliest try first: one that was going in when the server stopped is
-  /// tried again now, and one whose time passed meanwhile comes now too,
-  /// those of one cause a minute apart as each goes in ([_goesIn]).
+  /// earliest try first, coordinators before members at one time: one that
+  /// was going in when the server stopped, or that the restart's pause
+  /// opened (S233), is tried now, and one whose time passed meanwhile comes
+  /// now too, those of one cause a minute apart as each goes in
+  /// ([_goesIn]).
   Future<void> _takeUp() async {
+    // A restart's goes on with a turn its transcripts still read open,
+    // which its record learns once they're read (S233): they're read
+    // first, as the rows read them once.
+    if (agents.chats.values.any((chat) => _restartOf(chat.id) != null)) {
+      await list.summarized;
+    }
     final now = _now().toUtc();
-    final kept = [
-      for (final chat in agents.chats.values)
-        if (_interruptionOf(chat.id) case final interruption?)
-          (chat: chat, interruption: interruption),
-    ]..sort((a, b) => _tryOf(a.interruption).compareTo(_tryOf(b.interruption)));
+    final kept =
+        [
+          for (final chat in agents.chats.values)
+            if (_interruptionOf(chat.id) case final interruption?)
+              (chat: chat, interruption: interruption),
+        ]..sort((a, b) {
+          final at = _tryOf(a.interruption).compareTo(_tryOf(b.interruption));
+          return at != 0 ? at : _coordinatorsFirst(a.chat, b.chat);
+        });
     for (final (:chat, :interruption) in kept) {
       final chatId = chat.id!;
       if (_dropsIt(chat)) {
@@ -323,6 +338,26 @@ final class AutoResume {
   /// last.
   static DateTime _tryOf(Interruption interruption) =>
       interruption.nextTryAt ?? DateTime.utc(9999);
+
+  /// [a] before [b] when it's a coordinator and [b] a member (startup/p2
+  /// A), else the older chat first.
+  static int _coordinatorsFirst(Chat a, Chat b) {
+    final members = (a.coordinatorChatId == null ? 0 : 1).compareTo(
+      b.coordinatorChatId == null ? 0 : 1,
+    );
+    return members != 0 ? members : a.id!.compareTo(b.id!);
+  }
+
+  /// Whether chat [chatId]'s agent is paused with its interruption kept: a
+  /// restart's pause keeps what was under way (S233; startup/p2 A), and its
+  /// try resumes it from there.
+  bool _fromPause(int? chatId) {
+    if (chatId == null) return false;
+    final record = agents.recordOf(chatId);
+    return record != null &&
+        record.stand is m.Paused &&
+        record.openInterruption != null;
+  }
 
   /// Chat [chatId]'s interruption, as its record has it (S170).
   Interruption? _interruptionOf(int? chatId) =>
@@ -1178,7 +1213,8 @@ final class AutoResume {
   /// it, Pause all holds it, its session starts fresh, or it was deleted.
   /// A relaunch's pause isn't yours: it waits for its agent; nor is the
   /// end of the process a switch of subscriptions (S204) ended for its
-  /// restart, whose new one hc refused: its next try launches it.
+  /// restart, whose new one hc refused: its next try launches it; nor a
+  /// restart's pause, which keeps it (S233): its try resumes it.
   bool _dropsIt(Chat chat) {
     final state = _stateOf(chat.id!);
     final restarts =
@@ -1186,12 +1222,19 @@ final class AutoResume {
         agents.recordOf(chat.id!)?.stand is m.Interrupted;
     return ((state.pausing || state.pausedAt != null) &&
             !state.relaunching &&
-            !restarts) ||
+            !restarts &&
+            !_fromPause(chat.id)) ||
         state.inPauseAll ||
         state.archivedAt != null ||
         state.freshing ||
         chat.deletedAt != null;
   }
+
+  /// Chat [chatId]'s restart's interruption (S233), untried, or null.
+  Interruption? _restartOf(int? chatId) => switch (_interruptionOf(chatId)) {
+    final interruption? when _untried(interruption) => interruption,
+    _ => null,
+  };
 
   /// Whether chat [chatId]'s agent takes a resume now: live, its turn
   /// ended, and nothing waits, but what waits behind the compaction its
@@ -1274,11 +1317,13 @@ final class AutoResume {
     final agent = agents.agentOf(chatId);
     final state = _stateOf(chatId);
     // One that switches subscriptions (S204) ended its process for the
-    // new one, which its try launches.
+    // new one, which its try launches; one a restart paused, its try
+    // resumes (S233).
     if ((agent == null || !agent.live) &&
         !state.relaunching &&
         !state.resuming &&
-        _interruptionOf(chatId)?.switchingTo == null) {
+        _interruptionOf(chatId)?.switchingTo == null &&
+        !_fromPause(chatId)) {
       // Its agent ended: there's nothing left to resume.
       _due.remove(chatId);
       await _clear(chatId);
@@ -1462,8 +1507,9 @@ final class AutoResume {
   /// nothing into the process it ends: its record's restart decides, once
   /// its limit's question was answered or looked for in vain (S219;
   /// server-reviewer's point 1), so the process it ends took its answer.
+  /// One a restart paused has no process: its try resumes it (S233).
   bool _takesItNow(int chatId) {
-    if (_interruptionOf(chatId)?.switchingTo != null) {
+    if (_interruptionOf(chatId)?.switchingTo != null || _fromPause(chatId)) {
       final state = _stateOf(chatId);
       return agents.chat(chatId) != null &&
           !_answering.contains(chatId) &&
@@ -1475,28 +1521,41 @@ final class AutoResume {
   }
 
   /// Chat [chatId]'s switch (S204) went in, and its new process didn't
-  /// come: hc refused its launch, its old process gone. Its try comes
-  /// again after the waits a lost connection's take, and its record
-  /// launches its session then; Resume tries it now.
+  /// come: hc refused its launch, its old process gone; or the resume of
+  /// one a restart paused didn't come (S233); or its new process came and
+  /// took no "Continue where you stopped.", which hc refused: its try's
+  /// move failed after the try came back (S233). Its try comes again after
+  /// the waits a lost connection's take, and its record launches its
+  /// session then, or types its note into the one that came; Resume tries
+  /// it now. A restart's own, untried, goes on now, with the others of the
+  /// restart ([_restartsFirst]), once all of a snapshot's are in.
   void _restartMissed(int chatId) {
     if (_closed || _typing.contains(chatId)) return;
     final missed = _interruptionOf(chatId);
     if (missed == null ||
-        missed.switchingTo == null ||
+        missed.cause == InterruptionCause.login ||
         missed.nextTryAt != null ||
         missed.waitsForYouSince != null) {
       return;
     }
     final record = agents.recordOf(chatId);
-    if (record == null ||
-        record.openMove != null ||
-        record.liveTerminal != null) {
+    if (record == null || record.openMove != null) return;
+    final notLaunched =
+        record.liveTerminal == null &&
+        (missed.switchingTo != null || record.stand is m.Paused);
+    if (!notLaunched && !(record.liveTerminal != null && _noteMissed(record))) {
       return;
     }
     _track(
       _inTurn(() async {
         final now = _interruptionOf(chatId);
         if (now == null || !_same(now, missed) || _typing.contains(chatId)) {
+          return;
+        }
+        if (_untried(now)) {
+          // One snapshot's losses are timed together ([AgentService
+          // .resynced]): the coordinators' first, whichever stored first.
+          if (!agents.resyncing) await _restartsFirst();
           return;
         }
         final after = _wait(math.max(0, (now.attempt ?? 1) - 1));
@@ -1508,6 +1567,52 @@ final class AutoResume {
         );
       }),
     );
+  }
+
+  /// Whether [record]'s latest move is a try of its open interruption that
+  /// failed: one that launched its agent, whose note hc refused on the
+  /// terminal that came (S233), as its try had come back by then.
+  static bool _noteMissed(m.AgentRecord record) {
+    final open = record.openInterruption;
+    final last = record.moves.lastOrNull;
+    return open != null &&
+        last != null &&
+        last.kind == m.MoveKind.tryAgain &&
+        last.phase == m.MovePhase.failed &&
+        last.id > open.id;
+  }
+
+  /// Whether [interruption] is a restart's (S233) whose first try is yet
+  /// to come.
+  static bool _untried(Interruption interruption) =>
+      interruption.cause == InterruptionCause.restart &&
+      (interruption.attempt ?? 0) == 0;
+
+  /// Each restart's interruption untried and untimed, as its record opened
+  /// it while the server ran (S233; startup/p2 A), timed from now,
+  /// coordinators before members, a minute apart: hc lost their terminals
+  /// together. A start takes its own up ([_takeUp]).
+  Future<void> _restartsFirst() async {
+    final now = _now().toUtc();
+    final untimed = [
+      for (final chat in agents.chats.values)
+        if (_interruptionOf(chat.id) case final interruption?
+            when _untried(interruption) &&
+                interruption.nextTryAt == null &&
+                interruption.waitsForYouSince == null &&
+                !_typing.contains(chat.id) &&
+                _fromPause(chat.id))
+          chat,
+    ]..sort(_coordinatorsFirst);
+    for (final chat in untimed) {
+      final interruption = _interruptionOf(chat.id)!;
+      await _keep(
+        chat.id!,
+        interruption.copyWith(
+          nextTryAt: _slot(interruption.cause, chat.id!, now),
+        ),
+      );
+    }
   }
 
   /// Chat [chatId]'s try didn't go in: unless what came meanwhile changed

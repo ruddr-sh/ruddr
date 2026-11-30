@@ -968,6 +968,34 @@ final class RoomChanged extends AgentMove {
   String get name => 'roomChanged';
 }
 
+/// Its transcripts were read (S233), told to a record with no live
+/// terminal to hear them, the rules looking again: with [lost] and
+/// [atRest], its session's transcript, read back from its end once that
+/// terminal was lost, tells whether a turn was open then, which the
+/// restart's interruption follows.
+final class TranscriptsRead extends AgentMove {
+  const TranscriptsRead({this.lost, this.atRest});
+
+  /// Its record's latest terminal, which hc ran no more as the read began;
+  /// null for a read that began while hc ran it.
+  final String? lost;
+
+  /// Whether its session's transcript ends at rest: the newest line that
+  /// starts or ends a turn, by its place in the file, ends one; false for
+  /// one that starts one, or a failure's line (summarize's
+  /// `sessionAtRest`); null when it tells neither.
+  final bool? atRest;
+
+  @override
+  bool get turn => true;
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'transcripts read');
+
+  @override
+  String get name => 'transcriptsRead';
+}
+
 /// Its usage limit's question showed on its screen as a `/compact` of
 /// Ruddr's went in (S219): its compaction goes back to owed, typed again
 /// once its subscription has room, as Claude's wait goes on with the

@@ -444,15 +444,19 @@ void main() {
             typed = run.effects.sublist(mark).whereType<TypeIn>().toList();
           });
 
-          // The restart paused it, its interruption going with the pause
-          // (S99; row 16 corrected): your resume continues nothing.
-          test('then nothing is typed: its pause took its interruption.', () {
-            expect(
-              typed,
-              isEmpty,
-              reason: 'The refused follow-up left lastTurn=$kept.',
-            );
-          });
+          // The restart paused it, its interruption kept through the pause
+          // (S233; startup/p2 A): your resume is its try, and continues
+          // the turn capacity cut short, once.
+          test(
+            'then "Continue where you stopped." alone is typed on t2: your resume is its interruption\'s try.',
+            () {
+              expect(
+                [for (final it in typed) (it.terminal, it.what)],
+                [('t2', Typing.resumeNote)],
+                reason: 'The refused follow-up left lastTurn=$kept.',
+              );
+            },
+          );
         },
       );
     },
@@ -591,14 +595,21 @@ void main() {
             typed = run.effects.sublist(mark).whereType<TypeIn>().toList();
           });
 
-          // The restart paused it, its interruption going with the pause
-          // (S99; row 16 corrected): your resume continues nothing.
+          // The restart paused it, its interruption kept through the pause
+          // (S233; startup/p2 A): your resume is its try, and continues
+          // the turn capacity cut short, once, until a turn gets through.
           test(
-            'then nothing is typed on t2, and its capacity interruption went with its pause.',
+            'then "Continue where you stopped." alone is typed on t2, its capacity interruption kept until a turn gets through.',
             () {
               expect(
-                [typed, run.record.interruption?.cause],
-                [isEmpty, null],
+                [
+                  [for (final it in typed) (it.terminal, it.what)],
+                  run.record.interruption?.cause,
+                ],
+                [
+                  [('t2', Typing.resumeNote)],
+                  InterruptionCause.capacity,
+                ],
                 reason: 'The refused second message left lastTurn=$kept.',
               );
             },

@@ -50,6 +50,7 @@ import 'message_chips.dart';
 import 'model_lists.dart';
 import 'outside_sessions.dart';
 import 'owner_voice.dart';
+import 'restart_words.dart';
 import 'screen_keys.dart';
 import 'shortcut_lists.dart';
 
@@ -120,6 +121,7 @@ final class AgentService {
     this.models,
     this.credentials,
     this.homes = const {},
+    this.onWsl = false,
     String? home,
     DateTime Function()? now,
     void Function(String message)? log,
@@ -186,6 +188,10 @@ final class AgentService {
   /// ([AgentProgram.prepareLaunch]; L242). An agent with none here has
   /// nothing prepared.
   final Map<AgentKind, String> homes;
+
+  /// Whether the server runs in WSL (WslDistro): a restart's pause line
+  /// names WSL's restart or shutdown there (S233; [restartWords]).
+  final bool onWsl;
 
   /// The sessions that ran outside the app, which can come in (§8.5); none
   /// without it.
@@ -453,6 +459,13 @@ final class AgentService {
 
   /// Each chat as a message of yours goes in ([yoursIn]).
   final _yoursIn = StreamController<int>.broadcast(sync: true);
+
+  /// Each hc snapshot once every record squared with it ([resynced]).
+  final _resynced = StreamController<void>.broadcast(sync: true);
+
+  /// How many of hc's snapshots the records are still squaring with
+  /// ([resyncing]).
+  var _squaring = 0;
 
   /// Counts the live lines, so each line's id is its own even when the
   /// clock steps back.
@@ -1112,6 +1125,16 @@ final class AgentService {
   /// Every record's move, once it's stored, before its effects run.
   Stream<AgentMovedEvent> get moved => _moves.moved;
 
+  /// Each of hc's snapshots, a start's or hc's coming back while the
+  /// server runs, once every record squared with it and stored what it
+  /// told (S233): the terminals a restart of hc lost together are all in
+  /// their records then, whatever each took to store.
+  Stream<void> get resynced => _resynced.stream;
+
+  /// Whether the records are still squaring with one of hc's snapshots
+  /// ([resynced]).
+  bool get resyncing => _squaring > 0;
+
   /// Asks [move] of chat [chatId]'s record (S168): refused there and
   /// then, or stored, then its effects run. Completes once it's stored or
   /// refused.
@@ -1490,14 +1513,17 @@ final class AgentService {
         after.openMove?.step == m.MoveStep.typing) {
       unawaited(_recordSwitch(chatId, at: _now().toUtc()));
     }
-    if (move.kind == m.MoveKind.tryAgain || move.kind == m.MoveKind.pick) {
+    // A try from a restart's pause launches, as a resume does (S233): its
+    // line once its terminal joins, ahead of its note.
+    if ((move.kind == m.MoveKind.tryAgain && move.from is! m.Paused) ||
+        move.kind == m.MoveKind.pick) {
       final live = after.liveTerminal;
       if (after.openMove == null &&
           live != null &&
           after.moves.any(
             (it) => it.id == move.id && it.phase == m.MovePhase.done,
           )) {
-        _backing[chatId] = _backNow(chatId, move);
+        _backing[chatId] = _backNow(chatId, move, at: _now().toUtc());
       }
       return;
     }
@@ -1505,7 +1531,7 @@ final class AgentService {
     final then = before?.launchOf(move.attempt);
     if (launched?.phase == m.LaunchPhase.launched &&
         then?.phase != m.LaunchPhase.launched) {
-      _backing[chatId] = _backNow(chatId, move);
+      _backing[chatId] = _backNow(chatId, move, at: _now().toUtc());
       // Its new process runs on the subscription picked for it, its
       // relaunch's or its resume's (S221): the switch's line, as a limit's
       // switch has it (S204).
@@ -1540,6 +1566,14 @@ final class AgentService {
       await _keepChoices(chatId);
     }
     final at = record.pausedAt ?? _now();
+    // A restart's: hc's reason for the terminal it lost, which its line
+    // says (S233; startup.md, The agents after a restart). One hc no
+    // longer lists says nothing of why.
+    final lost = record.latestTerminal;
+    final finished = lost?.phase == m.TerminalPhase.lost
+        ? gateway.terminals[lost!.address]
+        : null;
+    final reason = (finished?.lost ?? false) ? finished!.reason : null;
     ChatPause? pause;
     // A move onto a newer version kept failed says so in its own line: its
     // relaunch is no pause of yours, with none (S147 r3, §8.6).
@@ -1548,7 +1582,7 @@ final class AgentService {
         pause = await withSession(
           (db) => ChatPause.db.insertRow(
             db,
-            ChatPause(chatId: chatId, pausedAt: at.toUtc()),
+            ChatPause(chatId: chatId, pausedAt: at.toUtc(), reason: reason),
           ),
         );
       } on Object catch (error) {
@@ -1573,13 +1607,17 @@ final class AgentService {
     _typeWaitingOn(chatId);
   }
 
-  /// Chat [chatId]'s [move] is done, its agent back on its new terminal:
-  /// its resume recorded and told (§21), a fresh start's too (S101).
-  Future<void> _backNow(int chatId, m.MoveRec move) async {
+  /// Chat [chatId]'s [move] is done, its agent back on its new terminal
+  /// [at]: its resume recorded and told (§21), a fresh start's too (S101).
+  Future<void> _backNow(
+    int chatId,
+    m.MoveRec move, {
+    required DateTime at,
+  }) async {
     if (move.from is m.Paused ||
         move.kind == m.MoveKind.resume ||
         move.kind == m.MoveKind.tryAgain) {
-      await _resumedNow(chatId);
+      await _resumedNow(chatId, at: at);
     }
     if (move.kind == m.MoveKind.fresh) await _freshNow(chatId);
   }
@@ -1943,6 +1981,7 @@ final class AgentService {
     await _readyChats.close();
     await _freshesOwed.close();
     await _yoursIn.close();
+    await _resynced.close();
     await _chatChanges.close();
     await _draftChanges.close();
     await _comingIn.close();
@@ -2210,6 +2249,21 @@ final class AgentService {
   List<String> backgroundRunning(int chatId) {
     final tasks = [...?_moves.recordOf(chatId)?.liveTerminal?.tasks]..sort();
     return [for (final task in tasks) task.substring(task.indexOf(' ') + 1)];
+  }
+
+  /// Tells chat [chatId]'s record its transcripts were read since the
+  /// server started (S133, S233): its live terminal's turns as they told
+  /// them; one with none, or whose live one is [lost], which hc ran no
+  /// more as the read began, its loss told before this, whether its
+  /// session's transcript ends [atRest] once that terminal was lost.
+  void tellTurnsRead(int chatId, {String? lost, bool? atRest}) {
+    final live = _moves.recordOf(chatId)?.liveTerminal;
+    _report(
+      chatId,
+      live == null || live.address == lost
+          ? m.TranscriptsRead(lost: lost, atRest: atRest)
+          : m.TurnsRead(live.address),
+    );
   }
 
   /// Tells chat [chatId]'s record whether Claude's queue holds what was
@@ -8508,14 +8562,16 @@ final class AgentService {
     );
   }
 
-  /// Records that [chatId]'s agent came back, on its latest pause, and
-  /// tells its watchers (§21).
-  Future<void> _resumedNow(int chatId) async {
-    // The pause it resumes from is recorded first.
+  /// Records that [chatId]'s agent came back [at], on its latest pause,
+  /// and tells its watchers (§21).
+  Future<void> _resumedNow(int chatId, {required DateTime at}) async {
+    // The pause it resumes from is recorded first; its resume is dated as
+    // it came back, never as late as that record took (S233), so what its
+    // agent was given since reads after it.
     await _pausesKept.remove(chatId);
     final pause = _pauses[chatId]?.lastOrNull;
     if (pause == null || pause.resumedAt != null) return;
-    final resumed = pause.copyWith(resumedAt: _now().toUtc());
+    final resumed = pause.copyWith(resumedAt: at);
     try {
       await withSession(
         (db) =>
@@ -8968,9 +9024,16 @@ final class AgentService {
             );
           }
         }
+        _squaring++;
         final recovering = _recover(terminals).then(
           (_) => _moves.idle,
           onError: (Object error) => _log('could not recover: $error'),
+        );
+        unawaited(
+          recovering.whenComplete(() {
+            _squaring--;
+            if (!_resynced.isClosed) _resynced.add(null);
+          }),
         );
         // The first makes the server's state whole once the pauses it made
         // kept their choices too.
@@ -10695,6 +10758,10 @@ final class AgentService {
     ChatItem line({String? name, int? to}) => ChatItem(
       id: '${resumed ? 'resumed' : 'paused'}:${pause.id}',
       kind: resumed ? ChatItemKind.resumed : ChatItemKind.paused,
+      // A restart's, in its own chat: what stopped its terminal (S233).
+      pauseWhy: resumed || name != null
+          ? null
+          : restartWords(pause.reason, onWsl: onWsl),
       toName: name,
       toChatId: to,
       truncated: false,

@@ -149,6 +149,20 @@ void main() {
       expect((item as Pause).resumed, isTrue);
     });
 
+    test(
+      "when the app maps its agent's pause a restart made in its own chat, saying WSL restarted, "
+      'then it is a pause, saying WSL restarted.',
+      () {
+        final item = itemOf(
+          itemOfKind(
+            wire.ChatItemKind.paused,
+          ).copyWith(id: 'paused-3', pauseWhy: 'WSL restarted'),
+        );
+
+        expect((item as Pause).why, 'WSL restarted');
+      },
+    );
+
     test("when the app maps the reviewer's pause in its coordinator's chat, "
         "then it is the reviewer's pause.", () {
       final item = itemOf(

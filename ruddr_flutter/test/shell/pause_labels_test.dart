@@ -86,6 +86,27 @@ void main() {
     expect(pauseDetail(pause, DateTime(2026, 11, 6, 15, 12)), isNull);
   });
 
+  test(
+    "Given its agent's pause at 14:33 that WSL's restart made, in its own chat's thread, "
+    'when the line gives what comes after what happened, '
+    'then it gives what stopped it: · WSL restarted.',
+    () {
+      final pause = Pause(
+        id: 'paused-1',
+        at: DateTime(2026, 11, 28, 14, 33),
+        why: 'WSL restarted',
+      );
+
+      expect(
+        (
+          pauseLabel(pause, DateTime(2026, 11, 28, 14, 35)),
+          pauseDetail(pause, DateTime(2026, 11, 28, 14, 35)),
+        ),
+        ('Paused at 14:33', '· WSL restarted'),
+      );
+    },
+  );
+
   test('Given a member paused at 15:10, and the clock at 15:12 that day, '
       'when its step says since when, '
       'then it says Since 15:10.', () {

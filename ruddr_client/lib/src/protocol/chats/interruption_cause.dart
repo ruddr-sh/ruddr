@@ -30,6 +30,13 @@ enum InterruptionCause implements _isc.SerializableModel {
   /// The login the API refused: expired, signed out, or a key it doesn't
   /// take.
   login,
+
+  /// A restart stopped it in its turn (S233; startup.md, The agents after
+  /// a restart): hc lost its terminal, `stopped_by_restart`,
+  /// `host_shutdown` or `holder_lost`, or no longer listed it as the
+  /// server came back, while its turn was open. The restart paused it, and
+  /// it goes on from that pause by itself.
+  restart,
   unknown;
 
   static InterruptionCause fromJson(String name) {
@@ -42,6 +49,8 @@ enum InterruptionCause implements _isc.SerializableModel {
         return InterruptionCause.usageLimit;
       case 'login':
         return InterruptionCause.login;
+      case 'restart':
+        return InterruptionCause.restart;
       case 'unknown':
         return InterruptionCause.unknown;
       default:

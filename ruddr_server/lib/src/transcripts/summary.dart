@@ -47,6 +47,14 @@ final class TranscriptSummary {
   /// When the newest turn ended.
   DateTime? lastTurnEndedAt;
 
+  /// Whether the session's transcript, read back from its end, ends at
+  /// rest (S233; [summarize]'s `session`): its newest line that starts or
+  /// ends a turn ([turnStartOf], [endsTurn]), by its place in the file,
+  /// ends one, a turn's end or an interrupt. False when it starts one, or
+  /// is a failure's line, which ends its turn short; null with no such
+  /// line in what was read of it, or no transcript of it.
+  bool? sessionAtRest;
+
   /// When the newest line read that ends its turn short says so: Claude's
   /// API error line, its turn over with no end of its own (S146), read back
   /// as far as the newest end (S207).
@@ -90,6 +98,9 @@ const titleHeadScan = 1024 * 1024;
 /// end and when the agent last answered you, or has read [maxScan] bytes.
 /// The answer is sought in the turns that ended after [answersReadTo], the
 /// end of the latest turn read before, as the chat's row keeps it (S82).
+/// With [session], the key of the transcript a lost terminal ran, it reads
+/// that one back to the newest line that starts or ends a turn, whether
+/// it ends at rest ([TranscriptSummary.sessionAtRest], S233).
 ///
 /// The title is the newest its transcripts tell in what it reads, Claude's
 /// `ai-title`, the last winning (S197); with [titled] false, as for an
@@ -109,13 +120,17 @@ Future<TranscriptSummary> summarize(
   int maxScan = summaryScan,
   DateTime? answersReadTo,
   bool titled = true,
+  String? session,
 }) async {
   final summary = TranscriptSummary();
   final ended = <String>{};
   final budget = ReadBudget(maxScan);
   final answered = AnsweredReader(readTo: answersReadTo);
   var turnEnded = false;
+  // Whether [session]'s transcript told how it ends, or can't.
+  var restRead = session == null || !files.any((file) => file.key == session);
   bool known() =>
+      restRead &&
       (!titled || summary.title != null) &&
       summary.latestMessage != null &&
       (summary.runningCall != null || turnEnded) &&
@@ -148,6 +163,18 @@ Future<TranscriptSummary> summarize(
         final entry = adapter.parse(text);
         answered.take(entry);
         summary.answeredAt = answered.answeredAt;
+        if (!restRead && file.key == session) {
+          if (turnStartOf(entry) != null) {
+            summary.sessionAtRest = false;
+            restRead = true;
+          } else if (endsTurn(entry)) {
+            summary.sessionAtRest = switch (entry) {
+              ItemEntry(failure: _?) => false,
+              _ => true,
+            };
+            restRead = true;
+          }
+        }
         switch (entry) {
           case TitleEntry(:final title) when titled:
             summary.title ??= title;
@@ -197,6 +224,8 @@ Future<TranscriptSummary> summarize(
         if (known()) return read();
       }
       if (start > 0 && budget.spent) summary.stoppedIn = file.path;
+      // Read as far as it goes: an older one tells nothing of it.
+      if (file.key == session) restRead = true;
     } finally {
       await raf.close();
     }

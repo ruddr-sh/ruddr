@@ -2401,17 +2401,31 @@ void main() {
         },
       );
 
-      // Row 16 corrected (S99, the coordinator's ruling 2026-11-24): its
-      // interruption goes with the pause.
+      // Row 16 corrected (S99, the coordinator's ruling 2026-11-24): it
+      // pauses; its interruption stays, to go on from the pause (S233;
+      // startup/p2 A).
       test(
         'when hc loses its terminal, '
-        'then it is Paused, its terminal gone and its interruption with it.',
+        'then it is Paused, its terminal gone, its capacity interruption kept to go on from the pause.',
         () {
           run.ask(const TerminalLost('t1'));
 
           expect(
-            [run.phase, run.record.live, run.record.interruption],
-            [AgentPhase.paused, null, null],
+            [run.phase, run.record.live, run.record.interruption?.cause],
+            [AgentPhase.paused, null, InterruptionCause.capacity],
+          );
+        },
+      );
+
+      test(
+        'when hc loses its terminal and you archive it, '
+        'then it is Paused, archived, its interruption gone with the archive.',
+        () {
+          run.askAll([const TerminalLost('t1'), const Archive()]);
+
+          expect(
+            [run.phase, run.record.archived, run.record.interruption],
+            [AgentPhase.paused, true, null],
           );
         },
       );

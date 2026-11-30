@@ -22,6 +22,7 @@ abstract class ChatPause
     required this.chatId,
     required this.pausedAt,
     this.resumedAt,
+    this.reason,
   });
 
   factory ChatPause({
@@ -29,6 +30,7 @@ abstract class ChatPause
     required int chatId,
     required DateTime pausedAt,
     DateTime? resumedAt,
+    String? reason,
   }) = _ChatPauseImpl;
 
   factory ChatPause.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -41,6 +43,7 @@ abstract class ChatPause
       resumedAt: jsonSerialization['resumedAt'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['resumedAt']),
+      reason: jsonSerialization['reason'] as String?,
     );
   }
 
@@ -55,6 +58,12 @@ abstract class ChatPause
 
   DateTime? resumedAt;
 
+  /// hc's reason for the terminal it lost, when a restart made the pause
+  /// (S233; startup.md, The agents after a restart): `stopped_by_restart`,
+  /// `host_shutdown` or `holder_lost`; null for every other pause, and for
+  /// a terminal hc no longer listed.
+  String? reason;
+
   /// Returns a shallow copy of this [ChatPause]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -63,6 +72,7 @@ abstract class ChatPause
     int? chatId,
     DateTime? pausedAt,
     DateTime? resumedAt = const _isc.$UndefinedDateTime(),
+    String? reason,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -72,6 +82,7 @@ abstract class ChatPause
       'chatId': chatId,
       'pausedAt': pausedAt.toJson(),
       if (resumedAt != null) 'resumedAt': resumedAt?.toJson(),
+      if (reason != null) 'reason': reason,
     };
   }
 
@@ -83,6 +94,7 @@ abstract class ChatPause
       'chatId': chatId,
       'pausedAt': pausedAt.toJson(),
       if (resumedAt != null) 'resumedAt': resumedAt?.toJson(),
+      if (reason != null) 'reason': reason,
     };
   }
 
@@ -100,11 +112,13 @@ class _ChatPauseImpl extends ChatPause {
     required int chatId,
     required DateTime pausedAt,
     DateTime? resumedAt,
+    String? reason,
   }) : super._(
          id: id,
          chatId: chatId,
          pausedAt: pausedAt,
          resumedAt: resumedAt,
+         reason: reason,
        );
 
   /// Returns a shallow copy of this [ChatPause]
@@ -116,6 +130,7 @@ class _ChatPauseImpl extends ChatPause {
     int? chatId,
     DateTime? pausedAt,
     DateTime? resumedAt = const _isc.$UndefinedDateTime(),
+    Object? reason = _Undefined,
   }) {
     return ChatPause(
       id: id is int? ? id : this.id,
@@ -124,6 +139,7 @@ class _ChatPauseImpl extends ChatPause {
       resumedAt: resumedAt is _isc.UndefinedSentinel
           ? this.resumedAt
           : resumedAt,
+      reason: reason is String? ? reason : this.reason,
     );
   }
 }

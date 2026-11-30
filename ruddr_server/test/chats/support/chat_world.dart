@@ -115,7 +115,8 @@ final class ChatWorld {
   /// snapshot is in, unless [waitsForHc] is false: then at once, as the
   /// server's services start before that snapshot comes (S213). Each
   /// agent's program prepares its home in [homes] before each launch of
-  /// it (L242), none without, and the agents' service logs to [log].
+  /// it (L242), none without, and the agents' service logs to [log]. With
+  /// [onWsl], it runs as a server in WSL does (S233).
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -153,6 +154,7 @@ final class ChatWorld {
     WithSession? agentSessions,
     bool Function(int chatId, String words, DateTime at)? typedByRuddr,
     Map<AgentKind, String> homes = const {},
+    bool onWsl = false,
     void Function(String message)? log,
   }) async {
     final hc = core ?? await FakeHcCore.start();
@@ -192,6 +194,7 @@ final class ChatWorld {
       sessionPoll: sessionPoll ?? const Duration(milliseconds: 500),
       credentials: credentials,
       homes: homes,
+      onWsl: onWsl,
       log: log,
     );
     agents.subscriptions = subscriptions;

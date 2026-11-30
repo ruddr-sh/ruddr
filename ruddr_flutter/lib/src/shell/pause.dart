@@ -58,9 +58,14 @@ String whenLabelOf(String what, DateTime at, DateTime now) {
 }
 
 /// What [pause]'s line says after a member's, in its coordinator's chat:
-/// when, as a message's time says it. Its own chat's says it in its words.
-String? pauseDetail(Pause pause, DateTime now) =>
-    pause.member == null ? null : stampLabel(pause.at, now);
+/// when, as a message's time says it. Its own chat's says when in its
+/// words, and after a restart's what stopped it (S233; design page 41,
+/// section 4): `Paused at 14:33 · WSL restarted`.
+String? pauseDetail(Pause pause, DateTime now) => switch (pause) {
+  Pause(member: null, why: null) => null,
+  Pause(member: null, :final why?) => '· $why',
+  _ => stampLabel(pause.at, now),
+};
 
 /// What a message waiting for [agent]'s chat says before Cancel (the shell
 /// page, pauseone, note 3): that the agent resumes for it while it is

@@ -190,9 +190,23 @@ final class TerminalRec extends AgentRec {
     this.begunAt,
     this.errorRead = false,
     this.blockLooked = false,
+    this.inTurn = false,
+    this.waitedOnYou = false,
   });
 
   final String address;
+
+  /// Whether its turn was open ([turnOpen]) as hc's word and its transcript
+  /// last told it, kept with its record (S233): a restart that finds it
+  /// lost reads hc's word no more, and goes on with an agent whose turn it
+  /// stopped.
+  final bool inTurn;
+
+  /// Whether it waited on you ([blockedOnYou]) as hc's word last told it,
+  /// kept with its record as [inTurn] is (S233): a turn its transcript, read
+  /// once a restart lost it, tells open stays yours to answer, never goes
+  /// on by itself.
+  final bool waitedOnYou;
 
   /// Whether its transcript was read up to hc's error on it, and told no
   /// failure Ruddr resumes (S219; the coordinator's ruling a): only then is
@@ -309,6 +323,20 @@ final class TerminalRec extends AgentRec {
 
   bool get live => phase == TerminalPhase.live;
 
+  /// Whether it waits on you, as hc last told it (AgentRecord.atWork, rule
+  /// 1): blocked, or with an ask of its open, as your Allow?.
+  bool get blockedOnYou => status == AgentState.blocked || asks;
+
+  /// Whether its turn is open, as its transcript reads it, and not blocked
+  /// on you (AgentRecord.atWork, rule 1): one that started after its
+  /// newest end.
+  bool get turnOpen {
+    if (blockedOnYou) return false;
+    final begun = begunAt;
+    final ended = endedAt;
+    return begun != null && (ended == null || begun.isAfter(ended));
+  }
+
   @override
   bool get open => live;
 
@@ -340,8 +368,12 @@ final class TerminalRec extends AgentRec {
     DateTime? begunAt,
     bool? errorRead,
     bool? blockLooked,
+    bool? inTurn,
+    bool? waitedOnYou,
   }) => TerminalRec(
     id,
+    inTurn: inTurn ?? this.inTurn,
+    waitedOnYou: waitedOnYou ?? this.waitedOnYou,
     errorRead: errorRead ?? this.errorRead,
     blockLooked: blockLooked ?? this.blockLooked,
     address: address,
@@ -408,6 +440,8 @@ final class TerminalRec extends AgentRec {
     'exitCode': ?exitCode,
     'ownEnd': ?ownEnd,
     if (endAsked) 'endAsked': true,
+    if (inTurn) 'inTurn': true,
+    if (waitedOnYou) 'waitedOnYou': true,
   };
 
   /// With hc's word too.
@@ -437,6 +471,8 @@ final class TerminalRec extends AgentRec {
     blockedAt: _time(json['blockedAt']),
     errorRead: json['errorRead'] == true,
     blockLooked: json['blockLooked'] == true,
+    inTurn: json['inTurn'] == true,
+    waitedOnYou: json['waitedOnYou'] == true,
     firstStatus: json['firstStatus'] == true,
     closedSeq: json['closedSeq'] as int?,
     begunAt: _time(json['begunAt']),

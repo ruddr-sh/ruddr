@@ -295,6 +295,7 @@ final class Pause extends ThreadItem {
     this.resumed = false,
     this.member,
     this.fresh = false,
+    this.why,
   });
 
   /// Whether it is where the agent resumed, rather than where it paused.
@@ -307,6 +308,11 @@ final class Pause extends ThreadItem {
   /// The member that paused or resumed, by its name in its team, when it is
   /// in its coordinator's thread.
   final String? member;
+
+  /// What stopped its terminal, when a restart paused it (S233; design page
+  /// 41, section 4), as the server words it: "WSL restarted"; null for any
+  /// other pause, and for a resume.
+  final String? why;
 }
 
 /// Where the agent came to run on what you picked (picker.md, *When a pick

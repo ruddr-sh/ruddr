@@ -23,6 +23,7 @@ abstract class ChatPause
     required this.chatId,
     required this.pausedAt,
     this.resumedAt,
+    this.reason,
   });
 
   factory ChatPause({
@@ -30,6 +31,7 @@ abstract class ChatPause
     required int chatId,
     required DateTime pausedAt,
     DateTime? resumedAt,
+    String? reason,
   }) = _ChatPauseImpl;
 
   factory ChatPause.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -42,6 +44,7 @@ abstract class ChatPause
       resumedAt: jsonSerialization['resumedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['resumedAt']),
+      reason: jsonSerialization['reason'] as String?,
     );
   }
 
@@ -58,6 +61,12 @@ abstract class ChatPause
 
   DateTime? resumedAt;
 
+  /// hc's reason for the terminal it lost, when a restart made the pause
+  /// (S233; startup.md, The agents after a restart): `stopped_by_restart`,
+  /// `host_shutdown` or `holder_lost`; null for every other pause, and for
+  /// a terminal hc no longer listed.
+  String? reason;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -69,6 +78,7 @@ abstract class ChatPause
     int? chatId,
     DateTime? pausedAt,
     DateTime? resumedAt = const _is.$UndefinedDateTime(),
+    String? reason,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -78,6 +88,7 @@ abstract class ChatPause
       'chatId': chatId,
       'pausedAt': pausedAt.toJson(),
       if (resumedAt != null) 'resumedAt': resumedAt?.toJson(),
+      if (reason != null) 'reason': reason,
     };
   }
 
@@ -89,6 +100,7 @@ abstract class ChatPause
       'chatId': chatId,
       'pausedAt': pausedAt.toJson(),
       if (resumedAt != null) 'resumedAt': resumedAt?.toJson(),
+      if (reason != null) 'reason': reason,
     };
   }
 
@@ -128,11 +140,13 @@ class _ChatPauseImpl extends ChatPause {
     required int chatId,
     required DateTime pausedAt,
     DateTime? resumedAt,
+    String? reason,
   }) : super._(
          id: id,
          chatId: chatId,
          pausedAt: pausedAt,
          resumedAt: resumedAt,
+         reason: reason,
        );
 
   /// Returns a shallow copy of this [ChatPause]
@@ -144,6 +158,7 @@ class _ChatPauseImpl extends ChatPause {
     int? chatId,
     DateTime? pausedAt,
     DateTime? resumedAt = const _is.$UndefinedDateTime(),
+    Object? reason = _Undefined,
   }) {
     return ChatPause(
       id: id is int? ? id : this.id,
@@ -152,6 +167,7 @@ class _ChatPauseImpl extends ChatPause {
       resumedAt: resumedAt is _is.UndefinedSentinel
           ? this.resumedAt
           : resumedAt,
+      reason: reason is String? ? reason : this.reason,
     );
   }
 }
@@ -175,6 +191,11 @@ class ChatPauseUpdateTable extends _is.UpdateTable<ChatPauseTable> {
         table.resumedAt,
         value,
       );
+
+  _is.ColumnValue<String, String> reason(String? value) => _is.ColumnValue(
+    table.reason,
+    value,
+  );
 }
 
 class ChatPauseTable extends _is.Table<int?> {
@@ -192,6 +213,10 @@ class ChatPauseTable extends _is.Table<int?> {
       'resumedAt',
       this,
     );
+    reason = _is.ColumnString(
+      'reason',
+      this,
+    );
   }
 
   late final ChatPauseUpdateTable updateTable;
@@ -202,12 +227,19 @@ class ChatPauseTable extends _is.Table<int?> {
 
   late final _is.ColumnDateTime resumedAt;
 
+  /// hc's reason for the terminal it lost, when a restart made the pause
+  /// (S233; startup.md, The agents after a restart): `stopped_by_restart`,
+  /// `host_shutdown` or `holder_lost`; null for every other pause, and for
+  /// a terminal hc no longer listed.
+  late final _is.ColumnString reason;
+
   @override
   List<_is.Column> get columns => [
     id,
     chatId,
     pausedAt,
     resumedAt,
+    reason,
   ];
 }
 

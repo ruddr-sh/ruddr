@@ -229,6 +229,12 @@ abstract final class _Commands {
       s,
       restart: (s.move as NextTry).restart,
     ),
+    // Paused by a restart with what was under way kept (S233): its try
+    // resumes it from that pause, on its session.
+    Paused() when _goesOnFromPause(s.record) => _try(
+      s,
+      restart: (s.move as NextTry).restart,
+    ),
     Moving(kind: MoveKind.tryAgain) => const Refused(
       'its try goes on',
       kind: Refusal.shares,
@@ -236,6 +242,14 @@ abstract final class _Commands {
     Stopped(why: StopWhy.gaveUp) => const Refused('it waits for you'),
     _ => const Refused('not interrupted'),
   };
+
+  /// Whether [record], paused, keeps an interruption open: only a
+  /// restart's pause does, its agent's turn or its interruption under way
+  /// as hc lost its terminal (S233; startup/p2 A). One that waits for you
+  /// waits still.
+  static bool _goesOnFromPause(AgentRecord record) =>
+      !record.archived &&
+      record.openInterruption?.phase == InterruptionPhase.trying;
 
   /// An interruption's try: "Continue where you stopped." typed into its
   /// live session once its turn has ended and nothing waits; else, its
@@ -292,7 +306,11 @@ abstract final class _Commands {
 
   static Refused? _giveUp(_Step s, GiveUp move) {
     final open = s.record.openInterruption;
-    if (open == null || (s.stand is! Interrupted && s.stand is! Running)) {
+    final stand = s.stand;
+    if (open == null ||
+        (stand is! Interrupted &&
+            stand is! Running &&
+            !(stand is Paused && _goesOnFromPause(s.record)))) {
       return const Refused('not interrupted');
     }
     s.interruption(
@@ -491,6 +509,12 @@ abstract final class _Commands {
         if (s.world.projectHeld && why != ResumeCause.rename) {
           return const Refused(AgentMachine.heldByRename);
         }
+        // Yours, of one a restart paused with what was under way kept, is
+        // its try now, as for an interrupted one, or one that waits for you
+        // (S233).
+        if (why == ResumeCause.you && record.openInterruption != null) {
+          return _try(s);
+        }
         // Resume all lets go of Pause all's hold as it's pulled (S161, as
         // before): refused, it stays paused as yours, held no longer.
         resumeFrom(
@@ -565,6 +589,11 @@ abstract final class _Commands {
   /// A resume: it launches on its session, its pending pick and role with
   /// it.
   static void resumeFrom(_Step s, AgentStand from, {Cause? cause}) {
+    // What a restart's pause kept and waits for you is yours now, as you
+    // came (S233).
+    if (s.record.openInterruption?.phase == InterruptionPhase.waiting) {
+      s.closeInterruption();
+    }
     s.pass();
     // Its role's fresh start still owed, as one hc refused: it comes back
     // fresh (S125).
@@ -669,6 +698,8 @@ abstract final class _Commands {
         return null;
       case Paused() || Ended():
         s.record = record.copyWith(archivedAt: s.now);
+        // What a restart's pause kept goes with the archive (S233).
+        s.closeInterruption();
         return null;
       default:
         s.record = record.copyWith(archivedAt: s.now);

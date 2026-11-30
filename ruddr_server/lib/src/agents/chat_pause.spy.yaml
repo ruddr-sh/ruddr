@@ -7,6 +7,11 @@ fields:
   chatId: int, relation(parent=chat, onDelete=Cascade)
   pausedAt: DateTime
   resumedAt: DateTime?
+  ### hc's reason for the terminal it lost, when a restart made the pause
+  ### (S233; startup.md, The agents after a restart): `stopped_by_restart`,
+  ### `host_shutdown` or `holder_lost`; null for every other pause, and for
+  ### a terminal hc no longer listed.
+  reason: String?
 indexes:
   chat_pause_chat_idx:
     fields: chatId

@@ -213,9 +213,14 @@ final class AgentMoves {
     // each change to an ask's transcript evidence and each turn's end that
     // proves one over, every time (S207).
     // So is each change to its background tasks (S239): a restart starts
-    // from the tasks its last read showed.
+    // from the tasks its last read showed. So is one that opens or closes
+    // its live terminal's turn, or has it wait on you or no more, which a
+    // restart that finds it lost goes on with (S233).
     return before.phase != moved.record.phase ||
         before.lastTurn != moved.record.lastTurn ||
+        before.liveTerminal?.inTurn != moved.record.liveTerminal?.inTurn ||
+        before.liveTerminal?.waitedOnYou !=
+            moved.record.liveTerminal?.waitedOnYou ||
         !_sameTasks(
           before.liveTerminal?.tasks,
           moved.record.liveTerminal?.tasks,
