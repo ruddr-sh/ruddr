@@ -353,6 +353,21 @@ final class AgentService {
   /// and the subscriptions it went on with.
   final _switches = <int, List<ChatSwitch>>{};
 
+  /// Each chat's runs of tries of a lost connection or capacity (S244),
+  /// oldest first, the one Ruddr still tries last: as they are now, each
+  /// written after ([_lostConnectionWrites]).
+  final _lostConnections = <int, List<ChatLostConnection>>{};
+
+  /// Each chat's run writes, one after another, each writing its run as it
+  /// is by then (S244): a run that ends as it's asked ends at once, and no
+  /// write of before takes it back.
+  final _lostConnectionWrites = <int, Future<void>>{};
+
+  /// The turn under way in each chat's run of tries that goes on (S244;
+  /// [turnBeganInRun]): its run, by its stop, and whether Ruddr's resume
+  /// began it, a try's.
+  final _turnsInRun = <int, ({DateTime run, bool isTry})>{};
+
   /// Each chat's version moves' lines (S147), oldest first: its moves onto
   /// a newer Claude Code or Codex that came back, or were kept failed.
   final _versionLines = <int, List<VersionMove>>{};
@@ -642,6 +657,12 @@ final class AgentService {
       );
       for (final each in switches) {
         (_switches[each.chatId] ??= []).add(each);
+      }
+      final lostConnections = await withSession(
+        (session) => ChatLostConnection.db.find(session, orderBy: (t) => t.id),
+      );
+      for (final run in lostConnections) {
+        (_lostConnections[run.chatId] ??= []).add(run);
       }
       final versionLines = await withSession(
         (session) => VersionMove.db.find(session, orderBy: (t) => t.id),
@@ -1326,6 +1347,7 @@ final class AgentService {
   /// [_onMoved].
   void _toldMoved(AgentMovedEvent event) {
     final chatId = event.chatId;
+    _moveEndsRun(chatId, event.move);
     if (_owedAnnounce.remove(chatId)) {
       if (_chats[chatId] case final chat?) _announce(chat);
     }
@@ -1967,8 +1989,10 @@ final class AgentService {
     // Once nothing from hc starts one, each move under way is stored, with
     // its record (S168).
     await _moves.close();
-    // And each session a launch named is on its row (S218).
+    // And each session a launch named is on its row (S218), and each run
+    // of tries as it ended (S244).
     await Future.wait(_namedWrites.values.toList());
+    await Future.wait(_lostConnectionWrites.values.toList());
     await _fleet.close();
     await _liveLines.close();
     await _limitMenus.close();
@@ -5625,6 +5649,8 @@ final class AgentService {
     // its place is taken as it is sent, so what comes meanwhile waits
     // behind it, and it keeps that place should hc refuse it, as before.
     final place = starting ? _takePlace(chatId, text, caller: caller) : null;
+    // Its run of tries ends before its key goes (S244).
+    if (interrupt) _stopEndsRun(chatId);
     // Both calls go to hc now, the key first; then their answers.
     final stopped = interrupt
         ? _inLane(
@@ -6152,9 +6178,10 @@ final class AgentService {
     return line;
   }
 
-  /// Presses the agent's stop key (`terminal.interrupt`).
+  /// Presses the agent's stop key (`terminal.interrupt`), its chat's run
+  /// of tries ended first (S244; [_stopEndsRun]).
   Future<void> interrupt(String agentId) async {
-    _agent(agentId);
+    _stopEndsRun(_agent(agentId).chatId);
     await _hc(() => gateway.interrupt(agentId));
   }
 
@@ -6692,6 +6719,9 @@ final class AgentService {
       _pauses.remove(chatId);
       _picks.remove(chatId);
       _switches.remove(chatId);
+      _lostConnections.remove(chatId);
+      _turnsInRun.remove(chatId);
+      unawaited(_lostConnectionWrites.remove(chatId));
       _versionLines.remove(chatId);
       unawaited(_versionWrites.remove(chatId));
       _freshes.remove(chatId);
@@ -7905,6 +7935,199 @@ final class AgentService {
     for (final each in _switches[chatId] ?? const <ChatSwitch>[])
       _switchLine(each),
   ];
+
+  /// The lines of [chatId]'s runs of tries of a lost connection or
+  /// capacity (S244; agents.md, Auto resume, In the chat, once), oldest
+  /// first: one each, where its turn stopped.
+  List<ChatItem> lostConnectionLinesOf(int chatId) => [
+    for (final run in _lostConnections[chatId] ?? const <ChatLostConnection>[])
+      lostConnectionLine(run),
+  ];
+
+  /// Chat [chatId]'s latest run of tries of a lost connection or capacity
+  /// (S244), going on or ended; null for none.
+  ChatLostConnection? latestLostConnectionOf(int chatId) =>
+      _lostConnections[chatId]?.lastOrNull;
+
+  /// Chat [chatId]'s run of tries of a lost connection or capacity that
+  /// Ruddr still tries (S244); null for none.
+  ChatLostConnection? lostConnectionOf(int chatId) =>
+      switch (_lostConnections[chatId]?.lastOrNull) {
+        final run? when run.endedAt == null => run,
+        _ => null,
+      };
+
+  /// Keeps [run], one of its chat's runs of tries (S244), as it is now: a
+  /// new one added, the one that stopped at its time replaced. Its line
+  /// goes to its watchers at once, in place of what it said before; its
+  /// write follows the chat's writes before it, and completes the future.
+  Future<void> keepLostConnection(ChatLostConnection run) {
+    final chatId = run.chatId;
+    // A chat deleted keeps none.
+    if (_chats[chatId] == null) return Future<void>.value();
+    final runs = _lostConnections[chatId] ??= [];
+    final index = runs.indexWhere((each) => each.since == run.since);
+    final kept = index < 0 ? run : run.copyWith(id: run.id ?? runs[index].id);
+    if (index < 0) {
+      runs.add(kept);
+    } else {
+      runs[index] = kept;
+    }
+    if (!_liveLines.isClosed) {
+      _liveLines.add((chatId: chatId, line: lostConnectionLine(kept)));
+    }
+    final before = _lostConnectionWrites[chatId] ?? Future<void>.value();
+    final write = before.then(
+      (_) => _writeLostConnection(chatId, since: kept.since),
+    );
+    _lostConnectionWrites[chatId] = write;
+    return write;
+  }
+
+  /// Writes chat [chatId]'s run of tries that stopped at [since] as it is
+  /// by now (S244): added the first time, its id kept on it from then.
+  Future<void> _writeLostConnection(
+    int chatId, {
+    required DateTime since,
+  }) async {
+    int indexIn(List<ChatLostConnection>? runs) =>
+        runs?.indexWhere((each) => each.since == since) ?? -1;
+    final runs = _lostConnections[chatId];
+    final index = indexIn(runs);
+    if (runs == null || index < 0) return;
+    final run = runs[index];
+    try {
+      if (run.id != null) {
+        await withSession((db) => ChatLostConnection.db.updateRow(db, run));
+        return;
+      }
+      final added = await withSession(
+        (db) => ChatLostConnection.db.insertRow(db, run),
+      );
+      // What changed meanwhile stays, for the next write: the id is its.
+      final now = _lostConnections[chatId];
+      final at = indexIn(now);
+      if (now != null && at >= 0) now[at] = now[at].copyWith(id: added.id);
+    } on Object catch (error) {
+      _log('could not record chat $chatId\'s lost connection: $error');
+    }
+  }
+
+  /// Ends chat [chatId]'s run of tries that stopped at [run], its id, for
+  /// [why], at [at], else now (S244): at once, so what's read or asked
+  /// after finds it ended; nothing when that run ended already, whatever
+  /// run goes on now. One that got through [onTry], a try's turn, says
+  /// when that try went in and which it was; one that got through on a
+  /// turn of yours names no try. Its write follows ([keepLostConnection]).
+  Future<void> endLostConnection(
+    int chatId,
+    LostConnectionEnd why, {
+    required DateTime run,
+    DateTime? at,
+    bool onTry = false,
+  }) {
+    final open = lostConnectionOf(chatId);
+    if (open == null || open.since != run) return Future<void>.value();
+    _turnsInRun.remove(chatId);
+    final back = why == LostConnectionEnd.back && onTry;
+    return keepLostConnection(
+      open.copyWith(
+        endedAt: (at ?? _now()).toUtc(),
+        endedFor: why,
+        backAt: back ? open.lastTryAt : null,
+        backOn: back ? open.tries : null,
+      ),
+    );
+  }
+
+  /// A turn began in chat [chatId], as its transcript tells it, in its
+  /// order (S244; AutoResume): begun while a run of tries goes on, it's
+  /// that run's, a turn of yours until Ruddr's resume is read in it
+  /// ([turnInRunIsTry]); begun with none, it has none, whatever begins
+  /// after it.
+  void turnBeganInRun(int chatId) {
+    if (lostConnectionOf(chatId) case final run?) {
+      _turnsInRun[chatId] = (run: run.since, isTry: false);
+    } else {
+      _turnsInRun.remove(chatId);
+    }
+  }
+
+  /// Chat [chatId]'s turn under way in its run of tries is Ruddr's try:
+  /// its resume began it (S244).
+  void turnInRunIsTry(int chatId) {
+    if (turnInRunOf(chatId) case (:final run, isTry: false)) {
+      _turnsInRun[chatId] = (run: run, isTry: true);
+    }
+  }
+
+  /// Chat [chatId]'s turn under way ended, failed (S244): its run goes on.
+  void turnEndedInRun(int chatId) => _turnsInRun.remove(chatId);
+
+  /// The turn under way in chat [chatId]'s run of tries that goes on
+  /// (S244): whether it's a try; null for none, as between tries, or one
+  /// whose run ended.
+  ({DateTime run, bool isTry})? turnInRunOf(int chatId) {
+    final turn = _turnsInRun[chatId];
+    final run = lostConnectionOf(chatId);
+    return turn != null && run != null && turn.run == run.since ? turn : null;
+  }
+
+  /// Ends chat [chatId]'s run of tries as Ruddr's stop key goes, before it
+  /// does (S244; rule 1): the stop button's, and an interrupt and send's,
+  /// interrupted, while a turn is under way in it, a try's or yours: the
+  /// run that turn began in, by its id. Between tries it stops nothing:
+  /// the run goes on, as its interruption does.
+  void _stopEndsRun(int chatId) {
+    if (turnInRunOf(chatId) case (:final run, isTry: _)) {
+      unawaited(
+        endLostConnection(chatId, LostConnectionEnd.interrupted, run: run),
+      );
+    }
+  }
+
+  /// Ends chat [chatId]'s run of tries under the name of [move], an action
+  /// that drops its interruption, as it's stored and before its effects
+  /// run (S244; rule 1): any pause, paused, or archived for an archive's;
+  /// Archive; your Start fresh, fresh; Stop, ended: the run that goes on
+  /// as it's asked, by its id. The role's Start fresh waits for a rest,
+  /// which its interruption's drop ends it at.
+  void _moveEndsRun(int chatId, m.AgentMove move) {
+    final why = switch (move) {
+      m.Pause(why: m.PauseCause.archive) ||
+      m.Archive() => LostConnectionEnd.archived,
+      m.Pause() => LostConnectionEnd.paused,
+      m.StartFresh(byRole: false) => LostConnectionEnd.fresh,
+      m.Stop() => LostConnectionEnd.ended,
+      _ => null,
+    };
+    if (why == null) return;
+    if (lostConnectionOf(chatId) case final run?) {
+      unawaited(endLostConnection(chatId, why, run: run.since));
+    }
+  }
+
+  /// [run]'s line in its chat (S244): Ruddr's, at its turn's stop, with id
+  /// `lost:<its stop's milliseconds>`, which it has before it's written.
+  static ChatItem lostConnectionLine(ChatLostConnection run) => ChatItem(
+    id: 'lost:${run.since.millisecondsSinceEpoch}',
+    kind: ChatItemKind.lostConnection,
+    lostConnection: LostConnectionLine(
+      cause: run.cause,
+      since: run.since,
+      tries: run.tries,
+      words: run.words,
+      wordsAt: run.wordsAt,
+      backAt: run.backAt,
+      backOn: run.backOn,
+      endedAt: run.endedAt,
+      endedFor: run.endedFor,
+    ),
+    truncated: false,
+    running: false,
+    queued: false,
+    at: run.since,
+  );
 
   /// Keeps on [chatId]'s row the model, effort and permission mode its
   /// transcript names its agent ran with, for a chat paused before the row

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
+import 'package:ruddr_server/src/calls/call_service.dart';
 import 'package:ruddr_server/src/chats/auto_resume.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/compactions.dart';
@@ -11,6 +12,7 @@ import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/subscription_room.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
+import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:test/test.dart';
 
 import '../../agents/support/fake_terminals.dart';
@@ -34,6 +36,7 @@ final class ResumeWorld {
     this.resume,
     this.decisionWorld,
     this.logLines,
+    this.calls,
   );
 
   /// Starts the services, on a new fake core, or on [core] and its
@@ -53,6 +56,9 @@ final class ResumeWorld {
   /// before hc's first snapshot comes, as the server's services do, and
   /// its auto resume takes up what was kept once the server's state is
   /// whole (S216). With [onWsl], it runs as a server in WSL does (S233).
+  /// With `checks`, its chats start in [roles] when given, and with
+  /// [calls] too, the calls run on its chats as `run` wires them, a
+  /// member's stop its coordinator's line (S55).
   static Future<ResumeWorld> start(
     TestSessionBuilder sessionBuilder, {
     required FakeClock clock,
@@ -72,6 +78,8 @@ final class ResumeWorld {
     WithSession? agentSessions,
     bool waitsForHc = true,
     bool onWsl = false,
+    Roles? roles,
+    bool calls = false,
   }) async {
     // The chats the scenarios before it left in the database are none of
     // its own: once its scenario is done, those it made go as a deletion
@@ -102,6 +110,7 @@ final class ResumeWorld {
         decisionSessions: decisionSessions,
         chatsNow: clock.now,
         waitsForHc: waitsForHc,
+        roles: roles,
       );
       chats = decisions.chats;
     } else {
@@ -122,6 +131,8 @@ final class ResumeWorld {
         recordedLines: (chatId) => [
           ...started.agents.pauseLinesOf(chatId),
           ...started.agents.switchLinesOf(chatId),
+          // Its runs of tries (S244), as `run` has them.
+          ...started.agents.lostConnectionLinesOf(chatId),
         ],
         agentSessions: agentSessions,
         waitsForHc: waitsForHc,
@@ -161,8 +172,29 @@ final class ResumeWorld {
     } else {
       unawaited(starting);
     }
-    return ResumeWorld._(chats, clock, resume, decisions, logLines);
+    CallService? calling;
+    if (calls && decisions != null) {
+      calling = CallService(
+        withSession: <T>(action) => action(sessionBuilder.build()),
+        agents: chats.agents,
+        list: chats.list,
+        decisions: decisions.decisions,
+        transcripts: chats.transcripts,
+        projects: decisions.projects,
+        asks: chats.asks,
+        push: (_) async => const [],
+        gone: (_, _) async {},
+        now: clock.now,
+        log: logLines.add,
+      );
+      await calling.start();
+      addTearDown(calling.close);
+    }
+    return ResumeWorld._(chats, clock, resume, decisions, logLines, calling);
   }
+
+  /// The calls on its chats, with [ResumeWorld.start]'s `calls`.
+  final CallService? calls;
 
   final ChatWorld chats;
 
@@ -229,6 +261,13 @@ final class ResumeWorld {
   Future<void> writes(String path, List<String> lines) => File(
     path,
   ).writeAsString(lines.map((line) => '$line\n').join(), mode: FileMode.append);
+
+  /// Waits for chat [chatId]'s transcript at [path] to be read to its end
+  /// as it is now: its row's newest line at the file's last write.
+  Future<void> readThrough(int chatId, String path) async {
+    final written = File(path).lastModifiedSync().toUtc();
+    await until(() => chats.list.rowOf(chatId)?.latestLineAt == written);
+  }
 
   /// What the server typed into [agentId], in order.
   List<String> typedInto(String agentId) => [
@@ -336,16 +375,18 @@ int? _seconds(DateTime? at) =>
     at == null ? null : at.millisecondsSinceEpoch ~/ 1000;
 
 /// Codex's turn ending on [info], its `codex_error_info`, as Codex 0.169
-/// ends a turn that failed (codex/login_refused.jsonl, S146's probe).
-String codexFailedEnd(DateTime at, Object info) => jsonEncode({
-  'timestamp': at.toUtc().toIso8601String(),
-  'type': 'event_msg',
-  'payload': {
-    'type': 'task_complete',
-    'error': {'codex_error_info': info},
-    'duration_ms': 20000,
-  },
-});
+/// ends a turn that failed (codex/login_refused.jsonl, S146's probe), in
+/// its [message]'s words when given.
+String codexFailedEnd(DateTime at, Object info, {String? message}) =>
+    jsonEncode({
+      'timestamp': at.toUtc().toIso8601String(),
+      'type': 'event_msg',
+      'payload': {
+        'type': 'task_complete',
+        'error': {'codex_error_info': info, 'message': ?message},
+        'duration_ms': 20000,
+      },
+    });
 
 /// Codex's turn ending as it got through.
 String codexTurnEnd(DateTime at) => jsonEncode({

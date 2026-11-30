@@ -11,8 +11,9 @@ import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
 import '../machine/subscription_room.dart';
 import 'limit_rules.dart';
-import '../transcripts/adapter.dart' show resumeNote;
+import '../transcripts/adapter.dart' show isInterrupt, resumeNote;
 import '../transcripts/chat_tail.dart';
+import '../transcripts/lost_connection_lines.dart';
 import '../transcripts/turn_failures.dart';
 import 'chat_list.dart';
 import 'compactions.dart';
@@ -90,6 +91,20 @@ enum _Pressed { pressed, changed, not }
 ///   interruption goes, and so does one whose session started fresh or
 ///   whose agent ended. A chat relaunching or resuming waits for it.
 /// - **Getting through:** a later turn that ends unfailed clears it.
+/// - **Its line** (S244; agents.md, Auto resume, In the chat, once): a
+///   lost connection's or capacity's run of tries is one record of its
+///   chat's (ChatLostConnection), kept as its interruption is kept: its
+///   cause, its turn's stop, its tries, the agent's last words, and once
+///   it ends, when and why, and for a try that got through, when it went
+///   in and which it was. Its line stands for what each try draws, the
+///   agent's error and Ruddr's resume ([heldForLostConnection] live), and
+///   is told again in place as it changes. Ruddr's own actions end it
+///   first, as they're asked (AgentService); its transcript's turns end
+///   it next, each on the run it began in, as they're read ([_runHears]);
+///   its interruption's close ends one neither ended ([_endOf]). Each end
+///   names its run by its id, when its turn stopped, as its cause found
+///   it ([_runOf]), never the run that goes on once it comes in the
+///   queue.
 ///
 /// [resumeNow] and [resumeAll] are yours, Resume and Resume all now: Resume
 /// tries a chat a limit holds at once too, as you may know better; Resume
@@ -311,12 +326,37 @@ final class AutoResume {
           final at = _tryOf(a.interruption).compareTo(_tryOf(b.interruption));
           return at != 0 ? at : _coordinatorsFirst(a.chat, b.chat);
         });
+    // A run whose interruption went while the server was away ended
+    // then, why unknown; an interruption with no run, as one kept from
+    // before runs were, has one from its stop (S244).
+    for (final chat in agents.chats.values) {
+      final interruption = _interruptionOf(chat.id);
+      if (agents.lostConnectionOf(chat.id!) case final run?
+          when interruption == null ||
+              !triedCauses.contains(interruption.cause)) {
+        await _keepRun(
+          chat.id!,
+          null,
+          run: run.since,
+          endsFor: LostConnectionEnd.unknown,
+        );
+      }
+    }
     for (final (:chat, :interruption) in kept) {
       final chatId = chat.id!;
       if (_dropsIt(chat)) {
-        await _clear(chatId);
+        await _clear(chatId, why: _endOf(chat), run: _runOf(chatId));
         continue;
       }
+      // One kept from before runs were has one from its stop; one whose
+      // run ended, as an action of Ruddr's ended it, has none to start.
+      await _keepRun(
+        chatId,
+        interruption,
+        run: _runOf(chatId),
+        opens:
+            agents.latestLostConnectionOf(chatId)?.since != interruption.since,
+      );
       final going =
           interruption.nextTryAt == null &&
           interruption.waitsForYouSince == null &&
@@ -351,13 +391,10 @@ final class AutoResume {
   /// Whether chat [chatId]'s agent is paused with its interruption kept: a
   /// restart's pause keeps what was under way (S233; startup/p2 A), and its
   /// try resumes it from there.
-  bool _fromPause(int? chatId) {
-    if (chatId == null) return false;
-    final record = agents.recordOf(chatId);
-    return record != null &&
-        record.stand is m.Paused &&
-        record.openInterruption != null;
-  }
+  bool _fromPause(int? chatId) =>
+      chatId != null &&
+      agents.recordOf(chatId)?.stand is m.Paused &&
+      keptThroughPause(agents, chatId);
 
   /// Chat [chatId]'s interruption, as its record has it (S170).
   Interruption? _interruptionOf(int? chatId) =>
@@ -458,20 +495,127 @@ final class AutoResume {
 
   void _onTail(int chatId, TailEvent event) {
     if (_closed) return;
+    _runHears(chatId, event);
     switch (event) {
       case TailTurnFailed(:final failure):
-        unawaited(_inTurn(() => _failed(chatId, failure)));
+        // The run its turn was in, or the one its failure started, as it's
+        // read: what the queue keeps of it later keeps that run alone.
+        final run = agents.lostConnectionOf(chatId)?.since;
+        unawaited(_inTurn(() => _failed(chatId, failure, run: run)));
       case TailTurnFinished(failed: false):
         unawaited(_inTurn(() => _through(chatId)));
       default:
     }
   }
 
-  /// Chat [chatId]'s turn ended short as [failure] tells.
-  Future<void> _failed(int chatId, TurnFailure failure) async {
+  /// What chat [chatId]'s transcript tells its run of tries, at once, in
+  /// its order (S244; rule 2), each turn acting on the run it began in:
+  ///
+  /// - **A failure** of a lost connection or capacity ends its turn, and
+  ///   its run goes on, the next try counting ([_runFails]).
+  /// - **A turn begun while a run goes on** is that run's: Ruddr's try once
+  ///   its resume is read in it, with what Claude takes into it from its
+  ///   queue; else yours, which counts no try.
+  /// - **That turn's end ends its run:** getting through, back, on that
+  ///   try for a try's; your interrupt, as Escape in its terminal,
+  ///   interrupted. A try's turn begun before the server's restart is
+  ///   heard begin as the tail starts, Ruddr's resume in it read before
+  ///   then: it ends as one of yours, naming no try (rule 4).
+  /// - **A turn begun once its run ended** never touches it (rule 3).
+  void _runHears(int chatId, TailEvent event) {
+    switch (event) {
+      case TailTurnBegan():
+        agents.turnBeganInRun(chatId);
+      case TailItems(:final items):
+        for (final item in items) {
+          if (item.ruddrResume == true) {
+            agents.turnInRunIsTry(chatId);
+          } else if (isInterrupt(item)) {
+            _turnEnds(chatId, LostConnectionEnd.interrupted, at: item.at);
+          }
+        }
+      case TailTurnInterrupted(:final at):
+        _turnEnds(chatId, LostConnectionEnd.interrupted, at: at);
+      case TailTurnFinished(failed: false, :final at):
+        _turnEnds(chatId, LostConnectionEnd.back, at: at);
+      case TailTurnFailed(:final failure):
+        agents.turnEndedInRun(chatId);
+        _runFails(chatId, failure);
+      default:
+    }
+  }
+
+  /// Chat [chatId]'s turn under way ended at [at], for [why]: one of its
+  /// run of tries ends that run so, by its id (S244; [_runHears]).
+  void _turnEnds(int chatId, LostConnectionEnd why, {required DateTime at}) {
+    if (agents.turnInRunOf(chatId) case (:final run, :final isTry)) {
+      unawaited(
+        agents.endLostConnection(chatId, why, run: run, at: at, onTry: isTry),
+      );
+    }
+  }
+
+  /// Chat [chatId]'s turn ended short as [failure] tells, as it's read
+  /// (S244): of a lost connection or capacity, its run of tries goes on,
+  /// its cause and its words, the agent's last, the failure's. With none
+  /// going on, one starts at it, its tries counted on from its
+  /// interruption's while their cause goes on, as [_failed] counts them;
+  /// none for a chat that drops its interruption or waits for you past
+  /// its 6 hours, which [_failed] tries no more; none counted on across a
+  /// run that ended ([_goingOn]).
+  /// Another cause's failure ends the run as [_failed] keeps it
+  /// ([_keepRun]).
+  void _runFails(int chatId, TurnFailure failure) {
+    final cause = failure.cause;
+    if (cause == null || !triedCauses.contains(cause)) return;
+    final at = failure.at.toUtc();
+    final words = failure.words;
+    if (agents.lostConnectionOf(chatId) case final run?) {
+      unawaited(
+        agents.keepLostConnection(
+          run.copyWith(
+            cause: cause,
+            words: words ?? run.words,
+            wordsAt: words == null ? run.wordsAt : at,
+          ),
+        ),
+      );
+      return;
+    }
+    final chat = agents.chat(chatId);
+    final before = _goingOn(chatId);
+    if (chat == null || _dropsIt(chat) || before?.waitsForYouSince != null) {
+      return;
+    }
+    final goesOn = before != null && triedCauses.contains(before.cause);
+    unawaited(
+      agents.keepLostConnection(
+        ChatLostConnection(
+          chatId: chatId,
+          cause: cause,
+          since: at,
+          tries: goesOn ? before.attempt ?? 0 : 0,
+          words: words,
+          wordsAt: words == null ? null : at,
+        ),
+      ),
+    );
+  }
+
+  /// Chat [chatId]'s turn ended short as [failure] tells, its run of tries
+  /// the one that stopped at [run] (S244): the run its turn was in, or the
+  /// one its failure started, as it was read.
+  Future<void> _failed(
+    int chatId,
+    TurnFailure failure, {
+    required DateTime? run,
+  }) async {
     final chat = agents.chat(chatId);
     if (chat == null) return;
-    final before = _interruptionOf(chatId);
+    // One whose run ended, by an action of Ruddr's, your interrupt or a
+    // turn that got through, though its record may hold it still: this
+    // failure starts its own, its tries and its backoff from none.
+    final before = _goingOn(chatId);
     final cause = failure.cause;
     final at = failure.at.toUtc();
     // A failure Ruddr doesn't resume waits for you, as before: its turn
@@ -479,7 +623,9 @@ final class AutoResume {
     // turn of each ask taken before it over (S207).
     if (cause == null) {
       agents.tellTurn(chatId, (terminal) => m.TurnEnded(terminal, at: at));
-      if (before != null) await _clear(chatId);
+      if (_interruptionOf(chatId) != null) {
+        await _clear(chatId, why: LostConnectionEnd.failed, run: run);
+      }
       return;
     }
     // Its record hears each failure, a chat that drops it too: its pause
@@ -496,11 +642,20 @@ final class AutoResume {
       _arm(chatId);
       return;
     }
+    // One run goes on while its cause does, a lost connection and capacity
+    // being one (S244): a failure of another cause starts its own, its 6
+    // hours and its tries from it, as a lost connection after a usage
+    // limit's reset.
+    final goesOn =
+        before != null &&
+        (before.cause == cause ||
+            (triedCauses.contains(before.cause) &&
+                triedCauses.contains(cause)));
     var next = Interruption(
       cause: cause,
-      since: before?.since ?? at,
+      since: goesOn ? before.since ?? at : at,
       lastAt: at,
-      attempt: before?.attempt ?? 0,
+      attempt: goesOn ? before.attempt ?? 0 : 0,
       checkId: cause == InterruptionCause.login ? before?.checkId : null,
     );
     switch (cause) {
@@ -554,8 +709,10 @@ final class AutoResume {
           nextTryAt: _slot(cause, chatId, at.add(_wait(next.attempt ?? 0))),
         );
     }
-    // Its wait's line first, so its row's wait reads it as it changes.
+    // Its wait's line first, so its row's wait reads it as it changes; its
+    // run counts its tries on, or ends as another cause takes over (S244).
     await _waitLine(chatId, before, next);
+    await _keepRun(chatId, next, run: run);
     await agents.turnFailed(chatId, next);
     _arm(chatId);
     // Its question is answered for you, in a wait and in a move alike
@@ -901,6 +1058,7 @@ final class AutoResume {
         resetsAt: reset,
         window: window,
       ),
+      run: _runOf(chatId),
     );
   }
 
@@ -1081,11 +1239,15 @@ final class AutoResume {
   }
 
   /// Chat [chatId]'s turn ended unfailed: its interruption goes, and a
-  /// login that stopped its vendor's chats works again.
+  /// login that stopped its vendor's chats works again. Its run of tries
+  /// ended as that turn's end was read ([_runHears]): a run going on now
+  /// is a later failure's, which its interruption's close leaves alone.
   Future<void> _through(int chatId) async {
     final chat = agents.chat(chatId);
     if (chat == null) return;
-    if (_interruptionOf(chatId) != null) await _clear(chatId);
+    if (_interruptionOf(chatId) != null) {
+      await _clear(chatId, why: LostConnectionEnd.back, run: null);
+    }
     await _loginWorks(chat.agentKind);
   }
 
@@ -1194,13 +1356,32 @@ final class AutoResume {
     // on the clock for it.
     if (change.gone || _interruptionOf(chat.id) == null) {
       _timers.remove(chat.id)?.cancel();
+      // Its run ends with it, why as its chat stands (S244): the run that
+      // goes on as it went, by its id, unless a later failure's
+      // interruption is kept by then, whose run that one is.
+      if (!change.gone && agents.lostConnectionOf(chat.id!) != null) {
+        final why = _endOf(chat);
+        final run = _runOf(chat.id!);
+        unawaited(
+          _inTurn(() async {
+            if (agents.chat(chat.id!) == null ||
+                _interruptionOf(chat.id) != null) {
+              return;
+            }
+            await _keepRun(chat.id!, null, run: run, endsFor: why);
+          }),
+        );
+      }
       return;
     }
     if (_dropsIt(chat)) {
+      final run = _runOf(chat.id!);
       unawaited(
         _inTurn(() async {
           if (agents.chat(chat.id!) case final now? when _dropsIt(now)) {
-            if (_interruptionOf(chat.id) != null) await _clear(chat.id!);
+            if (_interruptionOf(chat.id) != null) {
+              await _clear(chat.id!, why: _endOf(now), run: run);
+            }
           }
         }),
       );
@@ -1215,19 +1396,23 @@ final class AutoResume {
   /// end of the process a switch of subscriptions (S204) ended for its
   /// restart, whose new one hc refused: its next try launches it; nor a
   /// restart's pause, which keeps it (S233): its try resumes it.
-  bool _dropsIt(Chat chat) {
+  bool _dropsIt(Chat chat) => dropsInterruption(agents, chat);
+
+  /// Why [chat]'s run of tries ends as its interruption goes, when neither
+  /// an action of Ruddr's nor its transcript ended it first (S244; rule
+  /// 4): as [dropsInterruption] reads its chat, else its agent ended, else
+  /// its record closed it as a turn got through: back, naming no try.
+  LostConnectionEnd _endOf(Chat chat) {
     final state = _stateOf(chat.id!);
-    final restarts =
-        _interruptionOf(chat.id)?.switchingTo != null &&
-        agents.recordOf(chat.id!)?.stand is m.Interrupted;
-    return ((state.pausing || state.pausedAt != null) &&
-            !state.relaunching &&
-            !restarts &&
-            !_fromPause(chat.id)) ||
-        state.inPauseAll ||
-        state.archivedAt != null ||
-        state.freshing ||
-        chat.deletedAt != null;
+    if (state.archivedAt != null) return LostConnectionEnd.archived;
+    if (state.freshing) return LostConnectionEnd.fresh;
+    if (state.pausing || state.pausedAt != null || state.inPauseAll) {
+      return LostConnectionEnd.paused;
+    }
+    if (!(agents.agentOf(chat.id!)?.live ?? false)) {
+      return LostConnectionEnd.ended;
+    }
+    return LostConnectionEnd.back;
   }
 
   /// Chat [chatId]'s restart's interruption (S233), untried, or null.
@@ -1326,7 +1511,7 @@ final class AutoResume {
         !_fromPause(chatId)) {
       // Its agent ended: there's nothing left to resume.
       _due.remove(chatId);
-      await _clear(chatId);
+      await _clear(chatId, why: LostConnectionEnd.ended, run: _runOf(chatId));
       return;
     }
     if (!_takesItNow(chatId) || !_typing.add(chatId)) return;
@@ -1498,7 +1683,7 @@ final class AutoResume {
   Future<bool> _droppedNow(int chatId) async {
     final chat = agents.chat(chatId);
     if (chat == null || !_dropsIt(chat)) return false;
-    await _clear(chatId);
+    await _clear(chatId, why: _endOf(chat), run: _runOf(chatId));
     return true;
   }
 
@@ -1628,6 +1813,7 @@ final class AutoResume {
   ) async {
     final now = _interruptionOf(chatId);
     if (now == null || !_same(now, tried.going)) return;
+    await _keepRun(chatId, tried.before, run: _runOf(chatId));
     await agents.setInterruption(chatId, tried.before);
     _due.add(chatId);
   }
@@ -1687,11 +1873,116 @@ final class AutoResume {
     Interruption interruption, {
     bool lifts = false,
   }) async {
-    // Its wait's line first, so its row's wait reads it as it changes.
+    // Its wait's line first, so its row's wait reads it as it changes, and
+    // its run's (S244).
     await _waitLine(chatId, _interruptionOf(chatId), interruption);
+    await _keepRun(chatId, interruption, run: _runOf(chatId), opens: lifts);
     await agents.setInterruption(chatId, interruption, lifts: lifts);
     _arm(chatId);
   }
+
+  /// Keeps chat [chatId]'s run of tries of a lost connection or capacity
+  /// as its interruption comes to be [next] (S244; agents.md, Auto resume,
+  /// In the chat, once), where neither an action of Ruddr's nor its
+  /// transcript decided it first:
+  ///
+  /// - **One that Ruddr tries,** of a lost connection or capacity, not
+  ///   given up: the run that goes on counts its tries as its interruption
+  ///   does, and when the latest went in. None starts here but one that
+  ///   [opens]: your Resume past its 6 hours, and one kept from before
+  ///   runs were. A failure starts its own as it's read ([_runFails]).
+  /// - **Any other, or none:** the run that goes on ends now, why
+  ///   [endsFor] says, else as [next] tells: 6 hours given up, from then,
+  ///   or a usage limit or the login taking over (rule 4).
+  ///
+  /// It keeps the run that stopped at [run], by its id, alone: one that
+  /// ended, or another going on now, takes nothing of it.
+  Future<void> _keepRun(
+    int chatId,
+    Interruption? next, {
+    required DateTime? run,
+    LostConnectionEnd? endsFor,
+    bool opens = false,
+  }) {
+    final going = agents.lostConnectionOf(chatId);
+    final kept = going != null && going.since == run ? going : null;
+    final cause = next?.cause;
+    if (next == null ||
+        cause == null ||
+        !triedCauses.contains(cause) ||
+        next.waitsForYouSince != null) {
+      if (kept == null) return Future<void>.value();
+      final why =
+          endsFor ??
+          switch (cause) {
+            _ when next?.waitsForYouSince != null => LostConnectionEnd.gaveUp,
+            InterruptionCause.usageLimit => LostConnectionEnd.usageLimit,
+            InterruptionCause.login => LostConnectionEnd.login,
+            _ => LostConnectionEnd.unknown,
+          };
+      return agents.endLostConnection(
+        chatId,
+        why,
+        run: kept.since,
+        at: next?.waitsForYouSince,
+      );
+    }
+    final tries = next.attempt ?? 0;
+    if (kept == null) {
+      if (!opens || going != null) return Future<void>.value();
+      return agents.keepLostConnection(
+        ChatLostConnection(
+          chatId: chatId,
+          cause: cause,
+          since: (next.since ?? _now()).toUtc(),
+          tries: tries,
+        ),
+      );
+    }
+    if (kept.cause == cause && kept.tries == tries) {
+      return Future<void>.value();
+    }
+    return agents.keepLostConnection(
+      kept.copyWith(
+        cause: cause,
+        tries: tries,
+        lastTryAt: tries > kept.tries ? _now().toUtc() : kept.lastTryAt,
+      ),
+    );
+  }
+
+  /// The run of tries chat [chatId]'s interruption is in now, by its id
+  /// (S244): the one that goes on while it's that interruption's own,
+  /// begun as it began ([_ownRun]); with none held, the one that goes on.
+  DateTime? _runOf(int chatId) {
+    final run = agents.lostConnectionOf(chatId);
+    if (run == null) return null;
+    final held = _interruptionOf(chatId);
+    return held == null || _ownRun(held, run) ? run.since : null;
+  }
+
+  /// Chat [chatId]'s interruption as a failure now counts on from it
+  /// (S244; rule 1): of a lost connection or capacity, its start and its
+  /// tries go on only within its own run, while that goes on ([_ownRun]),
+  /// never across one that ended, as an action of Ruddr's, your interrupt
+  /// or a turn that got through ended it, whatever its record still holds
+  /// until hc tells it that turn ended. One that waits for you waits on,
+  /// and another cause's is as its record holds it.
+  Interruption? _goingOn(int chatId) {
+    final held = _interruptionOf(chatId);
+    if (held == null ||
+        held.waitsForYouSince != null ||
+        !triedCauses.contains(held.cause)) {
+      return held;
+    }
+    final run = agents.lostConnectionOf(chatId);
+    return run != null && _ownRun(held, run) ? held : null;
+  }
+
+  /// Whether [run] is [interruption]'s own: begun as it began, at its
+  /// first failure, as each starts the other ([_runFails], [_failed]).
+  static bool _ownRun(Interruption interruption, ChatLostConnection run) =>
+      interruption.since == run.since;
 
   /// Records the line of what chat [chatId]'s usage limit's hold waits
   /// for, once its rules decided a wait other than [before]'s (S221; the
@@ -1721,15 +2012,21 @@ final class AutoResume {
     );
   }
 
-  /// Clears chat [chatId]'s interruption, and settles its login's check
-  /// once no chat waits on it.
-  Future<void> _clear(int chatId) async {
+  /// Clears chat [chatId]'s interruption, its run of tries that stopped at
+  /// [run] ending [why] (S244), none for none, and settles its login's
+  /// check once no chat waits on it.
+  Future<void> _clear(
+    int chatId, {
+    required LostConnectionEnd why,
+    required DateTime? run,
+  }) async {
     _timers.remove(chatId)?.cancel();
     _due.remove(chatId);
     _forced.remove(chatId);
     _answerInMove.remove(chatId);
     final chat = agents.chat(chatId);
     final checkId = _interruptionOf(chatId)?.checkId;
+    await _keepRun(chatId, null, run: run, endsFor: why);
     await agents.setInterruption(chatId, null);
     if (chat == null || checkId == null) return;
     await _handOn(chat.agentKind, checkId);
@@ -1817,6 +2114,57 @@ final class AutoResume {
       return null;
     }
   }
+}
+
+/// Whether [chat]'s interruption goes as it is (AutoResume): you paused
+/// or archived it, Pause all holds it, its session starts fresh, or it
+/// was deleted. A relaunch's pause isn't yours: it waits for its agent;
+/// nor is the end of the process a switch of subscriptions (S204) ended
+/// for its restart, whose new one hc refused: its next try launches it;
+/// nor a restart's pause, which keeps it ([keptThroughPause]).
+bool dropsInterruption(AgentService agents, Chat chat) {
+  final state = agents.rowOf(chat.id!) ?? const m.AgentColumns();
+  final record = agents.recordOf(chat.id!);
+  final restarts =
+      record?.interruption?.switchingTo != null &&
+      record?.stand is m.Interrupted;
+  return ((state.pausing || state.pausedAt != null) &&
+          !state.relaunching &&
+          !restarts &&
+          !keptThroughPause(agents, chat.id!)) ||
+      state.inPauseAll ||
+      state.archivedAt != null ||
+      state.freshing ||
+      chat.deletedAt != null;
+}
+
+/// Whether chat [chatId]'s interruption is one a restart's pause kept
+/// (S233; startup/p2 A): its agent paused with it open, as no other pause
+/// keeps one, or its try resuming it from there, its row paused till that
+/// launch is in. Its run of tries goes on with it (S244).
+bool keptThroughPause(AgentService agents, int chatId) {
+  final record = agents.recordOf(chatId);
+  return record != null &&
+      record.openInterruption != null &&
+      switch (record.stand) {
+        m.Paused() || m.Moving(from: m.Paused()) => true,
+        _ => false,
+      };
+}
+
+/// Whether chat [chatId]'s live items leave [item] out, its run of tries'
+/// line standing for it (S244; agents.md, Auto resume, In the chat, once),
+/// as its pages do ([standsFor]): the agent's error of a lost connection
+/// or capacity, which AutoResume makes a run's, unless its chat drops it
+/// or waits for you past its 6 hours; Ruddr's resume while a run goes on.
+bool heldForLostConnection(AgentService agents, int chatId, ChatItem item) {
+  if (triedCauses.contains(item.failureCause)) {
+    final chat = agents.chat(chatId);
+    return chat != null &&
+        !dropsInterruption(agents, chat) &&
+        agents.recordOf(chatId)?.interruption?.waitsForYouSince == null;
+  }
+  return item.ruddrResume == true && agents.lostConnectionOf(chatId) != null;
 }
 
 /// [vendor]'s usage limit's reset as the Providers panel reads [windows]

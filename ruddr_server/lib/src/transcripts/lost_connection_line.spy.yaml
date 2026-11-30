@@ -1,0 +1,32 @@
+### A chat's line of a lost connection or capacity (S244; agents.md, Auto
+### resume, In the chat, once), from the server's records
+### (ChatLostConnection): one run of Ruddr's tries, where the turn
+### stopped. It stands for what each try drew, the agent's own error and
+### Ruddr's "Continue where you stopped.", and is told again in place as
+### each try goes in or fails: "Lost connection at 03:31 · 5 tries",
+### "Claude is at capacity at 03:31 · 5 tries"; once a try got through,
+### "Lost connection from 03:31 to 05:49 · back on the 12th try". Every
+### field is nullable (SPEC §12.1).
+class: LostConnectionLine
+fields:
+  ### Why its turn stopped, as its latest failure tells it: a lost
+  ### connection or capacity.
+  cause: InterruptionCause?
+  ### When the turn stopped: the first failure of the run.
+  since: DateTime?
+  ### How many tries Ruddr made so far.
+  tries: int?
+  ### The agent's own words of the run's latest failure, whole: its tip.
+  ### Null for none told.
+  words: String?
+  ### When the agent told them.
+  wordsAt: DateTime?
+  ### Once a try got through: when that try went in, and which try it was.
+  backAt: DateTime?
+  backOn: int?
+  ### When the run ended, a try that got through included; null while
+  ### Ruddr tries.
+  endedAt: DateTime?
+  ### Why it ended: `back` for a try that got through; null while Ruddr
+  ### tries.
+  endedFor: LostConnectionEnd?

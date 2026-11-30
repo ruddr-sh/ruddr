@@ -532,6 +532,8 @@ Future<Serverpod> run(List<String> args) async {
       ...agents.pickLinesOf(chatId),
       // Its switches' at a limit (S204).
       ...agents.switchLinesOf(chatId),
+      // Its runs of tries of a lost connection or capacity (S244).
+      ...agents.lostConnectionLinesOf(chatId),
       // Its moves onto a newer Claude Code or Codex (S147).
       ...agents.moveLinesOf(chatId),
       ...await decisions.chatLinesOf(chatId),

@@ -19,6 +19,7 @@ import 'file_tail.dart';
 import 'entry.dart';
 import 'launch_reads.dart';
 import '../keyed_reads.dart';
+import 'lost_connection_lines.dart';
 import 'page_lead.dart';
 import 'pager.dart';
 import 'summary.dart' show summaryScan;
@@ -726,7 +727,11 @@ final class TranscriptService {
             (until == null || line.at.isBefore(until)))
           line,
     ]);
-    final items = recorded.isEmpty ? page.items : _merged(page.items, recorded);
+    // A lost connection's line stands for its tries' lines (S244): they're
+    // left out before the page's runs are read and stamped, as its live
+    // lines are.
+    final read = withoutTries(page.items, lines);
+    final items = recorded.isEmpty ? read : _merged(read, recorded);
     // What the app's thread holds as it reaches the page (S74), and the run
     // open there (S238).
     final lead = switch (page.before) {
@@ -742,7 +747,7 @@ final class TranscriptService {
         files,
         next,
         items,
-        transcript: page.items,
+        transcript: read,
         told: cursor?.turn,
         runAfter: cursor?.run,
         lines: _byTime([
@@ -766,7 +771,7 @@ final class TranscriptService {
     return (
       page: ChatPage(
         items: _stampedMerge(
-          page.items,
+          read,
           recorded,
           page.before == null ? noRun : runOfLead(lead.lead),
         ),
@@ -1185,7 +1190,11 @@ final class TranscriptService {
           line,
     ]);
     return ChatPage(
-      items: _stampedMerge(older.read, recorded, runOfLead(older.lead)),
+      items: _stampedMerge(
+        withoutTries(older.read, lines),
+        recorded,
+        runOfLead(older.lead),
+      ),
       lead: older.lead,
       before: older.before,
     );
@@ -1248,9 +1257,9 @@ final class TranscriptService {
         if (from == null || !line.at.isBefore(from)) line,
     ]);
     final told = kept.told;
-    final items = recorded.isEmpty
-        ? List.of(kept.items)
-        : _merged(kept.items, recorded);
+    // Its tries' lines left out first, as on its pages (S244).
+    final read = withoutTries(kept.items, lines);
+    final items = recorded.isEmpty ? read : _merged(read, recorded);
     // One that starts the chat reads its lead from its items, as [page]
     // does; another's was read before it as it was built.
     final lead = kept.cursor == null
@@ -1259,7 +1268,7 @@ final class TranscriptService {
     return (
       page: ChatPage(
         items: _stampedMerge(
-          kept.items,
+          read,
           recorded,
           kept.cursor == null ? noRun : runOfLead(lead),
         ),
@@ -1358,12 +1367,13 @@ final class TranscriptService {
         _maps[chatId] ??
         await _keeper.load(chatId, createdAt: chat.createdAt) ??
         fresh();
+    final lines = await recordedLines?.call(chatId) ?? <ChatItem>[];
     if (!_stillHolds(kept, bySession, ends) ||
-        kept.leftOut != _leftOutUpTo(chatId, kept.cutTo)) {
+        kept.leftOut != _leftOutUpTo(chatId, kept.cutTo) ||
+        kept.runs != _runsInto(kept, lines)) {
       kept = fresh();
     }
     _maps[chatId] = kept;
-    final lines = await recordedLines?.call(chatId) ?? <ChatItem>[];
     final unheld = _byTime([
       for (final line in lines)
         if (!kept.recorded.contains(line.id)) line,
@@ -1448,6 +1458,7 @@ final class TranscriptService {
         unheld,
         order: rows.reversed.toList(),
         newestUntil: held.lastOrNull?.items.firstOrNull?.at,
+        runs: lines,
       );
       // Each transcript is cut to its end, but those the stretches left
       // above the cut, and the one the cut stops in, to there.
@@ -1463,6 +1474,7 @@ final class TranscriptService {
         );
       }
       kept.leftOut = _leftOutUpTo(chatId, kept.cutTo);
+      kept.runs = _runsInto(kept, lines);
       await _keeper.keep(chatId, kept);
     }
     final waiting = _waiting(
@@ -1471,6 +1483,7 @@ final class TranscriptService {
       left,
       order: rows.reversed.toList(),
       bySession: bySession,
+      runs: lines,
     );
     final stretches = [
       for (final (index, stretch) in kept.stretches.indexed)
@@ -1522,13 +1535,15 @@ final class TranscriptService {
   /// the newest, which the chat's newest page holds. [left], the recorded
   /// lines the cut stretches didn't take, go to the page that holds their
   /// time; with no page, they are the newest stretch alone. Each comes with
-  /// the days that start in it.
+  /// the days that start in it. A lost connection's line among [runs], all
+  /// the chat's recorded lines, stands for its tries' lines (S244).
   List<(MapStretch, List<FoldDay>)> _waiting(
     KeptMap kept,
     List<_MapPage> held,
     List<ChatItem> left, {
     required List<ChatTranscript> order,
     required Map<String, ChatTranscript> bySession,
+    List<ChatItem> runs = const [],
   }) {
     final sessions = [for (final row in order) row.sessionId];
     final fold = kept.fold.copy();
@@ -1547,7 +1562,10 @@ final class TranscriptService {
           if (until != null && !line.at.isBefore(until)) line,
       ];
       final read = page?.items ?? const <ChatItem>[];
-      final items = taken.isEmpty ? read : _merged(read, taken);
+      final items = withoutTries(
+        taken.isEmpty ? read : _merged(read, taken),
+        runs,
+      );
       if (items.isEmpty) continue;
       final counts = (fold..takeAll(items)).cut();
       waiting.add((
@@ -1586,14 +1604,16 @@ final class TranscriptService {
   /// page's first item, the newest those from before [newestUntil], or
   /// all of them with none. A page that holds nothing is no stretch.
   /// [order] is the chat's transcripts, newest first, as a read from a
-  /// stretch's top goes on through them. Returns the recorded lines it
-  /// left.
+  /// stretch's top goes on through them. A lost connection's line among
+  /// [runs], all the chat's recorded lines, stands for its tries' lines
+  /// (S244). Returns the recorded lines it left.
   List<ChatItem> _cut(
     KeptMap kept,
     List<_MapPage> pages,
     List<ChatItem> unheld, {
     required List<ChatTranscript> order,
     DateTime? newestUntil,
+    List<ChatItem> runs = const [],
   }) {
     final sessions = [for (final row in order) row.sessionId];
     var left = unheld;
@@ -1611,7 +1631,10 @@ final class TranscriptService {
           if (until != null && !line.at.isBefore(until)) line,
       ];
       kept.recorded.addAll([for (final line in held) line.id]);
-      final items = held.isEmpty ? page.items : _merged(page.items, held);
+      final items = withoutTries(
+        held.isEmpty ? page.items : _merged(page.items, held),
+        runs,
+      );
       if (items.isEmpty) continue;
       final counts = (kept.fold..takeAll(items)).cut();
       final stretch = kept.stretches.length;
@@ -1658,6 +1681,23 @@ final class TranscriptService {
                 ':${span.kind.name}:${span.threadId}',
     ]..sort();
     return spans.join('\n');
+  }
+
+  /// The runs of tries among [lines] that reach into [kept]'s stretches
+  /// (S244), from their stop to their end, as one text: a map cut while
+  /// they were others, as before a run's record was written or its end, is
+  /// cut anew.
+  static String _runsInto(KeptMap kept, List<ChatItem> lines) {
+    final to = kept.stretches.lastOrNull?.to;
+    if (to == null) return '';
+    return ([
+      for (final line in lines)
+        if (line.lostConnection case LostConnectionLine(
+          :final since?,
+        ) when !since.isAfter(to))
+          '${line.id}@${since.toIso8601String()}-'
+              '${line.lostConnection?.endedAt?.toIso8601String() ?? ''}',
+    ]..sort()).join('\n');
   }
 
   /// Whether [kept] still holds for a chat whose transcripts are
@@ -1988,7 +2028,8 @@ final class TranscriptService {
       files,
       before,
       (read) {
-        for (final item in read.reversed) {
+        // As its pages draw them, its tries' lines left out (S244).
+        for (final item in withoutTries(read, lines).reversed) {
           takeLinesFrom(item.at);
           reader
             ..takeTurns(item)

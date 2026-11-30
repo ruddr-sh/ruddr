@@ -110,6 +110,10 @@ final class ChatList {
   /// The terminal and error each chat's transcript is being read up to.
   final _readingTo = <int, (String, int)>{};
 
+  /// Each chat whose hc error waits for the end of the turn its transcript
+  /// shows open (S244; [_readToError]), by the error it waits with.
+  final _toTurnEnd = <int, (String, int)>{};
+
   /// The coordinators whose pause was asked while their team's starts
   /// close, before their records take it ([pauseAsked]).
   final _pausesAsked = <int>{};
@@ -696,6 +700,12 @@ final class ChatList {
   /// ([_failedTurnBack]): a failure Ruddr resumes there, on the process
   /// that runs now, is told as the tail would have told it, unless its
   /// interruption took that same failure already.
+  ///
+  /// Read up to it means to the end of the turn it ended (S244): a turn
+  /// its transcript shows open, begun with nothing ending it yet, is read
+  /// again once its end comes, as Claude's StopFailure, which hc's error
+  /// is, comes before Claude writes the line that tells why. Its end's
+  /// line decides it then, a lost connection's never a stop.
   void _readToError(int chatId, m.TerminalRec? live) {
     final seq = live?.errorSeq;
     if (live == null || seq == null || live.errorRead) return;
@@ -732,6 +742,11 @@ final class ChatList {
       if (_lastTurn[chatId] case TailTurnFailed(
         :final failure,
       ) when failure.cause != null) {
+        return;
+      }
+      // Its turn still open: its end decides, as it comes ([_onTail]).
+      if (_lastTurn[chatId] case TailTurnBegan() || TailTurnStarted()) {
+        _toTurnEnd[chatId] = reading;
         return;
       }
       agents.errorRead(chatId);
@@ -922,13 +937,26 @@ final class ChatList {
             TailTurnStarted() ||
             TailTurnBegan() ||
             TailTurnInterrupted()) {
-      _lastTurn[chatId] = event;
+      // A failed turn's end keeps the failure that told why, before it, as
+      // Codex ends one (S244).
+      final failedEnd = event is TailTurnFinished && event.failed;
+      if (!failedEnd || _lastTurn[chatId] is! TailTurnFailed) {
+        _lastTurn[chatId] = event;
+      }
     }
     if (!_tailEvents.isClosed) {
       _tailEvents.add((chatId: chatId, event: event));
     }
     final running = _running[chatId] ??= {};
     _tellRecord(chatId, event);
+    // An hc error that waited for its turn's end reads to it now (S244).
+    if (event
+        case TailTurnFailed() || TailTurnFinished() || TailTurnInterrupted()) {
+      if (_toTurnEnd.remove(chatId) case final reading?) {
+        if (_readingTo[chatId] == reading) _readingTo.remove(chatId);
+        _readToError(chatId, agents.recordOf(chatId)?.liveTerminal);
+      }
+    }
     switch (event) {
       case TailItems(
         :final items,

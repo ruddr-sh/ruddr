@@ -1,0 +1,31 @@
+### Why a run of Ruddr's tries of a lost connection or capacity ended
+### (S244; LostConnectionLine.endedFor), for its line to say it: "Lost
+### connection from 03:31 to 04:10 · paused".
+enum: LostConnectionEnd
+serialized: byName
+default: unknown
+values:
+  ### A turn under way in it got through: Ruddr's try, which its line
+  ### names (backOn), or one of yours, which names none.
+  - back
+  ### You paused it, or Pause all holds it.
+  - paused
+  ### You archived its chat.
+  - archived
+  ### Its session started fresh.
+  - fresh
+  ### Its agent ended, as Stop ends it: there was nothing left to resume.
+  - ended
+  ### Its turn under way, a try's or yours, was interrupted: the stop
+  ### button, an interrupt and send, or Escape in its terminal.
+  - interrupted
+  ### A usage limit stopped its turn instead: its own line follows (S204).
+  - usageLimit
+  ### The login stopped its turn instead.
+  - login
+  ### A failure Ruddr doesn't resume ended its turn.
+  - failed
+  ### 6 hours without getting through: its chat waits for you, with
+  ### Resume, which starts a run of its own.
+  - gaveUp
+  - unknown

@@ -125,6 +125,13 @@ fields:
   ### [ChatItemKind.switchedSubscription], S204): the subscription, and
   ### what ran out or what it runs on from here.
   subscriptionLine: SubscriptionLine?
+  ### A lost connection's line ([ChatItemKind.lostConnection], S244): the
+  ### run of tries it stands for.
+  lostConnection: LostConnectionLine?
+  ### Why its line's turn ended short (S146), as its adapter reads it: a
+  ### lost connection or capacity's line is its run's, which its
+  ### lostConnection line stands for (S244); null for any other item.
+  failureCause: InterruptionCause?, scope=serverOnly
   ### The chat's thread it is in (S94; threads.md), by its row's id: your
   ### message tagged with it, the turn that message started, or its
   ### agent's reply there. The chat's pages leave these out and the

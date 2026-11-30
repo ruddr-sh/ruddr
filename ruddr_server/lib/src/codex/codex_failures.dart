@@ -18,7 +18,8 @@ import '../transcripts/turn_failures.dart';
 ///   status of 401.
 ///
 /// Every other kind, as a context window exceeded or a bad request, is a
-/// failure of no cause Ruddr resumes.
+/// failure of no cause Ruddr resumes. Its words are the error's `message`
+/// (S244).
 TurnFailure? codexFailureOf(Object? error, DateTime at) {
   if (error is! Map) return null;
   final info = error['codex_error_info'];
@@ -53,5 +54,12 @@ TurnFailure? codexFailureOf(Object? error, DateTime at) {
     },
     _ => null,
   };
-  return TurnFailure(at: at, cause: cause);
+  return TurnFailure(
+    at: at,
+    cause: cause,
+    words: switch (error['message']) {
+      final String words when words.trim().isNotEmpty => words,
+      _ => null,
+    },
+  );
 }

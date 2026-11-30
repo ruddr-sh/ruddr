@@ -146,6 +146,15 @@ enum ChatItemKind implements _isc.SerializableModel {
   /// it couldn't.
   newVersion,
 
+  /// A lost connection or capacity that stopped its agent's turn, and
+  /// Ruddr's tries since (S244; agents.md, Auto resume, In the chat,
+  /// once): from the server's records (ChatLostConnection), at `at`, when
+  /// the turn stopped, with id `lost:<id>`; the run in lostConnection. It
+  /// stands for what each try drew, the agent's own error and Ruddr's
+  /// resume, which the chat's pages and live items leave out, and is told
+  /// again in place as each try goes in, fails or gets through.
+  lostConnection,
+
   /// Where you pinned its chat to its subscription, or unpinned it, or
   /// picked another for it to move to at its next rest (S221;
   /// subscriptions.md, Pin a subscription): from the server's records
@@ -237,6 +246,8 @@ enum ChatItemKind implements _isc.SerializableModel {
         return ChatItemKind.switchedSubscription;
       case 'newVersion':
         return ChatItemKind.newVersion;
+      case 'lostConnection':
+        return ChatItemKind.lostConnection;
       case 'subscriptionChoice':
         return ChatItemKind.subscriptionChoice;
       case 'limitWait':

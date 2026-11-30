@@ -20,6 +20,7 @@ import '../pages/page_entry.dart' as _i4e4nqib;
 import '../transcripts/chat_item_kind.dart' as _it44mc1y;
 import '../transcripts/chat_page_lead.dart' as _i22l2xzg;
 import '../transcripts/compaction_cause.dart' as _i2r63wp3;
+import '../transcripts/lost_connection_line.dart' as _i7d996wz;
 import '../transcripts/subscription_line.dart' as _iu9wy5q0;
 
 /// One item of a chat, from one transcript line (SPEC §9, §12.2).
@@ -66,6 +67,7 @@ abstract class ChatItem
     this.wentAt,
     this.runsOn,
     this.subscriptionLine,
+    this.lostConnection,
     this.threadId,
     this.failure,
     this.lead,
@@ -115,6 +117,7 @@ abstract class ChatItem
     DateTime? wentAt,
     _iqoq7scq.RunsOn? runsOn,
     _iu9wy5q0.SubscriptionLine? subscriptionLine,
+    _i7d996wz.LostConnectionLine? lostConnection,
     int? threadId,
     String? failure,
     _i22l2xzg.ChatPageLead? lead,
@@ -210,6 +213,11 @@ abstract class ChatItem
           ? null
           : _iiuo4gst.Protocol().deserialize<_iu9wy5q0.SubscriptionLine>(
               jsonSerialization['subscriptionLine'],
+            ),
+      lostConnection: jsonSerialization['lostConnection'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_i7d996wz.LostConnectionLine>(
+              jsonSerialization['lostConnection'],
             ),
       threadId: jsonSerialization['threadId'] as int?,
       failure: jsonSerialization['failure'] as String?,
@@ -382,6 +390,10 @@ abstract class ChatItem
   /// what ran out or what it runs on from here.
   _iu9wy5q0.SubscriptionLine? subscriptionLine;
 
+  /// A lost connection's line ([ChatItemKind.lostConnection], S244): the
+  /// run of tries it stands for.
+  _i7d996wz.LostConnectionLine? lostConnection;
+
   /// The chat's thread it is in (S94; threads.md), by its row's id: your
   /// message tagged with it, the turn that message started, or its
   /// agent's reply there. The chat's pages leave these out and the
@@ -459,6 +471,8 @@ abstract class ChatItem
     _iqoq7scq.RunsOn? runsOn = const _UndefinedChatItem$runsOn(),
     _iu9wy5q0.SubscriptionLine? subscriptionLine =
         const _UndefinedChatItem$subscriptionLine(),
+    _i7d996wz.LostConnectionLine? lostConnection =
+        const _UndefinedChatItem$lostConnection(),
     int? threadId,
     String? failure,
     _i22l2xzg.ChatPageLead? lead = const _UndefinedChatItem$lead(),
@@ -511,6 +525,7 @@ abstract class ChatItem
       if (runsOn != null) 'runsOn': runsOn?.toJson(),
       if (subscriptionLine != null)
         'subscriptionLine': subscriptionLine?.toJson(),
+      if (lostConnection != null) 'lostConnection': lostConnection?.toJson(),
       if (threadId != null) 'threadId': threadId,
       if (failure != null) 'failure': failure,
       if (lead != null) 'lead': lead?.toJson(),
@@ -565,6 +580,8 @@ abstract class ChatItem
       if (runsOn != null) 'runsOn': runsOn?.toJsonForProtocol(),
       if (subscriptionLine != null)
         'subscriptionLine': subscriptionLine?.toJsonForProtocol(),
+      if (lostConnection != null)
+        'lostConnection': lostConnection?.toJsonForProtocol(),
       if (threadId != null) 'threadId': threadId,
       if (failure != null) 'failure': failure,
       if (lead != null) 'lead': lead?.toJsonForProtocol(),
@@ -605,6 +622,11 @@ class _UndefinedChatItem$runsOn extends _isc.UndefinedSentinel
 class _UndefinedChatItem$subscriptionLine extends _isc.UndefinedSentinel
     implements _iu9wy5q0.SubscriptionLine {
   const _UndefinedChatItem$subscriptionLine();
+}
+
+class _UndefinedChatItem$lostConnection extends _isc.UndefinedSentinel
+    implements _i7d996wz.LostConnectionLine {
+  const _UndefinedChatItem$lostConnection();
 }
 
 class _UndefinedChatItem$lead extends _isc.UndefinedSentinel
@@ -654,6 +676,7 @@ class _ChatItemImpl extends ChatItem {
     DateTime? wentAt,
     _iqoq7scq.RunsOn? runsOn,
     _iu9wy5q0.SubscriptionLine? subscriptionLine,
+    _i7d996wz.LostConnectionLine? lostConnection,
     int? threadId,
     String? failure,
     _i22l2xzg.ChatPageLead? lead,
@@ -701,6 +724,7 @@ class _ChatItemImpl extends ChatItem {
          wentAt: wentAt,
          runsOn: runsOn,
          subscriptionLine: subscriptionLine,
+         lostConnection: lostConnection,
          threadId: threadId,
          failure: failure,
          lead: lead,
@@ -755,6 +779,8 @@ class _ChatItemImpl extends ChatItem {
     _iqoq7scq.RunsOn? runsOn = const _UndefinedChatItem$runsOn(),
     _iu9wy5q0.SubscriptionLine? subscriptionLine =
         const _UndefinedChatItem$subscriptionLine(),
+    _i7d996wz.LostConnectionLine? lostConnection =
+        const _UndefinedChatItem$lostConnection(),
     Object? threadId = _Undefined,
     Object? failure = _Undefined,
     _i22l2xzg.ChatPageLead? lead = const _UndefinedChatItem$lead(),
@@ -825,6 +851,9 @@ class _ChatItemImpl extends ChatItem {
       subscriptionLine: subscriptionLine is _isc.UndefinedSentinel
           ? this.subscriptionLine?.copyWith()
           : subscriptionLine,
+      lostConnection: lostConnection is _isc.UndefinedSentinel
+          ? this.lostConnection?.copyWith()
+          : lostConnection,
       threadId: threadId is int? ? threadId : this.threadId,
       failure: failure is String? ? failure : this.failure,
       lead: lead is _isc.UndefinedSentinel ? this.lead?.copyWith() : lead,

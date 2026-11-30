@@ -295,6 +295,8 @@ import 'transcripts/chat_page.dart' as _imp8ll7y;
 import 'transcripts/chat_page_lead.dart' as _i2omzmyl;
 import 'transcripts/chat_transcript.dart' as _i6c78sgh;
 import 'transcripts/compaction_cause.dart' as _it4fccl7;
+import 'transcripts/lost_connection_end.dart' as _i6lvuti1;
+import 'transcripts/lost_connection_line.dart' as _iv0tgx7g;
 import 'transcripts/map_day.dart' as _i5wtag5m;
 import 'transcripts/map_stretch.dart' as _i39r3be9;
 import 'transcripts/subscription_line.dart' as _i9oje0rk;
@@ -548,6 +550,8 @@ export 'transcripts/chat_page.dart';
 export 'transcripts/chat_page_lead.dart';
 export 'transcripts/chat_transcript.dart';
 export 'transcripts/compaction_cause.dart';
+export 'transcripts/lost_connection_end.dart';
+export 'transcripts/lost_connection_line.dart';
 export 'transcripts/map_day.dart';
 export 'transcripts/map_stretch.dart';
 export 'transcripts/subscription_line.dart';
@@ -816,6 +820,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i2omzmyl.ChatPageLead>,
           _isc.getType<_i6c78sgh.ChatTranscript>,
           _isc.getType<_it4fccl7.CompactionCause>,
+          _isc.getType<_i6lvuti1.LostConnectionEnd>,
+          _isc.getType<_iv0tgx7g.LostConnectionLine>,
           _isc.getType<_i5wtag5m.MapDay>,
           _isc.getType<_i39r3be9.MapStretch>,
           _isc.getType<_i9oje0rk.SubscriptionLine>,
@@ -1069,6 +1075,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i2omzmyl.ChatPageLead?>,
           _isc.getType<_i6c78sgh.ChatTranscript?>,
           _isc.getType<_it4fccl7.CompactionCause?>,
+          _isc.getType<_i6lvuti1.LostConnectionEnd?>,
+          _isc.getType<_iv0tgx7g.LostConnectionLine?>,
           _isc.getType<_i5wtag5m.MapDay?>,
           _isc.getType<_i39r3be9.MapStretch?>,
           _isc.getType<_i9oje0rk.SubscriptionLine?>,
@@ -1461,6 +1469,8 @@ class Protocol extends _isc.SerializationManager
           'ChatPageLead',
           'ChatTranscript',
           'CompactionCause',
+          'LostConnectionEnd',
+          'LostConnectionLine',
           'MapDay',
           'MapStretch',
           'SubscriptionLine',
@@ -2226,6 +2236,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _it4fccl7.CompactionCause) {
       return _it4fccl7.CompactionCause.fromJson(data) as T;
+    }
+    if (t == _i6lvuti1.LostConnectionEnd) {
+      return _i6lvuti1.LostConnectionEnd.fromJson(data) as T;
+    }
+    if (t == _iv0tgx7g.LostConnectionLine) {
+      return _iv0tgx7g.LostConnectionLine.fromJson(data) as T;
     }
     if (t == _i5wtag5m.MapDay) {
       return _i5wtag5m.MapDay.fromJson(data) as T;
@@ -3088,6 +3104,14 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_it4fccl7.CompactionCause?>()) {
       return (data != null ? _it4fccl7.CompactionCause.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i6lvuti1.LostConnectionEnd?>()) {
+      return (data != null ? _i6lvuti1.LostConnectionEnd.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_iv0tgx7g.LostConnectionLine?>()) {
+      return (data != null ? _iv0tgx7g.LostConnectionLine.fromJson(data) : null)
           as T;
     }
     if (t == _isc.getType<_i5wtag5m.MapDay?>()) {
@@ -4255,6 +4279,8 @@ class Protocol extends _isc.SerializationManager
       _i2omzmyl.ChatPageLead => 'ChatPageLead',
       _i6c78sgh.ChatTranscript => 'ChatTranscript',
       _it4fccl7.CompactionCause => 'CompactionCause',
+      _i6lvuti1.LostConnectionEnd => 'LostConnectionEnd',
+      _iv0tgx7g.LostConnectionLine => 'LostConnectionLine',
       _i5wtag5m.MapDay => 'MapDay',
       _i39r3be9.MapStretch => 'MapStretch',
       _i9oje0rk.SubscriptionLine => 'SubscriptionLine',
@@ -4765,6 +4791,10 @@ class Protocol extends _isc.SerializationManager
         return 'ChatTranscript';
       case _it4fccl7.CompactionCause():
         return 'CompactionCause';
+      case _i6lvuti1.LostConnectionEnd():
+        return 'LostConnectionEnd';
+      case _iv0tgx7g.LostConnectionLine():
+        return 'LostConnectionLine';
       case _i5wtag5m.MapDay():
         return 'MapDay';
       case _i39r3be9.MapStretch():
@@ -5523,6 +5553,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'CompactionCause') {
       return deserialize<_it4fccl7.CompactionCause>(data['data']);
+    }
+    if (dataClassName == 'LostConnectionEnd') {
+      return deserialize<_i6lvuti1.LostConnectionEnd>(data['data']);
+    }
+    if (dataClassName == 'LostConnectionLine') {
+      return deserialize<_iv0tgx7g.LostConnectionLine>(data['data']);
     }
     if (dataClassName == 'MapDay') {
       return deserialize<_i5wtag5m.MapDay>(data['data']);

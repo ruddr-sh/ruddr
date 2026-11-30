@@ -13,6 +13,7 @@ import '../threads/thread_service.dart';
 import '../transcripts/chat_links.dart' show linkKey;
 import '../transcripts/chat_tail.dart';
 import '../transcripts/transcript_service.dart';
+import 'auto_resume.dart' show heldForLostConnection;
 import 'chat_list.dart';
 import 'chat_models.dart';
 import 'history_expiry.dart';
@@ -546,17 +547,30 @@ final class ChatStreams {
           events.listen(
             (event) {
               final out = switch (event) {
+                // A run of tries' line stands for what each try draws
+                // (S244): its error and Ruddr's resume stay out.
                 TailItems(
                   :final items,
                   :final removedIds,
                   :final pulledIds,
                 ) =>
-                  ChatEvent(
-                    kind: ChatEventKind.items,
-                    items: items,
-                    removedIds: removedIds,
-                    pulledIds: pulledIds,
-                  ),
+                  switch ([
+                    for (final item in items)
+                      if (!heldForLostConnection(agents, chatId, item)) item,
+                  ]) {
+                    final shown
+                        when shown.isEmpty &&
+                            items.isNotEmpty &&
+                            removedIds.isEmpty &&
+                            pulledIds.isEmpty =>
+                      null,
+                    final shown => ChatEvent(
+                      kind: ChatEventKind.items,
+                      items: shown,
+                      removedIds: removedIds,
+                      pulledIds: pulledIds,
+                    ),
+                  },
                 TailTurnFinished(:final duration) => ChatEvent(
                   kind: ChatEventKind.turnFinished,
                   duration: duration,

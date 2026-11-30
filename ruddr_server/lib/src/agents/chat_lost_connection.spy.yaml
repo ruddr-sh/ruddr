@@ -1,0 +1,38 @@
+### One run of Ruddr's tries of a chat whose turn a lost connection or
+### capacity stopped (S244; agents.md, Auto resume, In the chat, once), from
+### the server's records as its switches' (S204) and pauses' are: kept as
+### AutoResume keeps its interruption, from the turn it stopped until a try
+### gets through or the run ends otherwise. Its one line stands in the chat
+### for what each try drew: the agent's own error, and Ruddr's "Continue
+### where you stopped.".
+class: ChatLostConnection
+serverOnly: true
+table: chat_lost_connection
+fields:
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  ### Why its turn stopped, as its latest failure tells it: a lost
+  ### connection or capacity.
+  cause: InterruptionCause
+  ### When the turn stopped, its interruption's `since`, in UTC: the first
+  ### failure of the run.
+  since: DateTime
+  ### How many tries Ruddr typed in since then, its interruption's
+  ### `attempt`.
+  tries: int
+  ### The agent's own words of the run's latest failure, whole, and when
+  ### it told them; null for a failure that tells none.
+  words: String?
+  wordsAt: DateTime?
+  ### When the latest try went in.
+  lastTryAt: DateTime?
+  ### Once a try got through: when it went in, and which try it was.
+  backAt: DateTime?
+  backOn: int?
+  ### When the run ended, a try that got through included; null while
+  ### Ruddr tries.
+  endedAt: DateTime?
+  ### Why it ended; null while Ruddr tries.
+  endedFor: LostConnectionEnd?
+indexes:
+  chat_lost_connection_chat_idx:
+    fields: chatId

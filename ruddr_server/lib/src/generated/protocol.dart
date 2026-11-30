@@ -73,6 +73,7 @@ import 'agents/bring_in_result.dart' as _i1cj2i24;
 import 'agents/bring_in_start.dart' as _iperzs8b;
 import 'agents/chat_columns_before.dart' as _it0ouhcs;
 import 'agents/chat_fresh.dart' as _iuz2xkt3;
+import 'agents/chat_lost_connection.dart' as _i77r6q13;
 import 'agents/chat_pause.dart' as _iz0ttvim;
 import 'agents/chat_pick.dart' as _iz6dwt1j;
 import 'agents/chat_shortcuts.dart' as _io1ypd1q;
@@ -314,6 +315,8 @@ import 'transcripts/chat_page.dart' as _imp8ll7y;
 import 'transcripts/chat_page_lead.dart' as _i2omzmyl;
 import 'transcripts/chat_transcript.dart' as _i6c78sgh;
 import 'transcripts/compaction_cause.dart' as _it4fccl7;
+import 'transcripts/lost_connection_end.dart' as _i6lvuti1;
+import 'transcripts/lost_connection_line.dart' as _iv0tgx7g;
 import 'transcripts/map_day.dart' as _i5wtag5m;
 import 'transcripts/map_stretch.dart' as _i39r3be9;
 import 'transcripts/subscription_line.dart' as _i9oje0rk;
@@ -348,6 +351,7 @@ export 'agents/bring_in_result.dart';
 export 'agents/bring_in_start.dart';
 export 'agents/chat_columns_before.dart';
 export 'agents/chat_fresh.dart';
+export 'agents/chat_lost_connection.dart';
 export 'agents/chat_pause.dart';
 export 'agents/chat_pick.dart';
 export 'agents/chat_shortcuts.dart';
@@ -589,6 +593,8 @@ export 'transcripts/chat_page.dart';
 export 'transcripts/chat_page_lead.dart';
 export 'transcripts/chat_transcript.dart';
 export 'transcripts/compaction_cause.dart';
+export 'transcripts/lost_connection_end.dart';
+export 'transcripts/lost_connection_line.dart';
 export 'transcripts/map_day.dart';
 export 'transcripts/map_stretch.dart';
 export 'transcripts/subscription_line.dart';
@@ -637,6 +643,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iperzs8b.BringInStart>,
           _is.getType<_it0ouhcs.ChatColumnsBefore>,
           _is.getType<_iuz2xkt3.ChatFresh>,
+          _is.getType<_i77r6q13.ChatLostConnection>,
           _is.getType<_iz0ttvim.ChatPause>,
           _is.getType<_iz6dwt1j.ChatPick>,
           _is.getType<_io1ypd1q.ChatShortcuts>,
@@ -878,6 +885,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i2omzmyl.ChatPageLead>,
           _is.getType<_i6c78sgh.ChatTranscript>,
           _is.getType<_it4fccl7.CompactionCause>,
+          _is.getType<_i6lvuti1.LostConnectionEnd>,
+          _is.getType<_iv0tgx7g.LostConnectionLine>,
           _is.getType<_i5wtag5m.MapDay>,
           _is.getType<_i39r3be9.MapStretch>,
           _is.getType<_i9oje0rk.SubscriptionLine>,
@@ -912,6 +921,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iperzs8b.BringInStart?>,
           _is.getType<_it0ouhcs.ChatColumnsBefore?>,
           _is.getType<_iuz2xkt3.ChatFresh?>,
+          _is.getType<_i77r6q13.ChatLostConnection?>,
           _is.getType<_iz0ttvim.ChatPause?>,
           _is.getType<_iz6dwt1j.ChatPick?>,
           _is.getType<_io1ypd1q.ChatShortcuts?>,
@@ -1153,6 +1163,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i2omzmyl.ChatPageLead?>,
           _is.getType<_i6c78sgh.ChatTranscript?>,
           _is.getType<_it4fccl7.CompactionCause?>,
+          _is.getType<_i6lvuti1.LostConnectionEnd?>,
+          _is.getType<_iv0tgx7g.LostConnectionLine?>,
           _is.getType<_i5wtag5m.MapDay?>,
           _is.getType<_i39r3be9.MapStretch?>,
           _is.getType<_i9oje0rk.SubscriptionLine?>,
@@ -1334,6 +1346,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'BringInStart',
           'ChatColumnsBefore',
           'ChatFresh',
+          'ChatLostConnection',
           'ChatPause',
           'ChatPick',
           'ChatShortcuts',
@@ -1575,6 +1588,8 @@ class Protocol extends _is.DatabaseSerializationManager
           'ChatPageLead',
           'ChatTranscript',
           'CompactionCause',
+          'LostConnectionEnd',
+          'LostConnectionLine',
           'MapDay',
           'MapStretch',
           'SubscriptionLine',
@@ -2207,6 +2222,115 @@ class Protocol extends _is.DatabaseSerializationManager
       indexes: [
         _isp.IndexDefinition(
           indexName: 'chat_fresh_chat_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'chat_lost_connection',
+      dartName: 'ChatLostConnection',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'cause',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:InterruptionCause',
+        ),
+        _isp.ColumnDefinition(
+          name: 'since',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'tries',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'words',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'wordsAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'lastTryAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'backAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'backOn',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'endedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'endedFor',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'protocol:LostConnectionEnd?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'chat_lost_connection_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'chat_lost_connection_chat_idx',
           tableSpace: null,
           elements: [
             _isp.IndexElementDefinition(
@@ -5689,6 +5813,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iuz2xkt3.ChatFresh) {
       return _iuz2xkt3.ChatFresh.fromJson(data) as T;
     }
+    if (t == _i77r6q13.ChatLostConnection) {
+      return _i77r6q13.ChatLostConnection.fromJson(data) as T;
+    }
     if (t == _iz0ttvim.ChatPause) {
       return _iz0ttvim.ChatPause.fromJson(data) as T;
     }
@@ -6412,6 +6539,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _it4fccl7.CompactionCause) {
       return _it4fccl7.CompactionCause.fromJson(data) as T;
     }
+    if (t == _i6lvuti1.LostConnectionEnd) {
+      return _i6lvuti1.LostConnectionEnd.fromJson(data) as T;
+    }
+    if (t == _iv0tgx7g.LostConnectionLine) {
+      return _iv0tgx7g.LostConnectionLine.fromJson(data) as T;
+    }
     if (t == _i5wtag5m.MapDay) {
       return _i5wtag5m.MapDay.fromJson(data) as T;
     }
@@ -6522,6 +6655,10 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_iuz2xkt3.ChatFresh?>()) {
       return (data != null ? _iuz2xkt3.ChatFresh.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i77r6q13.ChatLostConnection?>()) {
+      return (data != null ? _i77r6q13.ChatLostConnection.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_iz0ttvim.ChatPause?>()) {
       return (data != null ? _iz0ttvim.ChatPause.fromJson(data) : null) as T;
@@ -7347,6 +7484,14 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_it4fccl7.CompactionCause?>()) {
       return (data != null ? _it4fccl7.CompactionCause.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_i6lvuti1.LostConnectionEnd?>()) {
+      return (data != null ? _i6lvuti1.LostConnectionEnd.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_iv0tgx7g.LostConnectionLine?>()) {
+      return (data != null ? _iv0tgx7g.LostConnectionLine.fromJson(data) : null)
           as T;
     }
     if (t == _is.getType<_i5wtag5m.MapDay?>()) {
@@ -8375,6 +8520,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _iperzs8b.BringInStart => 'BringInStart',
       _it0ouhcs.ChatColumnsBefore => 'ChatColumnsBefore',
       _iuz2xkt3.ChatFresh => 'ChatFresh',
+      _i77r6q13.ChatLostConnection => 'ChatLostConnection',
       _iz0ttvim.ChatPause => 'ChatPause',
       _iz6dwt1j.ChatPick => 'ChatPick',
       _io1ypd1q.ChatShortcuts => 'ChatShortcuts',
@@ -8616,6 +8762,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _i2omzmyl.ChatPageLead => 'ChatPageLead',
       _i6c78sgh.ChatTranscript => 'ChatTranscript',
       _it4fccl7.CompactionCause => 'CompactionCause',
+      _i6lvuti1.LostConnectionEnd => 'LostConnectionEnd',
+      _iv0tgx7g.LostConnectionLine => 'LostConnectionLine',
       _i5wtag5m.MapDay => 'MapDay',
       _i39r3be9.MapStretch => 'MapStretch',
       _i9oje0rk.SubscriptionLine => 'SubscriptionLine',
@@ -8683,6 +8831,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ChatColumnsBefore';
       case _iuz2xkt3.ChatFresh():
         return 'ChatFresh';
+      case _i77r6q13.ChatLostConnection():
+        return 'ChatLostConnection';
       case _iz0ttvim.ChatPause():
         return 'ChatPause';
       case _iz6dwt1j.ChatPick():
@@ -9165,6 +9315,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ChatTranscript';
       case _it4fccl7.CompactionCause():
         return 'CompactionCause';
+      case _i6lvuti1.LostConnectionEnd():
+        return 'LostConnectionEnd';
+      case _iv0tgx7g.LostConnectionLine():
+        return 'LostConnectionLine';
       case _i5wtag5m.MapDay():
         return 'MapDay';
       case _i39r3be9.MapStretch():
@@ -9265,6 +9419,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ChatFresh') {
       return deserialize<_iuz2xkt3.ChatFresh>(data['data']);
+    }
+    if (dataClassName == 'ChatLostConnection') {
+      return deserialize<_i77r6q13.ChatLostConnection>(data['data']);
     }
     if (dataClassName == 'ChatPause') {
       return deserialize<_iz0ttvim.ChatPause>(data['data']);
@@ -9989,6 +10146,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'CompactionCause') {
       return deserialize<_it4fccl7.CompactionCause>(data['data']);
     }
+    if (dataClassName == 'LostConnectionEnd') {
+      return deserialize<_i6lvuti1.LostConnectionEnd>(data['data']);
+    }
+    if (dataClassName == 'LostConnectionLine') {
+      return deserialize<_iv0tgx7g.LostConnectionLine>(data['data']);
+    }
     if (dataClassName == 'MapDay') {
       return deserialize<_i5wtag5m.MapDay>(data['data']);
     }
@@ -10056,6 +10219,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _ijrovelc.AgentLog.t;
       case _iuz2xkt3.ChatFresh:
         return _iuz2xkt3.ChatFresh.t;
+      case _i77r6q13.ChatLostConnection:
+        return _i77r6q13.ChatLostConnection.t;
       case _iz0ttvim.ChatPause:
         return _iz0ttvim.ChatPause.t;
       case _iz6dwt1j.ChatPick:

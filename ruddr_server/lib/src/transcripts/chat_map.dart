@@ -110,6 +110,12 @@ final class KeptMap {
   /// as it was cut, up to where it is cut (S94): another map is cut anew.
   String leftOut = '';
 
+  /// The runs of tries of a lost connection or capacity that reach into
+  /// its stretches, as they were as it was cut (S244): each one's lines
+  /// stand for its tries', which its stretches leave out, so another map
+  /// is cut anew.
+  String runs = '';
+
   Map<String, Object?> toJson() => {
     'stretches': [for (final stretch in stretches) stretch.toJson()],
     'days': [
@@ -128,6 +134,7 @@ final class KeptMap {
     'fold': fold.toJson(),
     'recorded': [...recorded],
     'leftOut': leftOut,
+    'runs': runs,
   };
 
   /// [json]'s map, as [toJson] wrote it, for a chat made at [createdAt];
@@ -143,7 +150,13 @@ final class KeptMap {
     }) {
       final folded = ThreadFold.fromJson(fold, createdAt: createdAt);
       if (folded == null) return null;
-      final map = KeptMap(fold: folded)..leftOut = leftOut;
+      final map = KeptMap(fold: folded)
+        ..leftOut = leftOut
+        // One kept before runs were (S244) holds none.
+        ..runs = switch (json['runs']) {
+          final String runs => runs,
+          _ => '',
+        };
       for (final json in stretches) {
         final stretch = KeptStretch.fromJson(json);
         if (stretch == null) return null;

@@ -362,9 +362,11 @@ final class ClaudeAdapter implements TranscriptAdapter {
   /// input, cache creation and cache read tokens of its message (SPEC §22),
   /// on the model it names. A line that draws nothing still tells it.
   /// [entry], the item of Claude's API error line [json], with the failure
-  /// it tells (S146; claudeFailureOf), told by that item: its words still
-  /// draw as the agent's, but a usage limit's, whose line the server
-  /// records in their place (S204).
+  /// it tells (S146; claudeFailureOf), told by that item in its words, and
+  /// its item marked with its cause: its words still draw as the agent's,
+  /// but a usage limit's, whose line the server records in their place
+  /// (S204), and a lost connection's or capacity's, which its run's line
+  /// stands for (S244).
   static TranscriptEntry _failed(
     TranscriptEntry entry,
     Map<String, Object?> json,
@@ -375,11 +377,13 @@ final class ClaudeAdapter implements TranscriptAdapter {
       final failure?,
     ) =>
       ItemEntry(
-        item,
+        failure.cause == null
+            ? item
+            : item.copyWith(failureCause: failure.cause),
         transient: transient,
         context: context,
         peer: peer,
-        failure: failure.toldBy(item.id),
+        failure: failure.toldBy(item.id, words: item.text),
       ),
     _ => entry,
   };
