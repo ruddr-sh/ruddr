@@ -196,8 +196,8 @@ void main() {
 
             test('then each came back under the launch as it is now.', () {
               expect(launches, [
-                '${LaunchRecipe.latestFor(AgentKind.claude)}',
-                '${LaunchRecipe.latestFor(AgentKind.claude)}',
+                '${LaunchRecipe.version}',
+                '${LaunchRecipe.version}',
               ]);
             });
           },

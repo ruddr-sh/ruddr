@@ -426,10 +426,13 @@ const commandHelps = [
       Hands your unit on with its patch and the note you pipe in, its flags
       too: to its reviewer, or to your coordinator for a light one. The
       patch must apply on the coordinator's HEAD. Prints
-      `S79 · to <reviewer>, round 1 · sha256 <sha>`; then end your turn:
-      your next comes as a line. With --file, it reads the note from that
-      file in your folder instead: Codex's rule runs it with no approval
-      only so, never fed by a here-document, a redirect or a pipe.''',
+      `S79 · to <reviewer>, round 1 · sha256 <sha>`, then what you do
+      next: with a unit still in your hand,
+      `go on with S80 · ruddr unit next`, and you go on with it; else end
+      your turn: your next comes as a line; else what `ruddr unit next`
+      says, nothing for you. With --file, it reads the note from that file
+      in your folder instead: Codex's rule runs it with no approval only
+      so, never fed by a here-document, a redirect or a pipe.''',
   ),
   CommandHelp('unit', 'ask', 'Asks your coordinator about your unit.', '''
   $cliName unit ask <unit> [--block] <<'MD'

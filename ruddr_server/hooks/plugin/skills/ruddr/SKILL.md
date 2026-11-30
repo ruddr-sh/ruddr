@@ -43,7 +43,10 @@ A member's:
   which you start; then your queue after it. After a compaction, it brings your unit back.
 - `ruddr unit done <unit> --patch <file> <<'MD'` hands it on with its patch, which must apply on
   the coordinator's HEAD, and the note you pipe in, its flags too. It prints
-  `S79 · to <reviewer>, round 1 · sha256 <sha>`; then end your turn: your next comes as a line.
+  `S79 · to <reviewer>, round 1 · sha256 <sha>`, then:
+  - `go on with S80 · ruddr unit next` for a unit still in hand: go on with it;
+  - else `end your turn: your next comes as a line`;
+  - else that nothing waits.
 - `ruddr unit ask <unit> [--block] <<'MD'` asks your coordinator the question you pipe in, your
   default first; with `--block`, one you can't go on without. Its answer comes as a line.
 

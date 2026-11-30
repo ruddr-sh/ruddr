@@ -1164,10 +1164,15 @@ final class Units implements OwedLines, TeamUnits {
     final caller = await _member(token);
     final teamId = caller.coordinatorChatId!;
     final name = caller.memberName!;
-    final inHand = _inHandOf(teamId, name);
-    if (inHand != null) return _nextOf(inHand);
-    final waiting = _nextToHand(teamId, name);
-    if (waiting == null) return _nothingFor(teamId, name);
+    final TeamUnit waiting;
+    switch (_aheadOf(teamId, name)) {
+      case _InHand(:final unit):
+        return _nextOf(unit);
+      case _NothingAhead():
+        return _nothingFor(teamId, name);
+      case _Waiting(:final unit):
+        waiting = unit;
+    }
     if (await _freshFirst(caller.id!, waiting)) {
       return 'unit ${waiting.name} is your next, in a fresh session, as your '
           'role says: end your turn, and it comes there as a line';
@@ -1187,6 +1192,15 @@ final class Units implements OwedLines, TeamUnits {
         : _nothingFor(teamId, name);
   }
 
+  /// What member [name] of team [teamId] takes up next, as `ruddr unit
+  /// next` reads it and a done's last words say it (L254): the unit in its
+  /// hand, else the one waiting to be handed it ([_nextToHand]), else none.
+  _Ahead _aheadOf(int teamId, String name) {
+    if (_inHandOf(teamId, name) case final unit?) return _InHand(unit);
+    if (_nextToHand(teamId, name) case final unit?) return _Waiting(unit);
+    return const _NothingAhead();
+  }
+
   /// `ruddr unit next`'s words for member [name] of team [teamId] with
   /// nothing to take now: its queue, what waits in it, or that it's empty.
   String _nothingFor(int teamId, String name) {
@@ -1203,7 +1217,9 @@ final class Units implements OwedLines, TeamUnits {
   /// patches of the units it's built over, the whole chain of those not
   /// landed yet ([_overChain]). Returns the CLI's line, as
   /// `S79 · to server-reviewer, round 1 · sha256 3b10923f1846 · end your
-  /// turn`.
+  /// turn: your next comes as a line`, its last words from what the member
+  /// takes up next ([_aheadOf]): the unit it holds to go on with, a line to
+  /// come, or `ruddr unit next`'s words for nothing to take.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for a unit not the caller's, one not worked on or
@@ -1292,9 +1308,16 @@ final class Units implements OwedLines, TeamUnits {
       );
       final short = kept.sha.substring(0, 12);
       _changed(saved);
+      // A member that holds another unit goes on with it: no line comes
+      // for it at its rest, as [_consider] hands nothing to a member with
+      // one in hand (L254).
+      final ahead = switch (_aheadOf(teamId, saved.member)) {
+        _InHand(:final unit) => 'go on with ${unit.name} · ruddr unit next',
+        _Waiting() => 'end your turn: your next comes as a line',
+        _NothingAhead() => _nothingFor(teamId, saved.member),
+      };
       return '${saved.name} · to ${saved.reviewer ?? 'the coordinator'}, '
-          'round $round · sha256 $short · end your turn: your next comes as '
-          'a line';
+          'round $round · sha256 $short · $ahead';
     });
   }
 
@@ -5289,4 +5312,29 @@ final class _CheckFails implements Exception {
   final String tail;
   final String lines;
   final String? log;
+}
+
+/// What a member takes up next ([Units._aheadOf], L254).
+sealed class _Ahead {
+  const _Ahead();
+}
+
+/// A unit in the member's hand, which it goes on with.
+final class _InHand extends _Ahead {
+  const _InHand(this.unit);
+
+  final TeamUnit unit;
+}
+
+/// A unit waiting to be handed the member, which comes as a line at its
+/// rest.
+final class _Waiting extends _Ahead {
+  const _Waiting(this.unit);
+
+  final TeamUnit unit;
+}
+
+/// Nothing for the member to take now.
+final class _NothingAhead extends _Ahead {
+  const _NothingAhead();
 }

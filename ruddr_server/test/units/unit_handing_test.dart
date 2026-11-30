@@ -133,7 +133,7 @@ void main() {
               });
 
               test(
-                'then it prints its reviewer, its round and its patch\'s sha256, and to end its turn.',
+                'then it prints its reviewer, its round and its patch\'s sha256, and that nothing waits for it.',
                 () {
                   final sha = sha256
                       .convert(File(patch).readAsBytesSync())
@@ -141,8 +141,8 @@ void main() {
                   expect(
                     printed,
                     'S79 · to server-reviewer, round 1 · sha256 '
-                    '${sha.substring(0, 12)} · end your turn: your next comes '
-                    'as a line',
+                    '${sha.substring(0, 12)} · nothing for you: your queue is '
+                    'empty',
                   );
                 },
               );

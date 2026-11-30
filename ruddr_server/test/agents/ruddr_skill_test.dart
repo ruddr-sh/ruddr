@@ -100,12 +100,21 @@ void main() {
         },
       );
 
-      test('then a done ends the turn, the next coming as a line.', () {
-        expect(
-          skill,
-          contains('then end your turn: your next comes as a line.'),
-        );
-      });
+      test(
+        'then a done goes on with a unit still in hand, else ends the turn, the next coming as a line, else says nothing waits.',
+        () {
+          expect(
+            skill,
+            allOf(
+              contains(
+                '`go on with S80 · ruddr unit next` for a unit still in hand: go on with it;',
+              ),
+              contains('else `end your turn: your next comes as a line`;'),
+              contains('else that nothing waits.'),
+            ),
+          );
+        },
+      );
 
       test(
         'then Codex gives each unit\'s text and a message with --file.',

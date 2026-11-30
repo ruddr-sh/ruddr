@@ -227,8 +227,11 @@ final class LaunchRecipe {
   /// Claude's launch alone, Codex taking the skill's lines by its taught
   /// copy, with no such tool to hook; 29 the kit's page (S208; pages.md,
   /// *The kit*): the CLI's skill starts HTML from it with `ruddr page
-  /// new`, which changes Claude's launch alone, as 27 and 28 did.
-  static const version = 29;
+  /// new`, which changes Claude's launch alone, as 27 and 28 did; 30
+  /// `ruddr unit done`'s last words in the CLI's skill (L254), which, as
+  /// 19 and 20, changes neither kind's latest: no running agent needs
+  /// them, as `done` prints what comes next itself.
+  static const version = 30;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 26, the
@@ -236,7 +239,7 @@ final class LaunchRecipe {
   /// (S165), 22 for their sends (L161) and 18 for their `ruddr unit` verbs
   /// (S107): 4 to 17, 21, 23 and 24 changed only Claude's plugins and
   /// settings, and Codex's taught copy of the skills follows their hash
-  /// (S45) with no relaunch, as 27 to 29 do. Claude's is 29, the kit's
+  /// (S45) with no relaunch, as 27 to 30 do. Claude's is 29, the kit's
   /// page (S208), 28 pages on their chat and the Artifact hook (L227), 27
   /// the quiet skill's
   /// first rule (L224), 26 the CLI's skill without its
@@ -244,8 +247,8 @@ final class LaunchRecipe {
   /// woken (S157), 23 the skill a core (S122) and 21 a review's
   /// calls (S115): 18's and 22's `--file` only add a
   /// way its here-documents already have, its settings allowing
-  /// `ruddr agent` already, and 19's and 20's sentences come with the lines
-  /// that need them (S110, L131b).
+  /// `ruddr agent` already, and 19's, 20's and 30's sentences come with
+  /// the lines that need them (S110, L131b, L254).
   ///
   /// Each agent's program says its own ([AgentProgram.latestLaunch]); a
   /// kind the server doesn't know is behind under any older [version].
