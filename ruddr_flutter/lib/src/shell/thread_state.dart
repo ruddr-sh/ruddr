@@ -533,11 +533,18 @@ class ThreadNotifier extends Notifier<Thread> {
 
   /// [now] with the chat's fill (A170; a team member's chat, its model
   /// naming its key, [ChatModel.fillKey]): the history above its turn that
-  /// its model leaves out, the one that landed for its model's key, taken
-  /// in as the page before what the thread holds is ([loadOlder]), unless
-  /// the thread holds it already. With none landed, it has the store read
-  /// it, when [read] ([ChatModels.readFill]), and the history's line stands
-  /// over the turn while a read is on its way.
+  /// its model leaves out, the one that landed for its model's key, merged
+  /// whole into what the thread holds, each of its items once, by its id,
+  /// unless the thread holds all of it already (A174). One that reaches
+  /// above what the thread holds is taken in as the page before it is
+  /// ([loadOlder]), and a scroll up reads on from its cursor; one that
+  /// meets what the thread read above it brings what it adds where it
+  /// stands, below that, and a scroll up reads on from where it did. While
+  /// the thread holds a part away from its foot, the fill, history of the
+  /// foot's, waits for the foot to open again ([_leaveFar]). With none
+  /// landed, it has the store read it, when [read] ([ChatModels.readFill]),
+  /// and the history's line stands over the turn while a read is on its
+  /// way.
   Thread _withFill(Thread now, {bool read = true}) {
     final models = ref.read(chatModelsProvider.notifier);
     if (models.state[chat]?.fillKey == null) return now;
@@ -549,16 +556,41 @@ class ThreadNotifier extends Notifier<Thread> {
           ? now
           : now.copyWith(loadingOlder: reading);
     }
+    // What the thread holds of the fill, it holds as it does (A170, A174).
+    final fill = _withRests(page.items, now.items);
+    final held = {for (final item in now.items) item.id};
     final first = page.items.firstOrNull;
-    final last = page.items.lastOrNull;
-    if (first == null || now.items.any((item) => item.id == last?.id)) {
+    if (now.away ||
+        first == null ||
+        fill.every((item) => held.contains(item.id))) {
       return now.loadingOlder && !_pages.reading(_Page.older)
           ? now.copyWith(loadingOlder: false)
           : now;
     }
-    _before = page.before;
     _pageStarts[first.id] = (page.before, page.lead);
-    return _withOlder(now, page, const {});
+    // Where the fill meets what the thread holds, at the first item of it
+    // the thread holds: what the thread read above that stays above the
+    // fill, as what's read away from the foot stays above the page read
+    // after it ([loadNewer]).
+    final ids = {for (final item in fill) item.id};
+    final meets = now.items.indexWhere((item) => ids.contains(item.id));
+    final above = now.items.take(math.max(0, meets)).toList();
+    if (!above.any((item) => _paged(item) && !_placedByTime(item))) {
+      _before = page.before;
+      return _withOlder(now, page, const {});
+    }
+    _answers.addAll(page.answers);
+    return now.copyWith(
+      items: _place(
+        _withLines([
+          ...above,
+          ..._pagedBefore(fill, now.items.sublist(meets), const {}),
+        ], atStart: now.atStart),
+        _pieces,
+      ),
+      loadingOlder: now.loadingOlder && _pages.reading(_Page.older),
+      pages: now.pages + 1,
+    );
   }
 
   /// [turn], a chat's model's, as a page of its thread, and the messages
@@ -1331,9 +1363,9 @@ class ThreadNotifier extends Notifier<Thread> {
     ];
     final stands = {for (final item in standing) item.id};
     // What a rest of the page stands for, which the thread held as lines,
-    // as its turn before held them, goes: the rest stands for it now
-    // (A170).
-    final covered = _coveredByRests(page.items, from.items);
+    // as its turn before held them, goes: the rest stands for its places now
+    // (A170; A174).
+    final rests = page.items.whereType<RunRest>().toList();
     // The page's items in its order, each as the stream last brought it if
     // it did while the page was on its way, and none it took away meanwhile.
     final fresh = [
@@ -1370,10 +1402,11 @@ class ThreadNotifier extends Notifier<Thread> {
             0;
     final older = <ThreadItem>[];
     final rest = <ThreadItem>[];
-    for (final item in from.items) {
-      if (stands.contains(item.id) ||
-          _isLeft(item, left) ||
-          covered.contains(item.id)) {
+    for (final item in [
+      for (final item in from.items)
+        if (!stands.contains(item.id)) ..._beside(item, rests),
+    ]) {
+      if (stands.contains(item.id) || _isLeft(item, left)) {
         continue;
       }
       if (restarts &&
@@ -1471,47 +1504,83 @@ class ThreadNotifier extends Notifier<Thread> {
     );
   }
 
-  /// The ids of what [items] holds that a rest of [page] stands for (A170):
-  /// from the rest's first line to the next the page holds too.
-  static Set<String> _coveredByRests(
-    List<ThreadItem> page,
-    List<ThreadItem> items,
-  ) {
-    final covered = <String>{};
-    final paged = {for (final item in page) item.id};
-    for (final rest in page.whereType<RunRest>()) {
-      final from = items.indexWhere((item) => item.id == rest.firstId);
-      if (from < 0) continue;
-      for (
-        var at = from;
-        at < items.length && !paged.contains(items[at].id);
-        at++
-      ) {
-        covered.add(items[at].id);
-      }
+  /// What of [item] no rest of [rests] stands for (A170; A174): none of
+  /// a line one stands for, a rest of the thread with only its places none
+  /// stands for, each stretch of them one rest, and anything else whole: a
+  /// line with no place, as everything Ruddr adds is, no rest stands for.
+  static List<ThreadItem> _beside(ThreadItem item, List<RunRest> rests) {
+    if (rests.isEmpty) return [item];
+    if (item is RunRest) {
+      return item.keeping(
+        (at) => !rests.any(
+          (rest) => rest.id != item.id && rest.holds(item.runId, at),
+        ),
+      );
     }
-    return covered;
+    return rests.any((rest) => rest.covers(item)) ? const [] : [item];
   }
 
-  /// [page] with each stretch a rest of [items] stands for (A170) given
-  /// back to the rest: from the rest's first line to what [items] holds
-  /// after it, or to the page's end.
+  /// [page] as [items], what the thread holds, hold what it holds too
+  /// (A170; A174), each place of a run once: each line of it a rest of
+  /// [items] stands for given back to the rest, which stands where the
+  /// first of them did; and each of its own rests standing for only the
+  /// places of its run [items] holds neither as lines nor in a rest, each
+  /// stretch of them one rest, with what [items] holds of the others in
+  /// their places among them. What the thread draws stays as it is.
   static List<ThreadItem> _withRests(
     List<ThreadItem> page,
     List<ThreadItem> items,
   ) {
-    var given = page;
-    final held = {for (final item in items) item.id};
-    for (final rest in items.whereType<RunRest>()) {
-      final from = given.indexWhere((item) => item.id == rest.firstId);
-      if (from < 0) continue;
-      var to = from + 1;
-      while (to < given.length && !held.contains(given[to].id)) {
-        to++;
+    final kept = items.whereType<RunRest>().toList();
+    final drawn = {
+      for (final item in items)
+        if (item is! RunRest && item.runId != null && item.runAt != null)
+          (item.runId, item.runAt): item,
+    };
+    final given = <String>{};
+    final withRests = <ThreadItem>[];
+    for (final item in page) {
+      if (item is! RunRest) {
+        final rest = kept.where((rest) => rest.covers(item)).firstOrNull;
+        if (rest == null) {
+          withRests.add(item);
+        } else if (given.add(rest.id)) {
+          withRests.add(rest);
+        }
+        continue;
       }
-      given = [...given.sublist(0, from), rest, ...given.sublist(to)];
+      final (run, from) = (item.runId, item.runAt);
+      if (run == null || from == null) {
+        withRests.add(item);
+        continue;
+      }
+      // Its places in turn: a free one joins the stretch going on, and one
+      // the thread holds ends it, what holds it standing there.
+      var start = -1;
+      void stretchTo(int end) {
+        if (start < 0) return;
+        withRests.add(item.stretch(start, end));
+        start = -1;
+      }
+
+      for (var at = from; at < from + item.count; at++) {
+        final line = drawn[(run, at)];
+        final rest = line == null
+            ? kept
+                  .where((rest) => rest.id != item.id && rest.holds(run, at))
+                  .firstOrNull
+            : null;
+        if (line == null && rest == null) {
+          if (start < 0) start = at;
+          continue;
+        }
+        stretchTo(at);
+        final holder = line ?? rest!;
+        if (given.add(holder.id)) withRests.add(holder);
+      }
+      stretchTo(from + item.count);
     }
-    return given;
+    return withRests;
   }
 
   /// Takes [change] as the live tail brings it: what is new in it opens in,
@@ -1951,7 +2020,8 @@ class ThreadNotifier extends Notifier<Thread> {
     Set<String> heard,
   ) {
     // What a rest of the thread stands for, which a page read over it
-    // holds, stays the rest's (A170).
+    // holds, stays the rest's (A170), and a rest of the page stands for only
+    // what the thread doesn't draw (A174).
     final page = _withRests(read, items);
     // A page that moved from this chat since the chat took it leaves its
     // card, whichever of the page and the stream brought its move's line;
@@ -2250,7 +2320,8 @@ class ThreadNotifier extends Notifier<Thread> {
 
   /// Leaves the part of the chat away from the foot that the thread holds,
   /// if it holds one: it holds what it kept at its foot, which begins and
-  /// reads on as it did there ([_foot]).
+  /// reads on as it did there ([_foot]), with the fill that landed for it
+  /// meanwhile, a member's (A174).
   void _leaveFar() {
     if (!state.away) return;
     final foot = _foot;
@@ -2259,14 +2330,17 @@ class ThreadNotifier extends Notifier<Thread> {
     _dropOlder();
     _dropNewer();
     if (foot != null) _before = foot.before;
-    state = state.copyWith(
-      items: _place(state.items.sublist(state.drawnEnd), _pieces),
-      far: const {},
-      openings: state.openings + 1,
-      atStart: foot?.atStart,
-      lead: foot == null ? state.lead : foot.lead,
-      untold: foot?.untold,
-      pages: state.pages + 1,
+    state = _withFill(
+      state.copyWith(
+        items: _place(state.items.sublist(state.drawnEnd), _pieces),
+        far: const {},
+        openings: state.openings + 1,
+        atStart: foot?.atStart,
+        lead: foot == null ? state.lead : foot.lead,
+        untold: foot?.untold,
+        pages: state.pages + 1,
+      ),
+      read: false,
     );
   }
 }

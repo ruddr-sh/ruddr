@@ -1887,6 +1887,10 @@ PulledMessages pulledMessagesOf(wire.PulledMessages pulled) =>
 /// too.
 ThreadItem? itemOf(wire.ChatItem item) {
   final wire.ChatItem(:id, :at, :text) = item;
+  // Each carries its place in its run, as the server stamps it from the
+  // agent's transcript (S238; A174), whatever its kind: what Ruddr adds to
+  // a chat carries none, but a line under a transcript line's id, which
+  // takes that line's.
   return switch (item.kind) {
     // One the server keeps until its agent is ready is marked held, and
     // names the paused member its @ woke, which it waits for (SPEC §21).
@@ -1894,6 +1898,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
     wire.ChatItemKind.userText => YourMessage(
       id: id,
       at: at,
+      runId: item.runId,
+      runAt: item.runAt,
       text: text ?? '',
       images: List.unmodifiable(item.images ?? const <String>[]),
       queued: item.queued,
@@ -1906,6 +1912,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
     wire.ChatItemKind.assistantText => AgentMessage(
       id: id,
       at: at,
+      runId: item.runId,
+      runAt: item.runAt,
       text: text ?? '',
       messageId: item.messageId,
     ),
@@ -1914,12 +1922,16 @@ ThreadItem? itemOf(wire.ChatItem item) {
     wire.ChatItemKind.progressNote => AgentMessage(
       id: id,
       at: at,
+      runId: item.runId,
+      runAt: item.runAt,
       text: text ?? '',
       progress: true,
     ),
     wire.ChatItemKind.thinking => Thinking(
       id: id,
       at: at,
+      runId: item.runId,
+      runAt: item.runAt,
       text: text ?? '',
       wholeAt: item.wholeAt,
     ),
@@ -1928,6 +1940,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
     wire.ChatItemKind.toolCall => ToolCall(
       id: id,
       at: at,
+      runId: item.runId,
+      runAt: item.runAt,
       wholeAt: item.wholeAt,
       name: item.toolName ?? '',
       summary: item.toolSummary,
@@ -1937,6 +1951,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
     wire.ChatItemKind.artifact => Artifact(
       id: id,
       at: at,
+      runId: item.runId,
+      runAt: item.runAt,
       title: item.artifactTitle ?? item.artifactUrl ?? '',
       url: webAddressOf(item.artifactUrl),
     ),
@@ -1950,6 +1966,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
     wire.ChatItemKind.notice => Notice(
       id: id,
       at: at,
+      runId: item.runId,
+      runAt: item.runAt,
       wholeAt: item.wholeAt,
       text: text ?? '',
       live: id.startsWith('live:'),
@@ -1957,12 +1975,19 @@ ThreadItem? itemOf(wire.ChatItem item) {
       // Ruddr's resume, as the server labels it (S146; A165).
       resume: item.ruddrResume ?? false,
     ),
-    wire.ChatItemKind.tooLarge => TooLarge(id: id, at: at),
+    wire.ChatItemKind.tooLarge => TooLarge(
+      id: id,
+      at: at,
+      runId: item.runId,
+      runAt: item.runAt,
+    ),
     // A run's rest (A170): the lines a chat's model or its fill doesn't
     // hold, read as its run shows them all.
     wire.ChatItemKind.runRest => RunRest(
       id: id,
       at: at,
+      runId: item.runId,
+      runAt: item.runAt,
       count: item.wholeLength ?? 0,
       firstId: id.startsWith(runRestPrefix)
           ? id.substring(runRestPrefix.length)
@@ -1975,6 +2000,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
       id: id,
       at: at,
       wholeAt: item.wholeAt,
+      runId: item.runId,
+      runAt: item.runAt,
       text: text ?? '',
       terminal: item.fromTerminal ?? '',
       name: item.fromName,
@@ -1986,6 +2013,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
     wire.ChatItemKind.compaction => Compaction(
       id: id,
       at: at,
+      runId: item.runId,
+      runAt: item.runAt,
       // Why it ran, as the server tells it (SPEC §22), or as Claude's
       // trigger says it when the server doesn't.
       cause: switch (item.compactionCause) {
@@ -2015,6 +2044,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
     wire.ChatItemKind.paused || wire.ChatItemKind.resumed => Pause(
       id: id,
       at: at,
+      runId: item.runId,
+      runAt: item.runAt,
       resumed: item.kind == wire.ChatItemKind.resumed,
       member: item.toName,
       why: item.pauseWhy,
@@ -2025,6 +2056,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
     wire.ChatItemKind.startedFresh => Pause(
       id: id,
       at: at,
+      runId: item.runId,
+      runAt: item.runAt,
       resumed: true,
       fresh: true,
     ),
@@ -2032,7 +2065,13 @@ ThreadItem? itemOf(wire.ChatItem item) {
     // records (S85; picker.md, *When a pick applies*): `Opus · high from
     // here`. A pick the agent refused leaves its own words, and no line.
     wire.ChatItemKind.runsOn => switch (runsOnOf(item.runsOn)) {
-      final runsOn? => RunsOnChange(id: id, at: at, runsOn: runsOn),
+      final runsOn? => RunsOnChange(
+        id: id,
+        at: at,
+        runId: item.runId,
+        runAt: item.runAt,
+        runsOn: runsOn,
+      ),
       null => null,
     },
     // The agent's switch at a limit, from the server's records (S204;
@@ -2044,6 +2083,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
         SubscriptionChange(
           id: id,
           at: at,
+          runId: item.runId,
+          runAt: item.runAt,
           ranOut: item.kind == wire.ChatItemKind.limitReached,
           subscription: subscription,
           window: limitWindowOf(line.window),
@@ -2062,6 +2103,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
         SubscriptionChange(
           id: id,
           at: at,
+          runId: item.runId,
+          runAt: item.runAt,
           ranOut: false,
           subscription: subscription,
           pinned: pinned,
@@ -2071,6 +2114,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
         SubscriptionChange(
           id: id,
           at: at,
+          runId: item.runId,
+          runAt: item.runAt,
           ranOut: false,
           subscription: subscription,
           picked: true,
@@ -2087,6 +2132,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
           final waitsFor? => SubscriptionChange(
             id: id,
             at: at,
+            runId: item.runId,
+            runAt: item.runAt,
             ranOut: false,
             subscription: subscription,
             window: limitWindowOf(line.window),
@@ -2104,6 +2151,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
       final onto? when onto.isNotEmpty => NewVersion(
         id: id,
         at: at,
+        runId: item.runId,
+        runAt: item.runAt,
         onto: onto,
         failure: item.failure,
       ),
@@ -2152,6 +2201,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
         id: id,
         at: at,
         wholeAt: item.wholeAt,
+        runId: item.runId,
+        runAt: item.runAt,
         kind: switch (item.kind) {
           wire.ChatItemKind.startedAgent => TeamCallKind.started,
           wire.ChatItemKind.toAgent => TeamCallKind.sent,
@@ -2182,6 +2233,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
       final decision? => DecisionCard(
         id: id,
         at: at,
+        runId: item.runId,
+        runAt: item.runAt,
         decision: DecisionId(decision),
       ),
       null => null,
@@ -2205,6 +2258,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
         DecisionLine(
           id: id,
           at: at,
+          runId: item.runId,
+          runAt: item.runAt,
           decision: DecisionId(decision),
           entry: entry,
         ),
@@ -2215,7 +2270,13 @@ ThreadItem? itemOf(wire.ChatItem item) {
     // its coming back (S83), and for its move from one chat to another
     // (S114), from the page's thread.
     wire.ChatItemKind.pageCard => switch (item.pageId) {
-      final page? => PageCard(id: id, at: at, page: PageId(page)),
+      final page? => PageCard(
+        id: id,
+        at: at,
+        runId: item.runId,
+        runAt: item.runAt,
+        page: PageId(page),
+      ),
       null => null,
     },
     wire.ChatItemKind.pageLine => switch ((
@@ -2238,7 +2299,14 @@ ThreadItem? itemOf(wire.ChatItem item) {
                   PageEntryKind.commit,
             ),
       ) =>
-        PageLine(id: id, at: at, page: PageId(page), entry: entry),
+        PageLine(
+          id: id,
+          at: at,
+          runId: item.runId,
+          runAt: item.runAt,
+          page: PageId(page),
+          entry: entry,
+        ),
       _ => null,
     },
     // The agent's changes to its chat's state, each one line in place of
@@ -2248,6 +2316,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
       final block? => StateChange(
         id: id,
         at: at,
+        runId: item.runId,
+        runAt: item.runAt,
         block: block,
         line: text,
         dropped: item.kind == wire.ChatItemKind.stateDropped,
@@ -2260,6 +2330,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
       final request? => ApprovalLine(
         id: id,
         at: at,
+        runId: item.runId,
+        runAt: item.runAt,
         approval: approvalOf(request),
         end: approvalEndOf(item.approvalEnd),
       ),
@@ -2268,7 +2340,13 @@ ThreadItem? itemOf(wire.ChatItem item) {
     // A thread of the chat, from the server's records (S94): its line,
     // which the window keeps current from the thread.
     wire.ChatItemKind.threadLine => switch (item.threadId) {
-      final thread? => ThreadLine(id: id, at: at, thread: ChatThreadId(thread)),
+      final thread? => ThreadLine(
+        id: id,
+        at: at,
+        runId: item.runId,
+        runAt: item.runAt,
+        thread: ChatThreadId(thread),
+      ),
       null => null,
     },
     wire.ChatItemKind.toolResult || wire.ChatItemKind.unknown => null,

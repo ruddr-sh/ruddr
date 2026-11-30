@@ -410,7 +410,15 @@ class _RestLines extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cursor = rest.wholeAt;
     if (cursor == null) return const SizedBox.shrink();
-    final of = (chat.id, rest.firstId, cursor, end);
+    final RestRead of = (
+      chat: chat.id,
+      run: rest.runId,
+      from: rest.runAt,
+      count: rest.count,
+      firstId: rest.firstId,
+      cursor: cursor,
+      end: end,
+    );
     final read = ref.watch(runRestProvider(of));
     return switch (read) {
       AsyncValue(:final value?) => GlideColumn(

@@ -697,6 +697,152 @@ void main() {
       );
     });
 
+    test('when the app maps a call of a run, the fourth of it, '
+        'then it carries its run and its place in it.', () {
+      final item = itemOf(
+        itemOfKind(
+          wire.ChatItemKind.toolCall,
+          toolName: 'Bash',
+          toolSummary: 'make test',
+          runId: 'call-1',
+          runAt: 3,
+        ),
+      );
+
+      expect((item!.runId, item.runAt), ('call-1', 3));
+    });
+
+    test(
+      'when the app maps the rest of a run, six of its places from its third, '
+      'then it stands for those six places of its run alone.',
+      () {
+        final rest =
+            itemOf(
+                  itemOfKind(
+                    wire.ChatItemKind.runRest,
+                    runId: 'call-1',
+                    runAt: 2,
+                    wholeLength: 6,
+                  ),
+                )!
+                as RunRest;
+
+        expect(
+          [for (var at = 0; at < 10; at++) rest.holds('call-1', at)],
+          [false, false, true, true, true, true, true, true, false, false],
+        );
+      },
+    );
+
+    test(
+      'when the app maps the lines of a run that are no calls, the agent\'s words, a message from another agent and a change of S24, at its fourth to sixth places, '
+      'then each carries its run and its place in it.',
+      () {
+        final items = [
+          itemOf(
+            itemOfKind(
+              wire.ChatItemKind.assistantText,
+              text: 'Next, the server.',
+              runId: 'call-1',
+              runAt: 3,
+            ),
+          ),
+          itemOf(
+            itemOfKind(
+              wire.ChatItemKind.fromAgent,
+              text: 'Captured at both widths.',
+              fromTerminal: 't11',
+              runId: 'call-1',
+              runAt: 4,
+            ),
+          ),
+          itemOf(
+            itemOfKind(
+              wire.ChatItemKind.stateUpdated,
+              text: 'Review round 3 · server-reviewer',
+              runId: 'call-1',
+              runAt: 5,
+            ).copyWith(stateBlock: 's24'),
+          ),
+        ];
+
+        expect(
+          [for (final item in items) (item!.runId, item.runAt)],
+          [('call-1', 3), ('call-1', 4), ('call-1', 5)],
+        );
+      },
+    );
+
+    test(
+      'when the app maps Ruddr\'s line of a usage limit that stands under the agent\'s words of it, stamped as those words at the eighth place of a run, '
+      'then it carries that run and that place.',
+      () {
+        final item = itemOf(
+          itemOfKind(
+            wire.ChatItemKind.limitReached,
+            runId: 'call-1',
+            runAt: 7,
+          ).copyWith(
+            subscriptionLine: wire.SubscriptionLine(subscription: 'Main'),
+          ),
+        );
+
+        expect((item!.runId, item.runAt), ('call-1', 7));
+      },
+    );
+
+    test(
+      'when the app maps Ruddr\'s lines of a pin to Second, of a pick of Second and of a wait for a limit, stamped at the ninth to eleventh places of a run, '
+      'then each carries that run and its place.',
+      () {
+        final items = [
+          itemOf(
+            itemOfKind(
+              wire.ChatItemKind.subscriptionChoice,
+              runId: 'call-1',
+              runAt: 8,
+            ).copyWith(
+              subscriptionLine: wire.SubscriptionLine(
+                subscription: 'Second',
+                pinned: true,
+              ),
+            ),
+          ),
+          itemOf(
+            itemOfKind(
+              wire.ChatItemKind.subscriptionChoice,
+              runId: 'call-1',
+              runAt: 9,
+            ).copyWith(
+              subscriptionLine: wire.SubscriptionLine(
+                subscription: 'Second',
+                picked: true,
+              ),
+            ),
+          ),
+          itemOf(
+            itemOfKind(
+              wire.ChatItemKind.limitWait,
+              runId: 'call-1',
+              runAt: 10,
+            ).copyWith(
+              subscriptionLine: wire.SubscriptionLine(
+                subscription: 'Second',
+                window: wire.UsageWindowKind.fiveHours,
+                waitsFor: wire.LimitWait.moveAt,
+                goesOnAt: DateTime(2026, 11, 27, 11),
+              ),
+            ),
+          ),
+        ];
+
+        expect(
+          [for (final item in items) (item!.runId, item.runAt)],
+          [('call-1', 8), ('call-1', 9), ('call-1', 10)],
+        );
+      },
+    );
+
     test('when the app maps a call\'s result, '
         'then the thread draws nothing for it.', () {
       final item = itemOf(itemOfKind(wire.ChatItemKind.toolResult));

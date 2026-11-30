@@ -111,6 +111,9 @@ wire.ChatItem itemOfKind(
   String? fromTerminal,
   String? fromName,
   int? fromChatId,
+  String? runId,
+  int? runAt,
+  int? wholeLength,
 }) => wire.ChatItem(
   id: 'i-1',
   kind: kind,
@@ -126,5 +129,8 @@ wire.ChatItem itemOfKind(
   fromTerminal: fromTerminal,
   fromName: fromName,
   fromChatId: fromChatId,
+  runId: runId,
+  runAt: runAt,
+  wholeLength: wholeLength,
   at: DateTime.utc(2026, 11, 6, 14, 29),
 );

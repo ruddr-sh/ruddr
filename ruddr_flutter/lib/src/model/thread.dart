@@ -12,7 +12,13 @@ import 'shortcuts.dart' show MessageChip;
 /// (SPEC §9.4, §9.5).
 @immutable
 sealed class ThreadItem {
-  const ThreadItem({required this.id, required this.at, this.wholeAt});
+  const ThreadItem({
+    required this.id,
+    required this.at,
+    this.wholeAt,
+    this.runId,
+    this.runAt,
+  });
 
   /// Stable across pages and the live tail, so an item that changes, such as
   /// a call whose result came, replaces the one with its id.
@@ -25,6 +31,20 @@ sealed class ThreadItem {
   /// reads it whole from as it opens (`chat.item`); null for one held
   /// whole.
   final String? wholeAt;
+
+  /// The run it's a place of, by the id of the run's first line, as the
+  /// agent's transcript counts them (S238; A174): your message, Ruddr's
+  /// resume and the transcript's compaction bound a run, and every other
+  /// line the thread draws of the transcript is a place, the agent's words
+  /// included. Null for one that is no place, as what Ruddr adds to a chat
+  /// is, drawn by its time, but a line under a transcript line's id, which
+  /// takes that line's place.
+  final String? runId;
+
+  /// Its place in its run [runId], from 0: the same on every page, in the
+  /// turn, the fill and the live tail. A run's rest stands for places of
+  /// it ([RunRest]); a line with no place no rest stands for.
+  final int? runAt;
 }
 
 /// A message you sent.
@@ -32,6 +52,8 @@ final class YourMessage extends ThreadItem {
   const YourMessage({
     required super.id,
     required super.at,
+    super.runId,
+    super.runAt,
     required this.text,
     this.images = const [],
     this.queued = false,
@@ -165,6 +187,8 @@ final class AgentMessage extends ThreadItem {
   const AgentMessage({
     required super.id,
     required super.at,
+    super.runId,
+    super.runAt,
     required this.text,
     this.messageId,
     this.progress = false,
@@ -186,6 +210,8 @@ final class Thinking extends ThreadItem {
   const Thinking({
     required super.id,
     required super.at,
+    super.runId,
+    super.runAt,
     this.text = '',
     super.wholeAt,
   });
@@ -198,6 +224,8 @@ final class ToolCall extends ThreadItem {
   const ToolCall({
     required super.id,
     required super.at,
+    super.runId,
+    super.runAt,
     super.wholeAt,
     required this.name,
     this.summary,
@@ -220,6 +248,8 @@ final class ToolCall extends ThreadItem {
           id: id,
           at: at,
           wholeAt: wholeAt,
+          runId: runId,
+          runAt: runAt,
           name: name,
           summary: summary,
           callId: callId,
@@ -233,6 +263,8 @@ final class Compaction extends ThreadItem {
   const Compaction({
     required super.id,
     required super.at,
+    super.runId,
+    super.runAt,
     this.cause,
     this.unit,
     this.focus,
@@ -294,6 +326,8 @@ final class Pause extends ThreadItem {
   const Pause({
     required super.id,
     required super.at,
+    super.runId,
+    super.runAt,
     this.resumed = false,
     this.member,
     this.fresh = false,
@@ -324,6 +358,8 @@ final class RunsOnChange extends ThreadItem {
   const RunsOnChange({
     required super.id,
     required super.at,
+    super.runId,
+    super.runAt,
     required this.runsOn,
   });
 
@@ -344,6 +380,8 @@ final class SubscriptionChange extends ThreadItem {
   const SubscriptionChange({
     required super.id,
     required super.at,
+    super.runId,
+    super.runAt,
     required this.ranOut,
     required this.subscription,
     this.window,
@@ -392,6 +430,8 @@ final class NewVersion extends ThreadItem {
   const NewVersion({
     required super.id,
     required super.at,
+    super.runId,
+    super.runAt,
     required this.onto,
     this.failure,
   });
@@ -466,6 +506,8 @@ final class Notice extends ThreadItem {
   const Notice({
     required super.id,
     required super.at,
+    super.runId,
+    super.runAt,
     super.wholeAt,
     required this.text,
     this.live = false,
@@ -492,16 +534,22 @@ final class Notice extends ThreadItem {
 
 /// A transcript line too large to read.
 final class TooLarge extends ThreadItem {
-  const TooLarge({required super.id, required super.at});
+  const TooLarge({
+    required super.id,
+    required super.at,
+    super.runId,
+    super.runAt,
+  });
 }
 
 /// The lines of a run the chat's model, or its fill, doesn't hold (A170;
 /// chat.md, *A chat opens filled*): the run there holds its last four
 /// lines, what it shows open, and this stands for the [count] lines
-/// before them, from the run's first, [firstId]. Its run counts them, and
-/// reads them as it shows them all, from its [wholeAt], as a cut item reads
-/// its whole ([runRestProvider]); the turns stand after them as [lead]
-/// says.
+/// before them, from the run's first, [firstId]. It names them by their
+/// run, [runId], and their places in it, [count] of them from its own,
+/// [runAt] (A174). Its run counts them, and reads them as it shows them
+/// all, from its [wholeAt], as a cut item reads its whole
+/// ([runRestProvider]); the turns stand after them as [lead] says.
 final class RunRest extends ThreadItem {
   const RunRest({
     required super.id,
@@ -509,6 +557,8 @@ final class RunRest extends ThreadItem {
     required this.count,
     required this.firstId,
     super.wholeAt,
+    super.runId,
+    super.runAt,
     this.lead,
   });
 
@@ -520,6 +570,58 @@ final class RunRest extends ThreadItem {
 
   /// Where the turns stand after them; null where the server can't tell.
   final PageLead? lead;
+
+  /// Whether it stands for the place [at] of [run]: one of its run's in its
+  /// range (A174).
+  bool holds(String? run, int? at) => switch ((runId, runAt, run, at)) {
+    (final own?, final from?, final run?, final at?) =>
+      run == own && at >= from && at < from + count,
+    _ => false,
+  };
+
+  /// Whether it stands for [line], a line of its run whose place falls in
+  /// its range (A174): the one cover a rest has. A line with no place, as
+  /// everything Ruddr adds to a chat is, it never stands for, nor another
+  /// rest.
+  bool covers(ThreadItem line) =>
+      line is! RunRest && holds(line.runId, line.runAt);
+
+  /// It, standing for only those of its places [free] keeps, each stretch
+  /// of them one rest, in order: as it is when it keeps them all, and none
+  /// when it keeps none (A174).
+  List<RunRest> keeping(bool Function(int at) free) {
+    final from = runAt;
+    if (runId == null || from == null) return [this];
+    final pieces = <RunRest>[];
+    var start = -1;
+    for (var at = from; at <= from + count; at++) {
+      if (at < from + count && free(at)) {
+        if (start < 0) start = at;
+      } else if (start >= 0) {
+        pieces.add(stretch(start, at));
+        start = -1;
+      }
+    }
+    return pieces;
+  }
+
+  /// It, standing for its places from [start] up to [end] alone (A174): as
+  /// it is for all of them; else named for the place it starts at, but
+  /// where that's its own.
+  RunRest stretch(int start, int end) {
+    final from = runAt ?? start;
+    if (start == from && end == from + count) return this;
+    return RunRest(
+      id: start == from ? id : '$id@$start',
+      at: at,
+      count: end - start,
+      firstId: start == from ? firstId : '',
+      wholeAt: wholeAt,
+      runId: runId,
+      runAt: start,
+      lead: lead,
+    );
+  }
 }
 
 /// A message another agent sent this one through hc, such as a member's
@@ -529,6 +631,8 @@ final class FromAgent extends ThreadItem {
     required super.id,
     required super.at,
     super.wholeAt,
+    super.runId,
+    super.runAt,
     required this.text,
     required this.terminal,
     this.name,
@@ -556,6 +660,8 @@ final class TeamCall extends ThreadItem {
   const TeamCall({
     required super.id,
     required super.at,
+    super.runId,
+    super.runAt,
     super.wholeAt,
     required this.kind,
     required this.text,
@@ -596,6 +702,8 @@ final class TeamCall extends ThreadItem {
     id: id,
     at: at,
     wholeAt: wholeAt,
+    runId: runId,
+    runAt: runAt,
     kind: kind,
     text: text,
     callId: callId,
@@ -665,6 +773,8 @@ final class Artifact extends ThreadItem {
   const Artifact({
     required super.id,
     required super.at,
+    super.runId,
+    super.runAt,
     required this.title,
     this.url,
   });
@@ -704,6 +814,8 @@ final class ApprovalLine extends ThreadItem {
   const ApprovalLine({
     required super.id,
     required super.at,
+    super.runId,
+    super.runAt,
     required this.approval,
     required this.end,
   });
@@ -752,6 +864,8 @@ final class DecisionCard extends ThreadItem {
   const DecisionCard({
     required super.id,
     required super.at,
+    super.runId,
+    super.runAt,
     required this.decision,
   });
 
@@ -765,6 +879,8 @@ final class DecisionLine extends ThreadItem {
   const DecisionLine({
     required super.id,
     required super.at,
+    super.runId,
+    super.runAt,
     required this.decision,
     required this.entry,
   });
@@ -786,7 +902,13 @@ final class DecisionLine extends ThreadItem {
 /// the time it did, from the server's records: its card, which the window
 /// keeps current from the page itself.
 final class PageCard extends ThreadItem {
-  const PageCard({required super.id, required super.at, required this.page});
+  const PageCard({
+    required super.id,
+    required super.at,
+    super.runId,
+    super.runAt,
+    required this.page,
+  });
 
   final PageId page;
 }
@@ -799,6 +921,8 @@ final class PageLine extends ThreadItem {
   const PageLine({
     required super.id,
     required super.at,
+    super.runId,
+    super.runAt,
     required this.page,
     required this.entry,
   });
@@ -823,6 +947,8 @@ final class ThreadLine extends ThreadItem {
   const ThreadLine({
     required super.id,
     required super.at,
+    super.runId,
+    super.runAt,
     required this.thread,
   });
 
@@ -838,6 +964,8 @@ final class StateChange extends ThreadItem {
   const StateChange({
     required super.id,
     required super.at,
+    super.runId,
+    super.runAt,
     required this.block,
     this.line,
     this.dropped = false,

@@ -549,43 +549,76 @@ final wholeItemProvider = FutureProvider.autoDispose
 /// shows them all, as a cut item reads its whole as it opens
 /// ([wholeItemProvider]), and kept while the run shows them: of
 /// [ChatId]'s history, the pages from the rest's cursor back to the one
-/// that holds its first line, by its id, each call with what its result
-/// answered it, up to the run's line after the rest, by its id, else to
-/// the cursor's end; the decisions and pages they hold join what the
-/// history you read holds.
+/// that holds the first of its places, each call with what its result
+/// answered it, and of them the lines of its run in its places (A174);
+/// the decisions and pages they hold join what the history you read holds.
+/// A rest a server before S238 sent, with no places, reads from its first
+/// line, by its id, up to the run's line after it, else to the cursor's
+/// end.
 final runRestProvider = FutureProvider.autoDispose
-    .family<List<ThreadItem>, (ChatId, String, String, String?)>((
-      ref,
-      of,
-    ) async {
-      final (chat, firstId, cursor, end) = of;
+    .family<List<ThreadItem>, RestRead>((ref, of) async {
       final backend = ref.read(backendProvider);
+      final run = of.run;
+      final from = of.from;
+      // Whether [item] is the first of the rest's lines, or one of its run
+      // before them: what the read goes back to.
+      bool reaches(ThreadItem item) => run != null && from != null
+          ? item.runId == run && (item.runAt ?? from + 1) <= from
+          : item.id == of.firstId;
       final pages = <ChatHistory>[];
-      String? before = cursor;
+      String? before = of.cursor;
       while (before != null) {
-        final history = await backend.history(chat, before);
+        final history = await backend.history(of.chat, before);
         // A run that folded, or whose rest changed, reads no more.
         if (!ref.mounted) return const [];
         pages.insert(0, history);
-        if (history.page.items.any((item) => item.id == firstId)) break;
+        if (history.page.items.any(reaches)) break;
         before = history.page.before;
       }
       final held = ref.read(historyHeldProvider.notifier);
       for (final page in pages) {
-        held.read(chat, page);
+        held.read(of.chat, page);
       }
       final answers = {for (final page in pages) ...page.page.answers};
       final items = [for (final page in pages) ...page.page.items];
-      final from = math.max(0, items.indexWhere((item) => item.id == firstId));
-      final to = switch (end) {
-        final end? => items.indexWhere((item) => item.id == end),
-        null => -1,
-      };
+      final List<ThreadItem> lines;
+      if (run != null && from != null) {
+        lines = [
+          for (final item in items)
+            if (item.runId == run)
+              if (item.runAt case final at?
+                  when at >= from && at < from + of.count)
+                item,
+        ];
+      } else {
+        final first = math.max(
+          0,
+          items.indexWhere((item) => item.id == of.firstId),
+        );
+        final to = switch (of.end) {
+          final end? => items.indexWhere((item) => item.id == end),
+          null => -1,
+        };
+        lines = items.sublist(first, to < first ? items.length : to);
+      }
       return List.unmodifiable([
-        for (final item in items.sublist(from, to < from ? items.length : to))
+        for (final item in lines)
           if (item is! Thinking) answeredBy(item, answers),
       ]);
     }, retry: (_, _) => null);
+
+/// What [runRestProvider] reads of a rest of [chat]: its run's places,
+/// [count] of them from [from], from its [cursor] back; or, with no
+/// places, from its line [firstId] up to the run's line [end].
+typedef RestRead = ({
+  ChatId chat,
+  String? run,
+  int? from,
+  int count,
+  String firstId,
+  String cursor,
+  String? end,
+});
 
 /// What the pages of each chat's history you read hold (S154), by the
 /// chat: their decisions and pages as each page brought them.
