@@ -121,7 +121,11 @@ class ThreadsFilterTabs extends StatelessWidget {
 ///   as its builder says: it grows in place around the pointer, toward the
 ///   margin's centre, mostly up near its foot and mostly down near its
 ///   head, raised over the others, and the cards around it slide aside.
-///   Folding, it folds to its top.
+///   Folding, it folds to its top; left for another card or between them,
+///   it folds toward its edge nearest the pointer, which stays, and the
+///   cards past its other edge that stand against it, each within a gap of
+///   the next, follow it in, while the first further off stays, with those
+///   past it (threads.md, the rule under *threads/p9 B*; L170, L268).
 /// - The others go back toward their places, as far as they can without
 ///   moving it, and once the pointer leaves the margin, every card glides
 ///   to its own.
@@ -404,6 +408,20 @@ typedef _Anchor = ({
   double? opened,
 });
 
+/// The card the pointer left as it peeked, folding toward the pointer
+/// (threads.md, the rule under *threads/p9 B*; L170): its [key], whether it
+/// folds to its top, [toTop], or to its foot, and where that [edge] stood
+/// as the pointer left it, which it keeps; and where the rule had put each
+/// card then, [stood], as the peek's push left them, of which those past
+/// its other edge that stood against it, each within a gap of the next,
+/// follow it in.
+typedef _Folding = ({
+  String key,
+  bool toTop,
+  double edge,
+  Map<String, Rect> stood,
+});
+
 class _MarginCardsState extends State<MarginCards>
     with TickerProviderStateMixin {
   /// How far each pile has stepped from the cards nearest the view, a
@@ -450,6 +468,10 @@ class _MarginCardsState extends State<MarginCards>
   /// part or out of it.
   _Anchor? _anchor;
   Map<String, double>? _fit;
+
+  /// The card the pointer left last as it peeked, folding toward the
+  /// pointer, until the pointer leaves the margin or comes back onto it.
+  _Folding? _folding;
 
   /// Whether the pointer's next move anchors anew, the anchor let go since
   /// it last moved, by the wheel or as it came into the margin.
@@ -586,8 +608,24 @@ class _MarginCardsState extends State<MarginCards>
     _fresh = false;
     _rest?.cancel();
     if (_kept != null && _kept != over) _kept = null;
-    _over = over;
     final rects = widget.rects.value;
+    // The card it leaves peeking folds toward its edge nearest the pointer,
+    // which stays, those past its other edge that stood against it
+    // following it in (L170, L268); one it comes back onto is anchored
+    // again instead.
+    if (_over case final left? when left != over && left == _resting) {
+      if (rects[left] case final rect?) {
+        final toTop = (at.dy - rect.top).abs() <= (at.dy - rect.bottom).abs();
+        _folding = (
+          key: left,
+          toTop: toTop,
+          edge: toTop ? rect.top : rect.bottom,
+          stood: Map.of(_laid),
+        );
+      }
+    }
+    if (over != null && over == _folding?.key) _folding = null;
+    _over = over;
     _fit ??= {
       for (final MapEntry(:key, value: rect) in rects.entries) key: rect.height,
     };
@@ -636,6 +674,7 @@ class _MarginCardsState extends State<MarginCards>
     _over = null;
     _kept = null;
     _anchor = null;
+    _folding = null;
     _fit = null;
     _fresh = true;
     if (_resting != null) {
@@ -769,6 +808,7 @@ class _MarginCardsState extends State<MarginCards>
     _fresh = true;
     if (_anchor == null) return;
     _anchor = null;
+    _folding = null;
     // While a card peeks, the piles still count by the heights they stood
     // at, so that the wheel moves no card into one.
     if (_resting == null) _fit = null;
@@ -916,6 +956,7 @@ class _MarginCardsState extends State<MarginCards>
                   movedFrom: _movedFrom,
                   whole: widget.whole,
                   anchor: _anchor,
+                  folding: _folding,
                   fit: _fit,
                   laid: _laid,
                 ),
@@ -1663,6 +1704,7 @@ class _MarginLayout extends MultiChildLayoutDelegate {
     required this.moving,
     required this.movedFrom,
     required this.anchor,
+    required this.folding,
     required this.fit,
     required this.laid,
     this.whole,
@@ -1701,6 +1743,12 @@ class _MarginLayout extends MultiChildLayoutDelegate {
   /// their whole cards by meanwhile.
   final _Anchor? anchor;
   final Map<String, double>? fit;
+
+  /// The card the pointer left as it peeked, folding toward the pointer,
+  /// its edge nearest it staying, those past its other edge that stood
+  /// against it following it in, with none of the glide ([_anchored];
+  /// L170).
+  final _Folding? folding;
 
   /// Where the rule puts each card, before any glide there, written as it
   /// lays out.
@@ -1741,7 +1789,7 @@ class _MarginLayout extends MultiChildLayoutDelegate {
     final counted = fit ?? const {};
     double fits(String key) => counted[key] ?? sizes[key]!.height;
     final settled = _settled(sizes, foot, size.width, fits);
-    final (:laid, :told) = switch (anchor) {
+    final (:laid, :told, :atOnce) = switch (anchor) {
       final anchor? => _anchored(
         sizes,
         foot,
@@ -1750,17 +1798,27 @@ class _MarginLayout extends MultiChildLayoutDelegate {
         anchor,
         fits,
       ),
-      null => settled,
+      null => (
+        laid: settled.laid,
+        told: settled.told,
+        atOnce: const <String>{},
+      ),
     };
     // Each where it goes, or on its way there from where it stood as what
-    // the rule goes by changed, but one folding away, which keeps its top.
+    // the rule goes by changed, but one folding away, which keeps its top,
+    // and one folding toward the pointer with those following it in, which
+    // go with it as it shrinks.
     final glide = moving.isCompleted
         ? null
         : Motion.curve.transform(moving.value);
     final drawn = <String, Rect>{};
     for (final MapEntry(:key, value: rect) in laid.entries) {
       final from = movedFrom[key];
-      final top = glide == null || from == null || held.containsKey(key)
+      final top =
+          glide == null ||
+              from == null ||
+              held.containsKey(key) ||
+              atOnce.contains(key)
           ? rect.top
           : lerpDouble(from, rect.top, glide)!;
       final at = Offset(rect.left, top);
@@ -1980,7 +2038,15 @@ class _MarginLayout extends MultiChildLayoutDelegate {
   /// it lets them: those after it no higher than one gap under it, those
   /// before it no lower than one gap over it, so that nothing is drawn
   /// over another.
-  ({Map<String, Rect> laid, _Piles told}) _anchored(
+  ///
+  /// But for the card [folding] toward the pointer, the one it left as it
+  /// peeked (L170): it keeps its edge nearest the pointer, its top or its
+  /// foot, and the cards past its other edge that stood against it, each
+  /// within a gap of the next, follow it in, one gap apart, so that it
+  /// leaves no gap and none is left far away; they go with it at once,
+  /// [atOnce], as it shrinks. The first that stood further off, and every
+  /// card past it, stays where it stands, so that none jumps (L268).
+  ({Map<String, Rect> laid, _Piles told, Set<String> atOnce}) _anchored(
     Map<String, Size> sizes,
     double foot,
     double width,
@@ -1989,7 +2055,9 @@ class _MarginLayout extends MultiChildLayoutDelegate {
     double Function(String key) fit,
   ) {
     final key = anchor.key;
-    if (!sizes.containsKey(key) || held.containsKey(key)) return settled;
+    if (!sizes.containsKey(key) || held.containsKey(key)) {
+      return (laid: settled.laid, told: settled.told, atOnce: const {});
+    }
     double tall(String key) => sizes[key]!.height;
     final third = (foot - _top) / 3;
     final (laid: places, told: piled) = settled;
@@ -2034,7 +2102,9 @@ class _MarginLayout extends MultiChildLayoutDelegate {
         : footNearest.contains(key)
         ? footAt
         : column.indexWhere((part) => part.key == key);
-    if (under == null || under < 0) return settled;
+    if (under == null || under < 0) {
+      return (laid: settled.laid, told: settled.told, atOnce: const {});
+    }
 
     // How far down its part the anchored card stands, a pile's.
     var inner = 0.0;
@@ -2060,17 +2130,134 @@ class _MarginLayout extends MultiChildLayoutDelegate {
         math.max(_top, end - itsTall),
       ),
     );
+    // The card folding toward the pointer, a card of the column's own, not
+    // a pile's: where it stands in it, and the edge it keeps.
+    final folding = this.folding;
+    final folds = folding == null
+        ? -1
+        : column.indexWhere((part) => part.key == folding.key);
+    final toTop = folding?.toTop ?? true;
+    final edge = folding?.edge ?? 0;
+    // Those that follow it in, past its other edge: the chain that stood
+    // against it as the peek's push left them, each part within a gap of
+    // the next. The first that stood further off stays where it stands,
+    // and so does every part past it (L170: no card jumps). A pile's edge
+    // toward it is its nearest card's.
+    final stood = folding?.stood ?? const <String, Rect>{};
+    double? stoodTop(int i) => switch (column[i].key) {
+      final each? => stood[each]?.top,
+      null when i == footAt => stood[footNearest.first]?.top,
+      null => null,
+    };
+    double? stoodFoot(int i) => switch (column[i].key) {
+      final each? => stood[each]?.bottom,
+      null when i == topAt => stood[topNearest.first]?.bottom,
+      null => null,
+    };
+    bool against(double? foot, double? top) =>
+        foot != null && top != null && top - foot <= _gap + .5;
+    final chain = <int>{};
+    if (folds >= 0) {
+      if (toTop) {
+        for (var i = folds + 1; i < column.length; i++) {
+          if (!against(stoodFoot(i - 1), stoodTop(i))) break;
+          chain.add(i);
+        }
+      } else {
+        for (var i = folds - 1; i >= 0; i--) {
+          if (!against(stoodFoot(i), stoodTop(i + 1))) break;
+          chain.add(i);
+        }
+      }
+    }
+    // Whether the part at [i] follows it in.
+    bool follows(int i) => chain.contains(i);
     final tops = List<double>.filled(column.length, 0);
-    tops[under] = itsTop - inner;
-    for (var i = under + 1; i < column.length; i++) {
-      tops[i] = math.max(
-        column[i].top,
-        tops[i - 1] + column[i - 1].tall + _gap,
+    double below(int i) {
+      final pushed = tops[i - 1] + column[i - 1].tall + _gap;
+      if (i == folds) {
+        return math.max(toTop ? edge : edge - column[i].tall, pushed);
+      }
+      return follows(i) ? pushed : math.max(column[i].top, pushed);
+    }
+
+    double above(int i) {
+      final pushed = tops[i + 1] - _gap - column[i].tall;
+      if (i == folds) {
+        return math.min(toTop ? edge : edge - column[i].tall, pushed);
+      }
+      return follows(i) ? pushed : math.min(column[i].top, pushed);
+    }
+
+    // The card left under a pointer that went between the cards stays
+    // anchored, folding toward it all the same.
+    tops[under] = under == folds
+        ? (toTop ? edge : edge - itsTall)
+        : itsTop - inner;
+    double kept(int i) => toTop ? edge : edge - column[i].tall;
+    if (folds > under) {
+      // Below the card under the pointer: those between them go toward
+      // their places, but no lower than the edge it keeps lets them, and
+      // it keeps that edge unless the card under the pointer reaches it.
+      for (var i = under + 1; i < folds; i++) {
+        tops[i] = below(i);
+      }
+      tops[folds] = math.max(
+        kept(folds),
+        tops[under] + column[under].tall + _gap,
       );
+      for (var i = folds - 1; i > under; i--) {
+        tops[i] = math.min(tops[i], tops[i + 1] - _gap - column[i].tall);
+      }
+      for (var i = under + 1; i < column.length; i++) {
+        tops[i] = i <= folds
+            ? math.max(tops[i], tops[i - 1] + column[i - 1].tall + _gap)
+            : below(i);
+      }
+      for (var i = under - 1; i >= 0; i--) {
+        tops[i] = above(i);
+      }
+    } else if (folds >= 0 && folds < under) {
+      // Above it, as below, the other way.
+      for (var i = under - 1; i > folds; i--) {
+        tops[i] = above(i);
+      }
+      tops[folds] = math.min(
+        kept(folds),
+        tops[under] - _gap - column[folds].tall,
+      );
+      for (var i = folds + 1; i < under; i++) {
+        tops[i] = math.max(tops[i], tops[i - 1] + column[i - 1].tall + _gap);
+      }
+      for (var i = under - 1; i >= 0; i--) {
+        tops[i] = i >= folds
+            ? math.min(tops[i], tops[i + 1] - _gap - column[i].tall)
+            : above(i);
+      }
+      for (var i = under + 1; i < column.length; i++) {
+        tops[i] = below(i);
+      }
+    } else {
+      for (var i = under + 1; i < column.length; i++) {
+        tops[i] = below(i);
+      }
+      for (var i = under - 1; i >= 0; i--) {
+        tops[i] = above(i);
+      }
     }
-    for (var i = under - 1; i >= 0; i--) {
-      tops[i] = math.min(column[i].top, tops[i + 1] - _gap - column[i].tall);
-    }
+    // It, those following it, and those between it and the card under the
+    // pointer, held to it, go at once.
+    bool heldToIt(int i) =>
+        folds >= 0 && i > math.min(folds, under) && i < math.max(folds, under);
+    final atOnce = <String>{
+      for (final (i, part) in column.indexed)
+        if (i == folds || follows(i) || heldToIt(i))
+          ...switch (part.key) {
+            final each? => [each],
+            null when i == topAt => topNearest,
+            null => footNearest,
+          },
+    };
 
     final laid = <String, Rect>{};
     _PileRoom? topRoom;
@@ -2110,6 +2297,7 @@ class _MarginLayout extends MultiChildLayoutDelegate {
         inTop: topNearest,
         inFoot: footNearest,
       ),
+      atOnce: atOnce,
     );
   }
 
@@ -2283,6 +2471,7 @@ class _MarginLayout extends MultiChildLayoutDelegate {
       oldDelegate.piles != piles ||
       oldDelegate.whole != whole ||
       oldDelegate.anchor != anchor ||
+      oldDelegate.folding != folding ||
       !identical(oldDelegate.fit, fit) ||
       oldDelegate.moving != moving ||
       !identical(oldDelegate.movedFrom, movedFrom);

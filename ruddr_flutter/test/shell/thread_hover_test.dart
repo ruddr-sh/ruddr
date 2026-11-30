@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/margin.dart';
@@ -20,11 +21,17 @@ import 'chat_threads_test.dart' show headingOf, longReply;
 // the card the pointer moves onto is anchored where it stands. A card
 // rested on for Motion.cardRest opens whole around the pointer, toward the
 // margin's middle, the others sliding aside; the one the pointer leaves
-// folds back, the others going back toward their places
-// (thread_fold_test.dart), and every card glides to its place once the
+// folds toward its edge nearest the pointer, which stays, those past its
+// other edge following it in (thread_fold_test.dart; L170, L268), and
+// every card glides to its place once the
 // pointer leaves the panel; passing over cards opens none; a reply that
 // comes in while you read changes no card's height; and nothing is drawn
 // over a card, whose box always shows.
+
+/// The room between [upper]'s card's foot and [lower]'s top, as drawn.
+double gapUnder(WidgetTester tester, ChatThread upper, ChatThread lower) =>
+    tester.getTopLeft(cardOf(lower)).dy -
+    tester.getBottomLeft(cardOf(upper)).dy;
 
 /// Starts on Design pages, on [backend], with its Threads open in the
 /// panel, in a window [size] big, and waits out what that moves.
@@ -177,10 +184,9 @@ void main() {
 
     testWidgets(
       "when the pointer rests on Done until Clear all's card and moves on to the Answered head, "
-      "then Pause beside the name's card rises after Done until Clear all's as it folds, back under its line.",
+      "then Pause beside the name's card rises after Done until Clear all's as it folds, one gap under its line.",
       (tester) async {
         await showThreads(tester, Threaded.backend());
-        final under = tester.getTopLeft(cardOf(Threaded.pause)).dy;
         final mouse = await mouseIn(tester);
         await mouse.moveTo(tester.getCenter(cardOf(Threaded.done)));
         await tester.pump(Motion.cardRest);
@@ -192,19 +198,18 @@ void main() {
         expect(
           (
             done: lookOf(tester, Threaded.done),
-            pause: tester.getTopLeft(cardOf(Threaded.pause)).dy,
+            gap: gapUnder(tester, Threaded.done, Threaded.pause),
           ),
-          (done: ThreadCardLook.line, pause: under),
+          (done: ThreadCardLook.line, gap: marginGap),
         );
       },
     );
 
     testWidgets(
       "when the pointer rests on Done until Clear all's card and moves on to the Answered head, "
-      "then Pause beside the name's card rises after Done until Clear all's, on its way midway and there by motion.md's limit.",
+      "then Pause beside the name's card rises after Done until Clear all's, on its way midway and one gap under its line by motion.md's limit.",
       (tester) async {
         await showThreads(tester, Threaded.backend());
-        final under = tester.getTopLeft(cardOf(Threaded.pause)).dy;
         final mouse = await mouseIn(tester);
         await mouse.moveTo(tester.getCenter(cardOf(Threaded.done)));
         await tester.pump(Motion.cardRest);
@@ -217,9 +222,10 @@ void main() {
         final midway = tester.getTopLeft(cardOf(Threaded.pause)).dy;
         await tester.pump(motionLimit - midMotion);
         final atLimit = tester.getTopLeft(cardOf(Threaded.pause)).dy;
+        final gap = gapUnder(tester, Threaded.done, Threaded.pause);
 
-        expect(midway, inExclusiveRange(under, pushed));
-        expect(atLimit, under);
+        expect(midway, inExclusiveRange(atLimit, pushed));
+        expect(gap, marginGap);
       },
     );
 
@@ -264,11 +270,10 @@ void main() {
   testWidgets(
     "Given the system turns animations off, and Design pages' threads in the panel, "
     "when the pointer rests on Done until Clear all's card and moves on to the Answered head, "
-    "then one frame takes Pause beside the name's card back under Done until Clear all's line.",
+    "then one frame takes Pause beside the name's card one gap under Done until Clear all's line.",
     (tester) async {
       setReducedMotion(tester);
       await showThreads(tester, Threaded.backend());
-      final under = tester.getTopLeft(cardOf(Threaded.pause)).dy;
       final mouse = await mouseIn(tester);
       await mouse.moveTo(tester.getCenter(cardOf(Threaded.done)));
       await tester.pump(Motion.cardRest);
@@ -277,7 +282,7 @@ void main() {
       await mouse.moveTo(tester.getCenter(headingOf('Answered')));
       await tester.pump();
 
-      expect(tester.getTopLeft(cardOf(Threaded.pause)).dy, under);
+      expect(gapUnder(tester, Threaded.done, Threaded.pause), marginGap);
     },
   );
 
