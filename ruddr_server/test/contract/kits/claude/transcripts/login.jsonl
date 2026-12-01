@@ -1,0 +1,24 @@
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-11-30T15:12:00.511Z","content":"Reply with one word: hello."}
+{"type":"queue-operation","operation":"dequeue","timestamp":"2026-11-30T15:12:00.515Z"}
+{"isSidechain":false,"promptId":"a6a86757-b71b-49f1-bb15-81dfcec3a43f","type":"user","message":{"content":"Reply with one word: hello."},"uuid":"f7a7d41b-c2ed-4b7c-a82b-ed93325e1b00","timestamp":"2026-11-30T15:12:00.772Z"}
+{"isSidechain":false,"attachment":{"type":"environment"},"type":"attachment","uuid":"4f68f5ca-9046-4307-a6bf-afc3dff055aa","timestamp":"2026-11-30T15:12:00.770Z"}
+{"isSidechain":false,"attachment":{"type":"model"},"type":"attachment","uuid":"69d25151-a3b5-4fff-80ca-49a0b39c7bcc","timestamp":"2026-11-30T15:12:00.770Z"}
+{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"c70c22cc-2e38-49bb-95f8-fb82d5ffd530","timestamp":"2026-11-30T15:12:00.770Z"}
+{"isSidechain":false,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"5ff8a9fe-a990-4f0f-aec6-50a219ba68db","timestamp":"2026-11-30T15:12:00.770Z"}
+{"isSidechain":false,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"8dd797c3-2eb1-48e5-a409-18f40fb28aaf","timestamp":"2026-11-30T15:12:00.770Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"bdcde650-2862-4251-b673-fbdaefd74436","timestamp":"2026-11-30T15:12:00.770Z"}
+{"type":"atis-latch"}
+{"isSidechain":false,"attachment":{"type":"session_context"},"type":"attachment","uuid":"abad9791-1b96-42b8-8faf-9efbedead55d","timestamp":"2026-11-30T15:12:00.828Z"}
+{"isSidechain":false,"attachment":{"type":"date"},"type":"attachment","uuid":"a59b3358-c7dd-477f-81e0-2c52e6641e45","timestamp":"2026-11-30T15:12:00.829Z"}
+{"isSidechain":false,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"345e25f2-5a38-42d6-b308-83b1c4871792","timestamp":"2026-11-30T15:12:00.833Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"46281f0c-c7be-480b-9ecc-eaa8edf6644e","timestamp":"2026-11-30T15:12:00.837Z"}
+{"type":"last-prompt"}
+{"type":"atis-latch"}
+{"type":"api-request-shape","timestamp":"2026-11-30T15:12:00.922Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"},{"type":"text"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-11-30T15:12:00.922Z"}
+{"isSidechain":false,"type":"assistant","uuid":"e552f1fc-50f0-45fe-9457-d494c6b062f4","timestamp":"2026-11-30T15:12:01.146Z","message":{"id":"997cf57a-ee86-44ce-b1f3-6bcb13a5e1eb","model":"<synthetic>","stop_reason":"stop_sequence","usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0},"content":[{"type":"text","text":"Invalid API key · Fix external API key"}]},"error":"authentication_failed","isApiErrorMessage":true}
+{"type":"last-prompt"}
+{"type":"atis-latch"}
+{"type":"cost-state"}

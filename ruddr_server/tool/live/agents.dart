@@ -32,6 +32,7 @@ final class LiveAgent {
     this.askingFlags = const [],
     this.asksOutside = false,
     this.hookTerminals = false,
+    this.recordsTrust = false,
   });
 
   /// The agent a kit named [name] records.
@@ -61,6 +62,7 @@ final class LiveAgent {
     ],
     loggedOutEnv: _claudeLoggedOut,
     hookTerminals: true,
+    recordsTrust: true,
   );
 
   static const codex = LiveAgent(
@@ -194,6 +196,11 @@ final class LiveAgent {
   /// `--settings`. Codex reads its own from its home, which no player
   /// runs; its session records its hook's Allow?.
   final bool hookTerminals;
+
+  /// Whether a launch in a folder it doesn't trust starts at a trust
+  /// dialog of its own, which the run records, answered each way
+  /// (tool/live/trust.dart): Claude's.
+  final bool recordsTrust;
 
   String get name => kind.name;
 }

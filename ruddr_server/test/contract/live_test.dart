@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
 import 'support/kit.dart';
+import 'support/trust_claude.dart';
 
 /// The live tier's runner (S183; tool/contract_live.dart): it holds a live
 /// run's recordings to its kit's shape, never its values, and writes the
@@ -74,21 +75,19 @@ void main() {
     return Directory(run);
   }
 
-  /// What the runner made of [run], Claude's live run's recordings, on
-  /// [kits]: its exit code and what it said. Its PATH starts with the
-  /// `bin` beside [kits], as a folder relative to the runner's own.
+  /// What the runner made of the live run [arguments] name, its agents and
+  /// options, on [kits]: its exit code and what it said. Its PATH starts
+  /// with the `bin` beside [kits], as a folder relative to the runner's own.
   Future<({int code, List<String> said})> runner(
-    Directory run,
     Directory kits,
+    List<String> arguments,
   ) async {
     final ran = await Process.run(
       Platform.resolvedExecutable,
       [
         'run',
         'tool/contract_live.dart',
-        'claude',
-        '--recorded',
-        run.path,
+        ...arguments,
         '--kits',
         kits.path,
       ],
@@ -137,7 +136,7 @@ void main() {
         late ({int code, List<String> said}) ran;
 
         setUpAll(() async {
-          ran = await runner(run, kits);
+          ran = await runner(kits, ['claude', '--recorded', run.path]);
         });
 
         test(
@@ -229,7 +228,7 @@ void main() {
         late Map<String, Object?> stamped;
 
         setUpAll(() async {
-          ran = await runner(run, kits);
+          ran = await runner(kits, ['claude', '--recorded', run.path]);
           stamped =
               (loadYaml(
                         File('${kits.path}/claude/kit.yaml').readAsStringSync(),
@@ -291,4 +290,147 @@ void main() {
     },
     tags: ['hc'],
   );
+
+  group(
+    'Given a copy of Claude\'s kit, its trust keys swapped, Allow\'s Enter and Deny\'s Down then Enter, '
+    'and a claude that says it\'s 2.1.999 first on the runner\'s PATH, which draws its kit\'s trust dialog naming the folder it runs in where the kit\'s names /tmp/hc.core/work, its pointer on "No, exit", over "Yes, I trust this folder", '
+    'and that moves its pointer by Down and Up, rests once Enter chose "Yes, I trust this folder", and exits 1 once it chose "No, exit",',
+    () {
+      late Directory kits;
+      late String ranIn;
+
+      setUpAll(() async {
+        kits = await kitsWith(version: '2.1.999');
+        await File(
+          '${kits.path}/claude/keys/trust_allow.json',
+        ).writeAsString('["enter"]\n');
+        await File(
+          '${kits.path}/claude/keys/trust_deny.json',
+        ).writeAsString('["down","enter"]\n');
+        ranIn = '${kits.parent.path}/ran';
+        await trustClaude(
+          kits.parent.path,
+          version: '2.1.999',
+          screen:
+              Kit.named('claude').json('screens/trust.json')['text']! as String,
+          drawnIn: '/tmp/hc.core/work',
+        );
+      });
+
+      group('when the runner records its trust step alone,', () {
+        late ({int code, List<String> said}) ran;
+        late Map<String, Object?> stamped;
+        late String screen;
+        late List<String> folders;
+
+        setUpAll(() async {
+          ran = await runner(kits, ['claude', '--only', 'trust']);
+          stamped =
+              (loadYaml(
+                        File('${kits.path}/claude/kit.yaml').readAsStringSync(),
+                      )
+                      as Map)
+                  .cast();
+          screen =
+              (jsonDecode(
+                        File(
+                          '${kits.path}/claude/screens/trust.json',
+                        ).readAsStringSync(),
+                      )
+                      as Map)['text']!
+                  as String;
+          folders = File(ranIn).readAsLinesSync();
+        });
+
+        test('then it passes, the suite with it.', () {
+          expect(ran.code, 0, reason: ran.said.join('\n'));
+        });
+
+        test(
+          'then its kit\'s trust screen is the one it drew as Allow\'s launch, naming the folder that launch ran in as /tmp/hc.core/work.',
+          () {
+            expect(
+              (
+                folders.length,
+                screen.contains('/tmp/hc.core/work'),
+                screen.contains(folders.first),
+              ),
+              (2, true, false),
+            );
+          },
+        );
+
+        test(
+          'then Allow\'s keys are Down then Enter, and Deny\'s Enter, the keys it saw take.',
+          () {
+            expect(
+              [
+                File(
+                  '${kits.path}/claude/keys/trust_allow.json',
+                ).readAsStringSync(),
+                File(
+                  '${kits.path}/claude/keys/trust_deny.json',
+                ).readAsStringSync(),
+              ],
+              ['["down","enter"]\n', '["enter"]\n'],
+            );
+          },
+        );
+
+        test(
+          'then its trust recordings are stamped 2.1.999, and its CLI and its first turn as they were.',
+          () {
+            final recordings = (stamped['recordings'] as Map)
+                .cast<String, Map>();
+            final kit = Kit.named('claude');
+
+            expect(
+              (
+                recordings['screens/trust.json']?['cli'],
+                recordings['keys/trust_allow.json']?['cli'],
+                recordings['keys/trust_deny.json']?['cli'],
+                stamped['cli'],
+                recordings['transcripts/turn.jsonl']?['cli'],
+              ),
+              (
+                '2.1.999',
+                '2.1.999',
+                '2.1.999',
+                kit.cli,
+                kit.recordings['transcripts/turn.jsonl']?.cli,
+              ),
+            );
+          },
+        );
+      });
+    },
+    tags: ['hc'],
+  );
+
+  group('Given a copy of the kits,', () {
+    late Directory kits;
+
+    setUpAll(() async {
+      kits = await kitsWith(version: '2.1.999');
+    });
+
+    test(
+      'when the runner records Codex\'s trust step alone, '
+      'then it refuses with 64, saying Codex has no trust dialog of its own.',
+      () async {
+        final ran = await runner(kits, ['codex', '--only', 'trust']);
+
+        expect(ran.code, 64);
+        // Its line follows what `dart run` says as it builds.
+        expect(
+          ran.said,
+          contains(
+            endsWith(
+              'codex: --only trust: it has no trust dialog of its own to record',
+            ),
+          ),
+        );
+      },
+    );
+  });
 }

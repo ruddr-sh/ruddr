@@ -11,6 +11,7 @@ import '../../tool/live/probe_core.dart';
 import '../../tool/live/session.dart';
 import '../../tool/live/shape.dart';
 import 'support/kit.dart';
+import 'support/trust_claude.dart';
 
 /// What a live run's scratch launch runs (S183; tool/live/probe_core.dart):
 /// the CLI the run resolved once, by its path, never one looked up again.
@@ -279,7 +280,7 @@ void main() {
 
   group(
     'Given a claude resolved by its absolute path that draws its kit\'s trust screen with its pointer on "No, exit", over "Yes, I trust this folder", '
-    'and that moves its pointer by Down and Up, and rests once Enter chose,',
+    'and that moves its pointer by Down and Up, rests once Enter chose "Yes, I trust this folder", and exits 1 once it chose "No, exit",',
     () {
       late Directory scratch;
       late String cli;
@@ -288,50 +289,13 @@ void main() {
       setUpAll(() async {
         scratch = await Directory.systemTemp.createTemp('probe-trust.');
         chosen = '${scratch.path}/chosen';
-        final screen = File('${scratch.path}/screen');
-        await screen.writeAsString(
-          (Kit.named('claude').json('screens/trust.json')['text']! as String)
-              .replaceAll('\n', '\r\n'),
+        await trustClaude(
+          scratch.path,
+          version: '2.1.332',
+          screen:
+              Kit.named('claude').json('screens/trust.json')['text']! as String,
+          drawnIn: '/tmp/hc.core/work',
         );
-        final claude = File('${scratch.path}/bin/claude');
-        await claude.create(recursive: true);
-        // Raw before it draws, so no key comes cooked. Its options are the
-        // lines of the block its pointer is in, as it draws them, each
-        // without its pointer and indent, and its pointer's line is where
-        // it starts. Each byte is read alone, Down and Up as the terminal
-        // sends them in either cursor mode; the option Enter chose is
-        // written where the test reads it.
-        await claude.writeAsString('''
-#!/bin/sh
-stty raw -echo
-cat '${screen.path}'
-awk -v options='${scratch.path}/options' -v start='${scratch.path}/start' '
-  { sub(/\\r\$/, "") }
-  /^[[:space:]]*\$/ { if (found) exit; n = 0; next }
-  { line[++n] = \$0; if (index(\$0, "❯")) { found = 1; at = n } }
-  END {
-    for (i = 1; i <= n; i++) {
-      option = line[i]
-      sub(/^[[:space:]]*(❯)?[[:space:]]*/, "", option)
-      print option > options
-    }
-    print at > start
-  }' '${screen.path}'
-at=\$(cat '${scratch.path}/start')
-seen=
-while :; do
-  seen="\$seen\$(dd bs=1 count=1 2>/dev/null | od -An -tx1 | tr -d ' \\n')"
-  case \$seen in
-    *1b5b42|*1b4f42) at=\$((at + 1)); seen= ;;
-    *1b5b41|*1b4f41) at=\$((at - 1)); seen= ;;
-    *0d) break ;;
-  esac
-done
-sed -n "\${at}p" '${scratch.path}/options' > '$chosen'
-printf '\\033]7501;state=idle:app=claude\\007'
-exec cat >/dev/null
-''');
-        await Process.run('chmod', ['+x', claude.path]);
         cli = Kit.resolve(
           'claude',
           path: '${scratch.path}/bin',

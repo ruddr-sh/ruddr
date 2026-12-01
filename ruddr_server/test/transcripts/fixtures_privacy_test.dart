@@ -39,8 +39,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are fifty-nine of them.', () {
-      expect(fixtures.length, 59);
+        'then there are sixty of them.', () {
+      expect(fixtures.length, 60);
     });
 
     test(
@@ -141,6 +141,9 @@ void main() {
           'message.content[].content',
           'message.content[].content[].type',
           'message.content[].content[].text',
+          // Whether a call's result is an error, as a command you denied
+          // has, which tells it never ran (S189, S246).
+          'message.content[].is_error',
           'toolUseResult.url',
           'toolUseResult.title',
           'toolUseResult.success',

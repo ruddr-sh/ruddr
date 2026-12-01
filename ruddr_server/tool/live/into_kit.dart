@@ -29,8 +29,8 @@ const sessionPhases = [
 
 /// Writes [text] as [kit]'s recording [path], stamped in its `kit.yaml` by
 /// [installed], the CLI version that recorded it, and its SHA-256, as a
-/// live run stamps its own, for a run that records one alone (S203,
-/// S226): the stamps kept in order, an older one of its path replaced.
+/// live run stamps its own, for a run that records one alone (S203): the
+/// stamps kept in order, an older one of its path replaced.
 Future<void> intoKitAlone(
   Kit kit,
   String path,
@@ -195,6 +195,19 @@ Future<List<String>> intoKit(
     final file = File('$raw/accounts/$from.jsonl');
     if (file.existsSync()) {
       await write(to, recording.conversation(file.readAsStringSync(), hides));
+    }
+  }
+
+  // Its own trust dialog: its screen, and the keys that answered it each
+  // way.
+  for (final (from, to) in const [
+    ('screen', 'screens/trust'),
+    ('allow', 'keys/trust_allow'),
+    ('deny', 'keys/trust_deny'),
+  ]) {
+    final file = File('$raw/trust/$from.json');
+    if (file.existsSync()) {
+      await write('$to.json', json(file.readAsStringSync()));
     }
   }
 

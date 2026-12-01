@@ -45,7 +45,8 @@
 //
 // With `--only <step>`, the run records that step alone, and holds and
 // writes only its recordings, the kit's others as they are, its CLI
-// version too: `shortcuts`, the agent's lists' talk (S230).
+// version too: `shortcuts`, the agent's lists' talk (S230), and `trust`,
+// its own trust dialog's screen and keys (S226, S246).
 //
 // With `--recorded <folder>`, or `--recorded <agent>=<folder>` for each of
 // several, the run takes the recordings in <folder>, sanitized at their
@@ -69,6 +70,7 @@ import 'live/shape.dart';
 import 'live/shortcuts.dart';
 import 'live/stops.dart';
 import 'live/terminal.dart';
+import 'live/trust.dart';
 
 export 'live/shape.dart' show groupOf;
 
@@ -101,7 +103,10 @@ const usage =
     '[--recorded [<agent>=]<folder>]… [--kits <folder>] [--only <step>]…';
 
 /// The steps `--only` records alone, each by the recordings it makes.
-final onlySteps = {'shortcuts': RegExp(r'^shortcuts\.jsonl$')};
+final onlySteps = {
+  'shortcuts': RegExp(r'^shortcuts\.jsonl$'),
+  'trust': RegExp(r'^(screens/trust|keys/trust_(allow|deny))\.json$'),
+};
 
 typedef Options = ({
   bool accept,
@@ -211,6 +216,13 @@ Future<int> liveRun(List<String> agents, Options options) async {
     // reads the version of and stamps its kit by.
     final clis = <String, ({Kit kit, String cli, String installed})>{};
     for (final agent in agents) {
+      if (options.only.contains('trust') &&
+          !LiveAgent.named(agent).recordsTrust) {
+        stderr.writeln(
+          '$agent: --only trust: it has no trust dialog of its own to record',
+        );
+        return 64;
+      }
       final kit = Kit.read(Directory('${options.kits}/$agent'));
       final cli = Kit.resolve(kit.program);
       if (cli == null) {
@@ -413,12 +425,19 @@ Future<bool> _record(
     stderr.writeln('$agent: the live run failed: $error\n$stack');
   }
 
+  // The folders of the cores its trust dialog ran on, hidden as the run's.
+  final trustCores = <String>[];
   final ended = Completer<void>();
   Future<void> recordAll() async {
     try {
       if (options.only.isNotEmpty) {
         if (options.only.contains('shortcuts')) {
           await recordShortcuts(live, '$raw/accounts', cli: cli, note: note);
+        }
+        if (options.only.contains('trust') && live.recordsTrust) {
+          trustCores.addAll(
+            await recordTrust(live, '$raw/trust', cli: cli, note: note),
+          );
         }
         return;
       }
@@ -446,6 +465,11 @@ Future<bool> _record(
           cli: cli,
           exports: exports,
           note: note,
+        );
+      }
+      if (live.recordsTrust) {
+        trustCores.addAll(
+          await recordTrust(live, '$raw/trust', cli: cli, note: note),
         );
       }
       await recordAccounts(
@@ -485,7 +509,13 @@ Future<bool> _record(
     live.kind,
     raw,
     run,
-    hidesOf(home, raw, options.hides),
+    hidesOf(home, raw, {
+      ...options.hides,
+      for (final core in trustCores) ...{
+        '$core/home': homeStandIn,
+        core: coreStandIn,
+      },
+    }),
   );
   note('$agent: ${written.length} recordings sanitized');
   return true;
@@ -493,6 +523,11 @@ Future<bool> _record(
 
 /// The home folder a recording names in place of who ran it.
 const homeStandIn = '/home/someone';
+
+/// The folder a recording names in place of a scratch core's own, which
+/// holds its home and the folder its agent ran in, wherever the run's
+/// temporary folder is: under your home, its path would name you.
+const coreStandIn = '/tmp/hc.core';
 
 /// What a run's recordings hide, each by a stand-in: [given]'s, the
 /// owner's home, as a path and as Claude's name of a project folder in it,

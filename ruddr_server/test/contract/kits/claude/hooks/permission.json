@@ -1,0 +1,1 @@
+{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"touch notes.txt","description":"Create notes.txt via touch"}}

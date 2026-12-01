@@ -1,0 +1,7 @@
+{"argv":["-p","--input-format","stream-json","--output-format","stream-json","--verbose","--setting-sources","","--strict-mcp-config","--no-session-persistence","--model","haiku","--tools","","--system-prompt","Reply with OK."]}
+{"in":"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Reply with OK.\"}}"}
+{"out":"{}"}
+{"out":"{}"}
+{"out":"{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"unifiedWindows\":{\"seven_day\":{\"utilization\":0.25,\"resetsAt\":1795204800}}}}"}
+{"out":"{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"api_error_status\":null,\"result\":\"made up\"}"}
+{"exit":0}

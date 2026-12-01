@@ -1,0 +1,8 @@
+{"argv":["-p","--input-format","stream-json","--output-format","stream-json","--verbose","--setting-sources","","--strict-mcp-config","--no-session-persistence","--model","haiku","--tools","","--system-prompt","Reply with OK."]}
+{"in":"{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Reply with OK.\"}}"}
+{"out":"{}"}
+{"out":"{}"}
+{"out":"{}"}
+{"out":"{}"}
+{"out":"{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":true,\"api_error_status\":401,\"result\":\"Failed to authenticate. API Error: 401 OAuth access token is invalid.\"}"}
+{"exit":1}

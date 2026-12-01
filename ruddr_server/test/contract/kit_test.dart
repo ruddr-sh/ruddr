@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
@@ -275,13 +276,15 @@ void main() {
     }
   }
 
-  /// What the suite's [file] did on the kits in [kits]: each check by its
-  /// name, the reason it was skipped for, and its result.
+  /// What the suite's [file] did on the kits in [kits], its checks whose
+  /// names hold [name] alone when given: each check by its name, the reason
+  /// it was skipped for, and its result.
   Future<List<({String name, String? skipped, String result})>> suiteOn(
     String file,
-    String kits,
-  ) async {
-    final events = await reported(file, kits: kits);
+    String kits, {
+    String? name,
+  }) async {
+    final events = await reported(file, kits: kits, name: name);
     final started = {
       for (final event in events)
         if (event case {
@@ -470,6 +473,54 @@ void main() {
           ], isEmpty);
         },
       );
+    },
+  );
+
+  group(
+    'Given a copy of Claude\'s kit whose denial\'s events have hc\'s block before the hook\'s ask, as a live run recorded them on 2026-11-30, the two racing,',
+    () {
+      late Directory folder;
+
+      setUpAll(() async {
+        folder = await copyOf('claude');
+        final events = File('${folder.path}/events/deny.jsonl');
+        final lines = await events.readAsLines();
+        final ask = lines.removeAt(
+          lines.indexWhere((line) => line.contains('"ruddr.ask.')),
+        );
+        lines.insert(
+          lines.indexWhere((line) => line.contains('"state":"blocked"')) + 1,
+          ask,
+        );
+        await events.writeAsString('${lines.join('\n')}\n');
+        final yaml = File('${folder.path}/kit.yaml');
+        await yaml.writeAsString(
+          (await yaml.readAsString()).replaceFirst(
+            RegExp(r'^  events/deny\.jsonl: .*$', multiLine: true),
+            '  events/deny.jsonl: {cli: ${Kit.named('claude').cli}, '
+            'sha256: ${sha256.convert(await events.readAsBytes())}}',
+          ),
+        );
+      });
+
+      group('when the suite\'s denial plays them,', () {
+        late List<({String name, String? skipped, String result})> ran;
+
+        setUpAll(() async {
+          ran = await suiteOn(
+            'test/contract/claude_test.dart',
+            folder.parent.path,
+            name: 'its recorded turn that asked to run a command you denied',
+          );
+        });
+
+        test('then each of its two checks runs, none skipped, and passes.', () {
+          expect(
+            [for (final check in ran) (check.skipped, check.result)],
+            [(null, 'success'), (null, 'success')],
+          );
+        });
+      });
     },
   );
 }

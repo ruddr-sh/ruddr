@@ -86,13 +86,24 @@ void contract(Kit kit) {
   /// (AgentProgram.askingState).
   final blocksToAsk = programOf(kit.kind)?.askingState != 'working';
 
-  /// Whether hc [event] is where the agent waits on its hook's ask, in the
-  /// state it asks in (AgentProgram.askingState): hc's block, which follows
-  /// the ask in Claude's recording, as an ask whose agent works on is one
-  /// it moved past, two seconds on (L234); the ask itself for an agent that
-  /// works on while its hook waits, as Codex's does (S189).
-  bool asking(Map<String, Object?> event) =>
-      blocksToAsk ? _blocks(event) : _asks(event);
+  /// Where a play of hc's events stops, a test new for each play: at the
+  /// agent's wait on its hook's ask, in the state it asks in
+  /// (AgentProgram.askingState). For an agent that blocks while it asks, as
+  /// Claude does, past both the ask and hc's block, whichever came last, as
+  /// an ask whose agent works on is one it moved past, two seconds on
+  /// (L234): the two race, the block first in Claude's Allow? recording and
+  /// the ask first in its denial's (S246). The ask itself for an agent
+  /// that works on while its hook waits, as Codex's does (S189).
+  bool Function(Map<String, Object?> event) asking() {
+    if (!blocksToAsk) return _asks;
+    var asked = false;
+    var blocked = false;
+    return (event) {
+      asked = asked || _asks(event);
+      blocked = blocked || _blocks(event);
+      return asked && blocked;
+    };
+  }
 
   /// The model and effort [recording] names, the model by the lists' name.
   (String, String) named(String recording) {
@@ -970,7 +981,7 @@ void contract(Kit kit) {
                 world.terminals,
                 agent.id,
                 'events/permission.jsonl',
-                through: asking,
+                through: asking(),
               );
               ApprovalRequest? pending() => world
                   .agents
@@ -1038,7 +1049,7 @@ void contract(Kit kit) {
                   world.terminals,
                   agent.id,
                   'events/deny.jsonl',
-                  through: asking,
+                  through: asking(),
                 );
                 ApprovalRequest? pending() => world
                     .agents

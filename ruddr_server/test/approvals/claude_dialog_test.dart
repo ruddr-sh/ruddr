@@ -13,9 +13,9 @@ import 'support/approval_world.dart';
 /// Allow chooses its option that agrees, Deny its option that refuses
 /// where the cursor reaches it crossing no Yes, else Esc, its own cancel.
 /// Its screens are its kit's, as hc read them on a probe's live Claude, and
-/// so are the keys that probe pressed and saw take
-/// (tool/live/record_trust.dart): Claude at its prompt after Allow's,
-/// ended, the folder untrusted, after Deny's.
+/// so are the keys that probe pressed and saw take, the live run's trust
+/// step (tool/live/trust.dart): Claude at its prompt after Allow's, ended,
+/// the folder untrusted, after Deny's.
 void main() {
   withServerpod('Claude\'s own dialog', (sessionBuilder, endpoints) {
     final kit = Kit.named('claude');

@@ -1,0 +1,28 @@
+{"type":"file-history-snapshot"}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"Bash ls entry count"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"derived-from"}
+{"type":"data-flow-records"}
+{"isSidechain":false,"type":"system","subtype":"compact_boundary","content":"Conversation compacted","compactMetadata":{"trigger":"manual","preTokens":42644,"postTokens":9169},"uuid":"e1145e2c-9908-43f0-81fe-27c54c4d4b2d","timestamp":"2026-11-30T15:08:32.368Z"}
+{"type":"data-flow-records"}
+{"isSidechain":false,"type":"user","isCompactSummary":true,"uuid":"2bf7a917-6e81-4e55-b6be-bbeea5e040fc","timestamp":"2026-11-30T15:08:32.211Z","message":{"content":"[summary removed by the sanitizer]"}}
+{"isSidechain":false,"type":"user","isMeta":true,"uuid":"6c21ad12-344d-4db5-bbaa-e3e93c736d77","timestamp":"2026-11-30T15:08:29.520Z"}
+{"isSidechain":false,"type":"user","uuid":"5699a118-79d3-4f09-bd13-9023bb03d43e","timestamp":"2026-11-30T15:08:29.520Z"}
+{"isSidechain":false,"type":"user","uuid":"95441f55-4098-453c-89d6-eec90151d387","timestamp":"2026-11-30T15:08:32.455Z"}
+{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"a595d91d-b011-408b-bbbd-d058d650b11c","timestamp":"2026-11-30T15:08:32.234Z"}
+{"isSidechain":false,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"a6e828b7-4c16-4398-88ca-97d6f1c8bd3f","timestamp":"2026-11-30T15:08:32.234Z"}
+{"isSidechain":false,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"60b40b35-3dca-4dcc-86fc-571ddc653aaf","timestamp":"2026-11-30T15:08:32.234Z"}
+{"isSidechain":false,"attachment":{"type":"mcp_instructions_delta"},"type":"attachment","uuid":"d01d9698-ae9f-48fc-84c4-fcb89f71f29c","timestamp":"2026-11-30T15:08:32.234Z"}
+{"isSidechain":false,"attachment":{"type":"environment"},"type":"attachment","uuid":"c3e90a08-66f9-47cc-b582-c6c19ffca05f","timestamp":"2026-11-30T15:08:32.234Z"}
+{"isSidechain":false,"attachment":{"type":"model"},"type":"attachment","uuid":"a900aefc-7c38-41de-8411-a09602cdfcd7","timestamp":"2026-11-30T15:08:32.234Z"}
+{"isSidechain":false,"attachment":{"type":"hook_success"},"type":"attachment","uuid":"653daed6-5ba8-4086-9458-a86d7aa664b8","timestamp":"2026-11-30T15:08:32.245Z"}
+{"type":"last-prompt"}
+{"type":"ai-title","aiTitle":"Bash ls entry count"}
+{"type":"mode"}
+{"type":"permission-mode"}
+{"type":"session-owner"}
+{"type":"atis-latch"}

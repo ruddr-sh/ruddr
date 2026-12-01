@@ -116,6 +116,11 @@ const claudeTasks = {
   'toolUseResult.task_id',
 };
 
+/// The fields that tell whether a Claude agent's call ran (S189, S246;
+/// commandsHeld in tool/recordings_hold.dart), read whatever the line: its
+/// result's error flag, which a command you denied carries, never words.
+const claudeCommands = {'message.content[].is_error'};
+
 /// The fields that tell a Claude agent's goal (L182), kept on its
 /// `goal_status` attachments alone: those `/goal` writes as it sets or
 /// clears one (`sentinel`), and its Stop hook's as it checks the condition,
@@ -295,10 +300,16 @@ String sanitizeLine(AgentKind kind, String line) {
         (false, true) => {
           ...claudeDrawn,
           ...claudeTasks,
+          ...claudeCommands,
           ...goal,
           ...claudeFailures,
         },
-        (false, false) => {...claudeClassified, ...claudeTasks, ...goal},
+        (false, false) => {
+          ...claudeClassified,
+          ...claudeTasks,
+          ...claudeCommands,
+          ...goal,
+        },
       },
     ),
   );
