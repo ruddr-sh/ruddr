@@ -1196,8 +1196,8 @@ abstract interface class Backend {
   /// notification, or null when it has none.
   Future<Call?> readCall(CallItem item);
 
-  /// Registers the phone's FCM [token] as a push target; registering it
-  /// again keeps one.
+  /// Registers the phone's FCM [token] as a push target, on the platform
+  /// the app runs on; registering it again keeps one.
   Future<void> registerDevice(String token);
 
   /// The server's build and its changes, as its install baked them (S90,

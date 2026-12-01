@@ -378,6 +378,35 @@ void main() {
       );
     });
   });
+
+  group(
+    'Given L84 landed in macOS\' runner, L85 in Linux\'s runner, and L86 in both,',
+    () {
+      setUp(() async {
+        write('ruddr_flutter/macos/Runner/a.swift', '');
+        write('changelog.d/20261112100000-L84.md', '- fix: Fixes A.\n');
+        await commit(at: '2026-11-12T10:00:00Z');
+        write('ruddr_flutter/linux/runner/b.cc', '');
+        write('changelog.d/20261112110000-L85.md', '- fix: Fixes B.\n');
+        await commit(at: '2026-11-12T11:00:00Z');
+        write('ruddr_flutter/macos/Runner/c.swift', '');
+        write('ruddr_flutter/linux/runner/c.cc', '');
+        write('changelog.d/20261112120000-L86.md', '- fix: Fixes C.\n');
+        await commit(at: '2026-11-12T12:00:00Z');
+      });
+
+      test('when the app\'s entries are baked, '
+          'then L84\'s is marked macOS, L85\'s linux, '
+          'and L86\'s neither.', () async {
+        final result = await changelog(['bake', '--for', 'app']);
+
+        expect(
+          {for (final entry in baked(result)) entry['unit']: entry['only']},
+          {'L86': null, 'L85': 'linux', 'L84': 'macOS'},
+        );
+      });
+    },
+  );
 }
 
 /// Runs the tool in [repo] with [arguments].

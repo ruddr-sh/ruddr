@@ -762,7 +762,7 @@ final class CallService {
     );
     for (final watcher in _watchers) {
       // A phone's push stands for it.
-      if (watcher.place?.platform == DevicePlatform.windows) watcher.add(event);
+      if (watcher.onDesktop) watcher.add(event);
     }
     final push = this.push;
     if (push != null) {
@@ -969,6 +969,20 @@ final class _Watcher {
 
   /// Whether its places' stream has ended.
   var ended = false;
+
+  /// Whether its place is a desktop's, which shows a call's notification
+  /// itself (SPEC §24): Windows, macOS or Linux. A phone's push stands for
+  /// one on Android or iOS, and an app on a platform this server doesn't
+  /// know gets none, as before it knew macOS, Linux and iOS (S272).
+  bool get onDesktop => switch (place?.platform) {
+    DevicePlatform.windows ||
+    DevicePlatform.macOS ||
+    DevicePlatform.linux => true,
+    DevicePlatform.android ||
+    DevicePlatform.iOS ||
+    DevicePlatform.unknown ||
+    null => false,
+  };
 
   /// Whether it's in front at [now]: its place says so, sent within
   /// [fresh], its stream still open.

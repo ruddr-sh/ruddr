@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -288,11 +289,12 @@ void _usePush(WidgetRef ref, ObjectRef<DecisionShows> shows) {
 }
 
 /// Where the app is now, for the server's routing (calls.md, *A42's
-/// answers*), with the chat its window shows, where decisions show as
-/// [shows] says. On Windows, in front while its window has the focus and
-/// the PC is in use: input in the last [awayAfter], and unlocked, read
-/// every [presenceRead] while it has the focus. On the phone, in front
-/// while the app shows.
+/// answers*), on the platform it runs on, with the chat its window shows,
+/// where decisions show as [shows] says. On a desktop, in front while its
+/// window has the focus and the PC is in use: input in the last
+/// [awayAfter], and unlocked, read every [presenceRead] while it has the
+/// focus, where the PC's presence is read, as on Windows. On the phone, in
+/// front while the app shows.
 AppPlace usePlace(WidgetRef ref, DecisionShows shows) {
   final frame = ref.watch(windowFrameProvider);
   final focused = useValueListenable(frame?.focused ?? _noWindow);
@@ -302,16 +304,11 @@ AppPlace usePlace(WidgetRef ref, DecisionShows shows) {
     reading: frame != null && focused,
   );
   final chat = ref.watch(shownChatProvider(shows));
-  if (frame != null) {
-    return AppPlace(
-      platform: AppPlatform.windows,
-      front: focused && present,
-      chat: chat,
-    );
-  }
   return AppPlace(
-    platform: AppPlatform.android,
-    front: lifecycle == null || lifecycle == AppLifecycleState.resumed,
+    platform: defaultTargetPlatform,
+    front: frame != null
+        ? focused && present
+        : lifecycle == null || lifecycle == AppLifecycleState.resumed,
     chat: chat,
   );
 }

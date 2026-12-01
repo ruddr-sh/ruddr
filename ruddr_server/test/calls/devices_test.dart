@@ -35,6 +35,76 @@ void main() {
         });
       });
 
+      group(
+        'when the Mac\'s app registers the token "mac-1" on macOS, and a Linux desktop\'s app "linux-1" on Linux,',
+        () {
+          late List<Device> devices;
+
+          setUp(() async {
+            await endpoints.devices.register(
+              sessionBuilder,
+              DevicePlatform.macOS,
+              'mac-1',
+            );
+            await endpoints.devices.register(
+              sessionBuilder,
+              DevicePlatform.linux,
+              'linux-1',
+            );
+            devices = await Device.db.find(
+              sessionBuilder.build(),
+              orderBy: (t) => t.fcmToken,
+            );
+          });
+
+          test(
+            'then each device reads back on its own platform, not unknown.',
+            () {
+              expect(
+                [
+                  for (final device in devices)
+                    (device.fcmToken, device.platform),
+                ],
+                [
+                  ('linux-1', DevicePlatform.linux),
+                  ('mac-1', DevicePlatform.macOS),
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'when an app from another build registers the token "later-1" naming its platform "visionOS", a name this server doesn\'t know, its call\'s JSON dispatched as the server dispatches one,',
+        () {
+          late List<Device> devices;
+
+          setUp(() async {
+            final session = sessionBuilder.build();
+            final call = await session.serverpod.endpoints.getMethodCallContext(
+              createSessionCallback: (_) => session,
+              endpointPath: 'devices',
+              methodName: 'register',
+              parameters: {'platform': 'visionOS', 'fcmToken': 'later-1'},
+              serializationManager: Protocol(),
+            );
+            await call.method.call(session, call.arguments);
+            devices = await Device.db.find(sessionBuilder.build());
+          });
+
+          test('then it registers all the same, on unknown.', () {
+            expect(
+              [
+                for (final device in devices)
+                  (device.fcmToken, device.platform),
+              ],
+              [('later-1', DevicePlatform.unknown)],
+            );
+          });
+        },
+      );
+
       group('when a phone registers a blank token,', () {
         late Object? failure;
         late List<Device> devices;

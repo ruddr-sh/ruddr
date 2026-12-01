@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 import 'dart:ui' show Color;
 
+import 'package:flutter/foundation.dart' show TargetPlatform;
+
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../model/agents.dart';
@@ -2796,13 +2798,21 @@ wire.CallType wireCallTypeOf(CallType type) => switch (type) {
 
 /// [place] as the server takes it.
 wire.AppPlace appPlaceOf(AppPlace place) => wire.AppPlace(
-  platform: switch (place.platform) {
-    AppPlatform.windows => wire.DevicePlatform.windows,
-    AppPlatform.android => wire.DevicePlatform.android,
-  },
+  platform: devicePlatformOf(place.platform),
   front: place.front,
   chatId: place.chat?.value,
 );
+
+/// [platform], what the app runs on, as the server names it (S272).
+wire.DevicePlatform devicePlatformOf(TargetPlatform platform) =>
+    switch (platform) {
+      TargetPlatform.windows => wire.DevicePlatform.windows,
+      TargetPlatform.macOS => wire.DevicePlatform.macOS,
+      TargetPlatform.linux => wire.DevicePlatform.linux,
+      TargetPlatform.android => wire.DevicePlatform.android,
+      TargetPlatform.iOS => wire.DevicePlatform.iOS,
+      TargetPlatform.fuchsia => wire.DevicePlatform.unknown,
+    };
 
 /// [event], the live terminal's envelope (S142), as the app's own: null for
 /// a kind the app doesn't know, or one missing what its kind tells.

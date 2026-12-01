@@ -47,6 +47,18 @@ const l56 = Change(
   text: 'Opens a page on the phone.',
   only: ChangeOnly.phone,
 );
+const l90 = Change(
+  file: '20261111130000-L90.md',
+  kind: ChangeKind.fixed,
+  text: 'Keeps the window\'s buttons beside the rail on a Mac.',
+  only: ChangeOnly.macOS,
+);
+const l91 = Change(
+  file: '20261111140000-L91.md',
+  kind: ChangeKind.fixed,
+  text: 'Keeps the window\'s size between starts on Linux.',
+  only: ChangeOnly.linux,
+);
 
 /// The server's, as it says it runs them: S86 and S83 new, and S72, which
 /// landed with the client too, so the app carries it as well.
@@ -266,6 +278,48 @@ void main() {
 
       expect(start.newsNode?.changes, [l56, l81]);
     });
+
+    test('when b2 starts on a Mac carrying L90, for macOS alone, and L81, '
+        'then What\'s new shows L81 and L90.', () async {
+      final start = await KnownChanges.load(
+        build: 'b2',
+        asset: bakedAsset([l90, l81, l80]),
+        kept: kept,
+        now: nextRan,
+        platform: TargetPlatform.macOS,
+      );
+
+      expect(start.newsNode?.changes, [l81, l90]);
+    });
+
+    test('when b2 starts on Windows carrying L90, for macOS alone, and L81, '
+        'then What\'s new shows L81 alone.', () async {
+      final start = await KnownChanges.load(
+        build: 'b2',
+        asset: bakedAsset([l90, l81, l80]),
+        kept: kept,
+        now: nextRan,
+        platform: TargetPlatform.windows,
+      );
+
+      expect(start.newsNode?.changes, [l81]);
+    });
+
+    test(
+      'when b2 starts on Linux carrying L91, for Linux alone, L90, for macOS alone, and L81, '
+      'then What\'s new shows L81 and L91.',
+      () async {
+        final start = await KnownChanges.load(
+          build: 'b2',
+          asset: bakedAsset([l91, l90, l81, l80]),
+          kept: kept,
+          now: nextRan,
+          platform: TargetPlatform.linux,
+        );
+
+        expect(start.newsNode?.changes, [l81, l91]);
+      },
+    );
 
     test('when b2 starts without its asset, as a build of your own, '
         'then it shows nothing and the device keeps b1 alone.', () async {

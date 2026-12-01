@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/model/call.dart';
@@ -39,7 +40,7 @@ List<(wire.DevicePlatform, bool, int?)> placesOn(
 
 /// The app reading Search's chat, in front on Windows.
 const readingSearch = AppPlace(
-  platform: AppPlatform.windows,
+  platform: TargetPlatform.windows,
   front: true,
   chat: ChatId(2),
 );
@@ -121,7 +122,7 @@ void main() {
       () async {
         places.add(
           const AppPlace(
-            platform: AppPlatform.windows,
+            platform: TargetPlatform.windows,
             front: true,
             chat: ChatId(4),
           ),
@@ -203,6 +204,67 @@ void main() {
 
     expect(api.calls, [
       ['registerDevice', wire.DevicePlatform.android, 'fcm-token-1'],
+    ]);
+  });
+
+  group('Given an iPhone with an FCM token,', () {
+    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.iOS);
+
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    test('when it registers the token, '
+        'then the server registers it as an iOS push target.', () async {
+      final api = FakeApi();
+
+      await backendOver(api).registerDevice('fcm-token-2');
+
+      expect(api.calls, [
+        ['registerDevice', wire.DevicePlatform.iOS, 'fcm-token-2'],
+      ]);
+    });
+  });
+
+  test('Given the app in front on a Linux desktop, reading Search, '
+      'when it watches the calls, '
+      'then the server hears its place on Linux.', () async {
+    final api = FakeApi();
+    final places = StreamController<AppPlace>();
+    addTearDown(places.close);
+    Heard(backendOver(api).watchCalls(places.stream));
+
+    places.add(
+      const AppPlace(
+        platform: TargetPlatform.linux,
+        front: true,
+        chat: ChatId(2),
+      ),
+    );
+    await pumpEventQueue();
+
+    expect(placesOn(api.callWatches.single), [
+      (wire.DevicePlatform.linux, true, 2),
+    ]);
+  });
+
+  test('Given the app in front on a Mac, reading Search, '
+      'when it watches the calls, '
+      'then the server hears its place on macOS.', () async {
+    final api = FakeApi();
+    final places = StreamController<AppPlace>();
+    addTearDown(places.close);
+    Heard(backendOver(api).watchCalls(places.stream));
+
+    places.add(
+      const AppPlace(
+        platform: TargetPlatform.macOS,
+        front: true,
+        chat: ChatId(2),
+      ),
+    );
+    await pumpEventQueue();
+
+    expect(placesOn(api.callWatches.single), [
+      (wire.DevicePlatform.macOS, true, 2),
     ]);
   });
 }

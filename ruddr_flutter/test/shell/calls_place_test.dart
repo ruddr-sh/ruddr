@@ -42,9 +42,10 @@ Future<void> startOnPhone(WidgetTester tester, FakeBackend backend) async {
   await deliver(tester);
 }
 
-/// Where the desktop app is, in front or behind, reading Search or no chat.
+/// Where the desktop app is on Windows, in front or behind, reading Search
+/// or no chat.
 AppPlace onWindows({required bool front, bool search = false}) => AppPlace(
-  platform: AppPlatform.windows,
+  platform: TargetPlatform.windows,
   front: front,
   chat: search ? ChatState.search.id : null,
 );
@@ -60,7 +61,7 @@ void main() {
     await startOnDesktop(tester, backend, frame: FakeFrame());
 
     expect(backend.places, [onWindows(front: true)]);
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('Given the desktop app in front, reading no chat, '
       "when Search's chat opens, "
@@ -71,7 +72,7 @@ void main() {
     await showChat(tester, ChatState.search.id);
 
     expect(backend.places.last, onWindows(front: true, search: true));
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets("Given the desktop app in front, reading Search's chat, "
       'when its window loses the focus to another app, '
@@ -85,7 +86,7 @@ void main() {
     await deliver(tester);
 
     expect(backend.places.last, onWindows(front: false, search: true));
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets("Given the desktop app behind another app, on Search's chat, "
       'when its window takes the focus back, '
@@ -101,7 +102,7 @@ void main() {
     await deliver(tester);
 
     expect(backend.places.last, onWindows(front: true, search: true));
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets("Given the desktop app in front, reading Search's chat, "
       'when a minute passes with nothing changed, '
@@ -115,7 +116,7 @@ void main() {
     await deliver(tester);
 
     expect(backend.places.skip(told), [onWindows(front: true, search: true)]);
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets(
     'Given a focused desktop window on a PC whose last input was just under 5 minutes ago, '
@@ -139,6 +140,7 @@ void main() {
 
       expect(backend.places.last, onWindows(front: false));
     },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 
   testWidgets('Given a focused desktop window on a PC in use, '
@@ -158,7 +160,7 @@ void main() {
     await deliver(tester);
 
     expect(backend.places.last, onWindows(front: false));
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('Given a focused desktop window on a PC left for over 5 minutes, '
       'when its input comes back and 5 seconds pass, '
@@ -177,7 +179,7 @@ void main() {
     await deliver(tester);
 
     expect(backend.places, [onWindows(front: false), onWindows(front: true)]);
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets("Given the desktop app in front, reading Search's chat, "
       "when Larch's project view opens over it, "
@@ -189,7 +191,49 @@ void main() {
     await showProject(tester, Projects.larch.id);
 
     expect(backend.places.last, onWindows(front: true));
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('Given a desktop window on a Mac that has the focus, '
+      'when the app starts, '
+      'then it tells the server it is in front on macOS, reading no chat.', (
+    tester,
+  ) async {
+    final backend = callsBackend();
+
+    await startOnDesktop(tester, backend, frame: FakeFrame());
+
+    expect(backend.places, [
+      const AppPlace(platform: TargetPlatform.macOS, front: true),
+    ]);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('Given a desktop window on Linux that has the focus, '
+      'when the app starts, '
+      'then it tells the server it is in front on Linux, reading no chat.', (
+    tester,
+  ) async {
+    final backend = callsBackend();
+
+    await startOnDesktop(tester, backend, frame: FakeFrame());
+
+    expect(backend.places, [
+      const AppPlace(platform: TargetPlatform.linux, front: true),
+    ]);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('Given the phone app shown on an iPhone, '
+      'when it starts on Home, '
+      'then it tells the server it is in front on iOS, reading no chat.', (
+    tester,
+  ) async {
+    final backend = callsBackend();
+
+    await startOnPhone(tester, backend);
+
+    expect(backend.places, [
+      const AppPlace(platform: TargetPlatform.iOS, front: true),
+    ]);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('Given the phone app shown, '
       'when it starts on Home, '
@@ -201,7 +245,7 @@ void main() {
     await startOnPhone(tester, backend);
 
     expect(backend.places, [
-      const AppPlace(platform: AppPlatform.android, front: true),
+      const AppPlace(platform: TargetPlatform.android, front: true),
     ]);
   });
 
@@ -216,7 +260,7 @@ void main() {
 
     expect(
       backend.places.last,
-      const AppPlace(platform: AppPlatform.android, front: false),
+      const AppPlace(platform: TargetPlatform.android, front: false),
     );
   });
 
@@ -233,7 +277,7 @@ void main() {
 
     expect(
       backend.places.last,
-      const AppPlace(platform: AppPlatform.android, front: true),
+      const AppPlace(platform: TargetPlatform.android, front: true),
     );
   });
 
@@ -252,7 +296,7 @@ void main() {
     expect(
       backend.places.last,
       AppPlace(
-        platform: AppPlatform.android,
+        platform: TargetPlatform.android,
         front: true,
         chat: ChatState.search.id,
       ),
@@ -278,7 +322,7 @@ void main() {
       expect(
         backend.places.last,
         AppPlace(
-          platform: AppPlatform.android,
+          platform: TargetPlatform.android,
           front: true,
           chat: ChatState.search.id,
         ),
@@ -300,12 +344,12 @@ void main() {
     expect(
       backend.places.last,
       AppPlace(
-        platform: AppPlatform.windows,
+        platform: TargetPlatform.windows,
         front: true,
         chat: ChatState.observacoes.id,
       ),
     );
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets(
     "Given the desktop app in front, reading Search's chat in a window as wide as a drawing, "
@@ -325,6 +369,7 @@ void main() {
       expect(inChatArea('Search').hitTestable(), findsOneWidget);
       expect(backend.places.last, onWindows(front: true, search: true));
     },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 
   testWidgets(
@@ -346,11 +391,12 @@ void main() {
       expect(
         backend.places.last,
         AppPlace(
-          platform: AppPlatform.windows,
+          platform: TargetPlatform.windows,
           front: true,
           chat: ChatState.observacoes.id,
         ),
       );
     },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 }

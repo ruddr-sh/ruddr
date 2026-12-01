@@ -148,6 +148,72 @@ void main() {
       });
     });
 
+    group(
+      'Given the Mac\'s app, a Linux desktop\'s, an iPhone\'s, and one on a platform this server doesn\'t know, all behind,',
+      () {
+        late CallWorld world;
+        late AgentView agent;
+        late Watching mac;
+        late Watching linux;
+        late Watching iPhone;
+        late Watching unknown;
+
+        setUp(() async {
+          world = await CallWorld.start(sessionBuilder);
+          agent = await world.launch();
+          mac = watchAs(
+            world,
+            AppPlace(platform: DevicePlatform.macOS, front: false),
+          );
+          linux = watchAs(
+            world,
+            AppPlace(platform: DevicePlatform.linux, front: false),
+          );
+          iPhone = watchAs(
+            world,
+            AppPlace(platform: DevicePlatform.iOS, front: false),
+          );
+          unknown = watchAs(
+            world,
+            AppPlace(platform: DevicePlatform.unknown, front: false),
+          );
+        });
+
+        group('when a chat\'s agent reports the error "API Error: 500",', () {
+          setUp(() async {
+            await world.statusOf(agent, 'error', msg: 'API Error: 500');
+            await world.made();
+          });
+
+          test(
+            'then the Mac\'s app and the Linux desktop\'s each get it as a notification, as Windows does.',
+            () {
+              expect(
+                [
+                  for (final desktop in [mac, linux])
+                    [
+                      for (final call in desktop.calls)
+                        (call.type, call.chatId, call.showAs),
+                    ],
+                ],
+                [
+                  [(CallType.stopped, agent.chatId, CallShow.notification)],
+                  [(CallType.stopped, agent.chatId, CallShow.notification)],
+                ],
+              );
+            },
+          );
+
+          test(
+            'then the iPhone\'s stream gets nothing, as Android\'s, and neither does the unknown one\'s.',
+            () {
+              expect([...iPhone.calls, ...unknown.calls], isEmpty);
+            },
+          );
+        });
+      },
+    );
+
     group('Given the phone in front, and the desktop app behind,', () {
       late CallWorld world;
       late AgentView agent;

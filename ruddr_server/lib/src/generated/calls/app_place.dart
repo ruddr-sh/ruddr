@@ -43,8 +43,8 @@ abstract class AppPlace
 
   _i8jthai3.DevicePlatform platform;
 
-  /// In front: on Windows, its window has focus and the PC had input in
-  /// the last 5 minutes, unlocked; on the phone, the app shows.
+  /// In front: on a desktop, its window has focus, and on Windows the PC
+  /// had input in the last 5 minutes, unlocked; on a phone, the app shows.
   bool front;
 
   /// The chat it shows, in front or behind; null for none.

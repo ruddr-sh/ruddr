@@ -2978,7 +2978,7 @@ final class ServerBackend implements Backend {
 
   @override
   Future<void> registerDevice(String token) =>
-      _api.registerDevice(wire.DevicePlatform.android, token);
+      _api.registerDevice(devicePlatformOf(defaultTargetPlatform), token);
 
   @override
   Future<ServerChanges> serverChanges() async =>

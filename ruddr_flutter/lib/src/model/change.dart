@@ -32,8 +32,9 @@ enum ChangeKind {
 }
 
 /// The one platform a change ships on, when the commit that landed it
-/// changed what that platform alone ships.
-enum ChangeOnly { phone, windows }
+/// changed what that platform alone ships: the phone, Android, until an
+/// iPhone's app has code of its own (S272); Windows, macOS or Linux.
+enum ChangeOnly { phone, windows, macOS, linux }
 
 /// One entry of the changelog: its sentence for you, its kind, the file it
 /// came from, which names it among the entries shown, and what landed it.
@@ -71,11 +72,13 @@ class Change {
   final bool server;
 
   /// Whether it ships on [platform]: one for the phone alone on Android,
-  /// one for Windows alone on Windows, and any other on both.
+  /// one for Windows, macOS or Linux alone there, and any other on all.
   bool shipsOn(TargetPlatform platform) => switch (only) {
     null => true,
     ChangeOnly.phone => platform == TargetPlatform.android,
     ChangeOnly.windows => platform == TargetPlatform.windows,
+    ChangeOnly.macOS => platform == TargetPlatform.macOS,
+    ChangeOnly.linux => platform == TargetPlatform.linux,
   };
 
   @override
@@ -156,6 +159,8 @@ List<Change> changesIn(String json) {
           only: switch (entry['only']) {
             'phone' => ChangeOnly.phone,
             'windows' => ChangeOnly.windows,
+            'macOS' => ChangeOnly.macOS,
+            'linux' => ChangeOnly.linux,
             _ => null,
           },
         ),

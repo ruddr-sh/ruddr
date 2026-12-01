@@ -275,6 +275,8 @@ const _platforms = {
     'ruddr_flutter/windows/',
     'ruddr_flutter/third_party/flutter_inappwebview_windows/',
   ],
+  'macOS': ['ruddr_flutter/macos/'],
+  'linux': ['ruddr_flutter/linux/'],
 };
 
 /// The tests in the parts' folders, which no platform ships.
@@ -401,8 +403,8 @@ Future<_Landing> _landing(String line) async {
   );
 }
 
-/// `phone` or `windows` when [landing] changed what that platform alone
-/// ships, else null.
+/// `phone`, `windows`, `macOS` or `linux` when [landing] changed what that
+/// platform alone ships, else null.
 String? _platformOf(_Landing landing) {
   final shipped = [
     for (final path in landing.paths)

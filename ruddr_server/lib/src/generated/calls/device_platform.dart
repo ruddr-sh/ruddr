@@ -12,11 +12,16 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:serverpod/serverpod.dart' as _is;
 
-/// What an app runs on: the desktop's Windows, or the phone's Android.
+/// What an app runs on: a desktop's Windows, macOS or Linux, or a phone's
+/// Android or iOS (platform.md, *macOS*). A name the reader doesn't know, as
+/// one from a later build, reads as unknown.
 enum DevicePlatform implements _is.SerializableModel {
   windows,
   android,
-  unknown;
+  unknown,
+  macOS,
+  linux,
+  iOS;
 
   static DevicePlatform fromJson(String name) {
     switch (name) {
@@ -26,6 +31,12 @@ enum DevicePlatform implements _is.SerializableModel {
         return DevicePlatform.android;
       case 'unknown':
         return DevicePlatform.unknown;
+      case 'macOS':
+        return DevicePlatform.macOS;
+      case 'linux':
+        return DevicePlatform.linux;
+      case 'iOS':
+        return DevicePlatform.iOS;
       default:
         return DevicePlatform.unknown;
     }
