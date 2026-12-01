@@ -7,7 +7,6 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
-import '../widgets/tip.dart';
 import 'time.dart';
 
 // Blame on the cursor's line (A153; review.md, *Round 4*): who wrote it,
@@ -244,13 +243,10 @@ class CodeBlameCard extends StatelessWidget {
                   ),
                 const Spacer(),
                 if (onHistory case final onHistory?)
-                  Tip(
-                    tip: historyLabel,
-                    child: IconButtonGhost(
-                      glyph: Glyphs.commit,
-                      label: historyLabel,
-                      onPressed: onHistory,
-                    ),
+                  IconButtonGhost(
+                    glyph: Glyphs.commit,
+                    label: historyLabel,
+                    onPressed: onHistory,
                   ),
               ],
             ),

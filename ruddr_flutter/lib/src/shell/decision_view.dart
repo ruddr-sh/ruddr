@@ -1151,13 +1151,10 @@ class HistoryButton extends ConsumerWidget {
   const HistoryButton({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Tooltip(
-    message: 'History',
-    child: IconButtonGhost(
-      glyph: Glyphs.history,
-      label: 'History',
-      onPressed: ref.read(sidePanelProvider.notifier).history,
-    ),
+  Widget build(BuildContext context, WidgetRef ref) => IconButtonGhost(
+    glyph: Glyphs.history,
+    label: 'History',
+    onPressed: ref.read(sidePanelProvider.notifier).history,
   );
 }
 
@@ -1190,13 +1187,10 @@ class BackButtonGhost extends ConsumerWidget {
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Tooltip(
-    message: label,
-    child: IconButtonGhost(
-      glyph: Glyphs.back,
-      label: label,
-      onPressed: onPressed ?? ref.read(sidePanelProvider.notifier).back,
-    ),
+  Widget build(BuildContext context, WidgetRef ref) => IconButtonGhost(
+    glyph: Glyphs.back,
+    label: label,
+    onPressed: onPressed ?? ref.read(sidePanelProvider.notifier).back,
   );
 }
 

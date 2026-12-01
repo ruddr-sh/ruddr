@@ -6,7 +6,6 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/project.dart';
-import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
@@ -162,7 +161,6 @@ class FindField extends HookWidget {
       onChanged('');
     }
 
-    final desktop = FormFactor.of(context) != FormFactor.phone;
     final x = IconButtonGhost(
       glyph: Glyphs.x,
       label: clearLabel,
@@ -218,7 +216,7 @@ class FindField extends HookWidget {
                     controller: controller,
                     focus: focus,
                     written: written,
-                    clear: desktop ? Tooltip(message: clearLabel, child: x) : x,
+                    clear: x,
                   ),
                 ),
               ),

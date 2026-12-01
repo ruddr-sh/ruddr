@@ -753,14 +753,11 @@ class _NoteDialog extends HookConsumerWidget {
             ],
           ),
         ),
-        Tooltip(
-          message: 'Close',
-          child: IconButtonGhost(
-            glyph: Glyphs.x,
-            label: 'Close',
-            color: palette.ink3,
-            onPressed: notes.close,
-          ),
+        IconButtonGhost(
+          glyph: Glyphs.x,
+          label: 'Close',
+          color: palette.ink3,
+          onPressed: notes.close,
         ),
       ],
     );
@@ -877,13 +874,10 @@ class _NoteDialog extends HookConsumerWidget {
               Flexible(child: messageBox),
               Row(
                 children: [
-                  Tooltip(
-                    message: 'Attach an image',
-                    child: IconButtonGhost(
-                      glyph: Glyphs.clip,
-                      label: 'Attach an image',
-                      onPressed: () => pick.value = Object(),
-                    ),
+                  IconButtonGhost(
+                    glyph: Glyphs.clip,
+                    label: 'Attach an image',
+                    onPressed: () => pick.value = Object(),
                   ),
                   const Spacer(),
                   Button(

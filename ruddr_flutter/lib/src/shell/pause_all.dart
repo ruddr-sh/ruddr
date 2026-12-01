@@ -15,7 +15,6 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
-import '../widgets/tip.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'interrupted.dart';
@@ -1009,21 +1008,17 @@ class PausingRow extends HookConsumerWidget {
         ),
         if (resumes) ...[
           const SizedBox(width: 6),
-          Tip(
-            tip: _resumeNow,
-            excludeFromSemantics: true,
-            child: IconButtonGhost(
-              glyph: Glyphs.resume,
-              label: _resumeNow,
-              onPressed: () => unawaited(
-                ref
-                    .read(backendProvider)
-                    .resumeInterrupted(chat.id)
-                    .catchError(
-                      (Object error, StackTrace stack) =>
-                          _report(error, stack, 'while resuming a held agent'),
-                    ),
-              ),
+          IconButtonGhost(
+            glyph: Glyphs.resume,
+            label: _resumeNow,
+            onPressed: () => unawaited(
+              ref
+                  .read(backendProvider)
+                  .resumeInterrupted(chat.id)
+                  .catchError(
+                    (Object error, StackTrace stack) =>
+                        _report(error, stack, 'while resuming a held agent'),
+                  ),
             ),
           ),
         ],

@@ -18,7 +18,6 @@ import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
-import '../widgets/tip.dart';
 import 'bring_in.dart';
 import 'chat_filter.dart';
 import 'chat_list.dart';
@@ -135,15 +134,12 @@ class PlusMenu extends HookConsumerWidget {
     // as narrow keeps its corner (A112).
     final sheetNote = phone && ref.watch(onPhoneProvider);
     final plus = Popover(
-      anchor: (context, toggle) => Tip(
-        tip: 'New',
+      anchor: (context, toggle) => IconButtonGhost(
+        glyph: Glyphs.plus,
+        label: 'New',
         keys: Keys.newChat,
-        child: IconButtonGhost(
-          glyph: Glyphs.plus,
-          label: 'New',
-          small: small,
-          onPressed: toggle,
-        ),
+        small: small,
+        onPressed: toggle,
       ),
       panel: (context, close) => MenuPanel(
         width: 300,

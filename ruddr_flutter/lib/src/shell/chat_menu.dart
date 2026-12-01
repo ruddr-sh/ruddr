@@ -24,7 +24,6 @@ import '../widgets/state_fade.dart';
 import '../widgets/toast.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/zoom.dart';
-import '../widgets/tip.dart';
 import 'call_toast.dart';
 import 'chat_list.dart';
 import 'chat_threads.dart' show newThreadAskProvider;
@@ -563,14 +562,11 @@ class ChatMenuButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ChatMenu(
     chat: chat,
-    anchor: (context, toggle) => Tip(
-      tip: 'More',
-      child: IconButtonGhost(
-        glyph: Glyphs.more,
-        label: 'More',
-        small: !appBar,
-        onPressed: toggle,
-      ),
+    anchor: (context, toggle) => IconButtonGhost(
+      glyph: Glyphs.more,
+      label: 'More',
+      small: !appBar,
+      onPressed: toggle,
     ),
   );
 }

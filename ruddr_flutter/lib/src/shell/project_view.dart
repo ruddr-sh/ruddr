@@ -24,7 +24,6 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
-import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
@@ -1018,16 +1017,13 @@ class ViewPlus extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => Tip(
-    tip: label,
+  Widget build(BuildContext context) => IconButtonGhost(
+    glyph: Glyphs.plus,
+    label: label,
     keys: keys,
-    child: IconButtonGhost(
-      glyph: Glyphs.plus,
-      label: label,
-      // At the phone's app bar's size there, as its other buttons.
-      small: FormFactor.of(context) != FormFactor.phone,
-      onPressed: onPressed,
-    ),
+    // At the phone's app bar's size there, as its other buttons.
+    small: FormFactor.of(context) != FormFactor.phone,
+    onPressed: onPressed,
   );
 }
 
@@ -1400,6 +1396,7 @@ class NoteCard extends HookConsumerWidget {
     final desktop = FormFactor.of(context) != FormFactor.phone;
     // A flag's actions on the phone stand at its foot, at the phone's size.
     final atFoot = !desktop && note.isFlag;
+    // Copy isn't an icon button, which tips by itself.
     Widget tipped(String tip, Widget button) =>
         desktop ? Tooltip(message: tip, child: button) : button;
     final titleLine =
@@ -1420,14 +1417,11 @@ class NoteCard extends HookConsumerWidget {
         Popover(
           sheetWidth: SendNoteSheet.width,
           onOpen: (shown) => sending.value = shown,
-          anchor: (context, toggle) => tipped(
-            SendNoteSheet.title,
-            IconButtonGhost(
-              glyph: Glyphs.message,
-              label: SendNoteSheet.title,
-              small: !atFoot,
-              onPressed: toggle,
-            ),
+          anchor: (context, toggle) => IconButtonGhost(
+            glyph: Glyphs.message,
+            label: SendNoteSheet.title,
+            small: !atFoot,
+            onPressed: toggle,
           ),
           panel: (context, close) => SendNoteSheet(note: note, close: close),
         ),
@@ -1435,25 +1429,19 @@ class NoteCard extends HookConsumerWidget {
           Popover(
             sheetWidth: PostIssueSheet.width,
             onOpen: (shown) => posting.value = shown,
-            anchor: (context, toggle) => tipped(
-              PostIssueSheet.title,
-              IconButtonGhost(
-                glyph: Glyphs.issue,
-                label: PostIssueSheet.title,
-                small: !atFoot,
-                onPressed: toggle,
-              ),
+            anchor: (context, toggle) => IconButtonGhost(
+              glyph: Glyphs.issue,
+              label: PostIssueSheet.title,
+              small: !atFoot,
+              onPressed: toggle,
             ),
             panel: (context, close) => PostIssueSheet(note: note, close: close),
           ),
-        tipped(
-          'Delete',
-          IconButtonGhost(
-            glyph: Glyphs.trash,
-            label: 'Delete',
-            small: !atFoot,
-            onPressed: () => notifier.delete(note.id),
-          ),
+        IconButtonGhost(
+          glyph: Glyphs.trash,
+          label: 'Delete',
+          small: !atFoot,
+          onPressed: () => notifier.delete(note.id),
         ),
       ],
     );
@@ -1671,14 +1659,11 @@ class NoteCard extends HookConsumerWidget {
                                     padding: const EdgeInsets.only(top: 6),
                                     child: Row(
                                       children: [
-                                        tipped(
-                                          'Attach an image',
-                                          IconButtonGhost(
-                                            glyph: Glyphs.clip,
-                                            label: 'Attach an image',
-                                            onPressed: () =>
-                                                pick.value = Object(),
-                                          ),
+                                        IconButtonGhost(
+                                          glyph: Glyphs.clip,
+                                          label: 'Attach an image',
+                                          onPressed: () =>
+                                              pick.value = Object(),
                                         ),
                                       ],
                                     ),

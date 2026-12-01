@@ -250,14 +250,11 @@ class _MarginHead extends ConsumerWidget {
     // It says where it goes, up to the page (navigation.md, *‹ goes up one
     // level*; A79).
     const closing = 'Back to the page';
-    final close = Tooltip(
-      message: closing,
-      child: IconButtonGhost(
-        glyph: Glyphs.x,
-        label: closing,
-        color: palette.ink3,
-        onPressed: onClose,
-      ),
+    final close = IconButtonGhost(
+      glyph: Glyphs.x,
+      label: closing,
+      color: palette.ink3,
+      onPressed: onClose,
     );
     final Widget parts;
     if (shows case PageQuestionShows(:final question)) {

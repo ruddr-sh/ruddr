@@ -25,6 +25,7 @@ import 'package:ruddr_flutter/src/shell/agent_card.dart' show AgentValue;
 import '../shell/agent_card_test.dart' show agentValue, openAgents;
 import '../support/app.dart' show newChatDoor;
 import '../support/fixtures.dart';
+import '../support/keys.dart' show tipSays;
 import '../support/motion.dart';
 import '../support/phone.dart';
 
@@ -109,6 +110,24 @@ void main() {
       await tester.pump();
 
       expect(presses, ['New chat']);
+    });
+
+    testWidgets('when you press long 20 px right of its centre, '
+        'then its tip says New chat.', (tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpOnGround(
+        tester,
+        Stack(
+          children: [
+            Positioned(left: 100, top: 100, child: button('New chat', [])),
+          ],
+        ),
+      );
+
+      await tester.longPressAt(const Offset(112 + 20, 112));
+      await tester.pump();
+
+      expect(tipSays(buttonOf('New chat'), 'New chat'), findsOneWidget);
     });
 
     testWidgets('when you tap 23 px right of its centre and 23 px below it, '

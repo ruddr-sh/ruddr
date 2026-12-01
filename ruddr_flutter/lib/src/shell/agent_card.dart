@@ -1119,16 +1119,12 @@ class SubscriptionRow extends StatelessWidget {
               height: sheet ? SheetSizes.tabs : 24,
             ),
           ),
-          Tip(
-            tip: pin,
-            excludeFromSemantics: true,
-            child: IconButtonGhost(
-              glyph: Glyphs.pinTo,
-              label: pin,
-              small: false,
-              on: pinned,
-              onPressed: () => onPin(!pinned),
-            ),
+          IconButtonGhost(
+            glyph: Glyphs.pinTo,
+            label: pin,
+            small: false,
+            on: pinned,
+            onPressed: () => onPin(!pinned),
           ),
         ],
       ),

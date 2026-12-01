@@ -560,22 +560,13 @@ class _Resolve extends ConsumerWidget {
   final String note;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final button = IconButtonGhost(
-      glyph: Glyphs.check,
-      label: 'Resolve',
-      onPressed: () => unawaited(
-        _resolveIn(
-          ProviderScope.containerOf(context, listen: false),
-          page,
-          note,
-        ),
-      ),
-    );
-    return FormFactor.of(context) == FormFactor.phone
-        ? button
-        : Tooltip(message: 'Resolve', child: button);
-  }
+  Widget build(BuildContext context, WidgetRef ref) => IconButtonGhost(
+    glyph: Glyphs.check,
+    label: 'Resolve',
+    onPressed: () => unawaited(
+      _resolveIn(ProviderScope.containerOf(context, listen: false), page, note),
+    ),
+  );
 }
 
 /// Resolves your note [note] on [page] as you (L117), the same resolve its

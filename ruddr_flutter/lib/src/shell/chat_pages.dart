@@ -702,20 +702,17 @@ class PagesStyleButton extends ConsumerWidget {
     final onPhone = ref.watch(onPhoneProvider);
     final style = ref.watch(pagesStyleProvider(onPhone));
     final next = (style ?? PagesStyle.list).next;
-    return Tooltip(
-      message: next.label,
-      child: IconButtonGhost(
-        glyph: switch (style ?? PagesStyle.list) {
-          PagesStyle.list => Glyphs.list,
-          PagesStyle.pictures => Glyphs.rows,
-          PagesStyle.gallery => Glyphs.grid,
-        },
-        label: next.label,
-        small: !phone,
-        onPressed: style == null
-            ? null
-            : ref.read(pagesStyleProvider(onPhone).notifier).turn,
-      ),
+    return IconButtonGhost(
+      glyph: switch (style ?? PagesStyle.list) {
+        PagesStyle.list => Glyphs.list,
+        PagesStyle.pictures => Glyphs.rows,
+        PagesStyle.gallery => Glyphs.grid,
+      },
+      label: next.label,
+      small: !phone,
+      onPressed: style == null
+          ? null
+          : ref.read(pagesStyleProvider(onPhone).notifier).turn,
     );
   }
 }

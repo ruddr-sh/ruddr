@@ -13,7 +13,6 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/section_label.dart';
 import '../widgets/state_fade.dart';
-import '../widgets/tip.dart';
 import 'composer.dart';
 import 'message_text.dart';
 import 'staged.dart';
@@ -286,24 +285,18 @@ class _StagedRow extends HookConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: phone ? 4 : 2,
       children: [
-        _Tipped(
-          tip: !phone,
+        IconButtonGhost(
+          glyph: Glyphs.bringBack,
+          label: 'Bring it back',
           keys: newest ? Keys.stage : null,
-          child: IconButtonGhost(
-            glyph: Glyphs.bringBack,
-            label: 'Bring it back',
-            small: !phone,
-            onPressed: bringBack,
-          ),
+          small: !phone,
+          onPressed: bringBack,
         ),
-        _Tipped(
-          tip: !phone,
-          child: IconButtonGhost(
-            glyph: Glyphs.trash,
-            label: 'Discard it',
-            small: !phone,
-            onPressed: () => notifier.discard(chat, staged),
-          ),
+        IconButtonGhost(
+          glyph: Glyphs.trash,
+          label: 'Discard it',
+          small: !phone,
+          onPressed: () => notifier.discard(chat, staged),
         ),
       ],
     );
@@ -380,18 +373,4 @@ class _StagedRow extends HookConsumerWidget {
       ),
     );
   }
-}
-
-/// [child] with its label as its tip, naming [keys] when given, where
-/// [tip] asks.
-class _Tipped extends StatelessWidget {
-  const _Tipped({required this.tip, this.keys, required this.child});
-
-  final bool tip;
-  final SingleActivator? keys;
-  final IconButtonGhost child;
-
-  @override
-  Widget build(BuildContext context) =>
-      tip ? Tip(tip: child.label, keys: keys, child: child) : child;
 }

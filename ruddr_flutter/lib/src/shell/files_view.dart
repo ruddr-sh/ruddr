@@ -28,7 +28,6 @@ import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
-import '../widgets/tip.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
@@ -2117,14 +2116,11 @@ class _FilesMargin extends ConsumerWidget {
                           ),
                         ),
                         const Spacer(),
-                        Tip(
-                          tip: 'Put the threads away',
-                          child: IconButtonGhost(
-                            glyph: Glyphs.x,
-                            label: 'Put the threads away',
-                            color: palette.ink3,
-                            onPressed: onClose,
-                          ),
+                        IconButtonGhost(
+                          glyph: Glyphs.x,
+                          label: 'Put the threads away',
+                          color: palette.ink3,
+                          onPressed: onClose,
                         ),
                       ],
                     ),

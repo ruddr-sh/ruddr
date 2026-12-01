@@ -9,9 +9,6 @@ import 'tip.dart';
 import 'touch_target.dart';
 import 'unselected.dart';
 
-/// A button that is its icon alone, on no ground until hovered (app.css's
-/// `.btn.icon.ghost`, small as `.btn.sm.icon.ghost`). With nothing to do it
-/// is drawn faded (`.btn.off`).
 /// An icon alone in ink with round ends, a circle, its [glyph] in the
 /// page's colour (the chat page's `.btn.primary.send`): what you do on your
 /// own time, as Send is and the review's compact Mark and go to the next
@@ -112,11 +109,19 @@ class _InkIconButtonState extends State<InkIconButton> {
   }
 }
 
+/// A button that is its icon alone, on no ground until hovered (app.css's
+/// `.btn.icon.ghost`, small as `.btn.sm.icon.ghost`). With nothing to do it
+/// is drawn faded (`.btn.off`). Every one has its tip (navigation.md, rule
+/// 1; L270), through the app's one [Tip]: its [label], or the [tip] given,
+/// with the [keys] that do what it does, on hover on the desktop and on a
+/// long press on the phone.
 class IconButtonGhost extends StatefulWidget {
   const IconButtonGhost({
     super.key,
     required this.glyph,
     required this.label,
+    this.tip,
+    this.keys,
     this.small = true,
     this.color,
     this.on = false,
@@ -125,8 +130,16 @@ class IconButtonGhost extends StatefulWidget {
 
   final GlyphData glyph;
 
-  /// What it does, for screen readers (the page's `aria-label`).
+  /// What it does, for screen readers (the page's `aria-label`), and its
+  /// tip unless [tip] says more.
   final String label;
+
+  /// Its tip, where it says more than its [label], as Open in VS Code's
+  /// line.
+  final String? tip;
+
+  /// The keys that do what it does, named in its tip on the desktop.
+  final SingleActivator? keys;
 
   /// Whether it is `.btn.sm.icon` with a small icon (`.ico.s`): 24 px with a
   /// 14 px icon, instead of 28 px with a 16 px one.
@@ -153,48 +166,58 @@ class _IconButtonGhostState extends State<IconButtonGhost> {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final enabled = widget.onPressed != null;
+    final tip = widget.tip ?? widget.label;
+    // Its tip inside its touch room, which a touch beside it reaches, as
+    // its press is.
     return TouchTarget(
-      child: Semantics(
-        button: true,
-        enabled: enabled,
-        label: widget.label,
-        child: MouseRegion(
-          cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-          onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
-          child: GestureDetector(
-            onTap: widget.onPressed,
-            // Whether it has anything to do is known with the first list, and
-            // shows at once, as that list does.
-            child: Opacity(
-              opacity: enabled ? 1 : .45,
-              // Turning on or off takes its ground and its ink over the
-              // change of state's time, as a hover does (motion.md).
-              child: StateFade(
-                on: widget.on,
-                builder: (context, on, _) => StateFade(
-                  on: _hovered && enabled,
-                  builder: (context, t, _) => Container(
-                    width: widget.small ? 24 : 28,
-                    height: widget.small ? 24 : 28,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: Color.lerp(
-                        palette.hoverRaised.withValues(
-                          alpha: palette.hoverRaised.a * t,
+      child: Tip(
+        tip: tip,
+        keys: widget.keys,
+        onPhone: true,
+        // Its label says it to screen readers already.
+        excludeFromSemantics: tip == widget.label,
+        child: Semantics(
+          button: true,
+          enabled: enabled,
+          label: widget.label,
+          child: MouseRegion(
+            cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+            onEnter: (_) => setState(() => _hovered = true),
+            onExit: (_) => setState(() => _hovered = false),
+            child: GestureDetector(
+              onTap: widget.onPressed,
+              // Whether it has anything to do is known with the first list, and
+              // shows at once, as that list does.
+              child: Opacity(
+                opacity: enabled ? 1 : .45,
+                // Turning on or off takes its ground and its ink over the
+                // change of state's time, as a hover does (motion.md).
+                child: StateFade(
+                  on: widget.on,
+                  builder: (context, on, _) => StateFade(
+                    on: _hovered && enabled,
+                    builder: (context, t, _) => Container(
+                      width: widget.small ? 24 : 28,
+                      height: widget.small ? 24 : 28,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Color.lerp(
+                          palette.hoverRaised.withValues(
+                            alpha: palette.hoverRaised.a * t,
+                          ),
+                          palette.accentSoft,
+                          on,
                         ),
-                        palette.accentSoft,
-                        on,
+                        borderRadius: BorderRadius.circular(Radii.control),
                       ),
-                      borderRadius: BorderRadius.circular(Radii.control),
-                    ),
-                    child: Glyph(
-                      widget.glyph,
-                      size: widget.small ? 14 : 16,
-                      color: Color.lerp(
-                        widget.color ?? palette.ink2,
-                        palette.ink,
-                        on,
+                      child: Glyph(
+                        widget.glyph,
+                        size: widget.small ? 14 : 16,
+                        color: Color.lerp(
+                          widget.color ?? palette.ink2,
+                          palette.ink,
+                          on,
+                        ),
                       ),
                     ),
                   ),

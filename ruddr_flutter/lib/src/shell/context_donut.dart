@@ -9,7 +9,6 @@ import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/thread.dart';
-import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -582,10 +581,7 @@ class ContextPanel extends HookConsumerWidget {
                 )
               else
                 const Spacer(),
-              if (FormFactor.of(context) == FormFactor.phone)
-                compactNow
-              else
-                Tooltip(message: 'Compact now', child: compactNow),
+              compactNow,
             ],
           ),
         ),

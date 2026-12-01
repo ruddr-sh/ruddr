@@ -6,7 +6,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/thread.dart';
-import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -153,8 +152,8 @@ PauseOffer pauseOfferOf(Chat chat, bool? asked) => switch (chat) {
 /// and Resume shows off alike, while its row says resuming. Every live
 /// agent has it, one at its own dialog too, whose turn the pause waits out;
 /// a chat with no live agent to pause has none, nor one Pause all holds,
-/// whose composer's line resumes it ([PausedWithAll]). On the desktop its
-/// tip says what it does; the change cross-fades in place.
+/// whose composer's line resumes it ([PausedWithAll]). Its tip says what it
+/// does; the change cross-fades in place.
 class PauseButton extends ConsumerWidget {
   const PauseButton({
     super.key,
@@ -207,6 +206,7 @@ class PauseButton extends ConsumerWidget {
       final glyph? => IconButtonGhost(
         glyph: glyph,
         label: label,
+        tip: tip,
         onPressed: onPressed,
       ),
       null => null,
@@ -219,9 +219,7 @@ class PauseButton extends ConsumerWidget {
         final button? => Padding(
           key: ValueKey(label),
           padding: EdgeInsetsDirectional.only(start: gap),
-          child: FormFactor.of(context) == FormFactor.phone
-              ? button
-              : Tooltip(message: tip, child: button),
+          child: button,
         ),
         null => const SizedBox.shrink(),
       },

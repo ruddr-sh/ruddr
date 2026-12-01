@@ -6,7 +6,6 @@ import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/selection_lines.dart';
-import '../widgets/tip.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'machine_state.dart';
@@ -223,14 +222,7 @@ class _Head extends StatelessWidget {
             )
           else
             const Spacer(),
-          Tip(
-            tip: 'Close',
-            child: IconButtonGhost(
-              glyph: Glyphs.x,
-              label: 'Close',
-              onPressed: onClose,
-            ),
-          ),
+          IconButtonGhost(glyph: Glyphs.x, label: 'Close', onPressed: onClose),
         ],
       ),
     );
@@ -245,14 +237,11 @@ class PanelBack extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => Tip(
-    tip: 'Back',
-    child: IconButtonGhost(
-      glyph: Glyphs.back,
-      label: 'Back',
-      color: Palette.of(context).ink2,
-      onPressed: onPressed,
-    ),
+  Widget build(BuildContext context) => IconButtonGhost(
+    glyph: Glyphs.back,
+    label: 'Back',
+    color: Palette.of(context).ink2,
+    onPressed: onPressed,
   );
 }
 

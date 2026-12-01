@@ -23,7 +23,6 @@ import '../widgets/glyph.dart';
 import '../widgets/least_height.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/zoom.dart';
-import '../widgets/tip.dart';
 import 'on_its_way.dart' show ViewReading, WaitsFor;
 import 'chat_area.dart';
 import 'chat_pages.dart';
@@ -1899,30 +1898,21 @@ class _PanelHead extends ConsumerWidget {
     };
     final ends = [
       if (shown.expanded)
-        Tip(
-          tip: 'Collapse',
-          child: IconButtonGhost(
-            glyph: Glyphs.collapse,
-            label: 'Collapse',
-            onPressed: panel.collapse,
-          ),
+        IconButtonGhost(
+          glyph: Glyphs.collapse,
+          label: 'Collapse',
+          onPressed: panel.collapse,
         )
       else
-        Tip(
-          tip: 'Expand',
-          child: IconButtonGhost(
-            glyph: Glyphs.expand,
-            label: 'Expand',
-            onPressed: panel.expand,
-          ),
+        IconButtonGhost(
+          glyph: Glyphs.expand,
+          label: 'Expand',
+          onPressed: panel.expand,
         ),
-      Tip(
-        tip: 'Close the panel',
-        child: IconButtonGhost(
-          glyph: Glyphs.x,
-          label: 'Close the panel',
-          onPressed: panel.close,
-        ),
+      IconButtonGhost(
+        glyph: Glyphs.x,
+        label: 'Close the panel',
+        onPressed: panel.close,
       ),
     ];
     final alone = kind == PanelKind.pages && shown.newPageOf != null;

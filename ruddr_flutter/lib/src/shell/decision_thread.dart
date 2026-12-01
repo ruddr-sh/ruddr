@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart' show Tooltip;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -12,7 +11,6 @@ import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/shortcuts.dart';
 import '../model/thread.dart';
-import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
@@ -628,9 +626,6 @@ class WaitingToSend extends HookConsumerWidget {
     final editing = useState(false);
     // Whether Edit is reading the words' images back.
     final opening = useRef(false);
-    final phone = FormFactor.of(context) == FormFactor.phone;
-    Widget tipped(String tip, Widget button) =>
-        phone ? button : Tooltip(message: tip, child: button);
     final delete = IconButtonGhost(
       glyph: Glyphs.trash,
       label: 'Delete',
@@ -763,15 +758,12 @@ class WaitingToSend extends HookConsumerWidget {
                                 spacing: 2,
                                 children: [
                                   if (edit != null)
-                                    tipped(
-                                      'Edit',
-                                      IconButtonGhost(
-                                        glyph: Glyphs.rename,
-                                        label: 'Edit',
-                                        onPressed: () => unawaited(open(edit)),
-                                      ),
+                                    IconButtonGhost(
+                                      glyph: Glyphs.rename,
+                                      label: 'Edit',
+                                      onPressed: () => unawaited(open(edit)),
                                     ),
-                                  tipped('Delete', delete),
+                                  delete,
                                 ],
                               ),
                             ),

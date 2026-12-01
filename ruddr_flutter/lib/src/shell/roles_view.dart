@@ -926,14 +926,11 @@ class _ListHead extends StatelessWidget {
     child: Row(
       children: [
         Expanded(child: SectionLabel(label, padding: EdgeInsets.zero)),
-        Tooltip(
-          message: add,
-          child: IconButtonGhost(
-            glyph: Glyphs.plus,
-            label: add,
-            color: Palette.of(context).ink3,
-            onPressed: onAdd,
-          ),
+        IconButtonGhost(
+          glyph: Glyphs.plus,
+          label: add,
+          color: Palette.of(context).ink3,
+          onPressed: onAdd,
         ),
       ],
     ),

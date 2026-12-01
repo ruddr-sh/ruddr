@@ -2,13 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart'
-    show
-        InputBorder,
-        InputDecoration,
-        Material,
-        MaterialType,
-        TextField,
-        Tooltip;
+    show InputBorder, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -32,7 +26,6 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
-import '../widgets/tip.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import 'box_lists.dart';
@@ -1344,9 +1337,6 @@ class _CardHead extends ConsumerWidget {
         ? stampLabel(at, now)
         : '${repliesLabel(thread)} · ${stampLabel(at, now)}';
     final phone = FormFactor.of(context) == FormFactor.phone;
-    Widget tipped(String tip, Widget button) => OwnClick(
-      child: phone ? button : Tooltip(message: tip, child: button),
-    );
     final panel = ref.read(sidePanelProvider.notifier);
     // Whole on the desktop, read apart from its card, as the part of it a
     // click folds by.
@@ -1401,9 +1391,8 @@ class _CardHead extends ConsumerWidget {
               // tapped (shell.md, *An item's actions are icons*).
               if (actions) ...[
                 if (thread.open)
-                  tipped(
-                    'Resolve',
-                    IconButtonGhost(
+                  OwnClick(
+                    child: IconButtonGhost(
                       glyph: Glyphs.check,
                       label: 'Resolve',
                       onPressed: () => unawaited(
@@ -1415,9 +1404,8 @@ class _CardHead extends ConsumerWidget {
                     ),
                   ),
                 if (inPanel)
-                  tipped(
-                    'Open in the panel',
-                    IconButtonGhost(
+                  OwnClick(
+                    child: IconButtonGhost(
                       glyph: Glyphs.panel,
                       label: 'Open in the panel',
                       onPressed: () =>
@@ -2026,13 +2014,10 @@ class NewThreadButton extends ConsumerWidget {
   final ChatId chat;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Tip(
-    tip: 'New thread',
-    child: IconButtonGhost(
-      glyph: Glyphs.plus,
-      label: 'New thread',
-      onPressed: () => ref.read(newThreadAskProvider.notifier).ask(chat),
-    ),
+  Widget build(BuildContext context, WidgetRef ref) => IconButtonGhost(
+    glyph: Glyphs.plus,
+    label: 'New thread',
+    onPressed: () => ref.read(newThreadAskProvider.notifier).ask(chat),
   );
 }
 
@@ -2147,17 +2132,14 @@ class ThreadResolve extends StatelessWidget {
         ),
       );
     }
-    return Tip(
-      tip: 'Resolve',
-      child: IconButtonGhost(
-        glyph: Glyphs.check,
-        label: 'Resolve',
-        small: !phone,
-        onPressed: () => unawaited(
-          resolveThread(
-            ProviderScope.containerOf(context, listen: false),
-            thread.id,
-          ),
+    return IconButtonGhost(
+      glyph: Glyphs.check,
+      label: 'Resolve',
+      small: !phone,
+      onPressed: () => unawaited(
+        resolveThread(
+          ProviderScope.containerOf(context, listen: false),
+          thread.id,
         ),
       ),
     );

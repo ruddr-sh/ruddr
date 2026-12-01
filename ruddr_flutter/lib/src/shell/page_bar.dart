@@ -151,14 +151,11 @@ class PageBar extends StatelessWidget {
                     else if (onShownList == null)
                       Glyph(Glyphs.web, size: 14, color: palette.ink3),
                     if (onShownList case final onShownList?)
-                      Tip(
-                        tip: 'The list: Files, Threads and Commits',
-                        child: IconButtonGhost(
-                          glyph: Glyphs.panel,
-                          label: 'The list: Files, Threads and Commits',
-                          color: listShown ? palette.ink : null,
-                          onPressed: onShownList,
-                        ),
+                      IconButtonGhost(
+                        glyph: Glyphs.panel,
+                        label: 'The list: Files, Threads and Commits',
+                        color: listShown ? palette.ink : null,
+                        onPressed: onShownList,
                       ),
                     if (page != null) ...[
                       _TitleLink(

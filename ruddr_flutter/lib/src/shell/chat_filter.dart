@@ -9,7 +9,6 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
-import '../widgets/tip.dart';
 import '../widgets/toggle_switch.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
@@ -40,14 +39,11 @@ class ChatFilter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Popover(
-    anchor: (context, toggle) => Tip(
-      tip: label,
-      child: IconButtonGhost(
-        glyph: Glyphs.tune,
-        label: label,
-        small: small,
-        onPressed: toggle,
-      ),
+    anchor: (context, toggle) => IconButtonGhost(
+      glyph: Glyphs.tune,
+      label: label,
+      small: small,
+      onPressed: toggle,
     ),
     panel: (context, close) => const _FilterPanel(),
   );

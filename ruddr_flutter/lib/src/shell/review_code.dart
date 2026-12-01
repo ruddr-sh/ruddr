@@ -6761,14 +6761,11 @@ class ReviewPill extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           spacing: 2,
           children: [
-            Tip(
-              tip: 'The change before',
+            IconButtonGhost(
+              glyph: Glyphs.back,
+              label: 'The change before',
               keys: Keys.previousChange,
-              child: IconButtonGhost(
-                glyph: Glyphs.back,
-                label: 'The change before',
-                onPressed: () => onStep(-1),
-              ),
+              onPressed: () => onStep(-1),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -6792,14 +6789,11 @@ class ReviewPill extends StatelessWidget {
                 ),
               ),
             ),
-            Tip(
-              tip: 'The change after',
+            IconButtonGhost(
+              glyph: Glyphs.forward,
+              label: 'The change after',
               keys: Keys.nextChange,
-              child: IconButtonGhost(
-                glyph: Glyphs.forward,
-                label: 'The change after',
-                onPressed: () => onStep(1),
-              ),
+              onPressed: () => onStep(1),
             ),
             Container(
               width: 1,

@@ -18,7 +18,6 @@ import 'changes_state.dart';
 import 'message_text.dart';
 import 'time.dart';
 import '../widgets/unselected.dart';
-import '../widgets/tip.dart';
 import 'read_selection.dart';
 
 // What's new (design page 13): the app's changelog, as one timeline, after a
@@ -545,14 +544,11 @@ class WhatsNewSheet extends HookConsumerWidget {
                 ],
               ),
               const Spacer(),
-              Tip(
-                tip: 'Close',
-                child: IconButtonGhost(
-                  glyph: Glyphs.x,
-                  label: 'Close',
-                  small: !phone,
-                  onPressed: onClose,
-                ),
+              IconButtonGhost(
+                glyph: Glyphs.x,
+                label: 'Close',
+                small: !phone,
+                onPressed: onClose,
               ),
             ],
           )

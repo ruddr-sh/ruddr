@@ -8,7 +8,6 @@ import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
-import '../widgets/tip.dart';
 import 'new_chat.dart';
 import 'project_colour.dart' show projectColourAskProvider;
 import 'project_rename.dart' show projectRenameAskProvider;
@@ -150,14 +149,11 @@ class ProjectMenuButton extends StatelessWidget {
   Widget build(BuildContext context) => ProjectMenu(
     project: project,
     onOpen: onOpen,
-    anchor: (context, toggle) => Tip(
-      tip: 'More',
-      child: IconButtonGhost(
-        glyph: Glyphs.more,
-        label: 'More',
-        small: !appBar,
-        onPressed: toggle,
-      ),
+    anchor: (context, toggle) => IconButtonGhost(
+      glyph: Glyphs.more,
+      label: 'More',
+      small: !appBar,
+      onPressed: toggle,
     ),
   );
 }

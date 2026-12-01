@@ -14,7 +14,6 @@ import '../widgets/chips.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/state_fade.dart';
-import '../widgets/tip.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import 'chat_avatar.dart';
@@ -1448,13 +1447,10 @@ class _GeneratedHead extends HookWidget {
                 : Opacity(opacity: t, child: child),
             child: Padding(
               padding: const EdgeInsets.only(top: 8, right: 4),
-              child: Tip(
-                tip: markLabel,
-                child: IconButtonGhost(
-                  glyph: Glyphs.check,
-                  label: markLabel,
-                  onPressed: () => onMark(left),
-                ),
+              child: IconButtonGhost(
+                glyph: Glyphs.check,
+                label: markLabel,
+                onPressed: () => onMark(left),
               ),
             ),
           ),

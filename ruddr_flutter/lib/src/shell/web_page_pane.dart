@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart'
-    show InputDecoration, Material, MaterialType, TextField, Tooltip;
+    show InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -360,15 +360,12 @@ class NewPageButton extends ConsumerWidget {
   final ChatId chat;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Tip(
-    tip: 'New page',
+  Widget build(BuildContext context, WidgetRef ref) => IconButtonGhost(
+    glyph: Glyphs.plus,
+    label: 'New page',
     keys: Keys.newPage,
-    child: IconButtonGhost(
-      glyph: Glyphs.plus,
-      label: 'New page',
-      small: FormFactor.of(context) != FormFactor.phone,
-      onPressed: () => ref.read(liveNewPageProvider.notifier).ask(chat),
-    ),
+    small: FormFactor.of(context) != FormFactor.phone,
+    onPressed: () => ref.read(liveNewPageProvider.notifier).ask(chat),
   );
 }
 
@@ -501,14 +498,11 @@ class _SleptLine extends ConsumerWidget {
               style: style,
             ),
           ),
-          Tooltip(
-            message: 'Close the line',
-            child: IconButtonGhost(
-              glyph: Glyphs.x,
-              label: 'Close the line',
-              color: palette.ink4,
-              onPressed: () => live.putLineAway(page.id),
-            ),
+          IconButtonGhost(
+            glyph: Glyphs.x,
+            label: 'Close the line',
+            color: palette.ink4,
+            onPressed: () => live.putLineAway(page.id),
           ),
         ],
       ),
@@ -652,15 +646,12 @@ class _HeadButton extends StatelessWidget {
   final SingleActivator? keys;
 
   @override
-  Widget build(BuildContext context) => Tip(
-    tip: label,
+  Widget build(BuildContext context) => IconButtonGhost(
+    glyph: glyph,
+    label: label,
     keys: keys,
-    child: IconButtonGhost(
-      glyph: glyph,
-      label: label,
-      small: small,
-      onPressed: onPressed,
-    ),
+    small: small,
+    onPressed: onPressed,
   );
 }
 

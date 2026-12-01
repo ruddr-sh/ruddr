@@ -47,8 +47,10 @@ String keyName(SingleActivator key) {
 /// Ctrl+Shift+N (design page 20's `.qtip`) and Send's names Ctrl+S (design
 /// page 22's `.tipb .kc`), written by [keyName]; with no keys, the app's
 /// plain tip. The phone shows none: it names no key, and a long press there
-/// is a row's menu (navigation.md, *Doors, menus and keys*). The phone is
-/// the platform ([onPhoneProvider]), not the layout: a desktop window made
+/// is a row's menu (navigation.md, *Doors, menus and keys*); but an icon
+/// button's, [onPhone], which a long press on it shows there, plain, as
+/// every icon has a tip (navigation.md, rule 1; L270). The phone is the
+/// platform ([onPhoneProvider]), not the layout: a desktop window made
 /// short or narrow takes the phone's layout, and its mouse still rests on
 /// what it points at (A186).
 class Tip extends ConsumerWidget {
@@ -58,11 +60,15 @@ class Tip extends ConsumerWidget {
     this.keys,
     this.excludeFromSemantics = false,
     this.above = false,
+    this.onPhone = false,
     required this.child,
   });
 
   final String tip;
   final SingleActivator? keys;
+
+  /// Whether a long press shows it on the phone too, as an icon button's.
+  final bool onPhone;
 
   /// Whether screen readers leave it out, as where the control says it.
   final bool excludeFromSemantics;
@@ -76,7 +82,16 @@ class Tip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(onPhoneProvider)) return child;
+    if (ref.watch(onPhoneProvider)) {
+      if (!onPhone) return child;
+      return Tooltip(
+        message: tip,
+        triggerMode: TooltipTriggerMode.longPress,
+        excludeFromSemantics: excludeFromSemantics,
+        preferBelow: above ? false : null,
+        child: child,
+      );
+    }
     final keys = this.keys;
     if (keys == null) {
       return Tooltip(

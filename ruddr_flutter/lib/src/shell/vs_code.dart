@@ -7,7 +7,6 @@ import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 import '../model/review.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
-import '../widgets/tip.dart';
 import 'message_text.dart' show launchLinkProvider;
 
 // Open in VS Code (BRIEF §3: editing stays in VS Code), as Files and the
@@ -110,12 +109,10 @@ class VsCodeButton extends ConsumerWidget {
   final int line;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Tip(
+  Widget build(BuildContext context, WidgetRef ref) => IconButtonGhost(
+    glyph: Glyphs.pop,
+    label: 'Open in VS Code',
     tip: 'Open in VS Code, at line $line',
-    child: IconButtonGhost(
-      glyph: Glyphs.pop,
-      label: 'Open in VS Code',
-      onPressed: () => openInVsCode(ref, link),
-    ),
+    onPressed: () => openInVsCode(ref, link),
   );
 }

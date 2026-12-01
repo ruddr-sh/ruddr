@@ -238,14 +238,11 @@ class LiveLine extends HookConsumerWidget {
           // Its height overflows the line's, which keeps its own.
           if (stops) ...[
             const SizedBox(width: 8),
-            Tooltip(
-              message: 'Stop',
-              child: IconButtonGhost(
-                glyph: Glyphs.stop,
-                label: 'Stop',
-                color: palette.ink3,
-                onPressed: stop,
-              ),
+            IconButtonGhost(
+              glyph: Glyphs.stop,
+              label: 'Stop',
+              color: palette.ink3,
+              onPressed: stop,
             ),
           ],
           // Its time, drawn as a message's over its bubble, keeps its

@@ -20,7 +20,6 @@ import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
-import '../widgets/tip.dart';
 import '../widgets/view_swap.dart';
 import 'chat_area.dart' show viewRise;
 import 'bar_panel.dart';
@@ -1160,13 +1159,10 @@ class _DetailHead extends StatelessWidget {
               ),
             ),
           if (onMeasure case final measure?)
-            Tip(
-              tip: 'Measure now',
-              child: IconButtonGhost(
-                glyph: Glyphs.reload,
-                label: 'Measure now',
-                onPressed: measure,
-              ),
+            IconButtonGhost(
+              glyph: Glyphs.reload,
+              label: 'Measure now',
+              onPressed: measure,
             ),
         ],
       ),

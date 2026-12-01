@@ -1326,13 +1326,10 @@ class MessageBox extends HookConsumerWidget {
     );
     // The clip, which picks image files (the shell page's
     // `.btn.sm.icon.ghost`).
-    final clipButton = Tip(
-      tip: 'Attach an image',
-      child: IconButtonGhost(
-        glyph: Glyphs.clip,
-        label: 'Attach an image',
-        onPressed: () => unawaited(pickImages()),
-      ),
+    final clipButton = IconButtonGhost(
+      glyph: Glyphs.clip,
+      label: 'Attach an image',
+      onPressed: () => unawaited(pickImages()),
     );
     final chips = waiting.isEmpty || !this.chips
         ? null

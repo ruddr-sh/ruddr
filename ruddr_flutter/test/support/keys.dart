@@ -32,15 +32,29 @@ Future<void> pressKey(
   }
 }
 
-/// [control]'s tip, its own or the nearest over it, showing as it reads:
-/// its words [tip], then the [keys] it names, for none its words alone.
-/// What the room between them is drawn with reads as one placeholder.
-Finder tipSays(Finder control, String tip, {String? keys}) => find.descendant(
-  of: find
-      .ancestor(of: control, matching: find.byType(Tooltip), matchRoot: true)
-      .first,
-  matching: find.text(keys == null ? tip : '$tip\u{FFFC}$keys'),
-);
+/// [control]'s tip, its own, as an icon button holds it (L270), or the
+/// nearest over it, showing as it reads: its words [tip], then the [keys]
+/// it names, for none its words alone. What the room between them is drawn
+/// with reads as one placeholder.
+Finder tipSays(Finder control, String tip, {String? keys}) {
+  final own = find.descendant(
+    of: control,
+    matching: find.byType(Tooltip),
+    matchRoot: true,
+  );
+  return find.descendant(
+    of: own.evaluate().isNotEmpty
+        ? own.first
+        : find
+              .ancestor(
+                of: control,
+                matching: find.byType(Tooltip),
+                matchRoot: true,
+              )
+              .first,
+    matching: find.text(keys == null ? tip : '$tip\u{FFFC}$keys'),
+  );
+}
 
 /// What shows the tip [tip], whatever keys it names.
 Finder tipped(String tip) => find.byWidgetPredicate(

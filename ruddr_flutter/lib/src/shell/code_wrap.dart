@@ -12,7 +12,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../theme/palette.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
-import '../widgets/tip.dart';
 import 'window_keys.dart' show Keys;
 import 'window_place.dart';
 
@@ -554,15 +553,12 @@ class CodeWrapButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wraps = ref.watch(codeWrapsProvider);
-    return Tip(
-      tip: label,
+    return IconButtonGhost(
+      glyph: Glyphs.wrap,
+      label: label,
       keys: phone ? null : Keys.wrap,
-      child: IconButtonGhost(
-        glyph: Glyphs.wrap,
-        label: label,
-        color: wraps ? Palette.of(context).accent : null,
-        onPressed: ref.read(codeWrapsProvider.notifier).toggle,
-      ),
+      color: wraps ? Palette.of(context).accent : null,
+      onPressed: ref.read(codeWrapsProvider.notifier).toggle,
     );
   }
 }
