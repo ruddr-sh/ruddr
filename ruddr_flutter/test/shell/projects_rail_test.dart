@@ -848,7 +848,7 @@ void main() {
   testWidgets(
     "Given the rail in Projects, pebble_sync's Retry fix asking an Allow?, "
     'when you click Chats, '
-    'then midway Chats, its Needs you first, comes down from above as it fades in.',
+    "then midway Chats, its lenses first, come down from above as they fade in.",
     (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
@@ -858,16 +858,18 @@ void main() {
       await tester.pump();
       await tester.pump(midMotion);
       final midway = (
-        top: tester.getTopLeft(find.text('NEEDS YOU')).dy,
-        opacity: opacityOf(tester, find.text('NEEDS YOU')),
+        top: tester.getTopLeft(find.text('Focus')).dy,
+        opacity: opacityOf(tester, find.text('Focus')),
       );
       await settle(tester);
 
       expect(
-        midway.top,
-        lessThan(tester.getTopLeft(find.text('NEEDS YOU')).dy),
+        (
+          above: midway.top < tester.getTopLeft(find.text('Focus')).dy,
+          fading: midway.opacity > 0 && midway.opacity < 1,
+        ),
+        (above: true, fading: true),
       );
-      expect(midway.opacity, inExclusiveRange(0, 1));
     },
   );
 

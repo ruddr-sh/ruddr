@@ -7,13 +7,14 @@ import 'package:ruddr_flutter/src/model/live_terminal.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/focus.dart';
 import '../support/app.dart';
 import '../support/fixtures.dart';
 
 void main() {
   testWidgets('Given a fake backend set from a list of chats, '
       'when an agent in that same list stops and the list is set again, '
-      'then the rail shows Needs you.', (tester) async {
+      "then the agent's row counts its stop.", (tester) async {
     final chats = [ChatState.search];
     final backend = FakeBackend(chats: chats);
     await pumpApp(tester, backend: backend);
@@ -27,7 +28,7 @@ void main() {
     backend.chats = chats;
     await deliver(tester);
 
-    expect(find.text('NEEDS YOU'), findsOneWidget);
+    expect(countsOn(tester, 'Search'), 'gold 1');
   });
 
   test('Given Retry fix\'s Allow?, '

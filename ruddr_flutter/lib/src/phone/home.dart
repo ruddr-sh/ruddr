@@ -6,13 +6,10 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
-import '../model/page.dart';
 import '../model/project.dart';
 import '../shell/chat_filter.dart';
 import '../shell/chat_list.dart';
-import '../shell/decisions_state.dart';
 import '../shell/empty_states.dart';
-import '../shell/needs_you.dart';
 import '../shell/on_its_way.dart';
 import '../shell/out_of_reach.dart';
 import '../shell/chat_menu.dart';
@@ -33,18 +30,18 @@ import '../widgets/whole_pixels.dart';
 import 'app_bar.dart';
 import 'machine_foot.dart';
 
-/// Home, the phone's only root (shell.md, *Home is the phone's only root*):
-/// its app bar, then the rail's view, at touch size, scrolling under the
-/// app bar: in Chats, Needs you and Not blocking, then every chat by
-/// activity, with the machine at its foot; in Projects, the open project's
-/// views, each opening as a screen, then its chats, with every project at
-/// its foot, under your thumb (the shell page's phone, notes 1 to 3). Going
-/// from one to the other moves as the rail's views do (motion.md, *Rail
-/// views*). Its app bar holds Chats and Projects, the list's filter
-/// ([ChatFilter]) and + for a new chat, in the open project in Projects, as
-/// the desktop's rail does, then ⋮ with What's new, the door to Changes
-/// (design page 13): the bell comes with what backs it. After an update,
-/// What's new rises over it once.
+/// Home, the phone's only root (shell.md, *Home is the phone's only root*): its
+/// app bar, then the rail's view, at touch size, scrolling under the app bar:
+/// in Chats, its lenses, All or Focus, over every chat by activity, what waits
+/// on you riding on each chat's row, or Focus's parts (needs-you/p2 E), with
+/// the machine at its foot; in Projects, the open project's views, each opening
+/// as a screen, then its chats, with every project at its foot, under your
+/// thumb (the shell page's phone, notes 1 to 3). Going from one to the other
+/// moves as the rail's views do (motion.md, *Rail views*). Its app bar holds
+/// Chats and Projects, the list's filter ([ChatFilter]) and + for a new chat,
+/// in the open project in Projects, as the desktop's rail does, then ⋮ with
+/// What's new, the door to Changes (design page 13): the bell comes with what
+/// backs it. After an update, What's new rises over it once.
 class Home extends HookConsumerWidget {
   const Home({super.key});
 
@@ -105,8 +102,6 @@ class Home extends HookConsumerWidget {
         ),
         builder: (context) => _HomeList(
           chats: chats!,
-          decisions: ref.watch(listedDecisionsProvider),
-          pages: ref.watch(agentPagesProvider).value ?? const [],
           projects: projects,
           project: project,
           choices: ref.watch(railChoicesProvider),
@@ -195,34 +190,26 @@ class _WhatsNewOnce extends HookConsumerWidget {
   }
 }
 
-/// Needs you and Not blocking over every chat, in one list that scrolls
-/// under the app bar and fades out at its foot (app.css's `.ph-list`), or
-/// the empty state without any chat; in Projects, the open project's views
-/// over its chats. A chat's row of decisions opens the oldest on its own
-/// screen (decisions-app.md, A39's answers), or a page full screen, at its
-/// first open question: a page counts once, as on the desktop (round 2 of
-/// design page 2, mhome 1 and 3). The list of chats stays as the view
-/// changes, as the rail's does (motion.md, *Rail views*): going to
-/// Projects, the project's chats glide to their places under its views as
-/// the others fold away, its views fade in and Needs you folds up, fading,
-/// and coming back, the reverse; the list scrolls back to its top.
+/// Chats' lenses over every chat, in one list that scrolls under the app
+/// bar and fades out at its foot (app.css's `.ph-list`), or the empty state
+/// without any chat; in Projects, the open project's views over its chats.
+/// What waits on you rides on each chat's row, and Focus gathers it, as on
+/// the desktop (needs-you/p2 E): a row opens its chat on its thread, its
+/// doors under its head saying what waits (needs-you/p4 A). The list of chats stays as the
+/// view or the lens changes, as the rail's does (motion.md, *Rail views*):
+/// going to Projects, the project's chats glide to their places under its
+/// views as the others fold away, its views fade in and the lenses fold up,
+/// fading, and coming back, the reverse; the list scrolls back to its top.
+/// The archived wait at All's foot alone.
 class _HomeList extends HookWidget {
   const _HomeList({
     required this.chats,
-    required this.decisions,
-    required this.pages,
     required this.projects,
     required this.project,
     required this.choices,
   });
 
   final List<Chat> chats;
-
-  /// The open decisions, with their questions.
-  final List<ListedDecision> decisions;
-
-  /// The pages agents put on their chats.
-  final List<AgentPage> pages;
 
   /// Whether it shows Projects.
   final bool projects;
@@ -251,6 +238,7 @@ class _HomeList extends HookWidget {
     final scroll = useViewsScroll(
       projects ? RailView.projects : RailView.chats,
     );
+    final focus = !projects && choices.lens == ChatsLens.focus;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -272,18 +260,7 @@ class _HomeList extends HookWidget {
                 Fold(
                   slides: true,
                   fades: true,
-                  child: projects
-                      ? null
-                      : switch ((
-                          needsOf(chats, decisions, pages),
-                          notBlockingOf(chats, decisions, pages),
-                        )) {
-                          ([], []) => EmptyStates.needsYou(context),
-                          (final needs, final notBlocking) => NeedsYou(
-                            needs: needs,
-                            notBlocking: notBlocking,
-                          ),
-                        },
+                  child: projects ? null : const LensTabs(),
                 ),
                 // The project's views open as screens over Home, so none
                 // is selected here.
@@ -306,13 +283,20 @@ class _HomeList extends HookWidget {
                   chats: listed,
                   project: project?.id,
                   grouped: !projects && choices.grouped,
+                  focus: focus,
                 ),
                 // The list ends in the archived, as the rail's does (A89a's
                 // answers); in Projects, the open project's (the owner,
-                // 2026-11-15, L143), folded again in each.
-                ArchivedChats(
-                  chats: listed,
-                  project: projects ? project?.id : null,
+                // 2026-11-15, L143), folded again in each; at All's foot
+                // alone (needs-you/p2 E, n20).
+                Fold(
+                  fades: true,
+                  child: focus
+                      ? null
+                      : ArchivedChats(
+                          chats: listed,
+                          project: projects ? project?.id : null,
+                        ),
                 ),
               ],
             ),

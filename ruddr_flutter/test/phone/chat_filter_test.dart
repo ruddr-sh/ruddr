@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart' show SizedBox;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/shell/rail.dart' show LensTabs;
+import 'package:ruddr_flutter/src/widgets/count_pill.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 
 import '../support/chat_filter.dart';
@@ -56,17 +58,26 @@ void main() {
         ]);
       });
 
-      testWidgets('when you untick Larch, Basalt upkeep and pebble_sync, '
-          "then Needs you still holds Retry fix's Allow?.", (tester) async {
-        await showPhoneKept(tester, backend, kept);
+      testWidgets(
+        'when you untick Larch, Basalt upkeep and pebble_sync, '
+        "then Focus counts nothing, Retry fix's Allow? hidden with its project.",
+        (tester) async {
+          await showPhoneKept(tester, backend, kept);
 
-        await openFilter(tester);
-        await tickInFilter(tester, 'Larch');
-        await tickInFilter(tester, 'Basalt upkeep');
-        await tickInFilter(tester, 'pebble_sync');
+          await openFilter(tester);
+          await tickInFilter(tester, 'Larch');
+          await tickInFilter(tester, 'Basalt upkeep');
+          await tickInFilter(tester, 'pebble_sync');
 
-        expect(find.text('git push origin fix/sync-retry'), findsOneWidget);
-      });
+          expect(
+            find.descendant(
+              of: find.byType(LensTabs),
+              matching: find.byType(CountBadge),
+            ),
+            findsNothing,
+          );
+        },
+      );
 
       testWidgets(
         'when you turn on Group by project, '

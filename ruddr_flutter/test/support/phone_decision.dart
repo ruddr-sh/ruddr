@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/phone/decision_screen.dart';
+import 'package:ruddr_flutter/src/shell/open_item.dart';
 import 'package:ruddr_flutter/src/shell/phone_decision.dart';
 
 import 'app.dart';
@@ -70,6 +72,28 @@ Future<void> openPhoneDecision(WidgetTester tester, DecisionId id) async {
   ProviderScope.containerOf(
     tester.element(find.byType(RuddrApp)),
   ).read(phoneDecisionProvider.notifier).open(id);
+  await tester.pump();
+  await settle(tester);
+}
+
+/// Opens decision [id] on its own screen over [chat]'s, as a call for it
+/// does as you tap it on the phone ([openOnPhoneWith], which [openItem]
+/// opens it with), without letting it slide in.
+void openOverChat(WidgetTester tester, DecisionId id, ChatId chat) =>
+    openOnPhoneWith(
+      ProviderScope.containerOf(tester.element(find.byType(RuddrApp))).read,
+      id,
+      chat: chat,
+    );
+
+/// Opens decision [id] over [chat]'s as [openOverChat] does, and lets it
+/// slide in.
+Future<void> showOverChat(
+  WidgetTester tester,
+  DecisionId id,
+  ChatId chat,
+) async {
+  openOverChat(tester, id, chat);
   await tester.pump();
   await settle(tester);
 }

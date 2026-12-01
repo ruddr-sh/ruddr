@@ -63,9 +63,8 @@ bool callsYou(AvatarMark? mark) => switch (mark) {
 /// 2, rlist 4 to 7; L158; [rowMarkOf], [newsIn]); a mere update marks
 /// nothing. A coordinator's dot speaks for its team too: a member's stop
 /// once it reaches you, as Needs you lists it, or a member's news since you
-/// saw its chat or the coordinator's, marks it. Without [dot], [need]
-/// marks it, as a row of Needs you whose count its agent changed, and,
-/// with [waits], a ring a pick of its model or effort waiting for its turn's
+/// saw its chat or the coordinator's, marks it. Without [dot], with
+/// [waits], a ring a pick of its model or effort waiting for its turn's
 /// end, as its header's avatar has (picker.md). Another face drawn for it,
 /// as a new chat's before its first message, cross-fades in over the one
 /// before, wherever it shows (A177); another chat in its place comes at
@@ -76,7 +75,6 @@ class ChatAvatar extends HookConsumerWidget {
     required this.chat,
     this.size = 32,
     this.dot = true,
-    this.need = false,
     this.held = false,
     this.waits = false,
     this.ring,
@@ -94,14 +92,11 @@ class ChatAvatar extends HookConsumerWidget {
   /// Whether it carries the dot, as the rail's rows do.
   final bool dot;
 
-  /// Whether, without [dot], it carries the dot of what needs you.
-  final bool need;
-
-  /// Whether, without [dot] or [need], it carries the gray dot of a usage
+  /// Whether, without [dot], it carries the gray dot of a usage
   /// limit that holds it (A165), as a held chat's foot draws it.
   final bool held;
 
-  /// Whether, without [dot] or [need], it carries the ring of a pick that
+  /// Whether, without [dot], it carries the ring of a pick that
   /// waits ([Chat.pickWaits]): what it runs on, or its role; it fades in
   /// and out with it.
   final bool waits;
@@ -114,8 +109,6 @@ class ChatAvatar extends HookConsumerWidget {
     final now = useTime(ref.watch(clockProvider), (_) => chat.quietFrom);
     final mark = dot
         ? rowMarkOf(ref, chat)
-        : need
-        ? AvatarMark.need
         : held
         ? AvatarMark.interrupted
         : null;

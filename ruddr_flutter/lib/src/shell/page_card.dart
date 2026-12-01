@@ -4,7 +4,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart' show chatsProvider;
 import '../model/chat.dart';
 import '../model/chat_model.dart';
-import '../model/decision.dart' show DecisionBlock;
+import '../model/decision.dart' show Decision, DecisionBlock;
 import '../model/page.dart';
 import '../model/review.dart';
 import '../model/thread.dart';
@@ -100,20 +100,7 @@ class PageCardView extends ConsumerWidget {
       height: 1,
       color: palette.ink3,
     );
-    void open() {
-      final first = questionsInPageOrder(
-        waiting,
-        ref.read(pageReadingProvider(page.id)),
-      ).firstOrNull;
-      ref
-          .read(sidePanelProvider.notifier)
-          .openPage(
-            page.id,
-            shows: first == null
-                ? const PageList()
-                : PageQuestionShows(first.id),
-          );
-    }
+    void open() => openPageAt(ref, page, waiting);
 
     final toSend = notesToSendOn(page, held.view, [
       for (final ChatDecision(:decision, :view) in questions)
@@ -563,4 +550,20 @@ String? versionSummary(PageEntry entry) {
       '${entry.opened.map((code) => code.toUpperCase()).join(', ')} opened',
   ];
   return parts.isEmpty ? null : parts.join(' · ');
+}
+
+/// Opens [page] in the side panel at the first of [waiting], its questions
+/// that wait, in page order, else at its list: a page card's Open page, and
+/// the page's line in a chat's row's card (n17).
+void openPageAt(WidgetRef ref, AgentPage page, List<Decision> waiting) {
+  final first = questionsInPageOrder(
+    waiting,
+    ref.read(pageReadingProvider(page.id)),
+  ).firstOrNull;
+  ref
+      .read(sidePanelProvider.notifier)
+      .openPage(
+        page.id,
+        shows: first == null ? const PageList() : PageQuestionShows(first.id),
+      );
 }

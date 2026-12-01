@@ -26,7 +26,7 @@ import '../support/fixtures.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
-import '../support/phone_decision.dart' show onDecision;
+import '../support/phone_decision.dart' show onDecision, openOverChat;
 
 // A page on the phone, full screen (design page 9 v3, *Phone*; L56): from
 // its card in the chat, one of its questions, or the chat's Pages in its
@@ -419,128 +419,143 @@ void main() {
     },
   );
 
-  group('Given P9, a question on the decisions page, waiting in Needs you '
-      'on Home on the phone,', () {
-    late FakePageWeb web;
+  group(
+    'Given P9, a question on the decisions page, waiting on you, Home showing on the phone,',
+    () {
+      late FakePageWeb web;
 
-    setUp(() => web = webWith(n4: n4OnPhone, n1: n1OnPhone));
+      setUp(() => web = webWith(n4: n4OnPhone, n1: n1OnPhone));
 
-    // Design pages' row, which leads with P9's page, the oldest there.
-    Future<void> tapP9sRow(WidgetTester tester) async {
-      await startPhoneWithPage(tester, twoNotesBackend(), web);
-      await tester.tap(find.text('Decisions · Decisions page, 1 question'));
-      await letPageSettle(tester);
-    }
-
-    testWidgets('when its row is tapped, '
-        'then the page takes the whole screen.', (tester) async {
-      await tapP9sRow(tester);
-
-      expect(tester.getRect(find.byType(PagePane)), Offset.zero & phoneDrawing);
-    });
-
-    testWidgets('when its row is tapped, '
-        "then the page rings P9's element.", (tester) async {
-      await tapP9sRow(tester);
-
-      expect(web.shown.layers.last.ring, (path: PagesPage.p9.pageOn, text: ''));
-    });
-
-    testWidgets("when its row is tapped and then Android's Back, "
-        "then the sheet shows the page's threads, its questions first.", (
-      tester,
-    ) async {
-      await tapP9sRow(tester);
-
-      await pressAndroidBack(tester);
-
-      final texts = [
-        for (final text in tester.widgetList<Text>(
-          find.descendant(of: theSheet, matching: find.byType(Text)),
-        ))
-          // Under its title row, whose words are rich (L128).
-          ?text.data,
-      ];
-      expect(texts.first, 'QUESTIONS');
-      expect(texts.indexOf('THREADS'), greaterThan(0));
-    });
-
-    testWidgets('when its row is tapped, '
-        "then the page goes to P9's element, at its state, above the "
-        'sheet.', (tester) async {
-      await tapP9sRow(tester);
-
-      final went = web.shown.wentTo.last;
-      expect(
-        (went.address, went.path),
-        (PagesPage.p9.pageAt, PagesPage.p9.pageOn),
-      );
-      expect(
-        went.covered * tester.getSize(thePage).height,
-        greaterThanOrEqualTo(tester.getSize(theSheet).height),
-      );
-    });
-
-    testWidgets('when its row is tapped, '
-        'then the sheet comes up on P9, whole under its head.', (tester) async {
-      await tapP9sRow(tester);
-
-      expect(
-        find.descendant(of: theSheet, matching: find.text('1 of 1')),
-        findsOneWidget,
-      );
-      expect(onDecision(find.text(PagesPage.p9Question)), findsNothing);
-    });
-
-    testWidgets(
-      "when its row is tapped, ‹ Threads, and then P9's row in the sheet, "
-      'then P9 shows whole in the sheet again, on no screen of its own.',
-      (tester) async {
-        await tapP9sRow(tester);
-        await backToTheList(tester);
-
-        await tester.tap(
-          find.descendant(of: theSheet, matching: find.textContaining('P9 · ')),
-        );
+      // P9 opened over Design pages' chat, as its call does.
+      Future<void> callOpensP9(WidgetTester tester) async {
+        await startPhoneWithPage(tester, twoNotesBackend(), web);
+        openOverChat(tester, PagesPage.p9.id, PagesPage.chat.id);
         await letPageSettle(tester);
+      }
+
+      testWidgets('when its call opens it, '
+          'then the page takes the whole screen.', (tester) async {
+        await callOpensP9(tester);
+
+        expect(
+          tester.getRect(find.byType(PagePane)),
+          Offset.zero & phoneDrawing,
+        );
+      });
+
+      testWidgets('when its call opens it, '
+          "then the page rings P9's element.", (tester) async {
+        await callOpensP9(tester);
+
+        expect(web.shown.layers.last.ring, (
+          path: PagesPage.p9.pageOn,
+          text: '',
+        ));
+      });
+
+      testWidgets("when its call opens it and then Android's Back, "
+          "then the sheet shows the page's threads, its questions first.", (
+        tester,
+      ) async {
+        await callOpensP9(tester);
+
+        await pressAndroidBack(tester);
+
+        final texts = [
+          for (final text in tester.widgetList<Text>(
+            find.descendant(of: theSheet, matching: find.byType(Text)),
+          ))
+            // Under its title row, whose words are rich (L128).
+            ?text.data,
+        ];
+        expect(texts.first, 'QUESTIONS');
+        expect(texts.indexOf('THREADS'), greaterThan(0));
+      });
+
+      testWidgets(
+        'when its call opens it, '
+        "then the page goes to P9's element, at its state, above the sheet.",
+        (tester) async {
+          await callOpensP9(tester);
+
+          final went = web.shown.wentTo.last;
+          expect(
+            (went.address, went.path),
+            (PagesPage.p9.pageAt, PagesPage.p9.pageOn),
+          );
+          expect(
+            went.covered * tester.getSize(thePage).height,
+            greaterThanOrEqualTo(tester.getSize(theSheet).height),
+          );
+        },
+      );
+
+      testWidgets('when its call opens it, '
+          'then the sheet comes up on P9, whole under its head.', (
+        tester,
+      ) async {
+        await callOpensP9(tester);
 
         expect(
           find.descendant(of: theSheet, matching: find.text('1 of 1')),
           findsOneWidget,
         );
         expect(onDecision(find.text(PagesPage.p9Question)), findsNothing);
-      },
-    );
+      });
 
-    testWidgets(
-      'when its row is tapped and then ←, '
-      "then ← takes the page up to Design pages' pages at once, the page having stood over them in its chat's own panel, as on the desktop.",
-      (tester) async {
-        await tapP9sRow(tester);
+      testWidgets(
+        "when its call opens it, ‹ Threads, and then P9's row in the sheet, "
+        'then P9 shows whole in the sheet again, on no screen of its own.',
+        (tester) async {
+          await callOpensP9(tester);
+          await backToTheList(tester);
 
+          await tester.tap(
+            find.descendant(
+              of: theSheet,
+              matching: find.textContaining('P9 · '),
+            ),
+          );
+          await letPageSettle(tester);
+
+          expect(
+            find.descendant(of: theSheet, matching: find.text('1 of 1')),
+            findsOneWidget,
+          );
+          expect(onDecision(find.text(PagesPage.p9Question)), findsNothing);
+        },
+      );
+
+      testWidgets(
+        'when its call opens it and then ←, '
+        "then ← takes the page up to Design pages' pages at once, the page having stood over them in its chat's own panel, as on the desktop.",
+        (tester) async {
+          await callOpensP9(tester);
+
+          await goBack(tester, pageBack);
+
+          expect(find.byType(PagePane), findsNothing);
+          expect(
+            tester.widget<PagesScreen>(find.byType(PagesScreen)).chat,
+            PagesPage.chat.id,
+          );
+        },
+      );
+
+      testWidgets("when its call opens it, ← and then the chat's pages' ←, "
+          'then Design pages shows, under where its pages stood.', (
+        tester,
+      ) async {
+        await callOpensP9(tester);
         await goBack(tester, pageBack);
 
-        expect(find.byType(PagePane), findsNothing);
-        expect(
-          tester.widget<PagesScreen>(find.byType(PagesScreen)).chat,
-          PagesPage.chat.id,
-        );
-      },
-    );
+        await goBack(tester, listBack);
 
-    testWidgets("when its row is tapped, ← and then the chat's pages' ←, "
-        'then Design pages shows, under where its pages stood.', (
-      tester,
-    ) async {
-      await tapP9sRow(tester);
-      await goBack(tester, pageBack);
-
-      await goBack(tester, listBack);
-
-      expect(pagesList, findsNothing);
-      expect(find.text('Open page'), findsOneWidget);
-    });
-  });
+        expect(pagesList, findsNothing);
+        expect(find.text('Open page'), findsOneWidget);
+      });
+    },
+  );
 
   group(
     "Given the decisions page full screen over Design pages on the phone, and Retry fix's Allow? in a toast over it,",

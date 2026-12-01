@@ -34,24 +34,31 @@ const aWords =
 const bWords =
     'Home, Needs you, GitHub and Machine, one tap apart from anywhere.';
 
-/// Design pages' row in Needs you on Home, which says P13 alone waits
-/// there.
+/// Design pages' row on Home, which names P13, the one thing that needs
+/// you there.
 final p13sRow = find.text('Decision · ${PhoneDecisionPage.p13Question}');
+
+/// Opens P13 over Design pages' chat as its call does, and lets it slide in.
+Future<void> callOpensP13(WidgetTester tester) => showOverChat(
+  tester,
+  PhoneDecisionPage.p13.id,
+  DecisionsPage.designPages.id,
+);
 
 /// After P13 settled, as the page's Answered draws it.
 final afterTheSettle = DateTime(2026, 11, 6, 14, 35);
 
 void main() {
-  group('Given P13 waiting in Needs you on Home,', () {
+  group('Given P13 waiting on you, Home showing,', () {
     late FakeBackend backend;
 
     setUp(() => backend = PhoneDecisionPage.backend());
 
-    testWidgets('when you tap its row, '
+    testWidgets('when its call opens it, '
         'then its own screen shows its question.', (tester) async {
       await showHome(tester, backend);
 
-      await tapAndSettle(tester, p13sRow);
+      await callOpensP13(tester);
 
       expect(
         onDecision(find.text(PhoneDecisionPage.p13Question)),
@@ -59,11 +66,11 @@ void main() {
       );
     });
 
-    testWidgets('when you tap its row, '
+    testWidgets('when its call opens it, '
         "then Design pages' chat is put under its screen.", (tester) async {
       await showHome(tester, backend);
 
-      await tapAndSettle(tester, p13sRow);
+      await callOpensP13(tester);
 
       expect(
         tester
@@ -74,11 +81,15 @@ void main() {
       );
     });
 
-    testWidgets('when you tap its row, '
+    testWidgets('when its call opens it, '
         'then midway its screen is sliding in from the right.', (tester) async {
       await showHome(tester, backend);
 
-      await tester.tap(p13sRow);
+      openOverChat(
+        tester,
+        PhoneDecisionPage.p13.id,
+        DecisionsPage.designPages.id,
+      );
       await tester.pump();
       await tester.pump(midMotion);
 
@@ -90,16 +101,16 @@ void main() {
   });
 
   testWidgets(
-    'Given P13 the one decision waiting on you, in Needs you on Home, '
-    'when you tap its row, choose A and tap Answer, '
-    "then Design pages' chat shows, which its row put under it, P13's screen gone.",
+    'Given P13 the one decision waiting on you, Home showing, '
+    'when its call opens it, choose A and tap Answer, '
+    "then Design pages' chat shows, which its call put under it, P13's screen gone.",
     (tester) async {
       final backend = PhoneDecisionPage.backend(
         decisions: PhoneDecisionPage.p13Alone,
       );
       await showHome(tester, backend);
 
-      await tapAndSettle(tester, p13sRow);
+      await callOpensP13(tester);
       await chooseOn(tester, option: 'A', pages: 1);
       await tapAndSettle(tester, inSheet(find.text('Answer')));
 
@@ -111,7 +122,7 @@ void main() {
     },
   );
 
-  group('Given P13 the one decision waiting on you, in Needs you on Home,', () {
+  group('Given P13 the one decision waiting on you, Home showing,', () {
     late FakeBackend backend;
 
     setUp(
@@ -120,12 +131,12 @@ void main() {
       ),
     );
 
-    testWidgets("when you tap its row and then Android's Back, "
+    testWidgets("when its call opens it and then Android's Back, "
         "then Design pages' chat shows, put under P13 as it opened.", (
       tester,
     ) async {
       await showHome(tester, backend);
-      await tapAndSettle(tester, p13sRow);
+      await callOpensP13(tester);
 
       await tester.binding.handlePopRoute();
       await settle(tester);
@@ -138,10 +149,10 @@ void main() {
       );
     });
 
-    testWidgets("when you tap its row and then Android's Back twice, "
+    testWidgets("when its call opens it and then Android's Back twice, "
         'then Home shows, with no chat open.', (tester) async {
       await showHome(tester, backend);
-      await tapAndSettle(tester, p13sRow);
+      await callOpensP13(tester);
 
       await tester.binding.handlePopRoute();
       await settle(tester);
@@ -152,10 +163,10 @@ void main() {
       expect(p13sRow, findsOneWidget);
     });
 
-    testWidgets("when you tap its row and then Android's Back three times, "
+    testWidgets("when its call opens it and then Android's Back three times, "
         'then Home shows, with no chat open.', (tester) async {
       await showHome(tester, backend);
-      await tapAndSettle(tester, p13sRow);
+      await callOpensP13(tester);
 
       await tester.binding.handlePopRoute();
       await settle(tester);
@@ -168,10 +179,10 @@ void main() {
       expect(p13sRow, findsOneWidget);
     });
 
-    testWidgets("when you tap its row, B's dot and then Android's Back, "
+    testWidgets("when its call opens it, B's dot and then Android's Back, "
         "then P13's question page shows, its dot marked.", (tester) async {
       await showHome(tester, backend);
-      await tapAndSettle(tester, p13sRow);
+      await callOpensP13(tester);
       await tapAndSettle(tester, find.bySemanticsLabel('Option B'));
 
       await tester.binding.handlePopRoute();
@@ -187,13 +198,13 @@ void main() {
       );
     });
 
-    testWidgets("when you tap its row, B's dot and then Android's Back, "
+    testWidgets("when its call opens it, B's dot and then Android's Back, "
         "then midway the question's page is gliding in from the left.", (
       tester,
     ) async {
       final question = onDecision(find.text(PhoneDecisionPage.p13Question));
       await showHome(tester, backend);
-      await tapAndSettle(tester, p13sRow);
+      await callOpensP13(tester);
       await tapAndSettle(tester, find.bySemanticsLabel('Option B'));
 
       await tester.binding.handlePopRoute();
@@ -211,29 +222,32 @@ void main() {
       );
     });
 
-    testWidgets("when you tap its row, B's dot and then Android's Back twice, "
+    testWidgets(
+      "when its call opens it, B's dot and then Android's Back twice, "
+      "then Design pages' chat shows in P13's place.",
+      (tester) async {
+        await showHome(tester, backend);
+        await callOpensP13(tester);
+        await tapAndSettle(tester, find.bySemanticsLabel('Option B'));
+
+        await tester.binding.handlePopRoute();
+        await settle(tester);
+        await tester.binding.handlePopRoute();
+        await settle(tester);
+
+        expect(find.byType(DecisionScreen), findsNothing);
+        expect(find.byType(DecisionsScreen), findsNothing);
+        expect(
+          tester.widget<ChatScreen>(find.byType(ChatScreen)).chat.id,
+          DecisionsPage.designPages.id,
+        );
+      },
+    );
+
+    testWidgets("when its call opens it, B's dot and then ←, "
         "then Design pages' chat shows in P13's place.", (tester) async {
       await showHome(tester, backend);
-      await tapAndSettle(tester, p13sRow);
-      await tapAndSettle(tester, find.bySemanticsLabel('Option B'));
-
-      await tester.binding.handlePopRoute();
-      await settle(tester);
-      await tester.binding.handlePopRoute();
-      await settle(tester);
-
-      expect(find.byType(DecisionScreen), findsNothing);
-      expect(find.byType(DecisionsScreen), findsNothing);
-      expect(
-        tester.widget<ChatScreen>(find.byType(ChatScreen)).chat.id,
-        DecisionsPage.designPages.id,
-      );
-    });
-
-    testWidgets("when you tap its row, B's dot and then ←, "
-        "then Design pages' chat shows in P13's place.", (tester) async {
-      await showHome(tester, backend);
-      await tapAndSettle(tester, p13sRow);
+      await callOpensP13(tester);
       await tapAndSettle(tester, find.bySemanticsLabel('Option B'));
 
       await tapAndSettle(tester, onDecision(findGlyph(Glyphs.back)));
@@ -247,11 +261,11 @@ void main() {
     });
 
     testWidgets(
-      "when you tap its row, B's dot, Choose B and then Android's Back, "
+      "when its call opens it, B's dot, Choose B and then Android's Back, "
       "then the answer sheet goes and B's page stays, its dot marked.",
       (tester) async {
         await showHome(tester, backend);
-        await tapAndSettle(tester, p13sRow);
+        await callOpensP13(tester);
         await tapAndSettle(tester, find.bySemanticsLabel('Option B'));
         await tapAndSettle(tester, onDecision(find.text('Choose B')));
 
@@ -292,7 +306,7 @@ void main() {
   });
 
   group(
-    "Given Observações's question in Not blocking on Home, nothing waiting on you,",
+    "Given Observações's question going on without you, nothing waiting on you, Home showing,",
     () {
       late FakeBackend backend;
 
@@ -305,22 +319,30 @@ void main() {
         ),
       );
 
-      testWidgets('when you tap its row, '
+      testWidgets('when its call opens it, '
           'then its own screen shows its question.', (tester) async {
         await showHome(tester, backend);
 
-        await tapAndSettle(tester, find.text('Goes on with A, and a check'));
+        await showOverChat(
+          tester,
+          DecisionsPage.observacoesQuestion.id,
+          ChatState.observacoes.id,
+        );
 
         expect(onDecision(find.text('Observações: which way?')), findsOneWidget);
       });
 
       testWidgets(
-        'when you tap its row, choose A and tap Answer, '
+        'when its call opens it, choose A and tap Answer, '
         "then its screen goes, with no screen check's, as it opened before it.",
         (tester) async {
           await showHome(tester, backend);
 
-          await tapAndSettle(tester, find.text('Goes on with A, and a check'));
+          await showOverChat(
+            tester,
+            DecisionsPage.observacoesQuestion.id,
+            ChatState.observacoes.id,
+          );
           await chooseOn(tester, option: 'A', pages: 1);
           await tapAndSettle(tester, inSheet(find.text('Answer')));
 

@@ -3,7 +3,6 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/phone/phone_page.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
-import 'package:ruddr_flutter/src/shell/needs_you.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
@@ -13,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../shell/team_test.dart' show askingImplementer, withMember;
 import '../support/app.dart';
 import '../support/fixtures.dart';
+import '../support/focus.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
@@ -176,8 +176,8 @@ void main() {
 
   testWidgets(
     "Given reduced motion and Search's implementer waiting on an Allow? Search forwarded to you, on the phone, "
-    'when its row in Needs you on Home is tapped, '
-    "then the implementer's chat comes over Search's.",
+    "when Search's row on Home is tapped, "
+    "then Search's chat comes, the row's own.",
     (tester) async {
       setPhoneDrawingSize(tester);
       setReducedMotion(tester);
@@ -188,15 +188,10 @@ void main() {
         ),
       );
 
-      await tester.tap(
-        find.widgetWithText(NeedRow, 'git push origin search-empty-state'),
-      );
+      await tester.tap(chatRowOf('Search'));
       await settle(tester);
 
-      expect(stackedChats(tester), [
-        TeamState.search.id,
-        TeamState.implementer.id,
-      ]);
+      expect(stackedChats(tester), [TeamState.search.id]);
     },
   );
 }

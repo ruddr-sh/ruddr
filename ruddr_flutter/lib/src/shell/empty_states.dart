@@ -10,12 +10,9 @@ import '../theme/tokens.dart';
 /// The shell page draws no empty state. These are the coordinator's
 /// defaults until the owner settles them, after *Calm is the point* and
 /// *Only what the app can do*: an empty part shows nothing, and no copy is
-/// added; but the list of chats, which design page 17 draws.
+/// added, as Focus with nothing in it; but the list of chats, which design
+/// page 17 draws.
 abstract final class EmptyStates {
-  /// Nothing in Needs you: no heading and no rows, so the chat list starts
-  /// under the rail's header. Null folds Needs you away.
-  static Widget? needsYou(BuildContext context) => null;
-
   /// No chats yet: where they will show, under the rail's header (design
   /// page 17, A first start's `.rail .empty`).
   static Widget chats(BuildContext context) => Padding(

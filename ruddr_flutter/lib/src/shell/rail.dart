@@ -4,13 +4,13 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../app.dart';
 import '../backend/backend.dart';
-import '../model/page.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/chips.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
@@ -22,7 +22,6 @@ import 'bring_in.dart';
 import 'chat_filter.dart';
 import 'chat_list.dart';
 import 'chat_menu.dart';
-import 'decisions_state.dart';
 import 'empty_states.dart';
 import 'needs_you.dart';
 import 'on_its_way.dart';
@@ -286,6 +285,43 @@ class ViewLinks extends ConsumerWidget {
   }
 }
 
+/// Chats' lenses under its head (needs-you/p2 E, n13 and n15; the page's
+/// `.fbar`): All or Focus, side by side, filling the row, the chosen one
+/// raised, Focus's count gold while something needs you: how many things
+/// do in the chats the list shows, [chats] ([focusCount]). On the phone,
+/// at the thumb's height.
+class LensTabs extends ConsumerWidget {
+  const LensTabs({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sizes = Sizes.of(context);
+    final lens = ref.watch(railChoicesProvider.select((rail) => rail.lens));
+    // Its count alone, so that a chat's new line builds neither tab.
+    final count = ref.watch(focusCountProvider);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        sizes.divider.left,
+        2,
+        sizes.divider.right,
+        6,
+      ),
+      child: Tabs<ChatsLens>(
+        values: ChatsLens.values,
+        chosen: lens,
+        labelOf: (lens) => switch (lens) {
+          ChatsLens.all => 'All',
+          ChatsLens.focus => 'Focus',
+        },
+        countOf: (lens) => lens == ChatsLens.focus ? count : null,
+        onChosen: ref.read(railChoicesProvider.notifier).look,
+        fill: true,
+        height: FormFactor.of(context) == FormFactor.phone ? 36 : 24,
+      ),
+    );
+  }
+}
+
 /// A scroll controller for a list around the rail's views, which, going to
 /// a view, starts the list at its top, scrolling there as its rows move
 /// (motion.md, *Rail views*).
@@ -364,17 +400,21 @@ class RailViewLink extends HookWidget {
 }
 
 /// The rail's views around its one list of chats (motion.md, *Rail views*).
-/// Chats: Needs you and Not blocking, then every chat. Projects: the open
-/// project's views, its chats, then every project at the foot. Both keep the
-/// same [ChatList], whose chats change under it as the view does: going to
-/// Projects, the project's chats glide to their places under its views and
-/// the others fold away, and coming back they glide to their places by
-/// activity as the others open in. What stands around it opens in, fading
-/// in, as the view comes, and folds away, fading out, as it goes, so the
-/// list's top moves with it: Needs you from above, the project's views and
-/// the projects at the foot in their places. Either way the list scrolls
-/// back to its top. Until the chats are in, Ruddr's face, once they've
-/// been on their way a while, and they fade in as it goes (loading.md).
+/// Chats: its lenses, All or Focus ([LensTabs]), over every chat, what waits
+/// on you riding on each chat's row (needs-you/p2 E), or Focus's parts,
+/// with the archived at All's foot alone. Projects: the open project's
+/// views, its chats, then every project at the foot. Both keep the same
+/// [ChatList], whose chats change under it as the view or the lens does:
+/// going to Projects, the project's chats glide to their places under its
+/// views and the others fold away, and coming back they glide to their
+/// places by activity as the others open in; going to Focus, the chats it
+/// lists glide to their parts and the rest fold away. What stands around it
+/// opens in, fading in, as the view comes, and folds away, fading out, as
+/// it goes, so the list's top moves with it: the lenses from above, the
+/// project's views and the projects at the foot in their places. Either way
+/// the list scrolls back to its top. Until the chats are in, Ruddr's face,
+/// once they've been on their way a while, and they fade in as it goes
+/// (loading.md).
 class _Views extends ConsumerWidget {
   const _Views();
 
@@ -415,12 +455,7 @@ class _ViewsOf extends HookConsumerWidget {
       project: project,
       choices: choices,
     );
-    final decisions = ref.watch(listedDecisionsProvider);
-    // A page's questions are one row, the page's (decisions.md, *Questions
-    // as decisions on the page*).
-    final pages = ref.watch(agentPagesProvider).value ?? const <AgentPage>[];
-    final needs = needsOf(chats, decisions, pages);
-    final notBlocking = notBlockingOf(chats, decisions, pages);
+    final focus = !projects && choices.lens == ChatsLens.focus;
     final divider = PixelLine(margin: sizes.divider, color: palette.line);
     const gap = SizedBox(height: 2);
     // The list, built here, once for each change of what it lists: the
@@ -431,14 +466,9 @@ class _ViewsOf extends HookConsumerWidget {
       children: [
         GlideScrollView(
           // Its line under the rail's head once a chat has gone under it,
-          // where no line parts them, as Needs you's foot or the project's
-          // views do (polish.md, *13*).
-          bars:
-              (projects
-                  ? project == null
-                  : needs.isEmpty && notBlocking.isEmpty)
-              ? BarsAt.head
-              : BarsAt.none,
+          // where no line parts them, as the project's views do (polish.md,
+          // *13*).
+          bars: !projects || project == null ? BarsAt.head : BarsAt.none,
           controller: scroll,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -449,15 +479,21 @@ class _ViewsOf extends HookConsumerWidget {
                 project: projects ? project?.id : null,
                 selecting: !projects || rail.page == null,
                 grouped: !projects && choices.grouped,
+                focus: focus,
               ),
               // The list ends in the archived, its last row, which opens
               // them under it in the list's one scroll, as Home's does on
               // the phone (polish.md, *14*); in Projects, the open
               // project's (the owner, 2026-11-15, L143), folded again in
-              // each.
-              ArchivedChats(
-                chats: listed,
-                project: projects ? project?.id : null,
+              // each; at All's foot alone, Focus having none (n20).
+              Fold(
+                fades: true,
+                child: focus
+                    ? null
+                    : ArchivedChats(
+                        chats: listed,
+                        project: projects ? project?.id : null,
+                      ),
               ),
             ],
           ),
@@ -479,77 +515,64 @@ class _ViewsOf extends HookConsumerWidget {
     // so that going between Chats and Projects builds none of it anew
     // (A181); but the project's views, which follow its work and its
     // pages from the server, and stop following them as they go.
-    return LayoutBuilder(
-      builder: (context, room) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Needs you takes half the rail at most, and the chats keep the
-          // rest.
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: (room.maxHeight + 42) / 2),
-            child: Fold(
-              slides: true,
-              fades: true,
-              keeps: true,
-              child: projects
-                  ? null
-                  : Fold(
-                      child: needs.isEmpty && notBlocking.isEmpty
-                          ? EmptyStates.needsYou(context)
-                          : NeedsYou(needs: needs, notBlocking: notBlocking),
-                    ),
-            ),
-          ),
-          Fold(
-            fades: true,
-            child: projects && project != null
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      ProjectViews(project: project, page: rail.page),
-                      gap,
-                      divider,
-                      gap,
-                    ],
-                  )
-                : null,
-          ),
-          Expanded(
-            child: LayoutBuilder(
-              // Under the project's views, the projects take half the room
-              // at most, scrolling when they need more.
-              builder: (context, below) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: list),
-                  Fold(
-                    fades: true,
-                    keeps: true,
-                    child: projects
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              gap,
-                              divider,
-                              gap,
-                              ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  maxHeight: below.maxHeight / 2,
-                                ),
-                                child: const GlideScrollView(
-                                  child: ProjectList(),
-                                ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Fold(
+          slides: true,
+          fades: true,
+          keeps: true,
+          child: projects ? null : const LensTabs(),
+        ),
+        Fold(
+          fades: true,
+          child: projects && project != null
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ProjectViews(project: project, page: rail.page),
+                    gap,
+                    divider,
+                    gap,
+                  ],
+                )
+              : null,
+        ),
+        Expanded(
+          child: LayoutBuilder(
+            // Under the project's views, the projects take half the room
+            // at most, scrolling when they need more.
+            builder: (context, below) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: list),
+                Fold(
+                  fades: true,
+                  keeps: true,
+                  child: projects
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            gap,
+                            divider,
+                            gap,
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxHeight: below.maxHeight / 2,
                               ),
-                            ],
-                          )
-                        : null,
-                  ),
-                ],
-              ),
+                              child: const GlideScrollView(
+                                child: ProjectList(),
+                              ),
+                            ),
+                          ],
+                        )
+                      : null,
+                ),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

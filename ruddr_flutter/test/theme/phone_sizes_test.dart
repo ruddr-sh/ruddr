@@ -65,11 +65,28 @@ double sizeOf(WidgetTester tester, Finder text) {
 }
 
 /// Starts the phone's list on the page's chats, at rest.
-Future<void> pumpList(WidgetTester tester) async {
+Future<void> pumpList(WidgetTester tester, {bool focus = false}) async {
   setPhoneDrawingSize(tester);
   await pumpFrame(
     tester,
-    const PhoneList(),
+    PhoneList(focus: focus),
+    backend: FakeBackend(chats: ChatState.atRest),
+  );
+  await tester.pump(motionLimit);
+}
+
+/// Starts Retry fix's Allow? on the phone, its row as Pause all's panel
+/// lists what blocks it.
+Future<void> pumpNeedRow(WidgetTester tester) async {
+  setPhoneDrawingSize(tester);
+  await pumpFrame(
+    tester,
+    Ground(
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: NeedRow(need: needsOf(ChatState.atRest).single),
+      ),
+    ),
     backend: FakeBackend(chats: ChatState.atRest),
   );
   await tester.pump(motionLimit);
@@ -156,9 +173,9 @@ void main() {
 
     testWidgets(
       'when it shows, '
-      'then Needs you\'s heading keeps the phone\'s section room from the screen\'s edge.',
+      'then Focus\'s Needs you heading keeps the phone\'s section room from the screen\'s edge.',
       (tester) async {
-        await pumpList(tester);
+        await pumpList(tester, focus: true);
 
         expect(tester.getRect(find.text('NEEDS YOU')).left, phone.section.left);
       },
@@ -166,12 +183,12 @@ void main() {
 
     testWidgets(
       'when it shows, '
-      'then Needs you\'s first row starts the phone\'s section room and rows gap under its heading.',
+      'then Focus\'s first row starts the phone\'s section room and rows gap under Needs you\'s heading.',
       (tester) async {
-        await pumpList(tester);
+        await pumpList(tester, focus: true);
 
         expect(
-          tester.getRect(find.byType(NeedRow)).top -
+          tester.getRect(rowOf('Retry fix · pebble_sync')).top -
               tester.getRect(find.text('NEEDS YOU')).bottom,
           moreOrLessEquals(phone.section.bottom + phone.rowsGap),
         );
@@ -180,36 +197,9 @@ void main() {
 
     testWidgets(
       'when it shows, '
-      'then the line under Needs you keeps the phone\'s room from the screen\'s edges and from the last row.',
+      'then a row of what blocks Pause all holds the phone\'s avatar inside the phone\'s row padding, with its words the phone\'s row spacing after it and its second line at the phone\'s row text size.',
       (tester) async {
-        await pumpList(tester);
-
-        final line = tester.getRect(
-          find
-              .descendant(
-                of: find.byType(NeedsYou),
-                matching: find.byWidgetPredicate(
-                  (widget) =>
-                      widget is ColoredBox &&
-                      widget.color == Palette.light.line,
-                ),
-              )
-              .last,
-        );
-        expect(line.left, phone.divider.left);
-        expect(line.right, phoneDrawing.width - phone.divider.right);
-        expect(
-          line.top - tester.getRect(find.byType(NeedRow)).bottom,
-          moreOrLessEquals(phone.divider.top + phone.rowsGap),
-        );
-      },
-    );
-
-    testWidgets(
-      'when it shows, '
-      'then a row of Needs you holds the phone\'s avatar inside the phone\'s row padding, with its words the phone\'s row spacing after it and its second line at the phone\'s row text size.',
-      (tester) async {
-        await pumpList(tester);
+        await pumpNeedRow(tester);
 
         final row = find.byType(NeedRow);
         final avatar = tester.getRect(
@@ -235,9 +225,9 @@ void main() {
 
     testWidgets(
       'when it shows, '
-      'then a row of Needs you holds what it asks to run in Geist Mono, the size down the desktop sets it in.',
+      'then a row of what blocks Pause all holds what it asks to run in Geist Mono, the size down the desktop sets it in.',
       (tester) async {
-        await pumpList(tester);
+        await pumpNeedRow(tester);
 
         final push = find.descendant(
           of: find.byType(NeedRow),

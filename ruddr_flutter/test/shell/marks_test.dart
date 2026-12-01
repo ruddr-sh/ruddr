@@ -714,7 +714,7 @@ void main() {
 
   testWidgets(
     "Given P3, Search's decision, its question written with bold, code, a link, a list and a code block, "
-    "when the pointer rests on Search's row of Needs you, "
+    "when the pointer rests on Search's row, "
     "then its card reads the question's first line with its marks.",
     (tester) async {
       setDesktopDrawingSize(tester);
@@ -735,8 +735,8 @@ void main() {
 
   testWidgets(
     "Given the prototyper's Allow? forwarded with Search's note written with bold, code, a link, a list and a code block, "
-    'when the rail shows, '
-    "then the Allow?'s row of Needs you reads the note's first line with its marks.",
+    "when the pointer rests on Search's row, "
+    "then its card reads the note's first line with its marks.",
     (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(
@@ -749,13 +749,12 @@ void main() {
           ),
         ),
       );
-
       await tester.pump();
 
-      expect(
-        drawnMarks(tester, rail.rowOf(ForwardState.capture.summary)),
-        contains(markedLine),
-      );
+      await restOn(tester, 'Search · Larch');
+      await settle(tester);
+
+      expect(drawnMarks(tester, find.byType(NeedCard)), contains(markedLine));
     },
   );
 

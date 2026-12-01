@@ -17,6 +17,7 @@ import 'package:ruddr_flutter/src/shell/warm_chat.dart';
 import 'package:ruddr_flutter/src/widgets/pending_dim.dart';
 
 import '../support/app.dart';
+import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
@@ -157,7 +158,12 @@ void main() {
       late FakePageWeb web;
 
       setUp(() {
-        backend = PagesPage.backend();
+        // Nothing waits on Search, so that its row opens it alone.
+        backend = PagesPage.backend()
+          ..decisions = [
+            for (final decision in DecisionsPage.decisions)
+              if (decision.chat != _search) decision,
+          ];
         web = FakePageWeb();
       });
 

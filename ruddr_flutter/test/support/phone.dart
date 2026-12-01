@@ -10,7 +10,6 @@ import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
-import 'package:ruddr_flutter/src/shell/needs_you.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/shell/time.dart';
@@ -175,25 +174,21 @@ class Ground extends StatelessWidget {
 }
 
 /// The phone's list as its Home holds it (the shell page's phone, Home):
-/// Needs you over every chat, from the top of the screen.
+/// every chat, what waits on you riding on its row, from the top of the
+/// screen; through Focus's lens with [focus] (needs-you/p2 E).
 class PhoneList extends ConsumerWidget {
-  const PhoneList({super.key});
+  const PhoneList({super.key, this.focus = false});
+
+  final bool focus;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-    final needs = needsOf(chats);
     return Ground(
       child: SingleChildScrollView(
         // app.css's `.ph-list`.
         padding: const EdgeInsets.only(top: 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (needs.isNotEmpty) NeedsYou(needs: needs),
-            ChatList(chats: chats),
-          ],
-        ),
+        child: ChatList(chats: chats, focus: focus),
       ),
     );
   }

@@ -15,7 +15,7 @@ import '../support/pause_all.dart';
 import 'attention_test.dart' show threadButton;
 import 'chat_list_test.dart' show listedOrder;
 import 'interrupted_test.dart'
-    show at, chats, designPagesRow, needOf, onLine, panelButton, rowLine;
+    show at, chats, designPagesRow, onLine, panelButton, rowLine;
 import 'pause_held_test.dart' show heldLineSaying;
 import 'pause_test.dart' show lineSaying, pauseIn;
 
@@ -534,7 +534,7 @@ void main() {
 
       testWidgets(
         'when the window shows, '
-        'then Needs you lists it, its connection lost for 6 hours as any chat Ruddr gave up on.',
+        'then its row reads that it stopped, its connection lost for 6 hours, as any chat Ruddr gave up on.',
         (tester) async {
           await pumpApp(
             tester,
@@ -543,7 +543,10 @@ void main() {
           );
           await deliver(tester);
 
-          expect(needOf('Lost connection for 6 hours'), findsOneWidget);
+          expect(
+            rowLine('Stopped · Lost connection for 6 hours'),
+            findsOneWidget,
+          );
         },
       );
 

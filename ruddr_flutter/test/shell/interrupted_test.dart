@@ -6,7 +6,6 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/live_line.dart';
-import 'package:ruddr_flutter/src/shell/needs_you.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -20,7 +19,7 @@ import '../support/buttons.dart';
 // Auto resume, in the window (A127; agents.md, *Auto resume*): while
 // Ruddr resumes an agent whose turn ended short, its chat's working line
 // and its row say why, and when it tries again; past its 6 hours it waits
-// in Needs you with Resume; the status bar's end counts the interrupted,
+// on its row, stopped, with Resume in its chat; the status bar's end counts the interrupted,
 // and opens Pause all's panel at them. The page's rows were drawn at 14:31
 // on Friday, 6 November 2026.
 
@@ -35,10 +34,6 @@ Finder rowLine(String line) =>
 /// Finds [text] in the open chat's thread.
 Finder inThread(String text) =>
     find.descendant(of: find.byType(ThreadView), matching: find.text(text));
-
-/// The row of Needs you whose first line reads [line].
-Finder needOf(String line) =>
-    find.ancestor(of: find.text(line), matching: find.byType(NeedRow));
 
 /// The button of the open panel that reads [label].
 Finder panelButton(String label) => find.descendant(
@@ -217,26 +212,30 @@ void main() {
       );
     });
 
-    testWidgets('when its turn ends short on Claude at capacity, '
-        'and Ruddr has tried it for 6 hours since 8:30, '
-        'then Needs you lists it, Claude was at capacity for 6 hours.', (
-      tester,
-    ) async {
-      await pumpApp(tester, backend: backend);
+    testWidgets(
+      'when its turn ends short on Claude at capacity, '
+      'and Ruddr has tried it for 6 hours since 8:30, '
+      "then its row reads that it stopped, Claude was at capacity for 6 hours.",
+      (tester) async {
+        await pumpApp(tester, backend: backend);
 
-      backend.endsShort(
-        ChatState.designPages.id,
-        Interruption(
-          cause: InterruptionCause.capacity,
-          since: at(8, 30),
-          attempt: 28,
-          waitsForYouSince: at(14, 30),
-        ),
-      );
-      await deliver(tester);
+        backend.endsShort(
+          ChatState.designPages.id,
+          Interruption(
+            cause: InterruptionCause.capacity,
+            since: at(8, 30),
+            attempt: 28,
+            waitsForYouSince: at(14, 30),
+          ),
+        );
+        await deliver(tester);
 
-      expect(needOf('Claude was at capacity for 6 hours'), findsOneWidget);
-    });
+        expect(
+          rowLine('Stopped · Claude was at capacity for 6 hours'),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('when its turn ends short on Claude at capacity, '
         'Ruddr has tried it for 6 hours, its chat opens, '

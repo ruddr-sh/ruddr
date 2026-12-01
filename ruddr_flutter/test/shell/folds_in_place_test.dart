@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
+import '../support/focus.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
 import 'history_notice_test.dart' as notice;
@@ -213,11 +214,12 @@ void main() {
     expect(tester.hasRunningAnimations, isFalse);
   });
 
-  testWidgets('Given an Allow? in Needs you, '
+  testWidgets("Given an Allow? in Focus's Needs you, "
       'when it is answered, '
-      'then Needs you folds away where it was.', (tester) async {
+      "then Needs you's heading folds away where it was.", (tester) async {
     final backend = FakeBackend(chats: [ChatState.retryFix]);
     await pumpApp(tester, backend: backend);
+    await lookThrough(tester, 'Focus');
     final before = tester.getTopLeft(find.text('NEEDS YOU')).dy;
 
     backend.chats = [ChatState.retryFix.copyWith(approvals: const [])];

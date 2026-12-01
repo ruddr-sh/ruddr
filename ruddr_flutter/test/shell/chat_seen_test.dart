@@ -21,10 +21,10 @@ import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/phone_decision.dart';
 import '../support/retry_fix.dart';
+import '../support/focus.dart';
 import '../support/thread_fixtures.dart';
 import '../support/wire_fixtures.dart';
 import 'chat_avatar_test.dart' show avatarOf;
-import 'needs_you_test.dart' show needsShown;
 
 // When you see a chat, for the list's dot, in round 2 of design page 2
 // (round2.html, rlist 4 and 5; A67b's review): a chat shows only while its
@@ -357,16 +357,14 @@ void main() {
       });
 
       testWidgets('when you open Retry fix at 14:30, and then Triage, '
-          'then Needs you still lists its Allow?.', (tester) async {
+          "then Retry fix's row still counts its Allow?.", (tester) async {
         await start(tester);
 
         await showChat(tester, ChatState.retryFix.id);
         await showChat(tester, ChatState.triage.id);
         await settle(tester);
 
-        expect(needsShown(tester), [
-          'git push origin fix/sync-retry | 6 min | Allow? · Retry fix',
-        ]);
+        expect(countsOn(tester, 'Retry fix'), 'gold 1');
       });
 
       testWidgets(
@@ -450,19 +448,14 @@ void main() {
       });
 
       testWidgets('when you open Brief, and then Design pages, '
-          'then Needs you still lists P3.', (tester) async {
+          "then Brief's row still counts P3.", (tester) async {
         await start(tester);
 
         await showChat(tester, DecisionsPage.brief.id);
         await showChat(tester, DecisionsPage.designPages.id);
         await settle(tester);
 
-        expect(
-          needsShown(tester),
-          contains(
-            'Brief · herdr | 4 h | Decision · ${DecisionsPage.p3Question} | 1',
-          ),
-        );
+        expect(countsOn(tester, 'Brief'), 'gold 1');
       });
     },
   );

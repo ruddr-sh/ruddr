@@ -4,7 +4,6 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/phone/machine_foot.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/live_line.dart';
-import 'package:ruddr_flutter/src/shell/needs_you.dart';
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
@@ -14,7 +13,7 @@ import '../support/phone.dart';
 
 // Auto resume on the phone (A127; agents.md, *Auto resume*): an interrupted
 // chat's row and working line say why and when Ruddr tries again, past its
-// 6 hours it waits in Needs you, and Home's foot counts the interrupted,
+// 6 hours its row reads it stopped, and Home's foot counts the interrupted,
 // opening Pause all's panel at them. The page's rows were drawn at 14:31
 // on Friday, 6 November 2026.
 
@@ -110,33 +109,30 @@ void main() {
     });
   });
 
-  testWidgets('Given Design pages at capacity, on the phone, '
-      'tried for 6 hours since 8:30, '
-      'when Home shows, '
-      'then Needs you lists it, Claude was at capacity for 6 hours.', (
-    tester,
-  ) async {
-    final backend = FakeBackend(chats: chats, projects: Projects.all)
-      ..endsShort(
-        ChatState.designPages.id,
-        Interruption(
-          cause: InterruptionCause.capacity,
-          since: at(8, 30),
-          attempt: 28,
-          waitsForYouSince: at(14, 30),
-        ),
+  testWidgets(
+    'Given Design pages at capacity, on the phone, tried for 6 hours since 8:30, '
+    'when Home shows, '
+    "then its row reads that it stopped, Claude was at capacity for 6 hours.",
+    (tester) async {
+      final backend = FakeBackend(chats: chats, projects: Projects.all)
+        ..endsShort(
+          ChatState.designPages.id,
+          Interruption(
+            cause: InterruptionCause.capacity,
+            since: at(8, 30),
+            attempt: 28,
+            waitsForYouSince: at(14, 30),
+          ),
+        );
+
+      await showPhone(tester, backend);
+
+      expect(
+        rowLine('Stopped · Claude was at capacity for 6 hours'),
+        findsOneWidget,
       );
-
-    await showPhone(tester, backend);
-
-    expect(
-      find.ancestor(
-        of: find.text('Claude was at capacity for 6 hours'),
-        matching: find.byType(NeedRow),
-      ),
-      findsOneWidget,
-    );
-  });
+    },
+  );
 
   testWidgets(
     "Given Design pages stopped by Claude's usage limit, on the phone, its reset at 14:40, Ruddr having answered its question at 14:30, its own try at 14:45, "

@@ -11,7 +11,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
     show PageNoteShows;
-import 'package:ruddr_flutter/src/shell/needs_you.dart';
+import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/app.dart';
@@ -110,10 +110,11 @@ Future<void> answerWithAll(
   await settle(tester);
 }
 
-/// The rows of Needs you that name the decisions page or P9's question.
+/// The chats' rows whose line names the decisions page or P9's question,
+/// as the oldest thing that needs you there.
 int p9NeedsYou() => find
     .descendant(
-      of: find.byType(NeedRow),
+      of: find.byType(ChatRow),
       matching: find.textContaining(
         RegExp('${PagesPage.p9Question}|Decisions page'),
       ),
@@ -255,7 +256,9 @@ void main() {
       );
 
       testWidgets('when P9 is answered with A in the panel, '
-          'then it leaves Needs you, where it stood before.', (tester) async {
+          "then Design pages' row no longer names it, where it did before.", (
+        tester,
+      ) async {
         await startWithPage(tester, backend, webWith());
         final before = p9NeedsYou();
         await openP9(tester);

@@ -1,15 +1,15 @@
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/shell/needs_you.dart';
+import 'package:ruddr_flutter/src/widgets/count_pill.dart';
 
 import '../support/app.dart';
 import '../support/decision_fixtures.dart';
+import '../support/focus.dart';
 import '../support/phone_decision.dart';
 
-// A row of Needs you counts its entries in a ring, as wide as its number
-// whatever the time above it reads (the owner, 2026-11-19: "Why is the
-// second one so large?").
+// A chat's row counts what needs you on gold, as wide as its number whatever
+// the time beside it reads (the owner, 2026-11-19: "Why is the second one so
+// large?"; needs-you/p2 E).
 
 /// Brief's P3, opened at 14:20, eleven minutes before the drawing.
 final briefsP3 = DecisionsPage.p3.copyWith(
@@ -26,80 +26,66 @@ FakeBackend twoRowsBackend() =>
       ..tellView(briefsP3.id, DecisionsPage.p3View)
       ..tellView(DecisionsPage.p8.id, DecisionsPage.p8View);
 
-/// The row of Needs you whose first line reads [line].
-Finder needOf(String line) =>
-    find.ancestor(of: find.text(line), matching: find.byType(NeedRow));
-
-/// What the row of Needs you whose first line reads [line] says, its
-/// first line, its wait and its second line.
-String rowWords(WidgetTester tester, String line) => tester
-    .widgetList<Text>(
-      find.descendant(of: needOf(line), matching: find.byType(Text)),
-    )
-    .map((text) => text.data ?? text.textSpan?.toPlainText())
-    .join(' | ');
-
-/// How wide the ring of the row whose first line reads [line] is.
-double ringOf(WidgetTester tester, String line) => tester
+/// How wide the gold count on the row of the chat named [name] is.
+double goldOf(WidgetTester tester, String name) => tester
     .getSize(
-      find.descendant(of: needOf(line), matching: find.byType(NeedCount)),
+      find.descendant(of: chatRowOf(name), matching: find.byType(CountBadge)),
     )
     .width;
 
-const briefsRow =
-    'Brief · herdr | 11 min | Decision · Which next steps start now? | 1';
-const designPagesRow =
-    "Design pages · herdr | now | Decision · Where does the live app's window go? | 1";
-
 void main() {
-  group("Given Brief's row waiting 11 min and Design pages' since now, "
-      'each counting 1,', () {
-    testWidgets('when the desktop lists Needs you, '
-        'then the rows read 11 min and now.', (tester) async {
-      await pumpApp(tester, backend: twoRowsBackend());
-      await readDecisions(tester);
+  group(
+    "Given Brief's P3 waiting 11 min and Design pages' P8 since now, each counting 1,",
+    () {
+      testWidgets('when the desktop lists Focus, '
+          'then the rows read 11 min and now.', (tester) async {
+        await pumpApp(tester, backend: twoRowsBackend(), clock: drawingClock());
+        await readDecisions(tester);
 
-      expect(
-        [
-          rowWords(tester, 'Brief · herdr'),
-          rowWords(tester, 'Design pages · herdr'),
-        ],
-        [briefsRow, designPagesRow],
-      );
-    });
+        await lookThrough(tester, 'Focus');
 
-    testWidgets('when the desktop lists Needs you, '
-        "then Brief's ring is as wide as Design pages'.", (tester) async {
-      await pumpApp(tester, backend: twoRowsBackend());
-      await readDecisions(tester);
+        expect(
+          (
+            brief: rowReads(tester, 'Brief').time,
+            designPages: rowReads(tester, 'Design pages').time,
+          ),
+          (brief: '11 min', designPages: 'now'),
+        );
+      });
 
-      expect(
-        ringOf(tester, 'Brief · herdr'),
-        ringOf(tester, 'Design pages · herdr'),
-      );
-    });
+      testWidgets('when the desktop lists Focus, '
+          "then Brief's count is as wide as Design pages'.", (tester) async {
+        await pumpApp(tester, backend: twoRowsBackend(), clock: drawingClock());
+        await readDecisions(tester);
 
-    testWidgets("when the phone's Home lists Needs you, "
-        'then the rows read 11 min and now.', (tester) async {
-      await showHome(tester, twoRowsBackend());
+        await lookThrough(tester, 'Focus');
 
-      expect(
-        [
-          rowWords(tester, 'Brief · herdr'),
-          rowWords(tester, 'Design pages · herdr'),
-        ],
-        [briefsRow, designPagesRow],
-      );
-    });
+        expect(goldOf(tester, 'Brief'), goldOf(tester, 'Design pages'));
+      });
 
-    testWidgets("when the phone's Home lists Needs you, "
-        "then Brief's ring is as wide as Design pages'.", (tester) async {
-      await showHome(tester, twoRowsBackend());
+      testWidgets("when the phone's Home lists Focus, "
+          'then the rows read 11 min and now.', (tester) async {
+        await showHome(tester, twoRowsBackend());
 
-      expect(
-        ringOf(tester, 'Brief · herdr'),
-        ringOf(tester, 'Design pages · herdr'),
-      );
-    });
-  });
+        await lookThrough(tester, 'Focus');
+
+        expect(
+          (
+            brief: rowReads(tester, 'Brief').time,
+            designPages: rowReads(tester, 'Design pages').time,
+          ),
+          (brief: '11 min', designPages: 'now'),
+        );
+      });
+
+      testWidgets("when the phone's Home lists Focus, "
+          "then Brief's count is as wide as Design pages'.", (tester) async {
+        await showHome(tester, twoRowsBackend());
+
+        await lookThrough(tester, 'Focus');
+
+        expect(goldOf(tester, 'Brief'), goldOf(tester, 'Design pages'));
+      });
+    },
+  );
 }

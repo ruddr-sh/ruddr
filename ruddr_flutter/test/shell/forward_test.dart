@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/shell/calls.dart';
-import 'package:ruddr_flutter/src/shell/needs_you.dart';
+import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart';
 import 'package:ruddr_flutter/src/shell/system_notifications.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
@@ -14,6 +14,7 @@ import '../support/app.dart';
 import '../support/calls.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
+import '../support/focus.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
@@ -23,18 +24,13 @@ import 'projects_rail_test.dart' show footRow, showView;
 import 'team_test.dart' show avatarIn, openStrip, rowAvatar, stripAvatarOf;
 import 'window_bar_test.dart' show railDotOf;
 
-/// How much of Needs you shows in the rail as it opens in with its first
-/// row: the rail's fold of it, the nearest it.
-double needsYouShown(WidgetTester tester) => tester
-    .getSize(
-      find
-          .ancestor(
-            of: find.byType(NeedsYou),
-            matching: find.bySubtype<SizeTransition>(),
-          )
-          .first,
-    )
-    .height;
+/// Rests a mouse on Search's row until its card of what waits shows.
+Future<void> restOnSearch(WidgetTester tester) async {
+  final mouse = await mouseIn(tester);
+  await mouse.moveTo(tester.getCenter(chatRowOf(TeamState.search.name)));
+  await tester.pump(ChatRow.cardRest);
+  await tester.pump(motionLimit);
+}
 
 /// How far the forward on the open chat's card, [ForwardState.note], stands
 /// open: 1 once it stands, less while it opens in.
@@ -78,10 +74,10 @@ void main() {
     );
 
     testWidgets('when the window opens, '
-        'then Needs you lists nothing.', (tester) async {
+        "then Search's row counts nothing that needs you.", (tester) async {
       await pumpApp(tester, backend: backend);
 
-      expect(find.byType(NeedRow), findsNothing);
+      expect(countsOn(tester, TeamState.search.name), '');
     });
 
     testWidgets('when the window opens, '
@@ -155,7 +151,7 @@ void main() {
     });
 
     testWidgets('when Search forwards it with its note, '
-        'then halfway through, Needs you has partly opened in with its row.', (
+        "then halfway through, Search's gold count has partly opened in.", (
       tester,
     ) async {
       await pumpApp(tester, backend: backend);
@@ -167,17 +163,16 @@ void main() {
       );
       await deliver(tester);
       await tester.pump(midMotion);
-      final midway = needsYouShown(tester);
-      await settle(tester);
 
-      expect(midway, inExclusiveRange(0, needsYouShown(tester)));
+      expect(goldOpen(tester, TeamState.search.name), inExclusiveRange(0, 1));
     });
 
     testWidgets(
       'when Search forwards it with its note, '
-      'then within motion.md\'s limit its row reads the capture, its wait, Allow? · Search and the note.',
+      "then within motion.md's limit Focus's Needs you lists Search, its wait, and the prototyper's Allow?.",
       (tester) async {
         await pumpApp(tester, backend: backend);
+        await lookThrough(tester, 'Focus');
 
         backend.forward(
           TeamState.prototyper.id,
@@ -188,8 +183,8 @@ void main() {
         await tester.pump(motionLimit);
 
         expect(needsShown(tester), [
-          '${ForwardState.capture.summary} | 3 min | Allow? · Search | '
-              '${ForwardState.note}',
+          'Search | 3 min | Allow? · prototyper: '
+              '${ForwardState.capture.summary}',
         ]);
       },
     );
@@ -284,15 +279,37 @@ void main() {
       ),
     );
 
+    testWidgets('when Focus lists Needs you, '
+        "then Search's row reads its wait and the prototyper's Allow?.", (
+      tester,
+    ) async {
+      await pumpApp(tester, backend: backend);
+
+      await lookThrough(tester, 'Focus');
+
+      expect(needsShown(tester), [
+        'Search | 3 min | Allow? · prototyper: '
+            '${ForwardState.capture.summary}',
+      ]);
+    });
+
     testWidgets(
-      'when the window opens, '
-      'then its row in Needs you reads the capture, its wait, Allow? · Search and the note.',
+      "when the mouse rests on Search's row, "
+      "then its card holds the capture, the prototyper's Allow?, and Search's note.",
       (tester) async {
+        setDesktopDrawingSize(tester);
         await pumpApp(tester, backend: backend);
 
-        expect(needsShown(tester), [
-          '${ForwardState.capture.summary} | 3 min | Allow? · Search | '
-              '${ForwardState.note}',
+        await restOnSearch(tester);
+
+        expect(cardLines(tester), [
+          'Search',
+          '1 needs you',
+          'NEEDS YOU',
+          ForwardState.capture.summary,
+          '3 min',
+          'Allow? · prototyper',
+          ForwardState.note,
         ]);
       },
     );
@@ -392,10 +409,10 @@ void main() {
       );
 
       testWidgets('when the window opens, '
-          'then Needs you lists nothing.', (tester) async {
+          "then Search's row counts nothing that needs you.", (tester) async {
         await pumpApp(tester, backend: backend);
 
-        expect(find.byType(NeedRow), findsNothing);
+        expect(countsOn(tester, TeamState.search.name), '');
       });
 
       testWidgets('when the window opens, '
@@ -429,15 +446,36 @@ void main() {
         ),
       );
 
+      testWidgets('when Focus lists Needs you, '
+          "then Search's row reads its wait and why the reviewer stopped.", (
+        tester,
+      ) async {
+        await pumpApp(tester, backend: backend);
+
+        await lookThrough(tester, 'Focus');
+
+        expect(needsShown(tester), [
+          'Search | 2 min | Stopped · reviewer: Stopped on an error',
+        ]);
+      });
+
       testWidgets(
-        'when the window opens, '
-        'then its row in Needs you reads why it stopped, its wait, Stopped · Search and the reason.',
+        "when the mouse rests on Search's row, "
+        "then its card holds why the reviewer stopped, and the server's reason.",
         (tester) async {
+          setDesktopDrawingSize(tester);
           await pumpApp(tester, backend: backend);
 
-          expect(needsShown(tester), [
-            'Stopped on an error | 2 min | Stopped · Search | '
-                '${ForwardState.notRunning}',
+          await restOnSearch(tester);
+
+          expect(cardLines(tester), [
+            'Search',
+            '1 needs you',
+            'NEEDS YOU',
+            'Stopped on an error',
+            '2 min',
+            'Stopped · reviewer',
+            ForwardState.notRunning,
           ]);
         },
       );

@@ -99,7 +99,7 @@ void main() {
   testWidgets(
     "Given Sync v2 stopped on an error, its latest message at 15:30, then its reply in Conflict rules at 15:44, "
     'when the list of chats shows, '
-    "then Sync v2's row reads Stopped on an error.",
+    "then Sync v2's row names its stop, Stopped on an error.",
     (tester) async {
       final backend = Threaded.backend()
         ..chats = [
@@ -116,7 +116,7 @@ void main() {
 
       expect(
         (
-          stopped: rowLine('Stopped on an error.').evaluate().length,
+          stopped: rowLine('Stopped · Stopped on an error').evaluate().length,
           thread: rowLine(
             'Thread · Conflict rules: coordinator replied',
           ).evaluate().length,

@@ -3,38 +3,44 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
-import 'package:ruddr_flutter/src/shell/needs_you.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
+import '../support/focus.dart';
 import '../support/motion.dart';
 
-/// The row of Needs you whose first line reads [line].
+/// The chat's row with a line that reads [line]: its name and project, or
+/// what it says under them, as the oldest thing that needs you there.
 Finder needOf(String line) =>
-    find.ancestor(of: find.text(line), matching: find.byType(NeedRow));
+    find.ancestor(of: find.text(line), matching: find.byType(ChatRow));
 
-/// What each row of Needs you says, top to bottom: its first line, its wait
-/// and its second line.
-List<String> needsShown(WidgetTester tester) => [
-  for (final row in tester.widgetList<NeedRow>(find.byType(NeedRow)))
-    tester
-        .widgetList<Text>(
-          find.descendant(of: find.byWidget(row), matching: find.byType(Text)),
-        )
-        .map((text) => text.data ?? text.textSpan?.toPlainText())
-        .join(' | '),
-];
+/// What each row of Focus's Needs you says, top to bottom: its chat's name,
+/// how long it has waited, and the oldest thing that needs you there
+/// (needs-you/p2 E).
+List<String> needsShown(WidgetTester tester) {
+  final lines = focusLines(tester);
+  final start = lines.indexOf(FocusPart.needsYou.label);
+  if (start < 0) return const [];
+  final labels = {for (final part in FocusPart.values) part.label};
+  return [
+    for (final name
+        in lines.skip(start + 1).takeWhile((line) => !labels.contains(line)))
+      switch (rowReads(tester, name)) {
+        (:final line, :final time) => '$name | $time | $line',
+      },
+  ];
+}
 
-/// How much of the row of Needs you whose first line reads [line] shows as
-/// it opens or folds.
-double shownOf(WidgetTester tester, String line) => tester
+/// How much of the row of the chat named [name] shows as it opens or
+/// folds.
+double shownOf(WidgetTester tester, String name) => tester
     .getSize(
       find
           .ancestor(
-            of: needOf(line),
+            of: chatRowOf(name),
             matching: find.bySubtype<SizeTransition>(),
           )
           .first,
@@ -69,7 +75,7 @@ Chat asking(Chat chat, Approval approval) => Chat(
 
 void main() {
   testWidgets('Given two stopped agents listed newest first, '
-      'when Needs you shows, '
+      'when Focus lists Needs you, '
       'then it puts the older stop first.', (tester) async {
     await pumpApp(
       tester,
@@ -89,14 +95,16 @@ void main() {
       ),
     );
 
+    await lookThrough(tester, 'Focus');
+
     expect(needsShown(tester), [
-      'Its program exited | 11 min | Stopped · Retry fix',
-      'Stopped on an error | 1 min | Stopped · Search',
+      'Retry fix | 11 min | Stopped · Its program exited',
+      'Search | 1 min | Stopped · Stopped on an error',
     ]);
   });
 
   testWidgets('Given twenty agents stopped in a desktop window, '
-      'when Needs you shows their rows, '
+      'when Focus lists them under Needs you, '
       'then the rail fits its available space without a layout error.', (
     tester,
   ) async {
@@ -116,26 +124,29 @@ void main() {
     ];
 
     await pumpApp(tester, backend: FakeBackend(chats: chats));
+    await lookThrough(tester, 'Focus');
 
     expect(tester.takeException(), isNull);
   });
 
   testWidgets(
     'Given the chat state, with Retry fix\'s Allow? asked six minutes ago, '
-    'when the rail shows, '
-    'then Needs you has its row: what it asks to run, 6 min, and Allow? in Retry fix.',
+    'when Focus lists Needs you, '
+    "then it has Retry fix's row: 6 min, and Allow? with what it asks to run.",
     (tester) async {
       await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
 
+      await lookThrough(tester, 'Focus');
+
       expect(needsShown(tester), [
-        'git push origin fix/sync-retry | 6 min | Allow? · Retry fix',
+        'Retry fix | 6 min | Allow? · git push origin fix/sync-retry',
       ]);
     },
   );
 
   testWidgets(
     'Given Search\'s agent stopped on an error after Retry fix\'s Allow? came, '
-    'when the rail shows, '
+    'when Focus lists Needs you, '
     'then the stop comes first.',
     (tester) async {
       await pumpApp(
@@ -152,15 +163,17 @@ void main() {
         ),
       );
 
+      await lookThrough(tester, 'Focus');
+
       expect(needsShown(tester), [
-        'Stopped on an error | 1 min | Stopped · Search',
-        'git push origin fix/sync-retry | 6 min | Allow? · Retry fix',
+        'Search | 1 min | Stopped · Stopped on an error',
+        'Retry fix | 6 min | Allow? · git push origin fix/sync-retry',
       ]);
     },
   );
 
   testWidgets('Given Search\'s Allow? asked before Retry fix\'s, '
-      'when the rail shows, '
+      'when Focus lists Needs you, '
       'then the oldest comes first.', (tester) async {
     final searchTests = Approval(
       id: 'tests',
@@ -174,49 +187,53 @@ void main() {
       ),
     );
 
+    await lookThrough(tester, 'Focus');
+
     expect(needsShown(tester), [
-      'flutter test | 11 min | Allow? · Search',
-      'git push origin fix/sync-retry | 6 min | Allow? · Retry fix',
+      'Search | 11 min | Allow? · flutter test',
+      'Retry fix | 6 min | Allow? · git push origin fix/sync-retry',
     ]);
   });
 
   testWidgets('Given Retry fix stopped at Claude\'s own dialog, '
-      'when the rail shows, '
-      'then Needs you has one row for it, its dialog\'s Allow?.', (
-    tester,
-  ) async {
+      'when Focus lists Needs you, '
+      'then it has one row for it, its dialog\'s Allow?.', (tester) async {
     await pumpApp(
       tester,
       backend: FakeBackend(chats: FailedState.atRest(FailedState.blocked)),
       clock: Clock.fixed(FailedState.drawnAt),
     );
 
+    await lookThrough(tester, 'Focus');
+
     expect(needsShown(tester), [
-      "git push origin fix/sync-retry | now | Allow?, at Claude's dialog · "
-          'Retry fix',
+      'Retry fix | now | Allow? · git push origin fix/sync-retry',
     ]);
   });
 
-  testWidgets('Given Retry fix stopped at Claude\'s own dialog, '
-      'when the rail shows, '
-      'then Retry fix\'s row in the list says why it stopped.', (tester) async {
-    await pumpApp(
-      tester,
-      backend: FakeBackend(chats: FailedState.atRest(FailedState.blocked)),
-      clock: Clock.fixed(FailedState.drawnAt),
-    );
+  testWidgets(
+    'Given Retry fix stopped at Claude\'s own dialog, '
+    'when the rail shows, '
+    'then Retry fix\'s row in the list names its dialog\'s Allow?, which stands for the stop.',
+    (tester) async {
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: FailedState.atRest(FailedState.blocked)),
+        clock: Clock.fixed(FailedState.drawnAt),
+      );
 
-    expect(
-      find.descendant(
-        of: find.byType(ChatRow),
-        matching: find.text("Blocked at Claude's own dialog."),
-      ),
-      findsOneWidget,
-    );
-  });
+      expect(
+        find.descendant(
+          of: find.byType(ChatRow),
+          matching: find.text('Allow? · git push origin fix/sync-retry'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('Given Search\'s agent that reported no status after its launch, '
-      'when the rail shows, '
+      'when Focus lists Needs you, '
       'then its row says so, as a stop of Search.', (tester) async {
     await pumpApp(
       tester,
@@ -227,17 +244,19 @@ void main() {
       ),
     );
 
+    await lookThrough(tester, 'Focus');
+
     expect(needsShown(tester), [
-      'No status 20 s after launch | now | Stopped · Search',
+      'Search | now | Stopped · No status 20 s after launch',
     ]);
   });
 
-  testWidgets('Given Retry fix\'s Allow? in Needs you, '
+  testWidgets('Given Retry fix\'s Allow?, '
       'when you tap its row, '
       'then Retry fix opens.', (tester) async {
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
 
-    await tester.tap(needOf('git push origin fix/sync-retry'));
+    await tester.tap(needOf('Allow? · git push origin fix/sync-retry'));
     await tester.pump();
     await tester.pump(motionLimit);
 
@@ -251,7 +270,7 @@ void main() {
   });
 
   testWidgets('Given Retry fix\'s Allow? asked at 14:30, '
-      'when a minute passes, '
+      'when a minute passes in Focus, '
       'then its row says 1 min.', (tester) async {
     final start = clock.now();
     await pumpApp(
@@ -262,14 +281,16 @@ void main() {
       ),
     );
 
+    await lookThrough(tester, 'Focus');
+
     await tester.pump(const Duration(minutes: 1));
 
     expect(needsShown(tester), [
-      'git push origin fix/sync-retry | 1 min | Allow? · Retry fix',
+      'Retry fix | 1 min | Allow? · git push origin fix/sync-retry',
     ]);
   });
 
-  testWidgets('Given Search\'s Allow? and Retry fix\'s in Needs you, '
+  testWidgets('Given Search\'s Allow? and Retry fix\'s in Focus\'s Needs you, '
       'when Search\'s is answered, '
       'then its row starts folding away.', (tester) async {
     final searchTests = Approval(
@@ -281,17 +302,18 @@ void main() {
       chats: [ChatState.retryFix, asking(ChatState.search, searchTests)],
     );
     await pumpApp(tester, backend: backend);
-    final open = shownOf(tester, 'flutter test');
+    await lookThrough(tester, 'Focus');
+    final open = shownOf(tester, 'Search');
 
     await backend.answer(ChatState.search.id, searchTests, allow: true);
     await deliver(tester);
     await tester.pump(midMotion);
 
-    expect(shownOf(tester, 'flutter test'), inExclusiveRange(0, open));
+    expect(shownOf(tester, 'Search'), inExclusiveRange(0, open));
   });
 
   testWidgets(
-    'Given Search\'s Allow? and Retry fix\'s in Needs you, '
+    'Given Search\'s Allow? and Retry fix\'s in Focus\'s Needs you, '
     'when Search\'s is answered, '
     'then within motion.md\'s limit its row is gone and Retry fix\'s has glided up into its place.',
     (tester) async {
@@ -304,26 +326,25 @@ void main() {
         chats: [ChatState.retryFix, asking(ChatState.search, searchTests)],
       );
       await pumpApp(tester, backend: backend);
-      final first = tester.getTopLeft(needOf('flutter test')).dy;
+      await lookThrough(tester, 'Focus');
+      final first = tester.getTopLeft(chatRowOf('Search')).dy;
 
       await backend.answer(ChatState.search.id, searchTests, allow: true);
       await deliver(tester);
       final moved = await settle(tester);
 
       expect(moved, lessThanOrEqualTo(motionLimit));
-      expect(needOf('flutter test'), findsNothing);
-      expect(
-        tester.getTopLeft(needOf('git push origin fix/sync-retry')).dy,
-        first,
-      );
+      expect(chatRowOf('Search'), findsNothing);
+      expect(tester.getTopLeft(chatRowOf('Retry fix')).dy, first);
     },
   );
 
-  testWidgets('Given Retry fix\'s Allow? alone in Needs you, '
+  testWidgets('Given Retry fix\'s Allow? alone in Focus\'s Needs you, '
       'when it is answered, '
       'then within motion.md\'s limit Needs you is gone.', (tester) async {
     final backend = FakeBackend(chats: ChatState.atRest);
     await pumpApp(tester, backend: backend);
+    await lookThrough(tester, 'Focus');
 
     await backend.answer(
       ChatState.retryFix.id,
@@ -334,10 +355,10 @@ void main() {
     final moved = await settle(tester);
 
     expect(moved, lessThanOrEqualTo(motionLimit));
-    expect(find.text('NEEDS YOU'), findsNothing);
+    expect(focusLines(tester), isNot(contains(FocusPart.needsYou.label)));
   });
 
-  testWidgets('Given Retry fix\'s Allow? alone in Needs you, '
+  testWidgets('Given Retry fix\'s Allow? alone in Focus\'s Needs you, '
       'when Search asks an Allow? too, '
       'then its row opens first and settles within the motion limit.', (
     tester,
@@ -349,6 +370,7 @@ void main() {
     );
     final backend = FakeBackend(chats: ChatState.atRest);
     await pumpApp(tester, backend: backend);
+    await lookThrough(tester, 'Focus');
 
     backend.chats = [
       for (final chat in ChatState.atRest)
@@ -359,14 +381,14 @@ void main() {
     await deliver(tester);
     await tester.pump(midMotion);
     final full = tester
-        .getSize(needOf('git push origin fix/sync-retry'))
+        .getSize(needOf('Allow? · git push origin fix/sync-retry'))
         .height;
-    final opening = shownOf(tester, 'flutter test');
+    final opening = shownOf(tester, 'Search');
     await tester.pump(motionLimit - midMotion);
 
     expect(opening, inExclusiveRange(0, full));
-    expect(needsShown(tester).first, startsWith('flutter test'));
-    expect(shownOf(tester, 'flutter test'), greaterThanOrEqualTo(full));
+    expect(needsShown(tester).first, startsWith('Search'));
+    expect(shownOf(tester, 'Search'), greaterThanOrEqualTo(full));
     expect(tester.hasRunningAnimations, isFalse);
   });
 }

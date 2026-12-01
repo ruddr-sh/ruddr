@@ -11,13 +11,18 @@ import '../model/chat_thread.dart';
 import '../model/found.dart';
 import '../model/project.dart';
 import '../theme/form_factor.dart';
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
+import '../widgets/count_pill.dart';
+import '../widgets/floating.dart';
+import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/line_box.dart';
 import '../widgets/pending_dim.dart';
 import '../widgets/popover.dart' show RightClickMenu;
+import '../widgets/section_label.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import 'attention.dart';
@@ -27,8 +32,10 @@ import 'chat_menu.dart';
 import 'interrupted.dart';
 import 'mentions.dart' show ChatNames, chatNamesProvider, chatNumbers;
 import 'message_text.dart';
+import 'needs_you.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
+import 'open_item.dart';
 import 'projects_rail.dart' show ProjectDot;
 import 'rail_state.dart' show railProvider;
 import 'team.dart';
@@ -36,7 +43,8 @@ import 'time.dart';
 import 'warm_chat.dart';
 
 /// Every chat, what needs you first ([needsYouFirst]; shell.md, *One list
-/// by activity*; chat-list/p1 A): the rows whose dot calls you, then the
+/// by activity*; chat-list/p1 A): the rows whose dot calls you, or that
+/// something needs you on, as its gold count says (needs-you/p2 E), then the
 /// chats at work, then the rest, each by when its team last had something
 /// for you, and the paused last. A row glides to its new place as news or
 /// its part reorders the list, never as a working agent's lines come, and
@@ -60,6 +68,14 @@ import 'warm_chat.dart';
 /// ([keptIn]); a new chat's row stays on top. As it groups, its rows glide to
 /// their groups and each group's name opens in over its first row, and the
 /// reverse as it stops (motion.md, *Lists*).
+///
+/// Through Chats' Focus lens, [focus] (needs-you/p2 E, n13 to n20), it lists
+/// Needs you, then Not blocking, then Working and new, each under its label
+/// while it lists any ([focusParts]), a chat once, in its first part, the
+/// archived none, and ungrouped: the parts are its grouping. A lens keeps
+/// the one list, the rows that stay gliding to their places and the rest
+/// folding away. The open chat's row keeps its place there too until you
+/// leave it, though it leaves its part.
 class ChatList extends HookConsumerWidget {
   const ChatList({
     super.key,
@@ -68,6 +84,7 @@ class ChatList extends HookConsumerWidget {
     this.selecting = true,
     this.grouped = false,
     this.keeping,
+    this.focus = false,
   });
 
   final List<Chat> chats;
@@ -85,12 +102,17 @@ class ChatList extends HookConsumerWidget {
   /// Whether the open chat's row is selected.
   final bool selecting;
 
-  /// Whether it splits by project.
+  /// Whether it splits by project, as All does.
   final bool grouped;
+
+  /// Whether it shows through Chats' Focus lens.
+  final bool focus;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final grouped = this.grouped && !focus;
     final open = ref.watch(openChatIdProvider);
+    final waits = ref.watch(chatWaitsProvider);
     final draft = ref.watch(newChatProvider);
     final keys = ref.watch(chatKeysProvider);
     // A new chat has a row of its own until its chat comes, which carries on
@@ -115,12 +137,13 @@ class ChatList extends HookConsumerWidget {
     final built = useRef(<Key, ChatRow>{});
     final made = <Key, ChatRow>{};
     final news = teamNewsOf(chats);
-    ChatRow rowOf(Chat chat) {
+    ChatRow rowOf(Chat chat, [RowReads reads = RowReads.news]) {
       final key = keyOf(chat);
       final row = ChatRow(
         key: key,
         chat: chat,
         newsAt: news[chat.id],
+        reads: reads,
         selected: identical(chat, selected),
         working: [
           for (final member in membersOf(chat, chats))
@@ -140,39 +163,59 @@ class ChatList extends HookConsumerWidget {
       for (final chat in listedChats(chats))
         if (shown(chat)) chat.id,
     };
+    bool dotted(Chat chat) =>
+        rowed.contains(chat.id) && callsYou(rowMarkOf(ref, chat));
     final listed = [
       for (final chat in listedChats(
         needsYouFirst(
           chats,
-          dotted: (chat) =>
-              rowed.contains(chat.id) && callsYou(rowMarkOf(ref, chat)),
+          dotted: (chat) => dotted(chat) || (waits[chat.id]?.gold ?? 0) > 0,
         ),
       ))
         if (shown(chat)) chat,
     ];
     // Its runs of rows: one, or one for each project, each where its first
-    // row stands ([byProject]).
-    final runs = grouped ? byProject(listed) : [listed];
+    // row stands ([byProject]); in Focus, its three parts.
+    final runs = focus
+        ? focusParts(listed, waits, chats: chats, fresh: dotted)
+        : grouped
+        ? byProject(listed)
+        : [listed];
     // Grouped, each run under its project's name, but those in no project.
     bool headed(List<Chat> run) => grouped && run.first.project.isNotEmpty;
     // The open chat's row stands where the list last placed it, from where
-    // you opened it until you leave it (chat-list/p1 A; [keptIn]).
-    final placed = useRef<({bool grouped, List<List<Chat>> runs})?>(null);
+    // you opened it until you leave it (chat-list/p1 A; [keptIn]), and in
+    // Focus, in its part, though it leaves it ([keptInParts]).
+    final placed = useRef<({bool grouped, bool focus, List<List<Chat>> runs})?>(
+      null,
+    );
     final keeping = drafted == null && rowed.contains(selected?.id)
         ? selected
         : null;
     final last = placed.value;
-    final at = keeping == null
-        ? null
-        : (last?.grouped == grouped
-                  ? placeOf(last!.runs, keeping.id, headed: headed)
-                  : null) ??
-              placeOf(runs, keeping.id, headed: headed);
-    final rows = switch ((keeping, at)) {
-      (final keeping?, final at?) => keptIn(runs, keeping, at, headed: headed),
-      _ => runs,
-    };
-    placed.value = (grouped: grouped, runs: rows);
+    final List<List<Chat>> rows;
+    if (focus) {
+      rows = keeping == null
+          ? runs
+          : keptInParts(runs, keeping, last?.focus == true ? last!.runs : null);
+    } else {
+      final at = keeping == null
+          ? null
+          : (last?.grouped == grouped && last?.focus == false
+                    ? placeOf(last!.runs, keeping.id, headed: headed)
+                    : null) ??
+                placeOf(runs, keeping.id, headed: headed);
+      rows = switch ((keeping, at)) {
+        (final keeping?, final at?) => keptIn(
+          runs,
+          keeping,
+          at,
+          headed: headed,
+        ),
+        _ => runs,
+      };
+    }
+    placed.value = (grouped: grouped, focus: focus, runs: rows);
     final kept = switch (this.keeping) {
       final chats? => {
         for (final chat in chats)
@@ -191,7 +234,17 @@ class ChatList extends HookConsumerWidget {
         // A new chat's row opens at the top, where you made it, until its
         // chat comes and takes its place.
         if (drafted != null) rowOf(drafted),
-        for (final run in rows) ...[
+        // In Focus, each part under its label while it lists any.
+        for (final (index, part)
+            in focus ? rows.indexed : const <(int, List<Chat>)>[])
+          if (part.isNotEmpty) ...[
+            SectionLabel(
+              FocusPart.values[index].label,
+              key: ValueKey(FocusPart.values[index]),
+            ),
+            for (final chat in part) rowOf(chat, FocusPart.values[index].reads),
+          ],
+        for (final run in focus ? const <List<Chat>>[] : rows) ...[
           if (headed(run))
             ProjectGroupName(
               key: ValueKey(('group', run.first.projectId, run.first.project)),
@@ -216,6 +269,130 @@ class ChatList extends HookConsumerWidget {
       child: ProjectNames(shown: project == null && !grouped, child: list),
     );
   }
+}
+
+/// The parts of Chats' Focus lens, in their order (needs-you/p2 E): each
+/// under its label, its rows reading as [reads] says.
+enum FocusPart {
+  needsYou('Needs you', RowReads.needs),
+  notBlocking('Not blocking', RowReads.notBlocking),
+  workingAndNew('Working and new', RowReads.news);
+
+  const FocusPart(this.label, this.reads);
+
+  final String label;
+  final RowReads reads;
+}
+
+/// [rows], the list's rows in its order, as Focus parts them
+/// (needs-you/p2 E, n15 to n17), one for each [FocusPart]: those that
+/// something needs you on, as [waits] has them, in shell.md's order, as
+/// Needs you listed them: a stop first, then an Allow?, then a decision,
+/// each the oldest first ([ChatWaits.first]); then those with only what goes
+/// on without you, the newest of it first; then those whose team works, its
+/// avatars moving, or that are [fresh], with a message you haven't seen, by
+/// when their teams last had something for you, the newest first, as their
+/// times read, whether they work or rest. A chat stands once, in its first
+/// part, and one that works while it waits on you stays under Needs you.
+/// Its team's members are among [chats].
+List<List<Chat>> focusParts(
+  List<Chat> rows,
+  Map<ChatId, ChatWaits> waits, {
+  required List<Chat> chats,
+  required bool Function(Chat chat) fresh,
+}) {
+  final byId = {for (final chat in chats) chat.id: chat};
+  bool works(Chat chat) =>
+      chat.works ||
+      chat.members.any((member) => byId[member.chat]?.works ?? false);
+  ChatWaits waitsOf(Chat chat) => waits[chat.id] ?? ChatWaits.none;
+  // When each team last had something for you, as its row's time reads.
+  final news = teamNewsOf(chats);
+  final needs = [
+    for (final chat in rows)
+      if (waitsOf(chat).gold > 0) chat,
+  ];
+  final notBlocking = [
+    for (final chat in rows)
+      if (waitsOf(chat) case ChatWaits(gold: 0, :final ring) when ring > 0)
+        chat,
+  ];
+  int rank(Chat chat) => switch (waitsOf(chat).first) {
+    Need(approval: null, entries: []) => 0,
+    Need() => 1,
+    _ => 2,
+  };
+  return [
+    _sortedBy(
+      needs,
+      (chat) => waitsOf(chat).firstSince,
+      newestFirst: false,
+      rank: rank,
+    ),
+    _sortedBy(
+      notBlocking,
+      (chat) => waitsOf(chat).notBlockingSince,
+      newestFirst: true,
+    ),
+    _sortedBy(
+      [
+        for (final chat in rows)
+          if (waitsOf(chat).isEmpty && (works(chat) || fresh(chat))) chat,
+      ],
+      (chat) => news[chat.id],
+      newestFirst: true,
+    ),
+  ];
+}
+
+/// [chats] by [rank], the lowest first, when given, then by [at], the
+/// newest or the oldest first, those whose time isn't known after those
+/// whose is, and those it puts level in their order.
+List<Chat> _sortedBy(
+  List<Chat> chats,
+  DateTime? Function(Chat chat) at, {
+  required bool newestFirst,
+  int Function(Chat chat)? rank,
+}) {
+  final indexed = chats.indexed.toList()
+    ..sort((a, b) {
+      final ranked = rank == null ? 0 : rank(a.$2).compareTo(rank(b.$2));
+      if (ranked != 0) return ranked;
+      final ordered = switch ((at(a.$2), at(b.$2))) {
+        (final x?, final y?) => newestFirst ? y.compareTo(x) : x.compareTo(y),
+        (null, null) => 0,
+        (null, _) => 1,
+        (_, null) => -1,
+      };
+      return ordered != 0 ? ordered : a.$1.compareTo(b.$1);
+    });
+  return [for (final (_, chat) in indexed) chat];
+}
+
+/// Focus's [parts] with [open]'s row where it stood in [last], the parts as
+/// the list last placed them, which stays there until you leave it, though
+/// it leaves its part or Focus (chat-list/p1 A; needs-you/p2 E): at its
+/// place in its part, last where it holds fewer. Where [last] didn't hold
+/// it, the parts as they are.
+List<List<Chat>> keptInParts(
+  List<List<Chat>> parts,
+  Chat open,
+  List<List<Chat>>? last,
+) {
+  for (final (index, part) in (last ?? const <List<Chat>>[]).indexed) {
+    final at = part.indexWhere((chat) => chat.id == open.id);
+    if (at < 0) continue;
+    final kept = [
+      for (final part in parts)
+        [
+          for (final chat in part)
+            if (chat.id != open.id) chat,
+        ],
+    ];
+    kept[index].insert(at.clamp(0, kept[index].length), open);
+    return kept;
+  }
+  return parts;
 }
 
 /// Where a row stands in the list's runs: the groups of the runs above
@@ -513,6 +690,13 @@ class _ProjectFade extends StatelessWidget {
       StateFade(on: ProjectNames.of(context), builder: builder);
 }
 
+/// What a click on a chat's row opens, whatever waits on it: its chat
+/// alone, its side panel as you left it, the row working as the chat
+/// (needs-you/p4 A). What waits opens from the row's card ([NeedCard]),
+/// and in the chat from its doors and its cards.
+void openRowsChat(WidgetRef ref, Chat chat) =>
+    ref.read(openChatIdProvider.notifier).open(chat.id, fromRail: true);
+
 /// A list row's ground as it is hovered or chosen: the rail's raised hover,
 /// or the page's on the phone (app.css's `.lrow:hover` and `.phone
 /// .lrow:hover`).
@@ -533,11 +717,28 @@ Color rowRing(BuildContext context, {required bool ground}) {
   };
 }
 
-/// A chat in the list: its avatar, its name with its project muted, when
-/// its team last had something for you ([newsAt]; chat-list/p3 A), a
-/// working agent's steps showing on its avatar alone, and its latest
-/// message muted, with the avatars of its team's working members under the
-/// time (the team state, note 1). Tapping it opens the chat.
+/// How a row of Chats' list reads (needs-you/p2 E): by its news, as in All
+/// and Focus's Working and new; or in Focus's Needs you, by how long what
+/// needs you has waited; or in its Not blocking, by how long the newest of
+/// what goes on without you has, and what it goes on with.
+enum RowReads { news, needs, notBlocking }
+
+/// A chat in the list: its avatar, its name with its project muted, what
+/// waits on you there counted (needs-you/p2 E): what needs you on gold, what
+/// goes on without you in a ring, gold first; then when its team last had
+/// something for you ([newsAt]; chat-list/p3 A), a working agent's steps
+/// showing on its avatar alone, and its latest message muted, with the
+/// avatars of its team's working members under the time (the team state,
+/// note 1). While something needs you, its line names the oldest of it: a
+/// stop, an Allow?, a decision or a page's questions ([askWords],
+/// [entryWords]). In Focus's waiting parts it reads as [reads] says.
+///
+/// Tapping it opens its chat alone, its side panel as you left it, whatever
+/// waits ([openRowsChat]; needs-you/p4 A); on the phone, on its thread, the
+/// chat's doors under its head saying what waits. On the desktop, resting
+/// on a row with counts for [cardRest], Ctrl not held, shows what waits
+/// beside it ([NeedCard]; L77), which stays while the pointer crosses to
+/// it.
 ///
 /// On the desktop, resting the pointer on it for [warmRest], or pressing
 /// it, with Ctrl held, warms its chat out of sight, and leaving it lets the
@@ -554,9 +755,24 @@ class ChatRow extends HookConsumerWidget {
     this.newsAt,
     this.selected = false,
     this.working = const [],
+    this.reads = RowReads.news,
   });
 
   final Chat chat;
+
+  /// How it reads, in Focus's parts.
+  final RowReads reads;
+
+  /// How long the pointer rests on a row with counts before its card shows.
+  static const cardRest = Duration(milliseconds: 300);
+
+  /// How long its card stays once the pointer leaves the row or the card,
+  /// for it to cross the gap between them.
+  static const cardLeave = Duration(milliseconds: 120);
+
+  /// From the row's right edge to its card: the rail's room beside its
+  /// rows, its line and the gap past it (round2.html's `.hq`).
+  static const cardGap = 8.0 + 1 + 8;
 
   /// When its team last had something for you, as the list orders it
   /// ([teamNewsOf]); its own [Chat.newsAt], else its [Chat.latestAt], when
@@ -575,6 +791,7 @@ class ChatRow extends HookConsumerWidget {
   bool drawsAs(ChatRow other) =>
       chat.drawsAs(other.chat) &&
       newsAt == other.newsAt &&
+      reads == other.reads &&
       selected == other.selected &&
       DrawnChats(working) == DrawnChats(other.working);
 
@@ -593,6 +810,16 @@ class ChatRow extends HookConsumerWidget {
     // A usage limit's wait says when it goes on in its time's place
     // (A165; the limits page's `#desk`), which changes at midnight.
     final wait = chat.state == AgentState.idle ? chat.limitWait : null;
+    // What waits on you there, and in Focus's waiting parts, since when it
+    // has waited, which its time says.
+    final waits =
+        ref.watch(chatWaitsProvider.select((all) => all[chat.id])) ??
+        ChatWaits.none;
+    final waited = switch (reads) {
+      RowReads.needs => waits.since,
+      RowReads.notBlocking => waits.notBlockingSince,
+      RowReads.news => null,
+    };
     final now = useTime(
       ref.watch(clockProvider),
       (now) =>
@@ -604,6 +831,7 @@ class ChatRow extends HookConsumerWidget {
             },
             if (since != null) stampLabelChanges(since, now),
             limitWaitChange(wait, now),
+            if (waited != null) waitLabelChanges(waited, now),
           ].nonNulls.fold<DateTime?>(
             null,
             (soonest, at) =>
@@ -612,6 +840,8 @@ class ChatRow extends HookConsumerWidget {
     );
     final goesOn = wait == null ? null : limitWaitTime(wait, now);
     final time = switch ((archivedAt, at)) {
+      _ when reads != RowReads.news =>
+        waited == null ? '' : waitLabel(waited, now),
       (final archived?, _) => archivedLabel(archived, now),
       _ when goesOn != null => goesOn,
       (null, final at?) => whenLabel(at, now),
@@ -643,7 +873,82 @@ class ChatRow extends HookConsumerWidget {
     // dot calls for no one (agents.md, *Its mark*; L217).
     final mark = rowMarkOf(ref, chat);
     final marked = callsYou(mark);
-    final grounded = hovered.value || menuShows.value;
+    // Its card beside it, of what waits there, on the desktop, as the
+    // pointer rests on it with Ctrl not held, which shows its chat instead
+    // (L141). It grows from the row as it shows, and folds back there as it
+    // goes (motion.md's sheets, menus and popovers).
+    final shows = DecisionShows.of(context, ref);
+    final peeking = ref.watch(warmChatProvider.select((warm) => warm.peeking));
+    final carded =
+        !waits.isEmpty && shows != DecisionShows.ownScreen && !peeking;
+    final motion = Motion.of(context);
+    final portal = useMemoized(OverlayPortalController.new);
+    final growth = useAnimationController(duration: motion.short);
+    growth.duration = motion.short;
+    final growing = useMemoized(() => Motion.curved(growth), [growth]);
+    useEffect(() {
+      void ended(AnimationStatus status) {
+        if (status.isDismissed && portal.isShowing) portal.hide();
+      }
+
+      growth.addStatusListener(ended);
+      return () => growth.removeStatusListener(ended);
+    }, [growth]);
+    final carding = useListenableSelector(
+      growth,
+      () => growth.status.isForwardOrCompleted,
+    );
+    void hideCard() {
+      if (!portal.isShowing) return;
+      unawaited(growth.reverse());
+      // A reverse that takes no time doesn't report it ended.
+      if (growth.isDismissed) portal.hide();
+    }
+
+    final cardRests = useRef<Timer?>(null);
+    final leaving = useRef<Timer?>(null);
+    useEffect(
+      () => () {
+        cardRests.value?.cancel();
+        leaving.value?.cancel();
+      },
+      const [],
+    );
+    // Ctrl pressed, or what waits gone, takes it back.
+    useEffect(() {
+      if (!carded) {
+        cardRests.value?.cancel();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) hideCard();
+        });
+      }
+      return null;
+    }, [carded]);
+    void stay() => leaving.value?.cancel();
+    void go() {
+      leaving.value?.cancel();
+      leaving.value = Timer(cardLeave, () {
+        if (context.mounted) hideCard();
+      });
+    }
+
+    void restForCard() {
+      stay();
+      cardRests.value?.cancel();
+      if (!carded) return;
+      cardRests.value = Timer(cardRest, () {
+        if (!context.mounted || !carded) return;
+        portal.show();
+        unawaited(growth.forward());
+      });
+    }
+
+    void leaveCard() {
+      cardRests.value?.cancel();
+      if (portal.isShowing) go();
+    }
+
+    final grounded = hovered.value || menuShows.value || carding;
     final ring = rowRing(context, ground: grounded || selected);
     // A new chat's row is the open chat's already.
     final opens = chat.id != NewChat.id;
@@ -668,6 +973,7 @@ class ChatRow extends HookConsumerWidget {
     }
 
     final previewed = ref.watch(previewProvider.select((warm) => warm?.chat));
+    final lineStyle = muted.copyWith(fontSize: sizes.rowText);
     final row = TouchTarget(
       active: opens,
       child: MouseRegion(
@@ -675,12 +981,14 @@ class ChatRow extends HookConsumerWidget {
         onEnter: (_) {
           hovered.value = true;
           if (warms) resting.value ??= Timer(warmRest, rest);
+          restForCard();
         },
         onExit: (_) {
           hovered.value = false;
           resting.value?.cancel();
           resting.value = null;
           if (warms) warming.leave(chat.id);
+          leaveCard();
         },
         // The press warms it at once, before the list's scroll lets the tap
         // have it.
@@ -689,9 +997,10 @@ class ChatRow extends HookConsumerWidget {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: opens
-                ? () => ref
-                      .read(openChatIdProvider.notifier)
-                      .open(chat.id, fromRail: true)
+                ? () {
+                    hideCard();
+                    openRowsChat(ref, chat);
+                  }
                 : null,
             child: PendingDim(
               on: previewed != null && previewed != chat.id && !selected,
@@ -767,20 +1076,52 @@ class ChatRow extends HookConsumerWidget {
                                   );
                                 },
                               ),
+                              // Its counts before its time, gold first,
+                              // each opening in across as it comes.
                               Padding(
                                 padding: EdgeInsets.only(
                                   left: sizes.rowSpacing,
                                 ),
-                                child: Text(
-                                  time,
-                                  maxLines: 1,
-                                  softWrap: false,
-                                  style: muted.copyWith(
-                                    fontSize: FontSizes.xs,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Fold(
+                                      axis: Axis.horizontal,
+                                      child: waits.gold == 0
+                                          ? null
+                                          : Padding(
+                                              padding: const EdgeInsets.only(
+                                                right: 4,
+                                              ),
+                                              child: CountBadge(
+                                                waits.gold,
+                                                gold: true,
+                                              ),
+                                            ),
+                                    ),
+                                    Fold(
+                                      axis: Axis.horizontal,
+                                      child: waits.ring == 0
+                                          ? null
+                                          : Padding(
+                                              padding: const EdgeInsets.only(
+                                                right: 4,
+                                              ),
+                                              child: CountBadge(waits.ring),
+                                            ),
+                                    ),
+                                    Text(
+                                      time,
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      style: muted.copyWith(
+                                        fontSize: FontSizes.xs,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
@@ -791,16 +1132,57 @@ class ChatRow extends HookConsumerWidget {
                                 padding: const EdgeInsets.only(top: 1),
                                 child: LineBox(
                                   fontSize: sizes.rowText,
-                                  child: latestOf(
-                                    chat,
-                                    muted.copyWith(fontSize: sizes.rowText),
-                                    agent: ref.watch(agentProvider(chat.kind)),
-                                    from: from,
-                                    coordinator: coordinatorName,
-                                    chats: named,
-                                    dotted: mark != null,
-                                    now: now,
-                                  ),
+                                  child: switch ((reads, waits.lead)) {
+                                    // What it goes on with, in Focus's Not
+                                    // blocking.
+                                    (RowReads.notBlocking, _) => Text(
+                                      goesOnWordsOf(waits.notBlocking),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: lineStyle,
+                                    ),
+                                    // The oldest thing that needs you.
+                                    (_, final Need need) => Text(
+                                      askWords(
+                                        need,
+                                        chat,
+                                        ref.watch(
+                                          agentProvider(need.chat.kind),
+                                        ),
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: lineStyle,
+                                    ),
+                                    (_, final NeedEntry entry) =>
+                                      switch (entryQuestion(entry)) {
+                                        final question? => MessageLine(
+                                          question,
+                                          lead: '${entryKind(entry)} · ',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: lineStyle,
+                                        ),
+                                        null => Text(
+                                          entryWords(entry),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: lineStyle,
+                                        ),
+                                      },
+                                    _ => latestOf(
+                                      chat,
+                                      lineStyle,
+                                      agent: ref.watch(
+                                        agentProvider(chat.kind),
+                                      ),
+                                      from: from,
+                                      coordinator: coordinatorName,
+                                      chats: named,
+                                      dotted: mark != null,
+                                      now: now,
+                                    ),
+                                  },
                                 ),
                               ),
                               // Its working members (app.css's `.lrow .lm`).
@@ -825,7 +1207,7 @@ class ChatRow extends HookConsumerWidget {
         ),
       ),
     );
-    return RightClickMenu(
+    final menu = RightClickMenu(
       enabled: opens,
       menu: (context, asked) => ChatMenu(
         chat: chat.id,
@@ -835,6 +1217,19 @@ class ChatRow extends HookConsumerWidget {
         },
       ),
       child: row,
+    );
+    // Beside the row, past the rail's edge, level with its top as far as
+    // the window lets it, and no taller than the window.
+    return Floating(
+      controller: portal,
+      place: (_) => const FloatBeside(gap: cardGap),
+      growth: growing,
+      floating: (context) => MouseRegion(
+        onEnter: (_) => stay(),
+        onExit: (_) => go(),
+        child: NeedCard(chat: chat, waits: waits, onOpen: hideCard),
+      ),
+      child: menu,
     );
   }
 }

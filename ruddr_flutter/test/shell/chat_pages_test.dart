@@ -17,13 +17,13 @@ import '../support/decision_fixtures.dart' show DecisionsPage;
 import '../support/decision_panel.dart' show foldShown;
 import '../support/decisions_view.dart';
 import '../support/fixtures.dart';
+import '../support/focus.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/system.dart';
 import 'page_margin_test.dart' show n4Card;
 import 'page_one_margin_test.dart' show marginBackend, marginWeb;
-import 'page_questions_test.dart' show needOf;
 import 'page_resolve_note_test.dart' show resolveOf;
 import 'reopen_view_test.dart' show clickReopen;
 
@@ -302,12 +302,13 @@ void main() {
       );
 
       testWidgets(
-        "when Triage shows, Design pages' row in Needs you is clicked, which opens the decisions page at P9, and then its back arrow goes up past the margin, "
+        "when Triage shows, P9 is clicked in the card beside Design pages' row, which opens the decisions page at P9, and then its back arrow goes up past the margin, "
         "then Design pages' list takes the page's place.",
         (tester) async {
           await startWithPage(tester, backend, web);
           await showChat(tester, ChatState.triage.id);
-          await tester.tap(needOf('Design pages · herdr'));
+          await restOnRow(tester, 'Design pages');
+          await tester.tap(inRowsCard(find.text(PagesPage.p9Question)));
           await letPageSettle(tester);
 
           await backFromQuestionToPages(tester);

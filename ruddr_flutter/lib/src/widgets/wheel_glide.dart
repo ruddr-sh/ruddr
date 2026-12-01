@@ -174,8 +174,11 @@ class GlideScrollView extends HookWidget {
     // their own too, so that a step of the scroll paints nothing beside
     // the view, such as a head over it (A178).
     view = RepaintBoundary(child: view);
-    if (bars == BarsAt.none) return view;
+    // The same tree whatever its bars, so that what it scrolls keeps its
+    // state and its place as they change, as the rail's one list does
+    // between Chats and Projects (motion.md, *Rail views*).
     bool read(ScrollMetrics metrics, int depth) {
+      if (bars == BarsAt.none) return false;
       if (depth != 0 || metrics.axis != Axis.vertical) return false;
       final now = BarsAt.of(
         head: bars.atHead && metrics.extentBefore > .5,

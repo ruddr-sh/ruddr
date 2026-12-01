@@ -11,7 +11,7 @@ import 'package:ruddr_flutter/src/shell/decision_card.dart';
 import 'package:ruddr_flutter/src/shell/decision_history.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
-import 'package:ruddr_flutter/src/shell/needs_you.dart';
+import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/project_decisions.dart';
@@ -28,6 +28,7 @@ import '../support/captures.dart';
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart';
 import '../support/fixtures.dart';
+import '../support/focus.dart';
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
@@ -94,9 +95,9 @@ Finder get decisionsList => find.byType(ChatDecisions);
 /// The side panel.
 Finder get sidePanel => find.byType(SidePanelView);
 
-/// The row of Needs you whose first line reads [line].
+/// The chat's row whose first line reads [line].
 Finder needOf(String line) =>
-    find.ancestor(of: find.text(line), matching: find.byType(NeedRow));
+    find.ancestor(of: find.text(line), matching: find.byType(ChatRow));
 
 /// The chat the chat area shows.
 ChatId? openChatOf(WidgetTester tester) => ProviderScope.containerOf(
@@ -773,11 +774,12 @@ void main() {
       }
 
       testWidgets(
-        "when Design pages' row in Needs you is clicked and then P8's back arrow, "
+        "when P8 is clicked in the card beside Design pages' row and then P8's back arrow, "
         "then the panel closes, Design pages' chat showing.",
         (tester) async {
           await show(tester);
-          await tester.tap(needOf('Design pages · herdr'));
+          await restOnRow(tester, 'Design pages');
+          await tester.tap(inRowsCard(find.text(DecisionsPage.p8Question)));
           await letPageSettle(tester);
 
           await tester.tap(decisionBack);

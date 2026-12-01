@@ -3,7 +3,6 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
-import 'package:ruddr_flutter/src/shell/needs_you.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
@@ -36,8 +35,8 @@ Finder keptRow(String name) => find.descendant(
 /// Larch's Overview in the chat area, in sight or kept out of it.
 final keptOverview = find.byType(ProjectPageView, skipOffstage: false);
 
-/// Needs you in the rail, in sight or kept out of it.
-final keptNeedsYou = find.byType(NeedsYou, skipOffstage: false);
+/// Chats' lenses in the rail, in sight or kept out of it.
+final keptLenses = find.byType(LensTabs, skipOffstage: false);
 
 /// Tells [backend] that [chat] wrote each of [lines], [apart] from the
 /// next, and lets each reach the window.
@@ -64,7 +63,7 @@ void main() {
     'Given the chats of five projects and their teams in a desktop window, none open, '
     'when you click Projects, '
     'then the list of chats builds once, as its view changes, '
-    'and not again as Needs you folds away above it.',
+    "and not again as Chats' lenses fold away above it.",
     (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: FakeBackend(chats: TeamState.atRest));
@@ -79,22 +78,23 @@ void main() {
 
   group('Given the chats of five projects and their teams in a desktop window, Search open, '
       'and Projects shown once,', () {
-    testWidgets('when you click Chats, '
-        'then Needs you comes back as it stood, nothing in it made anew.', (
-      tester,
-    ) async {
-      setDesktopDrawingSize(tester);
-      await pumpApp(tester, backend: FakeBackend(chats: TeamState.atRest));
-      await showChat(tester, ChatState.search.id);
-      await showView(tester, 'Projects');
+    testWidgets(
+      'when you click Chats, '
+      "then Chats' lenses come back as they stood, nothing in them made anew.",
+      (tester) async {
+        setDesktopDrawingSize(tester);
+        await pumpApp(tester, backend: FakeBackend(chats: TeamState.atRest));
+        await showChat(tester, ChatState.search.id);
+        await showView(tester, 'Projects');
 
-      final work = await workUnder(
-        keptNeedsYou,
-        () => showView(tester, 'Chats'),
-      );
+        final work = await workUnder(
+          keptLenses,
+          () => showView(tester, 'Chats'),
+        );
 
-      expect(work.made, 0);
-    });
+        expect(work.made, 0);
+      },
+    );
 
     testWidgets(
       'when you click Chats, '
@@ -203,7 +203,7 @@ void main() {
 
     testWidgets(
       'when Retry fix writes three lines 600 ms apart, '
-      'then Needs you, kept out of sight, builds, lays out and paints nothing.',
+      "then Chats' lenses, kept out of sight, build, lay out and paint nothing.",
       (tester) async {
         setDesktopDrawingSize(tester);
         final backend = FakeBackend(chats: TeamState.atRest);
@@ -212,7 +212,7 @@ void main() {
         await showView(tester, 'Projects');
 
         final work = await workUnder(
-          keptNeedsYou,
+          keptLenses,
           () => writeLines(
             tester,
             backend,

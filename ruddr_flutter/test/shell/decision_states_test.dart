@@ -8,7 +8,7 @@ import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/thread.dart' show YourImage;
 import 'package:ruddr_flutter/src/shell/decision_card.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
-import 'package:ruddr_flutter/src/shell/needs_you.dart';
+import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/app.dart';
@@ -16,6 +16,7 @@ import '../support/captures.dart';
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart';
 import '../support/fixtures.dart';
+import '../support/focus.dart';
 import '../support/motion.dart';
 
 // A decision's states in round 2 of design page 2 (round2.html): waiting
@@ -110,9 +111,9 @@ Future<void> openAgain(WidgetTester tester, DecisionId id) async {
   await settle(tester);
 }
 
-/// The row of Needs you whose first line reads [line].
+/// The chat's row with a line that reads [line].
 Finder needOf(String line) =>
-    find.ancestor(of: find.text(line), matching: find.byType(NeedRow));
+    find.ancestor(of: find.text(line), matching: find.byType(ChatRow));
 
 void main() {
   group(
@@ -241,7 +242,7 @@ void main() {
       );
 
       testWidgets('when you answer A, '
-          'then Needs you no longer lists it.', (tester) async {
+          "then Design pages' row no longer names it.", (tester) async {
         await showDecision(tester, backend, DecisionsPage.p8.id);
 
         await answerA(tester);
@@ -250,22 +251,17 @@ void main() {
       });
 
       testWidgets('when you answer A, '
-          'then midway its row in Needs you is folding away.', (tester) async {
+          "then midway Design pages' gold count is folding away.", (
+        tester,
+      ) async {
         await showDecision(tester, backend, DecisionsPage.p8.id);
-        final open = foldShown(
-          tester,
-          needOf('Decision · ${DecisionsPage.p8Question}'),
-        );
         await tester.tap(inPanel(find.text('Docked, with Pop out')));
         await settle(tester);
 
         await clickFoot(tester, 'Answer A');
         await tester.pump(midMotion);
 
-        expect(
-          foldShown(tester, needOf('Decision · ${DecisionsPage.p8Question}')),
-          inExclusiveRange(0, open),
-        );
+        expect(goldOpen(tester, 'Design pages'), inExclusiveRange(0, 1));
       });
 
       testWidgets('when you send a note alone, '

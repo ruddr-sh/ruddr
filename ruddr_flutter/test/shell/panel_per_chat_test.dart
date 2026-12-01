@@ -16,11 +16,11 @@ import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import '../support/app.dart';
 import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
+import '../support/focus.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/side_lines.dart';
-import 'needs_you_test.dart' show needOf;
 import 'page_docked_test.dart' show widthsOf;
 import 'reopen_view_test.dart' show clickReopen;
 
@@ -59,7 +59,7 @@ Future<void> decisionThenPage(
   await openPageIn(tester);
 }
 
-/// Search's decision's question, which its row in Needs you reads.
+/// Search's decision's question, which its row names.
 const searchQuestion = 'Search: empty state';
 
 /// Decision [id] as the side panel shows it, its pane taking your
@@ -140,21 +140,22 @@ void main() {
   group(
     'Given the decisions page docked beside Design pages, Search waiting on its decision,',
     () {
-      Future<void> openFromNeedsYou(WidgetTester tester) async {
+      Future<void> openFromCard(WidgetTester tester) async {
         await pageBesideDesignPages(
           tester,
           HerdrPages.backend(),
           FakePageWeb(),
         );
-        await tester.tap(needOf('Decision · $searchQuestion'));
+        await restOnRow(tester, 'Search');
+        await tester.tap(inRowsCard(find.text(searchQuestion)));
         await letPageSettle(tester);
       }
 
-      testWidgets("when Search's row is clicked in Needs you, "
+      testWidgets("when Search's question is clicked in its row's card, "
           'then Search opens, its decision alone in its panel.', (
         tester,
       ) async {
-        await openFromNeedsYou(tester);
+        await openFromCard(tester);
 
         expect(inChatArea(ChatState.search.name), findsOneWidget);
         expect(decisionShownOf(DecisionsPage.search.id), findsOneWidget);
@@ -162,10 +163,10 @@ void main() {
       });
 
       testWidgets(
-        "when Search's row is clicked in Needs you and Design pages opens again, "
+        "when Search's question is clicked in its row's card and Design pages opens again, "
         'then its panel holds its page alone.',
         (tester) async {
-          await openFromNeedsYou(tester);
+          await openFromCard(tester);
 
           await showChat(tester, PagesPage.chat.id);
           await letPageSettle(tester);

@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/decision_card.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
-import 'package:ruddr_flutter/src/shell/needs_you.dart';
+import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
 
 import '../support/app.dart';
@@ -17,7 +17,7 @@ import 'doors_test.dart' show navigationDrawing;
 import 'pages_test.dart' show decodeStill;
 
 // ‹ going up one level (A79), beside design page 14's v9: step 5, a
-// decision opened from its card in the chat, and one opened from Needs you,
+// decision opened from its card in the chat, and one opened from its chat's row,
 // each with its ‹ back to the chat's decisions; and step 3's Up to the page,
 // the decisions page once Escape took its question and then its margin
 // away, its bar's ‹ back to the chat's pages.
@@ -50,14 +50,14 @@ Future<void> openP8FromItsCard(WidgetTester tester) async {
   await letPageSettle(tester);
 }
 
-/// Shows Triage, clicks Design pages' row in Needs you, and waits out what
+/// Shows Triage, clicks Design pages' row, and waits out what
 /// it moves.
 Future<void> openFromNeedsYou(WidgetTester tester) async {
   await showChat(tester, ChatState.triage.id);
   await tester.tap(
     find.ancestor(
       of: find.text('Design pages · herdr'),
-      matching: find.byType(NeedRow),
+      matching: find.byType(ChatRow),
     ),
   );
   await letPageSettle(tester);
@@ -111,7 +111,7 @@ void main() {
   });
 
   testWidgets('Given P8 waiting on you in Design pages, in the light theme, '
-      "when Design pages' row in Needs you is clicked from Triage and the window is captured, "
+      "when Design pages' row is clicked from Triage and the window is captured, "
       "then the capture is the size of page 14's drawing.", (tester) async {
     await showOn(tester, needsBackend(), Brightness.light);
     await openFromNeedsYou(tester);
@@ -122,7 +122,7 @@ void main() {
   });
 
   testWidgets('Given P8 waiting on you in Design pages, in the dark theme, '
-      "when Design pages' row in Needs you is clicked from Triage and the window is captured, "
+      "when Design pages' row is clicked from Triage and the window is captured, "
       "then the capture is the size of page 14's drawing.", (tester) async {
     await showOn(tester, needsBackend(), Brightness.dark);
     await openFromNeedsYou(tester);

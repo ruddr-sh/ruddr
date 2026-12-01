@@ -99,13 +99,13 @@ void main() {
     },
   );
 
-  testWidgets('Given an Allow? in Needs you, '
+  testWidgets('Given Retry fix waiting on an Allow?, '
       'when you tap its row, '
       'then its chat is pushed.', (tester) async {
     setPhoneDrawingSize(tester);
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
 
-    await tester.tap(find.text('git push origin fix/sync-retry'));
+    await tester.tap(find.text('Allow? · git push origin fix/sync-retry'));
     await settle(tester);
 
     expect(onChat(find.text('Retry fix')), findsOneWidget);

@@ -6,7 +6,7 @@ import 'package:ruddr_flutter/src/phone/machine_foot.dart';
 import 'package:ruddr_flutter/src/phone/page_screen.dart';
 import 'package:ruddr_flutter/src/phone/project_screen.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
-import 'package:ruddr_flutter/src/shell/needs_you.dart';
+import 'package:ruddr_flutter/src/shell/rail.dart' show LensTabs;
 import 'package:ruddr_flutter/src/shell/notes_state.dart';
 import 'package:ruddr_flutter/src/shell/project_decisions.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
@@ -106,20 +106,20 @@ void main() {
       });
 
       testWidgets('when you tap Projects in the app bar, '
-          'then Needs you folds away.', (tester) async {
+          "then Chats' lenses fold away.", (tester) async {
         setPhoneDrawingSize(tester);
         await pumpApp(tester, backend: backend);
 
         await tapAndSettle(tester, viewLink('Projects'));
 
-        expect(find.byType(NeedsYou), findsNothing);
+        expect(find.byType(LensTabs), findsNothing);
       });
 
       testWidgets('when you tap Projects in the app bar, '
-          'then midway Needs you is folding up.', (tester) async {
+          "then midway Chats' lenses are folding up.", (tester) async {
         setPhoneDrawingSize(tester);
         await pumpApp(tester, backend: backend);
-        final open = tester.getSize(find.byType(NeedsYou)).height;
+        final open = tester.getSize(find.byType(LensTabs)).height;
 
         await tester.tap(viewLink('Projects'));
         await tester.pump();
@@ -128,7 +128,7 @@ void main() {
             .getSize(
               find
                   .ancestor(
-                    of: find.byType(NeedsYou),
+                    of: find.byType(LensTabs),
                     matching: find.bySubtype<SizeTransition>(),
                   )
                   .first,

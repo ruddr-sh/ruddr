@@ -223,17 +223,18 @@ void main() {
         },
       );
 
-      testWidgets('when you answer P9 with A on its screen, '
-          'then it leaves Needs you on Home, where it stood before.', (
-        tester,
-      ) async {
-        await startOnPhone(tester, backend);
-        final before = p9NeedsYou();
+      testWidgets(
+        'when you answer P9 with A on its screen, '
+        "then Design pages' row on Home no longer names it, where it did before.",
+        (tester) async {
+          await startOnPhone(tester, backend);
+          final before = p9NeedsYou();
 
-        await answerP9(tester, option: 'A', pages: 1);
+          await answerP9(tester, option: 'A', pages: 1);
 
-        expect((before: before, after: p9NeedsYou()), (before: 1, after: 0));
-      });
+          expect((before: before, after: p9NeedsYou()), (before: 1, after: 0));
+        },
+      );
 
       testWidgets(
         "when you open the page's sheet, tap n4's row, n4's words and its Edit, change them to Only who opened it. and tap Send, "

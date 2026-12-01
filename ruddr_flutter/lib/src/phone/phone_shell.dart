@@ -283,11 +283,9 @@ class _PhoneShellState extends ConsumerState<PhoneShell> {
     ref.listen(keptRulesProvider, (_, _) {});
     ref.listen(keptPausesProvider, (_, _) {});
     ref.listen(keptPicksProvider, (_, _) {});
-    // The server hears as you see a chat and stop seeing it, and the rows of
-    // Needs you and Not blocking whose count an agent changed are kept from
-    // the start (round 2 of design page 2).
+    // The server hears as you see a chat and stop seeing it, from the
+    // start.
     ref.listen(chatSeenProvider, (_, _) {});
-    ref.listen(needDotsProvider, (_, _) {});
     // And the pages, from the start, as a page's question opens its page
     // (L56).
     ref.listen(agentPagesProvider, (_, _) {});

@@ -2793,16 +2793,20 @@ List<Object> waitingIn(
 /// [pages] a page's questions gathered as one where the first of them
 /// stands: a decision alone, with no page, or a page with its questions in
 /// the order given (round 2 of design page 2: Needs you's entries, rlist 1
-/// and 8; the Decisions view's page rows, rview 3).
+/// and 8; the Decisions view's page rows, rview 3). A decision's page is
+/// [pageOf]'s: the one it's pinned on, unless another is given, as a chat's
+/// row takes its topic's ([pageOfTopic]).
 List<(AgentPage?, List<T>)> byPage<T>(
   Iterable<T> items,
   Decision Function(T item) decisionOf,
-  List<AgentPage>? pages,
-) {
+  List<AgentPage>? pages, {
+  AgentPage? Function(List<AgentPage> pages, Decision decision) pageOf =
+      pageOfQuestion,
+}) {
   final grouped = <(AgentPage?, List<T>)>[];
   final onPages = <PageId, List<T>>{};
   for (final item in items) {
-    final page = pages == null ? null : pageOfQuestion(pages, decisionOf(item));
+    final page = pages == null ? null : pageOf(pages, decisionOf(item));
     if (page == null) {
       grouped.add((null, [item]));
     } else if (onPages[page.id] case final questions?) {

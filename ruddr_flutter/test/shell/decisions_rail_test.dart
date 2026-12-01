@@ -5,7 +5,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/phone/decision_screen.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
-import 'package:ruddr_flutter/src/shell/needs_you.dart';
+import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 
@@ -13,44 +13,35 @@ import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
+import '../support/focus.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/phone_screen.dart';
 import 'chat_avatar_test.dart' show avatarOf;
 import 'projects_rail_test.dart' show footValue, showView;
 
-/// What each row under [heading], Needs you's or Not blocking's, says, top
-/// to bottom: its first line, its wait, its second line and, of a chat's
-/// decisions, its count.
+/// What each row of Focus's part under [heading], Needs you's or Not
+/// blocking's, as it's set in capitals, says, top to bottom: its chat's
+/// name, its wait, its line and its counts (needs-you/p2 E).
 List<String> rowsUnder(WidgetTester tester, String heading) {
-  final top = tester.getRect(find.text(heading)).bottom;
-  final below = [
-    for (final other in ['NEEDS YOU', 'NOT BLOCKING'])
-      if (other != heading && find.text(other).evaluate().isNotEmpty)
-        tester.getRect(find.text(other)).top,
-  ].where((each) => each > top);
-  final end = below.isEmpty
-      ? double.infinity
-      : below.reduce((a, b) => a < b ? a : b);
+  final lines = focusLines(tester);
+  final start = lines.indexWhere((line) => line.toUpperCase() == heading);
+  if (start < 0) return const [];
+  final labels = {for (final part in FocusPart.values) part.label};
   return [
-    for (final element in find.byType(NeedRow).evaluate())
-      if (tester.getRect(find.byElementPredicate((each) => each == element))
-          case final rect when rect.top > top && rect.top < end)
-        tester
-            .widgetList<RichText>(
-              find.descendant(
-                of: find.byElementPredicate((each) => each == element),
-                matching: find.byType(RichText),
-              ),
-            )
-            .map((text) => text.text.toPlainText())
-            .join(' | '),
+    for (final name
+        in lines.skip(start + 1).takeWhile((line) => !labels.contains(line)))
+      switch (rowReads(tester, name)) {
+        (:final line, :final time) =>
+          '$name | $time | $line | ${countsOn(tester, name)}',
+      },
   ];
 }
 
-/// The row of Needs you or Not blocking whose first line reads [line].
+/// The chat's row with a line that reads [line]: its name and project, or
+/// what waits there.
 Finder rowOf(String line) =>
-    find.ancestor(of: find.text(line), matching: find.byType(NeedRow));
+    find.ancestor(of: find.text(line), matching: find.byType(ChatRow));
 
 /// How much of the row whose first line reads [line] shows as it opens or
 /// folds.
@@ -87,24 +78,26 @@ final askingNothing = [
 void main() {
   testWidgets(
     "Given the card state, with Retry fix's Allow? and three decisions waiting since 10:24, 14:29 and 14:31, "
-    'when the rail shows, '
-    'then Needs you lists the Allow? and after it a row for each chat, the oldest first, each with its question, its wait and its count.',
+    'when Focus lists Needs you, '
+    "then it lists Retry fix's row and after it each chat's, the oldest first, each with its wait, its question and its count.",
     (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: DecisionsPage.backend());
       await readDecisions(tester);
 
+      await lookThrough(tester, 'Focus');
+
       expect(rowsUnder(tester, 'NEEDS YOU'), [
-        'git push origin fix/sync-retry | 6 min | Allow? · Retry fix',
-        'Brief · herdr | 4 h | Decision · Which next steps start now? | 1',
-        'Search · Larch | 2 min | Decision · Search: empty state | 1',
-        "Design pages · herdr | now | Decision · Where does the live app's window go? | 1",
+        'Retry fix | 6 min | Allow? · git push origin fix/sync-retry | gold 1',
+        'Brief | 4 h | Decision · Which next steps start now? | gold 1',
+        'Search | 2 min | Decision · Search: empty state | gold 1',
+        "Design pages | now | Decision · Where does the live app's window go? | gold 1",
       ]);
     },
   );
 
   testWidgets("Given Search's agent stopped on an error and P8 waiting, "
-      'when the rail shows, '
+      'when Focus lists Needs you, '
       'then the stop comes before the decision.', (tester) async {
     setDesktopDrawingSize(tester);
     final backend = withDecisions([DecisionsPage.p8])
@@ -121,29 +114,33 @@ void main() {
     await pumpApp(tester, backend: backend);
     await readDecisions(tester);
 
+    await lookThrough(tester, 'Focus');
+
     expect(rowsUnder(tester, 'NEEDS YOU'), [
-      'Stopped on an error | 1 min | Stopped · Search',
-      "Design pages · herdr | now | Decision · Where does the live app's window go? | 1",
+      'Search | 1 min | Stopped · Stopped on an error | gold 1',
+      "Design pages | now | Decision · Where does the live app's window go? | gold 1",
     ]);
   });
 
   testWidgets(
     "Given the card state, with Observações's question going on with A since 14:19 and its check since 14:06, "
-    'when the rail shows, '
-    "then Not blocking lists Observações's row, since its newest, with the option its agent goes on with and its check.",
+    'when Focus lists Not blocking, '
+    "then it lists Observações's row, since its newest, with the option its agent goes on with and its check.",
     (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: DecisionsPage.backend());
       await readDecisions(tester);
 
+      await lookThrough(tester, 'Focus');
+
       expect(rowsUnder(tester, 'NOT BLOCKING'), [
-        'Observações · field_notebook | 12 min | Goes on with A, and a check | 2',
+        'Observações | 12 min | Goes on with A, and a check | ring 2',
       ]);
     },
   );
 
   testWidgets('Given P17 going on with A and nothing waiting on you, '
-      'when the rail shows, '
+      'when Focus shows, '
       "then it shows Not blocking's heading and no Needs you's.", (
     tester,
   ) async {
@@ -153,6 +150,8 @@ void main() {
       backend: withDecisions([DecisionsPage.p17])..chats = askingNothing,
     );
     await readDecisions(tester);
+
+    await lookThrough(tester, 'Focus');
 
     expect(
       (
@@ -164,7 +163,7 @@ void main() {
   });
 
   testWidgets(
-    'Given P8 waiting and P17 going on with A, nothing else waiting on you, '
+    'Given P8 waiting and P17 going on with A, nothing else waiting on you, in Focus, '
     'when P8 is settled, '
     "then midway Needs you's heading is folding away in place.",
     (tester) async {
@@ -173,6 +172,7 @@ void main() {
         ..chats = askingNothing;
       await pumpApp(tester, backend: backend);
       await readDecisions(tester);
+      await lookThrough(tester, 'Focus');
       final open = headingShown(tester, 'NEEDS YOU');
 
       backend.decisions = [
@@ -186,7 +186,7 @@ void main() {
     },
   );
 
-  testWidgets('Given P17 going on with A and nothing waiting on you, '
+  testWidgets('Given P17 going on with A and nothing waiting on you, in Focus, '
       'when P8 opens, '
       "then midway Needs you's heading is opening in over Not blocking.", (
     tester,
@@ -195,6 +195,7 @@ void main() {
     final backend = withDecisions([DecisionsPage.p17])..chats = askingNothing;
     await pumpApp(tester, backend: backend);
     await readDecisions(tester);
+    await lookThrough(tester, 'Focus');
 
     backend.decisions = [DecisionsPage.p17, DecisionsPage.p8];
     await deliver(tester);
@@ -206,31 +207,35 @@ void main() {
     expect(opening, inExclusiveRange(0, headingShown(tester, 'NEEDS YOU')));
   });
 
-  testWidgets('Given P8 waiting and P17 going on with A, '
-      'when P17 is settled, '
-      "then midway Not blocking's heading is folding away in place.", (
-    tester,
-  ) async {
-    setDesktopDrawingSize(tester);
-    final backend = withDecisions([DecisionsPage.p8, DecisionsPage.p17])
-      ..chats = askingNothing;
-    await pumpApp(tester, backend: backend);
-    await readDecisions(tester);
-    final open = headingShown(tester, 'NOT BLOCKING');
+  testWidgets(
+    "Given P8 waiting and Observações' screen check going on without you, in Focus, "
+    'when the check is settled, '
+    "then midway Not blocking's heading is folding away in place.",
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      final backend = withDecisions([
+        DecisionsPage.p8,
+        DecisionsPage.screenCheck,
+      ])..chats = askingNothing;
+      await pumpApp(tester, backend: backend);
+      await readDecisions(tester);
+      await lookThrough(tester, 'Focus');
+      final open = headingShown(tester, 'NOT BLOCKING');
 
-    backend.decisions = [
-      DecisionsPage.p8,
-      DecisionsPage.p17.copyWith(state: DecisionState.settled),
-    ];
-    await deliver(tester);
-    await tester.pump(midMotion);
+      backend.decisions = [
+        DecisionsPage.p8,
+        DecisionsPage.screenCheck.copyWith(state: DecisionState.settled),
+      ];
+      await deliver(tester);
+      await tester.pump(midMotion);
 
-    expect(headingShown(tester, 'NOT BLOCKING'), inExclusiveRange(0, open));
-  });
+      expect(headingShown(tester, 'NOT BLOCKING'), inExclusiveRange(0, open));
+    },
+  );
 
   testWidgets(
     'Given P8, opened before the server kept its time, listed before P3, with no other need, '
-    'when the rail shows, '
+    'when Focus lists Needs you, '
     "then Design pages' row comes after Brief's, with no wait.",
     (tester) async {
       setDesktopDrawingSize(tester);
@@ -251,9 +256,11 @@ void main() {
       );
       await readDecisions(tester);
 
+      await lookThrough(tester, 'Focus');
+
       expect(rowsUnder(tester, 'NEEDS YOU'), [
-        'Brief · herdr | 4 h | Decision · Which next steps start now? | 1',
-        "Design pages · herdr |  | Decision · Where does the live app's window go? | 1",
+        'Brief | 4 h | Decision · Which next steps start now? | gold 1',
+        "Design pages |  | Decision · Where does the live app's window go? | gold 1",
       ]);
     },
   );
@@ -289,7 +296,7 @@ void main() {
   });
 
   testWidgets(
-    'Given P8 and P3 waiting, '
+    'Given P8 and P3 waiting, in Focus, '
     'when P8 is settled, '
     "then within motion.md's limit Design pages' row is gone and Brief's stays.",
     (tester) async {
@@ -297,6 +304,7 @@ void main() {
       final backend = withDecisions([DecisionsPage.p3, DecisionsPage.p8]);
       await pumpApp(tester, backend: backend);
       await readDecisions(tester);
+      await lookThrough(tester, 'Focus');
 
       backend.decisions = [
         DecisionsPage.p3,
@@ -316,7 +324,7 @@ void main() {
     },
   );
 
-  testWidgets('Given P8 and P3 waiting, '
+  testWidgets('Given P8 and P3 waiting, in Focus, '
       'when P8 is settled, '
       "then midway Design pages' row is folding away in place.", (
     tester,
@@ -325,6 +333,7 @@ void main() {
     final backend = withDecisions([DecisionsPage.p3, DecisionsPage.p8]);
     await pumpApp(tester, backend: backend);
     await readDecisions(tester);
+    await lookThrough(tester, 'Focus');
     final open = shownOf(tester, 'Design pages · herdr');
 
     backend.decisions = [
@@ -337,7 +346,7 @@ void main() {
     expect(shownOf(tester, 'Design pages · herdr'), inExclusiveRange(0, open));
   });
 
-  testWidgets('Given P3 waiting, '
+  testWidgets('Given P3 waiting, in Focus, '
       'when P8 opens, '
       "then midway Design pages' row is opening in at its place.", (
     tester,
@@ -346,6 +355,7 @@ void main() {
     final backend = withDecisions([DecisionsPage.p3]);
     await pumpApp(tester, backend: backend);
     await readDecisions(tester);
+    await lookThrough(tester, 'Focus');
 
     backend.decisions = [DecisionsPage.p3, DecisionsPage.p8];
     await deliver(tester);
@@ -406,14 +416,15 @@ void main() {
   );
 
   testWidgets('Given the card state with Retry fix open, '
-      "when Design pages' row in Needs you is tapped, "
+      "when P8 is clicked in the card beside Design pages' row, "
       'then Design pages opens, with P8 in the side panel.', (tester) async {
     setDesktopDrawingSize(tester);
     await pumpApp(tester, backend: DecisionsPage.backend());
     await readDecisions(tester);
     await showChat(tester, ChatState.retryFix.id);
 
-    await tester.tap(rowOf('Design pages · herdr'));
+    await restOnRow(tester, 'Design pages');
+    await tester.tap(inRowsCard(find.text(DecisionsPage.p8Question)));
     await settle(tester);
 
     expect(
@@ -433,7 +444,7 @@ void main() {
 
   testWidgets(
     "Given P8 docked in place of Design pages' chat, in a window snapped to half a screen, "
-    "when Retry fix's Allow? row in Needs you is clicked, "
+    "when Retry fix's row, naming its Allow?, is clicked, "
     "then Retry fix's chat shows, with no panel over it.",
     (tester) async {
       setWindowSize(tester, halfScreenWindow);
@@ -448,7 +459,7 @@ void main() {
       await tester.pump();
       await settle(tester);
 
-      await tester.tap(rowOf('git push origin fix/sync-retry'));
+      await tester.tap(rowOf('Allow? · git push origin fix/sync-retry'));
       await settle(tester);
 
       expect(inChatArea('Retry fix').hitTestable(), findsOneWidget);
@@ -457,8 +468,10 @@ void main() {
   );
 
   testWidgets('Given the card state on the phone, '
-      "when Design pages' row in Needs you is tapped, "
-      "then P8's own screen opens, not Design pages' chat.", (tester) async {
+      "when Design pages' row is tapped, "
+      "then Design pages' chat opens on its thread, not P8's own screen.", (
+    tester,
+  ) async {
     setWindowSize(tester, phoneScreen);
     await pumpApp(tester, backend: DecisionsPage.backend());
     await readDecisions(tester);
@@ -466,7 +479,12 @@ void main() {
     await tester.tap(rowOf('Design pages · herdr'));
     await settle(tester);
 
-    expect(find.byType(DecisionScreen), findsOneWidget);
-    expect(find.text('Message Design pages…'), findsNothing);
+    expect(
+      (
+        decision: find.byType(DecisionScreen).evaluate().length,
+        chat: find.text('Message Design pages…').evaluate().length,
+      ),
+      (decision: 0, chat: 1),
+    );
   });
 }

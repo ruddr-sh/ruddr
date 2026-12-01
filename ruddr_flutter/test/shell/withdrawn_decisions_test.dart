@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/shell/info_run.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
+import '../support/focus.dart';
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/decision_fixtures.dart';
@@ -131,7 +132,7 @@ void main() {
     });
 
     testWidgets('when its agent withdraws it at 14:33 with its reason, '
-        'then Needs you no longer lists it.', (tester) async {
+        "then Design pages' row no longer names it.", (tester) async {
       await showDecision(tester, backend, DecisionsPage.p8.id);
 
       await withdrawP8(tester, reason: p8Reason);
@@ -221,7 +222,7 @@ void main() {
   });
 
   testWidgets(
-    "Given Observações's question going on with A and its check, in Not blocking, "
+    "Given Observações's question going on with A and its check, in Focus's Not blocking, "
     "when its agent withdraws the question at 14:33 with its reason, "
     "then Not blocking's row has the check alone.",
     (tester) async {
@@ -229,6 +230,7 @@ void main() {
       final backend = DecisionsPage.backend();
       await pumpApp(tester, backend: backend);
       await readDecisions(tester);
+      await lookThrough(tester, 'Focus');
 
       agentWithdraws(
         backend,
@@ -241,7 +243,7 @@ void main() {
       await settle(tester);
 
       expect(rowsUnder(tester, 'NOT BLOCKING'), [
-        'Observações · field_notebook | 25 min | A check | 1',
+        'Observações | 25 min | A check | ring 1',
       ]);
     },
   );

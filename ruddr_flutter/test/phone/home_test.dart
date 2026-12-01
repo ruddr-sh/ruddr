@@ -2,12 +2,14 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
-import 'package:ruddr_flutter/src/widgets/fold.dart';
+import 'package:ruddr_flutter/src/shell/rail.dart' show LensTabs;
+import 'package:ruddr_flutter/src/widgets/count_pill.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
+import '../support/focus.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
@@ -16,39 +18,37 @@ import '../support/system.dart';
 Finder rowOf(String line) =>
     find.ancestor(of: find.text(line), matching: find.byType(ChatRow));
 
-/// The height Needs you takes on Home.
-double needsYouHeight(WidgetTester tester) => tester
-    .getSize(
-      find.ancestor(of: find.text('NEEDS YOU'), matching: find.byType(Fold)),
-    )
-    .height;
-
 /// [chat] once its Allow? is answered.
 Chat answered(Chat chat) => chat.copyWith(approvals: const []);
 
 void main() {
-  testWidgets('Given a chat whose agent asks an Allow?, '
-      'when Home shows, '
-      'then Needs you comes under the app bar, before the chats.', (
-    tester,
-  ) async {
-    setPhoneDrawingSize(tester);
+  testWidgets(
+    'Given a chat whose agent asks an Allow?, '
+    'when Home shows, '
+    "then Chats' lenses come under the app bar, over the chats, the asking chat leading.",
+    (tester) async {
+      setPhoneDrawingSize(tester);
 
-    await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
 
-    final appBar = tester.getRect(find.byType(PhoneAppBar));
-    final ask = tester.getRect(find.text('git push origin fix/sync-retry'));
-    final firstChat = tester.getRect(rowOf('Retry fix · pebble_sync'));
-    expect(
-      tester.getTopLeft(find.text('NEEDS YOU')).dy,
-      greaterThan(appBar.bottom),
-    );
-    expect(firstChat.top, greaterThan(ask.bottom));
-  });
+      final appBar = tester.getRect(find.byType(PhoneAppBar));
+      final lenses = tester.getRect(find.byType(LensTabs));
+      expect(
+        (
+          under: lenses.top >= appBar.bottom,
+          over:
+              tester.getRect(rowOf('Retry fix · pebble_sync')).top >=
+              lenses.bottom,
+          first: focusLines(tester).first,
+        ),
+        (under: true, over: true, first: 'Retry fix'),
+      );
+    },
+  );
 
   testWidgets('Given chats whose agents wait on nothing from you, '
       'when Home shows, '
-      'then it shows no Needs you.', (tester) async {
+      'then no row counts anything.', (tester) async {
     setPhoneDrawingSize(tester);
 
     await pumpApp(
@@ -56,7 +56,7 @@ void main() {
       backend: FakeBackend(chats: [ChatState.search, ChatState.observacoes]),
     );
 
-    expect(find.text('NEEDS YOU'), findsNothing);
+    expect(find.byType(CountBadge), findsNothing);
   });
 
   testWidgets('Given twenty resting chats a minute apart on Home, '
@@ -106,98 +106,121 @@ void main() {
     );
   });
 
-  group('Given an Allow? in Needs you on Home,', () {
+  group("Given Retry fix's Allow? counted on its row on Home,", () {
     testWidgets('when it is answered, '
-        'then Needs you starts folding away.', (tester) async {
-      setPhoneDrawingSize(tester);
-      final backend = FakeBackend(chats: [ChatState.retryFix]);
-      await pumpApp(tester, backend: backend);
-      final open = needsYouHeight(tester);
-
-      backend.chats = [answered(ChatState.retryFix)];
-      await deliver(tester);
-      final moving = tester.hasRunningAnimations;
-      await tester.pump(midMotion);
-
-      expect(moving, isTrue);
-      expect(needsYouHeight(tester), inExclusiveRange(0, open));
-    });
-
-    testWidgets('when it is answered, '
-        'then Needs you is gone within motion.md\'s limit.', (tester) async {
+        'then its gold count starts folding away.', (tester) async {
       setPhoneDrawingSize(tester);
       final backend = FakeBackend(chats: [ChatState.retryFix]);
       await pumpApp(tester, backend: backend);
 
       backend.chats = [answered(ChatState.retryFix)];
       await deliver(tester);
-      final moved = await settle(tester);
-
-      expect(moved, lessThanOrEqualTo(motionLimit));
-      expect(find.text('NEEDS YOU'), findsNothing);
-    });
-  });
-
-  group('Given nothing in Needs you on Home,', () {
-    testWidgets('when an agent asks an Allow?, '
-        'then Needs you starts opening in.', (tester) async {
-      setPhoneDrawingSize(tester);
-      final backend = FakeBackend(chats: [ChatState.search]);
-      await pumpApp(tester, backend: backend);
-
-      backend.chats = [ChatState.retryFix, ChatState.search];
-      await deliver(tester);
-      final moving = tester.hasRunningAnimations;
       await tester.pump(midMotion);
-      final opening = needsYouHeight(tester);
-      await tester.pumpAndSettle();
 
-      expect(moving, isTrue);
-      expect(opening, inExclusiveRange(0, needsYouHeight(tester)));
+      expect(goldOpen(tester, 'Retry fix'), inExclusiveRange(0, 1));
     });
 
-    testWidgets('when an agent asks an Allow?, '
-        'then Needs you is open within motion.md\'s limit.', (tester) async {
+    testWidgets('when it is answered, '
+        "then its gold count is gone within motion.md's limit.", (
+      tester,
+    ) async {
+      setPhoneDrawingSize(tester);
+      final backend = FakeBackend(chats: [ChatState.retryFix]);
+      await pumpApp(tester, backend: backend);
+
+      backend.chats = [answered(ChatState.retryFix)];
+      await deliver(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      expect(countsOn(tester, 'Retry fix'), '');
+    });
+  });
+
+  group('Given Search with nothing counted on its row on Home,', () {
+    testWidgets("when Search's agent asks an Allow?, "
+        "then its row's gold count starts opening in.", (tester) async {
       setPhoneDrawingSize(tester);
       final backend = FakeBackend(chats: [ChatState.search]);
       await pumpApp(tester, backend: backend);
 
-      backend.chats = [ChatState.retryFix, ChatState.search];
+      backend.chats = [_searchAsking];
       await deliver(tester);
-      final moved = await settle(tester);
+      await tester.pump(midMotion);
 
-      expect(moved, lessThanOrEqualTo(motionLimit));
-      expect(find.text('NEEDS YOU'), findsOneWidget);
+      expect(goldOpen(tester, 'Search'), inExclusiveRange(0, 1));
+    });
+
+    testWidgets("when Search's agent asks an Allow?, "
+        "then its row's gold count is whole within motion.md's limit.", (
+      tester,
+    ) async {
+      setPhoneDrawingSize(tester);
+      final backend = FakeBackend(chats: [ChatState.search]);
+      await pumpApp(tester, backend: backend);
+
+      backend.chats = [_searchAsking];
+      await deliver(tester);
+      await tester.pump(motionLimit);
+
+      expect(
+        (count: countsOn(tester, 'Search'), open: goldOpen(tester, 'Search')),
+        (count: 'gold 1', open: 1.0),
+      );
     });
   });
 
-  testWidgets('Given reduced motion and an Allow? in Needs you on Home, '
-      'when it is answered, '
-      'then one frame removes Needs you and nothing moves.', (tester) async {
-    setPhoneDrawingSize(tester);
-    setReducedMotion(tester);
-    final backend = FakeBackend(chats: [ChatState.retryFix]);
-    await pumpApp(tester, backend: backend);
+  testWidgets(
+    "Given reduced motion and Retry fix's Allow? counted on its row on Home, "
+    'when it is answered, '
+    'then one frame takes its count away and nothing moves.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      setReducedMotion(tester);
+      final backend = FakeBackend(chats: [ChatState.retryFix]);
+      await pumpApp(tester, backend: backend);
 
-    backend.chats = [answered(ChatState.retryFix)];
-    await deliver(tester);
+      backend.chats = [answered(ChatState.retryFix)];
+      await deliver(tester);
 
-    expect(find.text('NEEDS YOU'), findsNothing);
-    expect(tester.hasRunningAnimations, isFalse);
-  });
+      expect(
+        (
+          count: countsOn(tester, 'Retry fix'),
+          moving: tester.hasRunningAnimations,
+        ),
+        (count: '', moving: false),
+      );
+    },
+  );
 
-  testWidgets('Given reduced motion and nothing in Needs you on Home, '
-      'when an agent asks an Allow?, '
-      'then one frame opens Needs you and nothing moves.', (tester) async {
-    setPhoneDrawingSize(tester);
-    setReducedMotion(tester);
-    final backend = FakeBackend(chats: [ChatState.search]);
-    await pumpApp(tester, backend: backend);
+  testWidgets(
+    'Given reduced motion and Search with nothing counted on its row on Home, '
+    "when Search's agent asks an Allow?, "
+    "then one frame shows its row's gold count whole and nothing moves.",
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      setReducedMotion(tester);
+      final backend = FakeBackend(chats: [ChatState.search]);
+      await pumpApp(tester, backend: backend);
 
-    backend.chats = [ChatState.retryFix, ChatState.search];
-    await deliver(tester);
+      backend.chats = [_searchAsking];
+      await deliver(tester);
 
-    expect(tester.hasRunningAnimations, isFalse);
-    expect(find.text('NEEDS YOU'), findsOneWidget);
-  });
+      expect(
+        (open: goldOpen(tester, 'Search'), moving: tester.hasRunningAnimations),
+        (open: 1.0, moving: false),
+      );
+    },
+  );
 }
+
+/// Search, its agent asking to run its tests.
+final _searchAsking = ChatState.search.copyWith(
+  approvals: [
+    Approval(
+      id: 'tests',
+      summary: 'flutter test',
+      requestedAt: DateTime(2026, 11, 6, 14, 30),
+    ),
+  ],
+);

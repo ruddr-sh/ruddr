@@ -1,5 +1,8 @@
 import 'package:flutter/widgets.dart';
 
+import '../theme/palette.dart';
+import 'whole_pixels.dart';
+
 /// A count on a pill or in a ring (the design pages' `.cnt` and the doors'
 /// counts): [count] centred, [across] high, and as wide as the number with
 /// [side] on each side of it, [across] at the least. It keeps that width
@@ -39,4 +42,43 @@ class CountPill extends StatelessWidget {
       child: Text('$count', style: style),
     ),
   );
+}
+
+/// How many things wait on you (app.css's `.badge.sm`): on gold, with
+/// [gold], for what needs you, as a chat's row counts it and Chats' Focus
+/// sums it (needs-you/p2 E); else in a ring, for what goes on without you
+/// (`.badge.sm.hollow`).
+class CountBadge extends StatelessWidget {
+  const CountBadge(this.count, {super.key, this.gold = false});
+
+  final int count;
+
+  /// Whether it counts what needs you, on gold.
+  final bool gold;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return CountPill(
+      count,
+      across: 16,
+      side: 4,
+      decoration: gold
+          ? BoxDecoration(
+              color: palette.accent,
+              borderRadius: BorderRadius.circular(8),
+            )
+          : BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: PixelBorder.allOf(context, color: palette.line2),
+            ),
+      style: TextStyle(
+        fontSize: 10,
+        height: 1,
+        fontWeight: FontWeight.w600,
+        color: gold ? palette.onAccent : palette.ink3,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+  }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import 'count_pill.dart';
 import 'glide_size.dart';
 import 'glyph.dart';
 import 'state_fade.dart';
@@ -218,8 +219,9 @@ class Tabs<T> extends StatelessWidget {
   final bool compact;
 
   /// How many of what each holds wait on you, which a compact one says
-  /// after its label in the accent, as a review's Threads (A151); none at
-  /// none, or for none.
+  /// after its label in the accent, as a review's Threads (A151), and
+  /// another on a gold badge after its label, as Chats' Focus
+  /// (needs-you/p2 E, n15); none at none, or for none.
   final int? Function(T value)? countOf;
 
   /// What each shows in place of its label, as Machine's tiles (design page
@@ -513,16 +515,26 @@ class Tabs<T> extends StatelessWidget {
                           ],
                         )
                       : null,
-                  child: Text(
-                    labelOf(value),
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: _labelStyle().copyWith(
-                      color: takes
-                          ? Color.lerp(palette.ink2, palette.ink, t)
-                          : palette.ink4,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 6,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          labelOf(value),
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: _labelStyle().copyWith(
+                            color: takes
+                                ? Color.lerp(palette.ink2, palette.ink, t)
+                                : palette.ink4,
+                          ),
+                        ),
+                      ),
+                      if (countOf?.call(value) case final count? when count > 0)
+                        CountBadge(count, gold: true),
+                    ],
                   ),
                 ),
               ),

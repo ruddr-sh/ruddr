@@ -12,7 +12,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
+import '../support/captures.dart';
 import '../support/fixtures.dart';
+import '../support/focus.dart';
 import '../support/motion.dart';
 import '../support/side_lines.dart' show restMouse;
 import '../support/system.dart';
@@ -339,7 +341,7 @@ void main() {
   testWidgets(
     'Given Search with its implementer waiting on an Allow? Search forwarded to you, '
     'when the window opens, '
-    "then Needs you has the Allow? as Search's, under the implementer's avatar.",
+    "then Search's row counts it and names it as the implementer's.",
     (tester) async {
       await pumpApp(
         tester,
@@ -347,33 +349,42 @@ void main() {
           chats: withMember(TeamState.atRest, askingImplementer),
         ),
       );
-      final row = find.widgetWithText(
-        NeedRow,
-        'git push origin search-empty-state',
-      );
 
       expect(
-        find.descendant(of: row, matching: find.text('Allow? · Search')),
-        findsOneWidget,
+        (
+          counts: countsOn(tester, 'Search'),
+          line: rowReads(tester, 'Search').line,
+        ),
+        (
+          counts: 'gold 1',
+          line: 'Allow? · implementer: git push origin search-empty-state',
+        ),
       );
-      expect(seedsIn(tester, row), [askingImplementer.avatarSeed]);
     },
   );
 
   testWidgets(
     'Given Search with its implementer waiting on an Allow? Search forwarded to you, '
-    'when its row in Needs you is tapped, '
+    "when the Allow? is clicked in the card beside Search's row, "
     "then the implementer's chat opens, with Back to Search.",
     (tester) async {
+      setDesktopDrawingSize(tester);
       await pumpApp(
         tester,
         backend: FakeBackend(
           chats: withMember(TeamState.atRest, askingImplementer),
         ),
       );
+      final mouse = await mouseIn(tester);
+      await mouse.moveTo(tester.getCenter(chatRowOf('Search')));
+      await tester.pump(ChatRow.cardRest);
+      await tester.pump(motionLimit);
 
       await tester.tap(
-        find.widgetWithText(NeedRow, 'git push origin search-empty-state'),
+        find.descendant(
+          of: find.byType(NeedCard),
+          matching: find.text('git push origin search-empty-state'),
+        ),
       );
       await settle(tester);
 

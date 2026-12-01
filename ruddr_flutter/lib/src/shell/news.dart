@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -15,7 +14,8 @@ import 'team.dart';
 import 'window_frame.dart';
 
 // What's news that needs you (round 2 of design page 2, rlist): the list's
-// dot on a chat, and the dot on a row of Needs you or Not blocking.
+// dot on a chat, its one dot (needs-you/p2 E, n19): what still waits shows
+// in its counts.
 
 /// The chat the chat area holds, while it holds one: a new chat once its
 /// chat started, and none while a project's view shows over the chat it
@@ -257,94 +257,3 @@ final chatNewsProvider = Provider.family<bool, ChatId>((ref, id) {
     shown: ref.watch(shownChatProvider),
   );
 });
-
-/// A row of Needs you, or of Not blocking with [notBlocking], by the chat it
-/// stands for: the one the list shows, a member's coordinator's.
-typedef NeedRowKey = ({ChatId chat, bool notBlocking});
-
-/// The rows of Needs you and Not blocking whose count an agent's action
-/// changed (round 2, rlist 10; the owner, as A67b's answer 2 has it: "the
-/// counter changed due to an agent action"): a decision it opened, one its
-/// reply put back on you, or one it settled, moved or closed. A count you
-/// change yourself, by answering or writing to a decision, makes none. Each
-/// row keeps its dot until you rest on it or open it ([NeedDots.seen]). It
-/// is this device's, kept while the app runs.
-final needDotsProvider = NotifierProvider<NeedDots, Set<NeedRowKey>>(
-  NeedDots.new,
-);
-
-class NeedDots extends Notifier<Set<NeedRowKey>> {
-  /// What waited on you or went on without you as last heard, by id.
-  Map<DecisionId, Decision>? _listed;
-
-  @override
-  Set<NeedRowKey> build() {
-    ref.listen(
-      decisionsProvider,
-      (_, decisions) => _heard(decisions.value),
-      fireImmediately: true,
-    );
-    return const {};
-  }
-
-  /// Clears row [row]'s dot, as you rest on it or open it.
-  void seen(NeedRowKey row) {
-    if (!state.contains(row)) return;
-    state = {...state}..remove(row);
-  }
-
-  void _heard(List<Decision>? decisions) {
-    if (decisions == null) return;
-    final listed = {
-      for (final decision in decisions)
-        if (_rowOf(decision) != null) decision.id: decision,
-    };
-    final last = _listed;
-    _listed = listed;
-    // The first list is where things stand: nothing changed yet.
-    if (last == null) return;
-    final now = {for (final decision in decisions) decision.id: decision};
-    final dots = {...state};
-    for (final MapEntry(key: id, value: was) in last.entries) {
-      final row = _rowOf(was)!;
-      switch (listed[id]) {
-        // It moved from one part to the other.
-        case final decision? when _rowOf(decision) != row:
-          dots
-            ..add(row)
-            ..add(_rowOf(decision)!);
-        case _?:
-          break;
-        // You answered it or wrote to it: it waits on its agent.
-        case null when now[id]?.onAgent ?? false:
-          break;
-        case null:
-          dots.add(row);
-      }
-    }
-    for (final MapEntry(key: id, value: decision) in listed.entries) {
-      if (!last.containsKey(id)) dots.add(_rowOf(decision)!);
-    }
-    if (!setEquals(dots, state)) state = dots;
-  }
-
-  /// The row [decision] counts in, Needs you's or Not blocking's, by the
-  /// chat the list shows for its own; null while it counts in neither.
-  NeedRowKey? _rowOf(Decision decision) {
-    if (!decision.onYou) return null;
-    final notBlocking = switch (decision.state) {
-      DecisionState.waiting => false,
-      DecisionState.notBlocking => true,
-      DecisionState.settled ||
-      DecisionState.built ||
-      DecisionState.withdrawn => null,
-    };
-    if (notBlocking == null) return null;
-    final chats = ref.read(chatsProvider).value ?? const <Chat>[];
-    final chat = chats.where((each) => each.id == decision.chat).firstOrNull;
-    return (
-      chat: chat == null ? decision.chat : listedChatOf(chat, chats).id,
-      notBlocking: notBlocking,
-    );
-  }
-}

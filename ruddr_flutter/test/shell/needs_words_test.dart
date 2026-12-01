@@ -8,9 +8,10 @@ import '../support/decision_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/page_fixtures.dart';
 
-// What a chat's row of Needs you or Not blocking says under its name, in
-// round 2 of design page 2 (round2.html, rlist 1, 3, 8 and 9; A67b's answers
-// 3 and 4): its decisions, a page counted once, as one row.
+// What a chat's row says under its name while something needs you there
+// (needs-you/p2 E): the oldest of it, a page counted once; and in Focus's
+// Not blocking, what its agent goes on with (round 2 of design page 2,
+// rlist 3; A67b's answer 4).
 
 /// Design pages' decision [id], [code] (P[id]), of [kind], in [state],
 /// opened at [openedAt], going on with [goesOnWith].
@@ -33,9 +34,18 @@ Decision designPages(
   goesOnWith: goesOnWith,
 );
 
-/// Design pages' one row of Needs you, of [decisions], with [pages].
-Need needOf(List<ListedDecision> decisions, [List<AgentPage>? pages]) =>
-    needsOf([DecisionsPage.designPages], decisions, pages).single;
+/// What waits on Design pages' row, of [decisions], with [pages].
+ChatWaits waitsOf(List<ListedDecision> decisions, [List<AgentPage>? pages]) =>
+    waitsByChat(
+      [DecisionsPage.designPages],
+      decisions,
+      pages,
+    )[DecisionsPage.designPages.id]!;
+
+/// What Design pages' row says of the oldest of [decisions] that needs you,
+/// with [pages].
+String lineOf(List<ListedDecision> decisions, [List<AgentPage>? pages]) =>
+    entryWords(waitsOf(decisions, pages).lead! as NeedEntry);
 
 /// Design pages' one row of Not blocking, of [decisions].
 Need goingOnOf(List<ListedDecision> decisions) =>
@@ -45,22 +55,22 @@ void main() {
   test('Given P1 alone waiting on you in Design pages, '
       'when its row is worded, '
       "then it says Decision and P1's question.", () {
-    final need = needOf([
+    final line = lineOf([
       ListedDecision(
         designPages(1, openedAt: DateTime(2026, 11, 6, 14)),
         'Which bar?',
       ),
     ]);
 
-    expect(needsWords(need), 'Decision · Which bar?');
+    expect(line, 'Decision · Which bar?');
   });
 
   test(
     'Given P1, opened at 14:00, and P2, at 14:10, waiting on you in Design pages, '
     'when its row is worded, '
-    "then it says Decisions and P1's question, the oldest's.",
+    "then it says Decision and P1's question, the oldest's.",
     () {
-      final need = needOf([
+      final line = lineOf([
         ListedDecision(
           designPages(2, openedAt: DateTime(2026, 11, 6, 14, 10)),
           'Which tab?',
@@ -71,14 +81,14 @@ void main() {
         ),
       ]);
 
-      expect(needsWords(need), 'Decisions · Which bar?');
+      expect(line, 'Decision · Which bar?');
     },
   );
 
   test('Given check C1 alone waiting on you in Design pages, '
       'when its row is worded, '
       "then it says Check and C1's question.", () {
-    final need = needOf([
+    final line = lineOf([
       ListedDecision(
         designPages(
           1,
@@ -89,7 +99,7 @@ void main() {
       ),
     ]);
 
-    expect(needsWords(need), 'Check · Is the bar right?');
+    expect(line, 'Check · Is the bar right?');
   });
 
   test(
@@ -97,7 +107,7 @@ void main() {
     'when its row is worded, '
     'then it says Page, the page and how many of its questions wait.',
     () {
-      final need = needOf(
+      final line = lineOf(
         [
           ListedDecision(PagesPage.p9, PagesPage.p9Question),
           ListedDecision(PagesPage.p10, PagesPage.p10Question),
@@ -105,16 +115,16 @@ void main() {
         [PagesPage.page],
       );
 
-      expect(needsWords(need), 'Page · Decisions page, 2 questions');
+      expect(line, 'Page · Decisions page, 2 questions');
     },
   );
 
   test(
     'Given P9 and P10 on the decisions page, from 14:20, and P1, from 14:30, waiting on you in Design pages, '
     'when its row is worded, '
-    'then it says Decisions, the page, the oldest, and how many of its questions wait.',
+    'then it says Page, the page, the oldest, and how many of its questions wait.',
     () {
-      final need = needOf(
+      final line = lineOf(
         [
           ListedDecision(
             designPages(1, openedAt: DateTime(2026, 11, 6, 14, 30)),
@@ -126,16 +136,16 @@ void main() {
         [PagesPage.page],
       );
 
-      expect(needsWords(need), 'Decisions · Decisions page, 2 questions');
+      expect(line, 'Page · Decisions page, 2 questions');
     },
   );
 
   test(
     'Given P1, from 14:00, and P9 and P10 on the decisions page, from 14:20, waiting on you in Design pages, '
     'when its row is worded, '
-    "then it says Decisions and P1's question, the oldest's.",
+    "then it says Decision and P1's question, the oldest's.",
     () {
-      final need = needOf(
+      final line = lineOf(
         [
           ListedDecision(
             designPages(1, openedAt: DateTime(2026, 11, 6, 14)),
@@ -147,16 +157,16 @@ void main() {
         [PagesPage.page],
       );
 
-      expect(needsWords(need), 'Decisions · Which bar?');
+      expect(line, 'Decision · Which bar?');
     },
   );
 
   test(
     'Given P9 and P10 on the decisions page and P1 waiting on you in Design pages, '
     'when its row counts them, '
-    'then it counts 2, the page once.',
+    'then it counts 2 on gold, the page once.',
     () {
-      final need = needOf(
+      final waits = waitsOf(
         [
           ListedDecision(
             designPages(1, openedAt: DateTime(2026, 11, 6, 14)),
@@ -168,7 +178,47 @@ void main() {
         [PagesPage.page],
       );
 
-      expect(need.entries.length, 2);
+      expect(waits.gold, 2);
+    },
+  );
+
+  test('Given P9 alone waiting on you on the decisions page, '
+      'when its row is worded, '
+      "then it says Page and P9's question, as it stands alone there.", () {
+    final line = lineOf(
+      [ListedDecision(PagesPage.p9, PagesPage.p9Question)],
+      [PagesPage.page],
+    );
+
+    expect(line, 'Page · ${PagesPage.p9Question}');
+  });
+
+  test(
+    "Given P9 on the decisions page, and P11 asked in the page's topic but not pinned on it, "
+    'when its row counts them, '
+    'then it counts 1 on gold, the page once.',
+    () {
+      final p11 = Decision(
+        id: const DecisionId(211),
+        project: PagesPage.page.project,
+        topic: PagesPage.page.topic,
+        code: 'p11',
+        chat: DecisionsPage.designPages.id,
+        state: DecisionState.waiting,
+        kind: DecisionKind.one,
+        latestVersion: 1,
+        openedAt: DateTime(2026, 11, 6, 14, 22),
+      );
+
+      final waits = waitsOf(
+        [
+          ListedDecision(PagesPage.p9, PagesPage.p9Question),
+          ListedDecision(p11, 'Which rows does the list keep?'),
+        ],
+        [PagesPage.page],
+      );
+
+      expect(waits.gold, 1);
     },
   );
 
@@ -187,7 +237,7 @@ void main() {
       ),
     ]);
 
-    expect(goesOnWords(need), 'Goes on with A');
+    expect(goesOnWordsOf(need.entries), 'Goes on with A');
   });
 
   test('Given P1 going on with A and P2 with B without you in Design pages, '
@@ -214,7 +264,7 @@ void main() {
       ),
     ]);
 
-    expect(goesOnWords(need), 'Goes on with A and B');
+    expect(goesOnWordsOf(need.entries), 'Goes on with A and B');
   });
 
   test('Given P1 going on with A and check C2 without you in Design pages, '
@@ -241,7 +291,7 @@ void main() {
       ),
     ]);
 
-    expect(goesOnWords(need), 'Goes on with A, and a check');
+    expect(goesOnWordsOf(need.entries), 'Goes on with A, and a check');
   });
 
   test(
@@ -279,7 +329,7 @@ void main() {
         ),
       ]);
 
-      expect(goesOnWords(need), 'Goes on with A, and 2 checks');
+      expect(goesOnWordsOf(need.entries), 'Goes on with A, and 2 checks');
     },
   );
 
@@ -298,7 +348,7 @@ void main() {
       ),
     ]);
 
-    expect(goesOnWords(need), 'A check');
+    expect(goesOnWordsOf(need.entries), 'A check');
   });
 
   test('Given checks C1 and C2 going on without you in Design pages, '
@@ -325,6 +375,6 @@ void main() {
       ),
     ]);
 
-    expect(goesOnWords(need), '2 checks');
+    expect(goesOnWordsOf(need.entries), '2 checks');
   });
 }

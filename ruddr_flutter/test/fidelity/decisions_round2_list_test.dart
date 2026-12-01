@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
-import 'package:ruddr_flutter/src/shell/needs_you.dart';
+import 'package:ruddr_flutter/src/shell/chat_list.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
@@ -157,11 +157,11 @@ Future<void> drawList(WidgetTester tester, Brightness brightness) async {
     tester.getCenter(
       find.ancestor(
         of: find.text('Design pages · herdr'),
-        matching: find.byType(NeedRow),
+        matching: find.byType(ChatRow),
       ),
     ),
   );
-  await tester.pump(NeedRow.rest);
+  await tester.pump(ChatRow.cardRest);
   await settle(tester);
 }
 

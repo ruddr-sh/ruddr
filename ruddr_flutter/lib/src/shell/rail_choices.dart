@@ -11,24 +11,34 @@ import 'window_place.dart';
 
 // How you left the rail's lists on this device (shell.md, *Chats can still
 // group* and *The project list folds*; design page 1, *Filter and group*):
-// the projects its filter hides, whether it groups by project, and whether
-// the projects at its foot are folded, kept between starts as the Flags'
-// folds are.
+// the projects its filter hides, whether it groups by project, which lens
+// Chats shows, and whether the projects at its foot are folded, kept
+// between starts as the Flags' folds are.
+
+/// The lenses of Chats, under its head (shell.md, *What waits rides on its
+/// chat's row, and Focus gathers it*; needs-you/p2 E): every chat, or Focus,
+/// what needs you, what's not blocking, then what works and what's new.
+enum ChatsLens { all, focus }
 
 /// How the rail's lists show: in Chats, every project's chats but those
 /// you unticked in its filter, [hidden], split by project while [grouped];
-/// at its foot, the projects folded to the open one while [folded]. A
-/// project the filter never saw shows, as a new one does.
+/// through its [lens]; at its foot, the projects folded to the open one
+/// while [folded]. A project the filter never saw shows, as a new one does.
 @immutable
 class RailChoices {
   const RailChoices({
     this.hidden = const {},
     this.grouped = false,
     this.folded = true,
+    this.lens = ChatsLens.all,
   });
 
   final Set<ProjectId> hidden;
   final bool grouped;
+
+  /// The lens Chats shows its list through: All, as it first shows, or
+  /// Focus.
+  final ChatsLens lens;
 
   /// Whether the projects at the rail's foot are folded to the open one, as
   /// they first are.
@@ -40,27 +50,34 @@ class RailChoices {
     null => true,
   };
 
-  RailChoices copyWith({Set<ProjectId>? hidden, bool? grouped, bool? folded}) =>
-      RailChoices(
-        hidden: Set.unmodifiable(hidden ?? this.hidden),
-        grouped: grouped ?? this.grouped,
-        folded: folded ?? this.folded,
-      );
+  RailChoices copyWith({
+    Set<ProjectId>? hidden,
+    bool? grouped,
+    bool? folded,
+    ChatsLens? lens,
+  }) => RailChoices(
+    hidden: Set.unmodifiable(hidden ?? this.hidden),
+    grouped: grouped ?? this.grouped,
+    folded: folded ?? this.folded,
+    lens: lens ?? this.lens,
+  );
 
   @override
   bool operator ==(Object other) =>
       other is RailChoices &&
       other.grouped == grouped &&
       other.folded == folded &&
+      other.lens == lens &&
       setEquals(other.hidden, hidden);
 
   @override
   int get hashCode =>
-      Object.hash(grouped, folded, Object.hashAllUnordered(hidden));
+      Object.hash(grouped, folded, lens, Object.hashAllUnordered(hidden));
 
   @override
   String toString() =>
-      'RailChoices(hidden: $hidden, grouped: $grouped, folded: $folded)';
+      'RailChoices(hidden: $hidden, grouped: $grouped, folded: $folded, '
+      'lens: ${lens.name})';
 }
 
 /// The chats the rail's list holds, and the phone's Home's, of [chats]: in
@@ -120,6 +137,9 @@ class RailChoicesFile {
           },
           grouped: choices['grouped'] == true,
           folded: choices['folded'] != false,
+          lens: choices['lens'] == ChatsLens.focus.name
+              ? ChatsLens.focus
+              : ChatsLens.all,
         );
       }
     } on FormatException {
@@ -132,6 +152,7 @@ class RailChoicesFile {
     'hidden': [for (final id in choices.hidden) id.value]..sort(),
     'grouped': choices.grouped,
     'folded': choices.folded,
+    'lens': choices.lens.name,
   });
 }
 
@@ -169,6 +190,9 @@ class RailChoicesNotifier extends Notifier<RailChoices> {
 
   /// Unfolds the projects at the rail's foot, or folds them again.
   void fold() => _keep(state.copyWith(folded: !state.folded));
+
+  /// Shows Chats through [lens].
+  void look(ChatsLens lens) => _keep(state.copyWith(lens: lens));
 
   void _keep(RailChoices choices) {
     state = choices;

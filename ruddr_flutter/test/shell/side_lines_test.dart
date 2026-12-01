@@ -174,11 +174,12 @@ void main() {
       final left = railOf(tester).width;
 
       await doubleClickAt(tester, railLineOf(tester));
+      final back = railOf(tester).width;
+      // The mouse, left where the line was, rests on a chat's row once the
+      // rail is as wide again, and the row's hover takes the frame after.
+      await tester.pump();
 
-      expect(
-        [left, railOf(tester).width],
-        [near(drawnRailWidth - 40), near(drawnRailWidth)],
-      );
+      expect([left, back], [near(drawnRailWidth - 40), near(drawnRailWidth)]);
       expect(tester.hasRunningAnimations, isFalse);
     },
   );

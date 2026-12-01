@@ -40,7 +40,7 @@ List<Decision> get p13SettledRows => PhoneDecisionPage.decisionsWith(
 
 void main() {
   testWidgets(
-    "Given P13's question on the phone, from Needs you, in the light theme, "
+    "Given P13's question on its own screen on the phone, in the light theme, "
     'when the screen is captured, '
     "then the capture is the size of the phone's drawing.",
     (tester) async {
@@ -58,7 +58,7 @@ void main() {
   );
 
   testWidgets(
-    "Given P13's question on the phone, from Needs you, in the dark theme, "
+    "Given P13's question on its own screen on the phone, in the dark theme, "
     'when the screen is captured, '
     "then the capture is the size of the phone's drawing.",
     (tester) async {
@@ -190,15 +190,16 @@ void main() {
   );
 
   testWidgets(
-    'Given P13 answered A from its sheet on the phone, with As drawn., opened from Needs you, in the light theme, '
+    'Given P13 answered A from its sheet on the phone, with As drawn., opened over its chat, in the light theme, '
     'when the screen is captured, '
     "then the capture is the size of the phone's drawing.",
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showHome(tester, PhoneDecisionPage.backend());
-      await tapAndSettle(
+      await showOverChat(
         tester,
-        find.text('Decision · ${PhoneDecisionPage.p13Question}'),
+        PhoneDecisionPage.p13.id,
+        PhoneDecisionPage.p13.chat!,
       );
       await showP13Answer(tester);
       await tapAndSettle(tester, inSheet(find.text('Answer')));
@@ -210,15 +211,16 @@ void main() {
   );
 
   testWidgets(
-    'Given P13 answered A from its sheet on the phone, with As drawn., opened from Needs you, in the dark theme, '
+    'Given P13 answered A from its sheet on the phone, with As drawn., opened over its chat, in the dark theme, '
     'when the screen is captured, '
     "then the capture is the size of the phone's drawing.",
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await showHome(tester, PhoneDecisionPage.backend());
-      await tapAndSettle(
+      await showOverChat(
         tester,
-        find.text('Decision · ${PhoneDecisionPage.p13Question}'),
+        PhoneDecisionPage.p13.id,
+        PhoneDecisionPage.p13.chat!,
       );
       await showP13Answer(tester);
       await tapAndSettle(tester, inSheet(find.text('Answer')));

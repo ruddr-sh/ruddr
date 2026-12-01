@@ -109,6 +109,17 @@ AgentPage? pageOfQuestion(List<AgentPage> pages, Decision decision) =>
           .firstOrNull
     : null;
 
+/// The page [decision] counts with on its chat's row (shell.md, *What
+/// waits rides on its chat's row*; needs-you/p2 E, n17): of [pages], its
+/// project's page of its topic, whether or not it is pinned on it, as a
+/// page is its topic's; null with none.
+AgentPage? pageOfTopic(List<AgentPage> pages, Decision decision) => pages
+    .where(
+      (page) =>
+          page.project == decision.project && page.topic == decision.topic,
+    )
+    .firstOrNull;
+
 /// Whether an answer to [decision] waits with its page's notes for Send
 /// notes (S136; decisions.md, *An answer waits with them*): it is a
 /// question of a page of [pages] whose notes go together. At once, or on

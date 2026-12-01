@@ -32,7 +32,7 @@ void main() {
     expect(fieldHasKeys(tester), isTrue);
   });
 
-  testWidgets("Given Retry fix's Allow? in Needs you in a desktop's window, "
+  testWidgets("Given Retry fix's Allow? on its row in a desktop's window, "
       'when its row is clicked, '
       "then Retry fix opens with its composer's field taking the keys.", (
     tester,
@@ -44,7 +44,7 @@ void main() {
     );
 
     await tester.tap(
-      needOf('git push origin fix/sync-retry'),
+      needOf('Allow? · git push origin fix/sync-retry'),
       kind: PointerDeviceKind.mouse,
     );
     await settle(tester);

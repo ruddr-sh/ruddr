@@ -10,7 +10,6 @@ import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/shell/decision_card.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
-import 'package:ruddr_flutter/src/shell/needs_you.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/project_decisions.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
@@ -596,15 +595,10 @@ void main() {
       ),
     );
 
-    // Design pages' row in Needs you opens its oldest, the page, at P9.
+    // The page opens at P9, as P9's call does.
     Future<void> showPageAtP9(WidgetTester tester) async {
       await startWithPage(tester, backend, FakePageWeb());
-      await tester.tap(
-        find.ancestor(
-          of: find.text('Design pages · herdr'),
-          matching: find.byType(NeedRow),
-        ),
-      );
+      openDecision(tester, PagesPage.p9.id);
       await letPageSettle(tester);
     }
 

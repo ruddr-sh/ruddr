@@ -1,6 +1,5 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
-import 'package:ruddr_flutter/src/shell/needs_you.dart';
 import 'package:ruddr_flutter/src/shell/screen_view.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
+import '../support/focus.dart';
 import '../support/motion.dart';
 import '../support/terminal.dart';
 import '../support/system.dart';
@@ -78,7 +78,7 @@ void main() {
 
     expect(inThread('Allow'), findsNothing);
     expect(inThread('Allowed'), findsOneWidget);
-    expect(find.byType(NeedRow), findsNothing);
+    expect(countsOn(tester, 'Retry fix'), '');
     expect(tester.hasRunningAnimations, isFalse);
   });
 
@@ -103,32 +103,33 @@ void main() {
     },
   );
 
-  testWidgets('Given reduced motion and an agent stopped on an error, '
-      'when it starts running again, '
-      'then its card becomes a line and leaves Needs you without animation.', (
-    tester,
-  ) async {
-    setReducedMotion(tester);
-    final stopped = ChatState.search.copyWith(
-      state: AgentState.stopped,
-      stop: AgentStop.error,
-    );
-    final backend = FakeBackend(chats: [stopped]);
-    await pumpApp(tester, backend: backend);
-    await showChat(tester, stopped.id);
+  testWidgets(
+    'Given reduced motion and an agent stopped on an error, '
+    'when it starts running again, '
+    "then its card becomes a line and its row's count goes without animation.",
+    (tester) async {
+      setReducedMotion(tester);
+      final stopped = ChatState.search.copyWith(
+        state: AgentState.stopped,
+        stop: AgentStop.error,
+      );
+      final backend = FakeBackend(chats: [stopped]);
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, stopped.id);
 
-    backend.chats = [stopped.resumed()];
-    await deliver(tester);
+      backend.chats = [stopped.resumed()];
+      await deliver(tester);
 
-    expect(inThread('Open screen'), findsNothing);
-    expect(inThread('Stopped on an error'), findsOneWidget);
-    expect(find.byType(NeedRow), findsNothing);
-    expect(tester.hasRunningAnimations, isFalse);
-  });
+      expect(inThread('Open screen'), findsNothing);
+      expect(inThread('Stopped on an error'), findsOneWidget);
+      expect(countsOn(tester, 'Search'), '');
+      expect(tester.hasRunningAnimations, isFalse);
+    },
+  );
 
   testWidgets('Given reduced motion and no blocking requests, '
       'when Retry fix asks for approval, '
-      'then its Needs you row opens completely without animation.', (
+      "then its row's gold count stands whole without animation.", (
     tester,
   ) async {
     setReducedMotion(tester);
@@ -138,10 +139,14 @@ void main() {
     backend.chats = [ChatState.search, FailedState.asking];
     await deliver(tester);
 
-    expect(find.byType(NeedRow), findsOneWidget);
-    expect(tester.getSize(find.byType(NeedRow)).height, greaterThan(0));
-    expect(opacityOf(tester, find.byType(NeedRow)), 1);
-    expect(tester.hasRunningAnimations, isFalse);
+    expect(
+      (
+        count: countsOn(tester, 'Retry fix'),
+        open: goldOpen(tester, 'Retry fix'),
+        moving: tester.hasRunningAnimations,
+      ),
+      (count: 'gold 1', open: 1.0, moving: false),
+    );
   });
 
   testWidgets('Given reduced motion and a dialog card in the open chat, '

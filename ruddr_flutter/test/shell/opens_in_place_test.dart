@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/focus.dart';
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
@@ -191,7 +192,7 @@ void main() {
     },
   );
 
-  testWidgets('Given Retry fix\'s Allow? alone in Needs you, '
+  testWidgets('Given Retry fix\'s Allow? alone in Focus\'s Needs you, '
       'when Search asks an Allow? too, '
       'then its row opens in from its top, where it ends up.', (tester) async {
     final searchTests = Approval(
@@ -201,6 +202,7 @@ void main() {
     );
     final backend = FakeBackend(chats: ChatState.atRest);
     await pumpApp(tester, backend: backend);
+    await lookThrough(tester, 'Focus');
 
     backend.chats = [
       for (final chat in ChatState.atRest)
@@ -210,12 +212,13 @@ void main() {
     ];
     await deliver(tester);
     await tester.pump(midMotion);
-    final opening = tester.getTopLeft(find.text('flutter test')).dy;
-    final shown = needs.shownOf(tester, 'flutter test');
+    const line = 'Allow? · flutter test';
+    final opening = tester.getTopLeft(find.text(line)).dy;
+    final shown = needs.shownOf(tester, 'Search');
     await tester.pump(motionLimit);
 
-    expect(opening, tester.getTopLeft(find.text('flutter test')).dy);
-    expect(shown, inExclusiveRange(0, needs.shownOf(tester, 'flutter test')));
+    expect(opening, tester.getTopLeft(find.text(line)).dy);
+    expect(shown, inExclusiveRange(0, needs.shownOf(tester, 'Search')));
     expect(tester.hasRunningAnimations, isFalse);
   });
 

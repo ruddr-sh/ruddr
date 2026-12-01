@@ -11,6 +11,7 @@ import '../support/fixtures.dart';
 import '../support/picker_fixtures.dart';
 import 'agent_card_test.dart' show agentAvatar, openDesignPages;
 import 'compaction_test.dart' show restOn;
+import '../support/focus.dart';
 import 'needs_you_test.dart' show needsShown;
 import 'team_test.dart' show openStrip, stripRowOf, withMember;
 
@@ -79,7 +80,7 @@ void main() {
   testWidgets(
     "Given Search stopped at its own dialog, its agent on Plover, the fake describing Plover, "
     'when the rail shows, '
-    "then Search's row in the list says Blocked at Plover's own dialog.",
+    "then Search's row in the list says it stopped, Blocked at Plover's own dialog.",
     (tester) async {
       await pumpApp(
         tester,
@@ -93,7 +94,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(ChatRow),
-          matching: find.text("Blocked at Plover's own dialog."),
+          matching: find.text("Stopped · Blocked at Plover's own dialog"),
         ),
         findsOneWidget,
       );
@@ -102,8 +103,8 @@ void main() {
 
   testWidgets(
     "Given Search stopped at its own dialog, its agent on Plover, which has no Allow? hook, the fake describing Plover, "
-    'when the rail shows, '
-    "then Needs you has one row for it, its stop at Plover's own dialog.",
+    'when Focus lists Needs you, '
+    "then it has one row for it, its stop at Plover's own dialog.",
     (tester) async {
       await pumpApp(
         tester,
@@ -114,8 +115,10 @@ void main() {
         clock: Clock.fixed(ChatState.drawnAt),
       );
 
+      await lookThrough(tester, 'Focus');
+
       expect(needsShown(tester), [
-        "Blocked at Plover's own dialog | now | Stopped · Search",
+        "Search | now | Stopped · Blocked at Plover's own dialog",
       ]);
     },
   );
