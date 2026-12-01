@@ -2,6 +2,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/file_place.dart';
 import 'package:ruddr_flutter/src/shell/info_run.dart';
+import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/middle_cut.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +16,7 @@ import '../support/phone.dart';
 import 'queue_test.dart' as queue;
 import 'team_lines_test.dart'
     show clipboardOf, groundOf, groundUnder, openThread, wordsOf;
+import 'from_agents_test.dart' show lineOf;
 
 /// What you asked Design pages, before the call its thread ends in.
 final asked = YourMessage(
@@ -23,12 +25,14 @@ final asked = YourMessage(
   text: "Draw a file's line three ways.",
 );
 
-/// Design pages' call of [tool] on the file at [path].
+/// Design pages' call of [tool] on the file at [path], which the server
+/// marks as its file (L272).
 ToolCall callOn(String tool, String path) => ToolCall(
   id: 'call',
   at: DateTime(2026, 11, 6, 14, 12),
   name: tool,
   summary: path,
+  files: [path],
 );
 
 /// Pushes Design pages on the phone, its thread [thread].
@@ -326,6 +330,74 @@ void main() {
     });
   });
 
+  group(
+    "Given Design pages' thread ending in its Artifact call on .ruddr/scratch/reports/weekly.html, which the server marks as its file,",
+    () {
+      const path = '${FileState.folder}/.ruddr/scratch/reports/weekly.html';
+
+      testWidgets(
+        'when the chat opens, '
+        'then the line reads Artifact, weekly.html and .ruddr/scratch/reports.',
+        (tester) async {
+          await openThread(tester, FileState.designPages.id, [
+            asked,
+            callOn('Artifact', path),
+          ], chats: FileState.chats);
+
+          expect(wordsOf(tester, 'Artifact'), [
+            'Artifact',
+            'weekly.html',
+            '.ruddr/scratch/reports',
+          ]);
+        },
+      );
+
+      testWidgets('when the chat opens, '
+          "then its folder is in the page's faintest ink.", (tester) async {
+        await openThread(tester, FileState.designPages.id, [
+          asked,
+          callOn('Artifact', path),
+        ], chats: FileState.chats);
+
+        expect(
+          tester
+              .widget<MiddleCut>(
+                find.descendant(
+                  of: lineOf('Artifact'),
+                  matching: find.byType(MiddleCut),
+                ),
+              )
+              .style
+              ?.color,
+          Palette.light.ink4,
+        );
+      });
+
+      testWidgets('when the pointer rests on its line on the desktop, '
+          'then its tip shows the whole path and Click to copy.', (
+        tester,
+      ) async {
+        await openThread(tester, FileState.designPages.id, [
+          asked,
+          callOn('Artifact', path),
+        ], chats: FileState.chats);
+
+        final pointer = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        addTearDown(pointer.removePointer);
+        await pointer.addPointer(location: Offset.zero);
+        await pointer.moveTo(tester.getCenter(queue.inThread('weekly.html')));
+        await settle(tester);
+
+        expect(
+          find.text('$path\nClick to copy', findRichText: true),
+          findsOneWidget,
+        );
+      });
+    },
+  );
+
   testWidgets(
     "Given Design pages' thread ending in its Read of a capture five folders "
     'deep, .ruddr/scratch/light/captures/l12/desktop/files.light.png, '
@@ -389,7 +461,12 @@ void main() {
       'then the line keeps the call whole, as no file.', (tester) async {
     await openThread(tester, FileState.designPages.id, [
       asked,
-      callOn('Bash', "Show herdr's working tree status"),
+      ToolCall(
+        id: 'call',
+        at: DateTime(2026, 11, 6, 14, 12),
+        name: 'Bash',
+        summary: "Show herdr's working tree status",
+      ),
     ], chats: FileState.chats);
 
     expect(wordsOf(tester, 'Bash'), [

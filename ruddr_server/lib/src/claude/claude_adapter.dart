@@ -323,18 +323,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
                   stateBlock: call.block,
                 ),
               ),
-              _ => ItemEntry(
-                chatItem(
-                  id: id,
-                  kind: ChatItemKind.toolCall,
-                  at: at,
-                  messageId: messageId,
-                  toolName: stringOf(block['name']),
-                  toolCallId: stringOf(block['id']),
-                  toolSummary: toolSummary(block['name'], block['input']),
-                  running: true,
-                ),
-              ),
+              _ => _call(id, block, at, messageId),
             },
       'server_tool_use' => ItemEntry(
         chatItem(
@@ -700,6 +689,47 @@ final class ClaudeAdapter implements TranscriptAdapter {
     return end < 0 ? null : content!.substring(start, end + close.length);
   }
 
+  /// A tool's call, running until its result comes, with the files it names
+  /// ([toolFilesOf]), which lead its line (L272). One that names several,
+  /// as Artifact's upload of a few, draws a line for each, as a Codex
+  /// patch's files do (L220): the first is the call's, under its id, and
+  /// each after it is under the id and its place, `<id>:2`, by its path.
+  static ItemEntry _call(
+    String id,
+    Map<dynamic, dynamic> block,
+    DateTime at,
+    String? messageId,
+  ) {
+    final name = stringOf(block['name']);
+    final files = toolFilesOf(name, block['input']);
+    return ItemEntry(
+      chatItem(
+        id: id,
+        kind: ChatItemKind.toolCall,
+        at: at,
+        messageId: messageId,
+        toolName: name,
+        toolCallId: stringOf(block['id']),
+        toolSummary: toolSummary(name, block['input']),
+        toolFiles: files.isEmpty ? null : [files.first],
+        running: true,
+      ),
+      after: [
+        for (final (index, path) in files.indexed.skip(1))
+          chatItem(
+            id: '$id:${index + 1}',
+            kind: ChatItemKind.toolCall,
+            at: at,
+            messageId: messageId,
+            toolName: name,
+            toolCallId: '$id:${index + 1}',
+            toolSummary: path,
+            toolFiles: [path],
+          ),
+      ],
+    );
+  }
+
   /// This agent's own message to another Claude session (S49): a line to
   /// it, in place of its tool's card, naming it as the call did when that
   /// was a name; a reply to a socket names its session for the server to
@@ -792,6 +822,28 @@ final class ClaudeAdapter implements TranscriptAdapter {
     final String text => text,
     final List<Object?> blocks => _texts(blocks.whereType<Map>().toList()),
     _ => '',
+  };
+}
+
+/// The files a Claude tool call names by their paths, in order (L272;
+/// chat.md, *A file's line leads with its name*): Read's, Write's, Edit's
+/// and MultiEdit's `file_path`, NotebookEdit's `notebook_path`, and
+/// Artifact's `file_path`, or each of its `file_paths`. None for any other.
+List<String> toolFilesOf(String? name, Object? input) {
+  if (input is! Map) return const [];
+  String? field(Object? value) => switch (value) {
+    final String path when path.trim().isNotEmpty => path,
+    _ => null,
+  };
+  return switch (name) {
+    'Read' || 'Write' || 'Edit' || 'MultiEdit' => [?field(input['file_path'])],
+    'NotebookEdit' => [?field(input['notebook_path'])],
+    'Artifact' => [
+      ?field(input['file_path']),
+      if (input['file_paths'] case final List<Object?> paths)
+        for (final path in paths) ?field(path),
+    ],
+    _ => const [],
   };
 }
 

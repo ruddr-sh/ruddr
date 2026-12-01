@@ -27,6 +27,7 @@ final thread = [
     at: DateTime(2026, 11, 6, 14, 30, 20),
     name: 'Read',
     summary: '~/code/Larch/lib/search/empty_state.dart',
+    files: ['~/code/Larch/lib/search/empty_state.dart'],
     callId: 'toolu-read',
   ),
   ToolCall(
@@ -63,18 +64,19 @@ final longThread = [
     at: DateTime(2026, 11, 6, 14, 30),
     text: 'Capture B with no search history too.',
   ),
-  for (final (n, name, summary) in [
-    (9, 'Read', '~/code/Larch/lib/search/empty_state.dart'),
-    (10, 'Grep', 'recent searches'),
-    (11, 'Edit', '~/code/Larch/lib/search/empty_state.dart'),
-    (12, 'Bash', 'Run the search tests'),
-    (13, 'Read', '~/code/Larch/lib/search/search_history.dart'),
+  for (final (n, name, summary, file) in [
+    (9, 'Read', '~/code/Larch/lib/search/empty_state.dart', true),
+    (10, 'Grep', 'recent searches', false),
+    (11, 'Edit', '~/code/Larch/lib/search/empty_state.dart', true),
+    (12, 'Bash', 'Run the search tests', false),
+    (13, 'Read', '~/code/Larch/lib/search/search_history.dart', true),
   ])
     ToolCall(
       id: 'search-$n',
       at: DateTime(2026, 11, 6, 14, 30, n),
       name: name,
       summary: summary,
+      files: file ? [summary] : null,
       callId: 'toolu-$n',
     ),
   ToolCall(
@@ -108,6 +110,7 @@ final readingThread = [
     at: DateTime(2026, 11, 6, 14, 30, 40),
     name: 'Read',
     summary: '~/code/Larch/lib/search/empty_state.dart',
+    files: ['~/code/Larch/lib/search/empty_state.dart'],
     callId: 'toolu-read',
     running: true,
   ),

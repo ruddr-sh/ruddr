@@ -583,38 +583,43 @@ abstract final class FileState {
       chat.id == designPages.id ? designPages : chat,
   ];
 
-  /// The five calls the page's B draws, the third an Edit, since Artifact's
-  /// path waits for the server to mark it.
+  /// The five calls the page's B draws, each file marked as the server marks
+  /// it (L272), the third Artifact's.
   static final calls = <ToolCall>[
     ToolCall(
       id: 'files-2',
       at: DateTime(2026, 11, 6, 14, 12),
       name: 'Read',
       summary: '$folder/ruddr_flutter/lib/src/shell/thread_view.dart',
+      files: ['$folder/ruddr_flutter/lib/src/shell/thread_view.dart'],
     ),
     ToolCall(
       id: 'files-3',
       at: DateTime(2026, 11, 6, 14, 13),
       name: 'Edit',
       summary: '$folder/docs/features/chat.md',
+      files: ['$folder/docs/features/chat.md'],
     ),
     ToolCall(
       id: 'files-4',
       at: DateTime(2026, 11, 6, 14, 14),
-      name: 'Edit',
+      name: 'Artifact',
       summary: '$folder/design/chat/index.html',
+      files: ['$folder/design/chat/index.html'],
     ),
     ToolCall(
       id: 'files-5',
       at: DateTime(2026, 11, 6, 14, 15),
       name: 'Read',
       summary: '/home/you/Downloads/brief.pdf',
+      files: ['/home/you/Downloads/brief.pdf'],
     ),
     ToolCall(
       id: 'files-6',
       at: DateTime(2026, 11, 6, 14, 16),
       name: 'Write',
       summary: '$scratchpad/chat_p4.py',
+      files: ['$scratchpad/chat_p4.py'],
     ),
   ];
 
@@ -1121,6 +1126,7 @@ abstract final class ForwardState {
       at: DateTime(2026, 11, 6, 14, 26),
       name: 'Read',
       summary: 'lib/search/empty_state_b.dart',
+      files: ['lib/search/empty_state_b.dart'],
     ),
   ];
 

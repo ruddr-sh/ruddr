@@ -37,6 +37,7 @@ abstract class ChatItem
     this.toolName,
     this.toolCallId,
     this.toolSummary,
+    this.toolFiles,
     this.artifactUrl,
     this.artifactTitle,
     required this.running,
@@ -87,6 +88,7 @@ abstract class ChatItem
     String? toolName,
     String? toolCallId,
     String? toolSummary,
+    List<String>? toolFiles,
     String? artifactUrl,
     String? artifactTitle,
     required bool running,
@@ -142,6 +144,11 @@ abstract class ChatItem
       toolName: jsonSerialization['toolName'] as String?,
       toolCallId: jsonSerialization['toolCallId'] as String?,
       toolSummary: jsonSerialization['toolSummary'] as String?,
+      toolFiles: jsonSerialization['toolFiles'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<String>>(
+              jsonSerialization['toolFiles'],
+            ),
       artifactUrl: jsonSerialization['artifactUrl'] as String?,
       artifactTitle: jsonSerialization['artifactTitle'] as String?,
       running: _isc.BoolJsonExtension.fromJson(jsonSerialization['running']),
@@ -268,6 +275,14 @@ abstract class ChatItem
   String? toolCallId;
 
   String? toolSummary;
+
+  /// The files a call names by their paths, as its adapter reads them
+  /// (L272; chat.md, *A file's line leads with its name*): Claude's Read,
+  /// Write, Edit, MultiEdit and NotebookEdit, Artifact's file or each of
+  /// its files, and each file a Codex patch changes. A call's line leads
+  /// with its file's name when it has one. Null for a call that names
+  /// none, and for any other item.
+  List<String>? toolFiles;
 
   String? artifactUrl;
 
@@ -440,6 +455,7 @@ abstract class ChatItem
     String? toolName,
     String? toolCallId,
     String? toolSummary,
+    List<String>? toolFiles = const _isc.$UndefinedList<String>(),
     String? artifactUrl,
     String? artifactTitle,
     bool? running,
@@ -494,6 +510,7 @@ abstract class ChatItem
       if (toolName != null) 'toolName': toolName,
       if (toolCallId != null) 'toolCallId': toolCallId,
       if (toolSummary != null) 'toolSummary': toolSummary,
+      if (toolFiles != null) 'toolFiles': toolFiles?.toJson(),
       if (artifactUrl != null) 'artifactUrl': artifactUrl,
       if (artifactTitle != null) 'artifactTitle': artifactTitle,
       'running': running,
@@ -549,6 +566,7 @@ abstract class ChatItem
       if (toolName != null) 'toolName': toolName,
       if (toolCallId != null) 'toolCallId': toolCallId,
       if (toolSummary != null) 'toolSummary': toolSummary,
+      if (toolFiles != null) 'toolFiles': toolFiles?.toJson(),
       if (artifactUrl != null) 'artifactUrl': artifactUrl,
       if (artifactTitle != null) 'artifactTitle': artifactTitle,
       'running': running,
@@ -646,6 +664,7 @@ class _ChatItemImpl extends ChatItem {
     String? toolName,
     String? toolCallId,
     String? toolSummary,
+    List<String>? toolFiles,
     String? artifactUrl,
     String? artifactTitle,
     required bool running,
@@ -694,6 +713,7 @@ class _ChatItemImpl extends ChatItem {
          toolName: toolName,
          toolCallId: toolCallId,
          toolSummary: toolSummary,
+         toolFiles: toolFiles,
          artifactUrl: artifactUrl,
          artifactTitle: artifactTitle,
          running: running,
@@ -748,6 +768,7 @@ class _ChatItemImpl extends ChatItem {
     Object? toolName = _Undefined,
     Object? toolCallId = _Undefined,
     Object? toolSummary = _Undefined,
+    List<String>? toolFiles = const _isc.$UndefinedList<String>(),
     Object? artifactUrl = _Undefined,
     Object? artifactTitle = _Undefined,
     bool? running,
@@ -799,6 +820,9 @@ class _ChatItemImpl extends ChatItem {
       toolName: toolName is String? ? toolName : this.toolName,
       toolCallId: toolCallId is String? ? toolCallId : this.toolCallId,
       toolSummary: toolSummary is String? ? toolSummary : this.toolSummary,
+      toolFiles: toolFiles is _isc.UndefinedSentinel
+          ? this.toolFiles?.map((e0) => e0).toList()
+          : toolFiles,
       artifactUrl: artifactUrl is String? ? artifactUrl : this.artifactUrl,
       artifactTitle: artifactTitle is String?
           ? artifactTitle

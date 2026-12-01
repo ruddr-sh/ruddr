@@ -195,20 +195,29 @@ void main() {
           },
         );
 
-        test('then its file change is an Edit line naming its file.', () {
-          final change = items.singleWhere(
-            (item) => item.id == 'exec-58c84bfd-e616-45b1-9743-10725f553cd8',
-          );
+        test(
+          'then its file change is an Edit line naming its file, marked as its file.',
+          () {
+            final change = items.singleWhere(
+              (item) => item.id == 'exec-58c84bfd-e616-45b1-9743-10725f553cd8',
+            );
 
-          expect(
-            (change.kind, change.toolName, change.toolSummary),
-            (
-              ChatItemKind.toolCall,
-              'Edit',
-              '/dev/shm/l220-probe/work/notes.txt',
-            ),
-          );
-        });
+            expect(
+              (
+                change.kind,
+                change.toolName,
+                change.toolSummary,
+                change.toolFiles?.join(', '),
+              ),
+              (
+                ChatItemKind.toolCall,
+                'Edit',
+                '/dev/shm/l220-probe/work/notes.txt',
+                '/dev/shm/l220-probe/work/notes.txt',
+              ),
+            );
+          },
+        );
       });
     },
   );
@@ -277,7 +286,7 @@ void main() {
 
     test(
       'when a file change of three files is read, '
-      'then each file is an Edit line of its own, in order.',
+      'then each file is an Edit line of its own, in order, marked as its file.',
       () {
         final entry = adapter.parse(
           line('event_msg', {
@@ -298,14 +307,19 @@ void main() {
           switch (entry) {
             ItemEntry(:final item, :final after) => [
               for (final each in [item, ...after])
-                (each.id, each.toolName, each.toolSummary),
+                (
+                  each.id,
+                  each.toolName,
+                  each.toolSummary,
+                  each.toolFiles?.join(', '),
+                ),
             ],
             _ => null,
           },
           [
-            ('fc-1', 'Edit', '/work/a.txt'),
-            ('fc-1:2', 'Edit', '/work/b.txt'),
-            ('fc-1:3', 'Edit', '/work/c.txt'),
+            ('fc-1', 'Edit', '/work/a.txt', '/work/a.txt'),
+            ('fc-1:2', 'Edit', '/work/b.txt', '/work/b.txt'),
+            ('fc-1:3', 'Edit', '/work/c.txt', '/work/c.txt'),
           ],
         );
       },

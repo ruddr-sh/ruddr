@@ -1958,6 +1958,7 @@ ThreadItem? itemOf(wire.ChatItem item) {
       wholeAt: item.wholeAt,
       name: item.toolName ?? '',
       summary: item.toolSummary,
+      files: item.toolFiles,
       callId: item.toolCallId,
       running: item.running,
     ),

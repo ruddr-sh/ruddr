@@ -726,6 +726,25 @@ void main() {
       );
     });
 
+    test('when the app maps an Artifact call the server marks a file of, '
+        'then it is a call of Artifact naming that file.', () {
+      final item = itemOf(
+        itemOfKind(
+          wire.ChatItemKind.toolCall,
+          toolName: 'Artifact',
+          toolSummary: '/home/you/code/herdr/reports/weekly.html',
+          toolFiles: ['/home/you/code/herdr/reports/weekly.html'],
+        ),
+      );
+
+      expect(item, isA<ToolCall>());
+      item as ToolCall;
+      expect(
+        (item.name, item.files?.join(', ')),
+        ('Artifact', '/home/you/code/herdr/reports/weekly.html'),
+      );
+    });
+
     test('when the app maps a call of a run, the fourth of it, '
         'then it carries its run and its place in it.', () {
       final item = itemOf(

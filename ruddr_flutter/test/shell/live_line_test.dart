@@ -1884,6 +1884,7 @@ void main() {
                 at: DateTime(2026, 11, 6, 14, 29, 48),
                 name: 'Write',
                 summary: path,
+                files: [path],
                 callId: 'toolu-write',
                 running: true,
               ),

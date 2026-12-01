@@ -229,12 +229,18 @@ final class ToolCall extends ThreadItem {
     super.wholeAt,
     required this.name,
     this.summary,
+    this.files,
     this.callId,
     this.running = false,
   });
 
   final String name;
   final String? summary;
+
+  /// The files it names by their paths, as the server marks them (L272):
+  /// its line leads with the first's name (chat.md, *A file's line leads
+  /// with its name*). Null for a call that names none.
+  final List<String>? files;
 
   /// The id of its call, which its result names.
   final String? callId;
@@ -252,6 +258,7 @@ final class ToolCall extends ThreadItem {
           runAt: runAt,
           name: name,
           summary: summary,
+          files: files,
           callId: callId,
         )
       : this;

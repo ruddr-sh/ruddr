@@ -64,6 +64,7 @@ final thread = [
     at: DateTime(2026, 11, 6, 14, 30, 8),
     name: 'Edit',
     summary: '~/code/Larch/notes.txt',
+    files: ['~/code/Larch/notes.txt'],
   ),
   AgentMessage(
     id: 'search-13',

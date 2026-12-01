@@ -352,6 +352,73 @@ void main() {
     },
   );
 
+  group(
+    'Given the Claude probe transcript that reads a background task\'s output with Read (task_stop.jsonl),',
+    () {
+      group('when its lines are read,', () {
+        late List<ChatItem> calls;
+
+        setUpAll(() {
+          calls = [
+            for (final item in itemsOf(
+              entriesOf(adapter, 'claude/task_stop.jsonl'),
+            ))
+              if (item.kind == ChatItemKind.toolCall) item,
+          ];
+        });
+
+        test(
+          'then its Read call names the output\'s path as its summary, marked as its file.',
+          () {
+            final read = calls.singleWhere((call) => call.toolName == 'Read');
+
+            expect(
+              (read.toolSummary, read.toolFiles?.join(', ')),
+              (
+                '/tmp/claude-1000/-home-you-code-herdr--fidelity-probe-s39b-claude/0e818e58-bf6a-4993-80c2-d9838d175df1/tasks/bmyj0p2i8.output',
+                '/tmp/claude-1000/-home-you-code-herdr--fidelity-probe-s39b-claude/0e818e58-bf6a-4993-80c2-d9838d175df1/tasks/bmyj0p2i8.output',
+              ),
+            );
+          },
+        );
+
+        test('then its Bash call marks no file.', () {
+          final bash = calls.singleWhere((call) => call.toolName == 'Bash');
+
+          expect(bash.toolFiles, isNull);
+        });
+      });
+    },
+  );
+
+  test(
+    'Given an Artifact call that publishes /work/reports/weekly.html with file_path, '
+    'when its files are read, '
+    'then they are that one path.',
+    () {
+      final files = toolFilesOf('Artifact', {
+        'file_path': '/work/reports/weekly.html',
+      });
+
+      expect(files.join(', '), '/work/reports/weekly.html');
+    },
+  );
+
+  test(
+    'Given an Artifact call that uploads /work/plan.png and /work/chart.png with file_paths, '
+    'when its files are read, '
+    'then they are both paths, in order.',
+    () {
+      final files = toolFilesOf('Artifact', {
+        'file_paths': ['/work/plan.png', '/work/chart.png'],
+        'url': 'https://claude.ai/code/artifact/weekly',
+        'asset': true,
+      });
+
+      expect(files.join(', '), '/work/plan.png, /work/chart.png');
+    },
+  );
+
   group('Given single Claude lines,', () {
     String line(Map<String, Object?> json) => jsonEncode({
       'uuid': 'u-1',

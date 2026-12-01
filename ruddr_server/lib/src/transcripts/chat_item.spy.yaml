@@ -28,6 +28,13 @@ fields:
   ### Pairs a call with its result.
   toolCallId: String?
   toolSummary: String?
+  ### The files a call names by their paths, as its adapter reads them
+  ### (L272; chat.md, *A file's line leads with its name*): Claude's Read,
+  ### Write, Edit, MultiEdit and NotebookEdit, Artifact's file or each of
+  ### its files, and each file a Codex patch changes. A call's line leads
+  ### with its file's name when it has one. Null for a call that names
+  ### none, and for any other item.
+  toolFiles: List<String>?
   artifactUrl: String?
   artifactTitle: String?
   ### The file an artifact was published from, as Claude's record names it

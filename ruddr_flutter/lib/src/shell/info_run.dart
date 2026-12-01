@@ -937,20 +937,19 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       '${dropped ? 'Dropped' : 'Updated'} ${StateBlock.nameOf(block)}',
   };
 
-  /// The path of the file [item] names, when it is a call of a tool that
-  /// names one.
+  /// The path of the file [item] names, when it is a call the server marks
+  /// a file of (L272), whatever its tool.
   static String? _fileOf(ThreadItem item) => switch (item) {
-    ToolCall(:final name, summary: final path?)
-        when fileTools.contains(name) && path.isNotEmpty =>
-      path,
+    ToolCall(files: [final path, ...]) when path.isNotEmpty => path,
     _ => null,
   };
 
   /// The tools whose call's summary is a command, a path or a URL, which its
   /// line sets as code (chat.md, *A line's words in Geist*): Claude's Glob,
   /// a path's pattern, and WebFetch, a URL; and Codex's commands, while it
-  /// calls them and once they've run, and its patches. A file's tools draw
-  /// a file's line ([fileTools]). Every other tool's summary is words, set
+  /// calls them and once they've run, and its patches. A call the server
+  /// marks a file of draws a file's line ([_fileOf]). Every other tool's
+  /// summary is words, set
   /// in the line's own: Bash's, its description, which Claude gives it; a
   /// search's query; a task's description; a to-do.
   static const _codeTools = {

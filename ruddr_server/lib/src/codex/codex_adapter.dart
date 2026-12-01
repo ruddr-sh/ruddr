@@ -279,10 +279,11 @@ final class CodexAdapter implements TranscriptAdapter {
   }
 
   /// A patch Codex applied (L220): each file it changes a line of its own,
-  /// as Claude's Edit draws one, by its path, in the order Codex names
-  /// them; the first under the item's id, each after it under the id and
-  /// its place, `<id>:2`. What it wrote is never read. One that names no
-  /// file reads as its item's type.
+  /// as Claude's Edit draws one, by its path, its file marked as one
+  /// (`toolFiles`; L272), in the order Codex names them; the first under
+  /// the item's id, each after it under the id and its place, `<id>:2`.
+  /// What it wrote is never read. One that names no file reads as its
+  /// item's type.
   static TranscriptEntry _fileChange(
     String id,
     Map<dynamic, dynamic> item,
@@ -299,6 +300,7 @@ final class CodexAdapter implements TranscriptAdapter {
       toolName: path == null ? 'FileChange' : 'Edit',
       toolCallId: lineId,
       toolSummary: path,
+      toolFiles: path == null ? null : [path],
     );
     if (paths.isEmpty) return ItemEntry(edit(id, null));
     return ItemEntry(

@@ -1,8 +1,3 @@
-/// The tools whose call names a file by its path, whose line leads with the
-/// file's name (chat.md, *A file's line leads with its name*). Artifact's
-/// path and Codex's patched files wait for the server to mark them as files.
-const fileTools = {'Read', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit'};
-
 /// A file's name, and the folder its line shows after it; none for a file
 /// right in the chat's folder.
 typedef FilePlace = ({String name, String? folder});
