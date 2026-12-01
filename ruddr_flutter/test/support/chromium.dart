@@ -82,6 +82,10 @@ class Chromium {
   /// pixels, under the system's reduced motion when [reducedMotion] and its
   /// dark theme when [dark]. With [holdTimers], the page's timers run only
   /// as [ChromiumPage.elapse] passes their time, as a test's clock does.
+  /// With [bridged], the app's bridge is ready at the document's start,
+  /// before the page's own head is in, as WebView2's can be: what the
+  /// script sends the app goes to [ChromiumPage.sent]. [at] is the state's
+  /// anchor the page opens at, as `#head-a`.
   Future<ChromiumPage> show(
     String html, {
     bool reducedMotion = false,
@@ -89,6 +93,8 @@ class Chromium {
     Size size = const Size(800, 600),
     bool holdTimers = false,
     bool site = false,
+    bool bridged = false,
+    String at = '',
   }) async {
     final created = await _devTools.send(
       'Target.createTarget',
@@ -133,7 +139,9 @@ class Chromium {
       params: {
         'source': [
           if (holdTimers) _heldTimers,
+          if (bridged) _bridge,
           site ? siteKeys : pageScript,
+          if (bridged) _bridgeReady,
         ].join('\n'),
       },
     );
@@ -149,7 +157,7 @@ class Chromium {
           utf8.encode(html),
           mimeType: 'text/html',
           parameters: {'charset': 'utf-8'},
-        ).toString(),
+        ).replace(fragment: at.isEmpty ? null : at.substring(1)).toString(),
       },
     );
     await loaded.timeout(const Duration(seconds: 30));
@@ -209,6 +217,20 @@ const _heldTimers = r'''
 })();
 ''';
 
+/// The app's bridge in the page, as the WebView's plugin puts it there,
+/// keeping each message the script sends it, by its name, in turn.
+const _bridge = r'''
+window.__sent = [];
+window.flutter_inappwebview = {
+  callHandler: (name, data) => { window.__sent.push([name, data]); },
+};
+''';
+
+/// The bridge's ready, as the plugin tells it, at the document's start.
+const _bridgeReady = '''
+dispatchEvent(new Event('flutterInAppWebViewPlatformReady'));
+''';
+
 /// A tab of [Chromium.show], with its page.
 class ChromiumPage {
   ChromiumPage._(this._devTools, this._target, this._session);
@@ -241,6 +263,21 @@ class ChromiumPage {
     }
     return (result['result'] as Map<String, dynamic>)['value'];
   }
+
+  /// What the script sent the app as [name], in turn, through the bridge
+  /// of a page shown `bridged`.
+  Future<List<Object?>> sent(String name) async =>
+      await evaluate(
+            'window.__sent.filter(([n]) => n === ${jsonEncode(name)})'
+            '.map(([, data]) => data)',
+          )
+          as List<Object?>;
+
+  /// Readies the app's bridge in a page shown without one, as a view whose
+  /// plugin readies it only once the page loaded: what the script sends
+  /// from then on goes to [sent].
+  Future<void> bridge() =>
+      evaluate('(() => { $_bridge $_bridgeReady return true; })()');
 
   /// Where the page's element at [selector] is, in CSS pixels.
   Future<Rect> rectOf(String selector) async {

@@ -34,6 +34,8 @@ import '../widgets/primary_key.dart';
 /// - **Where the page is:** `ruddrAddress` as the page loads and at each
 ///   address it goes to, with the state's name: the text of the page's tab
 ///   for it (`[role=tab]`), as design pages mark them.
+/// - **Its title:** `ruddrTitle` with the document's own title, empty for
+///   none, once the document's head is in and again as it changes (L286).
 /// - **The window's keys:** Ctrl+T, Ctrl+N, Ctrl+1 to 3, Ctrl+Shift+N and
 ///   F2 go to the app, which does what they do anywhere in the chat, and
 ///   Escape too once the page leaves it (navigation.md, *Doors, menus and
@@ -339,6 +341,7 @@ const _script = r'''
   new MutationObserver((records) => {
     const page = records.filter((r) => !inLayer(r.target));
     if (!page.length) return;
+    tellTitle();
     if (page.some((r) => r.type !== 'attributes' || r.attributeName === 'id')) stale = true;
     soon();
   }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
@@ -542,8 +545,23 @@ const _script = r'''
   });
   addEventListener('flutterInAppWebViewPlatformReady', () => {
     state.ready = true;
-    send('ruddrReady', { address: location.hash, name: nameOf(location.hash), title: document.title });
+    send('ruddrReady', { address: location.hash, name: nameOf(location.hash) });
+    tellTitle();
   });
+
+  // ---- Its title: the document's own (L286), told once its head is in and
+  // again as it changes. Never the view's, which reads as the page's
+  // address until the document gives one.
+
+  let toldTitle = null;
+  function tellTitle() {
+    if (!state.ready || document.readyState === 'loading') return;
+    const title = document.title;
+    if (title === toldTitle) return;
+    toldTitle = title;
+    send('ruddrTitle', { title });
+  }
+  addEventListener('DOMContentLoaded', tellTitle);
 
   // ---- As rendered, for comparing versions.
 

@@ -51,8 +51,8 @@ class FakePageSurface implements PageSurface {
 
   final Uint8List? still;
 
-  /// The title the page at each address tells once it loads, as its view
-  /// tells its `<title>` (L259); null for a page with none.
+  /// The title the page at each address tells once it loads, as its script
+  /// tells its document's `<title>` (L259, L286); null for a page with none.
   final String? Function(Uri url)? titled;
 
   /// Why a load of each address fails, as its view tells its main frame's
@@ -143,7 +143,8 @@ class FakePageSurface implements PageSurface {
   String get title => _title;
   var _title = '';
 
-  /// Has its view tell the page's own [title], as its `<title>` loads.
+  /// Has the page tell its own [title], as its script tells its document's
+  /// `<title>` once it loads (L286).
   void tellsTitle(String title) {
     _title = title;
     tell(PageTitled(title));

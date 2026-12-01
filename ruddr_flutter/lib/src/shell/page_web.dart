@@ -86,8 +86,8 @@ final class PageAt extends PageEvent {
   final String? name;
 }
 
-/// The page's own title changed, as its view told it or read it once the
-/// page loaded ([PageSurface.title]; L259).
+/// The page's own title changed, as its document holds it: its `<title>`,
+/// as the page's script tells it ([PageSurface.title]; L259, L286).
 final class PageTitled extends PageEvent {
   const PageTitled(this.title);
 
@@ -431,10 +431,9 @@ abstract class PageSurface implements WebSurface {
   /// What the page tells, as it comes.
   Stream<PageEvent> get events;
 
-  /// The page's own title, its `<title>`, as its view told it last or read
-  /// it once the page loaded, through the keyed read a site's title takes
-  /// (SPEC §12.5): empty while it has told none. Each change is told as
-  /// [PageTitled] (L259).
+  /// The page's own title, its `<title>`, as its document holds it and the
+  /// page's script told it last, never as its view tells it (L286): empty
+  /// while it has told none. Each change is told as [PageTitled] (L259).
   String get title;
 
   /// Tells once its view's renderer went, as Android ends it under memory
@@ -978,38 +977,22 @@ class _WebSurface implements PageSurface {
   String get title => _title;
   var _title = '';
 
-  /// How many loads it began, and its reads of its page's title once each
-  /// loaded, each landing only as the newest, while its view still shows
-  /// the page it was read on, as a site's do (SPEC §12.5).
+  /// How many loads it began.
   var _loads = 0;
-  late final _reads = KeyedReads<_PageRead>((_) => _loads);
 
   /// The load whose page didn't load, whose view shows its error's page in
   /// its place, which titles nothing; null for none.
   int? _failedIn;
 
-  /// Tells the page's own [title], once it changed.
+  /// Tells the page's own [title], once it changed: the document's, as its
+  /// script tells it, never its view's, which WebView2 and Android give as
+  /// the page's address until the document has a title of its own (L286).
   void _titled(String title) {
     if (_failedIn == _loads) return;
     final trimmed = title.trim();
     if (trimmed == _title || _events.isClosed) return;
     _title = trimmed;
     _events.add(PageTitled(trimmed));
-  }
-
-  /// Reads the page's title as it has loaded, as its document holds it,
-  /// whether or not its view told it on its own.
-  Future<void> _readTitle() async {
-    final read = _reads.begin(_PageRead.title);
-    try {
-      final controller = await _controller;
-      final title = await controller.getTitle();
-      if (title != null && read.lands) _titled(title);
-    } catch (_) {
-      // A page that went has no title to tell.
-    } finally {
-      read.end();
-    }
   }
 
   /// On WebView2, the page's places, told on with the frame that shows
@@ -1041,8 +1024,6 @@ class _WebSurface implements PageSurface {
             onPan: _pans.add,
             onGone: _lost,
             onFailed: _failedNow,
-            onTitle: _titled,
-            onLoaded: () => unawaited(_readTitle()),
           );
         },
       );
@@ -1146,6 +1127,10 @@ class _WebSurface implements PageSurface {
         name: json['name'] as String?,
       );
     });
+    on('ruddrTitle', (json) {
+      _titled(json['title'] as String? ?? '');
+      return null;
+    });
     on(
       'ruddrNote',
       (json) => PageNoteClick(
@@ -1248,7 +1233,7 @@ class _WebSurface implements PageSurface {
   Future<void> load(Uri url) async {
     final controller = await _controller;
     final ready = _ready = Completer<void>();
-    // A title read on the page before no longer lands.
+    // A failure of the load before holds no title back.
     _loads++;
     await controller.loadUrl(urlRequest: URLRequest(url: WebUri.uri(url)));
     await ready.future.timeout(const Duration(seconds: 30));
@@ -1403,9 +1388,6 @@ Future<void> drawnIn(
 
 /// What a read of a web page's view is for ([_WebSite._reads]).
 enum _SiteRead { address, title, icon, pan }
-
-/// What a read of an agent's page's view is for ([_WebSurface._reads]).
-enum _PageRead { title }
 
 /// A web page by its address on WebView2, with no script of the app's in
 /// it but the head's keys ([siteKeys]): what it tells is its view's, its
