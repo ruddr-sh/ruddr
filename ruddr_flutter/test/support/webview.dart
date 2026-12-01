@@ -175,6 +175,17 @@ abstract class PlatformViewCreation {
   /// document holds it; none until a test says.
   String? title;
 
+  /// What the views' next answers of whether they show what their page
+  /// draws wait for, one each in turn, as Android's visual state callback
+  /// and WebKit's snapshot after its screen updates come once the view
+  /// draws (L260); none once it's spent.
+  final drawWaits = <Future<void>>[];
+
+  /// Each call the views made to learn whether they show what their page
+  /// draws, in turn: Android's `postVisualStateCallback`, WebKit's
+  /// `takeScreenshot` (L260).
+  final drawCalls = <MethodCall>[];
+
   /// The channels the plugin tells the views' events on, each named for its
   /// view's keeping when it's kept alive, else for the view, in the order
   /// they were made.
@@ -212,6 +223,12 @@ abstract class PlatformViewCreation {
         ) async {
           if (call.method == 'canGoBack' && historyWaits.isNotEmpty) {
             await historyWaits.removeAt(0);
+          }
+          if (call.method == 'postVisualStateCallback' ||
+              call.method == 'takeScreenshot') {
+            drawCalls.add(call);
+            if (drawWaits.isNotEmpty) await drawWaits.removeAt(0);
+            return call.method == 'postVisualStateCallback' ? true : null;
           }
           if (call.method == 'evaluateJavascript' && iconAnswers.isNotEmpty) {
             final (:wait, :icon) = iconAnswers.removeAt(0);
@@ -450,6 +467,7 @@ Future<Offset> showPageView(
   void Function(SiteAt at)? onSite,
   void Function(PageEvent event)? onPage,
   void Function(LoadFailed? failed)? onFailure,
+  void Function(WebSurface surface)? onSurface,
 }) async {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -460,6 +478,7 @@ Future<Offset> showPageView(
   if (site) {
     final surface = web.site();
     addTearDown(surface.dispose);
+    onSurface?.call(surface);
     build = surface.build;
     gone = surface.gone;
     final told = surface.events.listen((at) => onSite?.call(at));
@@ -471,6 +490,7 @@ Future<Offset> showPageView(
   } else {
     final surface = web.surface();
     addTearDown(surface.dispose);
+    onSurface?.call(surface);
     build = surface.build;
     gone = surface.gone;
     final told = surface.events.listen((event) => onPage?.call(event));

@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview_android/flutter_inappwebview_android.dart'
     show AndroidInAppWebViewController, AndroidInAppWebViewPlatform;
+import 'package:flutter_inappwebview_macos/flutter_inappwebview_macos.dart'
+    show MacOSInAppWebViewController;
 import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart';
 import 'package:flutter_inappwebview_windows/flutter_inappwebview_windows.dart'
     show WebViewFrames, WindowsInAppWebViewPlatform;
@@ -402,10 +404,11 @@ abstract class WebSurface {
   Stream<void> get gone;
 
   /// Completes once the view shows what the page draws now, as after a
-  /// scroll, or as a kept view built again paints (L195): on WebView2,
-  /// once its next frame lands, or [within] when none comes, as for a page
-  /// that didn't move; at once elsewhere, where the view tells no frames
-  /// (L192).
+  /// scroll, or as a kept view built again paints (L195), each platform by
+  /// its own signal ([drawnIn]; L260): on WebView2, once its next frame
+  /// lands, or [within] when none comes, as for a page that didn't move;
+  /// on Android, once its visual state callback tells; on a Mac, once
+  /// WebKit's snapshot after its screen updates comes.
   Future<void> drawn({Duration within = const Duration(milliseconds: 250)});
 
   /// Suspends the page while it is hidden: it runs nothing, and gives back
@@ -1313,11 +1316,7 @@ class _WebSurface implements PageSurface {
   @override
   Future<void> drawn({
     Duration within = const Duration(milliseconds: 250),
-  }) async {
-    if (InAppWebViewPlatform.instance is! WindowsInAppWebViewPlatform) return;
-    final controller = await _controller;
-    await nextOf(WebViewFrames.of(controller.getViewId()), within: within);
-  }
+  }) async => drawnIn(await _controller, within: within);
 
   @override
   Future<void> scrollDown(double by, {required bool glides}) =>
@@ -1356,6 +1355,50 @@ Future<void> nextOf(Stream<void> frames, {required Duration within}) {
     if (!next.isCompleted) next.complete();
   });
   return next.future;
+}
+
+/// How long a view waits at most for Android or WebKit to tell it shows
+/// what its page draws now: each tells it as the view draws, which a view
+/// out of the window doesn't (L260).
+const _drawsWithin = Duration(seconds: 2);
+
+/// Completes once [controller]'s view shows what its page draws now, each
+/// platform by its own signal (L260): WebView2's, once the view's next
+/// frame lands, or [within] when none comes, as for a page that didn't
+/// move, since WebView2 draws a frame only for a change; Android's, once
+/// its visual state callback tells that what the page draws now is in the
+/// view's next draw; WebKit's on a Mac, once a snapshot of a point of it,
+/// taken after its screen updates, comes. Android and WebKit answer as
+/// the view draws, [_drawsWithin] at most. A view that went has nothing
+/// more to show.
+Future<void> drawnIn(
+  PlatformInAppWebViewController controller, {
+  required Duration within,
+}) async {
+  try {
+    switch (controller) {
+      case AndroidInAppWebViewController():
+        await controller.postVisualStateCallback().timeout(
+          _drawsWithin,
+          onTimeout: () => false,
+        );
+      case MacOSInAppWebViewController():
+        await controller
+            .takeScreenshot(
+              screenshotConfiguration: ScreenshotConfiguration(
+                rect: InAppWebViewRect(x: 0, y: 0, width: 1, height: 1),
+                snapshotWidth: 1,
+                afterScreenUpdates: true,
+              ),
+            )
+            .timeout(_drawsWithin, onTimeout: () => null);
+      case _ when InAppWebViewPlatform.instance is WindowsInAppWebViewPlatform:
+        await nextOf(WebViewFrames.of(controller.getViewId()), within: within);
+      case _:
+    }
+  } catch (_) {
+    // A view that went shows nothing more.
+  }
 }
 
 /// What a read of a web page's view is for ([_WebSite._reads]).
@@ -1635,15 +1678,12 @@ class _WebSite implements SiteSurface {
     await controller.loadUrl(urlRequest: URLRequest(url: WebUri.uri(url)));
   }
 
-  /// On WebView2, once its next frame lands, as a page's ([_WebSurface]).
+  /// Once its view shows what the page draws now, each platform by its own
+  /// signal, as a page's ([_WebSurface], [drawnIn]).
   @override
   Future<void> drawn({
     Duration within = const Duration(milliseconds: 250),
-  }) async {
-    if (InAppWebViewPlatform.instance is! WindowsInAppWebViewPlatform) return;
-    final controller = await _controller;
-    await nextOf(WebViewFrames.of(controller.getViewId()), within: within);
-  }
+  }) async => drawnIn(await _controller, within: within);
 
   @override
   Future<void> back() async => (await _controller).goBack();

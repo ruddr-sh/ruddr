@@ -77,6 +77,19 @@ String drawnOfThePage(WidgetTester tester) {
       : 'at ${(drawnAt.width / place.width).toStringAsFixed(2)} of its width';
 }
 
+/// What the window draws of [web]'s views, the first under the others:
+/// `v2 under v1`, or `v2 under v1 fading` as v1 fades out over v2 (L260).
+String viewsOf(WidgetTester tester, FakePageWeb web) => [
+  for (final (view, opacity) in viewsDrawn(tester, web))
+    opacity == 1 ? view : '$view fading',
+].join(' under ');
+
+/// [frames] with each run of the same one as one.
+List<String> runsOf(List<String> frames) => [
+  for (final (index, frame) in frames.indexed)
+    if (index == 0 || frames[index - 1] != frame) frame,
+];
+
 void main() {
   group(
     "Given the decisions page in Design pages' panel at its From the card state, 340 px down, its views loading in 300 ms,",
@@ -525,6 +538,72 @@ void main() {
           await letPageSettle(tester);
 
           expect(frames.toSet().join(', '), "across the page's place");
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the decisions page in Design pages' panel at its From the card state, 340 px down, its views loading in 300 ms, "
+    'when v2 is published and loads while you look, '
+    "then v1's view goes in the frame v2's takes its place, with no fade.",
+    (tester) async {
+      final web = FakePageWeb()..loadTakes = const Duration(milliseconds: 300);
+      final backend = await openAtTheCard(tester, web, down: 340);
+
+      backend.publishPage(PagesPage.id, PagesPage.v2);
+      await tester.pump();
+      final frames = await eachFrame(
+        tester,
+        const Duration(milliseconds: 700),
+        () => viewsOf(tester, web),
+      );
+
+      expect(runsOf(frames), ['v2 under v1', 'v2']);
+    },
+  );
+
+  group(
+    "Given the decisions page in Cadernos' panel, its views loading in 300 ms, and Triage open,",
+    () {
+      late FakePageWeb web;
+      late FakeBackend backend;
+
+      setUp(() {
+        web = FakePageWeb()..loadTakes = const Duration(milliseconds: 300);
+        backend = PagesPage.backend();
+      });
+
+      testWidgets(
+        'when v2 is published while Triage is open, and Cadernos opens again, '
+        "then v1's view fades out over v2's once v2's has painted, and is let go once the fade ends.",
+        (tester) async {
+          await startWithPage(tester, backend, web);
+          await showChat(tester, ChatState.cadernos.id);
+          await openPageIn(tester);
+          await showChat(tester, ChatState.triage.id);
+          await letPageSettle(tester);
+
+          backend.publishPage(PagesPage.id, PagesPage.v2);
+          await tester.pump();
+          openChat(tester, ChatState.cadernos.id);
+          await tester.pump();
+          final frames = await eachFrame(
+            tester,
+            const Duration(milliseconds: 900),
+            () => viewsOf(tester, web),
+          );
+
+          expect(
+            (
+              frames: runsOf(frames).join(', then '),
+              v1: web.surfaces.first.disposed ? 'let go' : 'kept',
+            ),
+            (
+              frames: 'v2 under v1, then v2 under v1 fading, then v2',
+              v1: 'let go',
+            ),
+          );
         },
       );
     },

@@ -49,6 +49,8 @@ public enum WebViewChannelDelegateMethods {
   resume,
   pauseTimers,
   resumeTimers,
+  // Ruddr (L260): once what the page draws now shows.
+  postVisualStateCallback,
   printCurrentPage,
   getContentHeight,
   getContentWidth,

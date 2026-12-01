@@ -2604,6 +2604,15 @@ class AndroidInAppWebViewController extends PlatformInAppWebViewController
     await channel?.invokeMethod('resume', args);
   }
 
+  /// Ruddr (L260): completes once what the page draws now shows in the
+  /// view's next draw, as Android's visual state callback tells: true
+  /// then, or false at once where the web view has no such callback.
+  Future<bool> postVisualStateCallback() async {
+    Map<String, dynamic> args = <String, dynamic>{};
+    return await channel?.invokeMethod<bool>('postVisualStateCallback', args) ??
+        false;
+  }
+
   @override
   Future<bool> pageDown({required bool bottom}) async {
     Map<String, dynamic> args = <String, dynamic>{};

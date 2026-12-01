@@ -2,9 +2,10 @@
 
 The Android part of flutter_inappwebview 1.1.3, as pub.dev has it, under its
 LICENSE (Apache 2.0), pinned in the app with `dependency_overrides`. Every
-change is marked `Ruddr (L56)` or `Ruddr (A93)` where it is. The example, the Dart tests, the
-README, the changelog and the build and analysis options are left out, and
-line endings are LF. Everything else is 1.1.3's.
+change is marked `Ruddr (L56)`, `Ruddr (A93)` or `Ruddr (L260)` where it
+is. The example, the Dart tests, the README, the changelog and the build and
+analysis options are left out, and line endings are LF. Everything else is
+1.1.3's.
 
 Why: a page opens on the phone, inside the app (design page 9 v3, *Phone*;
 L56). It needs the desktop's script added at the document's start and its
@@ -33,6 +34,16 @@ only as one with every other web view's, through any of them:
    `onRenderProcessGone` went unheard; the controller's `dispose` now keeps
    hearing that one call on the view's channel, until its next build hears
    them all again, or `disposeKeepAlive` lets the view go and stops it.
+
+And a page's new version takes the shown one's place once painted (L260;
+pages.md, *One controller for each page view*), where 1.1.3 tells no draw:
+
+4. **Once what the page draws shows.** The view's channel takes
+   `postVisualStateCallback`, which answers true once Android's visual state
+   callback (`WebViewCompat.postVisualStateCallback`) tells that what the
+   page draws now shows in the view's next draw, or false at once where the
+   web view has no such callback; the Dart controller's
+   `postVisualStateCallback` sends it.
 
 What else comes with it: its manifest adds the plugin's in-app browser and
 Chrome Custom Tabs activities and their receiver, none of them exported. The

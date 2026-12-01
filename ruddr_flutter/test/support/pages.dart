@@ -357,6 +357,21 @@ class FakePageSurface implements PageSurface {
 
 /// A fake page's view as the window builds it, counting each time it's
 /// built anew ([FakePageSurface.mounts]).
+/// How much of each of [web]'s views the window draws, in the order the
+/// window paints them, the last over the others, each by its version's
+/// place among the views made, as `v2`: its opacity, 1 whole, as a view
+/// fading out over the one that took its place draws less (L260).
+List<(String, double)> viewsDrawn(WidgetTester tester, FakePageWeb web) => [
+  for (final element in find.byType(_FakeView).evaluate())
+    (
+      'v${web.surfaces.indexOf((element.widget as _FakeView).surface) + 1}',
+      drawnOpacityOf(
+        tester,
+        find.byElementPredicate((each) => identical(each, element)),
+      ),
+    ),
+];
+
 class _FakeView extends StatefulWidget {
   const _FakeView({required this.surface, required this.child});
 

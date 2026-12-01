@@ -357,6 +357,21 @@ public class WebViewChannelDelegate extends ChannelDelegateImpl {
         }
         result.success(true);
         break;
+      case postVisualStateCallback:
+        // Ruddr (L260): answers true once what the page draws now shows in
+        // the view's next draw, as Android's visual state callback tells,
+        // so that a page's new version takes the shown one's place once
+        // painted; false at once where the web view has no such callback.
+        if (webView != null && WebViewFeature.isFeatureSupported(WebViewFeature.VISUAL_STATE_CALLBACK)) {
+          WebViewCompat.postVisualStateCallback(webView, 0, new WebViewCompat.VisualStateCallback() {
+            @Override
+            public void onComplete(long requestId) {
+              result.success(true);
+            }
+          });
+        } else
+          result.success(false);
+        break;
       case printCurrentPage:
         if (webView != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
           PrintJobSettings settings = new PrintJobSettings();

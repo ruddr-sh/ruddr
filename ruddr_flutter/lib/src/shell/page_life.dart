@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../model/page.dart';
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../widgets/window_shots.dart';
 import '../widgets/zoom.dart';
@@ -114,6 +115,12 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
 
   /// What stands over its view in its place.
   List<Widget> _over(BuildContext context) => const [];
+
+  /// Whether [view] fades out over the view that took its place (L260).
+  bool _fades(S view) => false;
+
+  /// [view] faded out over the view that took its place.
+  void _faded(S view) {}
 
   /// Its view built again: what the window drew of it as it left stands
   /// over it until it paints, within a second.
@@ -263,6 +270,42 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// takes its place.
   PageSurface? _beside;
 
+  /// Whether the version loading in [_beside] came while you were away,
+  /// as it came or before it took the shown one's place: it fades in over
+  /// the one shown, as it loads (pages.md, *A page stays where you left
+  /// it*; L260).
+  var _besideAway = false;
+
+  /// The view of the version shown before, fading out over the one that
+  /// took its place, until it's let go once the fade ends (L260).
+  PageSurface? _going;
+
+  /// Whether it was away, out of sight, since its pane last wanted a
+  /// version of it awake, and the newer version wanted first after that,
+  /// which so came while you were away (L260).
+  var _away = false;
+  int? _awayVersion;
+
+  /// Suspends it while it's out of sight; a newer version loading beside
+  /// the one shown came while you were away.
+  @override
+  void pause() {
+    _away = true;
+    if (_beside != null) _besideAway = true;
+    super.pause();
+  }
+
+  @override
+  bool _fades(PageSurface view) => identical(view, _going);
+
+  @override
+  void _faded(PageSurface view) {
+    if (!identical(view, _going)) return;
+    _going = null;
+    view.dispose();
+    _redraw();
+  }
+
   /// Whether a newer version waits beside the one shown, painted or not,
   /// rather than take its place, as while you write a note on an element
   /// of the one shown ([hold]); and what lets it go.
@@ -324,7 +367,12 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// it was handed over, else at [at]; a newer one where you are, loaded
   /// beside the one shown.
   void want(AgentPageView view, {String at = ''}) {
-    if (_wanted?.version != view.version) _failed = null;
+    if (_wanted?.version != view.version) {
+      _failed = null;
+      // A newer one wanted first since it was away came meanwhile (L260).
+      if (_shown != null) _awayVersion = _away ? view.version : null;
+    }
+    if (!_paused) _away = false;
     _wanted = view;
     if (_shown == null) _opensAt = at;
     unawaited(_follow());
@@ -430,6 +478,7 @@ class AgentPageLife extends PageLife<PageSurface> {
     final shown = _surface;
     final beside = _make();
     _beside = beside;
+    _besideAway = _paused || view.version == _awayVersion;
     if (_paused) beside.pause();
     _redraw();
     try {
@@ -466,7 +515,14 @@ class AgentPageLife extends PageLife<PageSurface> {
       _y = y;
       // Its layer goes on anew, for the places it finds in this version.
       _put = null;
-      shown.dispose();
+      // A version that came while you were away fades in over the one
+      // shown, while its view stands in the window (L260).
+      if (_besideAway && _shownIn != null) {
+        _going?.dispose();
+        _going = shown;
+      } else {
+        shown.dispose();
+      }
       _told();
     } finally {
       if (identical(_beside, beside)) {
@@ -538,6 +594,8 @@ class AgentPageLife extends PageLife<PageSurface> {
     final beside = _beside;
     _beside = null;
     beside?.dispose();
+    _going?.dispose();
+    _going = null;
     _goOn();
     _surface = _make();
     if (_paused) _surface.pause();
@@ -563,11 +621,14 @@ class AgentPageLife extends PageLife<PageSurface> {
   }
 
   /// The one a newer version loads in, under the one shown, which hides
-  /// it, painting as it loads.
+  /// it, painting as it loads; and the one shown before, over the one that
+  /// took its place, fading out, taking neither the pointer nor a reader's
+  /// eye.
   @override
   List<(PageSurface, bool)> get _views => [
     if (_beside case final beside?) (beside, true),
     (_surface, _covered),
+    if (_going case final going?) (going, true),
   ];
 
   @override
@@ -717,11 +778,15 @@ class _LifeViewState extends State<_LifeView> {
           for (final (view, hidden) in life._views)
             KeyedSubtree(
               key: ObjectKey(view),
-              child: ExcludeSemantics(
-                excluding: hidden,
-                child: IgnorePointer(
-                  ignoring: hidden,
-                  child: view.build(context),
+              child: _Fade(
+                out: life._fades(view),
+                onEnd: () => life._faded(view),
+                child: ExcludeSemantics(
+                  excluding: hidden,
+                  child: IgnorePointer(
+                    ignoring: hidden,
+                    child: view.build(context),
+                  ),
                 ),
               ),
             ),
@@ -739,4 +804,63 @@ class _LifeViewState extends State<_LifeView> {
       ),
     );
   }
+}
+
+/// A page's view at full until [out], then fading out over the view that
+/// took its place, which so fades in over it, as a view does (motion.md),
+/// and telling [onEnd] once gone (L260). Each view stands in one, so that
+/// one fading keeps its build, and the window its platform view; at full,
+/// it adds nothing to what it draws.
+class _Fade extends StatefulWidget {
+  const _Fade({required this.out, required this.onEnd, required this.child});
+
+  final bool out;
+  final VoidCallback onEnd;
+  final Widget child;
+
+  @override
+  State<_Fade> createState() => _FadeState();
+}
+
+class _FadeState extends State<_Fade> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(vsync: this);
+  late final _opacity = Tween<double>(
+    begin: 1,
+    end: 0,
+  ).animate(CurvedAnimation(parent: _controller, curve: Motion.curve));
+  var _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.out) _start();
+  }
+
+  @override
+  void didUpdateWidget(_Fade oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.out) _start();
+  }
+
+  void _start() {
+    if (_started) return;
+    _started = true;
+    _controller.duration = Motion.of(context).medium;
+    _controller.forward(from: 0).whenCompleteOrCancel(() {
+      if (mounted && _controller.isCompleted) widget.onEnd();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _opacity,
+    builder: (context, child) => Opacity(opacity: _opacity.value, child: child),
+    child: widget.child,
+  );
 }
