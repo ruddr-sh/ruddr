@@ -1229,7 +1229,9 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
 
   /// [child] under the gate of the view that opened it: the sheet and its
   /// scrim take taps only while that view does, so a leaving chat's take
-  /// none ([PointerGate.around]), and the sheet's keyboard follows it.
+  /// none ([PointerGate.around]), and the sheet's keyboard follows it. A
+  /// popover in the sheet, in a route of its own outside the view, goes by
+  /// the same gate, as one in a panel in the overlay does.
   Widget _gated(Widget child) {
     if (_popover case final popover? when popover.mounted) {
       final gate = popover.context
@@ -1241,7 +1243,10 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves {
         _gateMoved();
       }
     }
-    return _gate?.guard(child) ?? child;
+    return switch (_gate) {
+      final gate? => PointerGateScope(gate: gate, child: gate.guard(child)),
+      null => child,
+    };
   }
 
   /// The gate opened or closed, and the sheet's keyboard with it, at once.

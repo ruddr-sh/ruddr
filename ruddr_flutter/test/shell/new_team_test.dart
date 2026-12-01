@@ -16,6 +16,7 @@ import '../support/motion.dart';
 import '../support/system.dart';
 import '../support/templates.dart';
 import '../support/buttons.dart';
+import 'agent_card_test.dart' show chooseAgent;
 import 'lists_glide_test.dart' show scrolledAt, shortWindow;
 
 // New team (A90; agents.md, *Templates*; design page 17, A team; agents/p4
@@ -258,7 +259,7 @@ void main() {
             inTeamRow('app-implementer', chipSaying('Claude · Opus · max')),
           );
           await settle(tester);
-          await tester.tap(find.text('Codex'));
+          await chooseAgent(tester, 'Codex');
           await settle(tester);
           await tester.tap(inTeamSheet(find.text('New team')));
           await settle(tester);

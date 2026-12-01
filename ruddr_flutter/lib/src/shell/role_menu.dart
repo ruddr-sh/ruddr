@@ -4,18 +4,18 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/project.dart' show ProjectId;
 import '../model/role.dart';
-import '../widgets/fold.dart';
+import '../widgets/glide_column.dart';
 import '../widgets/popover.dart';
 import 'roles_view.dart';
 
 // The roles a chat picks its role from (the shell page, new, note 5; A119;
-// L215): New chat's role chip opens them as a menu, and an agent's card
-// holds them as its first row.
+// L215): an agent's card's Role row opens them as a dropdown (picker.md,
+// *The card has four rows*; A140).
 
-/// The roles a chat can take in a project ([rolesToTake]), as New chat
-/// offers them, read once what Roles and teams wrote has landed; none
+/// The roles a chat can take in a project ([rolesToTake]), as an agent's
+/// card offers them, read once what Roles and teams wrote has landed; none
 /// while the server can't be reached. Each reading is the latest while a
-/// card or a menu shows them.
+/// card shows them.
 final rolesToTakeProvider = FutureProvider.autoDispose
     .family<List<Role>, ProjectId?>((ref, project) async {
       final backend = ref.watch(backendProvider);
@@ -28,14 +28,15 @@ final rolesToTakeProvider = FutureProvider.autoDispose
       }
     }, retry: (_, _) => null);
 
-/// The roles an existing chat can be given, as its agent's card lists them
-/// (L215): No role, null, at their head, then Coordinator while [roles] has
-/// it, then the others in their order, each by its name.
-List<String?> rolesToGive(List<Role> roles) => [
+/// The roles a chat can be given, as its agent's card lists them
+/// (picker.md, *Role*): No role, null, at their head, then [roles] in
+/// their order, the project's then yours ([rolesToTake]), each by its
+/// name; while they aren't read yet ([roles] null), Coordinator, the role
+/// a new chat starts in.
+List<String?> rolesToGive(List<Role>? roles) => [
   null,
-  if (roles.any((role) => role.name == Role.coordinator)) Role.coordinator,
-  for (final role in roles)
-    if (role.name != Role.coordinator) role.name,
+  if (roles == null) Role.coordinator,
+  for (final role in roles ?? const <Role>[]) role.name,
 ];
 
 /// How the role [name] reads among the roles: its label, or No role for
@@ -43,20 +44,25 @@ List<String?> rolesToGive(List<Role> roles) => [
 String roleLabelOf(String? name) =>
     name == null ? 'No role' : Role.labelOf(name);
 
-/// The roles a new chat can take, as New chat's role chip's menu: Coordinator,
-/// while [roles] has it or isn't read yet, the role a new chat starts in
-/// unless you choose another, then No role, then a line over the others by
-/// their labels, [chosen] marked, a pick telling [onChosen] the role's name,
-/// or null for No role. A role that comes or goes while it shows opens or
-/// folds away in place.
+/// The roles an agent's card's Role row opens as its dropdown (design page
+/// 28's `.ddm`): No role, then the project's roles and yours
+/// ([rolesToGive]), each by its label, [chosen] checked, a pick telling
+/// [onChosen] the role's name, or null for No role; then, under a line,
+/// Roles and teams…, which opens it ([onRolesAndTeams]), none without it.
+/// A role that comes opens in at its place, one that goes folds away, and
+/// one that moves, as Coordinator once they're read, glides there.
 class RoleMenuPanel extends StatelessWidget {
   const RoleMenuPanel({
     super.key,
+    this.width = RoleMenuPanel.least,
     required this.roles,
     required this.chosen,
     required this.onChosen,
-    this.sheetTitle,
+    required this.onRolesAndTeams,
   });
+
+  /// How wide it is, as wide as the row it drops from.
+  final double width;
 
   /// The roles to offer, in their order; null while the server hasn't
   /// said.
@@ -66,43 +72,32 @@ class RoleMenuPanel extends StatelessWidget {
   final String? chosen;
 
   final ValueChanged<String?> onChosen;
+  final VoidCallback? onRolesAndTeams;
 
-  /// What titles it as the phone's sheet ([MenuPanel.sheetTitle]).
-  final Widget? sheetTitle;
-
-  /// How wide it is.
-  static const width = 232.0;
+  /// How wide it is at the least.
+  static const least = 232.0;
 
   @override
   Widget build(BuildContext context) {
-    final roles = this.roles;
-    final coordinator =
-        roles == null || roles.any((role) => role.name == Role.coordinator);
-    final others = [
-      for (final role in roles ?? const <Role>[])
-        if (role.name != Role.coordinator) role,
-    ];
-    MenuItem item(String? role) => MenuItem(
-      label: roleLabelOf(role),
-      chosen: chosen == role,
-      onTap: () => onChosen(role),
-    );
-    // A line over [items], folding away with none.
-    Widget lineOver(List<MenuItem> items) => Fold(
-      child: items.isEmpty
-          ? null
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [const MenuDivider(), ...items],
-            ),
-    );
+    final rolesAndTeams = onRolesAndTeams;
     return MenuPanel(
       width: width,
-      sheetTitle: sheetTitle,
       children: [
-        Fold(child: coordinator ? item(Role.coordinator) : null),
-        item(null),
-        lineOver([for (final role in others) item(role.name)]),
+        GlideColumn(
+          children: [
+            for (final role in rolesToGive(roles))
+              MenuItem(
+                key: ValueKey(role),
+                label: roleLabelOf(role),
+                chosen: chosen == role,
+                onTap: () => onChosen(role),
+              ),
+          ],
+        ),
+        if (rolesAndTeams != null) ...[
+          const MenuDivider(),
+          MenuItem(label: 'Roles and teams…', onTap: rolesAndTeams),
+        ],
       ],
     );
   }

@@ -20,8 +20,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/shell/agent_card.dart' show AgentValue;
 
-import '../support/app.dart' show runsOnChip;
+import '../shell/agent_card_test.dart' show agentValue, openAgents;
+import '../support/app.dart' show newChatDoor;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
@@ -729,39 +731,41 @@ void main() {
   );
 
   group('Given a new chat on the phone,', () {
-    testWidgets('when you tap 10 px below its role chip, '
+    testWidgets('when you tap 10 px below its project chip, '
         'then its menu opens.', (tester) async {
       await pumpNewChat(tester);
 
       await tester.tapAt(
-        tester
-                .getRect(find.widgetWithText(HeaderChip, 'No role'))
-                .bottomCenter +
+        tester.getRect(find.widgetWithText(HeaderChip, 'Larch')).bottomCenter +
             const Offset(0, 10),
       );
       await tester.pump();
       await tester.pump(motionLimit);
 
-      expect(find.widgetWithText(MenuItem, 'No role'), findsOneWidget);
+      expect(find.widgetWithText(MenuItem, 'Another folder…'), findsOneWidget);
     });
 
-    testWidgets('when you open its third chip and tap 10 px below Codex, '
-        'then the new chat runs on Codex.', (tester) async {
-      await pumpNewChat(tester);
-      await tester.tap(runsOnChip);
-      await tester.pump();
-      await tester.pump(motionLimit);
+    testWidgets(
+      'when you open its card and its agents, and tap 10 px below Codex, '
+      'then the new chat runs on Codex.',
+      (tester) async {
+        await pumpNewChat(tester);
+        await tester.tap(newChatDoor);
+        await tester.pump();
+        await tester.pump(motionLimit);
+        await openAgents(tester);
 
-      await tester.tapAt(
-        tester.getRect(find.text('Codex')).bottomCenter + const Offset(0, 10),
-      );
-      await tester.pump();
+        await tester.tapAt(
+          tester.getRect(find.text('Codex')).bottomCenter + const Offset(0, 10),
+        );
+        await tester.pump();
 
-      expect(
-        tester.widget<Tabs<AgentKind>>(find.byType(Tabs<AgentKind>)).chosen,
-        AgentKind.codex,
-      );
-    });
+        expect(
+          tester.widget<AgentValue>(agentValue).agent.kind,
+          AgentKind.codex,
+        );
+      },
+    );
 
     testWidgets(
       'when you open its project menu and tap 3 px above its first project, '

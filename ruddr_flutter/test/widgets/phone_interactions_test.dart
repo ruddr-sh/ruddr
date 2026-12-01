@@ -11,17 +11,18 @@ import '../support/app.dart' show openRunsOn;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../shell/agent_card_test.dart' show openAgents;
 import 'popover_sheet_test.dart' as sheet;
 
 void main() {
-  testWidgets('Given a role sheet open on the phone, '
+  testWidgets('Given a project sheet open on the phone, '
       'when a downward swipe is cancelled, '
       'then the sheet settles open or closed within the motion limit.', (
     tester,
   ) async {
     setPhoneDrawingSize(tester);
     await sheet.pumpNewChat(tester);
-    await sheet.openMenu(tester, 'No role');
+    await sheet.openMenu(tester, 'Larch');
     final open = tester.getRect(sheet.menu);
 
     final gesture = await tester.startGesture(open.center);
@@ -41,7 +42,7 @@ void main() {
   });
 
   testWidgets('Given a new chat on the phone with a screen reader, '
-      "when its third chip's sheet opens, "
+      'when its card opens and its agents drop down, '
       'then the screen reader can find the Codex choice and its press.', (
     tester,
   ) async {
@@ -50,6 +51,7 @@ void main() {
     await sheet.pumpNewChat(tester);
 
     await openRunsOn(tester);
+    await openAgents(tester);
 
     final choices = tester.semantics
         .simulatedAccessibilityTraversal()
@@ -63,7 +65,7 @@ void main() {
   });
 
   testWidgets('Given a new chat on the desktop with a screen reader, '
-      "when its third chip's card opens, "
+      'when its card opens and its agents drop down, '
       'then the screen reader can find the Codex choice and its press.', (
     tester,
   ) async {
@@ -72,6 +74,7 @@ void main() {
     await sheet.pumpNewChat(tester);
 
     await openRunsOn(tester);
+    await openAgents(tester);
     final choices = tester.semantics
         .simulatedAccessibilityTraversal()
         .map((node) => node.getSemanticsData())

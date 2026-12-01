@@ -28,30 +28,33 @@ Future<void> backGesture(WidgetTester tester, MethodCall event) async {
 }
 
 void main() {
-  testWidgets('Given a new chat with its role sheet open and keyboard hidden, '
-      'when Android Back is pressed twice, '
-      'then it closes the sheet before it discards the chat.', (tester) async {
-    setPhoneDrawingSize(tester);
-    await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
-    await chooseNewChat(tester);
-    await settle(tester);
-    tester.testTextInput.hide();
-    await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
-    await settle(tester);
+  testWidgets(
+    'Given a new chat with its card open as a sheet and keyboard hidden, '
+    'when Android Back is pressed twice, '
+    'then it closes the sheet before it discards the chat.',
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+      await chooseNewChat(tester);
+      await settle(tester);
+      tester.testTextInput.hide();
+      await tester.tap(newChatDoor);
+      await settle(tester);
 
-    await tester.binding.handlePopRoute();
-    await settle(tester);
-    final sheetAfterFirstBack = find.byType(MenuPanel).evaluate().length;
-    final chatAfterFirstBack = find.byType(ChatScreen).evaluate().length;
-    await tester.binding.handlePopRoute();
-    await settle(tester);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      final sheetAfterFirstBack = find.byType(MenuPanel).evaluate().length;
+      final chatAfterFirstBack = find.byType(ChatScreen).evaluate().length;
+      await tester.binding.handlePopRoute();
+      await settle(tester);
 
-    expect(sheetAfterFirstBack, 0);
-    expect(chatAfterFirstBack, 1);
-    expect(find.byType(ChatScreen), findsNothing);
-    expect(find.byType(Home), findsOneWidget);
-    expect(rowOf('New chat · pebble_sync'), findsNothing);
-  });
+      expect(sheetAfterFirstBack, 0);
+      expect(chatAfterFirstBack, 1);
+      expect(find.byType(ChatScreen), findsNothing);
+      expect(find.byType(Home), findsOneWidget);
+      expect(rowOf('New chat · pebble_sync'), findsNothing);
+    },
+  );
 
   testWidgets('Given Search pushed over Home, '
       'when Android commits a left-edge back gesture, '

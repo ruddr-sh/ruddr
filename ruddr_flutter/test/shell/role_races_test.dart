@@ -83,7 +83,7 @@ void main() {
       await fresh.showChat(tester, ChatState.search.id);
       await tapPlus(tester);
       await settle(tester);
-      await openRoles(tester, 'No role');
+      await openRoles(tester);
       await choose(tester, 'Coordinator');
       await fresh.sendFromComposer(tester, 'Coordinate the change.');
       await deliver(tester);
@@ -106,7 +106,7 @@ void main() {
 
   testWidgets(
     'Given a new chat whose predecessor left with its roles request pending, '
-    'when this chat gets a Codex coordinator, chosen in its role menu, before the older request returns no roles, '
+    'when this chat gets a Codex coordinator, chosen from the roles on its card, before the older request returns no roles, '
     'then its first message still starts this chat as its Codex coordinator.',
     (tester) async {
       final backend = RolesReplies(chats: ChatState.atRest);
@@ -122,7 +122,7 @@ void main() {
         Role(name: 'coordinator', agent: AgentKind.codex),
       ]);
       await deliver(tester);
-      await openRoles(tester, 'No role');
+      await openRoles(tester);
       await choose(tester, 'Coordinator');
       backend.requests.first.complete(const []);
       await deliver(tester);

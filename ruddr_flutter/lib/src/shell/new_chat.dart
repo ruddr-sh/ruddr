@@ -255,7 +255,7 @@ class ChatKeys extends Notifier<Map<ChatId, Object>> {
   final from = ref.read(openChatProvider) ?? byActivity(chats).firstOrNull;
   final project = switch (ref.read(railProvider).view) {
     RailView.projects => ref.read(openProjectProvider),
-    RailView.chats => viewing ?? _projectOf(ref, from),
+    RailView.chats => viewing ?? projectOfChat(ref, from),
   };
   return (project: project, from: from);
 }
@@ -263,7 +263,7 @@ class ChatKeys extends Notifier<Map<ChatId, Object>> {
 /// [chat]'s project, as the server lists it, or as its row names it while
 /// the projects aren't listed yet, as on a phone that hasn't read them;
 /// none for a chat the server hasn't placed.
-Project? _projectOf(Ref ref, Chat? chat) {
+Project? projectOfChat(Ref ref, Chat? chat) {
   final id = chat?.projectId;
   final folder = chat?.folder;
   if (chat == null || id == null) return null;

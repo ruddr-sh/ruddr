@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
+import 'package:ruddr_flutter/src/shell/agent_card.dart' show AgentValue;
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
@@ -14,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../shell/agent_card_test.dart' show agentValue, openAgents;
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -37,7 +39,7 @@ List<String> readLabels(WidgetTester tester) => [
 void main() {
   testWidgets(
     'Given a new chat pushed over Home with a screen reader on, '
-    'when you open its role menu, '
+    'when you open its project menu, '
     'then the screen reader reaches only the menu while the composer keeps focus.',
     (tester) async {
       final semantics = tester.ensureSemantics();
@@ -52,7 +54,7 @@ void main() {
 
       final behind = readLabels(
         tester,
-      ).where((label) => label.isNotEmpty && label != 'No role').toSet();
+      ).where((label) => label.isNotEmpty && label != 'pebble_sync').toSet();
       final composer = tester
           .widget<EditableText>(
             find.descendant(
@@ -63,12 +65,15 @@ void main() {
           .focusNode;
       final focusedBefore = composer.hasFocus;
 
-      await tester.tap(chip('No role'));
+      await tester.tap(chip('pebble_sync'));
       await settle(tester);
 
       final labels = readLabels(tester);
       semantics.dispose();
-      expect(labels, containsAll(['No role', 'Implementer', 'Reviewer']));
+      expect(
+        labels,
+        containsAll(['pebble_sync', 'herdr', 'Larch', 'Another folder…']),
+      );
       expect(behind, contains('New chat'));
       expect(labels.toSet().intersection(behind), isEmpty);
       expect(focusedBefore, isTrue);
@@ -303,9 +308,9 @@ void main() {
   );
 
   group(
-    'Given a new chat pushed over Home, with its role menu going back down after a tap above it,',
+    'Given a new chat pushed over Home, with its project menu going back down after a tap above it,',
     () {
-      testWidgets('when you tap its role chip again, '
+      testWidgets('when you tap its project chip again, '
           'then the one menu rises again from where it was going.', (
         tester,
       ) async {
@@ -317,7 +322,7 @@ void main() {
         );
         await chooseNewChat(tester);
         await settle(tester);
-        await tester.tap(chip('No role'));
+        await tester.tap(chip('pebble_sync'));
         await settle(tester);
         final risen = tester.getRect(menu);
         await tester.tapAt(const Offset(200, 300));
@@ -325,7 +330,7 @@ void main() {
         await tester.pump(midMotion);
         final going = tester.getRect(menu).top;
 
-        await tester.tap(chip('No role'));
+        await tester.tap(chip('pebble_sync'));
         await tester.pump();
         await tester.pump(midMotion);
         final rising = tester.getRect(menu).top;
@@ -347,7 +352,7 @@ void main() {
         );
         await chooseNewChat(tester);
         await settle(tester);
-        await tester.tap(chip('No role'));
+        await tester.tap(chip('pebble_sync'));
         await settle(tester);
         await tester.tapAt(const Offset(200, 300));
         await tester.pump();
@@ -365,8 +370,8 @@ void main() {
   // changes, as the phone's stack does: there a menu fed by its chip would
   // show a choice a frame late.
   group('Given a new chat on the phone,', () {
-    testWidgets('when you open its third chip and choose Codex, '
-        'then the next frame shows Runs on with Codex chosen.', (tester) async {
+    testWidgets('when you open its card and choose Codex from its agents, '
+        'then the next frame shows Codex in its Agent row.', (tester) async {
       setPhoneDrawingSize(tester);
       await pumpFrame(
         tester,
@@ -383,16 +388,14 @@ void main() {
       container.read(newChatProvider.notifier).open();
       await tester.pump();
       await settle(tester);
-      await tester.tap(runsOnChip);
+      await tester.tap(newChatDoor);
       await settle(tester);
+      await openAgents(tester);
 
       await tester.tap(find.text('Codex'));
       await tester.pump();
 
-      expect(
-        tester.widget<Tabs<AgentKind>>(find.byType(Tabs<AgentKind>)).chosen,
-        AgentKind.codex,
-      );
+      expect(tester.widget<AgentValue>(agentValue).agent.kind, AgentKind.codex);
     });
 
     testWidgets('when you open its project menu and choose herdr, '
@@ -469,9 +472,9 @@ void main() {
   );
 
   testWidgets(
-    'Given a new chat on the phone with its Runs on sheet open and a screen reader enabled, '
+    'Given a new chat on the phone with the sheet of its agents open and a screen reader enabled, '
     'when the screen reader activates Codex, '
-    'then Runs on\'s choice changes in the next frame.',
+    'then its Agent row names Codex in the next frame.',
     (tester) async {
       final semantics = tester.ensureSemantics();
       setPhoneDrawingSize(tester);
@@ -482,14 +485,13 @@ void main() {
       );
       await chooseNewChat(tester);
       await settle(tester);
-      await tester.tap(runsOnChip);
+      await tester.tap(newChatDoor);
       await settle(tester);
+      await openAgents(tester);
 
       tester.semantics.tap(find.semantics.byLabel('Codex'));
       await tester.pump();
-      final chosen = tester
-          .widget<Tabs<AgentKind>>(find.byType(Tabs<AgentKind>))
-          .chosen;
+      final chosen = tester.widget<AgentValue>(agentValue).agent.kind;
       semantics.dispose();
 
       expect(chosen, AgentKind.codex);
@@ -497,7 +499,7 @@ void main() {
   );
 
   testWidgets(
-    'Given a new chat on the phone with text entered and its role sheet open, '
+    'Given a new chat on the phone with text entered and its card open as a sheet, '
     'when hardware Ctrl+Enter submits that text and starts the agent, '
     'then the sheet leaves and the same chat screen carries on with the message.',
     (tester) async {
@@ -515,7 +517,7 @@ void main() {
         matching: find.byType(EditableText),
       );
       await tester.enterText(field, 'Review the empty state.');
-      await tester.tap(chip('No role'));
+      await tester.tap(newChatDoor);
       await settle(tester);
 
       await ctrlEnter(tester);

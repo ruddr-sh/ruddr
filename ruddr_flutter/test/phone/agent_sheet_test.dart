@@ -2,10 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/agent_card.dart';
-import 'package:ruddr_flutter/src/widgets/chips.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart';
 
 import '../shell/agent_card_test.dart'
-    show agentAvatar, inCard, pick, ringOf, rowsOf;
+    show agentAvatar, agentValue, inCard, openAgents, pick, ringOf, rowsOf;
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -14,8 +14,9 @@ import '../support/picker_fixtures.dart';
 import '../shell/new_chat_runs_on_test.dart' show chooseRole, inNewCard;
 import 'compaction_test.dart' show openOnPhone;
 
-// The agent's card on the phone (design page 12, the phone): a tap on the
-// app bar's avatar opens it as a sheet, its rows as tall as a thumb wants.
+// The agent's card on the phone (design page 12, the phone; design page
+// 28, pick; A140): a tap on the app bar's avatar opens it as a sheet, a
+// running chat's and a new chat's alike, its rows as tall as a thumb wants.
 
 /// Taps the app bar's avatar, and waits for its sheet to have risen.
 Future<void> openSheet(WidgetTester tester) async {
@@ -137,43 +138,47 @@ void main() {
 
   testWidgets(
     "Given a new chat on the phone, its server's coordinator on Claude running Opus · max, "
-    'when its third chip is tapped, '
-    "then its card rises as a sheet, Runs on above Claude's models and efforts.",
+    "when its avatar is tapped, "
+    "then its card rises as a sheet, its Agent row above Claude's four models and five efforts.",
     (tester) async {
       setPhoneDrawingSize(tester);
       await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
       await chooseNewChat(tester);
       await settle(tester);
 
-      await tester.tap(runsOnChip);
+      await tester.tap(newChatDoor);
       await settle(tester);
 
       expect(
         [
-          find.byType(Tabs<AgentKind>).evaluate().length,
+          agentValue.evaluate().length,
           for (final row in rowsOf(tester)) row.values.length,
         ],
         [1, 4, 5],
+      );
+      expect(
+        tester.getRect(inNewCard('Agent')).top,
+        lessThan(tester.getRect(inNewCard('Model')).top),
       );
     },
   );
 
   testWidgets(
     "Given a new chat on the phone, its server's coordinator on Claude running Opus · max, "
-    'when its third chip is tapped, '
-    "then its sheet's Runs on starts in line with its MODEL.",
+    'when its avatar is tapped, '
+    "then its sheet's Agent row is named in line with its Model row.",
     (tester) async {
       setPhoneDrawingSize(tester);
       await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
       await chooseNewChat(tester);
       await settle(tester);
 
-      await tester.tap(runsOnChip);
+      await tester.tap(newChatDoor);
       await settle(tester);
 
       expect(
-        tester.getRect(inNewCard('Runs on')).left,
-        tester.getRect(inNewCard('MODEL')).left,
+        tester.getRect(inNewCard('Agent')).left,
+        tester.getRect(inNewCard('Model')).left,
       );
     },
   );
@@ -187,13 +192,14 @@ void main() {
       await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
       await chooseNewChat(tester);
       await settle(tester);
-      await chooseRole(tester, 'No role', 'Coordinator');
+      await chooseRole(tester, 'Coordinator');
       await settle(tester);
       await openRunsOn(tester);
       final card = find.byType(NewChatCard);
       final onClaude = tester.getRect(card).top;
+      await openAgents(tester);
 
-      await tester.tap(inNewCard('Codex'));
+      await tester.tap(find.widgetWithText(MenuItem, 'Codex'));
       await tester.pump();
       await tester.pump(midMotion);
       final midway = tester.getRect(card).top;
@@ -201,6 +207,42 @@ void main() {
       final onCodex = tester.getRect(card).top;
 
       expect(midway, inExclusiveRange(onCodex, onClaude));
+    },
+  );
+
+  testWidgets(
+    'Given Design pages on the phone at rest, in a project named Offline Synchronization Performance and Compatibility Improvements for Desktop and Mobile, '
+    "when the app bar's avatar is tapped, "
+    "then its sheet's title keeps its role and project in one line inside the sheet.",
+    (tester) async {
+      const project =
+          'Offline Synchronization Performance and Compatibility '
+          'Improvements for Desktop and Mobile';
+      await openOnPhone(
+        tester,
+        PickerPage.backend(PickerPage.designPages.copyWith(project: project)),
+        now: PickerPage.now,
+        row: 'Design pages · $project',
+      );
+
+      await openSheet(tester);
+
+      final title = find.byType(SheetTitle);
+      final role = tester.getRect(
+        find.descendant(of: title, matching: find.text('coordinator')),
+      );
+      final at = tester.getRect(
+        find.descendant(of: title, matching: find.text('in $project')),
+      );
+      final sheet = tester.getRect(find.byType(MenuPanel));
+      expect(
+        (
+          inside: at.right <= sheet.right,
+          inLine: (at.center.dy - role.center.dy).abs() < 1,
+          after: at.left > role.right,
+        ),
+        (inside: true, inLine: true, after: true),
+      );
     },
   );
 }

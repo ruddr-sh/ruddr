@@ -6,29 +6,49 @@ import 'package:ruddr_flutter/src/backend/wire.dart' show roleOf;
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/role.dart';
 import 'package:ruddr_flutter/src/shell/agent_card.dart';
-import 'package:ruddr_flutter/src/widgets/chips.dart';
+import 'package:flutter/material.dart' show Tooltip;
+import 'package:flutter/widgets.dart' show Text;
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
-import 'agent_card_test.dart' show agentAvatar, openCard, rowsOf;
+import 'agent_card_test.dart'
+    show
+        agentAvatar,
+        agentValue,
+        chooseAgent,
+        openAgents,
+        openCard,
+        openRoles,
+        roleMenu,
+        rowsOf;
+import 'compaction_test.dart' show restOn;
 import 'new_chat_test.dart' show pumpUntilFound;
 
-// A new chat reads left to right: its project, its role, what it runs on
-// (picker.md, A new chat; design page 12, new, newopen and newcodex). The
-// third chip shows the role's model and effort, else its agent's own, and
-// opens the agent's card with Runs on above the rows; the chip goes with
-// the first message, and the avatar is the card's door from then on.
+// A new chat's avatar opens its card, as a running chat's does (picker.md,
+// *A new chat*; design page 28, pick; A140): its Agent row, a dropdown of
+// the agents, above its Role, Model and Effort rows, which the role's
+// model and effort mark, else its agent's own; resting on the avatar says
+// what it will run on. With the first message the avatar opens the
+// agent's own card from then on.
 
 /// What the new chat's card reads as [text].
 Finder inNewCard(String text) =>
     find.descendant(of: find.byType(NewChatCard), matching: find.text(text));
 
-/// What the new chat's third chip reads.
-String chipOf(WidgetTester tester) =>
-    tester.widget<HeaderChip>(runsOnChip).label;
+/// What the tip on the new chat's avatar says while the pointer rests on
+/// it; none while it doesn't show.
+String? tipOf(WidgetTester tester) => [
+  for (final text in tester.widgetList<Text>(
+    find.descendant(
+      of: find.ancestor(of: newChatDoor, matching: find.byType(Tooltip)),
+      matching: find.byType(Text),
+    ),
+  ))
+    ?(text.data ?? text.textSpan?.toPlainText()),
+].firstOrNull;
 
 /// Starts the app on [backend] with Search open, and opens a new chat from
 /// it.
@@ -41,13 +61,14 @@ Future<void> openNewChat(WidgetTester tester, FakeBackend backend) async {
 }
 
 /// Opens a new chat from Search, as [openNewChat] does, and chooses
-/// Coordinator in its role menu, in place of the No role it starts in.
+/// Coordinator from its card's roles, in place of the No role it starts in,
+/// closing its card after.
 Future<void> openCoordinatorChat(
   WidgetTester tester,
   FakeBackend backend,
 ) async {
   await openNewChat(tester, backend);
-  await chooseRole(tester, 'No role', 'Coordinator');
+  await chooseRole(tester, 'Coordinator');
 }
 
 /// Taps what the new chat's card reads as [text], and lets what it changes
@@ -58,14 +79,15 @@ Future<void> tapInCard(WidgetTester tester, String text) async {
   await tester.pump(motionLimit);
 }
 
-/// Opens the new chat's role chip, which reads [label], and chooses [role].
-Future<void> chooseRole(WidgetTester tester, String label, String role) async {
-  await tester.tap(find.widgetWithText(HeaderChip, label));
+/// Opens the new chat's card, chooses [role] from its roles, and closes
+/// the card.
+Future<void> chooseRole(WidgetTester tester, String role) async {
+  await openRunsOn(tester);
+  await openRoles(tester);
+  await tester.tap(find.descendant(of: roleMenu, matching: find.text(role)));
   await tester.pump();
   await tester.pump(motionLimit);
-  await tester.tap(
-    find.descendant(of: find.byType(MenuPanel), matching: find.text(role)),
-  );
+  await tester.sendKeyEvent(LogicalKeyboardKey.escape);
   await tester.pump();
   await tester.pump(motionLimit);
 }
@@ -74,59 +96,65 @@ void main() {
   group(
     "Given a new chat opened from Search as its coordinator, its server's coordinator on Claude running Opus · max, on the desktop,",
     () {
-      testWidgets('when it opens, '
-          'then its third chip, after its role chip, reads Opus · max.', (
+      testWidgets('when it opens and the pointer rests on its avatar, '
+          'then its tip says coordinator · Claude · Opus · max.', (
         tester,
       ) async {
         await openCoordinatorChat(tester, FakeBackend(chats: ChatState.atRest));
 
-        expect(
-          [
-            chipOf(tester),
-            tester.getRect(runsOnChip).left >
-                tester
-                    .getRect(find.widgetWithText(HeaderChip, 'Coordinator'))
-                    .right,
-          ],
-          ['Opus · max', true],
-        );
-      });
+        await restOn(tester, newChatDoor);
 
-      testWidgets('when you open its third chip, '
-          'then its card offers Runs on above the rows, Claude chosen.', (
-        tester,
-      ) async {
-        await openCoordinatorChat(tester, FakeBackend(chats: ChatState.atRest));
-
-        await openRunsOn(tester);
-
-        final runsOn = tester.widget<Tabs<AgentKind>>(
-          find.byType(Tabs<AgentKind>),
-        );
-        expect(
-          [
-            runsOn.chosen,
-            tester.getRect(inNewCard('Runs on')).bottom <
-                tester.getRect(inNewCard('MODEL')).top,
-          ],
-          [AgentKind.claude, true],
-        );
-      });
-
-      testWidgets('when you open its third chip, '
-          'then its Runs on starts in line with its MODEL.', (tester) async {
-        await openCoordinatorChat(tester, FakeBackend(chats: ChatState.atRest));
-
-        await openRunsOn(tester);
-
-        expect(
-          tester.getRect(inNewCard('Runs on')).left,
-          tester.getRect(inNewCard('MODEL')).left,
-        );
+        expect(tipOf(tester), 'coordinator · Claude · Opus · max');
       });
 
       testWidgets(
-        'when you open its third chip, '
+        'when you open its card, '
+        'then its Agent row reads Claude, above its Role, Model and Effort rows.',
+        (tester) async {
+          await openCoordinatorChat(
+            tester,
+            FakeBackend(chats: ChatState.atRest),
+          );
+
+          await openRunsOn(tester);
+
+          final labels = [
+            for (final label in ['Agent', 'Role', 'Model', 'Effort'])
+              tester.getRect(inNewCard(label)).top,
+          ];
+          expect(
+            tester
+                .widgetList<Text>(
+                  find.descendant(of: agentValue, matching: find.byType(Text)),
+                )
+                .map((text) => text.data),
+            ['Claude'],
+          );
+          expect(
+            labels.indexed.every(
+              (each) => each.$1 == 0 || labels[each.$1 - 1] < each.$2,
+            ),
+            isTrue,
+          );
+        },
+      );
+
+      testWidgets('when you open its card, '
+          'then its rows are named at their start, in line with one another.', (
+        tester,
+      ) async {
+        await openCoordinatorChat(tester, FakeBackend(chats: ChatState.atRest));
+
+        await openRunsOn(tester);
+
+        expect({
+          for (final label in ['Agent', 'Role', 'Model', 'Effort'])
+            tester.getRect(inNewCard(label)).left,
+        }, hasLength(1));
+      });
+
+      testWidgets(
+        'when you open its card, '
         "then its rows are Claude's models and efforts, Opus and max marked.",
         (tester) async {
           await openCoordinatorChat(
@@ -154,7 +182,7 @@ void main() {
         },
       );
 
-      testWidgets('when you open its third chip, '
+      testWidgets('when you open its card, '
           "then its foot says they are the role's, from your first message.", (
         tester,
       ) async {
@@ -168,11 +196,11 @@ void main() {
         );
       });
 
-      testWidgets('when you open its third chip, '
-          'then its card starts growing from the chip.', (tester) async {
+      testWidgets('when you open its card, '
+          'then it starts growing from its avatar.', (tester) async {
         await openCoordinatorChat(tester, FakeBackend(chats: ChatState.atRest));
 
-        await tester.tap(runsOnChip);
+        await tester.tap(newChatDoor);
         await tester.pump();
         await tester.pump(midMotion);
 
@@ -192,7 +220,7 @@ void main() {
           );
           await openRunsOn(tester);
 
-          await tapInCard(tester, 'Codex');
+          await chooseAgent(tester, 'Codex');
 
           expect(
             [
@@ -223,8 +251,9 @@ void main() {
           await openRunsOn(tester);
           final card = find.byType(NewChatCard);
           final onClaude = tester.getSize(card).height;
+          await openAgents(tester);
 
-          await tester.tap(inNewCard('Codex'));
+          await tester.tap(find.widgetWithText(MenuItem, 'Codex'));
           await tester.pump();
           await tester.pump(midMotion);
           final midway = tester.getSize(card).height;
@@ -241,23 +270,32 @@ void main() {
       ) async {
         await openCoordinatorChat(tester, FakeBackend(chats: ChatState.atRest));
         await openRunsOn(tester);
+        await openAgents(tester);
 
-        await tester.tap(inNewCard('Codex'));
+        await tester.tap(find.widgetWithText(MenuItem, 'Codex'));
         await tester.pump();
         final moved = await settle(tester);
 
         expect(moved, lessThanOrEqualTo(motionLimit));
       });
 
-      testWidgets('when you choose Codex in its card, '
-          'then its third chip reads terra · high.', (tester) async {
-        await openCoordinatorChat(tester, FakeBackend(chats: ChatState.atRest));
-        await openRunsOn(tester);
+      testWidgets(
+        'when you choose Codex in its card and the pointer rests on its avatar, '
+        'then its tip says coordinator · Codex · terra · high.',
+        (tester) async {
+          await openCoordinatorChat(
+            tester,
+            FakeBackend(chats: ChatState.atRest),
+          );
+          await openRunsOn(tester);
 
-        await tapInCard(tester, 'Codex');
+          await chooseAgent(tester, 'Codex');
 
-        expect(chipOf(tester), 'terra · high');
-      });
+          await restOn(tester, newChatDoor);
+
+          expect(tipOf(tester), 'coordinator · Codex · terra · high');
+        },
+      );
 
       testWidgets(
         'when you choose Codex in its card, '
@@ -269,7 +307,7 @@ void main() {
           );
           await openRunsOn(tester);
 
-          await tapInCard(tester, 'Codex');
+          await chooseAgent(tester, 'Codex');
 
           expect(
             inNewCard(
@@ -281,32 +319,46 @@ void main() {
         },
       );
 
-      testWidgets('when you pick Sonnet in its card, '
-          'then its third chip reads Sonnet · max.', (tester) async {
-        await openCoordinatorChat(tester, FakeBackend(chats: ChatState.atRest));
-        await openRunsOn(tester);
+      testWidgets(
+        'when you pick Sonnet in its card and the pointer rests on its avatar, '
+        'then its tip says coordinator · Claude · Sonnet · max.',
+        (tester) async {
+          await openCoordinatorChat(
+            tester,
+            FakeBackend(chats: ChatState.atRest),
+          );
+          await openRunsOn(tester);
 
-        await tapInCard(tester, 'Sonnet');
+          await tapInCard(tester, 'Sonnet');
 
-        expect(chipOf(tester), 'Sonnet · max');
-      });
+          await restOn(tester, newChatDoor);
 
-      testWidgets('when you pick Sonnet and choose Codex after it, '
-          'then its third chip reads terra · high, Codex\'s own.', (
-        tester,
-      ) async {
-        await openCoordinatorChat(tester, FakeBackend(chats: ChatState.atRest));
-        await openRunsOn(tester);
-
-        await tapInCard(tester, 'Sonnet');
-        await tapInCard(tester, 'Codex');
-
-        expect(chipOf(tester), 'terra · high');
-      });
+          expect(tipOf(tester), 'coordinator · Claude · Sonnet · max');
+        },
+      );
 
       testWidgets(
-        'when you pick Sonnet and choose Implementer after it, whose file names no model, '
-        "then its third chip reads Opus · high, Claude's own.",
+        'when you pick Sonnet and choose Codex after it and the pointer rests on its avatar, '
+        "then its tip says coordinator · Codex · terra · high, Codex's own.",
+        (tester) async {
+          await openCoordinatorChat(
+            tester,
+            FakeBackend(chats: ChatState.atRest),
+          );
+          await openRunsOn(tester);
+
+          await tapInCard(tester, 'Sonnet');
+          await chooseAgent(tester, 'Codex');
+
+          await restOn(tester, newChatDoor);
+
+          expect(tipOf(tester), 'coordinator · Codex · terra · high');
+        },
+      );
+
+      testWidgets(
+        'when you pick Sonnet and choose Implementer after it, whose file names no model and the pointer rests on its avatar, '
+        "then its tip says implementer · Claude · Opus · high, Claude's own.",
         (tester) async {
           await openCoordinatorChat(
             tester,
@@ -318,9 +370,11 @@ void main() {
           await tester.pump();
           await tester.pump(motionLimit);
 
-          await chooseRole(tester, 'Coordinator', 'Implementer');
+          await chooseRole(tester, 'Implementer');
 
-          expect(chipOf(tester), 'Opus · high');
+          await restOn(tester, newChatDoor);
+
+          expect(tipOf(tester), 'implementer · Claude · Opus · high');
         },
       );
 
@@ -369,31 +423,37 @@ void main() {
         expect([for (final row in rowsOf(tester)) row.chosen], ['Opus', 'max']);
       });
 
-      testWidgets('when you send its first message, '
-          'then its third chip goes.', (tester) async {
-        await openCoordinatorChat(tester, FakeBackend(chats: ChatState.atRest));
+      testWidgets(
+        'when you send its first message, '
+        "then its avatar gives way to its agent's, the door to its own card.",
+        (tester) async {
+          await openCoordinatorChat(
+            tester,
+            FakeBackend(chats: ChatState.atRest),
+          );
 
-        await sendFromComposer(tester, 'Next: the empty state for Search.');
-        await pumpUntilFound(tester, agentAvatar);
-        await tester.pump(motionLimit);
+          await sendFromComposer(tester, 'Next: the empty state for Search.');
+          await pumpUntilFound(tester, agentAvatar);
+          await tester.pump(motionLimit);
 
-        expect(
-          [runsOnChip.evaluate().length, agentAvatar.evaluate().length],
-          [0, 1],
-        );
-      });
+          expect(
+            [newChatDoor.evaluate().length, agentAvatar.evaluate().length],
+            [0, 1],
+          );
+        },
+      );
     },
   );
 
   testWidgets(
     "Given a new chat opened from Search as its coordinator, its server's coordinator on Claude running Opus · max, on the desktop, under reduced motion, "
-    'when you open its third chip, '
-    'then one frame shows its card whole.',
+    'when you open its card, '
+    'then one frame shows it whole.',
     (tester) async {
       setReducedMotion(tester);
       await openCoordinatorChat(tester, FakeBackend(chats: ChatState.atRest));
 
-      await tester.tap(runsOnChip);
+      await tester.tap(newChatDoor);
       await tester.pump();
       await tester.pump();
 
@@ -412,8 +472,9 @@ void main() {
       await openRunsOn(tester);
       final card = find.byType(NewChatCard);
       final onClaude = tester.getSize(card).height;
+      await openAgents(tester);
 
-      await tester.tap(inNewCard('Codex'));
+      await tester.tap(find.widgetWithText(MenuItem, 'Codex'));
       await tester.pump();
       final next = tester.getSize(card).height;
       await tester.pump(motionLimit);
@@ -433,14 +494,18 @@ void main() {
       ),
     );
 
-    testWidgets('when it opens, '
-        "then its third chip reads Opus · high, Claude's own.", (tester) async {
+    testWidgets('when it opens and the pointer rests on its avatar, '
+        "then its tip says Claude · Opus · high, Claude's own.", (
+      tester,
+    ) async {
       await openNewChat(tester, backend);
 
-      expect(chipOf(tester), 'Opus · high');
+      await restOn(tester, newChatDoor);
+
+      expect(tipOf(tester), 'Claude · Opus · high');
     });
 
-    testWidgets('when you open its third chip, '
+    testWidgets('when you open its card, '
         "then its foot says no role: Claude's own.", (tester) async {
       await openNewChat(tester, backend);
 
@@ -460,25 +525,27 @@ void main() {
       () => backend = FakeBackend(chats: ChatState.atRest)..models = const [],
     );
 
-    testWidgets('when it opens, '
-        'then its third chip reads Claude.', (tester) async {
+    testWidgets('when it opens and the pointer rests on its avatar, '
+        'then its tip says Claude.', (tester) async {
       await openNewChat(tester, backend);
 
-      expect(chipOf(tester), 'Claude');
+      await restOn(tester, newChatDoor);
+
+      expect(tipOf(tester), 'Claude');
     });
 
-    testWidgets('when you open its third chip, '
-        'then its card holds Runs on alone.', (tester) async {
+    testWidgets('when you open its card, '
+        'then it holds its Agent and Role rows alone.', (tester) async {
       await openNewChat(tester, backend);
 
       await openRunsOn(tester);
 
       expect(
         [
-          find.byType(Tabs<AgentKind>).evaluate().length,
-          find.byType(Tabs<String?>).evaluate().length,
+          for (final label in ['Agent', 'Role', 'Model', 'Effort'])
+            inNewCard(label).evaluate().length,
         ],
-        [1, 0],
+        [1, 1, 0, 0],
       );
     });
   });
@@ -505,15 +572,17 @@ void main() {
               ],
       );
 
-      testWidgets('when it opens, '
-          'then its third chip reads Claude.', (tester) async {
+      testWidgets('when it opens and the pointer rests on its avatar, '
+          'then its tip says Claude.', (tester) async {
         await openNewChat(tester, backend);
 
-        expect(chipOf(tester), 'Claude');
+        await restOn(tester, newChatDoor);
+
+        expect(tipOf(tester), 'Claude');
       });
 
-      testWidgets('when you open its third chip, '
-          'then its card marks no model and no effort.', (tester) async {
+      testWidgets('when you open its card, '
+          'then it marks no model and no effort.', (tester) async {
         await openNewChat(tester, backend);
 
         await openRunsOn(tester);
@@ -521,25 +590,35 @@ void main() {
         expect([for (final row in rowsOf(tester)) row.chosen], [null, null]);
       });
 
-      testWidgets('when you pick Sonnet in its card, '
-          'then its third chip reads Sonnet.', (tester) async {
-        await openNewChat(tester, backend);
-        await openRunsOn(tester);
+      testWidgets(
+        'when you pick Sonnet in its card and the pointer rests on its avatar, '
+        'then its tip says Claude · Sonnet.',
+        (tester) async {
+          await openNewChat(tester, backend);
+          await openRunsOn(tester);
 
-        await tapInCard(tester, 'Sonnet');
+          await tapInCard(tester, 'Sonnet');
 
-        expect(chipOf(tester), 'Sonnet');
-      });
+          await restOn(tester, newChatDoor);
 
-      testWidgets('when you pick high in its card, '
-          'then its third chip reads Claude · high.', (tester) async {
-        await openNewChat(tester, backend);
-        await openRunsOn(tester);
+          expect(tipOf(tester), 'Claude · Sonnet');
+        },
+      );
 
-        await tapInCard(tester, 'high');
+      testWidgets(
+        'when you pick high in its card and the pointer rests on its avatar, '
+        'then its tip says Claude · high.',
+        (tester) async {
+          await openNewChat(tester, backend);
+          await openRunsOn(tester);
 
-        expect(chipOf(tester), 'Claude · high');
-      });
+          await tapInCard(tester, 'high');
+
+          await restOn(tester, newChatDoor);
+
+          expect(tipOf(tester), 'Claude · high');
+        },
+      );
 
       testWidgets('when you pick Sonnet and send its first message, '
           'then its agent is started on Sonnet alone, at its own effort.', (
@@ -587,15 +666,17 @@ void main() {
               ],
       );
 
-      testWidgets('when it opens, '
-          'then its third chip reads Sonnet.', (tester) async {
+      testWidgets('when it opens and the pointer rests on its avatar, '
+          'then its tip says coordinator · Claude · Sonnet.', (tester) async {
         await openCoordinatorChat(tester, backend);
 
-        expect(chipOf(tester), 'Sonnet');
+        await restOn(tester, newChatDoor);
+
+        expect(tipOf(tester), 'coordinator · Claude · Sonnet');
       });
 
-      testWidgets('when you open its third chip, '
-          'then its card marks Sonnet and no effort.', (tester) async {
+      testWidgets('when you open its card, '
+          'then it marks Sonnet and no effort.', (tester) async {
         await openCoordinatorChat(tester, backend);
 
         await openRunsOn(tester);
@@ -606,7 +687,7 @@ void main() {
         );
       });
 
-      testWidgets('when you open its third chip, '
+      testWidgets('when you open its card, '
           "then its foot names Sonnet as the role's.", (tester) async {
         await openCoordinatorChat(tester, backend);
 
@@ -648,15 +729,17 @@ void main() {
               ],
       );
 
-      testWidgets('when it opens, '
-          'then its third chip reads Claude · max.', (tester) async {
+      testWidgets('when it opens and the pointer rests on its avatar, '
+          'then its tip says coordinator · Claude · max.', (tester) async {
         await openCoordinatorChat(tester, backend);
 
-        expect(chipOf(tester), 'Claude · max');
+        await restOn(tester, newChatDoor);
+
+        expect(tipOf(tester), 'coordinator · Claude · max');
       });
 
-      testWidgets('when you open its third chip, '
-          'then its card marks max and no model.', (tester) async {
+      testWidgets('when you open its card, '
+          'then it marks max and no model.', (tester) async {
         await openCoordinatorChat(tester, backend);
 
         await openRunsOn(tester);
@@ -664,7 +747,7 @@ void main() {
         expect([for (final row in rowsOf(tester)) row.chosen], [null, 'max']);
       });
 
-      testWidgets('when you open its third chip, '
+      testWidgets('when you open its card, '
           "then its foot names Claude · max as the role's.", (tester) async {
         await openCoordinatorChat(tester, backend);
 

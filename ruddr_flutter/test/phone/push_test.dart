@@ -219,7 +219,7 @@ void main() {
 
   testWidgets('Given Home, '
       'when you tap +, '
-      'then a new chat is pushed, New chat over its project and role chips.', (
+      'then a new chat is pushed, New chat over its project chip.', (
     tester,
   ) async {
     setPhoneDrawingSize(tester);
@@ -233,12 +233,10 @@ void main() {
     await settle(tester);
 
     final title = tester.getRect(onChat(find.text('New chat')));
-    for (final chip in ['pebble_sync', 'No role']) {
-      final rect = tester.getRect(
-        onChat(find.widgetWithText(HeaderChip, chip)),
-      );
-      expect(rect.top, greaterThanOrEqualTo(title.bottom));
-    }
+    final chip = tester.getRect(
+      onChat(find.widgetWithText(HeaderChip, 'pebble_sync')),
+    );
+    expect(chip.top, greaterThanOrEqualTo(title.bottom));
   });
 
   group('Given a new chat pushed over Home,', () {
@@ -259,7 +257,7 @@ void main() {
       expect(rowOf('New chat · pebble_sync'), findsNothing);
     });
 
-    testWidgets('when you tap its role chip, '
+    testWidgets('when you tap its project chip, '
         'then its menu rises as a sheet to the screen\'s foot.', (
       tester,
     ) async {
@@ -272,7 +270,7 @@ void main() {
       await chooseNewChat(tester);
       await settle(tester);
 
-      await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+      await tester.tap(find.widgetWithText(HeaderChip, 'pebble_sync'));
       await settle(tester);
 
       final menu = find.byType(MenuPanel);
@@ -315,7 +313,7 @@ void main() {
   group(
     'Given a new chat pushed over Home between a 24 px status bar and a 16 px navigation bar,',
     () {
-      testWidgets('when you open its role menu, '
+      testWidgets('when you open its project menu, '
           'then its scrim covers the whole screen, bars and all.', (
         tester,
       ) async {
@@ -330,7 +328,7 @@ void main() {
         await chooseNewChat(tester);
         await settle(tester);
 
-        await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+        await tester.tap(find.widgetWithText(HeaderChip, 'pebble_sync'));
         await settle(tester);
 
         expect(
@@ -344,7 +342,7 @@ void main() {
         );
       });
 
-      testWidgets('when you open its role menu, '
+      testWidgets('when you open its project menu, '
           'then its menu\'s ground runs under the navigation bar.', (
         tester,
       ) async {
@@ -359,7 +357,7 @@ void main() {
         await chooseNewChat(tester);
         await settle(tester);
 
-        await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+        await tester.tap(find.widgetWithText(HeaderChip, 'pebble_sync'));
         await settle(tester);
 
         expect(

@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
+import 'package:ruddr_flutter/src/widgets/stair_slider.dart';
 
 import '../shell/agent_card_test.dart' show agentAvatar;
 import '../shell/page_margin_test.dart' show twoNotesBackend, webWith;
@@ -219,7 +220,7 @@ void main() {
 
       testWidgets(
         "when the app bar's avatar is tapped, "
-        "then its sheet's title is the coordinator's avatar, coordinator at a sheet's title's size, then Claude.",
+        "then its sheet's title is the coordinator's avatar, coordinator at a sheet's title's size, then in herdr.",
         (tester) async {
           await openPicker(tester);
 
@@ -232,7 +233,7 @@ void main() {
             matching: find.text('coordinator'),
           );
           final agent = tester.getRect(
-            find.descendant(of: title, matching: find.text('Claude')),
+            find.descendant(of: title, matching: find.text('in herdr')),
           );
           expect(
             (
@@ -248,42 +249,38 @@ void main() {
 
       testWidgets(
         "when the app bar's avatar is tapped, "
-        "then its models' and efforts' rows of tabs are a sheet's tabs tall, a sheet's side in from its edges.",
+        "then its rows' labels stand a sheet's side in from its edge, its models' tabs a sheet's tabs tall, and its models and efforts end a sheet's side in from its other edge.",
         (tester) async {
           await openPicker(tester);
 
-          final sheet = tester.getRect(find.byType(AgentCard));
-          final rows = tester
-              .widgetList(
-                find.descendant(
-                  of: find.byType(RunsOnRows),
-                  matching: find.byType(Tabs<String?>),
-                ),
-              )
-              .toList();
+          final card = find.byType(AgentCard);
+          final sheet = tester.getRect(card);
+          final label = tester.getRect(
+            find.descendant(of: card, matching: find.text('Model')),
+          );
+          final models = find
+              .descendant(of: card, matching: find.byType(Tabs<String?>))
+              .first;
+          final efforts = tester.getRect(
+            find.descendant(of: card, matching: find.byType(StairSlider)),
+          );
           expect(
-            [
-              for (final row in rows)
-                switch (tester.getRect(find.byWidget(row))) {
-                  final rect => (
-                    // The chosen tab's mark, as tall as its row's tabs.
-                    tester
-                        .getSize(
-                          find.descendant(
-                            of: find.byWidget(row),
-                            matching: find.byType(TabMark),
-                          ),
-                        )
-                        .height,
-                    inApp(rect.left - sheet.left),
-                    inApp(sheet.right - rect.right),
-                  ),
-                },
-            ],
-            [
-              for (var i = 0; i < 2; i++)
-                (SheetSizes.tabs, SheetSizes.side, SheetSizes.side),
-            ],
+            (
+              label: inApp(label.left - sheet.left),
+              tabs: tester
+                  .getSize(
+                    find.descendant(of: models, matching: find.byType(TabMark)),
+                  )
+                  .height,
+              models: inApp(sheet.right - tester.getRect(models).right),
+              efforts: inApp(sheet.right - efforts.right),
+            ),
+            (
+              label: SheetSizes.side,
+              tabs: SheetSizes.tabs,
+              models: SheetSizes.side,
+              efforts: SheetSizes.side,
+            ),
           );
         },
       );
@@ -471,59 +468,55 @@ void main() {
     },
   );
 
-  group(
-    "Given a new chat on the phone, its server's coordinator on Claude running Opus · max,",
-    () {
-      Future<void> startNewChat(WidgetTester tester) async {
-        setPhoneDrawingSize(tester);
-        await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
-        await chooseNewChat(tester);
-        await settle(tester);
-      }
+  group('Given a new chat on the phone in pebble_sync,', () {
+    Future<void> startNewChat(WidgetTester tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+      await chooseNewChat(tester);
+      await settle(tester);
+    }
 
-      testWidgets('when it shows, '
-          'then its three chips stand side by side in a row of their own '
-          'under its app bar.', (tester) async {
+    testWidgets(
+      'when it shows, '
+      'then its project chip stands alone under its app bar, as its role and agent moved into its card.',
+      (tester) async {
         await startNewChat(tester);
 
         final bar = tester.getRect(find.byType(PhoneAppBar));
-        final chips = [
-          for (final chip in tester.widgetList(find.byType(HeaderChip)))
-            tester.getRect(find.byWidget(chip)),
-        ];
         expect(
-          (
-            count: chips.length,
-            under: chips.every((chip) => chip.top > bar.bottom),
-            row: chips.every((chip) => chip.top == chips.first.top),
-            inOrder:
-                chips[0].right < chips[1].left &&
-                chips[1].right < chips[2].left,
-            apart:
-                inApp(chips[1].left - chips[0].right) ==
-                inApp(chips[2].left - chips[1].right),
-          ),
-          (count: 3, under: true, row: true, inOrder: true, apart: true),
+          [
+            for (final chip in tester.widgetList<HeaderChip>(
+              find.byType(HeaderChip),
+            ))
+              chip.label,
+          ],
+          ['pebble_sync'],
         );
-      });
-
-      testWidgets('when it shows, '
-          "then its chips' words are the theme's middle size.", (tester) async {
-        await startNewChat(tester);
-
         expect(
-          wordsOf(
-            tester,
-            find.descendant(
-              of: find.byType(HeaderChip).at(1),
-              matching: find.byType(Text),
-            ),
-          ),
-          FontSizes.m,
+          tester.getRect(find.byType(HeaderChip)).top,
+          greaterThan(bar.bottom),
         );
-      });
-    },
-  );
+      },
+    );
+
+    testWidgets('when it shows, '
+        "then its project chip's words are the theme's middle size.", (
+      tester,
+    ) async {
+      await startNewChat(tester);
+
+      expect(
+        wordsOf(
+          tester,
+          find.descendant(
+            of: find.byType(HeaderChip),
+            matching: find.byType(Text),
+          ),
+        ),
+        FontSizes.m,
+      );
+    });
+  });
 
   group('Given the phone sheets drawn on design page 21,', () {
     // Captures beside the page's states, light and dark, over a bar.

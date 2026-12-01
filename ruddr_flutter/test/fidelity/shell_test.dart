@@ -3,7 +3,6 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
-import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,13 +12,13 @@ import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
+import '../shell/agent_card_test.dart' show openRoles;
 
-/// Opens a new chat from Search with + and opens its role chip, as the page
-/// draws the new state.
+/// Opens a new chat from Search with +, then its card from its avatar and
+/// the card's roles, as the page draws the new state.
 Future<void> openNewChatsRoles(
   WidgetTester tester, {
   required ChatId from,
-  required String role,
 }) async {
   openChat(tester, from);
   await tester.pump();
@@ -29,9 +28,8 @@ Future<void> openNewChatsRoles(
   await tester.pump();
   await tester.pump();
   await tester.pump(motionLimit);
-  await tester.tap(find.widgetWithText(HeaderChip, role));
-  await tester.pump();
-  await tester.pump(motionLimit);
+  await openRunsOn(tester);
+  await openRoles(tester);
   await tester.pump();
 }
 
@@ -440,7 +438,7 @@ void main() {
       frame: FakeFrame(),
       seeds: () => 'as56',
     );
-    await openNewChatsRoles(tester, from: ChatState.search.id, role: 'No role');
+    await openNewChatsRoles(tester, from: ChatState.search.id);
 
     final size = await captureWindow(tester, 'new.light');
 
@@ -458,7 +456,7 @@ void main() {
       frame: FakeFrame(),
       seeds: () => 'as56',
     );
-    await openNewChatsRoles(tester, from: ChatState.search.id, role: 'No role');
+    await openNewChatsRoles(tester, from: ChatState.search.id);
 
     final size = await captureWindow(tester, 'new.dark');
 

@@ -8,7 +8,8 @@ import 'package:ruddr_flutter/src/model/change.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
-import 'package:ruddr_flutter/src/shell/agent_card.dart';
+import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show AvatarButton;
+import 'package:ruddr_flutter/src/shell/new_chat_face.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
@@ -23,7 +24,6 @@ import 'package:ruddr_flutter/src/theme/form_factor.dart';
 import 'package:ruddr_flutter/src/shell/time.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
-import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:ruddr_flutter/src/widgets/state_fade.dart';
@@ -191,17 +191,17 @@ Future<void> showProject(
   await tester.pump();
 }
 
-/// A new chat's third chip, what it will run on, which opens its card with
-/// Runs on (design page 12, new).
-Finder get runsOnChip => find.descendant(
-  of: find.byType(RunsOnChip),
-  matching: find.byType(HeaderChip),
+/// A new chat's avatar in its header, the door to its card, as a running
+/// chat's is (picker.md, *A new chat*; A140).
+Finder get newChatDoor => find.descendant(
+  of: find.byType(NewChatFace),
+  matching: find.byType(AvatarButton),
 );
 
-/// Opens the new chat's third chip, and waits for its card, with Runs on,
-/// to grow, or its sheet to rise on the phone.
+/// Opens the new chat's card from its avatar, and waits for it to grow, or
+/// its sheet to rise on the phone.
 Future<void> openRunsOn(WidgetTester tester) async {
-  await tester.tap(runsOnChip);
+  await tester.tap(newChatDoor);
   await tester.pump();
   await tester.pump(motionLimit);
 }

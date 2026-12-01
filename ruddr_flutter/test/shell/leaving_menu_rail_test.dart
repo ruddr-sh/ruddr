@@ -10,13 +10,13 @@ import 'chat_keyboard_races_test.dart' as races;
 import 'leaving_chat_test.dart' as leaving;
 
 void main() {
-  testWidgets('Given Search held down on the rail beside a new chat menu, '
+  testWidgets("Given Search held down on the rail beside a new chat's card, "
       'when another finger opens Retry fix before Search is released, '
       'then releasing Search still opens it.', (tester) async {
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
     await tapPlus(tester);
     await tester.pump(motionLimit);
-    await tester.tap(find.text('No role'));
+    await tester.tap(newChatDoor);
     await tester.pump();
     await tester.pump(motionLimit);
     final store = races.containerOf(tester);

@@ -16,6 +16,7 @@ import '../support/phone.dart';
 import '../support/phone_screen.dart';
 import '../support/system.dart';
 import '../shell/queue_test.dart' show inThread;
+import '../shell/agent_card_test.dart' show openRoles;
 
 /// Finds the row whose first line reads [line]: a chat's name and project.
 Finder rowOf(String line) =>
@@ -456,7 +457,7 @@ void main() {
   });
 
   testWidgets(
-    'Given a new chat\'s role menu open on the phone in the light theme, '
+    "Given a new chat's card open on the phone, its roles dropped down, in the light theme, "
     'when the screen is captured, '
     'then the capture is the size of the phone\'s screen.',
     (tester) async {
@@ -471,9 +472,8 @@ void main() {
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump();
-      await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
-      await tester.pump();
-      await tester.pump(motionLimit);
+      await openRunsOn(tester);
+      await openRoles(tester);
       await tester.pump();
 
       final size = await captureWindow(tester, 'new-role.light');
@@ -483,7 +483,7 @@ void main() {
   );
 
   testWidgets(
-    'Given a new chat\'s role menu open on the phone in the dark theme, '
+    "Given a new chat's card open on the phone, its roles dropped down, in the dark theme, "
     'when the screen is captured, '
     'then the capture is the size of the phone\'s screen.',
     (tester) async {
@@ -498,9 +498,8 @@ void main() {
       await tester.pump();
       await tester.pump(motionLimit);
       await tester.pump();
-      await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
-      await tester.pump();
-      await tester.pump(motionLimit);
+      await openRunsOn(tester);
+      await openRoles(tester);
       await tester.pump();
 
       final size = await captureWindow(tester, 'new-role.dark');

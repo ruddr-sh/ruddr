@@ -4,7 +4,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/role.dart';
-import 'package:ruddr_flutter/src/widgets/chips.dart';
+import 'package:ruddr_flutter/src/shell/agent_card.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
@@ -19,6 +19,9 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
+import '../support/templates.dart' show inRolesView;
+import 'agent_card_test.dart' as card show openRoles, roleMenu;
+import 'agent_card_test.dart' show agentValue, chooseAgent, roleValueOf;
 import 'new_chat_test.dart' as fresh;
 
 /// A backend whose roles come once the test lets them, as a slow server's
@@ -96,9 +99,9 @@ List<String> menuItems(WidgetTester tester) => [
 Finder checkOn(String label) =>
     find.descendant(of: fresh.item(label), matching: findGlyph(Glyphs.check));
 
-/// What the open card's Runs on has chosen.
+/// The agent the open card's Agent row names.
 AgentKind runsOn(WidgetTester tester) =>
-    tester.widget<Tabs<AgentKind>>(find.byType(Tabs<AgentKind>)).chosen;
+    tester.widget<AgentValue>(agentValue).agent.kind;
 
 /// How far what holds the menu item that reads [label] has opened, from 0
 /// to 1.
@@ -114,11 +117,17 @@ double opened(WidgetTester tester, String label) => tester
     .sizeFactor
     .value;
 
-/// Opens the role chip that reads [label], and waits for its menu to grow.
-Future<void> openRoles(WidgetTester tester, String label) async {
-  await tester.tap(fresh.chip(label));
-  await tester.pump();
-  await tester.pump(motionLimit);
+/// Opens the new chat's card from its avatar, unless it's open, and waits
+/// for it to grow.
+Future<void> showCard(WidgetTester tester) async {
+  if (find.byType(NewChatCard).evaluate().isEmpty) await openRunsOn(tester);
+}
+
+/// Opens the new chat's card, unless it's open, then its roles, and waits
+/// for them to drop down.
+Future<void> openRoles(WidgetTester tester) async {
+  await showCard(tester);
+  await card.openRoles(tester);
 }
 
 /// Closes the open menu or card with Escape, and waits for it to fold.
@@ -138,11 +147,53 @@ Future<void> choose(WidgetTester tester, String label) async {
 }
 
 void main() {
-  group(
-    'Given a new chat opened from Search, on a server with its shipped roles,',
-    () {
-      testWidgets('when you choose Reviewer in its role menu, '
-          'then its role chip reads Reviewer.', (tester) async {
+  group('Given a new chat opened from Search, on a server with its shipped roles,', () {
+    testWidgets('when you choose Reviewer from the roles on its card, '
+        'then the Role row on its card reads Reviewer.', (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.atRest,
+        roleFiles: FakeBackend.shippedRoles,
+      );
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await fresh.showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+      await openRoles(tester);
+
+      await choose(tester, 'Reviewer');
+
+      expect(roleValueOf(tester), 'Reviewer');
+    });
+
+    testWidgets('when you choose Reviewer from the roles on its card, '
+        'then the roles fold away, and its card stays open.', (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.atRest,
+        roleFiles: FakeBackend.shippedRoles,
+      );
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await fresh.showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+      await openRoles(tester);
+
+      await choose(tester, 'Reviewer');
+
+      expect(
+        (
+          roles: card.roleMenu.evaluate().length,
+          card: find.byType(NewChatCard).evaluate().length,
+        ),
+        (roles: 0, card: 1),
+      );
+    });
+
+    testWidgets(
+      'when you choose Reviewer from the roles on its card and open it again, '
+      'then Reviewer is checked.',
+      (tester) async {
         final backend = FakeBackend(
           chats: ChatState.atRest,
           roleFiles: FakeBackend.shippedRoles,
@@ -152,15 +203,20 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await openRoles(tester, 'No role');
+        await openRoles(tester);
 
         await choose(tester, 'Reviewer');
+        await openRoles(tester);
 
-        expect(fresh.chip('Reviewer'), findsOneWidget);
-      });
+        expect(checkOn('Reviewer'), findsOneWidget);
+        expect(checkOn('Coordinator'), findsNothing);
+      },
+    );
 
-      testWidgets('when you choose Reviewer in its role menu, '
-          'then the menu closes.', (tester) async {
+    testWidgets(
+      'when you choose Reviewer from the roles on its card , '
+      'then the Agent row on its card reads Codex, the agent the reviewer\'s file names.',
+      (tester) async {
         final backend = FakeBackend(
           chats: ChatState.atRest,
           roleFiles: FakeBackend.shippedRoles,
@@ -170,190 +226,42 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await openRoles(tester, 'No role');
+        await openRoles(tester);
 
         await choose(tester, 'Reviewer');
-
-        expect(find.byType(MenuPanel), findsNothing);
-      });
-
-      testWidgets(
-        'when you choose Reviewer in its role menu and open it again, '
-        'then Reviewer is checked.',
-        (tester) async {
-          final backend = FakeBackend(
-            chats: ChatState.atRest,
-            roleFiles: FakeBackend.shippedRoles,
-          );
-          await pumpApp(tester, backend: backend, seeds: () => 'as56');
-          await fresh.showChat(tester, ChatState.search.id);
-          await tapPlus(tester);
-          await tester.pump(motionLimit);
-          await tester.pump();
-          await openRoles(tester, 'No role');
-
-          await choose(tester, 'Reviewer');
-          await openRoles(tester, 'Reviewer');
-
-          expect(checkOn('Reviewer'), findsOneWidget);
-          expect(checkOn('Coordinator'), findsNothing);
-        },
-      );
-
-      testWidgets(
-        'when you choose Reviewer in its role menu and open its third chip, '
-        'then Runs on has Codex chosen, the agent the reviewer\'s file names.',
-        (tester) async {
-          final backend = FakeBackend(
-            chats: ChatState.atRest,
-            roleFiles: FakeBackend.shippedRoles,
-          );
-          await pumpApp(tester, backend: backend, seeds: () => 'as56');
-          await fresh.showChat(tester, ChatState.search.id);
-          await tapPlus(tester);
-          await tester.pump(motionLimit);
-          await tester.pump();
-          await openRoles(tester, 'No role');
-
-          await choose(tester, 'Reviewer');
-          await openRunsOn(tester);
-
-          expect(runsOn(tester), AgentKind.codex);
-        },
-      );
-
-      testWidgets('when you choose Reviewer in its role menu, '
-          'then the chat area says your first message starts its reviewer.', (
-        tester,
-      ) async {
-        final backend = FakeBackend(
-          chats: ChatState.atRest,
-          roleFiles: FakeBackend.shippedRoles,
-        );
-        await pumpApp(tester, backend: backend, seeds: () => 'as56');
-        await fresh.showChat(tester, ChatState.search.id);
-        await tapPlus(tester);
-        await tester.pump(motionLimit);
-        await tester.pump();
-        await openRoles(tester, 'No role');
-
-        await choose(tester, 'Reviewer');
-
-        expect(
-          fresh.inChatArea("Your first message starts this chat's reviewer."),
-          findsOneWidget,
-        );
-      });
-
-      testWidgets(
-        'when you choose Reviewer in its role menu and send its first message, '
-        'then its reviewer starts on Codex.',
-        (tester) async {
-          final backend = FakeBackend(
-            chats: ChatState.atRest,
-            roleFiles: FakeBackend.shippedRoles,
-          );
-          await pumpApp(tester, backend: backend, seeds: () => 'as56');
-          await fresh.showChat(tester, ChatState.search.id);
-          await tapPlus(tester);
-          await tester.pump(motionLimit);
-          await tester.pump();
-          await openRoles(tester, 'No role');
-
-          await choose(tester, 'Reviewer');
-          await fresh.sendFromComposer(tester, 'Review the change below.');
-          await tester.pump();
-
-          expect(
-            [
-              for (final (kind, _, _, _, role) in backend.launched)
-                (kind, role),
-            ],
-            [(AgentKind.codex, 'reviewer')],
-          );
-        },
-      );
-
-      testWidgets(
-        'when you choose Reviewer and Claude in Runs on, and send its first message, '
-        'then its reviewer starts on Claude.',
-        (tester) async {
-          final backend = FakeBackend(
-            chats: ChatState.atRest,
-            roleFiles: FakeBackend.shippedRoles,
-          );
-          await pumpApp(tester, backend: backend, seeds: () => 'as56');
-          await fresh.showChat(tester, ChatState.search.id);
-          await tapPlus(tester);
-          await tester.pump(motionLimit);
-          await tester.pump();
-          await openRoles(tester, 'No role');
-
-          await choose(tester, 'Reviewer');
-          await openRunsOn(tester);
-          await choose(tester, 'Claude');
-          await closeMenu(tester);
-          await fresh.sendFromComposer(tester, 'Review the change below.');
-          await tester.pump();
-
-          expect(
-            [
-              for (final (kind, _, _, _, role) in backend.launched)
-                (kind, role),
-            ],
-            [(AgentKind.claude, 'reviewer')],
-          );
-        },
-      );
-
-      testWidgets(
-        'when you choose Codex in Runs on and Implementer after it, '
-        'then Runs on has Claude chosen, the agent the implementer\'s file names.',
-        (tester) async {
-          final backend = FakeBackend(
-            chats: ChatState.atRest,
-            roleFiles: FakeBackend.shippedRoles,
-          );
-          await pumpApp(tester, backend: backend, seeds: () => 'as56');
-          await fresh.showChat(tester, ChatState.search.id);
-          await tapPlus(tester);
-          await tester.pump(motionLimit);
-          await tester.pump();
-          await openRunsOn(tester);
-
-          await choose(tester, 'Codex');
-          await closeMenu(tester);
-          await openRoles(tester, 'No role');
-          await choose(tester, 'Implementer');
-          await openRunsOn(tester);
-
-          expect(runsOn(tester), AgentKind.claude);
-        },
-      );
-
-      testWidgets('when you choose Reviewer and No role after it, '
-          'then Runs on keeps Codex.', (tester) async {
-        final backend = FakeBackend(
-          chats: ChatState.atRest,
-          roleFiles: FakeBackend.shippedRoles,
-        );
-        await pumpApp(tester, backend: backend, seeds: () => 'as56');
-        await fresh.showChat(tester, ChatState.search.id);
-        await tapPlus(tester);
-        await tester.pump(motionLimit);
-        await tester.pump();
-        await openRoles(tester, 'No role');
-
-        await choose(tester, 'Reviewer');
-        await openRoles(tester, 'Reviewer');
-        await choose(tester, 'No role');
-        await openRunsOn(tester);
+        await showCard(tester);
 
         expect(runsOn(tester), AgentKind.codex);
-      });
+      },
+    );
 
-      testWidgets('when you choose No role in its role menu, '
-          'then its role chip reads No role.', (tester) async {
+    testWidgets('when you choose Reviewer from the roles on its card, '
+        'then the chat area says your first message starts its reviewer.', (
+      tester,
+    ) async {
+      final backend = FakeBackend(
+        chats: ChatState.atRest,
+        roleFiles: FakeBackend.shippedRoles,
+      );
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await fresh.showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+      await openRoles(tester);
+
+      await choose(tester, 'Reviewer');
+
+      expect(
+        fresh.inChatArea("Your first message starts this chat's reviewer."),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+      'when you choose Reviewer from the roles on its card and send its first message, '
+      'then its reviewer starts on Codex.',
+      (tester) async {
         final backend = FakeBackend(
           chats: ChatState.atRest,
           roleFiles: FakeBackend.shippedRoles,
@@ -363,71 +271,166 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await openRoles(tester, 'No role');
+        await openRoles(tester);
 
-        await choose(tester, 'No role');
-
-        expect(fresh.chip('No role'), findsOneWidget);
-      });
-
-      testWidgets('when you choose No role in its role menu, '
-          'then the chat area says your first message starts its agent.', (
-        tester,
-      ) async {
-        final backend = FakeBackend(
-          chats: ChatState.atRest,
-          roleFiles: FakeBackend.shippedRoles,
-        );
-        await pumpApp(tester, backend: backend, seeds: () => 'as56');
-        await fresh.showChat(tester, ChatState.search.id);
-        await tapPlus(tester);
-        await tester.pump(motionLimit);
+        await choose(tester, 'Reviewer');
+        await fresh.sendFromComposer(tester, 'Review the change below.');
         await tester.pump();
-        await openRoles(tester, 'No role');
-
-        await choose(tester, 'No role');
 
         expect(
-          fresh.inChatArea("Your first message starts this chat's agent."),
-          findsOneWidget,
+          [for (final (kind, _, _, _, role) in backend.launched) (kind, role)],
+          [(AgentKind.codex, 'reviewer')],
         );
-      });
+      },
+    );
 
-      testWidgets(
-        'when you choose No role in its role menu and send its first message, '
-        'then its agent starts on Claude, in no role.',
-        (tester) async {
-          final backend = FakeBackend(
-            chats: ChatState.atRest,
-            roleFiles: FakeBackend.shippedRoles,
-          );
-          await pumpApp(tester, backend: backend, seeds: () => 'as56');
-          await fresh.showChat(tester, ChatState.search.id);
-          await tapPlus(tester);
-          await tester.pump(motionLimit);
-          await tester.pump();
-          await openRoles(tester, 'No role');
+    testWidgets(
+      'when you choose Reviewer and Claude as its agent, and send its first message, '
+      'then its reviewer starts on Claude.',
+      (tester) async {
+        final backend = FakeBackend(
+          chats: ChatState.atRest,
+          roleFiles: FakeBackend.shippedRoles,
+        );
+        await pumpApp(tester, backend: backend, seeds: () => 'as56');
+        await fresh.showChat(tester, ChatState.search.id);
+        await tapPlus(tester);
+        await tester.pump(motionLimit);
+        await tester.pump();
+        await openRoles(tester);
 
-          await choose(tester, 'No role');
-          await fresh.sendFromComposer(tester, 'Next: the empty state.');
-          await tester.pump();
+        await choose(tester, 'Reviewer');
+        await showCard(tester);
+        await chooseAgent(tester, 'Claude');
+        await closeMenu(tester);
+        await fresh.sendFromComposer(tester, 'Review the change below.');
+        await tester.pump();
 
-          expect(
-            [
-              for (final (kind, _, _, _, role) in backend.launched)
-                (kind, role),
-            ],
-            [(AgentKind.claude, null)],
-          );
-        },
+        expect(
+          [for (final (kind, _, _, _, role) in backend.launched) (kind, role)],
+          [(AgentKind.claude, 'reviewer')],
+        );
+      },
+    );
+
+    testWidgets(
+      'when you choose Codex as its agent and Implementer after it, '
+      'then the Agent row on its card reads Claude, the agent the implementer\'s file names.',
+      (tester) async {
+        final backend = FakeBackend(
+          chats: ChatState.atRest,
+          roleFiles: FakeBackend.shippedRoles,
+        );
+        await pumpApp(tester, backend: backend, seeds: () => 'as56');
+        await fresh.showChat(tester, ChatState.search.id);
+        await tapPlus(tester);
+        await tester.pump(motionLimit);
+        await tester.pump();
+        await showCard(tester);
+
+        await chooseAgent(tester, 'Codex');
+        await closeMenu(tester);
+        await openRoles(tester);
+        await choose(tester, 'Implementer');
+        await showCard(tester);
+
+        expect(runsOn(tester), AgentKind.claude);
+      },
+    );
+
+    testWidgets('when you choose Reviewer and No role after it, '
+        'then the Agent row on its card keeps Codex.', (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.atRest,
+        roleFiles: FakeBackend.shippedRoles,
       );
-    },
-  );
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await fresh.showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+      await openRoles(tester);
+
+      await choose(tester, 'Reviewer');
+      await openRoles(tester);
+      await choose(tester, 'No role');
+      await showCard(tester);
+
+      expect(runsOn(tester), AgentKind.codex);
+    });
+
+    testWidgets('when you choose No role from the roles on its card, '
+        'then the Role row on its card reads Add a role.', (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.atRest,
+        roleFiles: FakeBackend.shippedRoles,
+      );
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await fresh.showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+      await openRoles(tester);
+
+      await choose(tester, 'No role');
+
+      expect(roleValueOf(tester), 'Add a role');
+    });
+
+    testWidgets('when you choose No role from the roles on its card, '
+        'then the chat area says your first message starts its agent.', (
+      tester,
+    ) async {
+      final backend = FakeBackend(
+        chats: ChatState.atRest,
+        roleFiles: FakeBackend.shippedRoles,
+      );
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await fresh.showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+      await openRoles(tester);
+
+      await choose(tester, 'No role');
+
+      expect(
+        fresh.inChatArea("Your first message starts this chat's agent."),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+      'when you choose No role from the roles on its card and send its first message, '
+      'then its agent starts on Claude, in no role.',
+      (tester) async {
+        final backend = FakeBackend(
+          chats: ChatState.atRest,
+          roleFiles: FakeBackend.shippedRoles,
+        );
+        await pumpApp(tester, backend: backend, seeds: () => 'as56');
+        await fresh.showChat(tester, ChatState.search.id);
+        await tapPlus(tester);
+        await tester.pump(motionLimit);
+        await tester.pump();
+        await openRoles(tester);
+
+        await choose(tester, 'No role');
+        await fresh.sendFromComposer(tester, 'Next: the empty state.');
+        await tester.pump();
+
+        expect(
+          [for (final (kind, _, _, _, role) in backend.launched) (kind, role)],
+          [(AgentKind.claude, null)],
+        );
+      },
+    );
+  });
 
   testWidgets(
     'Given a new chat on the phone, pushed over Home, on a server with its shipped roles, '
-    'when you choose Reviewer in its role sheet, '
-    'then its role chip reads Reviewer.',
+    'when you choose Reviewer from the roles on its card, '
+    'then the Role row on its card reads Reviewer.',
     (tester) async {
       setPhoneDrawingSize(tester);
       await pumpApp(
@@ -439,21 +442,20 @@ void main() {
       );
       await chooseNewChat(tester);
       await settle(tester);
-      await tester.tap(fresh.chip('No role'));
-      await settle(tester);
+      await openRoles(tester);
 
       await tester.tap(fresh.item('Reviewer'));
       await settle(tester);
 
-      expect(fresh.chip('Reviewer'), findsOneWidget);
+      expect(roleValueOf(tester), 'Reviewer');
     },
   );
 
   group(
     'Given the phone at Home, on a server with its shipped roles, the coordinator\'s among them,',
     () {
-      testWidgets('when New chat is chosen from Home\'s +, '
-          'then its role chip reads No role.', (tester) async {
+      testWidgets('when New chat is chosen from Home\'s + and its card opens, '
+          'then the Role row on its card reads Add a role.', (tester) async {
         setPhoneDrawingSize(tester);
         await pumpApp(
           tester,
@@ -465,8 +467,9 @@ void main() {
 
         await chooseNewChat(tester);
         await settle(tester);
+        await showCard(tester);
 
-        expect(fresh.chip('No role'), findsOneWidget);
+        expect(roleValueOf(tester), 'Add a role');
       });
 
       testWidgets(
@@ -492,8 +495,8 @@ void main() {
   );
 
   group('Given a server whose roles have no coordinator\'s,', () {
-    testWidgets('when you open a new chat from Search, '
-        'then its role chip reads No role.', (tester) async {
+    testWidgets('when you open a new chat from Search and its card, '
+        'then the Role row on its card reads Add a role.', (tester) async {
       final backend = FakeBackend(
         chats: ChatState.atRest,
         roleFiles: const [
@@ -506,32 +509,39 @@ void main() {
       await tapPlus(tester);
       await tester.pump(motionLimit);
       await tester.pump();
+      await showCard(tester);
 
-      expect(fresh.chip('No role'), findsOneWidget);
+      expect(roleValueOf(tester), 'Add a role');
     });
 
-    testWidgets('when you open a new chat from Search and its role chip, '
-        'then it offers No role, checked, and the server\'s roles.', (
-      tester,
-    ) async {
-      final backend = FakeBackend(
-        chats: ChatState.atRest,
-        roleFiles: const [
-          Role(name: 'implementer', agent: AgentKind.claude),
-          Role(name: 'reviewer', agent: AgentKind.codex),
-        ],
-      );
-      await pumpApp(tester, backend: backend, seeds: () => 'as56');
-      await fresh.showChat(tester, ChatState.search.id);
-      await tapPlus(tester);
-      await tester.pump(motionLimit);
-      await tester.pump();
+    testWidgets(
+      'when you open a new chat from Search and the roles on its card, '
+      'then it offers No role, checked, and the server\'s roles.',
+      (tester) async {
+        final backend = FakeBackend(
+          chats: ChatState.atRest,
+          roleFiles: const [
+            Role(name: 'implementer', agent: AgentKind.claude),
+            Role(name: 'reviewer', agent: AgentKind.codex),
+          ],
+        );
+        await pumpApp(tester, backend: backend, seeds: () => 'as56');
+        await fresh.showChat(tester, ChatState.search.id);
+        await tapPlus(tester);
+        await tester.pump(motionLimit);
+        await tester.pump();
 
-      await openRoles(tester, 'No role');
+        await openRoles(tester);
 
-      expect(menuItems(tester), ['No role', 'Implementer', 'Reviewer']);
-      expect(checkOn('No role'), findsOneWidget);
-    });
+        expect(menuItems(tester), [
+          'No role',
+          'Implementer',
+          'Reviewer',
+          'Roles and teams…',
+        ]);
+        expect(checkOn('No role'), findsOneWidget);
+      },
+    );
 
     testWidgets(
       'when you open a new chat from Search and send its first message, '
@@ -564,8 +574,8 @@ void main() {
     ];
 
     testWidgets(
-      'when you open a new chat from Search, choose Coordinator in its role menu and open its third chip, '
-      'then Runs on has Codex chosen.',
+      'when you open a new chat from Search, choose Coordinator from the roles on its card , '
+      'then the Agent row on its card reads Codex.',
       (tester) async {
         final backend = FakeBackend(
           chats: ChatState.atRest,
@@ -577,16 +587,16 @@ void main() {
         await tester.pump(motionLimit);
         await tester.pump();
 
-        await openRoles(tester, 'No role');
+        await openRoles(tester);
         await choose(tester, 'Coordinator');
-        await openRunsOn(tester);
+        await showCard(tester);
 
         expect(runsOn(tester), AgentKind.codex);
       },
     );
 
     testWidgets(
-      'when you open a new chat from Search, choose Coordinator in its role menu and send its first message, '
+      'when you open a new chat from Search, choose Coordinator from the roles on its card and send its first message, '
       'then its coordinator starts on Codex.',
       (tester) async {
         final backend = FakeBackend(
@@ -599,7 +609,7 @@ void main() {
         await tester.pump(motionLimit);
         await tester.pump();
 
-        await openRoles(tester, 'No role');
+        await openRoles(tester);
         await choose(tester, 'Coordinator');
         await fresh.sendFromComposer(tester, 'Next: the empty state.');
         await tester.pump();
@@ -613,32 +623,40 @@ void main() {
   });
 
   group('Given a server whose roles are yet to come,', () {
-    testWidgets('when you open a new chat from Search, '
-        'then its role chip reads No role.', (tester) async {
+    testWidgets('when you open a new chat from Search and its card, '
+        'then the Role row on its card reads Add a role.', (tester) async {
       final backend = HeldRoles(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend, seeds: () => 'as56');
       await fresh.showChat(tester, ChatState.search.id);
       await tapPlus(tester);
       await tester.pump(motionLimit);
       await tester.pump();
+      await showCard(tester);
 
-      expect(fresh.chip('No role'), findsOneWidget);
+      expect(roleValueOf(tester), 'Add a role');
     });
 
-    testWidgets('when you open a new chat from Search and its role chip, '
-        'then it offers Coordinator and No role, checked.', (tester) async {
-      final backend = HeldRoles(chats: ChatState.atRest);
-      await pumpApp(tester, backend: backend, seeds: () => 'as56');
-      await fresh.showChat(tester, ChatState.search.id);
-      await tapPlus(tester);
-      await tester.pump(motionLimit);
-      await tester.pump();
+    testWidgets(
+      'when you open a new chat from Search and the roles on its card, '
+      'then it offers Coordinator and No role, checked.',
+      (tester) async {
+        final backend = HeldRoles(chats: ChatState.atRest);
+        await pumpApp(tester, backend: backend, seeds: () => 'as56');
+        await fresh.showChat(tester, ChatState.search.id);
+        await tapPlus(tester);
+        await tester.pump(motionLimit);
+        await tester.pump();
 
-      await openRoles(tester, 'No role');
+        await openRoles(tester);
 
-      expect(menuItems(tester), ['Coordinator', 'No role']);
-      expect(checkOn('No role'), findsOneWidget);
-    });
+        expect(menuItems(tester), [
+          'No role',
+          'Coordinator',
+          'Roles and teams…',
+        ]);
+        expect(checkOn('No role'), findsOneWidget);
+      },
+    );
 
     testWidgets(
       'when you open a new chat from Search and send its first message, '
@@ -663,7 +681,7 @@ void main() {
   });
 
   group(
-    'Given a new chat opened from Search with its role menu open, its server\'s shipped roles yet to come,',
+    'Given a new chat opened from Search with the roles on its card open, its server\'s shipped roles yet to come,',
     () {
       testWidgets('when they come, '
           'then the server\'s other roles start opening in place.', (
@@ -678,7 +696,7 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await openRoles(tester, 'No role');
+        await openRoles(tester);
 
         backend.letThrough();
         await deliver(tester);
@@ -689,7 +707,7 @@ void main() {
 
       testWidgets(
         'when they come, '
-        'then within motion.md\'s limit the menu offers Coordinator, No role, checked, and the server\'s other roles.',
+        'then within motion.md\'s limit the roles offer Coordinator, No role, checked, and the server\'s other roles.',
         (tester) async {
           final backend = HeldRoles(
             chats: ChatState.atRest,
@@ -700,7 +718,7 @@ void main() {
           await tapPlus(tester);
           await tester.pump(motionLimit);
           await tester.pump();
-          await openRoles(tester, 'No role');
+          await openRoles(tester);
 
           backend.letThrough();
           await deliver(tester);
@@ -708,10 +726,11 @@ void main() {
 
           expect(moved, lessThanOrEqualTo(motionLimit));
           expect(menuItems(tester), [
-            'Coordinator',
             'No role',
+            'Coordinator',
             'Implementer',
             'Reviewer',
+            'Roles and teams…',
           ]);
           expect(checkOn('No role'), findsOneWidget);
         },
@@ -720,7 +739,7 @@ void main() {
   );
 
   group(
-    'Given a new chat opened from Search with its role menu open, its server\'s roles yet to come, with no coordinator\'s among them,',
+    'Given a new chat opened from Search with the roles on its card open, its server\'s roles yet to come, with no coordinator\'s among them,',
     () {
       testWidgets('when they come, '
           'then Coordinator starts folding away in place.', (tester) async {
@@ -736,7 +755,7 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await openRoles(tester, 'No role');
+        await openRoles(tester);
 
         backend.letThrough();
         await deliver(tester);
@@ -747,7 +766,7 @@ void main() {
 
       testWidgets(
         'when they come, '
-        'then within motion.md\'s limit the menu offers No role, checked, and the server\'s roles.',
+        'then within motion.md\'s limit the roles offer No role, checked, and the server\'s roles.',
         (tester) async {
           final backend = HeldRoles(
             chats: ChatState.atRest,
@@ -761,20 +780,25 @@ void main() {
           await tapPlus(tester);
           await tester.pump(motionLimit);
           await tester.pump();
-          await openRoles(tester, 'No role');
+          await openRoles(tester);
 
           backend.letThrough();
           await deliver(tester);
           final moved = await settle(tester);
 
           expect(moved, lessThanOrEqualTo(motionLimit));
-          expect(menuItems(tester), ['No role', 'Implementer', 'Reviewer']);
+          expect(menuItems(tester), [
+            'No role',
+            'Implementer',
+            'Reviewer',
+            'Roles and teams…',
+          ]);
           expect(checkOn('No role'), findsOneWidget);
         },
       );
 
       testWidgets('when they come, '
-          'then its role chip reads No role.', (tester) async {
+          'then the Role row on its card reads Add a role.', (tester) async {
         final backend = HeldRoles(
           chats: ChatState.atRest,
           roleFiles: const [
@@ -787,19 +811,19 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await openRoles(tester, 'No role');
+        await openRoles(tester);
 
         backend.letThrough();
         await deliver(tester);
         await settle(tester);
 
-        expect(fresh.chip('No role'), findsOneWidget);
+        expect(roleValueOf(tester), 'Add a role');
       });
     },
   );
 
   testWidgets(
-    'Given reduced motion and a new chat opened from Search with its role menu open, its server\'s shipped roles yet to come, '
+    'Given reduced motion and a new chat opened from Search with the roles on its card open, its server\'s shipped roles yet to come, '
     'when they come, '
     'then the next frame shows the server\'s other roles in full.',
     (tester) async {
@@ -813,7 +837,7 @@ void main() {
       await tapPlus(tester);
       await tester.pump(motionLimit);
       await tester.pump();
-      await openRoles(tester, 'No role');
+      await openRoles(tester);
 
       backend.letThrough();
       await deliver(tester);
@@ -826,8 +850,8 @@ void main() {
   group(
     'Given a new chat opened from Search, its server\'s shipped roles yet to come,',
     () {
-      testWidgets('when you choose Codex in Runs on and they come, '
-          'then Runs on keeps Codex.', (tester) async {
+      testWidgets('when you choose Codex as its agent and they come, '
+          'then the Agent row on its card keeps Codex.', (tester) async {
         final backend = HeldRoles(
           chats: ChatState.atRest,
           roleFiles: FakeBackend.shippedRoles,
@@ -837,9 +861,9 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await openRunsOn(tester);
+        await showCard(tester);
 
-        await choose(tester, 'Codex');
+        await chooseAgent(tester, 'Codex');
         backend.letThrough();
         await deliver(tester);
         await settle(tester);
@@ -848,7 +872,7 @@ void main() {
       });
 
       testWidgets('when you choose No role and they come, '
-          'then its role chip keeps No role.', (tester) async {
+          'then the Role row on its card keeps Add a role.', (tester) async {
         final backend = HeldRoles(
           chats: ChatState.atRest,
           roleFiles: FakeBackend.shippedRoles,
@@ -858,19 +882,19 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await openRoles(tester, 'No role');
+        await openRoles(tester);
 
         await choose(tester, 'No role');
         backend.letThrough();
         await deliver(tester);
         await settle(tester);
 
-        expect(fresh.chip('No role'), findsOneWidget);
+        expect(roleValueOf(tester), 'Add a role');
       });
 
       testWidgets(
-        'when you choose Codex in Runs on and Coordinator after it, and they come, '
-        'then Runs on has Claude chosen, the agent the coordinator\'s file names.',
+        'when you choose Codex as its agent and Coordinator after it, and they come, '
+        'then the Agent row on its card reads Claude, the agent the coordinator\'s file names.',
         (tester) async {
           final backend = HeldRoles(
             chats: ChatState.atRest,
@@ -881,15 +905,15 @@ void main() {
           await tapPlus(tester);
           await tester.pump(motionLimit);
           await tester.pump();
-          await openRunsOn(tester);
+          await showCard(tester);
 
-          await choose(tester, 'Codex');
+          await chooseAgent(tester, 'Codex');
           await closeMenu(tester);
-          await openRoles(tester, 'No role');
+          await openRoles(tester);
           await choose(tester, 'Coordinator');
           backend.letThrough();
           await deliver(tester);
-          await openRunsOn(tester);
+          await showCard(tester);
 
           expect(runsOn(tester), AgentKind.claude);
         },
@@ -898,7 +922,7 @@ void main() {
   );
 
   testWidgets('Given a server that can\'t be reached for its roles, '
-      'when you open a new chat from Search and its role chip, '
+      'when you open a new chat from Search and the roles on its card, '
       'then it offers Coordinator and No role, checked.', (tester) async {
     final backend = UnreachableRoles(chats: ChatState.atRest);
     await pumpApp(tester, backend: backend, seeds: () => 'as56');
@@ -907,9 +931,9 @@ void main() {
     await tester.pump(motionLimit);
     await tester.pump();
 
-    await openRoles(tester, 'No role');
+    await openRoles(tester);
 
-    expect(menuItems(tester), ['Coordinator', 'No role']);
+    expect(menuItems(tester), ['No role', 'Coordinator', 'Roles and teams…']);
     expect(checkOn('No role'), findsOneWidget);
   });
 
@@ -927,7 +951,7 @@ void main() {
       await tapPlus(tester);
       await tester.pump(motionLimit);
       await tester.pump();
-      await openRoles(tester, 'No role');
+      await openRoles(tester);
       await choose(tester, 'Reviewer');
       backend.roleFiles = [
         for (final role in FakeBackend.shippedRoles)
@@ -948,7 +972,7 @@ void main() {
 
   testWidgets(
     'Given a server that gained a role after a new chat came and went, '
-    'when + opens another and you open its role chip, '
+    'when + opens another and you open the roles on its card, '
     'then it offers the role gained.',
     (tester) async {
       final backend = FakeBackend(
@@ -969,7 +993,7 @@ void main() {
       await tapPlus(tester);
       await tester.pump(motionLimit);
       await tester.pump();
-      await openRoles(tester, 'No role');
+      await openRoles(tester);
 
       expect(fresh.item('Tester'), findsOneWidget);
     },
@@ -1044,7 +1068,7 @@ void main() {
   });
 
   testWidgets("Given a server with its shipped roles and herdr's own planner, "
-      'when you open a new chat from Search, move it to herdr by its project chip and open its role chip, '
+      'when you open a new chat from Search, move it to herdr by its project chip and open the roles on its card, '
       "then it offers herdr's planner before yours.", (tester) async {
     final backend = FakeBackend(
       chats: ChatState.atRest,
@@ -1070,14 +1094,53 @@ void main() {
     await tester.pump(motionLimit);
     await tester.tap(fresh.item('herdr'));
     await settle(tester);
-    await openRoles(tester, 'No role');
+    await openRoles(tester);
 
     expect(menuItems(tester), [
-      'Coordinator',
       'No role',
       'Planner',
+      'Coordinator',
       'Implementer',
       'Reviewer',
+      'Roles and teams…',
     ]);
   });
+
+  testWidgets(
+    "Given a server with its shipped roles and herdr's own planner, "
+    'when you open a new chat from Search, move it to herdr by its project chip and click Roles and teams… in the roles on its card, '
+    "then Roles and teams opens at herdr, its planner among the roles.",
+    (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.atRest,
+        roleFiles: FakeBackend.shippedRoles,
+        projectRoles: {
+          Projects.herdr.id: const [
+            Role(
+              name: 'planner',
+              agent: AgentKind.claude,
+              place: TemplatePlace.project,
+            ),
+          ],
+        },
+      );
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await fresh.showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
+      await tester.tap(fresh.chip('Larch'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.tap(fresh.item('herdr'));
+      await settle(tester);
+
+      await openRoles(tester);
+      await tester.tap(fresh.item('Roles and teams…'));
+      await deliver(tester);
+      await settle(tester);
+
+      expect(inRolesView(find.text('planner')), findsWidgets);
+    },
+  );
 }

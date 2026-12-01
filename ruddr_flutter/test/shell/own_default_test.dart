@@ -9,12 +9,14 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import 'agent_card_test.dart' show rowsOf;
-import 'new_chat_runs_on_test.dart' show chipOf, openNewChat, tapInCard;
+import 'agent_card_test.dart' show chooseAgent;
+import 'compaction_test.dart' show restOn;
+import 'new_chat_runs_on_test.dart' show openNewChat, tipOf;
 
 // A new chat with no role, or on another agent than its role's, starts on
 // its agent's own default, which the server names (S98; picker.md, *A new
-// chat*, p2): its third chip names it and its card's rows mark it; while the
-// server knows no agent's own, the chip names the agent alone.
+// chat*, p2): resting on its avatar names it and its card's rows mark it;
+// while the server knows no agent's own, the avatar names the agent alone.
 
 /// The server's lists, as `agents.models()` gives them and the app reads
 /// them: Claude's Haiku to Fable at low to max, Codex's luna to astra at low
@@ -59,16 +61,18 @@ void main() {
               ),
       );
 
-      testWidgets('when it opens, '
-          "then its third chip reads Sonnet · xhigh, Claude's own.", (
+      testWidgets('when it opens and the pointer rests on its avatar, '
+          "then its tip says Claude · Sonnet · xhigh, Claude's own.", (
         tester,
       ) async {
         await openNewChat(tester, backend);
 
-        expect(chipOf(tester), 'Sonnet · xhigh');
+        await restOn(tester, newChatDoor);
+
+        expect(tipOf(tester), 'Claude · Sonnet · xhigh');
       });
 
-      testWidgets('when you open its third chip, '
+      testWidgets('when you open its card, '
           "then its card marks Sonnet and xhigh, Claude's own.", (
         tester,
       ) async {
@@ -82,24 +86,27 @@ void main() {
         );
       });
 
-      testWidgets('when you choose Codex in its card, '
-          "then its third chip reads terra · high, Codex's own.", (
-        tester,
-      ) async {
-        await openNewChat(tester, backend);
-        await openRunsOn(tester);
+      testWidgets(
+        'when you choose Codex in its card and the pointer rests on its avatar, '
+        "then its tip says Codex · terra · high, Codex's own.",
+        (tester) async {
+          await openNewChat(tester, backend);
+          await openRunsOn(tester);
 
-        await tapInCard(tester, 'Codex');
+          await chooseAgent(tester, 'Codex');
 
-        expect(chipOf(tester), 'terra · high');
-      });
+          await restOn(tester, newChatDoor);
+
+          expect(tipOf(tester), 'Codex · terra · high');
+        },
+      );
 
       testWidgets('when you choose Codex in its card, '
           "then its card marks terra and high, Codex's own.", (tester) async {
         await openNewChat(tester, backend);
         await openRunsOn(tester);
 
-        await tapInCard(tester, 'Codex');
+        await chooseAgent(tester, 'Codex');
 
         expect(
           [for (final row in rowsOf(tester)) row.chosen],
@@ -132,24 +139,27 @@ void main() {
               ),
       );
 
-      testWidgets('when you choose Codex in its card, '
-          "then its third chip reads sol · medium, Codex's own.", (
-        tester,
-      ) async {
-        await openNewChat(tester, backend);
-        await openRunsOn(tester);
+      testWidgets(
+        'when you choose Codex in its card and the pointer rests on its avatar, '
+        "then its tip says Codex · sol · medium, Codex's own.",
+        (tester) async {
+          await openNewChat(tester, backend);
+          await openRunsOn(tester);
 
-        await tapInCard(tester, 'Codex');
+          await chooseAgent(tester, 'Codex');
 
-        expect(chipOf(tester), 'sol · medium');
-      });
+          await restOn(tester, newChatDoor);
+
+          expect(tipOf(tester), 'Codex · sol · medium');
+        },
+      );
 
       testWidgets('when you choose Codex in its card, '
           "then its card marks sol and medium, Codex's own.", (tester) async {
         await openNewChat(tester, backend);
         await openRunsOn(tester);
 
-        await tapInCard(tester, 'Codex');
+        await chooseAgent(tester, 'Codex');
 
         expect(
           [for (final row in rowsOf(tester)) row.chosen],
@@ -182,24 +192,27 @@ void main() {
               ),
       );
 
-      testWidgets('when you choose Claude in its card, '
-          "then its third chip reads Fable · low, Claude's own.", (
-        tester,
-      ) async {
-        await openNewChat(tester, backend);
-        await openRunsOn(tester);
+      testWidgets(
+        'when you choose Claude in its card and the pointer rests on its avatar, '
+        "then its tip says Claude · Fable · low, Claude's own.",
+        (tester) async {
+          await openNewChat(tester, backend);
+          await openRunsOn(tester);
 
-        await tapInCard(tester, 'Claude');
+          await chooseAgent(tester, 'Claude');
 
-        expect(chipOf(tester), 'Fable · low');
-      });
+          await restOn(tester, newChatDoor);
+
+          expect(tipOf(tester), 'Claude · Fable · low');
+        },
+      );
 
       testWidgets('when you choose Claude in its card, '
           "then its card marks Fable and low, Claude's own.", (tester) async {
         await openNewChat(tester, backend);
         await openRunsOn(tester);
 
-        await tapInCard(tester, 'Claude');
+        await chooseAgent(tester, 'Claude');
 
         expect(
           [for (final row in rowsOf(tester)) row.chosen],
@@ -221,14 +234,16 @@ void main() {
         )..models = serverLists(),
       );
 
-      testWidgets('when it opens, '
-          'then its third chip reads Claude.', (tester) async {
+      testWidgets('when it opens and the pointer rests on its avatar, '
+          'then its tip says Claude.', (tester) async {
         await openNewChat(tester, backend);
 
-        expect(chipOf(tester), 'Claude');
+        await restOn(tester, newChatDoor);
+
+        expect(tipOf(tester), 'Claude');
       });
 
-      testWidgets('when you open its third chip, '
+      testWidgets('when you open its card, '
           'then its card marks no model and no effort.', (tester) async {
         await openNewChat(tester, backend);
 
@@ -237,22 +252,27 @@ void main() {
         expect([for (final row in rowsOf(tester)) row.chosen], [null, null]);
       });
 
-      testWidgets('when you choose Codex in its card, '
-          'then its third chip reads Codex.', (tester) async {
-        await openNewChat(tester, backend);
-        await openRunsOn(tester);
+      testWidgets(
+        'when you choose Codex in its card and the pointer rests on its avatar, '
+        'then its tip says Codex.',
+        (tester) async {
+          await openNewChat(tester, backend);
+          await openRunsOn(tester);
 
-        await tapInCard(tester, 'Codex');
+          await chooseAgent(tester, 'Codex');
 
-        expect(chipOf(tester), 'Codex');
-      });
+          await restOn(tester, newChatDoor);
+
+          expect(tipOf(tester), 'Codex');
+        },
+      );
 
       testWidgets('when you choose Codex in its card, '
           'then its card marks no model and no effort.', (tester) async {
         await openNewChat(tester, backend);
         await openRunsOn(tester);
 
-        await tapInCard(tester, 'Codex');
+        await chooseAgent(tester, 'Codex');
 
         expect([for (final row in rowsOf(tester)) row.chosen], [null, null]);
       });
@@ -278,25 +298,28 @@ void main() {
               ),
       );
 
-      testWidgets('when you open a new chat again, '
-          "then its third chip reads Opus · high, Claude's own now.", (
-        tester,
-      ) async {
-        await openNewChat(tester, backend);
-        await showChat(tester, ChatState.search.id);
-        backend.models = serverLists(
-          claude: wire.RunsOn(model: 'Opus', effort: 'high'),
-          codex: wire.RunsOn(model: 'terra', effort: 'high'),
-        );
+      testWidgets(
+        'when you open a new chat again and the pointer rests on its avatar, '
+        "then its tip says Claude · Opus · high, Claude's own now.",
+        (tester) async {
+          await openNewChat(tester, backend);
+          await showChat(tester, ChatState.search.id);
+          backend.models = serverLists(
+            claude: wire.RunsOn(model: 'Opus', effort: 'high'),
+            codex: wire.RunsOn(model: 'terra', effort: 'high'),
+          );
 
-        await tapPlus(tester);
-        await tester.pump(motionLimit);
-        await tester.pump();
+          await tapPlus(tester);
+          await tester.pump(motionLimit);
+          await tester.pump();
 
-        expect(chipOf(tester), 'Opus · high');
-      });
+          await restOn(tester, newChatDoor);
 
-      testWidgets('when you open a new chat again and its third chip, '
+          expect(tipOf(tester), 'Claude · Opus · high');
+        },
+      );
+
+      testWidgets('when you open a new chat again and its card, '
           "then its card marks Opus and high, Claude's own now.", (
         tester,
       ) async {

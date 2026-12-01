@@ -145,9 +145,9 @@ class ChatScreen extends ConsumerWidget {
       ],
       title: Row(
         children: [
-          // Its agent's, which opens its card as a sheet (design page
-          // 12, the phone); a new chat's chip does before its first
-          // message, its avatar drawing it another face (A177).
+          // Its agent's, which opens its card as a sheet, a new chat's
+          // too, whose corner draws it another face before its first
+          // message (picker.md, *It lives with the agent*; A177; A140).
           if (draft == null)
             AgentAvatar(chat: chat, ring: palette.page)
           else
@@ -190,7 +190,7 @@ class ChatScreen extends ConsumerWidget {
                         style: title.copyWith(color: palette.ink),
                       ),
                     ),
-                  // A new chat's chips take a row of their own
+                  // A new chat's project chip takes a row of its own
                   // under it (design page 21, New chat).
                   if (draft == null && coordinator == null)
                     // While its project renames, the name it takes, then
@@ -253,12 +253,15 @@ class ChatScreen extends ConsumerWidget {
               ),
             )
           else ...[
-            // A new chat's chips, the app's own at the phone's size, in a
-            // row of their own 10 px under its name, over the thread's
-            // top border (design page 21, New chat; L128).
+            // A new chat's project chip, the app's own at the phone's
+            // size, in a row of its own 10 px under its name, over the
+            // thread's top border (design page 21, New chat; L128).
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-              child: NewChatChips(draft: draft, large: true),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: NewChatProjectChip(draft: draft, large: true),
+              ),
             ),
             Container(height: 1, color: palette.line),
           ],

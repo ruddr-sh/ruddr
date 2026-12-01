@@ -230,10 +230,17 @@ class RolesView extends Notifier<RolesAndTeams?> {
   }
 
   /// Opens it in the chat area's place, for the project New chat would
-  /// take, leaving a new chat, the open chat, a project's view and Bring
+  /// take ([openAt]).
+  void open() => openAt(startsIn(ref, viewing: state?.project).project);
+
+  /// Opens it at [chat]'s project, as its agent's card's roles are that
+  /// project's and yours ([openAt]).
+  void openFor(Chat chat) => openAt(projectOfChat(ref, chat));
+
+  /// Opens it in the chat area's place, for [project], yours alone with
+  /// none, leaving a new chat, the open chat, a project's view and Bring
   /// in; it reads the roles and teams afresh and picks the first role.
-  void open() {
-    final (:project, from: _) = startsIn(ref, viewing: state?.project);
+  void openAt(Project? project) {
     ref.read(newChatProvider.notifier).leave();
     ref.read(openChatIdProvider.notifier).close();
     ref.read(railProvider.notifier).leavePage();

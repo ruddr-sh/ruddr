@@ -1,15 +1,23 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/agents.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/role.dart';
 import 'package:ruddr_flutter/src/shell/agent_card.dart';
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart';
 import 'package:ruddr_flutter/src/shell/info_run.dart';
+import 'package:ruddr_flutter/src/shell/role_menu.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/stair_slider.dart';
 
 import '../support/app.dart';
+import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/picker_fixtures.dart';
 import '../support/system.dart';
@@ -24,26 +32,36 @@ import 'compaction_test.dart' show restOn;
 /// The open chat's agent's avatar, in its header.
 final agentAvatar = find.byType(AgentAvatar);
 
-/// What [finder] finds in the agent's card.
+/// What [finder] finds in the open agent's card, a running chat's or a new
+/// chat's.
 Finder inCard(Finder finder) =>
-    find.descendant(of: find.byType(AgentCard), matching: finder);
+    find.descendant(of: find.byType(RunsOnCard), matching: finder);
 
-/// The open card's rows, an agent's or a new chat's: its models, then its
-/// efforts.
-List<Tabs<String?>> rowsOf(WidgetTester tester) => tester
-    .widgetList<Tabs<String?>>(
-      find.descendant(
-        of: find.byType(RunsOnRows),
-        matching: find.byType(Tabs<String?>),
-      ),
-    )
-    .toList();
+/// The open card's Model and Effort rows, an agent's or a new chat's, each
+/// as what it offers and what it marks: its models' tabs, then its
+/// efforts' slider.
+List<({List<String?> values, String? chosen})> rowsOf(WidgetTester tester) {
+  final card = find.byType(RunsOnCard);
+  final models = find.descendant(
+    of: card,
+    matching: find.byType(Tabs<String?>),
+  );
+  final efforts = find.descendant(of: card, matching: find.byType(StairSlider));
+  return [
+    if (models.evaluate().isNotEmpty)
+      switch (tester.widget<Tabs<String?>>(models.first)) {
+        final tabs => (values: tabs.values, chosen: tabs.chosen),
+      },
+    for (final slider in tester.widgetList<StairSlider>(efforts))
+      (values: slider.values, chosen: slider.chosen),
+  ];
+}
 
 /// The tab that reads [label] in the card.
 Finder tabOf(String label) => inCard(find.text(label));
 
-/// The mark under the chosen tab of the card's efforts' row.
-Finder get effortMark => inCard(find.byType(TabMark)).last;
+/// The thumb of the card's efforts' slider, on the effort marked.
+Finder get effortMark => inCard(find.byType(StairThumb));
 
 /// How opaque the ring on the header's avatar is drawn.
 double ringOf(WidgetTester tester) => opacityOf(tester, find.byType(PickRing));
@@ -72,6 +90,78 @@ Future<void> openCard(WidgetTester tester) async {
 Future<void> pick(WidgetTester tester, String label) async {
   await tester.tap(tabOf(label));
   await deliver(tester);
+  await tester.pump(motionLimit);
+}
+
+/// The open card's Role row's value: the role's name, or Add a role.
+Finder get roleValue => inCard(find.byType(RoleValue));
+
+/// What the card's Role row's value reads, its roles' dropdown aside while
+/// it's open.
+String roleValueOf(WidgetTester tester) {
+  final dropdown = find
+      .descendant(of: roleMenu, matching: find.byType(Text))
+      .evaluate()
+      .toSet();
+  return [
+    for (final text
+        in find
+            .descendant(of: roleValue, matching: find.byType(Text))
+            .evaluate())
+      if (!dropdown.contains(text)) ?(text.widget as Text).data,
+  ].join(' ');
+}
+
+/// The open dropdown of the card's roles.
+final roleMenu = find.byType(RoleMenuPanel);
+
+/// Clicks the card's Role row's value, and waits for its dropdown to grow.
+Future<void> openRoles(WidgetTester tester) async {
+  await tester.tap(roleValue);
+  await tester.pump();
+  await tester.pump(motionLimit);
+}
+
+/// What the open dropdown of the card's roles lists: each item's words in
+/// its order, ✓ after the one checked.
+String rolesOf(WidgetTester tester) => [
+  for (final item in tester.widgetList<MenuItem>(
+    find.descendant(of: roleMenu, matching: find.byType(MenuItem)),
+  ))
+    item.chosen ? '${item.label} ✓' : item.label,
+].join(', ');
+
+/// Opens the card's roles and clicks the one that reads [label], and lets
+/// the server's answer and its row come.
+Future<void> pickRole(WidgetTester tester, String label) async {
+  await openRoles(tester);
+  await tester.tap(
+    find.descendant(
+      of: roleMenu,
+      matching: find.widgetWithText(MenuItem, label),
+    ),
+  );
+  await deliver(tester);
+  await tester.pump(motionLimit);
+}
+
+/// The open card's Agent row's value: its agent, locked or a dropdown.
+Finder get agentValue => inCard(find.byType(AgentValue));
+
+/// Clicks the card's Agent row's value, and waits for its agents to drop
+/// down.
+Future<void> openAgents(WidgetTester tester) async {
+  await tester.tap(agentValue);
+  await tester.pump();
+  await tester.pump(motionLimit);
+}
+
+/// Opens the card's agents and clicks the one named [name], and waits for
+/// the card to redraw its rows.
+Future<void> chooseAgent(WidgetTester tester, String name) async {
+  await openAgents(tester);
+  await tester.tap(find.widgetWithText(MenuItem, name));
+  await tester.pump();
   await tester.pump(motionLimit);
 }
 
@@ -132,25 +222,64 @@ void main() {
         expect(find.text('coordinator · Claude · Opus · max'), findsOneWidget);
       });
 
+      testWidgets(
+        'when its avatar is clicked, '
+        "then its card's title reads coordinator in herdr, clear above its rows.",
+        (tester) async {
+          await openDesignPages(
+            tester,
+            PickerPage.backend(PickerPage.designPages),
+          );
+
+          await openCard(tester);
+
+          final role = tester.getRect(inCard(find.text('coordinator')));
+          final project = tester.getRect(inCard(find.text('in herdr')));
+          final rows = tester.getRect(inCard(find.text('Agent')));
+          expect(
+            (
+              after: project.left > role.right,
+              inLine: (project.center.dy - role.center.dy).abs() < 1,
+              above: project.bottom < rows.top,
+            ),
+            (after: true, inLine: true, above: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its avatar is clicked, '
+        'then its rows read Agent, Role, Model and Effort from the top, each named at its start.',
+        (tester) async {
+          await openDesignPages(
+            tester,
+            PickerPage.backend(PickerPage.designPages),
+          );
+
+          await openCard(tester);
+
+          final labels = [
+            for (final label in ['Agent', 'Role', 'Model', 'Effort'])
+              tester.getRect(inCard(find.text(label))),
+          ];
+          expect(
+            (
+              inOrder:
+                  labels[0].bottom < labels[1].top &&
+                  labels[1].bottom < labels[2].top &&
+                  labels[2].bottom < labels[3].top,
+              inLine: {for (final label in labels) label.left}.length == 1,
+              first: labels.every(
+                (label) => label.right < tester.getRect(agentValue).left,
+              ),
+            ),
+            (inOrder: true, inLine: true, first: true),
+          );
+        },
+      );
+
       testWidgets('when its avatar is clicked, '
-          'then its card names coordinator, and Claude after it.', (
-        tester,
-      ) async {
-        await openDesignPages(
-          tester,
-          PickerPage.backend(PickerPage.designPages),
-        );
-
-        await openCard(tester);
-
-        expect(
-          tester.getTopLeft(inCard(find.text('coordinator'))).dx,
-          lessThan(tester.getTopLeft(inCard(find.text('Claude'))).dx),
-        );
-      });
-
-      testWidgets('when its avatar is clicked, '
-          "then the card's first row is Claude's models, Opus marked.", (
+          "then its Model row is Claude's models, Opus marked.", (
         tester,
       ) async {
         await openDesignPages(
@@ -171,7 +300,7 @@ void main() {
       });
 
       testWidgets('when its avatar is clicked, '
-          "then the card's second row is Claude's efforts, max marked.", (
+          "then its Effort row is Claude's efforts, max marked.", (
         tester,
       ) async {
         await openDesignPages(
@@ -227,6 +356,42 @@ void main() {
           (true, true),
         );
       });
+
+      testWidgets(
+        'when its avatar is clicked, '
+        "then its efforts' words stand whole under their stops, in order, apart and inside the card.",
+        (tester) async {
+          await openDesignPages(
+            tester,
+            PickerPage.backend(PickerPage.designPages),
+          );
+
+          await openCard(tester);
+
+          final card = tester.getRect(find.byType(RunsOnCard));
+          final words = [
+            for (final effort in ['low', 'medium', 'high', 'xhigh', 'max'])
+              tester.getRect(
+                find.descendant(
+                  of: find.byType(StairSlider),
+                  matching: find.text(effort),
+                ),
+              ),
+          ];
+          expect(
+            (
+              apart: [
+                for (var at = 1; at < words.length; at++)
+                  words[at - 1].right < words[at].left,
+              ].every((apart) => apart),
+              inside: words.every(
+                (word) => word.left > card.left && word.right < card.right,
+              ),
+            ),
+            (apart: true, inside: true),
+          );
+        },
+      );
 
       testWidgets('when its avatar is clicked and high is clicked, '
           'then the server is asked to run it on Opus · high.', (tester) async {
@@ -348,7 +513,7 @@ void main() {
       });
 
       testWidgets('when its avatar is clicked and high is clicked, '
-          "then the efforts' mark starts sliding from max to high.", (
+          "then the efforts' thumb starts gliding from max to high.", (
         tester,
       ) async {
         await openDesignPages(
@@ -368,7 +533,7 @@ void main() {
       });
 
       testWidgets('when its avatar is clicked and high is clicked, '
-          "then the efforts' mark has come under high within 300 ms.", (
+          "then the efforts' thumb has come over high within 300 ms.", (
         tester,
       ) async {
         await openDesignPages(
@@ -387,6 +552,166 @@ void main() {
           moreOrLessEquals(tester.getRect(tabOf('high')).center.dx),
         );
       });
+    },
+  );
+
+  group(
+    'Given Design pages open at rest on Claude Code 2.1.300, on the desktop,',
+    () {
+      final onVersion = PickerPage.designPages.copyWith(
+        agentVersion: const AgentVersion(runs: '2.1.300'),
+      );
+
+      testWidgets('when its avatar is clicked, '
+          'then its Agent row reads Claude 2.1.300.', (tester) async {
+        await openDesignPages(tester, PickerPage.backend(onVersion));
+
+        await openCard(tester);
+
+        expect(
+          [
+            for (final text in tester.widgetList<Text>(
+              find.descendant(of: agentValue, matching: find.byType(Text)),
+            ))
+              ?text.data,
+          ].join(' '),
+          'Claude 2.1.300',
+        );
+      });
+
+      testWidgets('when its avatar is clicked and its Agent row is clicked, '
+          'then no agents drop down, as a running chat keeps its agent.', (
+        tester,
+      ) async {
+        await openDesignPages(tester, PickerPage.backend(onVersion));
+        await openCard(tester);
+
+        await tester.tap(agentValue);
+        await tester.pump();
+        await tester.pump(motionLimit);
+
+        expect(find.widgetWithText(MenuItem, 'Codex'), findsNothing);
+      });
+    },
+  );
+
+  testWidgets(
+    "Given Design pages open at rest on Opus · max, its agent's list naming Opus and no efforts, as a role's model alone makes it, on the desktop, "
+    'when its avatar is clicked, '
+    'then its card has a Model row and no Effort row.',
+    (tester) async {
+      final backend = PickerPage.backend(PickerPage.designPages)
+        ..models = const [
+          AgentModels(agent: AgentKind.claude, models: ['Opus'], efforts: []),
+        ];
+      await openDesignPages(tester, backend);
+
+      await openCard(tester);
+
+      expect(
+        (
+          model: inCard(find.text('Model')).evaluate().length,
+          effort: inCard(find.text('Effort')).evaluate().length,
+          slider: inCard(find.byType(StairSlider)).evaluate().length,
+        ),
+        (model: 1, effort: 0, slider: 0),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages open at rest, in a project named Offline Synchronization Performance and Compatibility Improvements for Desktop and Mobile, on the desktop, '
+    'when its avatar is clicked, '
+    "then its title's role and project stand in one line inside its card.",
+    (tester) async {
+      const project =
+          'Offline Synchronization Performance and Compatibility '
+          'Improvements for Desktop and Mobile';
+      await openDesignPages(
+        tester,
+        PickerPage.backend(PickerPage.designPages.copyWith(project: project)),
+      );
+
+      await openCard(tester);
+
+      final card = tester.getRect(find.byType(RunsOnCard));
+      final role = tester.getRect(inCard(find.text('coordinator')));
+      final at = tester.getRect(inCard(find.text('in $project')));
+      expect(
+        (
+          inside: card.left <= role.left && at.right <= card.right,
+          inLine: (at.center.dy - role.center.dy).abs() < 1,
+          after: at.left > role.right,
+        ),
+        (inside: true, inLine: true, after: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Design pages open at rest in herdr's coordinator, herdr's own reviewer and your coordinator to choose from, on the desktop, "
+    'when its avatar is clicked and its roles drop down, '
+    "then they read No role, herdr's Reviewer, then your Coordinator, checked, then Roles and teams….",
+    (tester) async {
+      final backend = PickerPage.backend(PickerPage.designPages)
+        ..roleFiles = const [
+          Role(name: Role.coordinator, agent: AgentKind.claude),
+        ];
+      backend.projectRoles[Projects.herdr.id] = const [
+        Role(
+          name: 'reviewer',
+          agent: AgentKind.claude,
+          place: TemplatePlace.project,
+        ),
+      ];
+      await openDesignPages(tester, backend);
+      await openCard(tester);
+
+      await openRoles(tester);
+
+      expect(
+        rolesOf(tester),
+        'No role, Reviewer, Coordinator ✓, Roles and teams…',
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Design pages open at rest on Claude, whose descriptor's mark is a rectangle the app can't read, on the desktop, "
+    'when its avatar is clicked, '
+    "then its Agent row leads with a terminal's mark, as an agent with no mark of its own.",
+    (tester) async {
+      await openDesignPages(
+        tester,
+        FakeBackend(
+          chats: [PickerPage.designPages, ...PickerPage.others],
+          threads: {PickerPage.designPages.id: PickerPage.thread},
+          clock: drawingClock(PickerPage.now),
+          described: const Agents([
+            AgentDescriptor(
+              kind: AgentKind.claude,
+              name: 'Claude',
+              program: 'Claude Code',
+              mark:
+                  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+                  '<rect width="24" height="24"/></svg>',
+            ),
+            FakeAgents.codex,
+          ]),
+        ),
+      );
+
+      await openCard(tester);
+
+      expect(
+        tester
+            .widgetList<Glyph>(
+              find.descendant(of: agentValue, matching: find.byType(Glyph)),
+            )
+            .first
+            .data,
+        same(Glyphs.terminal),
+      );
     },
   );
 
@@ -414,7 +739,7 @@ void main() {
       });
 
       testWidgets('when its avatar is clicked and high is clicked, '
-          "then one frame brings the efforts' mark under high.", (
+          "then one frame brings the efforts' thumb over high.", (
         tester,
       ) async {
         setReducedMotion(tester);
@@ -709,16 +1034,25 @@ void main() {
               ..models = const [],
       );
 
-      testWidgets('when its avatar is clicked, '
-          'then no card opens.', (tester) async {
-        await openDesignPages(tester, backend);
+      testWidgets(
+        'when its avatar is clicked, '
+        'then its card opens with its Agent and Role rows, and no Model or Effort row.',
+        (tester) async {
+          await openDesignPages(tester, backend);
 
-        await tester.tap(agentAvatar);
-        await tester.pump();
-        await tester.pump(motionLimit);
+          await tester.tap(agentAvatar);
+          await tester.pump();
+          await tester.pump(motionLimit);
 
-        expect(find.byType(AgentCard), findsNothing);
-      });
+          expect(
+            [
+              for (final label in ['Agent', 'Role', 'Model', 'Effort'])
+                if (inCard(find.text(label)).evaluate().isNotEmpty) label,
+            ],
+            ['Agent', 'Role'],
+          );
+        },
+      );
 
       testWidgets('when the pointer rests on its avatar, '
           'then its tip says coordinator · Claude · Opus · max.', (

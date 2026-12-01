@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../shell/leaving_chat_test.dart' as leaving;
+import '../shell/agent_card_test.dart' show openAgents;
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -273,7 +274,7 @@ void main() {
     expect(keyboard.hasFocus, isFalse);
   });
 
-  testWidgets('Given a new chat\'s Runs on sheet up on the phone, '
+  testWidgets('Given a new chat\'s sheet of agents up on the phone, '
       'when another new chat opens and Codex is tapped in the old sheet before the next frame, '
       'then the new chat that comes still runs on Claude.', (tester) async {
     setPhoneDrawingSize(tester);
@@ -284,7 +285,9 @@ void main() {
     );
     await chooseNewChat(tester);
     await settle(tester);
-    await tester.tap(runsOnChip);
+    await tester.tap(newChatDoor);
+    await settle(tester);
+    await openAgents(tester);
     await settle(tester);
     final store = storeOf(tester);
 

@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/page_screen.dart' show DecisionsScreen;
-import 'package:ruddr_flutter/src/shell/chat_area.dart' show NewChatChips;
+import 'package:ruddr_flutter/src/shell/chat_area.dart' show NewChatProjectChip;
 import 'package:ruddr_flutter/src/shell/chat_name.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/find_field.dart';
@@ -413,7 +413,7 @@ void main() {
         await pressKey(tester, LogicalKeyboardKey.keyN, ctrl: true);
         await letPageSettle(tester);
 
-        expect(find.byType(NewChatChips), findsOneWidget);
+        expect(find.byType(NewChatProjectChip), findsOneWidget);
       });
 
       testWidgets('when Ctrl+2 is pressed in its composer, '

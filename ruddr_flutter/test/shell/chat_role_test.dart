@@ -4,38 +4,33 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/role.dart';
 import 'package:ruddr_flutter/src/shell/agent_card.dart';
-import 'package:ruddr_flutter/src/widgets/chips.dart';
+import 'package:ruddr_flutter/src/shell/roles_view.dart' show RolesTeamsView;
 
 import '../support/chat_menu.dart';
 import '../support/motion.dart';
 import '../support/picker_fixtures.dart';
 import 'agent_card_test.dart'
-    show agentAvatar, inCard, openCard, openDesignPages, pick, ringOf;
+    show
+        agentAvatar,
+        inCard,
+        openCard,
+        openDesignPages,
+        openRoles,
+        pick,
+        pickRole,
+        ringOf,
+        roleMenu,
+        roleValueOf,
+        rolesOf;
 import 'compaction_test.dart' show restOn;
 
-// A chat's role, picked on its agent's card (picker.md, *The card has three
-// rows*; L215; S133's chats.setRole): its first row lists the roles New
-// chat offers, No role at their head and the chat's role marked; a pick
-// gives the chat that role, which its agent takes as it relaunches at its
-// next idle moment, the avatar's ring and tip saying it until then. Its
-// menu holds no Role….
-
-/// What the card's roles' row reads, while it shows: each role's words in
-/// its order, ✓ after the one marked.
-String roleRowOf(WidgetTester tester) {
-  final row = tester.widget<Tabs<String?>>(
-    inCard(
-      find.descendant(
-        of: find.byType(RoleRow),
-        matching: find.byType(Tabs<String?>),
-      ),
-    ),
-  );
-  return [
-    for (final value in row.values)
-      value == row.chosen ? '${row.labelOf(value)} ✓' : row.labelOf(value),
-  ].join(', ');
-}
+// A chat's role, picked on its agent's card (picker.md, *The card has four
+// rows*; L215; A140; S133's chats.setRole): its Role row names the chat's
+// role, or reads Add a role with none, and a click drops down the roles a
+// chat can take, No role at their head and the chat's role checked, then
+// Roles and teams…; a pick gives the chat that role, which its agent takes
+// as it relaunches at its next idle moment, the avatar's ring and tip
+// saying it until then. Its menu holds no Role….
 
 /// Your roles coordinator, implementer and reviewer.
 const yourRoles = [
@@ -56,52 +51,99 @@ void main() {
               ..roleFiles = yourRoles,
       );
 
+      testWidgets('when its card opens, '
+          'then its Role row reads Coordinator.', (tester) async {
+        await openDesignPages(tester, backend);
+
+        await openCard(tester);
+
+        expect(roleValueOf(tester), 'Coordinator');
+      });
+
       testWidgets(
-        'when its card opens, '
-        'then its first row reads No role, Coordinator, Implementer and Reviewer, Coordinator marked.',
+        'when its card opens and its role is clicked, '
+        'then the roles drop down, No role, Coordinator checked, Implementer and Reviewer, then Roles and teams….',
         (tester) async {
           await openDesignPages(tester, backend);
-
           await openCard(tester);
 
+          await openRoles(tester);
+
           expect(
-            roleRowOf(tester),
-            'No role, Coordinator ✓, Implementer, Reviewer',
+            rolesOf(tester),
+            'No role, Coordinator ✓, Implementer, Reviewer, Roles and teams…',
           );
         },
       );
 
-      testWidgets('when Reviewer is picked in its card, '
+      testWidgets(
+        'when Reviewer is picked from its roles, '
+        'then the roles fold away, and the card stays open with Reviewer in its Role row.',
+        (tester) async {
+          await openDesignPages(tester, backend);
+          await openCard(tester);
+
+          await pickRole(tester, 'Reviewer');
+
+          expect(
+            (
+              menu: roleMenu.evaluate().length,
+              card: find.byType(AgentCard).evaluate().length,
+              role: roleValueOf(tester),
+            ),
+            (menu: 0, card: 1, role: 'Reviewer'),
+          );
+        },
+      );
+
+      testWidgets('when Roles and teams… is clicked in its roles, '
+          'then Roles and teams opens in the chat area.', (tester) async {
+        await openDesignPages(tester, backend);
+        await openCard(tester);
+        await openRoles(tester);
+
+        await tester.tap(
+          find.descendant(
+            of: roleMenu,
+            matching: find.text('Roles and teams…'),
+          ),
+        );
+        await settle(tester);
+
+        expect(find.byType(RolesTeamsView), findsOneWidget);
+      });
+
+      testWidgets('when Reviewer is picked from its roles, '
           'then the server is asked to give Design pages reviewer.', (
         tester,
       ) async {
         await openDesignPages(tester, backend);
         await openCard(tester);
 
-        await pick(tester, 'Reviewer');
+        await pickRole(tester, 'Reviewer');
 
         expect(backend.rolesGiven, [(PickerPage.designPages.id, 'reviewer')]);
       });
 
-      testWidgets('when No role is picked in its card, '
+      testWidgets('when No role is picked from its roles, '
           'then the server is asked to give Design pages no role.', (
         tester,
       ) async {
         await openDesignPages(tester, backend);
         await openCard(tester);
 
-        await pick(tester, 'No role');
+        await pickRole(tester, 'No role');
 
         expect(backend.rolesGiven, [(PickerPage.designPages.id, null)]);
       });
 
       testWidgets(
-        'when Reviewer is picked in its card and its agent relaunches in it, '
-        'then its card names reviewer, and its first row marks Reviewer.',
+        'when Reviewer is picked from its roles and its agent relaunches in it, '
+        'then its card names reviewer, and its Role row reads Reviewer.',
         (tester) async {
           await openDesignPages(tester, backend);
           await openCard(tester);
-          await pick(tester, 'Reviewer');
+          await pickRole(tester, 'Reviewer');
 
           backend.relaunchInRole(PickerPage.designPages.id);
           await settle(tester);
@@ -109,9 +151,9 @@ void main() {
           expect(
             (
               named: inCard(find.text('reviewer')).evaluate().length,
-              row: roleRowOf(tester),
+              row: roleValueOf(tester),
             ),
-            (named: 1, row: 'No role, Coordinator, Implementer, Reviewer ✓'),
+            (named: 1, row: 'Reviewer'),
           );
         },
       );
@@ -139,28 +181,25 @@ void main() {
               ..roleFiles = yourRoles,
       );
 
-      testWidgets('when Reviewer is picked in its card, '
-          'then its first row marks Reviewer, and its avatar wears the ring.', (
+      testWidgets('when Reviewer is picked from its roles, '
+          'then its Role row reads Reviewer, and its avatar wears the ring.', (
         tester,
       ) async {
         await openDesignPages(tester, backend);
         await openCard(tester);
 
-        await pick(tester, 'Reviewer');
+        await pickRole(tester, 'Reviewer');
 
-        expect(
-          (roleRowOf(tester), ringOf(tester)),
-          ('No role, Coordinator, Implementer, Reviewer ✓', 1.0),
-        );
+        expect((roleValueOf(tester), ringOf(tester)), ('Reviewer', 1.0));
       });
 
       testWidgets(
-        'when Reviewer is picked in its card and the pointer rests on its avatar, '
+        'when Reviewer is picked from its roles and the pointer rests on its avatar, '
         'then its tip says reviewer from its next turn, and coordinator until then.',
         (tester) async {
           await openDesignPages(tester, backend);
           await openCard(tester);
-          await pick(tester, 'Reviewer');
+          await pickRole(tester, 'Reviewer');
           await tester.sendKeyEvent(LogicalKeyboardKey.escape);
           await tester.pump();
           await tester.pump(motionLimit);
@@ -175,12 +214,12 @@ void main() {
       );
 
       testWidgets(
-        'when Reviewer and high are picked in its card and the pointer rests on its avatar, '
+        'when Reviewer and high are picked on its card and the pointer rests on its avatar, '
         'then its tip says reviewer on Opus · high from its next turn, and coordinator on Opus · max until then.',
         (tester) async {
           await openDesignPages(tester, backend);
           await openCard(tester);
-          await pick(tester, 'Reviewer');
+          await pickRole(tester, 'Reviewer');
           await pick(tester, 'high');
           await tester.sendKeyEvent(LogicalKeyboardKey.escape);
           await tester.pump();
@@ -199,12 +238,12 @@ void main() {
       );
 
       testWidgets(
-        'when Reviewer is picked in its card and its turn ends, its agent relaunching in it, '
+        'when Reviewer is picked from its roles and its turn ends, its agent relaunching in it, '
         'then its avatar wears no ring.',
         (tester) async {
           await openDesignPages(tester, backend);
           await openCard(tester);
-          await pick(tester, 'Reviewer');
+          await pickRole(tester, 'Reviewer');
 
           backend.relaunchInRole(PickerPage.designPages.id);
           await settle(tester);
@@ -214,14 +253,14 @@ void main() {
       );
 
       testWidgets(
-        'when Reviewer and after it Coordinator, its own, are picked in its card, '
+        'when Reviewer and after it Coordinator, its own, are picked from its roles, '
         'then its avatar wears no ring.',
         (tester) async {
           await openDesignPages(tester, backend);
           await openCard(tester);
-          await pick(tester, 'Reviewer');
+          await pickRole(tester, 'Reviewer');
 
-          await pick(tester, 'Coordinator');
+          await pickRole(tester, 'Coordinator');
 
           expect(ringOf(tester), 0);
         },
@@ -232,7 +271,7 @@ void main() {
   testWidgets(
     'Given Design pages open at rest in no role, with your roles coordinator, implementer and reviewer, on the desktop, '
     'when its card opens, '
-    'then its first row marks No role.',
+    'then its Role row reads Add a role.',
     (tester) async {
       final backend = PickerPage.backend(
         PickerPage.designPages.copyWith(role: null),
@@ -241,9 +280,26 @@ void main() {
 
       await openCard(tester);
 
+      expect(roleValueOf(tester), 'Add a role');
+    },
+  );
+
+  testWidgets(
+    'Given Design pages open at rest in no role, with your roles coordinator, implementer and reviewer, on the desktop, '
+    'when its card opens and Add a role is clicked, '
+    'then the roles drop down, No role checked.',
+    (tester) async {
+      final backend = PickerPage.backend(
+        PickerPage.designPages.copyWith(role: null),
+      )..roleFiles = yourRoles;
+      await openDesignPages(tester, backend);
+      await openCard(tester);
+
+      await openRoles(tester);
+
       expect(
-        roleRowOf(tester),
-        'No role ✓, Coordinator, Implementer, Reviewer',
+        rolesOf(tester),
+        'No role ✓, Coordinator, Implementer, Reviewer, Roles and teams…',
       );
     },
   );

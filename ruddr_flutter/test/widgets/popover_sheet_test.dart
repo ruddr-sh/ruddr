@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/shell/agent_card.dart' show NewChatCard;
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
@@ -15,6 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/app.dart' show openRunsOn;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
@@ -77,12 +79,12 @@ Future<void> openMenu(WidgetTester tester, String label) async {
 
 void main() {
   group('Given a new chat on the phone,', () {
-    testWidgets('when you open its role chip, '
+    testWidgets('when you open its project chip, '
         'then its menu starts rising from the screen\'s foot.', (tester) async {
       setPhoneDrawingSize(tester);
       await pumpNewChat(tester);
 
-      await tester.tap(chip('No role'));
+      await tester.tap(chip('Larch'));
       await tester.pump();
       final moving = tester.hasRunningAnimations;
       await tester.pump(midMotion);
@@ -95,13 +97,13 @@ void main() {
     });
 
     testWidgets(
-      'when you open its role chip, '
+      'when you open its project chip, '
       'then within motion.md\'s limit its menu stands on the screen\'s foot, as wide as the screen.',
       (tester) async {
         setPhoneDrawingSize(tester);
         await pumpNewChat(tester);
 
-        await tester.tap(chip('No role'));
+        await tester.tap(chip('Larch'));
         await tester.pump();
         final moved = await settle(tester);
 
@@ -113,27 +115,27 @@ void main() {
       },
     );
 
-    testWidgets('when you open its role chip, '
+    testWidgets('when you open its project chip, '
         'then its menu stands over the scrim, which covers the screen.', (
       tester,
     ) async {
       setPhoneDrawingSize(tester);
       await pumpNewChat(tester);
 
-      await openMenu(tester, 'No role');
+      await openMenu(tester, 'Larch');
 
       expect(tester.widget<ModalBarrier>(scrim).color, Palette.light.scrim);
       expect(tester.getRect(scrim), Offset.zero & phoneDrawing);
     });
 
     testWidgets(
-      'when you open its role chip, '
+      'when you open its project chip, '
       'then its menu is drawn on the surface with the top corners of what floats, a square foot and no outline, as a sheet is.',
       (tester) async {
         setPhoneDrawingSize(tester);
         await pumpNewChat(tester);
 
-        await openMenu(tester, 'No role');
+        await openMenu(tester, 'Larch');
 
         final ground = tester.widget<Container>(
           find.descendant(of: menu, matching: find.byType(Container)).first,
@@ -148,12 +150,12 @@ void main() {
       },
     );
 
-    testWidgets('when you open its role menu and tap above it, '
+    testWidgets('when you open its project menu and tap above it, '
         'then the menu starts going back down.', (tester) async {
       setPhoneDrawingSize(tester);
       await pumpNewChat(tester);
 
-      await openMenu(tester, 'No role');
+      await openMenu(tester, 'Larch');
       final risen = tester.getRect(menu);
 
       await tester.tapAt(const Offset(200, 300));
@@ -167,13 +169,13 @@ void main() {
     });
 
     testWidgets(
-      'when you open its role menu and tap above it, '
-      'then within motion.md\'s limit the menu is gone and its chip still reads No role.',
+      'when you open its project menu and tap above it, '
+      'then within motion.md\'s limit the menu is gone and its chip still reads Larch.',
       (tester) async {
         setPhoneDrawingSize(tester);
         await pumpNewChat(tester);
 
-        await openMenu(tester, 'No role');
+        await openMenu(tester, 'Larch');
 
         await tester.tapAt(const Offset(200, 300));
         await tester.pump();
@@ -182,16 +184,16 @@ void main() {
         expect(moved, lessThanOrEqualTo(motionLimit));
         expect(menu, findsNothing);
         expect(scrim, findsNothing);
-        expect(chip('No role'), findsOneWidget);
+        expect(chip('Larch'), findsOneWidget);
       },
     );
 
-    testWidgets('when you open its role menu and swipe it down, '
+    testWidgets('when you open its project menu and swipe it down, '
         'then the menu follows your finger.', (tester) async {
       setPhoneDrawingSize(tester);
       await pumpNewChat(tester);
 
-      await openMenu(tester, 'No role');
+      await openMenu(tester, 'Larch');
       final swipe = await tester.startGesture(tester.getCenter(menu));
       // Past the slop, from where the swipe takes the menu.
       await swipe.moveBy(const Offset(0, 20));
@@ -206,32 +208,33 @@ void main() {
       expect(after - before, 16);
     });
 
-    testWidgets('when you open its role menu and swipe it down by its height, '
-        'then within motion.md\'s limit after you let go the menu is gone.', (
-      tester,
-    ) async {
-      setPhoneDrawingSize(tester);
-      await pumpNewChat(tester);
+    testWidgets(
+      'when you open its project menu and swipe it down by its height, '
+      'then within motion.md\'s limit after you let go the menu is gone.',
+      (tester) async {
+        setPhoneDrawingSize(tester);
+        await pumpNewChat(tester);
 
-      await openMenu(tester, 'No role');
-      final height = tester.getSize(menu).height;
+        await openMenu(tester, 'Larch');
+        final height = tester.getSize(menu).height;
 
-      await tester.drag(menu, Offset(0, height));
-      await tester.pump();
-      final moved = await settle(tester);
+        await tester.drag(menu, Offset(0, height));
+        await tester.pump();
+        final moved = await settle(tester);
 
-      expect(moved, lessThanOrEqualTo(motionLimit));
-      expect(menu, findsNothing);
-    });
+        expect(moved, lessThanOrEqualTo(motionLimit));
+        expect(menu, findsNothing);
+      },
+    );
 
     testWidgets(
-      'when you open its role menu and swipe it down a little, '
+      'when you open its project menu and swipe it down a little, '
       'then within motion.md\'s limit after you let go it stands on the screen\'s foot again.',
       (tester) async {
         setPhoneDrawingSize(tester);
         await pumpNewChat(tester);
 
-        await openMenu(tester, 'No role');
+        await openMenu(tester, 'Larch');
         final risen = tester.getRect(menu);
 
         // The slop and a little more.
@@ -266,13 +269,13 @@ void main() {
     );
 
     testWidgets(
-      'when you open its role menu and press Back, '
+      'when you open its project menu and press Back, '
       'then within motion.md\'s limit the menu is gone and the new chat stays.',
       (tester) async {
         setPhoneDrawingSize(tester);
         await pumpNewChat(tester);
 
-        await openMenu(tester, 'No role');
+        await openMenu(tester, 'Larch');
 
         await tester.binding.handlePopRoute();
         await tester.pump();
@@ -284,12 +287,12 @@ void main() {
       },
     );
 
-    testWidgets('when you open its role menu and press Escape, '
+    testWidgets('when you open its project menu and press Escape, '
         'then within motion.md\'s limit the menu is gone.', (tester) async {
       setPhoneDrawingSize(tester);
       await pumpNewChat(tester);
 
-      await openMenu(tester, 'No role');
+      await openMenu(tester, 'Larch');
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
@@ -360,13 +363,13 @@ void main() {
     );
 
     testWidgets(
-      'when you open its role menu, dismiss it and immediately tap the project chip, '
-      'then the project menu opens as the role menu goes down.',
+      'when you open its card, dismiss it and immediately tap the project chip, '
+      'then the project menu opens as the card goes down.',
       (tester) async {
         setPhoneDrawingSize(tester);
         await pumpNewChat(tester);
 
-        await openMenu(tester, 'No role');
+        await openRunsOn(tester);
 
         await tester.tapAt(const Offset(200, 300));
         await tester.pump();
@@ -375,13 +378,13 @@ void main() {
         await settle(tester);
 
         expect(item('Another folder…'), findsOneWidget);
-        expect(item('No role'), findsNothing);
+        expect(find.byType(NewChatCard), findsNothing);
       },
     );
   });
 
   testWidgets(
-    'Given a new chat on the phone, on a screen pushed over another, with its role menu open, '
+    'Given a new chat on the phone, on a screen pushed over another, with its project menu open, '
     'when you press Back, '
     'then the menu goes and the new chat\'s screen stays.',
     (tester) async {
@@ -415,7 +418,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       await tester.pump(motionLimit);
-      await openMenu(tester, 'No role');
+      await openMenu(tester, 'Larch');
 
       await tester.binding.handlePopRoute();
       await tester.pump();
@@ -428,14 +431,14 @@ void main() {
 
   group('Given reduced motion and a new chat on the phone,', () {
     testWidgets(
-      'when you open its role chip, '
+      'when you open its project chip, '
       'then the next frame shows its menu on the screen\'s foot, and nothing moves.',
       (tester) async {
         setPhoneDrawingSize(tester);
         setReducedMotion(tester);
         await pumpNewChat(tester);
 
-        await tester.tap(chip('No role'));
+        await tester.tap(chip('Larch'));
         await tester.pump();
 
         expect(tester.getRect(menu).bottom, phoneDrawing.height);
@@ -443,14 +446,14 @@ void main() {
       },
     );
 
-    testWidgets('when you open its role menu and tap above it, '
+    testWidgets('when you open its project menu and tap above it, '
         'then the next frame shows it gone, and nothing moves.', (
       tester,
     ) async {
       setPhoneDrawingSize(tester);
       setReducedMotion(tester);
       await pumpNewChat(tester);
-      await tester.tap(chip('No role'));
+      await tester.tap(chip('Larch'));
       await tester.pump();
 
       await tester.tapAt(const Offset(200, 300));
@@ -463,14 +466,14 @@ void main() {
 
   testWidgets(
     'Given the keyboard up, 300 px tall, and a new chat on the phone, '
-    'when you open its role chip, '
+    'when you open its project chip, '
     'then its menu stands on the keyboard.',
     (tester) async {
       setPhoneDrawingSize(tester);
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await pumpNewChat(tester);
 
-      await openMenu(tester, 'No role');
+      await openMenu(tester, 'Larch');
 
       expect(tester.getRect(menu).bottom, phoneDrawing.height - 300);
     },
@@ -478,18 +481,18 @@ void main() {
 
   testWidgets(
     'Given the system\'s bar at the screen\'s foot, 24 px tall, and a new chat on the phone, '
-    'when you open its role chip, '
+    'when you open its project chip, '
     'then its menu\'s ground runs under the bar, and its items stay above it.',
     (tester) async {
       setPhoneDrawingSize(tester);
       tester.view.padding = const FakeViewPadding(bottom: 24);
       await pumpNewChat(tester);
 
-      await openMenu(tester, 'No role');
+      await openMenu(tester, 'Larch');
 
       expect(tester.getRect(menu).bottom, phoneDrawing.height);
       expect(
-        tester.getRect(item('Reviewer')).bottom,
+        tester.getRect(item('Another folder…')).bottom,
         lessThanOrEqualTo(phoneDrawing.height - 24),
       );
     },

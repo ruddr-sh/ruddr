@@ -7,7 +7,8 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/team.dart';
 
 import '../phone/agent_sheet_test.dart' show openSheet;
-import '../shell/agent_card_test.dart' show agentAvatar, openCard, pick;
+import '../shell/agent_card_test.dart'
+    show agentAvatar, chooseAgent, openCard, pick, pickRole;
 import '../shell/compaction_test.dart' show restOn;
 import '../shell/team_test.dart' show withMember;
 import '../support/app.dart';
@@ -107,7 +108,7 @@ Future<void> drawPhoneSheet(WidgetTester tester, Brightness brightness) async {
   await openSheet(tester);
 }
 
-/// A new chat opened from Design pages, in herdr: its third chip.
+/// A new chat opened from Design pages, in herdr, at rest.
 Future<void> drawNew(WidgetTester tester, Brightness brightness) async {
   await drawRest(tester, brightness);
   await tapPlus(tester);
@@ -115,20 +116,18 @@ Future<void> drawNew(WidgetTester tester, Brightness brightness) async {
   await tester.pump();
 }
 
-/// The new chat's card open from its third chip, on Claude.
+/// The new chat's card open from its avatar, on Claude.
 Future<void> drawNewOpen(WidgetTester tester, Brightness brightness) async {
   await drawNew(tester, brightness);
-  await tester.tap(runsOnChip);
+  await tester.tap(newChatDoor);
   await tester.pump();
   await tester.pump(motionLimit);
 }
 
-/// The new chat's card with Codex chosen in Runs on.
+/// The new chat's card with Codex chosen as its agent.
 Future<void> drawNewCodex(WidgetTester tester, Brightness brightness) async {
   await drawNewOpen(tester, brightness);
-  await tester.tap(find.text('Codex'));
-  await tester.pump();
-  await tester.pump(motionLimit);
+  await chooseAgent(tester, 'Codex');
 }
 
 /// Search's team strip: its implementer on terra · high with sol · high
@@ -189,7 +188,7 @@ Future<void> drawRoleWait(WidgetTester tester, Brightness brightness) async {
     PickerPage.backend(PickerPage.working)..roleFiles = threeRoles,
   );
   await openCard(tester);
-  await pick(tester, 'Reviewer');
+  await pickRole(tester, 'Reviewer');
   await tester.sendKeyEvent(LogicalKeyboardKey.escape);
   await tester.pump();
   await tester.pump(motionLimit);
@@ -368,7 +367,7 @@ void main() {
     expect(size, phoneScreen);
   });
 
-  testWidgets("Given a new chat's third chip in the light theme, "
+  testWidgets("Given a new chat at rest in the light theme, "
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
     await drawNew(tester, Brightness.light);
@@ -378,7 +377,7 @@ void main() {
     expect(size, desktopDrawing);
   });
 
-  testWidgets("Given a new chat's third chip in the dark theme, "
+  testWidgets("Given a new chat at rest in the dark theme, "
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
     await drawNew(tester, Brightness.dark);

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/shell/agent_card.dart' show AgentValue;
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
@@ -18,6 +19,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
+import 'agent_card_test.dart'
+    show agentValue, chooseAgent, openAgents, openRoles;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
@@ -201,7 +204,10 @@ void main() {
 
         expect(inChatArea('New chat'), findsOneWidget);
         expect(chip('Larch'), findsOneWidget);
-        expect(chip('No role'), findsOneWidget);
+        expect(
+          tester.widget<AvatarButton>(newChatDoor).label,
+          'Claude · Opus · high',
+        );
         expect(inChatArea('named after your first message'), findsOneWidget);
       },
     );
@@ -802,8 +808,8 @@ void main() {
     });
 
     testWidgets(
-      'when you open its role chip, '
-      'then it offers Coordinator, No role, checked, and the server\'s other roles.',
+      'when you open the roles on its card, '
+      'then they offer No role, checked, Coordinator and the server\'s other roles, then Roles and teams….',
       (tester) async {
         final backend = FakeBackend(chats: ChatState.atRest);
         await pumpApp(tester, backend: backend, seeds: () => 'as56');
@@ -812,15 +818,20 @@ void main() {
         await tester.pump(motionLimit);
         await tester.pump();
 
-        await tester.tap(chip('No role'));
-        await tester.pump();
-        await tester.pump(motionLimit);
+        await openRunsOn(tester);
+        await openRoles(tester);
 
         expect(
           tester
               .widgetList<MenuItem>(find.byType(MenuItem))
               .map((i) => i.label),
-          ['Coordinator', 'No role', 'Implementer', 'Reviewer'],
+          [
+            'No role',
+            'Coordinator',
+            'Implementer',
+            'Reviewer',
+            'Roles and teams…',
+          ],
         );
         expect(
           find.descendant(
@@ -832,8 +843,8 @@ void main() {
       },
     );
 
-    testWidgets('when you open its third chip, '
-        'then Runs on offers Claude, chosen, or Codex.', (tester) async {
+    testWidgets('when you open its card and its agents, '
+        'then they offer Claude, checked, or Codex.', (tester) async {
       final backend = FakeBackend(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend, seeds: () => 'as56');
       await showChat(tester, ChatState.search.id);
@@ -841,39 +852,37 @@ void main() {
       await tester.pump(motionLimit);
       await tester.pump();
 
-      await tester.tap(runsOnChip);
+      await tester.tap(newChatDoor);
       await tester.pump();
       await tester.pump(motionLimit);
+      await openAgents(tester);
 
-      final tabs = tester.widget<Tabs<AgentKind>>(find.byType(Tabs<AgentKind>));
-      expect(tabs.values.map(tabs.labelOf), ['Claude', 'Codex']);
-      expect(tabs.chosen, AgentKind.claude);
+      final agents = tester.widgetList<MenuItem>(find.byType(MenuItem));
+      expect(agents.map((item) => item.label), ['Claude', 'Codex']);
+      expect(agents.where((item) => item.chosen).map((item) => item.label), [
+        'Claude',
+      ]);
     });
 
-    testWidgets('when you choose Codex in its third chip\'s card, '
-        'then Runs on has Codex chosen.', (tester) async {
+    testWidgets('when you choose Codex from the agents on its card, '
+        'then its Agent row names Codex.', (tester) async {
       final backend = FakeBackend(chats: ChatState.atRest);
       await pumpApp(tester, backend: backend, seeds: () => 'as56');
       await showChat(tester, ChatState.search.id);
       await tapPlus(tester);
       await tester.pump(motionLimit);
       await tester.pump();
-      await tester.tap(runsOnChip);
+      await tester.tap(newChatDoor);
       await tester.pump();
       await tester.pump(motionLimit);
 
-      await tester.tap(find.text('Codex'));
-      await tester.pump();
-      await tester.pump(motionLimit);
+      await chooseAgent(tester, 'Codex');
 
-      expect(
-        tester.widget<Tabs<AgentKind>>(find.byType(Tabs<AgentKind>)).chosen,
-        AgentKind.codex,
-      );
+      expect(tester.widget<AgentValue>(agentValue).agent.kind, AgentKind.codex);
     });
 
     testWidgets(
-      'when you choose Codex in its third chip\'s card and send its first message, '
+      'when you choose Codex from the agents on its card and send its first message, '
       'then Codex\'s agent starts.',
       (tester) async {
         final backend = FakeBackend(chats: ChatState.atRest);
@@ -882,11 +891,10 @@ void main() {
         await tapPlus(tester);
         await tester.pump(motionLimit);
         await tester.pump();
-        await tester.tap(runsOnChip);
+        await tester.tap(newChatDoor);
         await tester.pump();
         await tester.pump(motionLimit);
-        await tester.tap(find.text('Codex'));
-        await tester.pump();
+        await chooseAgent(tester, 'Codex');
 
         await sendFromComposer(tester, 'Next: the empty state for Search.');
         await tester.pump();

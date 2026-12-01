@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/widgets/touch_target.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'agent_card_test.dart' show openAgents;
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -80,16 +81,17 @@ void main() {
     expect(backend.sent, [(ChatState.retryFix.id, 'ls')]);
   });
 
-  testWidgets('Given a new chat with its Runs on menu open, '
-      'when another new chat opens and the old menu is clicked before the next frame, '
+  testWidgets('Given a new chat with its dropdown of agents open, '
+      'when another new chat opens and Codex is clicked in the old dropdown before the next frame, '
       'then the coming chat keeps Claude.', (tester) async {
     final backend = FakeBackend(chats: ChatState.atRest);
     await pumpApp(tester, backend: backend);
     await tapPlus(tester);
     await tester.pump(motionLimit);
-    await tester.tap(runsOnChip);
+    await tester.tap(newChatDoor);
     await tester.pump();
     await tester.pump(motionLimit);
+    await openAgents(tester);
     final store = races.containerOf(tester);
 
     openChat(tester, ChatState.search.id);
@@ -152,16 +154,17 @@ void main() {
     expect(backend.sent, isEmpty);
   });
 
-  testWidgets('Given a new chat with its Runs on menu open, '
-      'when another new chat opens and the old menu is clicked as its chat fades away, '
+  testWidgets('Given a new chat with its dropdown of agents open, '
+      'when another new chat opens and Codex is clicked in the old dropdown as its chat fades away, '
       'then the coming chat keeps Claude.', (tester) async {
     final backend = FakeBackend(chats: ChatState.atRest);
     await pumpApp(tester, backend: backend);
     await tapPlus(tester);
     await tester.pump(motionLimit);
-    await tester.tap(runsOnChip);
+    await tester.tap(newChatDoor);
     await tester.pump();
     await tester.pump(motionLimit);
+    await openAgents(tester);
     final store = races.containerOf(tester);
 
     openChat(tester, ChatState.search.id);
@@ -182,16 +185,17 @@ void main() {
     );
   });
 
-  testWidgets('Given Codex held down in a new chat menu, '
+  testWidgets('Given Codex held down in the agents of a new chat, '
       'when another new chat opens before the press is released, '
       'then the coming chat keeps Claude.', (tester) async {
     final backend = FakeBackend(chats: ChatState.atRest);
     await pumpApp(tester, backend: backend);
     await tapPlus(tester);
     await tester.pump(motionLimit);
-    await tester.tap(runsOnChip);
+    await tester.tap(newChatDoor);
     await tester.pump();
     await tester.pump(motionLimit);
+    await openAgents(tester);
     final press = await tester.startGesture(
       tester.getCenter(find.text('Codex')),
     );

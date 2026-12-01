@@ -240,6 +240,9 @@ class Tabs<T> extends StatelessWidget {
   /// The room between them, and around them in their well.
   static const _gap = 2.0;
 
+  /// How tall tabs of [height] stand in their well.
+  static double inWell(double height) => height + 2 * _gap;
+
   /// The room between tiles, and around them in their well, and their
   /// well's and their own corners.
   static const _tileGap = 3.0;

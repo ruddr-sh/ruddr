@@ -386,6 +386,13 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-lock` (design page 28): what stays as it is, as a running chat's
+  /// agent.
+  static const lock = GlyphData([
+    RectMark(3.5, 7, 9, 6.5, radius: 1.5, stroke: 1.3),
+    PathMark('M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7', stroke: 1.3),
+  ]);
+
   /// `#i-chevd`: what opens downward.
   static const chevronDown = GlyphData([
     PathMark(

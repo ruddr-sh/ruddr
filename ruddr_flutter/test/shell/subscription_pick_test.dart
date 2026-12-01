@@ -291,17 +291,16 @@ void main() {
       final drawn = await eachFrame(
         tester,
         motionLimit,
-        () => uncutOf(tester, subscriptionRow).height,
+        () => drawnShareOf(tester, subscriptionRow),
       );
 
-      final full = tester.getSize(subscriptionRow).height;
       expect(
         (
-          drawn.first < full / 2,
-          drawn.any((height) => height > 0 && height < full),
+          drawn.first < 1 / 2,
+          drawn.any((share) => share > 0 && share < 1),
           drawn.last,
         ),
-        (true, true, full),
+        (true, true, 1.0),
       );
     },
   );

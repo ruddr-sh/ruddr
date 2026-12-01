@@ -4,12 +4,12 @@ import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
-import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/captures.dart';
+import '../support/app.dart' show newChatDoor;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
@@ -75,8 +75,8 @@ Future<void> pumpFailed(WidgetTester tester) async {
   await tester.pump();
 }
 
-/// Starts a new chat opened from Search on the phone, with its role chip's
-/// menu open, as the new-chat drawing has it.
+/// Starts a new chat opened from Search on the phone, with its card open
+/// from its avatar as a sheet, as the new-chat drawing has it.
 Future<void> pumpSheet(WidgetTester tester) async {
   await pumpFrame(
     tester,
@@ -94,7 +94,7 @@ Future<void> pumpSheet(WidgetTester tester) async {
   await tester.pump();
   await tester.pump();
   await tester.pump(motionLimit);
-  await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+  await tester.tap(newChatDoor);
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();
@@ -180,7 +180,7 @@ void main() {
   );
 
   testWidgets(
-    'Given a new chat\'s role menu open on the phone in the light theme, '
+    "Given a new chat's card open as a sheet on the phone in the light theme, "
     'when the screen is captured, '
     'then the capture is the size of the phone\'s drawing.',
     (tester) async {
@@ -195,7 +195,7 @@ void main() {
   );
 
   testWidgets(
-    'Given a new chat\'s role menu open on the phone in the dark theme, '
+    "Given a new chat's card open as a sheet on the phone in the dark theme, "
     'when the screen is captured, '
     'then the capture is the size of the phone\'s drawing.',
     (tester) async {

@@ -1,9 +1,7 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/role.dart';
-import 'package:ruddr_flutter/src/phone/phone_shell.dart';
-import 'package:ruddr_flutter/src/shell/chat_area.dart';
-import 'package:ruddr_flutter/src/widgets/popover.dart';
+import 'package:ruddr_flutter/src/shell/agent_card.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -11,88 +9,45 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import 'agent_card_test.dart' show openRoles, pickRole, roleMenu, roleValue;
 import 'new_chat_chips_test.dart' show cutShort, inLongFolder, longName;
 import 'new_chat_test.dart' as fresh;
 
 /// A role's name of thirty-two wide letters, as long as the server takes.
 const wideRole = 'wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww';
 
+/// The server's roles: Coordinator, and one of [wideRole]'s name.
+const wideRoles = [
+  Role(name: Role.coordinator, agent: AgentKind.claude),
+  Role(name: wideRole, agent: AgentKind.codex),
+];
+
 void main() {
   testWidgets(
-    'Given a server role of thirty-two wide letters and a new chat in pebble_sync on the phone, '
-    'when that role is chosen, '
-    "then its chip ends its name in … before the chip of what it runs on, at its row's end, while the project chip stays whole.",
+    'Given a server role of thirty-two wide letters and a new chat on the phone, '
+    'when that role is chosen from its card, '
+    'then its Role row ends its name in …, inside the sheet.',
     (tester) async {
       setPhoneDrawingSize(tester);
       await pumpApp(
         tester,
-        backend: FakeBackend(
-          chats: ChatState.atRest,
-          roleFiles: const [
-            Role(name: Role.coordinator, agent: AgentKind.claude),
-            Role(name: wideRole, agent: AgentKind.codex),
-          ],
-        ),
+        backend: FakeBackend(chats: ChatState.atRest, roleFiles: wideRoles),
       );
       await chooseNewChat(tester);
       await settle(tester);
-      await tester.tap(fresh.chip('No role'));
+      await openRunsOn(tester);
+
+      await pickRole(tester, Role.labelOf(wideRole));
       await settle(tester);
 
-      await tester.tap(fresh.item(Role.labelOf(wideRole)));
-      await settle(tester);
-
-      // Their row of their own under New chat's name, inside its room
-      // (L128).
-      final room = find
-          .ancestor(
-            of: find.byType(NewChatChips),
-            matching: find.byType(Padding),
-          )
-          .first;
-      final end =
-          tester.getRect(room).right -
-          tester.widget<Padding>(room).padding.horizontal / 2 * PhoneShell.zoom;
-
-      expect(cutShort(tester, Role.labelOf(wideRole)), isTrue);
       expect(
-        tester.getRect(fresh.chip(Role.labelOf(wideRole))).right,
-        lessThan(tester.getRect(runsOnChip).left),
-      );
-      expect(tester.getRect(runsOnChip).right, moreOrLessEquals(end));
-      expect(cutShort(tester, 'pebble_sync'), isFalse);
-    },
-  );
-
-  testWidgets(
-    'Given a server role of thirty-two wide letters and a new chat in a folder of a long name on the phone, '
-    'when that role is chosen, '
-    'then both chips end their names in …, each as wide as the other.',
-    (tester) async {
-      setPhoneDrawingSize(tester);
-      await pumpApp(
-        tester,
-        backend: FakeBackend(
-          chats: [inLongFolder],
-          roleFiles: const [
-            Role(name: Role.coordinator, agent: AgentKind.claude),
-            Role(name: wideRole, agent: AgentKind.codex),
-          ],
+        (
+          cut: cutShort(tester, Role.labelOf(wideRole)),
+          inside:
+              tester.getRect(roleValue).right <=
+              tester.getRect(find.byType(RunsOnCard)).right,
         ),
-      );
-      await chooseNewChat(tester);
-      await settle(tester);
-      await tester.tap(fresh.chip('No role'));
-      await settle(tester);
-
-      await tester.tap(fresh.item(Role.labelOf(wideRole)));
-      await settle(tester);
-
-      expect(cutShort(tester, Role.labelOf(wideRole)), isTrue);
-      expect(cutShort(tester, longName), isTrue);
-      expect(
-        tester.getSize(fresh.chip(Role.labelOf(wideRole))).width,
-        moreOrLessEquals(tester.getSize(fresh.chip(longName)).width),
+        (cut: true, inside: true),
       );
     },
   );
@@ -119,46 +74,48 @@ void main() {
   );
 
   testWidgets('Given a new chat on the desktop, '
-      'when its role chip is tapped, '
-      "then its menu opens from the chip's left edge.", (tester) async {
+      "when its card's role is clicked, "
+      'then the roles drop down under it, inside the card.', (tester) async {
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
     await tapPlus(tester);
     await settle(tester);
+    await openRunsOn(tester);
 
-    await tester.tap(fresh.chip('No role'));
-    await settle(tester);
-    final menu = tester.getRect(find.byType(MenuPanel));
+    await openRoles(tester);
 
-    expect(menu.left, tester.getRect(fresh.chip('No role')).left);
+    final role = tester.getRect(roleValue);
+    final card = tester.getRect(find.byType(RunsOnCard));
+    final menu = tester.getRect(roleMenu);
+    expect(
+      (
+        under: menu.top >= role.bottom,
+        inside: menu.left >= card.left && menu.right <= card.right,
+      ),
+      (under: true, inside: true),
+    );
   });
 
   testWidgets(
     'Given a server role of thirty-two wide letters and a new chat on the desktop, '
-    'when its role chip is tapped, '
-    "then that role's item ends its name in … inside the menu.",
+    "when its card's role is clicked, "
+    "then that role's item ends its name in … inside the roles.",
     (tester) async {
       await pumpApp(
         tester,
-        backend: FakeBackend(
-          chats: ChatState.atRest,
-          roleFiles: const [
-            Role(name: Role.coordinator, agent: AgentKind.claude),
-            Role(name: wideRole, agent: AgentKind.codex),
-          ],
-        ),
+        backend: FakeBackend(chats: ChatState.atRest, roleFiles: wideRoles),
       );
       await tapPlus(tester);
       await settle(tester);
+      await openRunsOn(tester);
 
-      await tester.tap(fresh.chip('No role'));
-      await settle(tester);
+      await openRoles(tester);
       final overflow = tester.takeException();
 
       expect(overflow, isNull);
       expect(cutShort(tester, Role.labelOf(wideRole)), isTrue);
       expect(
         tester.getRect(find.text(Role.labelOf(wideRole))).right,
-        lessThanOrEqualTo(tester.getRect(find.byType(MenuPanel)).right),
+        lessThanOrEqualTo(tester.getRect(roleMenu).right),
       );
     },
   );

@@ -18,6 +18,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
 import '../support/templates.dart';
+import 'agent_card_test.dart' show openRoles;
 import 'lists_glide_test.dart' show scrolledAt, scrolledIn, shortWindow;
 
 // Roles and teams (A90; agents.md, *Templates*, *A role*; design page 17,
@@ -562,8 +563,8 @@ void main() {
       );
 
       testWidgets(
-        'when you give a new role planner by + by Roles and then choose New chat in + and its role chip, '
-        "then its menu offers herdr's planner and reviewer before yours herdr's don't replace.",
+        'when you give a new role planner by + by Roles and then choose New chat in + and the roles on its card, '
+        "then they offer herdr's planner and reviewer before yours herdr's don't replace.",
         (tester) async {
           await show(tester);
           await openRolesAndTeams(tester);
@@ -578,16 +579,17 @@ void main() {
 
           await chooseNewChat(tester);
           await settle(tester);
-          await tester.tap(chipSaying('No role'));
-          await settle(tester);
+          await openRunsOn(tester);
+          await openRoles(tester);
 
           expect(menuItemsOf(tester), [
-            'Coordinator',
             'No role',
             'Planner',
             'Reviewer',
+            'Coordinator',
             'Implementer',
             'Navigator',
+            'Roles and teams…',
           ]);
         },
       );
@@ -823,8 +825,8 @@ void main() {
       );
 
       testWidgets(
-        'when you give a new role planner by + by Roles with its save held, choose New chat in +, let the save land and open its role chip, '
-        "then its menu offers herdr's planner and reviewer before yours herdr's don't replace.",
+        'when you give a new role planner by + by Roles with its save held, choose New chat in +, let the save land and open the roles on its card, '
+        "then they offer herdr's planner and reviewer before yours herdr's don't replace.",
         (tester) async {
           final held = Completer<void>();
           await show(tester);
@@ -843,16 +845,17 @@ void main() {
           await settle(tester);
           held.complete();
           await settle(tester);
-          await tester.tap(chipSaying('No role'));
-          await settle(tester);
+          await openRunsOn(tester);
+          await openRoles(tester);
 
           expect(menuItemsOf(tester), [
-            'Coordinator',
             'No role',
             'Planner',
             'Reviewer',
+            'Coordinator',
             'Implementer',
             'Navigator',
+            'Roles and teams…',
           ]);
         },
       );

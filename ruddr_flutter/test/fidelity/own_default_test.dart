@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 
-import '../shell/new_chat_runs_on_test.dart' show tapInCard;
+import '../shell/agent_card_test.dart' show chooseAgent;
 import '../shell/own_default_test.dart' show serverLists;
 import '../support/app.dart';
 import '../support/captures.dart';
@@ -17,7 +17,7 @@ import 'picker_test.dart' show startDesk;
 // knows no agent's own.
 
 /// Design page 12's new chat, opened from Design pages, on [backend], in
-/// no role, its third chip's card open.
+/// no role, its card open from its avatar.
 Future<void> drawNoRole(
   WidgetTester tester,
   Brightness brightness,
@@ -46,7 +46,7 @@ Future<void> drawOwnClaude(WidgetTester tester, Brightness brightness) =>
 /// The new chat in no role, its card on Codex's own.
 Future<void> drawOwnCodex(WidgetTester tester, Brightness brightness) async {
   await drawNoRole(tester, brightness, ownsBackend());
-  await tapInCard(tester, 'Codex');
+  await chooseAgent(tester, 'Codex');
 }
 
 /// The new chat in no role, its card open while the server knows no agent's

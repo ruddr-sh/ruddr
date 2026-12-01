@@ -1,7 +1,6 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
-import 'package:ruddr_flutter/src/widgets/popover.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -23,6 +22,20 @@ final inLongFolder = Chat(
   latestAt: ChatState.drawnAt,
 );
 
+/// A folder's name longer than the phone's row under New chat's name
+/// holds, where its project chip stands alone.
+const longerName =
+    'command-integration-regression-test-fixtures-and-golden-captures';
+
+/// Search, the latest chat, in [longerName]'s folder.
+final inLongerFolder = Chat(
+  id: const ChatId(99),
+  name: 'Search',
+  project: longerName,
+  folder: '/scratch/$longerName',
+  latestAt: ChatState.drawnAt,
+);
+
 /// The header chip that reads [label].
 Finder chip(String label) => find.widgetWithText(HeaderChip, label);
 
@@ -31,92 +44,42 @@ bool cutShort(WidgetTester tester, String text) =>
     tester.renderObject<RenderParagraph>(find.text(text)).didExceedMaxLines;
 
 void main() {
-  group(
-    'Given the latest chat on the phone in a folder whose name is longer than the app bar holds,',
-    () {
-      testWidgets('when you tap + on Home, '
-          'then the new chat\'s role chip stands whole on the screen.', (
-        tester,
-      ) async {
-        setPhoneDrawingSize(tester);
-        await pumpApp(tester, backend: FakeBackend(chats: [inLongFolder]));
+  testWidgets(
+    'Given the latest chat on the phone in a folder whose name is longer than the row under the app bar holds, '
+    'when you tap + on Home, '
+    "then the new chat's project chip ends its name in ….",
+    (tester) async {
+      setPhoneDrawingSize(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: [inLongerFolder]));
 
-        await chooseNewChat(tester);
-        await settle(tester);
+      await chooseNewChat(tester);
+      await settle(tester);
 
-        expect(
-          tester.getRect(chip('No role')).right,
-          lessThanOrEqualTo(phoneDrawing.width),
-        );
-        expect(cutShort(tester, 'No role'), isFalse);
-      });
-
-      testWidgets('when you tap + on Home, '
-          'then the new chat\'s project chip ends its name in ….', (
-        tester,
-      ) async {
-        setPhoneDrawingSize(tester);
-        await pumpApp(tester, backend: FakeBackend(chats: [inLongFolder]));
-
-        await chooseNewChat(tester);
-        await settle(tester);
-
-        expect(cutShort(tester, longName), isTrue);
-      });
-
-      testWidgets('when you tap + on Home and then the role chip, '
-          'then its menu opens.', (tester) async {
-        setPhoneDrawingSize(tester);
-        await pumpApp(tester, backend: FakeBackend(chats: [inLongFolder]));
-        await chooseNewChat(tester);
-        await settle(tester);
-
-        await tester.tap(chip('No role'));
-        await settle(tester);
-
-        expect(find.byType(MenuPanel), findsOneWidget);
-      });
-    },
-  );
-
-  group(
-    'Given the latest chat in a folder whose name is longer than a 700 px desktop window\'s header holds,',
-    () {
-      testWidgets('when you tap +, '
-          'then the new chat\'s role chip stands whole in its header.', (
-        tester,
-      ) async {
-        setWindowSize(tester, const Size(700, 800));
-        await pumpApp(tester, backend: FakeBackend(chats: [inLongFolder]));
-
-        await chooseNewChat(tester);
-        await settle(tester);
-
-        expect(tester.getRect(chip('No role')).right, lessThanOrEqualTo(700));
-        expect(cutShort(tester, 'No role'), isFalse);
-      });
-
-      testWidgets('when you tap +, '
-          'then the new chat\'s project chip ends its name in ….', (
-        tester,
-      ) async {
-        setWindowSize(tester, const Size(700, 800));
-        await pumpApp(tester, backend: FakeBackend(chats: [inLongFolder]));
-
-        await chooseNewChat(tester);
-        await settle(tester);
-
-        expect(cutShort(tester, longName), isTrue);
-      });
+      expect(cutShort(tester, longerName), isTrue);
     },
   );
 
   testWidgets(
-    'Given the latest chat in a folder of a long name, in a desktop window 1000 px wide, '
+    "Given the latest chat in a folder whose name is longer than a 700 px desktop window's header holds, "
+    'when you tap +, '
+    "then the new chat's project chip ends its name in ….",
+    (tester) async {
+      setWindowSize(tester, const Size(700, 800));
+      await pumpApp(tester, backend: FakeBackend(chats: [inLongFolder]));
+
+      await chooseNewChat(tester);
+      await settle(tester);
+
+      expect(cutShort(tester, longName), isTrue);
+    },
+  );
+
+  testWidgets(
+    'Given the latest chat in a folder of a long name, in a desktop window 880 px wide, '
     'when you tap +, '
     'then how the new chat will be named gives way before its project chip.',
     (tester) async {
-      setWindowSize(tester, const Size(1000, 800));
+      setWindowSize(tester, const Size(880, 800));
       await pumpApp(tester, backend: FakeBackend(chats: [inLongFolder]));
 
       await chooseNewChat(tester);

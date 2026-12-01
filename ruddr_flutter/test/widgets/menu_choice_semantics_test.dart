@@ -1,6 +1,9 @@
 import 'dart:ui' show Tristate;
 
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
+import 'package:ruddr_flutter/src/shell/agent_card.dart'
+    show AgentValue, NewChatCard;
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/new_chat.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
@@ -10,11 +13,22 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../support/app.dart' show runsOnChip;
+import '../shell/agent_card_test.dart' show agentValue, openAgents, openRoles;
+import '../support/app.dart' show newChatDoor;
 import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+
+/// What a screen reader is told of the open dropdown's choice that reads
+/// [label], beside a card that may read it too.
+SemanticsNode readChoice(WidgetTester tester, String label) =>
+    tester.getSemantics(
+      find.descendant(
+        of: find.widgetWithText(MenuItem, label),
+        matching: find.text(label),
+      ),
+    );
 
 /// What a screen reader is told of the open menu's item that reads [label].
 SemanticsNode readItem(WidgetTester tester, String label) =>
@@ -91,7 +105,7 @@ void main() {
       },
     );
 
-    testWidgets('when a screen reader reads its role sheet, '
+    testWidgets('when a screen reader reads the roles on its card, '
         'then No role reads as selected.', (tester) async {
       final semantics = tester.ensureSemantics();
       setPhoneDrawingSize(tester);
@@ -111,7 +125,9 @@ void main() {
       await tester.pump();
       await settle(tester);
 
-      await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+      await tester.tap(newChatDoor);
+      await settle(tester);
+      await openRoles(tester);
       await settle(tester);
       final chosen = readItem(tester, 'No role');
       final reachable = tester.semantics
@@ -133,71 +149,63 @@ void main() {
       expect(reachable, contains(chosen.id));
     });
 
-    testWidgets('when a screen reader reads its third chip\'s sheet, '
-        'then the Runs on choices keep their own states and actions.', (
-      tester,
-    ) async {
-      final semantics = tester.ensureSemantics();
-      setPhoneDrawingSize(tester);
-      await pumpFrame(
-        tester,
-        const Ground(child: ChatArea()),
-        backend: FakeBackend(chats: ChatState.atRest),
-        seeds: () => 'as56',
-      );
-      final container = ProviderScope.containerOf(
-        tester.element(find.byType(ChatArea)),
-      );
-      container.read(openChatIdProvider.notifier).open(ChatState.search.id);
-      await tester.pump();
-      await settle(tester);
-      container.read(newChatProvider.notifier).open();
-      await tester.pump();
-      await settle(tester);
+    testWidgets(
+      'when a screen reader reads the agents on its card, '
+      'then Claude reads as selected, and Codex as an item to tap, as in any menu.',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        setPhoneDrawingSize(tester);
+        await pumpFrame(
+          tester,
+          const Ground(child: ChatArea()),
+          backend: FakeBackend(chats: ChatState.atRest),
+          seeds: () => 'as56',
+        );
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(ChatArea)),
+        );
+        container.read(openChatIdProvider.notifier).open(ChatState.search.id);
+        await tester.pump();
+        await settle(tester);
+        container.read(newChatProvider.notifier).open();
+        await tester.pump();
+        await settle(tester);
 
-      await tester.tap(runsOnChip);
-      await settle(tester);
-      final runsOn = readItem(tester, 'Runs on');
-      final claude = readItem(tester, 'Claude');
-      final codex = readItem(tester, 'Codex');
-      final reachable = tester.semantics
-          .simulatedAccessibilityTraversal()
-          .map((node) => node.id)
-          .toList();
-      semantics.dispose();
+        await tester.tap(newChatDoor);
+        await settle(tester);
+        await openAgents(tester);
+        await settle(tester);
+        final claude = readChoice(tester, 'Claude');
+        final codex = readChoice(tester, 'Codex');
+        final reachable = tester.semantics
+            .simulatedAccessibilityTraversal()
+            .map((node) => node.id)
+            .toList();
+        semantics.dispose();
 
-      expect(
-        runsOn,
-        isSemantics(
-          label: 'Runs on',
-          isSelected: false,
-          hasSelectedState: false,
-          hasTapAction: false,
-          isButton: false,
-        ),
-      );
-      expect(
-        claude,
-        isSemantics(
-          label: 'Claude',
-          isSelected: true,
-          hasSelectedState: true,
-          hasTapAction: true,
-          isButton: true,
-        ),
-      );
-      expect(
-        codex,
-        isSemantics(
-          label: 'Codex',
-          isSelected: false,
-          hasSelectedState: true,
-          hasTapAction: true,
-          isButton: true,
-        ),
-      );
-      expect(reachable, containsAll([runsOn.id, claude.id, codex.id]));
-    });
+        expect(
+          claude,
+          isSemantics(
+            label: 'Claude',
+            isSelected: true,
+            hasSelectedState: true,
+            hasTapAction: true,
+            isButton: false,
+          ),
+        );
+        expect(
+          codex,
+          isSemantics(
+            label: 'Codex',
+            isSelected: false,
+            hasSelectedState: false,
+            hasTapAction: true,
+            isButton: false,
+          ),
+        );
+        expect(reachable, containsAll([claude.id, codex.id]));
+      },
+    );
   });
 
   group('Given a new chat opened from Search on the desktop,', () {
@@ -268,7 +276,7 @@ void main() {
       },
     );
 
-    testWidgets('when a screen reader reads its role menu, '
+    testWidgets('when a screen reader reads the roles on its card, '
         'then No role reads as selected.', (tester) async {
       final semantics = tester.ensureSemantics();
       setDesktopDrawingSize(tester);
@@ -288,7 +296,9 @@ void main() {
       await tester.pump();
       await settle(tester);
 
-      await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+      await tester.tap(newChatDoor);
+      await settle(tester);
+      await openRoles(tester);
       await settle(tester);
       final chosen = readItem(tester, 'No role');
       final reachable = tester.semantics
@@ -310,71 +320,63 @@ void main() {
       expect(reachable, contains(chosen.id));
     });
 
-    testWidgets('when a screen reader reads its third chip\'s menu, '
-        'then the Runs on choices keep their own states and actions.', (
-      tester,
-    ) async {
-      final semantics = tester.ensureSemantics();
-      setDesktopDrawingSize(tester);
-      await pumpFrame(
-        tester,
-        const Ground(child: ChatArea()),
-        backend: FakeBackend(chats: ChatState.atRest),
-        seeds: () => 'as56',
-      );
-      final container = ProviderScope.containerOf(
-        tester.element(find.byType(ChatArea)),
-      );
-      container.read(openChatIdProvider.notifier).open(ChatState.search.id);
-      await tester.pump();
-      await settle(tester);
-      container.read(newChatProvider.notifier).open();
-      await tester.pump();
-      await settle(tester);
+    testWidgets(
+      'when a screen reader reads the agents on its card, '
+      'then Claude reads as selected, and Codex as an item to tap, as in any menu.',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        setDesktopDrawingSize(tester);
+        await pumpFrame(
+          tester,
+          const Ground(child: ChatArea()),
+          backend: FakeBackend(chats: ChatState.atRest),
+          seeds: () => 'as56',
+        );
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(ChatArea)),
+        );
+        container.read(openChatIdProvider.notifier).open(ChatState.search.id);
+        await tester.pump();
+        await settle(tester);
+        container.read(newChatProvider.notifier).open();
+        await tester.pump();
+        await settle(tester);
 
-      await tester.tap(runsOnChip);
-      await settle(tester);
-      final runsOn = readItem(tester, 'Runs on');
-      final claude = readItem(tester, 'Claude');
-      final codex = readItem(tester, 'Codex');
-      final reachable = tester.semantics
-          .simulatedAccessibilityTraversal()
-          .map((node) => node.id)
-          .toList();
-      semantics.dispose();
+        await tester.tap(newChatDoor);
+        await settle(tester);
+        await openAgents(tester);
+        await settle(tester);
+        final claude = readChoice(tester, 'Claude');
+        final codex = readChoice(tester, 'Codex');
+        final reachable = tester.semantics
+            .simulatedAccessibilityTraversal()
+            .map((node) => node.id)
+            .toList();
+        semantics.dispose();
 
-      expect(
-        runsOn,
-        isSemantics(
-          label: 'Runs on',
-          isSelected: false,
-          hasSelectedState: false,
-          hasTapAction: false,
-          isButton: false,
-        ),
-      );
-      expect(
-        claude,
-        isSemantics(
-          label: 'Claude',
-          isSelected: true,
-          hasSelectedState: true,
-          hasTapAction: true,
-          isButton: true,
-        ),
-      );
-      expect(
-        codex,
-        isSemantics(
-          label: 'Codex',
-          isSelected: false,
-          hasSelectedState: true,
-          hasTapAction: true,
-          isButton: true,
-        ),
-      );
-      expect(reachable, containsAll([runsOn.id, claude.id, codex.id]));
-    });
+        expect(
+          claude,
+          isSemantics(
+            label: 'Claude',
+            isSelected: true,
+            hasSelectedState: true,
+            hasTapAction: true,
+            isButton: false,
+          ),
+        );
+        expect(
+          codex,
+          isSemantics(
+            label: 'Codex',
+            isSelected: false,
+            hasSelectedState: false,
+            hasTapAction: true,
+            isButton: false,
+          ),
+        );
+        expect(reachable, containsAll([claude.id, codex.id]));
+      },
+    );
   });
 
   testWidgets(
@@ -439,9 +441,9 @@ void main() {
   );
 
   testWidgets(
-    "Given a new chat opened from Search on the phone with its third chip's card open, "
+    "Given a new chat opened from Search on the phone with the agents on its card open, "
     'when a screen reader activates Codex, '
-    'then Codex becomes selected in place of Claude.',
+    'then its card stays open, Codex in its Agent row.',
     (tester) async {
       final semantics = tester.ensureSemantics();
       setPhoneDrawingSize(tester);
@@ -460,36 +462,18 @@ void main() {
       container.read(newChatProvider.notifier).open();
       await tester.pump();
       await settle(tester);
-      await tester.tap(runsOnChip);
+      await tester.tap(newChatDoor);
+      await settle(tester);
+      await openAgents(tester);
       await settle(tester);
 
       tester.semantics.tap(find.semantics.byLabel('Codex'));
       await tester.pump();
-      final claude = readItem(tester, 'Claude');
-      final codex = readItem(tester, 'Codex');
+      await settle(tester);
       semantics.dispose();
 
-      expect(find.byType(MenuPanel), findsOneWidget);
-      expect(
-        claude,
-        isSemantics(
-          label: 'Claude',
-          isSelected: false,
-          hasSelectedState: true,
-          hasTapAction: true,
-          isButton: true,
-        ),
-      );
-      expect(
-        codex,
-        isSemantics(
-          label: 'Codex',
-          isSelected: true,
-          hasSelectedState: true,
-          hasTapAction: true,
-          isButton: true,
-        ),
-      );
+      expect(find.byType(NewChatCard), findsOneWidget);
+      expect(tester.widget<AgentValue>(agentValue).agent.kind, AgentKind.codex);
     },
   );
 
@@ -555,9 +539,9 @@ void main() {
   );
 
   testWidgets(
-    "Given a new chat opened from Search on the desktop with its third chip's card open, "
+    "Given a new chat opened from Search on the desktop with the agents on its card open, "
     'when a screen reader activates Codex, '
-    'then Codex becomes selected in place of Claude.',
+    'then its card stays open, Codex in its Agent row.',
     (tester) async {
       final semantics = tester.ensureSemantics();
       setDesktopDrawingSize(tester);
@@ -576,36 +560,18 @@ void main() {
       container.read(newChatProvider.notifier).open();
       await tester.pump();
       await settle(tester);
-      await tester.tap(runsOnChip);
+      await tester.tap(newChatDoor);
+      await settle(tester);
+      await openAgents(tester);
       await settle(tester);
 
       tester.semantics.tap(find.semantics.byLabel('Codex'));
       await tester.pump();
-      final claude = readItem(tester, 'Claude');
-      final codex = readItem(tester, 'Codex');
+      await settle(tester);
       semantics.dispose();
 
-      expect(find.byType(MenuPanel), findsOneWidget);
-      expect(
-        claude,
-        isSemantics(
-          label: 'Claude',
-          isSelected: false,
-          hasSelectedState: true,
-          hasTapAction: true,
-          isButton: true,
-        ),
-      );
-      expect(
-        codex,
-        isSemantics(
-          label: 'Codex',
-          isSelected: true,
-          hasSelectedState: true,
-          hasTapAction: true,
-          isButton: true,
-        ),
-      );
+      expect(find.byType(NewChatCard), findsOneWidget);
+      expect(tester.widget<AgentValue>(agentValue).agent.kind, AgentKind.codex);
     },
   );
 }

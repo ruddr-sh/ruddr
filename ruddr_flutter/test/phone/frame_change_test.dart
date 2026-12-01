@@ -244,7 +244,7 @@ void main() {
   );
 
   testWidgets(
-    'Given a new chat in a desktop window, with a draft and its role menu open, '
+    'Given a new chat in a desktop window, with a draft and its card open, '
     'when the window narrows to a phone\'s width, '
     'then the new chat shows in place with its draft and no sheet, with nothing thrown.',
     (tester) async {
@@ -257,7 +257,7 @@ void main() {
       await chooseNewChat(tester);
       await settle(tester);
       await tester.enterText(typingOn(Composer), 'Keep this draft.');
-      await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+      await tester.tap(newChatDoor);
       await settle(tester);
 
       tester.view.physicalSize = phoneDrawing;
@@ -273,7 +273,7 @@ void main() {
   );
 
   testWidgets(
-    'Given a new chat in a desktop window, with a draft and its role menu open, '
+    'Given a new chat in a desktop window, with a draft and its card open, '
     'when the window narrows to a phone\'s width and widens back, '
     'then the chat area shows the new chat with its draft and no menu, with nothing thrown.',
     (tester) async {
@@ -286,7 +286,7 @@ void main() {
       await chooseNewChat(tester);
       await settle(tester);
       await tester.enterText(typingOn(Composer), 'Keep this draft.');
-      await tester.tap(find.widgetWithText(HeaderChip, 'No role'));
+      await tester.tap(newChatDoor);
       await settle(tester);
 
       tester.view.physicalSize = phoneDrawing;
