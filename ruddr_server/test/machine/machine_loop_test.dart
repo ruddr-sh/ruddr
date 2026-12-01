@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -415,6 +416,256 @@ exit 1''',
           expect(loops, hasLength(1));
         });
       });
+    },
+  );
+
+  group(
+    'Given the loop the server made at its start, as it makes it, WSL naming no folder for Windows\' drive C: then,',
+    () {
+      late Directory drive;
+      late MachineWorld world;
+
+      setUp(() async {
+        final scratch = await Directory.systemTemp.createTemp('machine-loop.');
+        addTearDown(() => scratch.delete(recursive: true));
+        drive = Directory('${scratch.path}/c');
+        world = await MachineWorld.start(
+          loop: await MachineService.defaultLoop(
+            distro: 'ruddr-test',
+            folder: scratch.path,
+            // WSL names the drive's folder while it's there.
+            windowsDrive: () async => drive.existsSync() ? drive.path : null,
+            windowsPath: (path) async => path,
+          ),
+          // The machine is told again only for what the test does.
+          turnsDriven: true,
+          meminfo: meminfoOf(total: 60, available: 47),
+        );
+      });
+
+      test(
+        'when the drive comes back, its PowerShell reading CPU 48.5%, and Start again is asked, '
+        'then the machine is told Windows\' CPU, 48.5%, and no longer says Windows\' figures stopped.',
+        () async {
+          final line = jsonEncode(
+            windowsLine(
+              cpu: 48.5,
+              ramTotal: 80,
+              available: 27,
+              vm: 22,
+              diskTotal: 930,
+              diskFree: 124,
+            ),
+          );
+          await powershellStandIn(
+            drive.path,
+            "printf '%s\\n' '$line'\nexec sleep 3600",
+          );
+          final events = world.watching();
+
+          await world.machine.startLoop();
+          await until(
+            () => events.lastOrNull?.machine?.cpu != null,
+            what: 'the loop\'s first line',
+          );
+
+          expect(
+            (events.last.machine!.cpu, events.last.machine!.windowsStopped),
+            (48.5, null),
+          );
+        },
+      );
+
+      test(
+        'when Start again is asked, the drive still missing, '
+        'then the machine still says Windows\' figures stopped, as WSL names no folder for the drive.',
+        () async {
+          await world.machine.startLoop();
+
+          expect(
+            world.machine.machine.windowsStopped,
+            'WSL names no folder for Windows\' drive C:, so Windows\' figures '
+            'can\'t be read.',
+          );
+        },
+      );
+
+      test(
+        'when the drive comes back with no PowerShell in it, and Start again is asked, '
+        'then the app watching the machine is told Windows\' figures stopped, as PowerShell isn\'t where WSL puts the drive.',
+        () async {
+          final events = world.watching();
+          await drive.create();
+
+          await world.machine.startLoop();
+          // The machine as the watch began, then what Start again told.
+          await until(() => events.length > 1, what: 'the machine told again');
+
+          expect(
+            events.last.machine!.windowsStopped,
+            'Windows\' PowerShell isn\'t at '
+            '${drive.path}/Windows/System32/WindowsPowerShell/v1.0/powershell.exe, '
+            'where WSL puts Windows\' drive C:, so Windows\' figures can\'t be read.',
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the loop the server made at its start, as it makes it, WSL naming no folder for Windows\' drive C: then, the drive since back with its PowerShell reading CPU 48.5%, and WSL\'s first answer naming it held,',
+    () {
+      late MachineWorld world;
+      late int asked;
+      late Completer<void> firstAsked;
+      late Completer<void> firstAnswered;
+
+      setUpAll(() async {
+        final scratch = await Directory.systemTemp.createTemp('machine-loop.');
+        addTearDown(() => scratch.delete(recursive: true));
+        final drive = '${scratch.path}/c';
+        var back = false;
+        asked = 0;
+        firstAsked = Completer<void>();
+        firstAnswered = Completer<void>();
+        world = await MachineWorld.start(
+          loop: await MachineService.defaultLoop(
+            distro: 'ruddr-test',
+            folder: scratch.path,
+            // WSL names the drive once it's back, its first answer held.
+            windowsDrive: () async {
+              if (!back) return null;
+              if (++asked == 1) {
+                firstAsked.complete();
+                await firstAnswered.future;
+              }
+              return drive;
+            },
+            windowsPath: (path) async => path,
+          ),
+          turnsDriven: true,
+          meminfo: meminfoOf(total: 60, available: 47),
+        );
+        final line = jsonEncode(
+          windowsLine(
+            cpu: 48.5,
+            ramTotal: 80,
+            available: 27,
+            vm: 22,
+            diskTotal: 930,
+            diskFree: 124,
+          ),
+        );
+        await powershellStandIn(
+          drive,
+          "printf '%s\\n' '$line'\nexec sleep 3600",
+        );
+        back = true;
+      });
+
+      group(
+        'when Start again is asked twice, the second while the first waits for WSL\'s answer,',
+        () {
+          late List<MachineEvent> events;
+
+          setUpAll(() async {
+            events = world.watching();
+            final first = world.machine.startLoop();
+            await untilDone(
+              firstAsked.future,
+              'the first Start again to ask WSL',
+            );
+            await untilDone(
+              world.machine.startLoop(),
+              'the second Start again',
+            );
+            firstAnswered.complete();
+            await untilDone(first, 'the first Start again');
+            await until(
+              () => events.lastOrNull?.machine?.cpu != null,
+              what: 'the loop\'s first line',
+            );
+          });
+
+          test(
+            'then WSL is asked for the drive once, as the loop is looked for once.',
+            () {
+              expect(asked, 1);
+            },
+          );
+
+          test(
+            'then the machine is told Windows\' CPU, 48.5%, and no longer says Windows\' figures stopped.',
+            () {
+              expect(
+                (events.last.machine!.cpu, events.last.machine!.windowsStopped),
+                (48.5, null),
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the loop the server made at its start over Windows\' drive C: at a scratch folder, whose PowerShell fails its first three runs, "Os contadores do Windows não respondem.", then reads CPU 48.5% and runs on, stopped after those three, its restarts held,',
+    () {
+      late MachineWorld world;
+
+      setUp(() async {
+        final scratch = await Directory.systemTemp.createTemp('machine-loop.');
+        addTearDown(() => scratch.delete(recursive: true));
+        final drive = '${scratch.path}/c';
+        final runs = '${scratch.path}/runs';
+        final line = jsonEncode(
+          windowsLine(
+            cpu: 48.5,
+            ramTotal: 80,
+            available: 27,
+            vm: 22,
+            diskTotal: 930,
+            diskFree: 124,
+          ),
+        );
+        await powershellStandIn(
+          drive,
+          "echo run >> '$runs'\n"
+          "if [ \"\$(wc -l < '$runs')\" -gt 3 ]; then printf '%s\\n' '$line'; exec sleep 3600; fi\n"
+          "echo 'Os contadores do Windows não respondem.' >&2\n"
+          'exit 1',
+        );
+        world = await MachineWorld.start(
+          loop: await MachineService.defaultLoop(
+            distro: 'ruddr-test',
+            folder: scratch.path,
+            windowsDrive: () async => drive,
+            windowsPath: (path) async => path,
+          ),
+          restartsDriven: true,
+          meminfo: meminfoOf(total: 60, available: 47),
+        );
+        await world.failUntilStopped();
+      });
+
+      test(
+        'when Start again is asked, '
+        'then the machine is told Windows\' CPU, 48.5%, and no longer says Windows\' figures stopped.',
+        () async {
+          final events = world.watching();
+
+          await world.machine.startLoop();
+          await until(
+            () => events.last.machine?.cpu != null,
+            what: 'the loop\'s first line',
+          );
+
+          expect(
+            (events.last.machine!.cpu, events.last.machine!.windowsStopped),
+            (48.5, null),
+          );
+        },
+      );
     },
   );
 }

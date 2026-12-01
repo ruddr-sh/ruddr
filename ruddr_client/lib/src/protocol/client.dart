@@ -2058,7 +2058,10 @@ class EndpointMachine extends _isc.EndpointRef {
   /// Starts the PowerShell loop that reads Windows' figures again once it
   /// stopped (S270; platform.md, Windows with WSL), as the machine bar's
   /// start asks: [watch]'s `windowsStopped` goes, and its figures come with
-  /// its lines. A loop that runs is left as it is.
+  /// its lines. One that couldn't run, as with Windows' drive missing when
+  /// the server started, is looked for again first (S287); while it still
+  /// can't run, `windowsStopped` says why. A loop that runs is left as it
+  /// is.
   _ida.Future<void> startLoop() => caller.callServerEndpoint<void>(
     'machine',
     'startLoop',

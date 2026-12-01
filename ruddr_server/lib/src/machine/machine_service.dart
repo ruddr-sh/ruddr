@@ -32,8 +32,9 @@ import 'wsl_distro.dart';
 ///   stops, and [Machine.windowsStopped] says why, in its last error's
 ///   words, until [startLoop] starts it again; one run at a time, however
 ///   its starts are asked. One that can't run, as with no PowerShell where
-///   WSL mounts Windows' drive, says why from the start. A machine without
-///   Windows beside it has none.
+///   WSL mounts Windows' drive, says why from the start, and is looked for
+///   again as [startLoop] asks (S287). A machine without Windows beside it
+///   has none.
 /// - WSL's own use comes from [meminfo], read with each of Windows' lines.
 ///   RAM really used is Windows' in use less what the VM holds beyond
 ///   WSL's own use.
@@ -98,7 +99,7 @@ import 'wsl_distro.dart';
 final class MachineService implements SubscriptionRoom {
   MachineService({
     required this.gateway,
-    required this.loop,
+    required WindowsLoop? loop,
     this.meminfo = '/proc/meminfo',
     this.df = defaultDf,
     this.homes = const {},
@@ -137,6 +138,7 @@ final class MachineService implements SubscriptionRoom {
        accountsEvery = accountsEvery ?? const Duration(minutes: 5),
        _now = now ?? DateTime.now,
        _log = log ?? ((_) {}),
+       _loop = loop,
        _stopped = loop?.unavailable,
        _machine = Machine(
          remaining: [],
@@ -147,8 +149,9 @@ final class MachineService implements SubscriptionRoom {
   final HcGateway gateway;
 
   /// Windows' loop, as [defaultLoop] makes it: its command line, or why
-  /// it can't run; null on a machine without Windows beside it.
-  final WindowsLoop? loop;
+  /// it can't run; null on a machine without Windows beside it. One that
+  /// can't run is replaced by the one [startLoop] finds again (S287).
+  WindowsLoop? _loop;
 
   /// WSL's memory figures, or a Linux machine's, as `/proc/meminfo` gives
   /// them, to the default [system].
@@ -457,7 +460,8 @@ $out.Flush()
   ///
   /// Where it can't run, it says why ([WindowsLoop.unavailable]), logged
   /// too: with no folder for drive C:, no PowerShell in it, or its script
-  /// not written or named.
+  /// not written or named; and it's looked for again the same way as the
+  /// machine bar's start asks ([WindowsLoop.findAgain]; S287).
   static Future<WindowsLoop> defaultLoop({
     String? distro,
     required String folder,
@@ -467,7 +471,16 @@ $out.Flush()
   }) async {
     WindowsLoop unavailable(String why) {
       log?.call('the PowerShell loop can\'t run: $why');
-      return WindowsLoop.unavailable(why);
+      return WindowsLoop.unavailable(
+        why,
+        findAgain: () => defaultLoop(
+          distro: distro,
+          folder: folder,
+          windowsDrive: windowsDrive,
+          windowsPath: windowsPath,
+          log: log,
+        ),
+      );
     }
 
     final drive = await windowsDrive();
@@ -559,7 +572,8 @@ $out.Flush()
   String? _stopped;
 
   /// Whether a run of the loop is under way, from before it starts to
-  /// once it ended: one runs at a time, however its starts are asked.
+  /// once it ended, or the loop is being looked for again ([startLoop]):
+  /// one runs at a time, however its starts are asked.
   var _looping = false;
   Timer? _timer;
   Timer? _accountsTimer;
@@ -865,10 +879,34 @@ $out.Flush()
   }
 
   /// Starts the loop again once it stopped (S270), as the machine bar's
-  /// start asks: at once, its count of failures in a row from none. A loop
-  /// that runs or is starting, or one with no command, is left as it is.
+  /// start asks: at once, its count of failures in a row from none. One
+  /// that couldn't run as the server started, or as it was last looked
+  /// for, is looked for again first (S287; [WindowsLoop.findAgain]), then
+  /// started; while it still can't run, the machine says why as that look
+  /// found it, told before this returns. A loop that runs, is starting or
+  /// is being looked for is left as it is, and so is one with no way to be
+  /// looked for again.
   Future<void> startLoop() async {
-    if (loop?.command == null || _closed || _looping) return;
+    final loop = _loop;
+    if (loop == null || _closed || _looping) return;
+    if (loop.command == null) {
+      final findAgain = loop.findAgain;
+      if (findAgain == null) return;
+      _looping = true;
+      final WindowsLoop found;
+      try {
+        found = await findAgain();
+      } finally {
+        _looping = false;
+      }
+      if (_closed) return;
+      _loop = found;
+      if (found.command == null) {
+        _stopped = found.unavailable;
+        await _tick();
+        return;
+      }
+    }
     _restart?.cancel();
     _failures = 0;
     _stopped = null;
@@ -877,7 +915,7 @@ $out.Flush()
   }
 
   Future<void> _startLoop() async {
-    final command = loop?.command;
+    final command = _loop?.command;
     if (command == null || _closed || _looping) return;
     _looping = true;
     final Process process;
@@ -885,7 +923,7 @@ $out.Flush()
       process = await Process.start(
         command.first,
         command.sublist(1),
-        workingDirectory: loop?.folder,
+        workingDirectory: _loop?.folder,
       );
     } on ProcessException catch (error) {
       _log('the PowerShell loop did not start: ${error.message}');
@@ -1633,18 +1671,25 @@ final class _Windows {
 /// [MachineService.defaultLoop]): the command line it runs and the folder
 /// it runs in, Windows' drive C:, where a WSL folder would be a UNC path
 /// PowerShell warns of; or, with no command, why it can't run, which the
-/// machine says from its start ([Machine.windowsStopped]).
+/// machine says from its start ([Machine.windowsStopped]), and how to look
+/// for it again.
 final class WindowsLoop {
   const WindowsLoop(List<String> this.command, {this.folder})
-    : unavailable = null;
+    : unavailable = null,
+      findAgain = null;
 
-  const WindowsLoop.unavailable(String this.unavailable)
+  const WindowsLoop.unavailable(String this.unavailable, {this.findAgain})
     : command = null,
       folder = null;
 
   final List<String>? command;
   final String? folder;
   final String? unavailable;
+
+  /// Looks for the loop again, as the machine bar's start asks once the
+  /// cause is gone, such as Windows' drive back (S287): [MachineService.
+  /// defaultLoop] as it was asked; null for no way to.
+  final Future<WindowsLoop> Function()? findAgain;
 }
 
 final class _Errors {

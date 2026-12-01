@@ -14,6 +14,7 @@ import 'package:ruddr_server/src/machine/subscription_limits.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/machine/system_reader.dart';
 import 'package:ruddr_server/src/machine/token_reads.dart';
+import 'package:ruddr_server/src/machine/wsl_distro.dart';
 import 'package:test/test.dart';
 
 import '../../agents/support/fake_terminals.dart';
@@ -567,6 +568,17 @@ Map<String, Object?> limitsLabelOf(
 
 /// Whether Windows' PowerShell is here, to run the loop's pieces in.
 bool get windowsPowerShell => File(MachineService.powershell).existsSync();
+
+/// Puts a stand-in for Windows' PowerShell where WSL puts Windows' drive C:
+/// at [drive] ([WslDistro.powershellOn]): a shell script running [script]
+/// whatever it is given, as the loop's command runs it.
+Future<void> powershellStandIn(String drive, String script) async {
+  final file = File(WslDistro.powershellOn(drive));
+  await file.parent.create(recursive: true);
+  await file.writeAsString('#!/bin/sh\n$script\n');
+  final made = await Process.run('chmod', ['+x', file.path]);
+  if (made.exitCode != 0) throw StateError('${made.stderr}');
+}
 
 /// What Windows' PowerShell writes to `$out`, a string of its own, running
 /// [source] from Windows' own folder: one of the loop's pieces with
