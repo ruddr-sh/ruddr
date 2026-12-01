@@ -1,4 +1,8 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -85,14 +89,16 @@ class MachineFoot extends ConsumerWidget {
 /// The foot's machine line (the machine page's `.ph-stat`): its two halves,
 /// the vendors' and the machine's past a line between them, each opening
 /// its own panel's sheet, Providers or Machine, with Pause all at
-/// Machine's foot ([_MachineHold]).
+/// Machine's foot ([_MachineHold]). Each of its parts stands the same room
+/// from the next, the line too, as app.css's `.ph-stat` spreads them
+/// ([_EvenLine]; L287).
 class _Figures extends ConsumerWidget {
   const _Figures({required this.pulls});
 
   final PauseAllPulls pulls;
 
   /// The room at the line's ends, which each half takes its taps in, and
-  /// between a half's figures.
+  /// between two of its parts at the least.
   static const _side = 14.0;
   static const _gap = 12.0;
 
@@ -119,9 +125,9 @@ class _Figures extends ConsumerWidget {
           onTap: toggle,
           child: Padding(
             padding: room,
+            // Its figures spread over the room the line gives it.
             child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: _gap,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 for (final (glyph, _, figure) in figures)
                   Row(
@@ -185,8 +191,9 @@ class _Figures extends ConsumerWidget {
         color: palette.surface,
         borderRadius: BorderRadius.circular(Radii.card),
       ),
-      // Its halves at its ends, the line midway between them, or on a
-      // phone too narrow for them, as small as they must be to stay whole.
+      // Its halves at its ends, every part the same room from the next,
+      // the line between the halves too, or on a phone too narrow for them,
+      // as small as they must be to stay whole.
       child: LayoutBuilder(
         builder: (context, room) => FittedBox(
           fit: BoxFit.scaleDown,
@@ -194,9 +201,13 @@ class _Figures extends ConsumerWidget {
             constraints: BoxConstraints(minWidth: room.maxWidth),
             child: SizedBox(
               height: room.maxHeight,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              child: _EvenLine(
+                gaps: [
+                  math.max(0, agentsShown(machine, agents).length - 1),
+                  0,
+                  2,
+                ],
+                least: _gap,
                 children: [
                   providers,
                   Center(
@@ -215,6 +226,115 @@ class _Figures extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// A line of parts each the same room from the next (L287): its children
+/// side by side, each as wide as it is, but for the room between the parts
+/// it holds, [gaps] of them by its place, which is the same as that
+/// between two children. The line shares out all the room it has over
+/// them, [least] each at the least, and is as wide as that needs where it
+/// has less. Each child spans its height.
+class _EvenLine extends MultiChildRenderObjectWidget {
+  const _EvenLine({
+    required this.gaps,
+    required this.least,
+    required super.children,
+  });
+
+  final List<int> gaps;
+  final double least;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderEvenLine(gaps, least);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderEvenLine renderObject) {
+    renderObject
+      ..gaps = gaps
+      ..least = least;
+  }
+}
+
+class _EvenLineParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderEvenLine extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _EvenLineParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _EvenLineParentData> {
+  _RenderEvenLine(this._gaps, this._least);
+
+  List<int> get gaps => _gaps;
+  List<int> _gaps;
+  set gaps(List<int> value) {
+    if (listEquals(value, _gaps)) return;
+    _gaps = value;
+    markNeedsLayout();
+  }
+
+  double get least => _least;
+  double _least;
+  set least(double value) {
+    if (value == _least) return;
+    _least = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _EvenLineParentData) {
+      child.parentData = _EvenLineParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final height = constraints.maxHeight;
+    final children = getChildrenAsList();
+    // Each child as wide as it is, its parts at no room apart.
+    final widths = [
+      for (final child in children)
+        (child..layout(
+              BoxConstraints.tightFor(height: height),
+              parentUsesSize: true,
+            ))
+            .size
+            .width,
+    ];
+    final within = [
+      for (var at = 0; at < children.length; at++)
+        at < gaps.length ? gaps[at] : 0,
+    ];
+    final apart =
+        within.fold(0, (sum, each) => sum + each) +
+        math.max(0, children.length - 1);
+    final whole = widths.fold(0.0, (sum, each) => sum + each);
+    final width = constraints.constrainWidth(
+      math.max(constraints.minWidth, whole + apart * least),
+    );
+    final gap = apart == 0 ? 0.0 : math.max(least, (width - whole) / apart);
+    var x = 0.0;
+    for (final (at, child) in children.indexed) {
+      final wide = widths[at] + within[at] * gap;
+      // Not tight, so that a child whose parts change lays the line out
+      // again, rather than only itself in the room it had.
+      child.layout(
+        BoxConstraints(maxWidth: wide, minHeight: height, maxHeight: height),
+        parentUsesSize: true,
+      );
+      (child.parentData! as _EvenLineParentData).offset = Offset(x, 0);
+      x += wide + gap;
+    }
+    size = Size(width, height);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
 }
 
 /// Pause all at the machine's sheet's foot (design page 21's `.hold`):
