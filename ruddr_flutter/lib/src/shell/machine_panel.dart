@@ -34,7 +34,8 @@ import 'on_its_way.dart';
 /// phone's `#p-pmem` and `#p-pdisk`; machine.md, *Machine*): the machine's
 /// name and system, then three tiles, CPU, Memory and Disk, each with its
 /// share, coloured at its levels, one fact and its bar, and under them where
-/// the picked one goes.
+/// the picked one goes. Once Windows' figures stopped, a line over the
+/// tiles says why, and starts them again (S270).
 ///
 /// It floats over the status bar's right end, as the machine's figures open
 /// it ([BarPanel]). In the phone's sheet it is a sheet at the phone's size,
@@ -83,6 +84,30 @@ class MachinePanel extends HookConsumerWidget {
       picked: tile,
       onPick: ref.read(machineTileProvider.notifier).pick,
     );
+    // Once Windows' figures stopped, a line over the tiles says so and why,
+    // ↻ at its end starting them again; it folds open as they stop, and
+    // away as they come again (S270; platform.md, *Windows with WSL*;
+    // motion.md).
+    final stopped = machine.windowsStopped;
+    final top = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Fold(
+          child: stopped == null
+              ? null
+              : Padding(
+                  padding: EdgeInsets.only(bottom: BarPanel.gap(context)),
+                  child: _Stopped(
+                    why: stopped,
+                    onStart: () =>
+                        ref.read(backendProvider).startLoop().ignore(),
+                  ),
+                ),
+        ),
+        tiles,
+      ],
+    );
     // Keyed by its tile: a picked tile swaps it at once, a project it
     // opened closing with it (motion.md, *Nothing else moves*), and the
     // panel's height glides to the new one's, its foot staying where it
@@ -108,9 +133,59 @@ class MachinePanel extends HookConsumerWidget {
       // only the picked tile's rows scroll under them, once they're taller
       // than the room left (the owner, machine-r2 n25; L211). The phone's
       // sheet scrolls whole.
-      children: sheet
-          ? [tiles, detail, ?foot]
-          : [tiles, Flexible(child: detail)],
+      children: sheet ? [top, detail, ?foot] : [top, Flexible(child: detail)],
+    );
+  }
+}
+
+/// Machine's line once Windows' figures stopped (S270; platform.md,
+/// *Windows with WSL*): that they stopped, then [why], muted, in the
+/// server's words, wrapping as it needs, and ↻ at its end, Start again,
+/// [onStart].
+class _Stopped extends StatelessWidget {
+  const _Stopped({required this.why, required this.onStart});
+
+  final String why;
+  final VoidCallback onStart;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final sheet = Popover.inSheet(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Expanded(
+          child: Padding(
+            // Its first line level with ↻.
+            padding: const EdgeInsets.only(top: 4),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: windowsStopped,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w500,
+                      color: palette.ink2,
+                    ),
+                  ),
+                  TextSpan(
+                    text: ' · $why',
+                    style: TextStyle(color: palette.ink3),
+                  ),
+                ],
+              ),
+              style: TextStyle(fontSize: sheet ? 12.5 : FontSizes.xs),
+            ),
+          ),
+        ),
+        IconButtonGhost(
+          glyph: Glyphs.reload,
+          label: 'Start again',
+          onPressed: onStart,
+        ),
+      ],
     );
   }
 }

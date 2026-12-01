@@ -729,7 +729,7 @@ bool nothingUsed(Machine machine, AgentKind vendor) {
 /// What the status bar's CPU says of itself, as its tip.
 String cpuTip(Machine machine) => switch (cpuOf(machine).shown) {
   final shown? => 'CPU: Windows, $shown% in use',
-  null => 'CPU: no reading yet',
+  null => _unread('CPU', machine),
 };
 
 /// What the status bar's RAM says of itself, as its tip.
@@ -737,7 +737,7 @@ String ramTip(Machine machine) =>
     switch ((machine.ramUsed, machine.ramTotal, ramOf(machine).shown)) {
       (final used?, final total?, _?) =>
         'RAM: ${gigabytes(used)} of ${gigabytes(total)} GB really in use',
-      _ => 'RAM: no reading yet',
+      _ => _unread('RAM', machine),
     };
 
 /// What the status bar's Disk says of itself, as its tip.
@@ -746,8 +746,25 @@ String diskTip(Machine machine) =>
       (final free?, final total?, final shown?) =>
         'Disk: C:, $shown% in use, ${gigabytes(free)} GB free of '
             '${gigabytes(total)} GB',
-      _ => 'Disk: no reading yet',
+      _ => _unread('Disk', machine),
     };
+
+/// What the status bar's figure [name] says of itself with no reading of
+/// it: that Windows' figures stopped, and why, in the words the server
+/// gives (S270; platform.md, *Windows with WSL*), while they have; else
+/// that none came yet.
+String _unread(String name, Machine machine) =>
+    switch (machine.windowsStopped) {
+      final why? => '$name: ${stoppedWords(why)}',
+      null => '$name: no reading yet',
+    };
+
+/// What the machine says once Windows' figures stopped, as the status
+/// bar's figures' tips and Machine's line say it, why after it.
+const windowsStopped = "Windows' figures stopped";
+
+/// [windowsStopped], then [why].
+String stoppedWords(String why) => '$windowsStopped · $why';
 
 /// What the status bar's [vendor] says of itself at [now], as its tip, by
 /// its descriptor's name (A147): what's left of the window that leads it

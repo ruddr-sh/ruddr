@@ -510,6 +510,23 @@ abstract final class MachineDrawn {
     processes: processes,
   );
 
+  /// Why the server says Windows' figures stopped on this PC (S270): WSL
+  /// puts Windows' drive where Windows' own PowerShell isn't.
+  static const stoppedWhy =
+      "Windows' PowerShell isn't at "
+      '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe, '
+      "where WSL puts Windows' drive C:, so Windows' figures can't be read.";
+
+  /// This PC as the server sends it once Windows' PowerShell loop stopped
+  /// (S270): none of Windows' figures, its system unnamed, its agents'
+  /// windows as read, and why, [stoppedWhy].
+  static final stopped = Machine(
+    remaining: MachinePage.drawn.remaining,
+    host: 'desk',
+    vm: 'WSL',
+    windowsStopped: stoppedWhy,
+  );
+
   /// This PC, Windows 11 with WSL: CPU at 23%, 42 of 80 GB of RAM really in
   /// use, with WSL holding 41; C: 89% full with 106 of 1000 GB free, WSL's
   /// disk image holding 496 GB of it. Six agents in WSL, Retry fix the

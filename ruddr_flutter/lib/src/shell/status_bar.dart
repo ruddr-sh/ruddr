@@ -39,7 +39,8 @@ import 'window_keys.dart' show Keys;
 /// of each is in use, then past a line Pause all ([_PauseAllEnd]), and on
 /// the desktop the note button before them, past a line ([QuickNoteCorner]).
 /// A figure the
-/// server doesn't have reads –. A new reading changes the figures where
+/// server doesn't have reads –; once Windows' figures stopped, each says
+/// why in its tip, and ↻ after Disk starts them again (S270). A new reading changes the figures where
 /// they are, with no motion (motion.md, *Nothing else moves*). A vendor's
 /// figure opens Providers over the bar's left end, and the machine's open
 /// Machine over its right (machine.md, *Two panels*), above it, the figure
@@ -187,28 +188,53 @@ class StatusBar extends HookConsumerWidget {
         children: [
           Row(
             mainAxisSize: MainAxisSize.min,
-            spacing: 12,
             children: [
-              _MachineItem(
-                glyph: Glyphs.cpu,
-                figure: cpuOf(machine),
-                tip: cpuTip(machine),
-                on: lit(MachineTile.cpu),
-                onTap: opens(MachineTile.cpu, toggle),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 12,
+                children: [
+                  _MachineItem(
+                    glyph: Glyphs.cpu,
+                    figure: cpuOf(machine),
+                    tip: cpuTip(machine),
+                    on: lit(MachineTile.cpu),
+                    onTap: opens(MachineTile.cpu, toggle),
+                  ),
+                  _MachineItem(
+                    glyph: Glyphs.ram,
+                    figure: ramOf(machine),
+                    tip: ramTip(machine),
+                    on: lit(MachineTile.memory),
+                    onTap: opens(MachineTile.memory, toggle),
+                  ),
+                  _MachineItem(
+                    glyph: Glyphs.disk,
+                    figure: diskOf(machine),
+                    tip: diskTip(machine),
+                    on: lit(MachineTile.disk),
+                    onTap: opens(MachineTile.disk, toggle),
+                  ),
+                ],
               ),
-              _MachineItem(
-                glyph: Glyphs.ram,
-                figure: ramOf(machine),
-                tip: ramTip(machine),
-                on: lit(MachineTile.memory),
-                onTap: opens(MachineTile.memory, toggle),
-              ),
-              _MachineItem(
-                glyph: Glyphs.disk,
-                figure: diskOf(machine),
-                tip: diskTip(machine),
-                on: lit(MachineTile.disk),
-                onTap: opens(MachineTile.disk, toggle),
+              // Once Windows' figures stopped, each reading – and saying
+              // why in its tip, ↻ starts them again, folding in after Disk
+              // as they stop and away as they come again, its room with it
+              // (S270; motion.md).
+              Fold(
+                axis: Axis.horizontal,
+                child: machine.windowsStopped == null
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: Center(
+                          child: IconButtonGhost(
+                            glyph: Glyphs.reload,
+                            label: 'Start again',
+                            onPressed: () =>
+                                ref.read(backendProvider).startLoop().ignore(),
+                          ),
+                        ),
+                      ),
               ),
             ],
           ),

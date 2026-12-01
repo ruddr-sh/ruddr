@@ -1160,6 +1160,12 @@ abstract interface class Backend {
   /// in its words.
   Future<void> startCore();
 
+  /// Starts the PowerShell loop that reads Windows' figures again once it
+  /// stopped (S270; platform.md, *Windows with WSL*), as ↻ Start again
+  /// asks: [watchMachine]'s `windowsStopped` goes at once, and Windows'
+  /// figures come with its lines. A loop that runs is left as it is.
+  Future<void> startLoop();
+
   /// Reads each vendor's account now, as Providers opens (S145): what it
   /// reads comes on [watchMachine].
   Future<void> readProviders();

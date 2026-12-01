@@ -26,6 +26,7 @@ class Machine {
     this.holders,
     this.wslDistro,
     this.coreAnswers,
+    this.windowsStopped,
   });
 
   /// Windows' CPU in use, in percent: busy time, as Process Explorer shows
@@ -90,10 +91,16 @@ class Machine {
   /// core goes and comes; null from a server before S232.
   final bool? coreAnswers;
 
+  /// Why the PowerShell loop that reads Windows' figures stopped (S270;
+  /// platform.md, *Windows with WSL*), in its last error's words, until it
+  /// starts again ([Backend.startLoop]): Windows' figures null meanwhile.
+  /// Null while it runs, off Windows, and from a server before S270.
+  final String? windowsStopped;
+
   /// It with [remaining], [providers] and [subscriptions] as given, as a
   /// vendor's reading changes them alone, the distro the server runs in,
   /// [wslDistro], and whether hc's core [coreAnswers], as its start changes
-  /// it; the rest as it was.
+  /// it; the rest as it was, why Windows' figures stopped too.
   Machine copyWith({
     List<UsageWindow>? remaining,
     List<ProviderReading>? providers,
@@ -117,6 +124,7 @@ class Machine {
     holders: holders,
     wslDistro: wslDistro ?? this.wslDistro,
     coreAnswers: coreAnswers ?? this.coreAnswers,
+    windowsStopped: windowsStopped,
   );
 }
 

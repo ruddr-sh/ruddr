@@ -2330,6 +2330,9 @@ class FakeApi implements ServerApi {
   }
 
   @override
+  Future<void> startLoop() async => calls.add(['startLoop']);
+
+  @override
   Future<void> readProviders() async => calls.add(['readProviders']);
 
   /// What `machine.resetUsage()` throws, while it's set.

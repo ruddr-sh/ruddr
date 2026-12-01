@@ -522,6 +522,44 @@ void main() {
       expect(machines.said.single.coreAnswers, isFalse);
     });
 
+    test("when a reading comes saying Windows' figures stopped, and why, "
+        "then the machine says they stopped, in the server's words.", () async {
+      await api.tellMachine(
+        reading(
+          wire.Machine(
+            windowsStopped:
+                "Windows' PowerShell isn't at "
+                '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe',
+          ),
+        ),
+      );
+
+      expect(
+        machines.said.single.windowsStopped,
+        "Windows' PowerShell isn't at "
+        '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe',
+      );
+    });
+
+    test(
+      "when a reading comes from a server before S270, its JSON with CPU at 48.2% and nothing of Windows' figures stopping, "
+      "then the machine reads CPU at 48.2%, saying they didn't stop.",
+      () async {
+        await api.tellMachine(
+          wire.MachineEvent.fromJson({
+            'kind': 'reading',
+            'machine': {'cpu': 48.2},
+          }),
+        );
+        final machine = machines.said.single;
+
+        expect(
+          (cpu: machine.cpu, stopped: machine.windowsStopped),
+          (cpu: 48.2, stopped: null),
+        );
+      },
+    );
+
     test('when a reading comes with the WSL distro its server runs in, '
         'then the machine names that distro.', () async {
       await api.tellMachine(reading(wire.Machine(wslDistro: 'Ubuntu-24.04')));
@@ -930,6 +968,18 @@ void main() {
       }, 'no systemd user manager answers');
     },
   );
+
+  test('Given the machine, '
+      "when the app asks to start Windows' PowerShell loop again, "
+      'then the server is asked to.', () async {
+    final api = FakeApi();
+
+    await backendOver(api).startLoop();
+
+    expect(api.calls, [
+      ['startLoop'],
+    ]);
+  });
 
   test('Given the machine, '
       "when Providers opens and asks to read each vendor's account, "

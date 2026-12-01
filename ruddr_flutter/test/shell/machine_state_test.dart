@@ -306,6 +306,37 @@ void main() {
     );
   });
 
+  group(
+    "Given Windows' figures stopped, as Windows' PowerShell isn't where WSL puts its drive,",
+    () {
+      final machine = MachineDrawn.stopped;
+
+      test("when CPU's tip is read, "
+          "then it reads CPU: Windows' figures stopped, then why.", () {
+        expect(
+          cpuTip(machine),
+          "CPU: Windows' figures stopped · ${MachineDrawn.stoppedWhy}",
+        );
+      });
+
+      test("when RAM's tip is read, "
+          "then it reads RAM: Windows' figures stopped, then why.", () {
+        expect(
+          ramTip(machine),
+          "RAM: Windows' figures stopped · ${MachineDrawn.stoppedWhy}",
+        );
+      });
+
+      test("when Disk's tip is read, "
+          "then it reads Disk: Windows' figures stopped, then why.", () {
+        expect(
+          diskTip(machine),
+          "Disk: Windows' figures stopped · ${MachineDrawn.stoppedWhy}",
+        );
+      });
+    },
+  );
+
   group('Given no reading yet,', () {
     const machine = Machine();
 

@@ -6922,6 +6922,15 @@ class FakeBackend implements Backend {
     machine = _machine.copyWith(coreAnswers: true);
   }
 
+  /// How many times Windows' PowerShell loop was asked to start again, as
+  /// ↻ Start again asks.
+  var loopStarts = 0;
+
+  /// Counts the ask; the machine comes again, its loop running, when the
+  /// test gives it ([machine]).
+  @override
+  Future<void> startLoop() async => loopStarts++;
+
   /// How many times each vendor's account was asked to be read, as
   /// Providers opens.
   var providerReads = 0;
