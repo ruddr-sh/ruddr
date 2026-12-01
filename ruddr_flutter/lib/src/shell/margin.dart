@@ -1442,7 +1442,9 @@ class MarginThreadCard extends StatelessWidget {
 /// under N more ([MoreRow]), whose click is [onMore], and takes at most half
 /// the room the margin gives it, so that it stands under its group's head
 /// rather than in a pile, its head and box in sight (L171); on the phone's
-/// screen, which scrolls, it is as tall as it is.
+/// screen, which scrolls, it is as tall as it is. Its entries open at their
+/// foot, or with [opensAtFoot] off at their top, as a new thread's card
+/// shows the message it starts from (L288).
 class ThreadCardBody extends StatelessWidget {
   const ThreadCardBody({
     super.key,
@@ -1457,6 +1459,7 @@ class ThreadCardBody extends StatelessWidget {
     this.box,
     this.foot,
     this.padding = threadPadding,
+    this.opensAtFoot = true,
   });
 
   final Widget head;
@@ -1472,6 +1475,8 @@ class ThreadCardBody extends StatelessWidget {
 
   /// How far in its parts stand from its sides, its top and its foot.
   final EdgeInsets padding;
+
+  final bool opensAtFoot;
 
   /// A chat's thread's card's (page 11's `.tc`).
   static const threadPadding = EdgeInsets.fromLTRB(12, 10, 12, 12);
@@ -1514,7 +1519,7 @@ class ThreadCardBody extends StatelessWidget {
           child: FollowsFoot(
             entries: entries.length,
             calls: calls,
-            opensAtFoot: true,
+            opensAtFoot: opensAtFoot,
             holdsHeight: whole,
             padding: EdgeInsets.fromLTRB(left, _gap, right, _gap),
             // It rests on its newest entry as the chat does, so that what

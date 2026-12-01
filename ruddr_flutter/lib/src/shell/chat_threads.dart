@@ -1678,6 +1678,9 @@ class ThreadBox extends ConsumerWidget {
 /// threads.md): its title at its head, the message's first words, which a
 /// click selects so that typing replaces them; the message, as yours or
 /// its agent's; and its box, ready for your first reply, the cursor in it.
+/// It is the one card's body ([ThreadCardBody]; L288): the message scrolls
+/// in its thread's own scroll, from its top, between the title and the box,
+/// which stay in sight, and the card takes no more than the room it has.
 /// Enter sends to the chat's agent tagged with the new thread, which then
 /// shows whole in its card; Escape closes it.
 class ReplyCard extends HookConsumerWidget {
@@ -1733,13 +1736,14 @@ class ReplyCard extends HookConsumerWidget {
       final ThreadItem shown
           when shown is YourMessage || shown is AgentMessage =>
         ThreadNote(
+          key: ValueKey(from),
           chat: chat,
           thread: null,
           bubble: Bubble([shown]),
           face: row,
           now: now,
         ),
-      _ => const SizedBox.shrink(),
+      _ => null,
     };
     return CallbackShortcuts(
       bindings: {
@@ -1751,43 +1755,36 @@ class ReplyCard extends HookConsumerWidget {
         label: 'A new thread',
         child: CardGround(
           focused: true,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 8,
-              children: [
-                NewThreadTitle(
-                  controller: title,
-                  focus: titleFocus,
-                  onSubmitted: box.requestFocus,
-                ),
-                message,
-                MessageBox(
-                  draft: ('reply in thread', chat, from),
-                  look: BoxLook.card,
-                  send: BoxSend.whileWritten,
-                  growsUp: false,
-                  focus: box,
-                  hint: 'Start the thread…',
-                  lists: listsForChat(ref, chat),
-                  onSend: (text, images, chips) async {
-                    final topic = title.text.trim();
-                    final started = await ref
-                        .read(backendProvider)
-                        .startThread(
-                          chat,
-                          text,
-                          topic: topic.isEmpty ? null : topic,
-                          fromItem: from,
-                          images: images,
-                          chips: chips,
-                        );
-                    panel.openThread(chat, started.id);
-                  },
-                ),
-              ],
+          child: ThreadCardBody(
+            head: NewThreadTitle(
+              controller: title,
+              focus: titleFocus,
+              onSubmitted: box.requestFocus,
+            ),
+            entries: [?message],
+            opensAtFoot: false,
+            box: MessageBox(
+              draft: ('reply in thread', chat, from),
+              look: BoxLook.card,
+              send: BoxSend.whileWritten,
+              growsUp: false,
+              focus: box,
+              hint: 'Start the thread…',
+              lists: listsForChat(ref, chat),
+              onSend: (text, images, chips) async {
+                final topic = title.text.trim();
+                final started = await ref
+                    .read(backendProvider)
+                    .startThread(
+                      chat,
+                      text,
+                      topic: topic.isEmpty ? null : topic,
+                      fromItem: from,
+                      images: images,
+                      chips: chips,
+                    );
+                panel.openThread(chat, started.id);
+              },
             ),
           ),
         ),
