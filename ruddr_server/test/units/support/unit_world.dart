@@ -69,6 +69,7 @@ final class UnitWorld {
     this._git,
     this._gitEnvironment,
     this._landGit,
+    this._landSsh,
     this._languages,
   );
 
@@ -79,7 +80,8 @@ final class UnitWorld {
   /// when given; the decisions run [git] with [gitEnvironment] too, as a
   /// HeldGit's script and its folder (S131), and read a review's code in
   /// [languages] (S162); a land runs [landGit], as a script that holds one
-  /// of its steps (S164). The roles in [codex] run on Codex (S190).
+  /// of its steps (S164), and reaches a checker's host with [landSsh], as a
+  /// stand-in's (S281). The roles in [codex] run on Codex (S190).
   static Future<UnitWorld> start(
     TestSessionBuilder sessionBuilder, {
     String? team,
@@ -90,6 +92,7 @@ final class UnitWorld {
     String git = 'git',
     Map<String, String> gitEnvironment = const {},
     String landGit = 'git',
+    String landSsh = 'ssh',
     Languages languages = Languages.none,
   }) async {
     final roles = await Directory.systemTemp.createTemp('roles.');
@@ -157,6 +160,7 @@ final class UnitWorld {
       git,
       gitEnvironment,
       landGit,
+      landSsh,
       languages,
     );
     await world._startUnits();
@@ -219,6 +223,9 @@ final class UnitWorld {
   /// The git a land runs.
   final String _landGit;
 
+  /// The ssh a land reaches a checker's host with (S281).
+  final String _landSsh;
+
   String get teamYaml => '$directory/team.yaml';
 
   /// Starts the state, the units and the decisions, as `run` does: the
@@ -249,7 +256,11 @@ final class UnitWorld {
       files: UnitFiles(directory: directory),
       settings: TeamSettings(path: teamYaml, log: logLines.add),
       worktrees: ReviewWorktrees(environment: scratchGit),
-      landing: Landing(git: _landGit, environment: _landEnvironment),
+      landing: Landing(
+        git: _landGit,
+        ssh: _landSsh,
+        environment: _landEnvironment,
+      ),
       compactor: compactor,
       state: state,
       gather: _gather,
@@ -1037,6 +1048,14 @@ final class HeldTimers {
   void fireAll() {
     for (final timer in [..._made]) {
       if (timer.isActive) timer.fire();
+    }
+  }
+
+  /// Fires each timer running that was set for [duration] (S281), none
+  /// when none was.
+  void fireFor(Duration duration) {
+    for (final timer in [..._made]) {
+      if (timer.isActive && timer.duration == duration) timer.fire();
     }
   }
 

@@ -6,10 +6,9 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
-import '../projects/support/folders.dart';
 import '../team/support/team_support.dart';
 import 'support/land_gates.dart';
-import 'support/unit_world.dart';
+import 'support/land_pool.dart';
 
 /// The land queue checks with a pool of checkers (S280; SPEC §19,
 /// Checkers, a pool): each free checker takes the oldest land it can
@@ -32,10 +31,10 @@ void main() {
         'Given a team whose project app lands on main, with checkers one and two, and parts server, of server/, and app, of app/, each part\'s check waiting at a gate of its own, passing once it says pass, '
         'and S80, writing server/s80.txt, and S81, writing app/s81.txt, passed,',
         () {
-          late _Pool pool;
+          late LandPool pool;
 
           setUpAll(() async {
-            pool = await _Pool.start(
+            pool = await LandPool.start(
               sessionBuilder,
               projects: (scripts) =>
                   '''
@@ -118,10 +117,10 @@ projects:
         'Given a team whose project app lands on main, with checkers one and two, and a part server, of server/, whose check waits at a gate of its own, passing once it says pass, '
         'and S80 and S81, writing server/s80.txt and server/s81.txt, passed,',
         () {
-          late _Pool pool;
+          late LandPool pool;
 
           setUpAll(() async {
-            pool = await _Pool.start(
+            pool = await LandPool.start(
               sessionBuilder,
               projects: (scripts) =>
                   '''
@@ -199,10 +198,10 @@ projects:
         'Given a team whose project app lands on main, with checkers one and two, its own check waiting at a gate of its own, passing once it says pass, and a part server, of server/, with no check of its own, '
         'and S80 and S81, writing server/s80.txt and server/s81.txt, passed,',
         () {
-          late _Pool pool;
+          late LandPool pool;
 
           setUpAll(() async {
-            pool = await _Pool.start(
+            pool = await LandPool.start(
               sessionBuilder,
               projects: (scripts) =>
                   '''
@@ -265,10 +264,10 @@ projects:
         'Given a team whose project app lands on main, with checkers one and two, and parts server, of server/, and app, of app/, in that order, each part\'s check waiting at a gate of its own, passing once it says pass, '
         'and S80, writing server/s80.txt, and S81, writing server/s81.txt and app/s81.txt, passed,',
         () {
-          late _Pool pool;
+          late LandPool pool;
 
           setUpAll(() async {
-            pool = await _Pool.start(
+            pool = await LandPool.start(
               sessionBuilder,
               projects: (scripts) =>
                   '''
@@ -358,10 +357,10 @@ projects:
         'Given a team whose project app lands on main, with checkers one and two, and parts client, of client/, and app, of app/, which reads client, each part\'s check waiting at a gate of its own, passing once it says pass, '
         'and S80, writing client/s80.txt, and S81, writing app/s81.txt, passed,',
         () {
-          late _Pool pool;
+          late LandPool pool;
 
           setUpAll(() async {
-            pool = await _Pool.start(
+            pool = await LandPool.start(
               sessionBuilder,
               projects: (scripts) =>
                   '''
@@ -432,10 +431,10 @@ projects:
         'and parts server, of server/, and app, of app/, each part\'s check waiting at a gate of its own, passing once it says pass, '
         'and S80 and S81, writing app/s80.txt and app/s81.txt, and S82, writing server/s82.txt, passed,',
         () {
-          late _Pool pool;
+          late LandPool pool;
 
           setUpAll(() async {
-            pool = await _Pool.start(
+            pool = await LandPool.start(
               sessionBuilder,
               projects: (scripts) =>
                   '''
@@ -511,10 +510,10 @@ projects:
         'Given a team whose project app lands on main, with checkers one and two, and parts server, of server/, and app, of app/, each part\'s check waiting at a gate of its own, passing once it says pass, '
         'and S79, writing app/s79.txt, S80, writing server/s80.txt, S81, writing server/s81.txt, and S82, writing app/s82.txt, passed,',
         () {
-          late _Pool pool;
+          late LandPool pool;
 
           setUpAll(() async {
-            pool = await _Pool.start(
+            pool = await LandPool.start(
               sessionBuilder,
               projects: (scripts) =>
                   '''
@@ -590,10 +589,10 @@ projects:
         'Given a team whose project app lands on main, with checkers one and two, and parts server, of server/, and app, of app/, each part\'s check waiting at a gate of its own, passing once it says pass, '
         'and S80, writing server/s80.txt, and S81, writing app/s81.txt, passed,',
         () {
-          late _Pool pool;
+          late LandPool pool;
 
           setUpAll(() async {
-            pool = await _Pool.start(
+            pool = await LandPool.start(
               sessionBuilder,
               projects: (scripts) =>
                   '''
@@ -643,10 +642,10 @@ projects:
         'Given a team whose project app lands on main, with checker one alone, and parts server, of server/, app, of app/, and web, of web/, each part\'s check waiting at a gate of its own, passing once it says pass, '
         'and S80, S81 and S82, writing server/s80.txt, app/s81.txt and web/s82.txt, passed,',
         () {
-          late _Pool pool;
+          late LandPool pool;
 
           setUpAll(() async {
-            pool = await _Pool.start(
+            pool = await LandPool.start(
               sessionBuilder,
               projects: (scripts) =>
                   '''
@@ -741,10 +740,10 @@ projects:
         'and S80 and S81, writing server/s80.txt and server/s81.txt, passed, '
         'and the server stopping right after it writes that a land checks again,',
         () {
-          late _Pool pool;
+          late LandPool pool;
 
           setUpAll(() async {
-            pool = await _Pool.start(
+            pool = await LandPool.start(
               sessionBuilder,
               projects: (scripts) =>
                   '''
@@ -833,10 +832,10 @@ projects:
         'Given a team whose project app lands on main, with no checkers listed, and a part server, of server/, whose check waits at a gate of its own, passing once it says pass, '
         'and S80 and S81, writing server/s80.txt and server/s81.txt, passed,',
         () {
-          late _Pool pool;
+          late LandPool pool;
 
           setUpAll(() async {
-            pool = await _Pool.start(
+            pool = await LandPool.start(
               sessionBuilder,
               projects: (scripts) =>
                   '''
@@ -901,11 +900,11 @@ projects:
         'Given two teams, one whose project app lands on main, the other whose project web does, neither project listing checkers, each with a part server, of server/, whose check waits at a gate of its own, passing once it says pass, '
         'and app\'s S80, writing server/s80.txt, and web\'s S81, writing server/s81.txt, passed,',
         () {
-          late _Pool pool;
+          late LandPool pool;
           late Teammate web;
 
           setUpAll(() async {
-            pool = await _Pool.start(
+            pool = await LandPool.start(
               sessionBuilder,
               projects: (scripts) =>
                   '''
@@ -980,11 +979,11 @@ projects:
         'and S80 and S81, writing server/s80.txt and server/s81.txt, passed, '
         'and another team, its coordinator started in app\'s folder subfolder/, with S82, writing server/s82.txt, passed,',
         () {
-          late _Pool pool;
+          late LandPool pool;
           late Teammate nested;
 
           setUpAll(() async {
-            pool = await _Pool.start(
+            pool = await LandPool.start(
               sessionBuilder,
               projects: (scripts) =>
                   '''
@@ -1068,10 +1067,10 @@ projects:
         'Given a team whose project app lands on main, with checker one, taking part server, its only part, of server/, whose check waits at a gate of its own, passing once it says pass, '
         'and S80 and S81, writing server/s80.txt and server/s81.txt, passed,',
         () {
-          late _Pool pool;
+          late LandPool pool;
 
           setUpAll(() async {
-            pool = await _Pool.start(
+            pool = await LandPool.start(
               sessionBuilder,
               projects: (scripts) =>
                   '''
@@ -1133,10 +1132,10 @@ projects:
         'Given a team whose project app lands on main, with checkers one and two, and the project\'s check waiting at a gate of its own, passing once it says pass, '
         'and S80 and S81, each adding shared.txt, passed,',
         () {
-          late _Pool pool;
+          late LandPool pool;
 
           setUpAll(() async {
-            pool = await _Pool.start(
+            pool = await LandPool.start(
               sessionBuilder,
               projects: (scripts) =>
                   '''
@@ -1211,10 +1210,10 @@ projects:
         'Given a team whose project app lands on main, with checkers one and two, and the project\'s check waiting at a gate of its own, passing once it says pass, '
         'and S81 and S82, writing notes/s81.txt and notes/s82.txt, passed,',
         () {
-          late _Pool pool;
+          late LandPool pool;
 
           setUpAll(() async {
-            pool = await _Pool.start(
+            pool = await LandPool.start(
               sessionBuilder,
               projects: (scripts) =>
                   '''
@@ -1265,10 +1264,10 @@ projects:
         'Given a team whose project app lands on main, with checkers one and two, and a part server, of server/, whose check waits at a gate of its own, passing once it says pass, '
         'and S80, S81 and S82, writing server/s80.txt, server/s81.txt and server/s82.txt, passed,',
         () {
-          late _Pool pool;
+          late LandPool pool;
 
           setUpAll(() async {
-            pool = await _Pool.start(
+            pool = await LandPool.start(
               sessionBuilder,
               projects: (scripts) =>
                   '''
@@ -1354,10 +1353,10 @@ projects:
         'Given a team whose project app lands on main, with checkers one and two, and parts server, of server/, and app, of app/, each part\'s check waiting at a gate of its own, passing once it says pass, '
         'and S80, S81 and S82, writing server/s80.txt, server/s81.txt and server/s82.txt, and S83, writing app/s83.txt, passed,',
         () {
-          late _Pool pool;
+          late LandPool pool;
 
           setUpAll(() async {
-            pool = await _Pool.start(
+            pool = await LandPool.start(
               sessionBuilder,
               projects: (scripts) =>
                   '''
@@ -1438,10 +1437,10 @@ projects:
         'Given a team whose project app lands on main, with checkers one and two, parts server, of server/, and app, of app/, each part\'s check waiting at a gate of its own, passing once it says pass, an after-land script waiting at a gate of its own for S80, '
         'and S80, writing server/s80.txt, S81, writing app/s81.txt, S82, writing server/s82.txt, and S83, writing app/s83.txt, passed,',
         () {
-          late _Pool pool;
+          late LandPool pool;
 
           setUpAll(() async {
-            pool = await _Pool.start(
+            pool = await LandPool.start(
               sessionBuilder,
               projects: (scripts) =>
                   '''
@@ -1515,10 +1514,10 @@ projects:
         'Given a team whose project app lands on main, with checkers one and two, parts server, of server/, and app, of app/, each part\'s check waiting at a gate of its own, passing once it says pass, an after-land script waiting at a gate of its own for S82, '
         'and S80 and S81, writing server/s80.txt and server/s81.txt, and S82, writing app/s82.txt, passed,',
         () {
-          late _Pool pool;
+          late LandPool pool;
 
           setUpAll(() async {
-            pool = await _Pool.start(
+            pool = await LandPool.start(
               sessionBuilder,
               projects: (scripts) =>
                   '''
@@ -1600,183 +1599,4 @@ projects:
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );
-}
-
-/// A team whose project app lands on main (mechanics only): its settings
-/// the lanes of [quietTeam] and the `projects:` that [projects] gives once
-/// the gates' folder, its argument, is made; its implementer
-/// server-implementer and its reviewer server-reviewer; and each of
-/// [passed], by its name, passed, writing the files it names.
-final class _Pool {
-  _Pool._(
-    this.world,
-    this.coordinator,
-    this.implementer,
-    this.scripts,
-    this.repository,
-    this.before,
-  );
-
-  final UnitWorld world;
-  final Teammate coordinator;
-  final Teammate implementer;
-
-  /// The folder its checks' gates are made in ([ownGateCheck]).
-  final String scripts;
-  final String repository;
-
-  /// main's commit before any land.
-  final String before;
-
-  static Future<_Pool> start(
-    TestSessionBuilder sessionBuilder, {
-    required String Function(String scripts) projects,
-    required Map<String, Map<String, String>> passed,
-  }) async {
-    final world = await UnitWorld.start(sessionBuilder, team: quietTeam);
-    final coordinator = await world.coordinator();
-    final scripts = await scratchFolder('gates');
-    await File(
-      world.teamYaml,
-    ).writeAsString('$quietTeam\n${projects(scripts)}');
-    final repository = world.repositoryOf(coordinator);
-    final before = await world.git(repository, ['rev-parse', 'main']);
-    final implementer = await _passed(world, coordinator, passed);
-    return _Pool._(
-      world,
-      coordinator,
-      implementer,
-      scripts,
-      repository,
-      before,
-    );
-  }
-
-  /// [coordinator]'s implementer server-implementer and its reviewer
-  /// server-reviewer, and each of [passed], by its name, passed, writing
-  /// the files it names, its patch written in [writer]'s repository, its
-  /// own unless given; returns the implementer (mechanics only).
-  static Future<Teammate> _passed(
-    UnitWorld world,
-    Teammate coordinator,
-    Map<String, Map<String, String>> passed, {
-    Teammate? writer,
-  }) async {
-    final implementer = await world.member(
-      coordinator,
-      'implementer',
-      name: 'server-implementer',
-    );
-    final reviewer = await world.member(
-      coordinator,
-      'reviewer',
-      name: 'server-reviewer',
-    );
-    for (final MapEntry(key: name, value: files) in passed.entries) {
-      await world.passedWith(
-        coordinator,
-        implementer,
-        reviewer,
-        name,
-        await world.patchWriting(writer ?? coordinator, files),
-      );
-    }
-    return implementer;
-  }
-
-  /// Another coordinator's team, its chat started in folder [cwd], with
-  /// each of [passed] passed as [start]'s, its patch written as this
-  /// one's; returns its coordinator (mechanics only).
-  Future<Teammate> team(
-    String cwd,
-    Map<String, Map<String, String>> passed,
-  ) async {
-    final other = await coordinatorIn(world.chats, cwd: cwd);
-    await _passed(world, other, passed, writer: coordinator);
-    return other;
-  }
-
-  /// The folder the after-land script's gate is made in ([afterWaitsFor]).
-  String get afters => '$scripts/after';
-
-  /// Makes `after.sh`, in the gates' folder, the script a project's
-  /// `after:` runs: for unit [name]'s land, it waits at a gate of its own
-  /// in [afters] ([ownGateCheck]); for any other's, it ends at once
-  /// (mechanics only).
-  Future<void> afterWaitsFor(String name) async {
-    await Directory(afters).create();
-    await File('$scripts/after.sh').writeAsString(
-      'if [ "\$2" = $name ]; then ${ownGateCheck(afters, 'after')}; fi\n',
-    );
-  }
-
-  /// Writes the team's settings again, the lanes of [quietTeam] and the
-  /// `projects:` that [projects] gives for the gates' folder, as the
-  /// owner's edit of them does (mechanics only).
-  Future<void> relist(String Function(String scripts) projects) =>
-      File(world.teamYaml).writeAsString('$quietTeam\n${projects(scripts)}');
-
-  /// Lands unit [name] alone, as `feat: Add <name>`; returns its call's
-  /// line.
-  Future<String> land(String name) => world.units.land(coordinator.token, [
-    name,
-  ], message: 'feat: Add $name');
-
-  /// The subjects of main's commits since [before], the first first.
-  Future<List<String>> landed() async {
-    final log = await world.git(repository, [
-      'log',
-      '--reverse',
-      '--format=%s',
-      '$before..main',
-    ]);
-    return log.isEmpty ? const [] : log.split('\n');
-  }
-
-  /// Whether unit [name], of [of]'s team, this one's unless given, landed.
-  bool hasLanded(String name, {Teammate? of}) => world.units
-      .unitsOf((of ?? coordinator).chatId)
-      .any((unit) => unit.name == name && unit.status == UnitStatus.landed);
-
-  /// Waits for unit [name], of [of]'s team, this one's unless given, to
-  /// land.
-  Future<void> untilLanded(String name, {Teammate? of}) =>
-      until(() => hasLanded(name, of: of), what: '$name landed');
-
-  /// Waits for unit [name]'s land to be [phase], as its row says.
-  Future<void> untilPhase(String name, LandPhase phase) => untilDone(() async {
-    while ((await landOf(name)).phase != phase) {}
-  }(), '$name\'s land $phase');
-
-  /// The unit whose land [check] checks, by its worktree's name.
-  Future<String> unitOf(GatedCheck check) async {
-    final names = {
-      for (final unit in world.units.unitsOf(coordinator.chatId))
-        unit.id: unit.name,
-    };
-    final tree = check.worktree.split('/').last;
-    final land = (await world.landsOf(coordinator)).singleWhere(
-      (land) => land.worktree?.split('/').last == tree,
-    );
-    return [for (final id in land.units) names[id]].join(' ');
-  }
-
-  /// The land of unit [name], as its row is now: the last called.
-  Future<UnitLand> landOf(String name) async {
-    final id = world.units
-        .unitsOf(coordinator.chatId)
-        .singleWhere((unit) => unit.name == name)
-        .id;
-    return (await world.landsOf(
-      coordinator,
-    )).lastWhere((land) => land.units.contains(id));
-  }
-
-  /// The last of [checks] that checks unit [name]'s land.
-  Future<GatedCheck> checkOf(String name, List<GatedCheck> checks) async {
-    for (final check in checks.reversed) {
-      if (await unitOf(check) == name) return check;
-    }
-    throw StateError('no check of $name');
-  }
 }

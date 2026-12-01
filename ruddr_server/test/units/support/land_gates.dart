@@ -88,6 +88,27 @@ Future<void> killGroupOf(String file) async {
   await until(() => !_runs(group));
 }
 
+/// Whether [check], made by [ownGateCheck], still runs: any process of its
+/// process group, neither gone nor waiting to be reaped, as a guard's runs
+/// name no land (S281; mechanics only).
+Future<bool> checkRuns(GatedCheck check) async {
+  final group = (await File('${check.gate}.pgid').readAsString()).trim();
+  for (final pid in await pidsIn('/proc') ?? const <int>[]) {
+    try {
+      final stat = File('/proc/$pid/stat').readAsStringSync();
+      // After its command: its state, its parent and its group.
+      final [state, _, of, ...] = stat
+          .substring(stat.lastIndexOf(')') + 2)
+          .split(' ');
+      if (of == group && state != 'Z') return true;
+    } on FileSystemException {
+      // Gone since it was listed.
+      continue;
+    }
+  }
+  return false;
+}
+
 /// Kills the process group [file] names when a land's runner, or what it
 /// runs, still runs in it (mechanics only).
 Future<void> killGroupIfRunning(String file) async {

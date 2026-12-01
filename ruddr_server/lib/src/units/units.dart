@@ -15,6 +15,7 @@ import '../projects/repositories.dart' show Repositories;
 import '../state/state_service.dart';
 import '../team/team_service.dart';
 import 'landing.dart';
+import 'remote_checks.dart';
 import 'review_worktrees.dart';
 import 'team_settings.dart';
 import 'team_units.dart';
@@ -239,6 +240,28 @@ final class Units implements OwedLines, TeamUnits {
   /// checker's next is checked, as one checker did before (S280).
   final _taken = <String, String>{};
 
+  /// What each checker's host said when last asked whether that checker
+  /// takes a land (S281; [_hostTakes]), and when, by the checker
+  /// ([_askKey]), as two checkers sharing a host may each have a rule of
+  /// their own: an answer that it takes one goes with the land it took.
+  final _hostSaid = <String, ({HostSaid said, DateTime at})>{};
+
+  /// Whether each checker on another machine took a land when its host was
+  /// last asked, as logged, by the checker ([_askKey]; S281): a change is
+  /// logged once.
+  final _hostTook = <String, bool>{};
+
+  /// The checkers whose hosts are asked now ([_askKey]; S281).
+  final _hostsAsked = <String>{};
+
+  /// What asks each checker's host again, once [hostAskEvery] passed,
+  /// while it took no land ([_askKey]; S281).
+  final _hostAgain = <String, Timer>{};
+
+  /// How long a host's answer holds (S281): one that takes no land is
+  /// asked again once it passed, while a land waits that it would take.
+  static const hostAskEvery = Duration(minutes: 1);
+
   /// What runs for the lands now (S280): their checks and the commits'
   /// run ([_runCommits]); and what completes once none runs.
   var _running = 0;
@@ -424,6 +447,10 @@ final class Units implements OwedLines, TeamUnits {
     }
     _gathers.clear();
     _stallTimer?.cancel();
+    for (final timer in _hostAgain.values) {
+      timer.cancel();
+    }
+    _hostAgain.clear();
     // A land stops at its next step, writing nothing more (S164).
     await _gone;
     await lands;
@@ -2050,9 +2077,11 @@ final class Units implements OwedLines, TeamUnits {
               _open[taken.key] != null &&
               _poolOf(_open[taken.key]!) == pool,
         );
-        if (busy) continue;
+        if (busy || _folderBusy(checker)) continue;
         final picked = _pick(checker, lands);
-        if (picked == null) continue;
+        if (picked == null || !_hostTakes(checker, picked.place.guard, pool)) {
+          continue;
+        }
         lands.remove(picked);
         _taken[picked.key] = checker.name;
         _run(() => _checkRun(picked));
@@ -2063,6 +2092,115 @@ final class Units implements OwedLines, TeamUnits {
 
   /// [_dispatched], under the units' lock.
   Future<void> _dispatch() => _locked(() async => _dispatched());
+
+  /// Whether [checker] checks on another machine, in a folder there that a
+  /// land under way checks in now (S281), its checker another of this
+  /// pool's, or of another's: one folder takes one check at a time, as
+  /// each check there resets it and stops the one before it.
+  bool _folderBusy(LandChecker checker) {
+    final host = checker.host;
+    if (host == null) return false;
+    final key = _hostKey(host);
+    return _taken.keys.any(
+      (taken) => switch (_open[taken]) {
+        final land? => switch (_checkerOf(land).host) {
+          final other? => _hostKey(other) == key,
+          null => false,
+        },
+        null => false,
+      },
+    );
+  }
+
+  /// Whether [checker], free, with a land to take, takes it now (S281;
+  /// SPEC §19, Checkers, a pool): one here always; one on another machine
+  /// when its host, asked within [hostAskEvery], said it takes one, an
+  /// answer that goes with that land. Else it's skipped, and its host is
+  /// asked, by its rule, its checks under [guard], its project's guard
+  /// words, unless they're its own ([LandChecker.guard]), unless it's
+  /// asked now, or its answer that it takes none still holds; [pool] is
+  /// the pool it checks in ([_poolOf]). Within the units' lock.
+  bool _hostTakes(LandChecker checker, String? guard, String pool) {
+    if (checker.host == null) return true;
+    final key = _askKey(pool, checker);
+    final last = _hostSaid[key];
+    final holds = last != null && _now().difference(last.at) < hostAskEvery;
+    if (holds && last.said.takes) {
+      _hostSaid.remove(key);
+      return true;
+    }
+    if (!holds && _hostsAsked.add(key)) {
+      _run(() => _askHost(checker, checker.guard ?? guard, key));
+    }
+    return false;
+  }
+
+  /// Asks [checker]'s host, [key] naming the checker ([_askKey]), whether
+  /// it takes a land, by the checker's rule, its
+  /// checks under [guard] (S281; [Landing.askHost]); then keeps its answer,
+  /// logs it when it changed whether it takes one, has it asked again once
+  /// [hostAskEvery] passed when it takes none, and hands the lands on.
+  Future<void> _askHost(LandChecker checker, String? guard, String key) async {
+    HostSaid said;
+    try {
+      said = guard == null
+          // Its idle rule reads its guard's history and settings, as the
+          // team's settings ask of a checker on another machine.
+          ? (
+              takes: false,
+              words: 'its checks have no guard words to tell what they expect',
+            )
+          : await landing.askHost(
+              checker.host!,
+              guard,
+              stop: _closing.future,
+            );
+    } on Object catch (error) {
+      said = (takes: false, words: 'it couldn\'t be asked: $error');
+    }
+    await _locked(() async {
+      _hostsAsked.remove(key);
+      if (_closed) return;
+      _heardFrom(checker, key, said);
+      _dispatched();
+    });
+  }
+
+  /// Keeps what [checker]'s host [said] (S281), [key] naming the checker
+  /// ([_askKey]), logged once
+  /// it changed whether it takes a land; one that takes none is asked
+  /// again once [hostAskEvery] passed, its answer dropped as the lands are
+  /// handed on again.
+  void _heardFrom(LandChecker checker, String key, HostSaid said) {
+    _hostSaid[key] = (said: said, at: _now());
+    if (_hostTook[key] != said.takes) {
+      _hostTook[key] = said.takes;
+      _log(
+        'checker ${checker.name}, on ${checker.host!.address}, '
+        '${said.takes ? 'takes lands' : 'takes no land'}: ${said.words}',
+      );
+    }
+    _hostAgain.remove(key)?.cancel();
+    if (!said.takes && !_closed) {
+      _hostAgain[key] = _timer(hostAskEvery, () {
+        _hostAgain.remove(key);
+        // Its answer holds no more: the lands handed on ask it again.
+        _hostSaid.remove(key);
+        unawaited(_dispatch());
+      });
+    }
+  }
+
+  /// What names [host]'s folder among the folders checks run in (S281):
+  /// its address and its folder there, as two checkers may share one
+  /// machine, or one folder.
+  static String _hostKey(LandHost host) => '${host.address}\n${host.folder}';
+
+  /// What names [checker], on another machine, of [pool], among those
+  /// whose hosts are asked (S281): its pool, its name and its host's
+  /// folder ([_hostKey]), as each has its rule.
+  static String _askKey(String pool, LandChecker checker) =>
+      '$pool\n${checker.name}\n${_hostKey(checker.host!)}';
 
   /// The land [checker], free, takes of [waiting], its project [pool]'s
   /// lands that wait, in their turn (S280; lands-speed/p1 C, the
@@ -2115,7 +2253,14 @@ final class Units implements OwedLines, TeamUnits {
   LandChecker _checkerOf(UnitLand land) {
     final name = _taken[land.key] ?? land.checker ?? checkerHere.name;
     return _checkersOf(land).where((each) => each.name == name).firstOrNull ??
-        (name: name, cores: null, jobs: null, parts: null);
+        (
+          name: name,
+          cores: null,
+          jobs: null,
+          parts: null,
+          guard: null,
+          host: null,
+        );
   }
 
   /// Whether [checker] takes [land] (S280): it takes all parts, or each
@@ -3217,12 +3362,17 @@ final class Units implements OwedLines, TeamUnits {
   ({String log, LandFiles run}) _checkFiles(UnitLand land) {
     final worktree = land.worktree!;
     final log = '$worktree.log';
+    // Under its checker's guard too, and on another machine, whose log
+    // comes back apart from what reached it (S281).
+    final checker = _checkerOf(land);
+    final apart =
+        (checker.guard ?? land.place.guard) != null || checker.host != null;
     return (
       log: log,
       run: (
         lock: '$worktree.lock',
         status: '$worktree.exit',
-        output: land.place.guard == null ? log : '$worktree.out',
+        output: apart ? '$worktree.out' : log,
       ),
     );
   }
@@ -3259,10 +3409,14 @@ final class Units implements OwedLines, TeamUnits {
   /// checks chosen by what its patches touch there ([_checksOf], S227), or
   /// those it checks again, and the parts they touch written; a status a
   /// check before it left goes, and its check starts there under its
-  /// project's guard, capped at its checker's cores, its checker's test
-  /// jobs handed on ([_checkEnvironment]); then its check's outcome,
-  /// waited for while its runner runs, after a restart too. Returns it
-  /// committing, when its check first passed kept.
+  /// checker's guard words, else its project's (S281), capped at its
+  /// checker's cores, its checker's test jobs handed on
+  /// ([_checkEnvironment]), or, for a checker on another machine, there,
+  /// its base and patch shipped ([Landing.startOn]); then its check's
+  /// outcome, waited for while its runner runs, after a restart too.
+  /// Returns it committing, when its check first passed kept; queued at
+  /// the queue's front for a check that didn't run to its end on another
+  /// machine ([_wentAway]).
   ///
   /// Throws [_CheckFails] for a check that failed, or patches that don't
   /// apply on the tip now; [_LandEnds] for a check that was lost.
@@ -3327,20 +3481,41 @@ final class Units implements OwedLines, TeamUnits {
         final command = [
           for (final each in land.checks) '(\n$each\n)',
         ].join(' && ');
-        final guard = place.guard;
-        await landing.start(
-          worktree,
-          guard == null ? command : '$guard "\$@"',
-          guard == null ? const [] : [log, '/bin/bash', '-c', command],
-          run,
-          environment: _checkEnvironment(checker),
-        );
+        // Its checker's own guard words, else its project's (S281).
+        final guard = checker.guard ?? place.guard;
+        // Why a check before it left its host, for this one's alone.
+        await _deleteIfThere(_awayFile(land));
+        if (checker.host case final host?) {
+          await landing.startOn(
+            host,
+            worktree: worktree,
+            tip: tip,
+            command: command,
+            guard: guard,
+            environment: _checkEnvironment(checker),
+            ship: '$worktree.ship',
+            log: log,
+            away: _awayFile(land),
+            files: run,
+          );
+        } else {
+          await landing.start(
+            worktree,
+            guard == null ? command : '$guard "\$@"',
+            guard == null ? const [] : [log, '/bin/bash', '-c', command],
+            run,
+            environment: _checkEnvironment(checker),
+          );
+        }
       }
     }
     if (land.phase != LandPhase.checking) return land;
     if (land.checks.isNotEmpty) {
       final (:log, :run) = _checkFiles(land);
       final ran = await _unlessClosed(landing.outcome(run));
+      if (await _awayWords(land) case final words?) {
+        return _wentAway(land, names, checker, words);
+      }
       if (ran == null) {
         throw _LandEnds(
           'not landed: its check was lost in a restart, so nothing was '
@@ -3361,6 +3536,47 @@ final class Units implements OwedLines, TeamUnits {
         phase: LandPhase.committing,
         committingAt: land.committingAt ?? _now().toUtc(),
       ),
+    );
+  }
+
+  /// Where [land]'s check on another machine writes why it didn't run to
+  /// its end there (S281; [remoteRun]): beside its worktree, named by its
+  /// key, so it goes with the land's other files.
+  static String _awayFile(UnitLand land) => '${land.worktree}.away';
+
+  /// Why [land]'s check on another machine didn't run to its end there
+  /// (S281), as its away file says; null for one that did, or ran here.
+  static Future<String?> _awayWords(UnitLand land) async {
+    try {
+      return (await File(_awayFile(land)).readAsString()).trim();
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// [land], whose check on [checker], on another machine, didn't run to
+  /// its end there for the reason [words] gives, back to the queue's front
+  /// (S281; SPEC §19, Checkers, a pool): it goes next, its checks the same,
+  /// on whichever checker takes it, and [checker]'s host takes no land till
+  /// it's asked again.
+  Future<UnitLand> _wentAway(
+    UnitLand land,
+    List<String> names,
+    LandChecker checker,
+    String words,
+  ) async {
+    if (checker.host != null) {
+      _heardFrom(checker, _askKey(_poolOf(land), checker), (
+        takes: false,
+        words: words,
+      ));
+    }
+    _log(
+      'the land of ${names.join(' ')} goes back to the queue\'s front: its '
+      'check on ${checker.name} didn\'t end there: $words',
+    );
+    return _saveLand(
+      land.copyWith(phase: LandPhase.queued, goesNext: true),
     );
   }
 

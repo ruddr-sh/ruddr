@@ -6,6 +6,8 @@ import 'dart:isolate';
 import '../agents/launch_recipe.dart' show LaunchPaths;
 import '../machine/login_shell.dart';
 import 'land_runner.dart';
+import 'remote_checks.dart';
+import 'team_settings.dart' show LandHost, guardSettingsOf;
 
 /// What git or a command said when a land's step failed.
 final class LandException implements Exception {
@@ -40,6 +42,7 @@ enum IndexLock { none, own, other }
 final class Landing {
   Landing({
     this.git = 'git',
+    this.ssh = 'ssh',
     this.environment,
     this.lowered = const [],
     this.shell = LoginShell.bash,
@@ -47,6 +50,13 @@ final class Landing {
     Map<String, String>? serverEnvironment,
   }) : runner = runner ?? runnerHere(),
        serverEnvironment = serverEnvironment ?? Platform.environment;
+
+  /// The `ssh` that reaches a checker's host (S281).
+  final String ssh;
+
+  /// How long asking a checker's host whether it takes a land may take
+  /// (S281): its connection's 15 seconds ([sshOptions]) and the asking.
+  static const askWait = Duration(seconds: 30);
 
   /// The server's own environment, which a land's runner starts from
   /// without what an agent's launch is given ([runnerEnvironment]).
@@ -649,6 +659,132 @@ final class Landing {
     if (exit == null) return null;
     return (exit: exit, tail: await lastLines(files.output));
   }
+
+  /// Starts a land's check on a checker of another machine, [host] (S281;
+  /// SPEC §19, Checkers, a pool), as [start] does a check here, so it
+  /// outlives the server: its shipment made in [ship], a folder here, of
+  /// [worktree]'s staged patch against its HEAD, [tip], the check's
+  /// [command], its [guard] words, [environment], its [heartbeat] and the
+  /// scripts that run it there ([remotePrepare], [remoteCheck]); then
+  /// [remoteRun], by
+  /// its runner with [files], which ships it, pushes [tip] there, runs the
+  /// check, brings its log back to [log], and writes to [away] why a check
+  /// didn't run to its end there.
+  ///
+  /// Throws [LandException] for a runner that ended before it held its
+  /// lock, or a patch git can't make.
+  Future<void> startOn(
+    LandHost host, {
+    required String worktree,
+    required String tip,
+    required String command,
+    required String? guard,
+    required Map<String, String> environment,
+    required String ship,
+    required String log,
+    required String away,
+    required LandFiles files,
+  }) async {
+    final shipment = Directory(ship);
+    if (await shipment.exists()) await shipment.delete(recursive: true);
+    await shipment.create(recursive: true);
+    await File('$ship/patch').writeAsBytes(await stagedPatch(worktree));
+    for (final (name, text) in [
+      ('tip', '$tip\n'),
+      ('command', command),
+      ('guard', guard ?? ''),
+      (
+        'env',
+        [
+          for (final MapEntry(:key, :value) in environment.entries)
+            '$key=$value\n',
+        ].join(),
+      ),
+      ('heartbeat', '${heartbeat.inSeconds}\n'),
+      ('prepare.sh', remotePrepare),
+      ('check.sh', remoteCheck),
+    ]) {
+      await File('$ship/$name').writeAsString(text);
+    }
+    await start(worktree, remoteRun, [
+      ssh,
+      host.address,
+      host.folder,
+      ship,
+      worktree,
+      log,
+      away,
+    ], files);
+  }
+
+  /// Asks [host] whether it takes a land now (S281; [hostAsk]), its
+  /// checker's checks under [guard], their guard words, whose settings it
+  /// gives as [guardSettingsOf] reads them, never their words: over [ssh],
+  /// its answer read once it ended ([hostSaidIn]). One that hasn't ended once
+  /// [askWait] passed, or [stop] completed, is killed, by its pid, and the
+  /// host is away.
+  Future<HostSaid> askHost(
+    LandHost host,
+    String guard, {
+    Future<void>? stop,
+  }) async {
+    final settings = guardSettingsOf(guard);
+    final Process process;
+    try {
+      process = await Process.start(
+        ssh,
+        [
+          ...sshOptions,
+          host.address,
+          [
+            '/bin/sh',
+            '-s',
+            '--',
+            host.folder,
+            settings['GUARD_PROFILE'] ?? '',
+            settings['GUARD_STATE'] ?? '',
+            settings['MAX_MEMORY'] ?? '',
+            settings['MIN_AVAILABLE_MB'] ?? '',
+          ].map(_quoted).join(' '),
+        ],
+        environment: runnerEnvironment,
+        includeParentEnvironment: false,
+      );
+    } on ProcessException catch (error) {
+      return (takes: false, words: 'it\'s away: ${error.message}');
+    }
+    // A host that ended its ssh before reading it leaves its pipe broken.
+    process.stdin.add(utf8.encode(hostAsk));
+    unawaited(process.stdin.close().then((_) {}, onError: (Object _) {}));
+    final output = process.stdout
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .join();
+    final errors = process.stderr
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .join();
+    final ending = Completer<int?>();
+    void end(int? exit) {
+      if (!ending.isCompleted) ending.complete(exit);
+    }
+
+    final waited = Timer(askWait, () => end(null));
+    unawaited(process.exitCode.then(end));
+    unawaited(stop?.then((_) => end(null)));
+    final ended = await ending.future;
+    waited.cancel();
+    if (ended == null) {
+      process.kill(ProcessSignal.sigkill);
+      await process.exitCode;
+      return (
+        takes: false,
+        words: 'it\'s away: it didn\'t answer within ${askWait.inSeconds} s',
+      );
+    }
+    return hostSaidIn(host, ended, await output, await errors);
+  }
+
+  /// [word] as one word to a POSIX shell, in single quotes.
+  static String _quoted(String word) => "'${word.replaceAll("'", r"'\''")}'";
 
   /// Runs the shell [script] in [cwd] with [args] as [start] does, and
   /// waits for its [outcome], its files in a folder of their own, gone

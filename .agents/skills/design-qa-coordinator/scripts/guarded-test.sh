@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Runs a test command with a run-scoped TMPDIR, inside a cgroup that caps its memory and CPUs, as soon as the machine
 # has the memory, CPUs and disk for it.
+# On a Mac (S281), by uname, what Linux reads from /proc, systemd and util-linux comes from the Mac's own tools, on the
+# bash it ships, 3.2: free memory as Activity Monitor counts it (vm_stat, hw.memsize), idle CPUs from iostat, the load
+# from sysctl, flock and setsid through perl. With no cgroup there, the run is niced to 10, its memory is what its
+# process group holds (ps), and it is killed once that passes its cap, as well as when free memory falls under
+# MIN_AVAILABLE_MB, so the Mac's own use comes first; its CPU cap is noted, never enforced; the disk image rule is WSL's.
+# Everything else, its settings, profiles, history, ledger, summary and digest, is the same on both.
 # Usage: guarded-test.sh <log-file> <command...>
 # Env: GUARD_PROFILE (default suite) - the run's hard caps, a cgroup with no swap:
 #        small  6G,  4 CPUs - a few test files at -j 4 or less;
@@ -44,18 +50,25 @@
 # where the expectation failed.
 # Never edit this file in place while a run uses it: bash reads it by offset. Replace it with a rename.
 set -uo pipefail
+os=$(uname -s)
 log=${1:?log file}; shift
 mkdir -p "$(dirname "$log")"
 profile=${GUARD_PROFILE:-suite}
 case $profile in
   small) default_memory=6G; default_cpus=4; default_disk_mb=4096 ;;
   suite) default_memory=12G; default_cpus=8; default_disk_mb=16384 ;;
-  server) default_memory=16G; default_cpus=8; default_disk_mb=4096; default_tmp_root=/dev/shm/guarded-test-$(id -u) ;;
+  server) default_memory=16G; default_cpus=8; default_disk_mb=4096
+    # A Mac has no /dev/shm: its server runs' TMPDIR goes where the others' do.
+    [[ $os == Darwin ]] || default_tmp_root=/dev/shm/guarded-test-$(id -u) ;;
   *) echo "GUARD: unknown GUARD_PROFILE '${profile}' (small, suite or server)" >&2; exit 2 ;;
 esac
 max_memory=${MAX_MEMORY:-$default_memory}
 cpus=${MAX_CPUS:-$default_cpus}
-cores=$(nproc)
+if [[ $os == Darwin ]]; then
+  cores=$(sysctl -n hw.ncpu)
+else
+  cores=$(nproc)
+fi
 min_mb=${MIN_AVAILABLE_MB:-6144}
 min_disk_mb=${MIN_DISK_MB:-10240}
 sample=${SAMPLE_SECONDS:-5}
@@ -70,9 +83,9 @@ ramp_seconds=30
 cpu_cap=$cpus
 
 to_mb() {
-  case ${1^^} in
-    *G) echo $(( ${1%[gG]} * 1024 )) ;;
-    *M) echo $(( ${1%[mM]} )) ;;
+  case $1 in
+    *[gG]) echo $(( ${1%[gG]} * 1024 )) ;;
+    *[mM]) echo $(( ${1%[mM]} )) ;;
     *) echo "GUARD: memory sizes need a G or M suffix, got '$1'" >&2; return 1 ;;
   esac
 }
@@ -124,33 +137,210 @@ common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
 key=$(printf '%s|%s|%s|%s' "$profile" "$common" "${PWD#"$top"}" "$words" | cksum | cut -d' ' -f1)
 min_cpus=$(( (cpus + 1) / 2 ))
 
-available_mb() { awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo; }
+# What differs by OS (S281): each function's Linux body is as it was, and a Mac's does the same with its own tools.
+if [[ $os == Darwin ]]; then
+  # The Mac's free memory in MB: its RAM less its apps' memory (anonymous pages not purgeable), the wired pages and the
+  # compressor's.
+  available_mb() {
+    vm_stat | awk -v total="$(sysctl -n hw.memsize)" '
+      /page size of/ { for (i = 1; i < NF; i++) if ($i == "of") page = $(i + 1) }
+      { n = $NF; sub(/\.$/, "", n) }
+      /^Anonymous pages:/ { anonymous = n }
+      /^Pages purgeable:/ { purgeable = n }
+      /^Pages wired down:/ { wired = n }
+      /^Pages occupied by compressor:/ { compressor = n }
+      END { print int((total - (anonymous - purgeable + wired + compressor) * page) / 1048576) }'
+  }
 
-# The idle and total jiffies of the machine's CPUs.
-cpu_ticks() { awk '/^cpu / {print $5 + $6, $2 + $3 + $4 + $5 + $6 + $7 + $8 + $9}' /proc/stat; }
+  # The CPUs idle over the next two seconds, in hundredths: iostat's last sample's idle share of all the cores.
+  idle_now() { iostat -n 0 -c 2 -w 2 | awk -v n="$cores" 'END { print int($3 * n) }'; }
 
-# The CPUs idle between two cpu_ticks readings, in hundredths.
-idle_between() {
-  awk -v a="$1" -v b="$2" -v n="$cores" 'BEGIN {
-    split(a, x, " "); split(b, y, " "); d = y[2] - x[2]
-    print (d > 0 ? int(100 * n * (y[1] - x[1]) / d) : 100 * n)
-  }'
-}
+  # The one minute load.
+  load_now() { sysctl -n vm.loadavg | awk '{print $2}'; }
 
-# What a cgroup holds that the machine cannot reclaim, in MB: its anonymous, shared and kernel memory. Its page
-# cache is left out, as MemAvailable counts it as free.
-held_mb() {
-  [[ -r /sys/fs/cgroup$1/memory.stat ]] || { echo 0; return; }
-  awk '$1 == "anon" || $1 == "shmem" || $1 == "kernel" {s += $2} END {print int(s / 1048576)}' "/sys/fs/cgroup$1/memory.stat"
-}
+  # Takes the lock on descriptor 8, as flock(1) does: perl's flock holds it till the subshell closes the descriptor.
+  lock_8() { perl -MFcntl=:flock -e 'open(my $f, ">&=", 8) or exit 1; flock($f, LOCK_EX) or exit 1'; }
 
-# What a guarded run holds now, in MB; 0 while its scope has not started.
-scope_mb() {
-  local cg
-  cg=$(systemctl --user show "$1" -p ControlGroup --value 2>/dev/null)
-  [[ -n $cg ]] || { echo 0; return; }
-  held_mb "$cg"
-}
+  # What another guarded run, by its id, holds now, in MB: with no cgroup to read, none, so the runs going may still
+  # grow into all they expect.
+  run_held_mb() { echo 0; }
+
+  # A file's modification time, in seconds.
+  mtime_of() { stat -f %m -- "$1"; }
+
+  # Whether a folder is in RAM: never here, where /tmp is on disk.
+  in_ram() { return 1; }
+
+  # Prints the size of each test cache file in folder $1 that no run used for $2 minutes, deleting it.
+  stale_dills() { find "$1" -maxdepth 1 -type f -name '*.dill' -mmin +$2 -exec stat -f %z {} \; -delete 2>/dev/null; }
+
+  # Says how the run is held, with no cgroup on macOS.
+  contain() {
+    cap=()
+    echo "GUARD: ${profile} run on macOS, niced to 10, killed past ${max_memory} or under ${min_mb} MB free, expecting ${expect_mb} MB; CPU cap ${cpu_cap} of ${cpus} on ${cores}, noted, not enforced; expecting ${expect_disk_mb} MB of disk; waited ${waited} s" | tee -a "$log" >&2
+  }
+
+  # Starts the run in the background, niced, leading a session of its own, as setsid makes Linux's, so its process
+  # group is its pid.
+  launch() {
+    TMPDIR="$run_tmp" GIT_CEILING_DIRECTORIES="$tmp_root${GIT_CEILING_DIRECTORIES:+:$GIT_CEILING_DIRECTORIES}" \
+      nice -n 10 perl -MPOSIX -e 'POSIX::setsid(); exec { $ARGV[0] } @ARGV or die "GUARD: $ARGV[0]: $!\n"' -- "$@" >> "$log" 2>&1 &
+  }
+
+  # Takes the run's measures: its flutter_testers' memory and count, and what its process group holds, in MB.
+  sample_run() {
+    read -r rss count < <(ps -A -o pgid=,rss=,comm= | awk -v g="$pid" '$1 == g && $3 ~ /flutter_tester$/ {s += $2; n++} END {print int(s / 1024), n + 0}')
+    run_mb=$(ps -A -o pgid=,rss= | awk -v g="$pid" '$1 == g {s += $2} END {print int(s / 1024)}')
+  }
+
+  # Says why the run is past its cap, for it to be killed: here, where no cgroup holds it to it.
+  over_cap() {
+    (( run_mb > cap_mb )) || return 1
+    echo "the run holds ${run_mb} MB, past its ${max_memory} cap"
+  }
+
+  # A CPU cap noted, never enforced: none follows the idle CPUs.
+  cap_start() { :; }
+  cap_follow() { :; }
+
+  # Stops the run's process group: TERM, then KILL once five seconds passed.
+  stop_run() {
+    [[ -z "${pid:-}" ]] && return 0
+    kill -TERM -- "-$pid" 2>/dev/null
+    local waited_s=0
+    while kill -0 "$pid" 2>/dev/null && (( waited_s < 5 )); do
+      sleep 1
+      waited_s=$(( waited_s + 1 ))
+    done
+    kill -KILL -- "-$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null || true
+  }
+else
+  available_mb() { awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo; }
+
+  # The idle and total jiffies of the machine's CPUs.
+  cpu_ticks() { awk '/^cpu / {print $5 + $6, $2 + $3 + $4 + $5 + $6 + $7 + $8 + $9}' /proc/stat; }
+
+  # The CPUs idle between two cpu_ticks readings, in hundredths.
+  idle_between() {
+    awk -v a="$1" -v b="$2" -v n="$cores" 'BEGIN {
+      split(a, x, " "); split(b, y, " "); d = y[2] - x[2]
+      print (d > 0 ? int(100 * n * (y[1] - x[1]) / d) : 100 * n)
+    }'
+  }
+
+  # What a cgroup holds that the machine cannot reclaim, in MB: its anonymous, shared and kernel memory. Its page
+  # cache is left out, as MemAvailable counts it as free.
+  held_mb() {
+    [[ -r /sys/fs/cgroup$1/memory.stat ]] || { echo 0; return; }
+    awk '$1 == "anon" || $1 == "shmem" || $1 == "kernel" {s += $2} END {print int(s / 1048576)}' "/sys/fs/cgroup$1/memory.stat"
+  }
+
+  # What a guarded run holds now, in MB; 0 while its scope has not started.
+  scope_mb() {
+    local cg
+    cg=$(systemctl --user show "$1" -p ControlGroup --value 2>/dev/null)
+    [[ -n $cg ]] || { echo 0; return; }
+    held_mb "$cg"
+  }
+
+  # The CPUs idle over the next two seconds, in hundredths.
+  idle_now() {
+    local before
+    before=$(cpu_ticks); sleep 2; idle_between "$before" "$(cpu_ticks)"
+  }
+
+  # The one minute load.
+  load_now() {
+    local load _
+    read -r load _ < /proc/loadavg
+    echo "$load"
+  }
+
+  # Takes the lock on descriptor 8.
+  lock_8() { flock 8; }
+
+  # What another guarded run, by its id, holds now, in MB.
+  run_held_mb() { scope_mb "guarded-test-$1.scope"; }
+
+  # A file's modification time, in seconds.
+  mtime_of() { stat -c %Y -- "$1"; }
+
+  # Whether a folder is in RAM.
+  in_ram() { [[ $(stat -f -c %T -- "$1") == tmpfs ]]; }
+
+  # Prints the size of each test cache file in folder $1 that no run used for $2 minutes, deleting it.
+  stale_dills() { find "$1" -maxdepth 1 -type f -name '*.dill' -mmin +$2 -printf '%s\n' -delete 2>/dev/null; }
+
+  # Puts the run in a systemd user scope capping its memory and CPUs, or refuses an uncontained run.
+  contain() {
+    cap=()
+    if systemd-run --user --scope --quiet true 2>/dev/null; then
+      cap=(systemd-run --user --scope --quiet --unit="$scope" -p TimeoutStopSec=5s -p KillMode=control-group -p "MemoryMax=${max_memory}" -p MemorySwapMax=0 -p "CPUQuota=$((cpu_cap * 100))%" -p "CPUWeight=${GUARD_CPU_WEIGHT:-20}")
+      echo "GUARD: ${profile} run, hard memory cap ${max_memory} (cgroup, no swap), expecting ${expect_mb} MB; CPU cap ${cpu_cap} of ${cpus} on ${cores}; expecting ${expect_disk_mb} MB of disk; waited ${waited} s" | tee -a "$log" >&2
+    else
+      echo "GUARD: systemd user scopes unavailable; refusing to start an uncontained run" | tee -a "$log" >&2
+      exit 2
+    fi
+  }
+
+  # Starts the run in the background, in its scope, leading a session of its own.
+  launch() {
+    TMPDIR="$run_tmp" GIT_CEILING_DIRECTORIES="$tmp_root${GIT_CEILING_DIRECTORIES:+:$GIT_CEILING_DIRECTORIES}" \
+      setsid "${cap[@]}" "$@" >> "$log" 2>&1 &
+  }
+
+  # Takes the run's measures from its cgroup: its flutter_testers' memory and count, and what the cgroup holds, in
+  # MB.
+  sample_run() {
+    [[ -z $cgroup ]] && cgroup=$(systemctl --user show "$scope" -p ControlGroup --value 2>/dev/null)
+    rss=0; count=0
+    if [[ -n $cgroup && -r /sys/fs/cgroup$cgroup/cgroup.procs ]]; then
+      procs=$(paste -sd, "/sys/fs/cgroup$cgroup/cgroup.procs")
+      [[ -n $procs ]] && read -r rss count < <(ps -o rss=,comm= -p "$procs" 2>/dev/null | awk '$2 == "flutter_tester" {s+=$1; n++} END {print int(s/1024), n+0}')
+    fi
+    run_mb=0
+    [[ -n $cgroup ]] && run_mb=$(held_mb "$cgroup")
+  }
+
+  # The cgroup holds the run to its cap.
+  over_cap() { return 1; }
+
+  # Starts reading the idle CPUs a cap below the run's own rises by.
+  cap_start() { ticks=$(cpu_ticks); }
+
+  # A cap below the run's own rises by the CPUs idle since the last renewal.
+  cap_follow() {
+    now_ticks=$(cpu_ticks)
+    if (( cpu_cap < cpus )); then
+      spare=$(( $(idle_between "$ticks" "$now_ticks") / 100 ))
+      if (( spare >= 1 )); then
+        cpu_cap=$(( cpu_cap + spare > cpus ? cpus : cpu_cap + spare ))
+        systemctl --user set-property --runtime "$scope" "CPUQuota=$((cpu_cap * 100))%" 2>/dev/null
+      fi
+    fi
+    ticks=$now_ticks
+  }
+
+  stop_run() {
+    [[ -z "${pid:-}" ]] && return 0
+
+    local load_state
+    while :; do
+      load_state=$(systemctl --user show "$scope" -p LoadState --value) || return 1
+      [[ $load_state != not-found ]] && break
+      kill -0 "$pid" 2>/dev/null || return 0
+      sleep 0.1
+    done
+
+    # stop waits for every member, including detached children, before returning.
+    if ! systemctl --user stop "$scope"; then
+      load_state=$(systemctl --user show "$scope" -p LoadState --value) || return 1
+      [[ $load_state == not-found ]] || return 1
+    fi
+    wait "$pid" 2>/dev/null || true
+  }
+fi
 
 # What this run expects of the history's <field>: the highest of its last five peaks and a quarter more, from <floor>
 # to <cap>, or <default> without history. History lines are `profile key memory_mb time disk_mb`; guards that predate
@@ -203,7 +393,7 @@ builds_mb() { du -sm -- "$PWD/build" "$PWD/.dart_tool" 2>/dev/null | awk '{s += 
 prune_test_cache() {
   local cache=$PWD/build/test_cache/build stale
   [[ -d $cache ]] || return 0
-  stale=$(find "$cache" -maxdepth 1 -type f -name '*.dill' -mmin +$(( cache_days * 1440 )) -printf '%s\n' -delete 2>/dev/null \
+  stale=$(stale_dills "$cache" $(( cache_days * 1440 )) \
     | awk '{n++; s += $1} END {if (n) printf "%d files, %d MB", n, s / 1048576}')
   [[ -n $stale ]] && echo "GUARD: deleted the test cache files no run used for ${cache_days} days: ${stale}" | tee -a "$log" >&2
   return 0
@@ -258,7 +448,7 @@ digest() {
 # CPU cap, `renew` refreshes its lease and `release` removes it.
 ledger() {
   (
-    flock 8
+    lock_8
     touch "$ledger_file"
     now=$(date +%s)
     others=$(awk -v now="$now" -v id="$id" '$3 >= now && $1 != id' "$ledger_file")
@@ -268,7 +458,7 @@ ledger() {
       ramping=0
       while read -r oid oexpect _ ocpus _ _ ostarted; do
         [[ -z $oid ]] && continue
-        used=$(scope_mb "guarded-test-${oid}.scope")
+        used=$(run_held_mb "$oid")
         (( oexpect > used )) && growth=$(( growth + oexpect - used ))
         [[ -n ${ostarted:-} ]] && (( now - ostarted < ramp_seconds )) && ramping=$(( ramping + ocpus ))
         if read -r odisk otaken 2>/dev/null < "$state/disk/$oid"; then
@@ -315,7 +505,7 @@ took_disk() {
 remember() {
   (( ${1:-0} > 0 )) || return 0
   (
-    flock 8
+    lock_8
     { [[ -r $history_file ]] && tail -n 499 "$history_file"; echo "$profile $key $1 $(date +%s) $2"; } > "$history_file.tmp"
     mv "$history_file.tmp" "$history_file"
   ) 8>"$state/ledger.lock"
@@ -324,7 +514,7 @@ remember() {
 : > "$log"
 next_note=0
 while :; do
-  before=$(cpu_ticks); sleep 2; idle=$(idle_between "$before" "$(cpu_ticks)")
+  idle=$(idle_now)
   note=$(ledger reserve "$idle") && break
   if (( SECONDS >= next_note )); then
     echo "GUARD: waiting for room: ${note}" | tee -a "$log" >&2
@@ -339,36 +529,17 @@ waited=$SECONDS
 
 run_tmp=$(mktemp -d "$tmp_root/tmp-run.XXXXXX")
 tmp_on_disk=1
-[[ $(stat -f -c %T -- "$run_tmp") == tmpfs ]] && tmp_on_disk=0
+in_ram "$run_tmp" && tmp_on_disk=0
 mem_log="${log%.log}.mem.tsv"
 peak_rss=0; low_avail=999999; peak_tmp=0; peak_load=0; peak_run=0; first_cap=$cpu_cap
 peak_disk=0; low_room=999999999; killed=0
-
-stop_scope() {
-  [[ -z "${pid:-}" ]] && return 0
-
-  local load_state
-  while :; do
-    load_state=$(systemctl --user show "$scope" -p LoadState --value) || return 1
-    [[ $load_state != not-found ]] && break
-    kill -0 "$pid" 2>/dev/null || return 0
-    sleep 0.1
-  done
-
-  # stop waits for every member, including detached children, before returning.
-  if ! systemctl --user stop "$scope"; then
-    load_state=$(systemctl --user show "$scope" -p LoadState --value) || return 1
-    [[ $load_state == not-found ]] || return 1
-  fi
-  wait "$pid" 2>/dev/null || true
-}
 
 cleanup() {
   local status=$?
   trap - EXIT
   trap '' INT TERM
 
-  if stop_scope; then
+  if stop_run; then
     rm -rf -- "$run_tmp"
   else
     echo "GUARD: could not stop ${scope}; keeping ${run_tmp}" | tee -a "$log" >&2
@@ -389,14 +560,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 printf 'time\tavailable_mb\ttester_rss_mb\ttesters\trun_tmp_mb\tload1\trun_mb\tcpu_cap\tdisk_mb\tdisk_room_mb\n' > "$mem_log"
-cap=()
-if systemd-run --user --scope --quiet true 2>/dev/null; then
-  cap=(systemd-run --user --scope --quiet --unit="$scope" -p TimeoutStopSec=5s -p KillMode=control-group -p "MemoryMax=${max_memory}" -p MemorySwapMax=0 -p "CPUQuota=$((cpu_cap * 100))%" -p "CPUWeight=${GUARD_CPU_WEIGHT:-20}")
-  echo "GUARD: ${profile} run, hard memory cap ${max_memory} (cgroup, no swap), expecting ${expect_mb} MB; CPU cap ${cpu_cap} of ${cpus} on ${cores}; expecting ${expect_disk_mb} MB of disk; waited ${waited} s" | tee -a "$log" >&2
-else
-  echo "GUARD: systemd user scopes unavailable; refusing to start an uncontained run" | tee -a "$log" >&2
-  exit 2
-fi
+contain
 builds_start=$(builds_mb)
 builds_now=$builds_start
 # Record the launcher before an interruption can enter cleanup.
@@ -405,8 +569,7 @@ trap 'interrupted=130' INT
 trap 'interrupted=143' TERM
 # Git run in a test's temp folder finds no repository around it, as it would
 # under /tmp: the temp root may sit inside this one.
-TMPDIR="$run_tmp" GIT_CEILING_DIRECTORIES="$tmp_root${GIT_CEILING_DIRECTORIES:+:$GIT_CEILING_DIRECTORIES}" \
-  setsid "${cap[@]}" "$@" >> "$log" 2>&1 &
+launch "$@"
 pid=$!
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -420,20 +583,13 @@ kill_run() {
 }
 
 cgroup=""
-ticks=$(cpu_ticks)
+cap_start
 next_renewal=$((SECONDS + 15))
 while kill -0 "$pid" 2>/dev/null; do
   avail=$(available_mb)
-  [[ -z $cgroup ]] && cgroup=$(systemctl --user show "$scope" -p ControlGroup --value 2>/dev/null)
-  rss=0; count=0
-  if [[ -n $cgroup && -r /sys/fs/cgroup$cgroup/cgroup.procs ]]; then
-    procs=$(paste -sd, "/sys/fs/cgroup$cgroup/cgroup.procs")
-    [[ -n $procs ]] && read -r rss count < <(ps -o rss=,comm= -p "$procs" 2>/dev/null | awk '$2 == "flutter_tester" {s+=$1; n++} END {print int(s/1024), n+0}')
-  fi
+  sample_run
   tmp_mb=$(du -sm "$run_tmp" 2>/dev/null | cut -f1)
-  read -r load _ < /proc/loadavg
-  run_mb=0
-  [[ -n $cgroup ]] && run_mb=$(held_mb "$cgroup")
+  load=$(load_now)
   disk_mb=$(( tmp_on_disk * ${tmp_mb:-0} + (builds_now > builds_start ? builds_now - builds_start : 0) ))
   room=$(disk_room_mb)
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%T)" "$avail" "${rss:-0}" "${count:-0}" "${tmp_mb:-0}" "$load" "$run_mb" "$cpu_cap" "$disk_mb" "$room" >> "$mem_log"
@@ -444,6 +600,10 @@ while kill -0 "$pid" 2>/dev/null; do
   (( disk_mb > peak_disk )) && peak_disk=$disk_mb
   (( room < low_room )) && low_room=$room
   awk -v a="$load" -v b="$peak_load" 'BEGIN {exit !(a > b)}' && peak_load=$load
+  if over=$(over_cap); then
+    kill_run "$over"
+    break
+  fi
   if (( avail < min_mb )); then
     kill_run "MemAvailable ${avail} MB < ${min_mb} MB"
     break
@@ -457,7 +617,7 @@ while kill -0 "$pid" 2>/dev/null; do
     break
   fi
   if (( quiet_limit > 0 )); then
-    quiet=$(( $(date +%s) - $(stat -c %Y -- "$log" 2>/dev/null || date +%s) ))
+    quiet=$(( $(date +%s) - $(mtime_of "$log" 2>/dev/null || date +%s) ))
     if (( quiet >= quiet_limit )); then
       kill_run "the log got nothing for ${quiet} s, as a test spinning past its timeout does"
       break
@@ -467,16 +627,7 @@ while kill -0 "$pid" 2>/dev/null; do
     ledger renew
     builds_now=$(builds_mb)
     took_disk "$disk_mb"
-    # A cap below the run's own rises by the CPUs idle since the last renewal.
-    now_ticks=$(cpu_ticks)
-    if (( cpu_cap < cpus )); then
-      spare=$(( $(idle_between "$ticks" "$now_ticks") / 100 ))
-      if (( spare >= 1 )); then
-        cpu_cap=$(( cpu_cap + spare > cpus ? cpus : cpu_cap + spare ))
-        systemctl --user set-property --runtime "$scope" "CPUQuota=$((cpu_cap * 100))%" 2>/dev/null
-      fi
-    fi
-    ticks=$now_ticks
+    cap_follow
     next_renewal=$((SECONDS + 15))
   fi
   sleep "$sample"

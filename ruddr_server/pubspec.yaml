@@ -16,6 +16,9 @@ dependencies:
   # which watches a terminal (S142).
   hc_client: ^0.4.0
   http: ^1.6.0
+  # A checker's guard words split as a POSIX shell splits them, never run
+  # (S281; guardSettingsOf), the version the server's packages bring.
+  io: ^1.1.0
   # A Markdown page's drawing (S93): the parser the app's chat draws a
   # message's Markdown with (flutter_markdown_plus), GitHub's flavour.
   markdown: ^7.3.1

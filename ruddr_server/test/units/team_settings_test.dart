@@ -388,6 +388,305 @@ projects:
     },
   );
 
+  test(
+    'Given a team.yaml whose checker mac is on host you@mac.local, in folder ~/ruddr-checker, under load 3, with guard words of its own, and here has none of those, '
+    'when the server reads it, then mac checks on that host, in ruddr-checker from its home, under its own guard words, and here on this machine, under the project\'s.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    guard: GUARD_PROFILE=suite guard.sh
+    checkers:
+      here: { cores: 6 }
+      mac: { host: you@mac.local, folder: ~/ruddr-checker, load: 3, jobs: 2, guard: 'GUARD_PROFILE=small guard.sh' }
+''');
+
+      final herdr = TeamSettings(path: path).current.projects['herdr'];
+
+      expect(
+        [
+          for (final checker in herdr?.checkers ?? const [])
+            [checker.name, checker.host, checker.guard],
+        ],
+        [
+          ['here', null, null],
+          [
+            'mac',
+            (address: 'you@mac.local', folder: 'ruddr-checker', load: 3.0),
+            'GUARD_PROFILE=small guard.sh',
+          ],
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose checkers mac-1 and mac-2, on host ruddr-mac, name their folders ./checker/ and checker, '
+    'when the server reads it, then both check in one folder there, checker.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    guard: guard.sh
+    checkers:
+      mac-1: { host: ruddr-mac, folder: ./checker/, load: 3 }
+      mac-2: { host: ruddr-mac, folder: checker, load: 3 }
+''');
+
+      final herdr = TeamSettings(path: path).current.projects['herdr'];
+
+      expect(
+        [
+          for (final checker in herdr?.checkers ?? const [])
+            checker.host?.folder,
+        ],
+        ['checker', 'checker'],
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose checker mac is on host -oProxyCommand=sh, '
+    'when the server reads it, then it is refused on that line: a host is an SSH destination, never an option.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    checkers:
+      mac:
+        host: -oProxyCommand=sh
+        folder: ruddr-checker
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 6: checker mac\'s host is an SSH destination, as ruddr-mac or '
+        'you@mac.local, not -oProxyCommand=sh',
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose checker mac is on host ruddr-mac with no folder there, '
+    'when the server reads it, then it is refused on the host\'s line: a host needs its folder.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    checkers:
+      mac:
+        host: ruddr-mac
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 6: checker mac\'s host needs its folder there, as ruddr-checker',
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose checker here names a folder and no host, '
+    'when the server reads it, then it is refused on the folder\'s line: a folder is a host\'s.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    checkers:
+      here:
+        folder: ruddr-checker
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 6: checker here\'s folder is its host\'s: name its host, as '
+        'ruddr-mac',
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose checker mac is on host ruddr-mac under load 0, '
+    'when the server reads it, then it is refused on the load\'s line: a load is a number above 0.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    checkers:
+      mac:
+        host: ruddr-mac
+        folder: ruddr-checker
+        load: 0
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 8: checker mac\'s load is a number above 0, as 3',
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose checker mac is on host ruddr-mac with no load, '
+    'when the server reads it, then it is refused on the host\'s line: a host needs the load it takes a land under.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    guard: guard.sh
+    checkers:
+      mac:
+        host: ruddr-mac
+        folder: ruddr-checker
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 7: checker mac\'s host needs its load, the 1-minute load it '
+        'takes a land under, as 3',
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose checker mac is on host ruddr-mac, with no guard words of its own, in a project with none, '
+    'when the server reads it, then it is refused on mac\'s line: its idle rule reads guard words.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    checkers:
+      mac:
+        host: ruddr-mac
+        folder: ruddr-checker
+        load: 3
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 6: checker mac checks on another machine under guard words, '
+        'which its idle rule reads: give it guard:, or its project guard:',
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose checker mac is on host ruddr-mac, its guard words umask 077; GUARD_PROFILE=small MAX_MEMORY=2G guard.sh, '
+    'when the server reads it, then it is refused on mac\'s line: its idle rule reads the guard\'s settings where its words lead with them.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    checkers:
+      mac:
+        host: ruddr-mac
+        folder: ruddr-checker
+        load: 3
+        guard: umask 077; GUARD_PROFILE=small MAX_MEMORY=2G guard.sh
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 6: checker mac\'s guard words set GUARD_PROFILE after umask, '
+        'where its idle rule doesn\'t read it: give the guard\'s settings '
+        'first, as GUARD_PROFILE=small MAX_MEMORY=2G …/guarded-test.sh',
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose checker mac is on host ruddr-mac, in a project whose guard words are GUARD_STATE=\$HOME/guard GUARD_PROFILE=small guard.sh, '
+    'when the server reads it, then it is refused on mac\'s line: its idle rule reads the guard\'s settings as written, never run.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString(r'''
+projects:
+  herdr:
+    branch: projects
+    guard: GUARD_STATE=$HOME/guard GUARD_PROFILE=small guard.sh
+    checkers:
+      mac:
+        host: ruddr-mac
+        folder: ruddr-checker
+        load: 3
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        r"line 7: checker mac's guard words set GUARD_STATE to $HOME/guard, "
+        'which its idle rule reads as written, never run: write it out',
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose checker mac is on host ruddr-mac, its guard words GUARD_PROFILE="small guard.sh, a quote left open, '
+    'when the server reads it, then it is refused on mac\'s line: its guard words don\'t split.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    checkers:
+      mac:
+        host: ruddr-mac
+        folder: ruddr-checker
+        load: 3
+        guard: GUARD_PROFILE="small guard.sh
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 6: checker mac\'s guard words don\'t split as a shell splits '
+        'them: Unmatched double quote.',
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose checker mac is on host ruddr-mac in folder it\'s, with a quote, '
+    'when the server reads it, then it is refused on the folder\'s line: a folder there holds no quote or backslash.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    guard: guard.sh
+    checkers:
+      mac:
+        host: ruddr-mac
+        folder: "it's"
+        load: 3
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 8: checker mac\'s folder is a folder there, from its home or '
+        'absolute, with no quote or backslash, as ruddr-checker, not it\'s',
+      );
+    },
+  );
+
   group('Given a team.yaml read once with stall: 30m,', () {
     late String path;
     late TeamSettings settings;

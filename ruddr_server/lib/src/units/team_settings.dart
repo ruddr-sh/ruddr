@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:io/io.dart' show shellSplit;
 import 'package:yaml/yaml.dart';
 
 import '../team/branches.dart';
@@ -52,13 +53,29 @@ typedef ProjectLand = ({
 /// none; its test jobs, which its checks read as `RUDDR_TEST_JOBS`, their
 /// own when none; and the parts whose lands it takes, by their names, all
 /// when none. A land that touches no part goes to any checker; one of a
-/// project's checkers takes all its parts, so each land has one.
+/// project's checkers takes all its parts, so each land has one. Its
+/// [guard] words run its checks in place of its project's, which they run
+/// under when it names none (S281); its [host], another machine its checks
+/// run on, reached over SSH, null for this one.
 typedef LandChecker = ({
   String name,
   int? cores,
   int? jobs,
   List<String>? parts,
+  String? guard,
+  LandHost? host,
 });
+
+/// The other machine a checker checks on (S281; SPEC §19, Checkers, a
+/// pool): its [address], an SSH destination, as `ssh` takes it, whose user
+/// and key `~/.ssh/config` gives; the [folder] there its checks run in, from
+/// its home unless it's absolute, which Ruddr makes a repository of its own,
+/// so it's missing, empty or Ruddr's, with no quote or backslash, as a
+/// shell's quotes take it whole; and the [load] its one minute load stays
+/// under for it to take a land. Its checker checks under guard words, its
+/// own or its project's, whose history its idle rule reads, by the
+/// settings they lead with ([guardSettingsOf]).
+typedef LandHost = ({String address, String folder, double load});
 
 /// The checker that checks a project's lands when its settings list none
 /// (S280): one here, with nothing of its own, which the lands of all such
@@ -68,6 +85,8 @@ const LandChecker checkerHere = (
   cores: null,
   jobs: null,
   parts: null,
+  guard: null,
+  host: null,
 );
 
 /// A part of a project (S227; patches/c5): its name, a word of letters,
@@ -205,6 +224,7 @@ final class TeamWorkflow {
 ///     checkers: # a pool, each taking the oldest land it can check
 ///       here-1: { cores: 6, jobs: 8 }
 ///       here-2: { cores: 6, jobs: 8, parts: [server, client] }
+///       mac: { host: ruddr-mac, folder: ruddr-checker, load: 3, jobs: 2, guard: … }
 ///     teams: # by the coordinator's chat's name
 ///       Payments: { branch: cloud, worktree: herdr-cloud }
 /// ```
@@ -292,7 +312,13 @@ final class TeamSettingsException implements Exception {
 /// from the repository's parent, a part that reads none of its project's
 /// other parts, a checker whose cores or jobs aren't a whole number from
 /// 1, or that takes none of its project's parts, or a project's checkers
-/// of which none takes all its parts (S280).
+/// of which none takes all its parts (S280); a checker's host that isn't
+/// an SSH destination, a host with no folder, one whose folder holds a
+/// quote or a backslash, a host with no load, a folder or a load with no
+/// host, a load that isn't a number above 0, guard words that aren't a
+/// word, or a checker on a host with no guard words, its own or its
+/// project's, or whose guard words set a setting its idle rule reads
+/// after a command or by what only a shell gives (S281).
 TeamWorkflow parseTeamWorkflow(String text) {
   final Object? document;
   try {
@@ -473,7 +499,24 @@ ProjectLand _project(YamlNode node, String name) {
       node,
       'project $name\'s checkers',
     ).nodes.entries) {
-      checkers.add(_checker(value, _name(key, 'checker', 'here-1'), named));
+      final checker = _checker(value, _name(key, 'checker', 'here-1'), named);
+      // Its idle rule reads its guard's history and settings (S281).
+      if (checker.host != null) {
+        final guard = checker.guard ?? command('guard');
+        if (guard == null) {
+          throw TeamSettingsException(
+            '${_at(value)}: checker ${checker.name} checks on another '
+            'machine under guard words, which its idle rule reads: give it '
+            'guard:, or its project guard:',
+          );
+        }
+        if (_unreadGuard(guard) case final why?) {
+          throw TeamSettingsException(
+            '${_at(value)}: checker ${checker.name}\'s guard words $why',
+          );
+        }
+      }
+      checkers.add(checker);
     }
     // A land of every part has a checker, so each land has one.
     if (named.isNotEmpty &&
@@ -503,7 +546,15 @@ ProjectLand _project(YamlNode node, String name) {
 /// (S280), the parts it takes among [parts], its project's.
 LandChecker _checker(YamlNode node, String name, Set<String> parts) {
   final fields = _map(node, 'checker $name');
-  _known(fields, const {'cores', 'jobs', 'parts'});
+  _known(fields, const {
+    'cores',
+    'jobs',
+    'parts',
+    'guard',
+    'host',
+    'folder',
+    'load',
+  });
   int? count(String key) => switch (fields.nodes[key]) {
     null => null,
     final YamlScalar scalar
@@ -531,7 +582,155 @@ LandChecker _checker(YamlNode node, String name, Set<String> parts) {
         },
     ];
   }
-  return (name: name, cores: count('cores'), jobs: count('jobs'), parts: taken);
+  return (
+    name: name,
+    cores: count('cores'),
+    jobs: count('jobs'),
+    parts: taken,
+    guard: switch (fields.nodes['guard']) {
+      final guard? => _text(guard, 'checker $name\'s guard'),
+      null => null,
+    },
+    host: _host(fields, name),
+  );
+}
+
+/// An SSH destination (S281): a host's name or address, a user before it
+/// with `@`, never an option, as `-oProxyCommand=…` would be.
+final _destination = RegExp(r'^[A-Za-z0-9_][A-Za-z0-9._@-]*$');
+
+/// Checker [name]'s host, as its line's [fields] give it (S281): none
+/// without `host:`, which `folder:` and `load:` need.
+LandHost? _host(YamlMap fields, String name) {
+  final address = fields.nodes['host'];
+  if (address == null) {
+    for (final key in const ['folder', 'load']) {
+      if (fields.nodes[key] case final node?) {
+        throw TeamSettingsException(
+          '${_at(node)}: checker $name\'s $key is its host\'s: name its '
+          'host, as ruddr-mac',
+        );
+      }
+    }
+    return null;
+  }
+  final destination = _text(address, 'checker $name\'s host');
+  if (!_destination.hasMatch(destination)) {
+    throw TeamSettingsException(
+      '${_at(address)}: checker $name\'s host is an SSH destination, as '
+      'ruddr-mac or you@mac.local, not $destination',
+    );
+  }
+  final folder = switch (fields.nodes['folder']) {
+    final node? => _text(node, 'checker $name\'s folder'),
+    null => throw TeamSettingsException(
+      '${_at(address)}: checker $name\'s host needs its folder there, as '
+      'ruddr-checker',
+    ),
+  };
+  // Never its home or its root, which a check resets and cleans.
+  final there = _folderThere(folder);
+  if (folder.startsWith('-') ||
+      folder == '~' ||
+      there.isEmpty ||
+      there == '/' ||
+      folder.contains(RegExp('[\n\'\\\\]'))) {
+    throw TeamSettingsException(
+      '${_at(fields.nodes['folder']!)}: checker $name\'s folder is a '
+      'folder there, from its home or absolute, with no quote or '
+      'backslash, as ruddr-checker, not $folder',
+    );
+  }
+  final load = switch (fields.nodes['load']) {
+    null => throw TeamSettingsException(
+      '${_at(address)}: checker $name\'s host needs its load, the 1-minute '
+      'load it takes a land under, as 3',
+    ),
+    YamlScalar(value: final num value) when value > 0 => value.toDouble(),
+    final other => throw TeamSettingsException(
+      '${_at(other)}: checker $name\'s load is a number above 0, as 3',
+    ),
+  };
+  return (address: destination, folder: there, load: load);
+}
+
+/// [folder], a checker's folder on its host, as one spelling of it (S281):
+/// from its home, as ssh starts there, without `~/`, and without empty or
+/// `.` parts, so `checker`, `./checker` and `checker/` name one folder.
+String _folderThere(String folder) {
+  final absolute = folder.startsWith('/');
+  final parts = [
+    for (final part
+        in (folder.startsWith('~/') ? folder.substring(2) : folder).split('/'))
+      if (part.isNotEmpty && part != '.') part,
+  ];
+  return '${absolute ? '/' : ''}${parts.join('/')}';
+}
+
+/// The guard's settings a checker's idle rule reads on its host (S281;
+/// `hostAsk`): its profile, its history's folder, its memory cap and the
+/// memory it keeps free.
+const guardSettingNames = {
+  'GUARD_PROFILE',
+  'GUARD_STATE',
+  'MAX_MEMORY',
+  'MIN_AVAILABLE_MB',
+};
+
+/// What [guard], a check's guard words, sets of [guardSettingNames] in its
+/// leading assignments, by name (S281): its words as a POSIX shell splits
+/// them (`shellSplit`), quotes taken off, never run, so nothing of them
+/// runs where a checker is only asked. A name set twice keeps its last.
+/// Words that don't split set none.
+Map<String, String> guardSettingsOf(String guard) {
+  final List<String> words;
+  try {
+    words = shellSplit(guard);
+  } on FormatException {
+    return const {};
+  }
+  return {
+    for (final word in words.takeWhile(_assignment.hasMatch))
+      if (guardSettingNames.contains(word.substring(0, word.indexOf('='))))
+        word.substring(0, word.indexOf('=')): word.substring(
+          word.indexOf('=') + 1,
+        ),
+  };
+}
+
+/// A shell's assignment word, its name then `=`.
+final _assignment = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*=');
+
+/// Why [guard], a host checker's guard words, sets one of
+/// [guardSettingNames] where its idle rule doesn't read it as its guard
+/// does (S281; [guardSettingsOf]): past its leading assignments, as after
+/// a command, or by what only a shell gives, an expansion, a command's
+/// output or a home; or why its words don't split. Null when it reads
+/// them all.
+String? _unreadGuard(String guard) {
+  final List<String> words;
+  try {
+    words = shellSplit(guard);
+  } on FormatException catch (error) {
+    return 'don\'t split as a shell splits them: ${error.message}';
+  }
+  final leading = words.takeWhile(_assignment.hasMatch).length;
+  for (final (index, word) in words.indexed) {
+    if (!_assignment.hasMatch(word)) continue;
+    final name = word.substring(0, word.indexOf('='));
+    if (!guardSettingNames.contains(name)) continue;
+    final value = word.substring(name.length + 1);
+    if (index >= leading) {
+      return 'set $name after ${words[leading]}, where its idle rule doesn\'t '
+          'read it: give the guard\'s settings first, as '
+          'GUARD_PROFILE=small MAX_MEMORY=2G …/guarded-test.sh';
+    }
+    if (value.contains(RegExp(r'[$`]')) || value.startsWith('~')) {
+      return 'set $name to $value, which its idle rule reads as written, '
+          'never run: write it out';
+    }
+  }
+  return null;
 }
 
 /// The name of a [kind], a part or a checker, [node] (S227; S280):

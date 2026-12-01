@@ -39,3 +39,8 @@ projects: # how each project's units land (S80), by its name
     #   # jobs handed to its checks (RUDDR_TEST_JOBS), parts the lands it takes
     #   here-1: { cores: 6, jobs: 8 }
     #   here-2: { cores: 6, jobs: 8, parts: [server, client] }
+    #   # another machine (S281), over SSH, its user and key from ~/.ssh/config: it checks in its folder there,
+    #   # from its home, taking a land while its 1-minute load is under load and its free memory above what
+    #   # its guard's last runs there peaked at, and a quarter; guard, its own guard words, else the project's,
+    #   # its guard's settings first, as written, which its idle rule reads there without running them
+    #   mac: { host: ruddr-mac, folder: ruddr-checker, load: 3, jobs: 2, guard: GUARD_PROFILE=small … }

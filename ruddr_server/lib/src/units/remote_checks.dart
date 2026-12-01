@@ -1,0 +1,311 @@
+import 'team_settings.dart';
+
+// A checker on another machine (S281; SPEC §19, Checkers, a pool): what
+// asks its host whether it takes a land, and what runs a land's check
+// there, reached over SSH, in the checker's folder, its log brought back,
+// while the commit, the push and the after-steps stay here.
+
+/// What `ssh` is given beside its destination on every call to a host
+/// (S281): no prompt, as nobody answers one; a connection given up after
+/// 15 seconds; and one that hears nothing for a minute ended, as a host
+/// that sleeps or leaves mid-check never says so.
+const sshOptions = [
+  '-o',
+  'BatchMode=yes',
+  '-o',
+  'ConnectTimeout=15',
+  '-o',
+  'ServerAliveInterval=15',
+  '-o',
+  'ServerAliveCountMax=4',
+];
+
+/// What a checker's host said when asked whether it takes a land (S281):
+/// whether it does, and why not when it doesn't.
+typedef HostSaid = ({bool takes, String words});
+
+/// How a checker's host is asked whether it takes a land (S281), as `sh`
+/// reads it there, given its folder and its checker's guard's settings, as
+/// [guardSettingsOf] reads them in its guard words, here: its profile, its
+/// history's folder, its memory cap and the memory it keeps free, each
+/// empty when unset. It runs nothing of the guard's words. It says
+/// `not-ours` for a folder that holds what isn't a checker's: one Ruddr
+/// didn't make, neither missing nor empty. Else
+/// `checker <load> <free MB> <expected MB> <kept free MB>`: its one minute
+/// load; its free memory, as Activity Monitor counts it on a Mac, its RAM
+/// less what its apps, the kernel and the compressor hold (S271's
+/// MacReader), and `MemAvailable` on Linux; the memory its checks expect,
+/// the coordinator's rule (SPEC §19): the highest of its guard's profile's
+/// last five runs in the guard's history there, and a quarter more, or
+/// its cap while it has none; and the memory its guard keeps free. Its
+/// settings default as the guard's own: `GUARD_PROFILE`, `suite`;
+/// `GUARD_STATE`, the guard's own folder; `MAX_MEMORY`, the profile's cap,
+/// as the guard's header gives it; and `MIN_AVAILABLE_MB`, 6144.
+const hostAsk = r'''
+set -u
+folder=$1 profile=${2:-suite} state=${3:-} memory=${4:-} floor=${5:-}
+if [ -d "$folder" ] && [ -n "$(ls -A "$folder" 2>/dev/null)" ] \
+  && [ "$(git -C "$folder" config --get ruddr.checker 2>/dev/null)" != true ]; then
+  echo not-ours
+  exit 0
+fi
+[ -n "$state" ] || state=/tmp/guarded-test-$(id -u)
+case $profile in
+  small) cap=6144 ;;
+  server) cap=16384 ;;
+  *) cap=12288 ;;
+esac
+case $memory in
+  *[gG]) cap=$(( ${memory%[gG]} * 1024 )) ;;
+  *[mM]) cap=${memory%[mM]} ;;
+esac
+case $floor in ''|*[!0-9]*) floor=6144 ;; esac
+case $(uname -s) in
+  Darwin)
+    load=$(sysctl -n vm.loadavg | awk '{print $2}')
+    total=$(sysctl -n hw.memsize)
+    free=$(vm_stat | awk -v total="$total" '
+      /page size of/ { for (i = 1; i < NF; i++) if ($i == "of") page = $(i + 1) }
+      { n = $NF; sub(/\.$/, "", n) }
+      /^Anonymous pages:/ { anonymous = n }
+      /^Pages purgeable:/ { purgeable = n }
+      /^Pages wired down:/ { wired = n }
+      /^Pages occupied by compressor:/ { compressor = n }
+      END { print int((total - (anonymous - purgeable + wired + compressor) * page) / 1048576) }')
+    ;;
+  *)
+    read -r load _ < /proc/loadavg
+    free=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)
+    ;;
+esac
+expected=$(awk -v p="$profile" -v none="$cap" '
+  $1 == p { peaks[++n] = $3 }
+  END {
+    if (!n) { print none; exit }
+    m = 0; for (i = (n > 5 ? n - 4 : 1); i <= n; i++) if (peaks[i] > m) m = peaks[i]
+    print int(m * 1.25 + 0.5)
+  }' "$state/history" 2>/dev/null) || expected=$cap
+[ -n "$expected" ] || expected=$cap
+echo "checker $load $free $expected $floor"
+''';
+
+/// What makes a land's check ready in a checker's folder there (S281), as
+/// `bash` 3.2 reads it, macOS's own: given the folder, from its home or
+/// absolute, and the folder its shipment came to, it makes the checker's
+/// folder a repository of Ruddr's, marked `ruddr.checker`, if it's missing
+/// or empty, and refuses one that holds what isn't a checker's; stops the
+/// check the folder's last left running, as one whose connection dropped
+/// may run on; and moves the shipment to `.git/ruddr/ship`. Given
+/// `--stop` alone, in the folder, it only stops that check.
+const remotePrepare = r'''
+set -u
+ruddr=.git/ruddr
+# Stops the check this folder's last left running, by its process group's
+# id, while that group's first is still that check: TERM, then KILL after
+# ten seconds, as its guard stops its run on TERM.
+stop_left() {
+  local group
+  group=$(cat "$ruddr/check.pgid" 2>/dev/null) || return 0
+  [[ $group =~ ^[0-9]+$ ]] || return 0
+  ps -o command= -p "$group" 2>/dev/null | grep -q 'ruddr/ship/check.sh' || return 0
+  kill -TERM -- "-$group" 2>/dev/null
+  local waited=0
+  while kill -0 "$group" 2>/dev/null && (( waited < 10 )); do
+    sleep 1
+    waited=$(( waited + 1 ))
+  done
+  kill -KILL -- "-$group" 2>/dev/null
+  return 0
+}
+if [[ ${1:-} == --stop ]]; then
+  stop_left
+  exit 0
+fi
+folder=$1 shipped=$2
+if [[ -e $folder ]] && [[ -n $(ls -A "$folder" 2>/dev/null) ]] \
+  && [[ $(git -C "$folder" config --get ruddr.checker 2>/dev/null) != true ]]; then
+  echo "$folder holds what isn't a checker's: Ruddr checks in a folder that's missing, empty or its own" >&2
+  rm -rf "$shipped"
+  exit 3
+fi
+mkdir -p "$folder" && cd "$folder" || exit 1
+if [[ ! -d .git ]]; then
+  git init -q && git config ruddr.checker true || exit 1
+fi
+mkdir -p "$ruddr" || exit 1
+stop_left
+rm -rf "$ruddr/ship" "$ruddr/exit" "$ruddr/check.log" "$ruddr/check.pgid"
+mv "$shipped" "$ruddr/ship"
+''';
+
+/// A land's check in a checker's folder there (S281), as `bash` 3.2 reads
+/// it, from the folder, through its login shell: it notes its process
+/// group, which is its own as SSH starts it; puts the folder at the
+/// shipment's tip, clean as a new worktree, with its patch applied, its
+/// index too, as here; then runs its command under the shipment's guard
+/// words, with its environment, as a check here runs under its project's,
+/// the guard keeping its log, else with its output kept as the log; and
+/// writes its exit beside the log once it ended, which a check that never
+/// ended leaves unwritten. Its runner here beats on the session's input
+/// every [heartbeat] ([remoteRun]): once it hears no beat for four of
+/// them, or the input ends, it stops its own process group, as a check
+/// whose runner lost the host, or whose host slept, would run on with no
+/// one to hear it.
+const remoteCheck = r'''
+set -u
+ruddr=.git/ruddr
+ship=$ruddr/ship
+echo $$ > "$ruddr/check.pgid"
+exec 3<&0
+(
+  while read -r -t "$(( $(cat "$ship/heartbeat") * 4 ))" _ <&3; do :; done
+  kill -TERM -- "-$$" 2>/dev/null
+) &
+watchdog=$!
+exec 3<&- 0</dev/null
+command=$(cat "$ship/command")
+{
+  git checkout -q --detach -f "$(cat "$ship/tip")" && git clean -q -ffdx \
+    && { [[ ! -s $ship/patch ]] || git apply --index "$ship/patch"; }
+} > "$ruddr/check.log" 2>&1
+status=$?
+if (( status == 0 )); then
+  while IFS= read -r setting; do
+    [[ -n $setting ]] && export "$setting"
+  done < "$ship/env"
+  if [[ -s $ship/guard ]]; then
+    /bin/bash -c "$(cat "$ship/guard") \"\$@\"" ruddr-land "$PWD/$ruddr/check.log" /bin/bash -c "$command"
+  else
+    /bin/bash -c "$command" ruddr-land >> "$ruddr/check.log" 2>&1
+  fi
+  status=$?
+fi
+kill "$watchdog" 2>/dev/null
+echo "$status" > "$ruddr/exit"
+exit "$status"
+''';
+
+/// What runs a land's check on a checker of another machine (S281), here,
+/// by the land's runner, so it outlives the server as a check here does,
+/// as `bash` 3.2 reads it, as a server on a Mac runs it: given `ssh`, the
+/// host's destination, its folder there, the shipment's folder here, the
+/// land's worktree, its log and its away file. It ships the shipment,
+/// which [remotePrepare] makes ready there; pushes the shipment's tip, the
+/// land's base, to the folder's repository as `refs/ruddr/check`; runs
+/// [remoteCheck] there, beating on its input every [heartbeat]; and
+/// brings its exit and its log back, exiting with that exit. A check that
+/// didn't run to its end there, its host away or gone mid-check, writes
+/// why to its away file, its run stopped there if the host answers, and
+/// exits 75, `EX_TEMPFAIL`, which reads as no pass. What it has the host
+/// run goes through `/bin/sh` there, as any login shell, `fish` too, runs
+/// a `sh -c` whose words are in single quotes, the folder's too, which
+/// holds none ([LandHost]).
+const remoteRun = r'''
+set -u
+ssh_program=$1 address=$2 folder=$3 ship=$4 worktree=$5 log=$6 away=$7
+# As sshOptions.
+options=(-o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
+on_host() { "$ssh_program" "${options[@]}" "$address" "$@"; }
+there="'$folder'"
+gone() {
+  printf '%s\n' "$*" > "$away"
+  echo "ruddr: $address: $*" >&2
+  exit 75
+}
+tar -C "$ship" -cf - . | on_host "/bin/sh -c 'd=\$(mktemp -d \"\${TMPDIR:-/tmp}/ruddr-ship.XXXXXX\") && tar -C \"\$d\" -xf - && exec /bin/bash \"\$d/prepare.sh\" \"\$1\" \"\$d\"' sh $there"
+made=$?
+(( made == 0 )) || gone "its folder $folder wasn't made ready there (exit $made)"
+GIT_SSH_COMMAND="$(printf '%q ' "$ssh_program" "${options[@]}")" \
+  git -C "$worktree" push -q --force "$address:$folder" "$(cat "$ship/tip"):refs/ruddr/check"
+pushed=$?
+(( pushed == 0 )) || gone "its base wasn't pushed there (exit $pushed)"
+beats=$(mktemp -d) || exit 70
+mkfifo "$beats/beats" || exit 70
+on_host "/bin/sh -c 'cd \"\$1\" && exec \"\$SHELL\" -l -c \"exec /bin/bash .git/ruddr/ship/check.sh\"' sh $there" < "$beats/beats" &
+run=$!
+(
+  while echo; do sleep "$(cat "$ship/heartbeat")" > /dev/null; done
+) > "$beats/beats" 2> /dev/null &
+beat=$!
+wait "$run"
+ran=$?
+kill "$beat" 2> /dev/null
+rm -rf "$beats"
+said=$(mktemp) || exit 70
+if on_host "/bin/sh -c 'cd \"\$1/.git/ruddr\" && cat exit && cat check.log' sh $there" > "$said"; then
+  status=$(head -n 1 "$said")
+  tail -n +2 "$said" > "$log"
+  rm -f "$said"
+  [[ $status =~ ^[0-9]+$ ]] || gone "its check there wrote no exit"
+  exit "$status"
+fi
+rm -f "$said"
+on_host "/bin/sh -c 'cd \"\$1\" && exec /bin/bash .git/ruddr/ship/prepare.sh --stop' sh $there" > /dev/null 2>&1
+gone "it went away mid-check (exit $ran)"
+''';
+
+/// How often a land's runner beats on its check's input on another machine
+/// (S281; [remoteRun]), as `ssh` asks its host every 15 seconds whether
+/// it's there: a check that hears no beat for four of them stops itself
+/// there ([remoteCheck]).
+const heartbeat = Duration(seconds: 15);
+
+/// What [host] said, as [hostAsk] printed it in [output], when its ssh
+/// ended with [exit] after printing [errors] (S281): it takes a land when
+/// it's there, its folder is one Ruddr checks in, its load is under its
+/// rule's, and its free memory above what its checks expect and what
+/// their guard keeps free, as its guard would start the check at once.
+HostSaid hostSaidIn(LandHost host, int exit, String output, String errors) {
+  final said = output.trim().split(RegExp(r'\s+'));
+  if (exit != 0 || said.isEmpty || said.first.isEmpty) {
+    final why = errors.trim().split('\n').where((line) => line.isNotEmpty);
+    return (
+      takes: false,
+      words:
+          'it\'s away: ${why.isEmpty ? 'ssh ended with exit $exit' : why.last}',
+    );
+  }
+  if (said.first == 'not-ours') {
+    return (
+      takes: false,
+      words:
+          'its folder ${host.folder} holds what isn\'t a checker\'s: Ruddr '
+          'checks in a folder that\'s missing, empty or its own',
+    );
+  }
+  if (said case [
+    'checker',
+    final load,
+    final free,
+    final expected,
+    final kept,
+  ]) {
+    final (loadNow, freeNow) = (double.tryParse(load), int.tryParse(free));
+    if (loadNow == null || freeNow == null) {
+      return (takes: false, words: 'it said what isn\'t a load and memory');
+    }
+    final most = host.load;
+    if (loadNow >= most) {
+      final rule = most == most.roundToDouble() ? '${most.round()}' : '$most';
+      return (
+        takes: false,
+        words: 'it\'s busy: its load is $load, not under its $rule',
+      );
+    }
+    final (needs, floor) = (int.tryParse(expected), int.tryParse(kept));
+    if (needs == null || floor == null) {
+      return (takes: false, words: 'it said what isn\'t what checks expect');
+    }
+    if (freeNow <= needs + floor) {
+      return (
+        takes: false,
+        words:
+            'it\'s short of memory: $freeNow MB free, not above the '
+            '$needs MB its checks expect and the $floor MB its guard keeps '
+            'free',
+      );
+    }
+    return (takes: true, words: 'it\'s idle');
+  }
+  return (takes: false, words: 'it said ${output.trim()}');
+}
