@@ -6,7 +6,6 @@ import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
 import '../serial.dart';
 import 'provider_accounts.dart' show ProviderAccounts, TokenCheck;
-import 'usage_reading.dart';
 
 /// Claude's subscriptions (S203; subscriptions.md, One setup): Main, the
 /// stored login, which has no row, and each other one added with its
@@ -15,8 +14,12 @@ import 'usage_reading.dart';
 /// subscription is a credential per process, and nothing else.
 ///
 /// A token is checked once, as it's added ([check]), and kept in the
-/// database alone: never sent, logged or put in a mail. Each is held in
-/// memory from [start] on, for the launches to read with nothing awaited.
+/// database alone: never sent, logged or put in a mail. Its windows come
+/// from status lines alone (S223): its chats', or the machine's read with
+/// no message (TokenReads), never its check's turn, and none are kept on
+/// its row (ClaudeSubscription.windows, from L222, is no longer read).
+/// Each is held in memory from [start] on, for the launches to read with
+/// nothing awaited.
 /// One removed keeps its row, its token gone, so its id is never
 /// another's (ClaudeSubscription.removedAt).
 final class Subscriptions {
@@ -33,9 +36,8 @@ final class Subscriptions {
   withSession;
 
   /// Checks a token as it's added: the status Claude's login refused it
-  /// with, none when it's taken, and the account's windows its turn
-  /// reported ([ProviderAccounts.checkClaudeToken]); none takes every
-  /// token, and reads no windows.
+  /// with, none when it's taken ([ProviderAccounts.checkClaudeToken]);
+  /// none takes every token.
   final Future<TokenCheck> Function(String token)? check;
 
   final DateTime Function() _now;
@@ -66,18 +68,7 @@ final class Subscriptions {
   /// removed.
   ClaudeSubscription? byId(int? id) => id == null ? null : _rows[id];
 
-  /// The windows subscription [id]'s check read as it was added (L222),
-  /// kept with it; null for none, as for one added before them, or one
-  /// whose turn reported none.
-  UsageReading? addedReading(int id) => switch (_rows[id]) {
-    ClaudeSubscription(:final windows?, :final readAt?) => UsageReading(
-      readAt,
-      windows,
-    ),
-    _ => null,
-  };
-
-  /// A change: one added, removed, or given its read ([readUnread]).
+  /// A change: one added, removed, or given its plan.
   Stream<void> get changes => _changes.stream;
 
   /// Reads the subscriptions the database keeps.
@@ -91,64 +82,6 @@ final class Subscriptions {
     _rows
       ..clear()
       ..addAll({for (final row in rows) row.id!: row});
-  }
-
-  /// Gives each subscription kept that never had its add's read, as one
-  /// added before L222, that read once (L226): [check]'s turn under its
-  /// token, its windows kept as [add] keeps them, and [ClaudeSubscription.
-  /// readAt] set even when the turn reported none, or refused the token,
-  /// logged with its status alone, so no later start reads it again. A
-  /// chat on it reads newer ones through its status line, as for any.
-  /// Runs after the server is up, its start never waiting on it, so a
-  /// failure is logged, by its type alone, never thrown; none without
-  /// [check].
-  Future<void> readUnread() async {
-    final check = this.check;
-    if (check == null) return;
-    for (final id in [
-      for (final row in all)
-        if (row.readAt == null) row.id!,
-    ]) {
-      await _serial.run(() async {
-        // Removed, or read, meanwhile.
-        final row = _rows[id];
-        if (row == null || row.readAt != null) return;
-        try {
-          await _readOnce(row, check);
-        } on Object catch (error) {
-          // Its type alone: an error's words can hold the token.
-          _log(
-            'subscription ${row.name} couldn\'t be read '
-            '(${error.runtimeType})',
-          );
-        }
-      });
-    }
-  }
-
-  /// [readUnread]'s read of [row], under [_serial].
-  Future<void> _readOnce(
-    ClaudeSubscription row,
-    Future<TokenCheck> Function(String token) check,
-  ) async {
-    final checked = await check(row.token);
-    if (checked.refused case final refused?) {
-      _log('subscription ${row.name}\'s token was refused ($refused)');
-    }
-    final reading = checked.refused == null ? checked.reading : null;
-    final read = row.copyWith(
-      windows: reading?.windows,
-      readAt: reading?.at ?? _now().toUtc(),
-    );
-    await withSession(
-      (session) => ClaudeSubscription.db.updateRow(
-        session,
-        read,
-        columns: (t) => [t.windows, t.readAt],
-      ),
-    );
-    _rows[row.id!] = read;
-    _changed();
   }
 
   Future<void> close() => _changes.close();
@@ -185,9 +118,6 @@ final class Subscriptions {
         throw _invalid('there is a subscription named $named already');
       }
       final at = _now().toUtc();
-      // Its check's windows, its first reading, kept with it: no other
-      // read runs, and the first chat on it reads newer ones (L222).
-      final reading = checked?.reading;
       final row = await withSession(
         (session) => ClaudeSubscription.db.insertRow(
           session,
@@ -196,8 +126,6 @@ final class Subscriptions {
             token: given,
             addedAt: at,
             tokenEndsAt: at.add(tokenLasts),
-            windows: reading?.windows,
-            readAt: reading?.at,
             plan: plan == SubscriptionPlan.unknown ? null : plan,
           ),
         ),

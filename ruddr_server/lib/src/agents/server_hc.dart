@@ -15,3 +15,26 @@ abstract final class ServerHc {
     'status',
   };
 }
+
+/// How the server ends a terminal of its own (S104): Stop's, a chat's
+/// record's end, a second agent's, and a subscription's read with no
+/// message (S223; TokenReads).
+extension TerminalEnd on HcGateway {
+  /// Ends the program at [address], hc's `terminal.kill`, then removes its
+  /// terminal once the program ended or [within] passed, by [now]. Throws
+  /// what hc throws, [HcException] `not_found` for a terminal it no longer
+  /// holds.
+  Future<void> endTerminal(
+    String address, {
+    required Duration within,
+    DateTime Function() now = DateTime.now,
+  }) async {
+    var terminal = await kill(address);
+    final deadline = now().add(within);
+    while (terminal.live && now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      terminal = await get(address);
+    }
+    await rm(address);
+  }
+}

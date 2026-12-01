@@ -403,7 +403,9 @@ void main() {
               core.onCall = (method, params) {
                 // A process stopped while the read waits lets it go, as the
                 // move would.
-                if (method == 'terminal.kill' && !readBack.isCompleted) {
+                if (method == 'terminal.kill' &&
+                    params['terminal'] == agent.agentId &&
+                    !readBack.isCompleted) {
                   readBack.complete();
                 }
                 return answers(method, params);
@@ -424,14 +426,20 @@ void main() {
               await world.chats.status(agent.agentId, 'blocked');
               if (!readBack.isCompleted) readBack.complete();
               await until(
-                () => core.calls.any((call) => call.$1 == 'terminal.kill'),
+                () => core.calls.any(
+                  (call) =>
+                      call.$1 == 'terminal.kill' &&
+                      call.$2['terminal'] == agent.agentId,
+                ),
                 what: 'its process stopped',
               );
 
               expect(
                 [
-                  for (final (method, _) in core.calls)
-                    if (method == 'terminal.keys' || method == 'terminal.kill')
+                  for (final (method, params) in core.calls)
+                    if ((method == 'terminal.keys' ||
+                            method == 'terminal.kill') &&
+                        params['terminal'] == agent.agentId)
                       method,
                 ],
                 ['terminal.keys', 'terminal.kill'],

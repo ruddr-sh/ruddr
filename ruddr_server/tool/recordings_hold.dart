@@ -345,48 +345,6 @@ int? refusedStatus(Iterable<String> lines) {
   return (windows: windows, resetsLeft: resetsLeft);
 }
 
-/// The windows a token's check's conversation [lines], as `{"out": …}`
-/// lines, reported in its turn's `rate_limit_event`s (L222): its five
-/// hours and its week, each as the last event that gave it said, its
-/// `utilization` a share of 1, in percent.
-List<Answered> turnAnswered(Iterable<String> lines) {
-  final latest = <String, Map<Object?, Object?>>{};
-  for (final line in lines) {
-    final said = switch (_object(line)) {
-      {'out': final String said} => _object(said),
-      _ => null,
-    };
-    if (said case {
-      'type': 'rate_limit_event',
-      'rate_limit_info': {'unifiedWindows': final Map windows},
-    }) {
-      for (final key in const ['five_hour', 'seven_day']) {
-        if (windows[key] case final Map window) latest[key] = window;
-      }
-    }
-  }
-  return [
-    for (final (key, kind, minutes) in const [
-      ('five_hour', 'fiveHours', 300),
-      ('seven_day', 'week', 10080),
-    ])
-      if (latest[key] case {'utilization': final num used})
-        (
-          used: (used * 10000).round() / 100,
-          resetsAt: switch (latest[key]!['resetsAt']) {
-            final int at => DateTime.fromMillisecondsSinceEpoch(
-              at * 1000,
-              isUtc: true,
-            ),
-            _ => null,
-          },
-          minutes: minutes,
-          kind: kind,
-          name: null,
-        ),
-  ];
-}
-
 Map<String, Object?>? _object(String line) {
   try {
     return switch (jsonDecode(line)) {

@@ -59,10 +59,11 @@ final class UsageReading {
   };
 }
 
-/// A chat's status line's reading of one of Claude's subscriptions other
-/// than Main (S222; MachineService.subscriptionReads): the subscription,
-/// the chat whose terminal labelled it, none for a terminal that names
-/// none, and the [reading], which it keeps now.
+/// A status line's reading of one of Claude's subscriptions other than
+/// Main (S222; MachineService.subscriptionReads): the subscription, the
+/// chat whose terminal labelled it, none for a terminal that names none,
+/// as a read with no message's (S223), and the [reading], which it keeps
+/// now.
 typedef SubscriptionRead = ({
   int subscriptionId,
   int? chatId,

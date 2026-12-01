@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/credential_files.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -11,6 +12,7 @@ import 'package:ruddr_server/src/machine/provider_accounts.dart';
 import 'package:ruddr_server/src/machine/subscription_limits.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/machine/system_reader.dart';
+import 'package:ruddr_server/src/machine/token_reads.dart';
 import 'package:test/test.dart';
 
 import '../../agents/support/fake_terminals.dart';
@@ -45,7 +47,15 @@ final class MachineWorld {
   /// while an agent of its vendor runs; with none, no account is read.
   /// Claude's subscriptions besides Main are [subscriptions] (S203), none
   /// kept unless given, and Main's plan is read by [loginPlan] (S222), none
-  /// unless given.
+  /// unless given. With [readsWithNoMessage], each of them no chat runs on
+  /// is read with no message (S223; TokenReads), at most once each
+  /// [readsEvery], each read launched as [readPaths] say (S267) and
+  /// waiting [readWait] for its label; with
+  /// [readsShow] too, each read's status line labels `ruddr.limits` with
+  /// what it gives that read's subscription ([limitsLabelOf]), as Claude's
+  /// does once its start's request answered, nothing for null. With
+  /// [hcDown], hc isn't up as it starts, and comes up at [hcComesBack]:
+  /// then nothing in [labelled] or [agents] runs.
   ///
   /// The system is read by [system], else by Linux's reader of [proc], an
   /// empty /proc folder when not given, with [meminfo]; it's WSL's inside
@@ -86,6 +96,12 @@ final class MachineWorld {
     Subscriptions? subscriptions,
     SubscriptionLimits? limits,
     Future<SubscriptionPlan?> Function()? loginPlan,
+    bool readsWithNoMessage = false,
+    Map<String, Object?>? Function(int subscription)? readsShow,
+    Duration readsEvery = const Duration(minutes: 30),
+    Duration readWait = const Duration(minutes: 1),
+    LaunchPaths readPaths = const LaunchPaths(),
+    bool hcDown = false,
   }) async {
     final folder = await Directory.systemTemp.createTemp('machine.');
     addTearDown(() => folder.delete(recursive: true));
@@ -99,9 +115,10 @@ final class MachineWorld {
       minBackoff: const Duration(milliseconds: 10),
       maxBackoff: const Duration(milliseconds: 40),
     );
+    if (hcDown) await core.down();
     gateway.start();
     addTearDown(gateway.stop);
-    await until(() => gateway.connected);
+    if (!hcDown) await until(() => gateway.connected);
     final world = MachineWorld._(folder.path, core, terminals, gateway);
     for (final (index, (kind, limits)) in labelled.indexed) {
       final agent = await world.agent(kind, chatId: index + 1);
@@ -130,6 +147,21 @@ final class MachineWorld {
     await File(lines).writeAsString(
       [for (final line in windows ?? const []) '${jsonEncode(line)}\n'].join(),
     );
+    final reads = gateway.changes.listen((change) {
+      if (change case HcAdded(
+        :final terminal,
+      ) when terminal.labels[LaunchRecipe.readLabel] != null) {
+        final id = int.tryParse(
+          terminal.labels[LaunchRecipe.subscriptionLabel] ?? '',
+        );
+        if (id == null) return;
+        world.readTerminals.add(terminal.address);
+        if (readsShow?.call(id) case final limits?) {
+          world.limits(terminal.address, limits);
+        }
+      }
+    });
+    addTearDown(reads.cancel);
     world.machine = MachineService(
       gateway: gateway,
       loop:
@@ -153,6 +185,20 @@ final class MachineWorld {
       accounts: accounts,
       accountsEvery: accountsEvery,
       subscriptions: subscriptions,
+      tokenReads:
+          subscriptions != null && (readsWithNoMessage || readsShow != null)
+          ? TokenReads(
+              gateway: gateway,
+              subscriptions: subscriptions,
+              hooksDirectory: world.hooks,
+              folder: world.reads,
+              credentials: CredentialFiles(world.credentials),
+              paths: readPaths,
+              every: readsEvery,
+              wait: readWait,
+              now: now,
+            )
+          : null,
       limits: limits,
       loginPlan: loginPlan,
       missing: missing,
@@ -230,6 +276,56 @@ final class MachineWorld {
 
   /// WSL's /proc/meminfo, as the world reads it.
   String get meminfo => '$folder/meminfo';
+
+  /// The hooks' folder its reads with no message name (S223).
+  String get hooks => '$folder/hooks';
+
+  /// The folder its reads with no message run in.
+  String get reads => '$folder/reads';
+
+  /// Where its reads with no message leave their tokens' files.
+  String get credentials => '$folder/credentials';
+
+  /// Each terminal of a read with no message (S223), by its address, in
+  /// the order hc made them.
+  final readTerminals = <String>[];
+
+  /// Each `terminal.run` hc was asked for a read with no message (S223),
+  /// in order.
+  List<Map<String, Object?>> get readsRun => [
+    for (final (method, params) in core.calls)
+      if (method == 'terminal.run' &&
+          (params['labels'] as Map?)?[LaunchRecipe.readLabel] != null)
+        params,
+  ];
+
+  /// Puts in hc a read's terminal with no message (S223) a server before
+  /// left running on [subscription], which hc tells the server of at its
+  /// next connect ([hcComesBack]), and returns its address.
+  String readLeftOn(int subscription) {
+    final address = 'left-$subscription';
+    terminals.records[address] = terminalRecord(
+      address,
+      labels: {
+        'app': 'ruddr',
+        'ruddr.agent': AgentKind.claude.name,
+        LaunchRecipe.subscriptionLabel: '$subscription',
+        LaunchRecipe.readLabel: '$subscription.before',
+      },
+    );
+    core.terminals = terminals.records.values.toList();
+    return address;
+  }
+
+  /// Brings hc back, as its core starting again, holding each terminal it
+  /// held, and waits for the server's gateway to have them.
+  Future<void> hcComesBack() async {
+    final resynced = gateway.changes.firstWhere(
+      (change) => change is HcResync,
+    );
+    await core.restart(seq: 0, terminals: terminals.records.values.toList());
+    await untilDone(resynced, 'hc\'s terminals again');
+  }
 
   /// What the world's df prints.
   String get _dfOutput => '$folder/df';
@@ -425,6 +521,40 @@ List<Object?> windowOf(UsageWindow window) => [
 
 /// Epoch seconds of [at].
 int secondsOf(DateTime at) => at.millisecondsSinceEpoch ~/ 1000;
+
+/// What Claude's status line labels `ruddr.limits` with for [windows],
+/// drawn at [at] (hooks/statusline.sh): its five hours and its week, each
+/// its used share and its reset in epoch seconds, and each model's own
+/// week.
+Map<String, Object?> limitsLabelOf(
+  List<UsageWindow> windows, {
+  required DateTime at,
+}) {
+  Map<String, Object?> windowOf(UsageWindow window) => {
+    'used_percentage': window.usedPercent,
+    'resets_at': ?switch (window.resetsAt) {
+      final resetsAt? => secondsOf(resetsAt),
+      null => null,
+    },
+  };
+  return {
+    'at': secondsOf(at),
+    for (final window in windows)
+      if (window.kind == UsageWindowKind.fiveHours)
+        'five_hour': windowOf(window)
+      else if (window.kind == UsageWindowKind.week)
+        'seven_day': windowOf(window),
+    'model_scoped': [
+      for (final window in windows)
+        if (window.kind == UsageWindowKind.model)
+          {
+            'display_name': window.name,
+            'utilization': window.usedPercent,
+            'resets_at': window.resetsAt?.toIso8601String(),
+          },
+    ],
+  };
+}
 
 /// Whether Windows' PowerShell is here, to run the loop's pieces in.
 bool get windowsPowerShell => File(MachineService.powershell).existsSync();

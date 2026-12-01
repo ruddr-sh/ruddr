@@ -31,10 +31,13 @@ final class PlanWorld {
 
   /// Starts it, the server's clock reading [now], none of the
   /// subscriptions kept before it; Main's plan read by [loginPlan] when
-  /// given, as its login names it.
+  /// given, as its login names it. With [readsShow], each one no chat
+  /// runs on is read with no message as it's added (S223), its status
+  /// line labelling `ruddr.limits` with what [readsShow] gives it.
   static Future<PlanWorld> start(
     TestSessionBuilder builder, {
     required DateTime Function() now,
+    Map<String, Object?>? Function(int subscription)? readsShow,
     Future<SubscriptionPlan?> Function()? loginPlan,
   }) async {
     // Its agents its decisions open in, as `run` wires them.
@@ -45,6 +48,7 @@ final class PlanWorld {
       decisions,
       subscriptions,
       now: now,
+      readsShow: readsShow,
       loginPlan: loginPlan,
     );
     return PlanWorld._(
@@ -62,11 +66,13 @@ final class PlanWorld {
     DecisionWorld decisions,
     Subscriptions subscriptions, {
     required DateTime Function() now,
+    Map<String, Object?>? Function(int subscription)? readsShow,
     Future<SubscriptionPlan?> Function()? loginPlan,
   }) async {
     final machine = await MachineWorld.start(
       now: now,
       subscriptions: subscriptions,
+      readsShow: readsShow,
       loginPlan: loginPlan,
     );
     final questions = PlanQuestions(

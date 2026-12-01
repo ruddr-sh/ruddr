@@ -20,18 +20,15 @@ enum UsageReset {
   nothingToReset,
 }
 
-/// What a check of one of Claude's subscriptions' tokens came to (S203;
-/// L222): the status its login refused it with, and the account's windows
-/// its turn reported; each null for none.
+/// What a check of one of Claude's subscriptions' tokens came to (S203):
+/// the status its login refused it with. A token's windows come from
+/// status lines alone (S223), never its check's turn.
 final class TokenCheck {
-  const TokenCheck({this.refused, this.reading});
+  const TokenCheck({this.refused});
 
   /// The status Claude's login refused the token with, as 401; null when
   /// it took it, or the check couldn't tell.
   final int? refused;
-
-  /// The account's windows, as its turn reported them; null for none.
-  final UsageReading? reading;
 }
 
 /// A read of an account that failed, and why, in words.
@@ -85,6 +82,12 @@ abstract base class AccountPart {
   /// without subscriptions.
   List<String>? get checkFlags => null;
 
+  /// The flags after its program for a read of a subscription's windows
+  /// with no message (S223; TokenReads): its program in a terminal on the
+  /// token, its status line labelling the windows its start brings, as
+  /// Claude's does; null for an agent without subscriptions.
+  List<String>? get windowsFlags => null;
+
   /// The read of its windows, each its time taken from [now] as it's asked
   /// for or as its program answers.
   AccountRead readOf(DateTime Function() now);
@@ -94,9 +97,8 @@ abstract base class AccountPart {
   AccountReset? get resets => null;
 
   /// Checks the token its program runs under, as one of its turns answers;
-  /// neither refused nor read for an agent without subscriptions.
-  Future<TokenCheck> check(AccountTalk talk, DateTime Function() now) async =>
-      const TokenCheck();
+  /// never refused for an agent without subscriptions.
+  Future<TokenCheck> check(AccountTalk talk) async => const TokenCheck();
 }
 
 /// Each agent's account, read through its own program (S145; machine.md,
@@ -210,9 +212,9 @@ final class ProviderAccounts implements AccountReads {
   /// subscriptions.md), as its part checks it (AccountPart.check): for
   /// Claude, one turn of Haiku's under it, the cheapest way that tells a
   /// bad one from a good one, as its account's usage read answers no
-  /// windows under any token. Neither refused nor read when the check
-  /// couldn't run, as with no command that checks it or a program that
-  /// didn't answer, logged: only a refusal tells the token is bad.
+  /// windows under any token. Not refused when the check couldn't run, as
+  /// with no command that checks it or a program that didn't answer,
+  /// logged: only a refusal tells the token is bad.
   /// The token goes in the check's own environment, as its program's
   /// variable ([AgentProgram.credentialVariable]), never in its command
   /// line or a log.
@@ -232,7 +234,7 @@ final class ProviderAccounts implements AccountReads {
         command,
         program.name,
         environment: {variable: token},
-        (talk) => part.check(talk, _now),
+        part.check,
       );
     } on AccountException catch (error) {
       _log('${program.name}\'s token couldn\'t be checked: ${error.message}');
@@ -449,10 +451,6 @@ final class AccountTalk {
         (bool Function(Map<String, Object?>), Completer<Map<String, Object?>>)
       >[];
 
-  /// What keeps each message it says that its test holds for ([keep]).
-  final _keeping =
-      <(bool Function(Map<String, Object?>), List<Map<String, Object?>>)>[];
-
   AccountException _ended() => AccountException(
     '$_vendor ended${_exit == null ? '' : ' with $_exit'} before it answered',
   );
@@ -478,9 +476,6 @@ final class AccountTalk {
       return;
     }
     if (message is! Map<String, Object?>) return;
-    for (final (where, kept) in _keeping) {
-      if (where(message)) kept.add(message);
-    }
     for (final watch in [..._watching]) {
       if (!watch.$1(message)) continue;
       _watching.remove(watch);
@@ -558,14 +553,6 @@ final class AccountTalk {
     final message = Completer<Map<String, Object?>>();
     _watching.add((where, message));
     return message.future;
-  }
-
-  /// Every message it says from now that [where] holds for, in order, the
-  /// list growing as they come: a turn's events, which no answer ends.
-  List<Map<String, Object?>> keep(bool Function(Map<String, Object?>) where) {
-    final kept = <Map<String, Object?>>[];
-    _keeping.add((where, kept));
-    return kept;
   }
 
   /// Says [message], a line of JSON, asking no answer.

@@ -15,6 +15,7 @@ import 'subscription_limits.dart';
 import 'subscription_room.dart';
 import 'subscriptions.dart';
 import 'system_reader.dart';
+import 'token_reads.dart';
 import 'usage_reading.dart';
 import 'wsl_distro.dart';
 
@@ -70,13 +71,17 @@ import 'wsl_distro.dart';
 ///   ([ProviderReading]).
 /// - Claude's subscriptions (S203; subscriptions.md, Providers): Main's
 ///   windows are its account's with its chats' status lines', another's
-///   its chats' status lines' alone, as its account's read answers none
-///   under a token, each the newest change of its chats' (S222: a status
-///   line dates its windows when they last changed). Each says how many
-///   chats run on it, when its token ends, until when it's out, and its
-///   plan: Main's as its login names it ([loginPlan]), another's as kept. New chats start on Main while it has
-///   room, then on the next one with room ([startsOn]), and the status
-///   bar's Claude windows ([Machine.remaining]) are that one's.
+///   status lines' alone, as its account's read answers none under a
+///   token, each the newest change of them (S222: a status line dates its
+///   windows when they last changed): its chats', or, while no chat runs
+///   on it, the one of its read with no message ([tokenReads], S223), as
+///   Providers opens, at most once each half hour, and as the server
+///   starts or it's added, while none of its windows are known. Each says
+///   how many chats run on it, when its token ends, until when it's out,
+///   and its plan: Main's as its login names it ([loginPlan]), another's
+///   as kept. New chats start on Main while it has room, then on the next
+///   one with room ([startsOn]), and the status bar's Claude windows
+///   ([Machine.remaining]) are that one's.
 /// - Room (S204, S219): none of a subscription's week and five hours all
 ///   used before its reset, and no usage limit a chat of its met holding
 ///   that window out ([ranOut]), kept in [limits] so a restart reads it
@@ -96,6 +101,7 @@ final class MachineService implements SubscriptionRoom {
     this.homes = const {},
     this.accounts,
     this.subscriptions,
+    this.tokenReads,
     this.limits,
     this.loginPlan,
     this.missing = const [],
@@ -193,6 +199,10 @@ final class MachineService implements SubscriptionRoom {
   /// Claude's subscriptions besides Main (S203); null for none kept, as on
   /// a machine whose Providers lists none.
   final Subscriptions? subscriptions;
+
+  /// Reads each of [subscriptions] no chat runs on with no message (S223);
+  /// null reads none so.
+  final TokenReads? tokenReads;
 
   /// Where what ran out of each subscription is kept (S219); null keeps it
   /// in memory alone.
@@ -514,6 +524,9 @@ $out.Flush()
 
   final _changes = StreamController<MachineEvent>.broadcast();
   var _closed = false;
+
+  /// Completes once hc gave its terminals, or the machine closed first.
+  final _synced = Completer<void>();
   Process? _process;
   Timer? _restart;
 
@@ -607,8 +620,10 @@ $out.Flush()
     for (final terminal in gateway.terminals.values) {
       _takeLimits(terminal);
     }
+    if (gateway.synced && !_synced.isCompleted) _synced.complete();
     // A terminal that goes leaves its reading: it was the newest then.
     _labels = gateway.changes.listen((change) {
+      if (change is HcResync && !_synced.isCompleted) _synced.complete();
       final terminals = switch (change) {
         HcAdded(:final terminal) || HcChanged(:final terminal) => [terminal],
         HcResync(:final terminals) => terminals.values,
@@ -626,10 +641,15 @@ $out.Flush()
     });
     // Whether hc's core answers, as the foot says it (S232).
     _connected = gateway.connectedChanges.listen((_) => unawaited(_tick()));
-    // A subscription added or removed changes Providers' rows.
-    _subscriptionChanges = subscriptions?.changes.listen(
-      (_) => unawaited(_tick()),
-    );
+    // The reads with no message a server before left, stopped as hc shows
+    // them; those of this one alone run (S223).
+    tokenReads?.start();
+    // A subscription added or removed changes Providers' rows, and one
+    // added is read with no message (S223).
+    _subscriptionChanges = subscriptions?.changes.listen((_) {
+      unawaited(_tick());
+      unawaited(Future.wait(_readIdle(unread: true)));
+    });
     if (accounts != null) {
       _accountsTimer = Timer.periodic(accountsEvery, (_) {
         for (final AgentProgram(kind: vendor) in agentPrograms) {
@@ -645,6 +665,7 @@ $out.Flush()
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    if (!_synced.isCompleted) _synced.complete();
     _restart?.cancel();
     _timer?.cancel();
     _accountsTimer?.cancel();
@@ -652,6 +673,7 @@ $out.Flush()
     await _labels?.cancel();
     await _connected?.cancel();
     await _subscriptionChanges?.cancel();
+    await tokenReads?.close();
     await accounts?.close();
     await _changes.close();
     await _roomChanges.close();
@@ -679,11 +701,41 @@ $out.Flush()
 
   /// Reads each vendor's account now, as Providers opens, and sends the
   /// machine once each is read or failed: a read already under way is
-  /// waited for rather than run again.
+  /// waited for rather than run again. Each subscription no chat runs on
+  /// is read with no message too, unless it was within the half hour
+  /// ([tokenReads], S223), its windows taken as its terminal labels them:
+  /// returns once each of those reads ended too.
   Future<void> readProviders() => Future.wait([
     for (final AgentProgram(:kind) in agentPrograms) _readAccount(kind),
     _readLoginPlan().then((_) => _tick()),
+    ..._readIdle(unread: false),
   ]);
+
+  /// As the server starts (S223, in place of L226's turn): once hc gave
+  /// its terminals, however long that takes, reads with no message each
+  /// subscription no chat runs on whose windows none of the app's
+  /// terminals labelled. Completes once each read ended, or the machine
+  /// closed before hc answered.
+  Future<void> readUnread() async {
+    if (tokenReads == null) return;
+    await _synced.future;
+    await Future.wait(_readIdle(unread: true));
+  }
+
+  /// Reads with no message each subscription no chat runs on ([tokenReads];
+  /// S223), with [unread], only one whose windows none are known of: each
+  /// read under way.
+  List<Future<void>> _readIdle({required bool unread}) {
+    final reads = tokenReads;
+    if (reads == null || _closed) return const [];
+    final chats = _chatsOn();
+    return [
+      for (final row in subscriptions?.all ?? const <ClaudeSubscription>[])
+        if ((chats[row.id] ?? 0) == 0 &&
+            !(unread && _subscribedOf(row.id) != null))
+          reads.read(row.id!),
+    ];
+  }
 
   /// Reset now (machine.md, Providers): has [vendor] use one of its
   /// account's resets (AgentCan.resets), as Codex does, then sends the
@@ -742,10 +794,9 @@ $out.Flush()
   /// before S180 asks it ([resetUsage]).
   Future<void> resetCodex() => resetUsage(AgentKind.codex);
 
-  /// Whether one of the app's agents of [vendor] runs.
+  /// Whether one of the app's chats' agents of [vendor] runs.
   bool _runs(AgentKind vendor) => gateway.terminals.values.any(
-    (terminal) =>
-        terminal.live && terminal.labels['ruddr.agent'] == vendor.name,
+    (terminal) => _chatRuns(terminal, vendor),
   );
 
   /// Reads [vendor]'s account, unless a read of it is under way, and sends
@@ -1207,14 +1258,13 @@ $out.Flush()
     _roomChanges.add(null);
   }
 
-  /// [vendor]'s windows on subscription [id], Main's for null: its chats'
-  /// newest and its sessions' files', with its account's for Main's, and
-  /// for another, the ones its check read as it was added until a chat on
-  /// it reports newer (L222).
+  /// [vendor]'s windows on subscription [id], Main's for null: its status
+  /// lines' newest, its chats' or its read's with no message (S223), and
+  /// its sessions' files', with its account's for Main's alone.
   UsageReading? _windowsOf(AgentKind vendor, int? id) => UsageReading.merged([
     _labelled[vendor]?[id],
     _fromFiles[vendor],
-    id == null ? _accounts[vendor] : subscriptions?.addedReading(id),
+    if (id == null) _accounts[vendor],
   ]);
 
   /// The windows of subscription [id] of the agent that has them, Main's
@@ -1249,17 +1299,7 @@ $out.Flush()
   /// token's end, until when it's out of its week, and whether new chats
   /// start on it. Main alone without [subscriptions].
   List<ProviderSubscription> _subscriptionsAt(DateTime now) {
-    final chats = <int?, int>{};
-    for (final terminal in gateway.terminals.values) {
-      if (!terminal.live ||
-          terminal.labels['ruddr.agent'] != subscribedAgent.name) {
-        continue;
-      }
-      final on = int.tryParse(
-        terminal.labels[LaunchRecipe.subscriptionLabel] ?? '',
-      );
-      chats[on] = (chats[on] ?? 0) + 1;
-    }
+    final chats = _chatsOn();
     ProviderSubscription rowOf(
       int? id,
       String name,
@@ -1295,6 +1335,28 @@ $out.Flush()
     made[starts] = made[starts].copyWith(startsNew: true);
     return made;
   }
+
+  /// How many of the app's chats of the agent that has subscriptions run on
+  /// each of them now, by its id, Main's under null: each live terminal of
+  /// a chat, never a read's with no message (S223).
+  Map<int?, int> _chatsOn() {
+    final chats = <int?, int>{};
+    for (final terminal in gateway.terminals.values) {
+      if (!_chatRuns(terminal, subscribedAgent)) continue;
+      final on = int.tryParse(
+        terminal.labels[LaunchRecipe.subscriptionLabel] ?? '',
+      );
+      chats[on] = (chats[on] ?? 0) + 1;
+    }
+    return chats;
+  }
+
+  /// Whether [terminal] is a live chat's agent of [vendor]: a read with no
+  /// message is no chat's (S223).
+  static bool _chatRuns(HcTerminal terminal, AgentKind vendor) =>
+      terminal.live &&
+      terminal.labels['ruddr.agent'] == vendor.name &&
+      terminal.labels[LaunchRecipe.chatLabel] != null;
 
   /// Whether [window] counts toward room: a week or five hours; a model's
   /// own week stands apart.
@@ -1369,8 +1431,9 @@ $out.Flush()
 
   /// Takes [terminal]'s windows, as its agent reads its limits label
   /// (AgentProgram.usageOfLimits), as its subscription's when they are
-  /// newer than the ones kept (S203), and tells [subscriptionReads] of one
-  /// other than Main's (S222). Returns whether they were.
+  /// newer than the ones kept (S203), a chat's or a read's with no message
+  /// (S223), and tells [subscriptionReads] of one other than Main's
+  /// (S222). Returns whether they were.
   bool _takeLimits(HcTerminal terminal) {
     final program = programLabelled(terminal.labels);
     final reading = program?.usageOfLimits(terminal.labels[limitsLabel]);

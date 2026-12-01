@@ -83,6 +83,12 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   project's, then yours), so the TUI looks as before. The server takes the
   newest label among its Claude terminals for the machine's Remaining, and
   a chat's model and effort from its terminal's at each pause or relaunch.
+  A subscription no chat runs on is read through it with no message
+  (S223): a hidden terminal on its token, labelled `ruddr.read` in place
+  of a chat, runs Claude with this script as its only status line, run
+  again every 5 s (`refreshInterval`), and is stopped at its first
+  `ruddr.limits`, which the request Claude sends of its own as it starts
+  brings.
 - Codex reads hooks from `~/.codex/hooks.json` only:
   `dart run bin/install_codex_hooks.dart` adds the `SessionStart` entry
   there, and the `PermissionRequest` one for `Bash` with an hour's timeout

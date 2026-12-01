@@ -42,6 +42,7 @@ import 'agent_rows.dart';
 import 'agent_views.dart';
 import 'taught_skills.dart';
 import 'compaction_log.dart';
+import 'credential_files.dart';
 import 'launch_recipe.dart';
 import 'left_out.dart';
 import 'limit_questions.dart';
@@ -52,6 +53,7 @@ import 'outside_sessions.dart';
 import 'owner_voice.dart';
 import 'restart_words.dart';
 import 'screen_keys.dart';
+import 'server_hc.dart';
 import 'shortcut_lists.dart';
 
 /// An item that only the live tail brings, for the watchers of [chatId]
@@ -246,6 +248,14 @@ final class AgentService {
   /// [_credentialOf]): the server's own, swept as it starts. Null launches
   /// no chat on one.
   final String? credentials;
+
+  /// The token's files of [credentials] (S203): written for a launch's
+  /// shell to read and remove, the way a subscription's read with no
+  /// message writes its own (S223).
+  late final _tokenFiles = switch (credentials) {
+    final folder? => CredentialFiles(folder),
+    null => null,
+  };
 
   /// Claude's subscriptions besides Main (S203): whose tokens the chats
   /// on them launch with. Set once they're read; null launches every chat
@@ -894,6 +904,13 @@ final class AgentService {
   /// Whether a rename holds a project now (S129; ruling 4): nothing starts
   /// a process in its folders but the rename's own moves. None without it.
   bool Function(int projectId)? renaming;
+
+  /// Ends what else of the server runs terminals in hc, as the server
+  /// stops (S223: the machine's reads with no message): [close] starts it,
+  /// and awaits it before it stops hc's connection, which they share, so
+  /// each of those terminals is removed while hc still answers. Nothing
+  /// without it.
+  Future<void> Function()? beforeHcStops;
 
   /// Whether chat `chatId`'s pause compacts its agent first, its context
   /// over the idle rule's threshold (§21, step 2): the compactor's, set
@@ -1923,13 +1940,7 @@ final class AgentService {
     // left to end.
     if (gateway.terminals[terminal] == null) return;
     try {
-      var now = await gateway.kill(terminal);
-      final deadline = _now().add(stopWait);
-      while (now.live && _now().isBefore(deadline)) {
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-        now = await gateway.get(terminal);
-      }
-      await gateway.rm(terminal);
+      await gateway.endTerminal(terminal, within: stopWait, now: _now);
     } on HcException catch (error) {
       // Gone already: its end is its removal, the server's own.
       if (error.kind != 'not_found') rethrow;
@@ -1946,6 +1957,12 @@ final class AgentService {
   Future<void> _close() async {
     _closed = true;
     if (!_stopping.isCompleted) _stopping.complete();
+    // What else runs terminals in hc ends meanwhile, before its connection
+    // stops ([beforeHcStops]).
+    final others = (beforeHcStops?.call() ?? Future<void>.value()).catchError(
+      (Object error) =>
+          _log('what ends before hc\'s connection failed: $error'),
+    );
     // Each session coming in stops waiting, its row kept for the next
     // start (S100).
     await Future.wait([
@@ -1991,6 +2008,7 @@ final class AgentService {
       timer.cancel();
     }
     _timers.clear();
+    await others;
     await gateway.stop();
     // Once nothing from hc starts one, each move under way is stored, with
     // its record (S168).
@@ -3953,8 +3971,8 @@ final class AgentService {
       _log('chat ${chat.id}\'s subscription $id is gone: it runs on Main');
       return null;
     }
-    final folder = credentials;
-    if (folder == null) {
+    final files = _tokenFiles;
+    if (files == null) {
       throw AgentException(
         kind: AgentErrorKind.unavailable,
         message:
@@ -3963,23 +3981,10 @@ final class AgentService {
       );
     }
     await _dropCredential(chat.id!);
-    final name = [
-      for (var i = 0; i < 8; i++)
-        _secure.nextInt(256).toRadixString(16).padLeft(2, '0'),
-    ].join();
-    final file = File('$folder/${chat.id}.$name');
+    final String file;
     try {
-      await Directory(folder).create(recursive: true);
-      await _onlyYours('700', folder);
-      await file.create(exclusive: true);
-      await _onlyYours('600', file.path);
-      await file.writeAsString(row.token, flush: true);
+      file = await files.write('${chat.id}', row.token);
     } on Object catch (error) {
-      try {
-        if (await file.exists()) await file.delete();
-      } on FileSystemException {
-        // It goes with the next start's sweep.
-      }
       throw AgentException(
         kind: AgentErrorKind.unavailable,
         message:
@@ -3987,8 +3992,8 @@ final class AgentService {
             'written: $error',
       );
     }
-    _credentialFiles[chat.id!] = file.path;
-    return (subscription: id, file: file.path);
+    _credentialFiles[chat.id!] = file;
+    return (subscription: id, file: file);
   }
 
   /// Removes the token's file [chatId]'s latest launch wrote, as hc ran
@@ -3997,9 +4002,7 @@ final class AgentService {
     final path = _credentialFiles.remove(chatId);
     if (path == null) return;
     try {
-      await File(path).delete();
-    } on PathNotFoundException {
-      // Its shell read it and removed it.
+      await _tokenFiles?.drop(path);
     } on FileSystemException catch (error) {
       _log('chat $chatId\'s token file couldn\'t be removed: ${error.message}');
     }
@@ -4007,25 +4010,7 @@ final class AgentService {
 
   /// Sweeps [credentials] as the server starts (S203): a token's file is a
   /// launch's until its shell reads it, and none from before runs now.
-  Future<void> _sweepCredentials() async {
-    final folder = credentials;
-    if (folder == null || !await Directory(folder).exists()) return;
-    await for (final entry in Directory(folder).list()) {
-      try {
-        await entry.delete(recursive: true);
-      } on FileSystemException catch (error) {
-        _log('a token file couldn\'t be removed: ${error.message}');
-      }
-    }
-  }
-
-  /// Makes [path] readable by you alone, as [mode] says.
-  static Future<void> _onlyYours(String mode, String path) async {
-    final made = await Process.run('chmod', [mode, path]);
-    if (made.exitCode != 0) {
-      throw FileSystemException('chmod $mode: ${made.stderr}', path);
-    }
-  }
+  Future<void> _sweepCredentials() async => _tokenFiles?.sweep(_log);
 
   /// A new chat's row, as [_launch] inserts it.
   Chat _newChat({
@@ -6196,13 +6181,9 @@ final class AgentService {
   /// Ends the agent's program and removes its terminal; its chat row stays.
   Future<void> stop(String agentId) async {
     _agent(agentId);
-    var terminal = await _hc(() => gateway.kill(agentId));
-    final deadline = _now().add(stopWait);
-    while (terminal.live && _now().isBefore(deadline)) {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      terminal = await _hc(() => gateway.get(agentId));
-    }
-    await _hc(() => gateway.rm(agentId));
+    await _hc(
+      () => gateway.endTerminal(agentId, within: stopWait, now: _now),
+    );
   }
 
   /// The session [chatId]'s agent reports now (`ruddr.session`, §9.1), or
@@ -9736,17 +9717,14 @@ final class AgentService {
     );
     unawaited(() async {
       try {
-        var now = await gateway.kill(address);
         // A second on a session is its own chat's agent: that chat ends,
         // its terminal kept as an ended agent's is. One on a chat is no
         // chat's own, and goes.
-        if (chatId != keeper) return;
-        final deadline = _now().add(stopWait);
-        while (now.live && _now().isBefore(deadline)) {
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-          now = await gateway.get(address);
+        if (chatId != keeper) {
+          await gateway.kill(address);
+        } else {
+          await gateway.endTerminal(address, within: stopWait, now: _now);
         }
-        await gateway.rm(address);
       } on Object catch (error) {
         _log('could not stop $address, a second agent: $error');
         // Its next change tries again.
@@ -10868,6 +10846,9 @@ final class AgentService {
   }
 
   AgentView? _viewOf(HcTerminal terminal) {
+    // A subscription's read with no message (S223, TokenReads): the
+    // server's own, of no chat.
+    if (terminal.labels[LaunchRecipe.readLabel] != null) return null;
     final chatId = chatIdOf(terminal);
     if (chatId == null || !_chats.containsKey(chatId)) {
       if (_strangers.add(terminal.address)) {

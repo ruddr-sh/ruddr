@@ -12,6 +12,7 @@ import 'src/agents/agent_versions.dart';
 
 import 'src/agents/taught_skills.dart';
 import 'src/agents/found_agents.dart';
+import 'src/agents/credential_files.dart';
 import 'src/agents/launch_recipe.dart';
 import 'src/agents/model_lists.dart';
 import 'src/agents/outside_sessions.dart';
@@ -61,6 +62,7 @@ import 'src/machine/subscription_limits.dart';
 import 'src/machine/plan_questions.dart';
 import 'src/machine/subscriptions.dart';
 import 'src/machine/this_machine.dart';
+import 'src/machine/token_reads.dart';
 import 'src/machine/wsl_distro.dart';
 import 'src/pages/page_pictures.dart';
 import 'src/reviews/review_git.dart';
@@ -502,6 +504,23 @@ Future<Serverpod> run(List<String> args) async {
   );
   // The calls' times that wait are written as the server stops (S155).
   pod.experimental.shutdownTasks.addTask('Call times', callTimes.close);
+  // Each subscription no chat runs on, read with no message (S223): a
+  // hidden terminal on its token, in a folder of the server's own, its
+  // token's file where the chats' launches leave theirs, launched as
+  // theirs are (S267).
+  final tokenReads = TokenReads(
+    gateway: gateway,
+    subscriptions: subscriptions,
+    hooksDirectory: '${pod.serverDirectory.path}/hooks',
+    folder: '${thisMachine.dataFolder}/reads',
+    credentials: CredentialFiles('${thisMachine.dataFolder}/credentials'),
+    paths: launchPaths,
+    log: (message) => stderr.writeln('machine: $message'),
+  );
+  // The server's stop ends each read under way, its terminal removed,
+  // before the agents' service stops hc's connection, which they share:
+  // Serverpod runs its shutdown tasks at once, in no order.
+  agents.beforeHcStops = tokenReads.close;
   final machine = RuddrServices.machine = MachineService(
     gateway: gateway,
     // Windows' figures, inside WSL alone: a plain script beside the
@@ -516,6 +535,7 @@ Future<Serverpod> run(List<String> args) async {
     homes: thisMachine.homes,
     accounts: accounts,
     subscriptions: subscriptions,
+    tokenReads: tokenReads,
     // What ran out of each subscription, read back at its start (S219).
     limits: SubscriptionLimits(withSession: withSession),
     // Main's plan, as its login names it (S222).
@@ -999,9 +1019,10 @@ Future<Serverpod> run(List<String> args) async {
   // Read in the background from here, so the first launches and resumes
   // likely label their terminals with it (S147); its moves follow.
   unawaited(versions.start().then((_) => versionMoves.start()));
-  // A subscription added before its add read its week reads it once now,
-  // the start waiting on none of it (L226).
-  unawaited(subscriptions.readUnread());
+  // Each subscription no chat runs on and none of whose windows are known
+  // is read with no message once hc gave its terminals, the start waiting
+  // on none of it (S223).
+  unawaited(machine.readUnread());
   unawaited(units.follow());
   unawaited(wakes.follow());
   await history.start();

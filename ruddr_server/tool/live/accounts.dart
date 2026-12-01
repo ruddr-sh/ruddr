@@ -148,10 +148,7 @@ Future<void> _recordCheck(
   );
   try {
     final checked = await accounts.checkToken(agent.kind, refusedToken);
-    note(
-      '${agent.name}: $name, ${checked.refused ?? 'taken'}, '
-      '${checked.reading?.windows.length ?? 0} windows',
-    );
+    note('${agent.name}: $name, ${checked.refused ?? 'taken'}');
   } finally {
     await accounts.close();
   }

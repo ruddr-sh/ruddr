@@ -4,8 +4,8 @@ import '../machine/usage_reading.dart';
 import '../transcripts/adapter.dart' show jsonObject;
 
 /// Claude's windows (SPEC §23; S145; other-agents.md, part 8), from its
-/// status line's label, its account and a turn's events, each read at its
-/// time; each window has its length ([UsageWindow.minutes]).
+/// status line's label and its account, each read at its time; each
+/// window has its length ([UsageWindow.minutes]).
 abstract final class ClaudeUsage {
   /// Claude's windows from its status line's label: `{at, five_hour,
   /// seven_day, model_scoped}`, `at` and the resets in epoch seconds, a
@@ -96,45 +96,6 @@ abstract final class ClaudeUsage {
           readAt: at,
         ),
   ];
-
-  /// Claude's windows from a turn's [events], its `rate_limit_event`s, read
-  /// at [at] (L222): each `rate_limit_info.unifiedWindows`' `five_hour` and
-  /// `seven_day`, with their `utilization`, a share of 1 used, and
-  /// `resetsAt` in epoch seconds, the later event's where two give one.
-  /// Null when none gives either.
-  static UsageReading? ofTurn(List<Map<String, Object?>> events, DateTime at) {
-    final latest = <String, Map<Object?, Object?>>{};
-    for (final event in events) {
-      if (event case {
-        'type': 'rate_limit_event',
-        'rate_limit_info': {'unifiedWindows': final Map windows},
-      }) {
-        for (final key in const ['five_hour', 'seven_day']) {
-          if (windows[key] case final Map window) latest[key] = window;
-        }
-      }
-    }
-    UsageWindow? window(String key, UsageWindowKind kind, int minutes) {
-      final used = latest[key]?['utilization'];
-      if (used is! num) return null;
-      return UsageWindow(
-        vendor: AgentKind.claude,
-        kind: kind,
-        // A share of 1, in percent to the hundredth: 0.64 reads 64, never
-        // 64.00000000000001.
-        usedPercent: (used * 10000).round() / 100,
-        resetsAt: UsageReading.epoch(latest[key]?['resetsAt']),
-        minutes: minutes,
-        readAt: at,
-      );
-    }
-
-    final windows = [
-      ?window('five_hour', UsageWindowKind.fiveHours, UsageReading.fiveHours),
-      ?window('seven_day', UsageWindowKind.week, UsageReading.week),
-    ];
-    return windows.isEmpty ? null : UsageReading(at, windows);
-  }
 }
 
 /// Claude's account, read through a headless Claude (S145; machine.md,
@@ -143,7 +104,9 @@ abstract final class ClaudeUsage {
 /// status line no longer gives. It runs with no setting sources, so none
 /// of the user's settings, hooks or plugins, no MCP server, and saves no
 /// session; it is never sent a prompt. A subscription's token is checked
-/// by one turn of its cheapest model's (S203; L222).
+/// by one turn of its cheapest model's (S203; L222), and its windows are
+/// read with no message, through its status line ([windowsReadFlags];
+/// S223).
 final class ClaudeAccount extends AccountPart {
   const ClaudeAccount();
 
@@ -181,6 +144,28 @@ final class ClaudeAccount extends AccountPart {
   /// What a token's check asks: a word back, and nothing else.
   static const checkPrompt = 'Reply with OK.';
 
+  /// Claude's flags for a read of a subscription's windows with no message
+  /// (S223; TokenReads), in a terminal on its token: Haiku, the cheapest
+  /// model, for the request Claude sends of its own as it starts, whose
+  /// answer brings the account's windows to its status line; none of the
+  /// user's, the project's or the folder's settings, hooks or plugins, and
+  /// no MCP server; and Ruddr's status line alone (`hooks/statusline.sh`,
+  /// in the hooks' folder its terminal names as `RUDDR_HOOKS`), run again
+  /// every 5 s with no key pressed, as Claude draws nothing new while it
+  /// waits for a message. S223's probe: its label came 9 s after its
+  /// start, and nothing of its session was left.
+  static const windowsReadFlags = [
+    '--model',
+    'haiku',
+    '--setting-sources',
+    '',
+    '--strict-mcp-config',
+    '--settings',
+    r'{"statusLine":{"type":"command",'
+        r'"command":"\"${RUDDR_HOOKS}\"/statusline.sh",'
+        r'"refreshInterval":5}}',
+  ];
+
   /// The answers that refuse a token (S203): its login refused, 401, or
   /// forbidden, 403. Any other, as a week out's 429, comes from an account
   /// that took it.
@@ -191,6 +176,9 @@ final class ClaudeAccount extends AccountPart {
 
   @override
   List<String> get checkFlags => tokenCheckFlags;
+
+  @override
+  List<String> get windowsFlags => windowsReadFlags;
 
   /// Its windows, as of when the read was asked for: `initialize`, then
   /// `get_usage`.
@@ -206,13 +194,9 @@ final class ClaudeAccount extends AccountPart {
 
   /// One turn of Haiku's under the token, [checkPrompt] in, its result out:
   /// the status its login refused the token with ([refusing]), never
-  /// Claude's words, which can echo the token, and the account's windows
-  /// its turn reported, read as its turn ended (L222; [ClaudeUsage.ofTurn]).
+  /// Claude's words, which can echo the token.
   @override
-  Future<TokenCheck> check(AccountTalk talk, DateTime Function() now) async {
-    final limits = talk.keep(
-      (message) => message['type'] == 'rate_limit_event',
-    );
+  Future<TokenCheck> check(AccountTalk talk) async {
     talk.say({
       'type': 'user',
       'message': {'role': 'user', 'content': checkPrompt},
@@ -225,7 +209,6 @@ final class ClaudeAccount extends AccountPart {
           status,
         _ => null,
       },
-      reading: ClaudeUsage.ofTurn(limits, now().toUtc()),
     );
   }
 }

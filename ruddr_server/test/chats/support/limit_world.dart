@@ -1,9 +1,6 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/machine/provider_accounts.dart'
-    show TokenCheck;
 import 'package:ruddr_server/src/machine/subscription_limits.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
-import 'package:ruddr_server/src/machine/usage_reading.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
@@ -18,9 +15,10 @@ import 'resume_world.dart';
 
 /// Claude's chats on several subscriptions, a usage limit holding them
 /// (S219; subscriptions.md, The switch, at the limit): Main's account reads
-/// the windows a test gives; each other subscription reads, from its
-/// token's check as it's added, the windows the test gives it, in
-/// Providers' order; the machine's room on them all, what ran out kept in
+/// the windows a test gives; each other subscription reads the windows
+/// the test gives it, in Providers' order, as its read with no message's
+/// status line labels them (S223), as the server starts and as it's added;
+/// the machine's room on them all, what ran out kept in
 /// the database as `run` keeps it; and the chats' services with
 /// AutoResume, on one clock. Its start leaves out the chats the tests
 /// before it left. Stopped, and what ran out cleared, after the test or
@@ -60,30 +58,22 @@ final class LimitWorld {
       noReturn: true,
     );
     final windowsOf = <String, List<UsageWindow>>{};
-    final subscriptions = await keptSubscriptions(
-      builder,
-      now: clock.now,
-      check: (token) async => TokenCheck(
-        reading: UsageReading(clock.now().toUtc(), [
-          for (final window in windowsOf[token] ?? const <UsageWindow>[])
-            window.copyWith(vendor: AgentKind.claude),
-        ]),
-      ),
-    );
+    final subscriptions = await keptSubscriptions(builder, now: clock.now);
     final accounts = GivenAccounts(claude: main, at: clock.now);
     final ids = <String, int>{};
     for (final MapEntry(key: name, value: windows) in others.entries) {
-      windowsOf[_tokenOf(name)] = windows;
+      windowsOf[name] = windows;
       ids[name] = (await subscriptions.add(name, _tokenOf(name))).id!;
     }
     for (final limit in kept) {
       await limits.keep(limit);
     }
-    final machine = await MachineWorld.start(
-      now: clock.now,
-      subscriptions: subscriptions,
-      accounts: accounts,
-      limits: limits,
+    final machine = await _machineOn(
+      clock,
+      subscriptions,
+      accounts,
+      limits,
+      windowsOf,
     );
     await machine.machine.readProviders();
     final limitWorld = LimitWorld._(machine, subscriptions, accounts, limits)
@@ -128,13 +118,37 @@ final class LimitWorld {
 
   /// A machine started again on the same database, subscriptions and
   /// Main's account, as the server's restart starts one: its room from
-  /// the reports kept and the windows' readings alone.
-  Future<MachineWorld> machineAgain() => MachineWorld.start(
-    now: clock.now,
-    subscriptions: subscriptions,
-    accounts: accounts,
-    limits: limits,
-  );
+  /// the reports kept and the windows' readings alone, each subscription's
+  /// read with no message as it starts.
+  Future<MachineWorld> machineAgain() =>
+      _machineOn(clock, subscriptions, accounts, limits, _windowsOf);
+
+  /// A machine on [subscriptions], [accounts] and [limits], each of
+  /// [subscriptions] read with no message as the server starts, its status
+  /// line labelling the windows [windowsOf] gives it by its name.
+  static Future<MachineWorld> _machineOn(
+    FakeClock clock,
+    Subscriptions subscriptions,
+    GivenAccounts accounts,
+    SubscriptionLimits limits,
+    Map<String, List<UsageWindow>> windowsOf,
+  ) async {
+    final machine = await MachineWorld.start(
+      now: clock.now,
+      subscriptions: subscriptions,
+      accounts: accounts,
+      limits: limits,
+      readsShow: (id) => switch (windowsOf[subscriptions.byId(id)?.name]) {
+        final windows? when windows.isNotEmpty => limitsLabelOf(
+          windows,
+          at: clock.now(),
+        ),
+        _ => null,
+      },
+    );
+    await machine.machine.readUnread();
+    return machine;
+  }
 
   var _windowsOf = <String, List<UsageWindow>>{};
   final _ids = <String, int>{};
@@ -147,12 +161,24 @@ final class LimitWorld {
   /// Subscription [name]'s id; null for Main.
   int? idOf(String name) => name == Subscriptions.main ? null : _ids[name]!;
 
-  /// Adds subscription [name], its token's check reading [windows], as you
-  /// add one in Providers: its id.
+  /// Adds subscription [name], its read with no message labelling
+  /// [windows], as you add one in Providers: its id, once its windows
+  /// show.
   Future<int> add(String name, List<UsageWindow> windows) async {
-    _windowsOf[_tokenOf(name)] = windows;
+    _windowsOf[name] = windows;
     final id = (await subscriptions.add(name, _tokenOf(name))).id!;
     _ids[name] = id;
+    if (windows.isNotEmpty) {
+      await until(
+        () =>
+            machine.machine.machine.providers
+                ?.singleWhere((provider) => provider.vendor == AgentKind.claude)
+                .subscriptions
+                ?.any((row) => row.id == id && row.readAt != null) ??
+            false,
+        what: '$name\'s windows',
+      );
+    }
     return id;
   }
 

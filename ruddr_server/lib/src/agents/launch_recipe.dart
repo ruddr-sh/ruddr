@@ -147,6 +147,12 @@ final class LaunchRecipe {
   /// (S203): its id. Main's have none.
   static const subscriptionLabel = 'ruddr.subscription';
 
+  /// The label of a terminal the server runs to read a subscription's
+  /// windows with no message (S223; TokenReads), in place of a chat's
+  /// [chatLabel]: the read's own key, which no other read shares, of this
+  /// server or one before it. [subscriptionLabel] names its subscription.
+  static const readLabel = 'ruddr.read';
+
   /// The label that names the chat a terminal is the agent of.
   static const chatLabel = 'ruddr.chat';
 
