@@ -46,6 +46,9 @@ abstract class UnitLand
     required this.queuedAt,
     this.turn,
     this.goesNext,
+    this.checker,
+    this.parts,
+    this.rechecks,
     this.checkingAt,
     this.committingAt,
     this.endedAt,
@@ -89,6 +92,9 @@ abstract class UnitLand
     required DateTime queuedAt,
     int? turn,
     bool? goesNext,
+    String? checker,
+    List<String>? parts,
+    int? rechecks,
     DateTime? checkingAt,
     DateTime? committingAt,
     DateTime? endedAt,
@@ -153,6 +159,13 @@ abstract class UnitLand
       goesNext: jsonSerialization['goesNext'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['goesNext']),
+      checker: jsonSerialization['checker'] as String?,
+      parts: jsonSerialization['parts'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['parts'],
+            ),
+      rechecks: jsonSerialization['rechecks'] as int?,
       checkingAt: jsonSerialization['checkingAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['checkingAt']),
@@ -299,8 +312,29 @@ abstract class UnitLand
   /// doesn't.
   bool? goesNext;
 
+  /// The checker that took it (S280), as its project's settings name it,
+  /// written as its check is made ready: it's that checker's till it
+  /// ended, or went back to the queue to check again; null before, or on
+  /// a land from before S280.
+  String? checker;
+
+  /// The parts its patches touch, by their names (S280), as its call found
+  /// them, and its check again: which checkers take it, which checks under
+  /// way it shares one with, and which commits make it check one again;
+  /// null on a land from before S280, read as all its project's.
+  List<String>? parts;
+
+  /// How many times it went back to the queue to check again (S280), its
+  /// branch moved since its check by a commit that touches one of its
+  /// parts, or one they read: it goes before the lands that wait, keeps
+  /// its place among the lands that passed, and checks those parts alone;
+  /// null for none.
+  int? rechecks;
+
   DateTime? checkingAt;
 
+  /// When its check passed first, which the commits go in the order of
+  /// (S280), kept through a check again.
   DateTime? committingAt;
 
   /// When it ended, landed or failed, and the words its wake said; none
@@ -391,6 +425,9 @@ abstract class UnitLand
     DateTime? queuedAt,
     int? turn,
     bool? goesNext,
+    String? checker,
+    List<String>? parts = const _is.$UndefinedList<String>(),
+    int? rechecks,
     DateTime? checkingAt = const _is.$UndefinedDateTime(),
     DateTime? committingAt = const _is.$UndefinedDateTime(),
     DateTime? endedAt = const _is.$UndefinedDateTime(),
@@ -438,6 +475,9 @@ abstract class UnitLand
       'queuedAt': queuedAt.toJson(),
       if (turn != null) 'turn': turn,
       if (goesNext != null) 'goesNext': goesNext,
+      if (checker != null) 'checker': checker,
+      if (parts != null) 'parts': parts?.toJson(),
+      if (rechecks != null) 'rechecks': rechecks,
       if (checkingAt != null) 'checkingAt': checkingAt?.toJson(),
       if (committingAt != null) 'committingAt': committingAt?.toJson(),
       if (endedAt != null) 'endedAt': endedAt?.toJson(),
@@ -518,6 +558,9 @@ class _UnitLandImpl extends UnitLand {
     required DateTime queuedAt,
     int? turn,
     bool? goesNext,
+    String? checker,
+    List<String>? parts,
+    int? rechecks,
     DateTime? checkingAt,
     DateTime? committingAt,
     DateTime? endedAt,
@@ -559,6 +602,9 @@ class _UnitLandImpl extends UnitLand {
          queuedAt: queuedAt,
          turn: turn,
          goesNext: goesNext,
+         checker: checker,
+         parts: parts,
+         rechecks: rechecks,
          checkingAt: checkingAt,
          committingAt: committingAt,
          endedAt: endedAt,
@@ -607,6 +653,9 @@ class _UnitLandImpl extends UnitLand {
     DateTime? queuedAt,
     Object? turn = _Undefined,
     Object? goesNext = _Undefined,
+    Object? checker = _Undefined,
+    List<String>? parts = const _is.$UndefinedList<String>(),
+    Object? rechecks = _Undefined,
     DateTime? checkingAt = const _is.$UndefinedDateTime(),
     DateTime? committingAt = const _is.$UndefinedDateTime(),
     DateTime? endedAt = const _is.$UndefinedDateTime(),
@@ -652,6 +701,11 @@ class _UnitLandImpl extends UnitLand {
       queuedAt: queuedAt ?? this.queuedAt,
       turn: turn is int? ? turn : this.turn,
       goesNext: goesNext is bool? ? goesNext : this.goesNext,
+      checker: checker is String? ? checker : this.checker,
+      parts: parts is _is.UndefinedSentinel
+          ? this.parts?.map((e0) => e0).toList()
+          : parts,
+      rechecks: rechecks is int? ? rechecks : this.rechecks,
       checkingAt: checkingAt is _is.UndefinedSentinel
           ? this.checkingAt
           : checkingAt,
@@ -792,6 +846,22 @@ class UnitLandUpdateTable extends _is.UpdateTable<UnitLandTable> {
 
   _is.ColumnValue<bool, bool> goesNext(bool? value) => _is.ColumnValue(
     table.goesNext,
+    value,
+  );
+
+  _is.ColumnValue<String, String> checker(String? value) => _is.ColumnValue(
+    table.checker,
+    value,
+  );
+
+  _is.ColumnValue<List<String>, List<String>> parts(List<String>? value) =>
+      _is.ColumnValue(
+        table.parts,
+        value,
+      );
+
+  _is.ColumnValue<int, int> rechecks(int? value) => _is.ColumnValue(
+    table.rechecks,
     value,
   );
 
@@ -998,6 +1068,18 @@ class UnitLandTable extends _is.Table<int?> {
       'goesNext',
       this,
     );
+    checker = _is.ColumnString(
+      'checker',
+      this,
+    );
+    parts = _is.ColumnSerializable<List<String>>(
+      'parts',
+      this,
+    );
+    rechecks = _is.ColumnInt(
+      'rechecks',
+      this,
+    );
     checkingAt = _is.ColumnDateTime(
       'checkingAt',
       this,
@@ -1154,8 +1236,29 @@ class UnitLandTable extends _is.Table<int?> {
   /// doesn't.
   late final _is.ColumnBool goesNext;
 
+  /// The checker that took it (S280), as its project's settings name it,
+  /// written as its check is made ready: it's that checker's till it
+  /// ended, or went back to the queue to check again; null before, or on
+  /// a land from before S280.
+  late final _is.ColumnString checker;
+
+  /// The parts its patches touch, by their names (S280), as its call found
+  /// them, and its check again: which checkers take it, which checks under
+  /// way it shares one with, and which commits make it check one again;
+  /// null on a land from before S280, read as all its project's.
+  late final _is.ColumnSerializable<List<String>> parts;
+
+  /// How many times it went back to the queue to check again (S280), its
+  /// branch moved since its check by a commit that touches one of its
+  /// parts, or one they read: it goes before the lands that wait, keeps
+  /// its place among the lands that passed, and checks those parts alone;
+  /// null for none.
+  late final _is.ColumnInt rechecks;
+
   late final _is.ColumnDateTime checkingAt;
 
+  /// When its check passed first, which the commits go in the order of
+  /// (S280), kept through a check again.
   late final _is.ColumnDateTime committingAt;
 
   /// When it ended, landed or failed, and the words its wake said; none
@@ -1240,6 +1343,9 @@ class UnitLandTable extends _is.Table<int?> {
     queuedAt,
     turn,
     goesNext,
+    checker,
+    parts,
+    rechecks,
     checkingAt,
     committingAt,
     endedAt,

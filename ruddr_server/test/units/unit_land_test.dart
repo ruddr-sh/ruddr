@@ -14,9 +14,11 @@ import 'support/unit_world.dart';
 /// team's settings' `projects` give it, and returns at once while the land
 /// runs on: the check, the project's then its parts' that the patches
 /// touch, under the project's guard in a scratch worktree with their
-/// patches applied; the commits; the branch moved only from the tip it
-/// checked; the push; and the project's after-land script, handed each
-/// commit and its unit; then the units that start after its land. A check
+/// patches applied; the commits, on the branch's tip now, the project's
+/// check run again where it moved meanwhile, and their patches applied
+/// again on it (S280); the push; and the project's after-land script,
+/// handed each commit and its unit; then the units that start after its
+/// land. A check
 /// that fails gives its unit back to its member; any other failure wakes
 /// the coordinator, and once committed holds those units; a land that
 /// passes wakes it for nothing.
@@ -283,7 +285,7 @@ projects:
       );
 
       group(
-        'Given a team whose project app lands on main, checked by a command that waits for a gate, and S80 passed in round 1,',
+        'Given a team whose project app lands on main, checked by a command that notes each start and waits for a gate, and S80 passed in round 1,',
         () {
           late UnitWorld world;
           late Teammate coordinator;
@@ -311,7 +313,7 @@ $quietTeam
 projects:
   app:
     branch: main
-    check: touch $scripts/started; read go < $scripts/gate
+    check: echo start >> $scripts/started; read go < $scripts/gate
 ''');
             await world.inReview(
               coordinator,
@@ -325,16 +327,14 @@ projects:
           });
 
           group(
-            'when you land it, and your own commit moves main while its check waits,',
+            'when you land it, your own commit moves main while its check waits, and its check passes, then again,',
             () {
-              late String from;
               late String yours;
-              late List<String> wake;
-              late String tip;
+              late List<String> since;
+              late int checks;
               late TeamUnit unit;
 
               setUpAll(() async {
-                from = await world.git(repository, ['rev-parse', 'main']);
                 await world.units.land(coordinator.token, [
                   'S80',
                 ], message: 'feat: Add S80\'s line');
@@ -346,33 +346,37 @@ projects:
                 await world.git(repository, ['commit', '-q', '-m', 'Other']);
                 yours = await world.git(repository, ['rev-parse', 'main']);
                 await File('$scripts/gate').writeAsString('go\n');
-                await world.units.lands;
-                wake = await world.lineIn(
-                  coordinator,
-                  'unit S80 not landed',
+                await until(
+                  () => File('$scripts/started').readAsLinesSync().length == 2,
+                  what: 'its check again',
                 );
-                tip = await world.git(repository, ['rev-parse', 'main']);
+                await File('$scripts/gate').writeAsString('go\n');
+                await world.units.lands;
+                checks = File('$scripts/started').readAsLinesSync().length;
+                since = (await world.git(repository, [
+                  'log',
+                  '--reverse',
+                  '--format=%s',
+                  '$yours..main',
+                ])).split('\n');
                 unit = await world.unitOf(coordinator, 'S80');
               });
 
               test(
-                'then you are woken: main moved while its check ran, nothing committed, with the findings that give it back.',
+                'then S80 checked its project\'s check again on your own commit, which that check reads, and landed on it: main is S80\'s commit after yours.',
                 () {
-                  expect(wake, [
-                    'unit S80 not landed: main moved while its check ran, '
-                        'from ${from.substring(0, 7)} to '
-                        '${yours.substring(0, 7)}, so nothing was committed: '
-                        'land again · ruddr unit findings S80 gives it back',
-                  ]);
+                  expect(
+                    [since, checks],
+                    [
+                      ['feat: Add S80\'s line'],
+                      2,
+                    ],
+                  );
                 },
               );
 
-              test('then main is your own commit.', () {
-                expect(tip, yours);
-              });
-
-              test('then S80 stays passed, to land again.', () {
-                expect(unit.status, UnitStatus.passed);
+              test('then S80 is landed.', () {
+                expect(unit.status, UnitStatus.landed);
               });
             },
           );

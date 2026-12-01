@@ -232,6 +232,162 @@ projects:
     },
   );
 
+  test(
+    'Given a team.yaml whose project herdr has parts server, client and app, app reading client, and checkers here-1, with 6 cores and 8 test jobs, and here-2, taking server and client lands, '
+    'when the server reads it, then herdr is checked by here-1, then here-2, as it says, and app reads client.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    parts:
+      server: { paths: [ruddr_server/] }
+      client: { paths: [ruddr_client/] }
+      app: { paths: [ruddr_flutter/], reads: [client] }
+    checkers:
+      here-1: { cores: 6, jobs: 8 }
+      here-2: { parts: [server, client] }
+''');
+
+      final herdr = TeamSettings(path: path).current.projects['herdr'];
+
+      expect(
+        [
+          for (final checker in herdr?.checkers ?? const [])
+            [checker.name, checker.cores, checker.jobs, checker.parts],
+          [for (final part in herdr?.parts ?? const []) part.reads],
+        ],
+        [
+          ['here-1', 6, 8, null],
+          [
+            'here-2',
+            null,
+            null,
+            ['server', 'client'],
+          ],
+          [
+            <String>[],
+            <String>[],
+            ['client'],
+          ],
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose checker here-2 takes part web, which herdr hasn\'t, '
+    'when the server reads it, then it is refused on that line, naming herdr\'s parts.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    parts:
+      server: { paths: [ruddr_server/] }
+    checkers:
+      here-2:
+        parts: [web]
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 8: checker here-2 takes its project\'s parts, server, not web',
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose project herdr has parts server and app, and checkers server-only, taking server lands, and app-only, taking app lands, '
+    'when the server reads it, then it is refused on the checkers\' line: none takes a land of server and app.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    parts:
+      server: { paths: [ruddr_server/] }
+      app: { paths: [ruddr_flutter/] }
+    checkers:
+      server-only: { parts: [server] }
+      app-only: { parts: [app] }
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 8: project herdr\'s checkers leave a land of server and app to '
+        'none: one takes all its parts',
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose checker is named here_1, '
+    'when the server reads it, then it is refused on that line: a checker\'s name is letters, digits and -.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    checkers:
+      here_1: {}
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 5: a checker\'s name is letters, digits and -, as here-1, not '
+        'here_1',
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose checker here-1 has 0 cores, '
+    'when the server reads it, then it is refused on that line: cores are a whole number from 1.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    checkers:
+      here-1:
+        cores: 0
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 6: checker here-1\'s cores is a whole number from 1',
+      );
+    },
+  );
+
+  test(
+    'Given a team.yaml whose part app reads part web, which herdr hasn\'t, '
+    'when the server reads it, then it is refused on app\'s line, naming herdr\'s other parts.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(path).writeAsString('''
+projects:
+  herdr:
+    branch: projects
+    parts:
+      client: { paths: [ruddr_client/] }
+      app: { paths: [ruddr_flutter/], reads: [web] }
+''');
+
+      expect(
+        TeamSettings(path: path).refusal,
+        'line 6: part app reads another of project herdr\'s parts, client, '
+        'not web',
+      );
+    },
+  );
+
   group('Given a team.yaml read once with stall: 30m,', () {
     late String path;
     late TeamSettings settings;

@@ -574,17 +574,19 @@ final class Landing {
   /// by its runner ([runLand]), detached, so it runs on when the server
   /// stops (S164), through your login shell, as agents launch ([shell]), so
   /// it finds what your profile puts on its PATH, given none of what an
-  /// agent's launch is (LaunchPaths); its output, the shell's own startup
-  /// left out, goes to [files]' output. Returns once the runner holds its lock; [outcome] waits for
-  /// its end.
+  /// agent's launch is (LaunchPaths), with [environment] beside it, as a
+  /// checker's (S280); its output, the shell's own startup left out, goes
+  /// to [files]' output. Returns once the runner holds its lock; [outcome]
+  /// waits for its end.
   ///
   /// Throws [LandException] for a runner that ended before it held it.
   Future<void> start(
     String cwd,
     String script,
     List<String> args,
-    LandFiles files,
-  ) async {
+    LandFiles files, {
+    Map<String, String> environment = const {},
+  }) async {
     final [program, ...rest] = [
       ...lowered,
       ...runner,
@@ -606,7 +608,7 @@ final class Landing {
         program,
         rest,
         workingDirectory: cwd,
-        environment: runnerEnvironment,
+        environment: {...runnerEnvironment, ...environment},
         includeParentEnvironment: false,
         mode: ProcessStartMode.detachedWithStdio,
       );

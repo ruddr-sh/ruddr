@@ -5197,6 +5197,24 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'bool?',
         ),
         _isp.ColumnDefinition(
+          name: 'checker',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'parts',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<String>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'rechecks',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
           name: 'checkingAt',
           columnType: _isp.ColumnType.timestampWithoutTimeZone,
           isNullable: true,

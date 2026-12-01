@@ -52,7 +52,25 @@ fields:
   ### way, in their turns' order; null on a land from before S243, which
   ### doesn't.
   goesNext: bool?
+  ### The checker that took it (S280), as its project's settings name it,
+  ### written as its check is made ready: it's that checker's till it
+  ### ended, or went back to the queue to check again; null before, or on
+  ### a land from before S280.
+  checker: String?
+  ### The parts its patches touch, by their names (S280), as its call found
+  ### them, and its check again: which checkers take it, which checks under
+  ### way it shares one with, and which commits make it check one again;
+  ### null on a land from before S280, read as all its project's.
+  parts: List<String>?
+  ### How many times it went back to the queue to check again (S280), its
+  ### branch moved since its check by a commit that touches one of its
+  ### parts, or one they read: it goes before the lands that wait, keeps
+  ### its place among the lands that passed, and checks those parts alone;
+  ### null for none.
+  rechecks: int?
   checkingAt: DateTime?
+  ### When its check passed first, which the commits go in the order of
+  ### (S280), kept through a check again.
   committingAt: DateTime?
   ### When it ended, landed or failed, and the words its wake said; none
   ### for one that landed with nothing to say.

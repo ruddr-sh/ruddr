@@ -1,7 +1,7 @@
 ### A part of a project, as the team's settings declare it (S227): the
 ### paths that are its, its check, which a land runs once any patch it
-### lands touches one of them, and its after-step, which runs once that
-### land landed.
+### lands touches one of them, its after-step, which runs once that
+### land landed, and the parts it reads (S280).
 class: LandPart
 serverOnly: true
 fields:
@@ -9,3 +9,7 @@ fields:
   paths: List<String>
   check: String?
   after: String?
+  ### The parts it reads, by their names (S280): a commit touching one of
+  ### them that lands while a land of this part checks makes that land
+  ### check this part again; null for none, or on a land from before S280.
+  reads: List<String>?

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:yaml/yaml.dart';
 
 import '../team/branches.dart';
+import 'word_list.dart';
 
 /// A lane of the team's settings (S79): who reviews a unit in it, the
 /// coordinator's gate, whose every done wakes it, or its member's
@@ -32,6 +33,8 @@ typedef MemberDefaults = ({String lane, String? reviewer});
 /// are the coordinators' teams that land on their own ([TeamLand]), by
 /// their coordinators' chats' names (S134). [parts] are what its patches
 /// touch, in the order their checks run (S227; [LandPartSetting]).
+/// [checkers] check its lands, a pool, in the order the settings give them
+/// (S280; [LandChecker]): none for the one here, as before ([checkerHere]).
 typedef ProjectLand = ({
   String branch,
   List<String> push,
@@ -40,19 +43,48 @@ typedef ProjectLand = ({
   String? after,
   Map<String, TeamLand> teams,
   List<LandPartSetting> parts,
+  List<LandChecker> checkers,
 });
+
+/// A checker of a project's lands (S280; SPEC §19, Checkers, a pool): its
+/// name, a word of letters, digits and `-`; its share of the cores, which
+/// its checks' guard is capped at, as `MAX_CPUS`, the guard's own when
+/// none; its test jobs, which its checks read as `RUDDR_TEST_JOBS`, their
+/// own when none; and the parts whose lands it takes, by their names, all
+/// when none. A land that touches no part goes to any checker; one of a
+/// project's checkers takes all its parts, so each land has one.
+typedef LandChecker = ({
+  String name,
+  int? cores,
+  int? jobs,
+  List<String>? parts,
+});
+
+/// The checker that checks a project's lands when its settings list none
+/// (S280): one here, with nothing of its own, which the lands of all such
+/// projects share, one at a time, as before.
+const LandChecker checkerHere = (
+  name: 'here',
+  cores: null,
+  jobs: null,
+  parts: null,
+);
 
 /// A part of a project (S227; patches/c5): its name, a word of letters,
 /// digits and `-`; the paths that are its, each a file or a folder from
 /// the repository's root, as `ruddr_server/`; its check, a shell's
 /// script that a land runs once a patch it lands touches one of them, after
-/// the project's check; and its after-step, a command handed the land's
-/// last commit and its units, which runs once that land landed.
+/// the project's check; its after-step, a command handed the land's
+/// last commit and its units, which runs once that land landed; and the
+/// parts it reads, by their names (S280): a commit that lands while a
+/// land of this part checks, touching one of them, checks this part again
+/// before that land commits, as one touching this part does.
 typedef LandPartSetting = ({
   String name,
   List<String> paths,
   String? check,
   String? after,
+  List<String> reads,
 });
 
 /// Whether [path], a file from the repository's root, is one of [paths]',
@@ -168,7 +200,11 @@ final class TeamWorkflow {
 ///     check: …
 ///     parts: # by the paths a land's patches touch, in this order
 ///       server: { paths: [ruddr_server/], check: …, after: … }
-///       app: { paths: [ruddr_flutter/], check: …, after: … }
+///       client: { paths: [ruddr_client/], check: … }
+///       app: { paths: [ruddr_flutter/], check: …, reads: [client] }
+///     checkers: # a pool, each taking the oldest land it can check
+///       here-1: { cores: 6, jobs: 8 }
+///       here-2: { cores: 6, jobs: 8, parts: [server, client] }
 ///     teams: # by the coordinator's chat's name
 ///       Payments: { branch: cloud, worktree: herdr-cloud }
 /// ```
@@ -252,8 +288,11 @@ final class TeamSettingsException implements Exception {
 /// `before each unit`, `over <n>k` or `never`, a stall other than
 /// `<n>s`, `<n>m`, `<n>h` or `never`, a number in either over
 /// 1000000000, a project with no branch, a branch, its own, a team's or
-/// pushed, that isn't one's name, or a team's worktree that isn't a path
-/// from the repository's parent.
+/// pushed, that isn't one's name, a team's worktree that isn't a path
+/// from the repository's parent, a part that reads none of its project's
+/// other parts, a checker whose cores or jobs aren't a whole number from
+/// 1, or that takes none of its project's parts, or a project's checkers
+/// of which none takes all its parts (S280).
 TeamWorkflow parseTeamWorkflow(String text) {
   final Object? document;
   try {
@@ -379,6 +418,7 @@ ProjectLand _project(YamlNode node, String name) {
     'after',
     'parts',
     'teams',
+    'checkers',
   });
   final branch = fields.nodes['branch'];
   if (branch == null) {
@@ -402,12 +442,49 @@ ProjectLand _project(YamlNode node, String name) {
     }
   }
   final parts = <LandPartSetting>[];
+  // Each part's line, for what it reads.
+  final lines = <String, YamlNode>{};
   if (fields.nodes['parts'] case final node?) {
     for (final MapEntry(:key, :value) in _map(
       node,
       'project $name\'s parts',
     ).nodes.entries) {
-      parts.add(_part(value, _partName(key)));
+      final part = _part(value, _name(key, 'part', 'server'));
+      parts.add(part);
+      lines[part.name] = value;
+    }
+  }
+  final named = {for (final part in parts) part.name};
+  for (final part in parts) {
+    final others = named.where((each) => each != part.name);
+    for (final read in part.reads) {
+      if (!others.contains(read)) {
+        throw TeamSettingsException(
+          '${_at(lines[part.name]!)}: part ${part.name} reads another of '
+          'project $name\'s parts, '
+          '${others.isEmpty ? 'none listed' : others.join(', ')}, not $read',
+        );
+      }
+    }
+  }
+  final checkers = <LandChecker>[];
+  if (fields.nodes['checkers'] case final node?) {
+    for (final MapEntry(:key, :value) in _map(
+      node,
+      'project $name\'s checkers',
+    ).nodes.entries) {
+      checkers.add(_checker(value, _name(key, 'checker', 'here-1'), named));
+    }
+    // A land of every part has a checker, so each land has one.
+    if (named.isNotEmpty &&
+        checkers.isNotEmpty &&
+        !checkers.any(
+          (checker) => checker.parts?.toSet().containsAll(named) ?? true,
+        )) {
+      throw TeamSettingsException(
+        '${_at(node)}: project $name\'s checkers leave a land of '
+        '${wordList(named.toList())} to none: one takes all its parts',
+      );
     }
   }
   return (
@@ -418,17 +495,54 @@ ProjectLand _project(YamlNode node, String name) {
     after: command('after'),
     teams: teams,
     parts: parts,
+    checkers: checkers,
   );
 }
 
-/// A part's name, [node] (S227): letters, digits and `-`, as its
-/// after-step's log is named by it.
-String _partName(Object? node) {
-  final name = _text(node, 'a part');
+/// Checker [name], as its line under its project's `checkers:` gives it
+/// (S280), the parts it takes among [parts], its project's.
+LandChecker _checker(YamlNode node, String name, Set<String> parts) {
+  final fields = _map(node, 'checker $name');
+  _known(fields, const {'cores', 'jobs', 'parts'});
+  int? count(String key) => switch (fields.nodes[key]) {
+    null => null,
+    final YamlScalar scalar
+        when scalar.value is int && scalar.value as int > 0 =>
+      _amount('${scalar.value}', scalar),
+    final other => throw TeamSettingsException(
+      '${_at(other)}: checker $name\'s $key is a whole number from 1',
+    ),
+  };
+  List<String>? taken;
+  if (fields.nodes['parts'] case final listed?) {
+    if (listed is! YamlList || listed.nodes.isEmpty) {
+      throw TeamSettingsException(
+        '${_at(listed)}: checker $name\'s parts are a list: [server]',
+      );
+    }
+    taken = [
+      for (final item in listed.nodes)
+        switch (_text(item, 'a part')) {
+          final part when parts.contains(part) => part,
+          final part => throw TeamSettingsException(
+            '${_at(item)}: checker $name takes its project\'s parts, '
+            '${parts.isEmpty ? 'none listed' : parts.join(', ')}, not $part',
+          ),
+        },
+    ];
+  }
+  return (name: name, cores: count('cores'), jobs: count('jobs'), parts: taken);
+}
+
+/// The name of a [kind], a part or a checker, [node] (S227; S280):
+/// letters, digits and `-`, as a part's after-step's log is named by it,
+/// and a land names the checker it's checked on; [example] shows one.
+String _name(Object? node, String kind, String example) {
+  final name = _text(node, 'a $kind');
   if (!RegExp(r'^[A-Za-z0-9-]+$').hasMatch(name)) {
     throw TeamSettingsException(
-      '${node is YamlNode ? _at(node) : 'line ?'}: a part\'s name is '
-      'letters, digits and -, as server, not $name',
+      '${node is YamlNode ? _at(node) : 'line ?'}: a $kind\'s name is '
+      'letters, digits and -, as $example, not $name',
     );
   }
   return name;
@@ -437,7 +551,7 @@ String _partName(Object? node) {
 /// Part [name], as its line under its project's `parts:` gives it (S227).
 LandPartSetting _part(YamlNode node, String name) {
   final fields = _map(node, 'part $name');
-  _known(fields, const {'paths', 'check', 'after'});
+  _known(fields, const {'paths', 'check', 'after', 'reads'});
   final listed = fields.nodes['paths'];
   if (listed is! YamlList || listed.nodes.isEmpty) {
     throw TeamSettingsException(
@@ -461,7 +575,22 @@ LandPartSetting _part(YamlNode node, String name) {
     final node? => _text(node, 'part $name\'s $key'),
     null => null,
   };
-  return (name: name, paths: paths, check: text('check'), after: text('after'));
+  final reads = fields.nodes['reads'];
+  if (reads != null && reads is! YamlList) {
+    throw TeamSettingsException(
+      '${_at(reads)}: part $name\'s reads are a list: [client]',
+    );
+  }
+  return (
+    name: name,
+    paths: paths,
+    check: text('check'),
+    after: text('after'),
+    reads: [
+      if (reads is YamlList)
+        for (final item in reads.nodes) _text(item, 'a part'),
+    ],
+  );
 }
 
 /// Team [name]'s land, as its line under its project's `teams:` gives it

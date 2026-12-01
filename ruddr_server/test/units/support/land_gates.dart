@@ -132,3 +132,86 @@ bool _runs(String pid) {
     return false;
   }
 }
+
+/// A check of a land's, named [name], that waits at a gate of its own
+/// (S280), so checks that run at once each wait for their own word: a
+/// named pipe it makes in [scripts] as it starts, named apart from every
+/// other gate's, so two of one land's checks never read each other's
+/// word, its process group noted beside it, then a line of [scripts]'
+/// `waiting`, its words apart: its name, its worktree, its gate, its cores
+/// and test jobs as `MAX_CPUS` and `RUDDR_TEST_JOBS` give them, `-` for
+/// none, and the files of its worktree's folder [name], each followed by a
+/// comma. It prints its name
+/// and the word its gate says, and passes for `pass` alone, else fails
+/// with exit 3 (mechanics only).
+String ownGateCheck(String scripts, String name) =>
+    'g=\$(mktemp -u $scripts/gate.XXXXXX); mkfifo \$g; '
+    'ps -o pgid= -p \$\$ | tr -d " " > \$g.pgid; '
+    'echo "$name \$(pwd -P) \$g \${MAX_CPUS:--} \${RUDDR_TEST_JOBS:--} '
+    '\$(ls $name 2>/dev/null | tr "\\n" ,)" >> $scripts/waiting; '
+    'read word < \$g; echo "$name is \$word"; [ "\$word" = pass ] || exit 3';
+
+/// A check [ownGateCheck] made, as it noted itself waiting at its gate:
+/// its name, its worktree's real path, its gate, its cores and test jobs,
+/// `-` for none, and the files of its worktree's folder of its name
+/// (mechanics only).
+typedef GatedCheck = ({
+  String name,
+  String worktree,
+  String gate,
+  String cores,
+  String jobs,
+  List<String> files,
+});
+
+/// The checks [ownGateCheck] made in [scripts], in the order they came to
+/// wait at their gates (mechanics only).
+List<GatedCheck> gatedChecks(String scripts) {
+  final List<String> lines;
+  try {
+    lines = File('$scripts/waiting').readAsLinesSync();
+  } on FileSystemException {
+    return const [];
+  }
+  return [
+    for (final line in lines)
+      if (line.split(' ') case [
+        final name,
+        final worktree,
+        final gate,
+        final cores,
+        final jobs,
+        ...final files,
+      ])
+        (
+          name: name,
+          worktree: worktree,
+          gate: gate,
+          cores: cores,
+          jobs: jobs,
+          files: [
+            for (final file in files.join(' ').split(','))
+              if (file.isNotEmpty) file,
+          ],
+        ),
+  ];
+}
+
+/// Waits for [count] checks [ownGateCheck] made in [scripts] to wait at
+/// their gates, and kills what each runs after the test if it still runs;
+/// returns them, in the order they came (mechanics only).
+Future<List<GatedCheck>> untilGated(String scripts, int count) async {
+  await until(
+    () => gatedChecks(scripts).length >= count,
+    what: '$count checks at their gates',
+  );
+  final checks = gatedChecks(scripts);
+  for (final check in checks) {
+    addTearDown(() => killGroupIfRunning('${check.gate}.pgid'));
+  }
+  return checks;
+}
+
+/// Says [word] at [check]'s gate, as it waits there (mechanics only).
+Future<void> sayAt(GatedCheck check, String word) =>
+    File(check.gate).writeAsString('$word\n', mode: FileMode.writeOnly);

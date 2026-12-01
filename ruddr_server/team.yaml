@@ -34,3 +34,8 @@ projects: # how each project's units land (S80), by its name
     # teams: # a coordinator's team on a branch of its own (S134), by its chat's name;
     #   # it pushes and runs after its land only what it names
     #   Payments: { branch: cloud, worktree: herdr-cloud } # its path from the repository's parent
+    # checkers: # the pool that checks its lands (S280), by name; none for one here
+    #   # each takes the oldest land it can, cores capping its guard (MAX_CPUS),
+    #   # jobs handed to its checks (RUDDR_TEST_JOBS), parts the lands it takes
+    #   here-1: { cores: 6, jobs: 8 }
+    #   here-2: { cores: 6, jobs: 8, parts: [server, client] }
