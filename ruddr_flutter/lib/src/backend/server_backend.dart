@@ -2045,7 +2045,14 @@ final class ServerBackend implements Backend {
           :final view?,
           :final state?,
         ):
-          review = reviewOf(view, state).keepingCodeOf(shown);
+          // A PR's own parts (S258) as a snapshot last read them; a new
+          // head's event carries none, and they stay.
+          review = reviewOf(view, state).keepingCodeOf(shown).withGitHub(
+            switch (event.github) {
+              final github? => reviewGitHubOf(github),
+              null => shown?.github,
+            },
+          );
         case wire.ReviewEvent(kind: wire.ReviewEventKind.state, :final state?)
             when shown != null:
           review = shown.standing(reviewStateOf(state));
@@ -2054,9 +2061,12 @@ final class ServerBackend implements Backend {
         case wire.ReviewEvent(kind: wire.ReviewEventKind.code, :final code?):
           if (!keep(code)) return;
         // A PR's Conversation, GitHub's threads and your review begun on
-        // GitHub (S258): none drawn yet, until A190 draws them.
-        case wire.ReviewEvent(kind: wire.ReviewEventKind.github):
-          return;
+        // GitHub, read again (S258).
+        case wire.ReviewEvent(kind: wire.ReviewEventKind.github, :final github?)
+            when shown != null:
+          final given = shown.withGitHub(reviewGitHubOf(github));
+          if (identical(given, shown)) return;
+          review = given;
         default:
           return;
       }
@@ -2469,6 +2479,33 @@ final class ServerBackend implements Backend {
             place: codeUseOf(found.place),
           ),
       ];
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<PageEntry> askReviewSummary(PageId page, String words) =>
+      _takenOnPage(() => _api.askReviewSummary(page.value, words));
+
+  /// The server's refusal, as GitHub off or unread, comes as [Refused], in
+  /// its words.
+  @override
+  Future<ReviewPostSheet> reviewPostSheet(PageId page) async =>
+      reviewPostSheetOf(
+        await _refusedIn(() => _api.reviewPostSheet(page.value)),
+      );
+
+  /// The server's refusal, as a sheet that moved since [stamp] or a part
+  /// GitHub didn't take, comes as [Refused], in its words.
+  @override
+  Future<ReviewPosted> postReview(
+    PageId page, {
+    required ReviewVerdict verdict,
+    required String summary,
+    required String stamp,
+  }) async => reviewPostedOf(
+    await _refusedIn(
+      () => _api.postReview(page.value, wireVerdictOf(verdict), summary, stamp),
+    ),
+  );
 
   @override
   Future<CodeBlame?> reviewBlame(PageId page, String path) async =>
@@ -3027,10 +3064,11 @@ final class ServerBackend implements Backend {
         ),
       );
 
-  /// What [call] does, the server's refusal as [Refused], in its words.
-  static Future<void> _refusedIn(Future<void> Function() call) async {
+  /// What [call] does, and gives, the server's refusal as [Refused], in its
+  /// words.
+  static Future<T> _refusedIn<T>(Future<T> Function() call) async {
     try {
-      await call();
+      return await call();
     } on wire.AgentException catch (error) {
       throw refusedOf(error);
     }

@@ -1795,6 +1795,49 @@ class FakeApi implements ServerApi {
     return reviewBlames[(pageId, path)];
   }
 
+  /// Each PR's review's Post sheet, by its review, as `reviews.postSheet`
+  /// reads it (S258); one not set is refused, as with GitHub off.
+  final reviewPostSheets = <int, wire.ReviewPostSheet>{};
+
+  /// What `reviews.post` answers (S258), or the refusal it throws.
+  wire.ReviewPosted reviewPosted = wire.ReviewPosted(comments: 0, replies: 0);
+  wire.AgentException? reviewPostRefusal;
+
+  @override
+  Future<wire.PageEntry> askReviewSummary(int pageId, String text) async {
+    calls.add(['askReviewSummary', pageId, text]);
+    return wire.PageEntry(
+      id: 'n1',
+      kind: wire.PageEntryKind.note,
+      at: DateTime.utc(2026, 12, 1),
+      path: 'summary',
+      text: text,
+      draft: true,
+    );
+  }
+
+  @override
+  Future<wire.ReviewPostSheet> reviewPostSheet(int pageId) async {
+    calls.add(['reviewPostSheet', pageId]);
+    return reviewPostSheets[pageId] ??
+        (throw wire.AgentException(
+          kind: wire.AgentErrorKind.unavailable,
+          message: 'GitHub is off on this server',
+        ));
+  }
+
+  @override
+  Future<wire.ReviewPosted> postReview(
+    int pageId,
+    wire.ReviewVerdict verdict,
+    String summary,
+    String stamp,
+  ) async {
+    calls.add(['postReview', pageId, verdict, summary, stamp]);
+    if (reviewPostRefusal case final refusal?) throw refusal;
+    return reviewPosted;
+  }
+
   /// Each review's commits' diffs, by the review and the commit, as
   /// `reviews.commitDiff` reads them (S200); one not set has no files.
   final reviewCommitDiffs = <(int, String), wire.ReviewCommitDiff>{};

@@ -536,6 +536,20 @@ abstract interface class ServerApi {
     String? path,
   });
 
+  /// `reviews.askSummary(pageId, text)` (S258).
+  Future<wire.PageEntry> askReviewSummary(int pageId, String text);
+
+  /// `reviews.postSheet(pageId)` (S258).
+  Future<wire.ReviewPostSheet> reviewPostSheet(int pageId);
+
+  /// `reviews.post(pageId, verdict, summary, stamp)` (S258).
+  Future<wire.ReviewPosted> postReview(
+    int pageId,
+    wire.ReviewVerdict verdict,
+    String summary,
+    String stamp,
+  );
+
   /// `files.blame(projectId, worktree, path, hash)` (S199).
   Future<wire.ReviewBlame?> filesBlame(
     int projectId,
@@ -1464,6 +1478,22 @@ class ClientApi implements ServerApi {
     String commit, {
     String? path,
   }) => client.reviews.commitDiff(pageId, commit, path: path);
+
+  @override
+  Future<wire.PageEntry> askReviewSummary(int pageId, String text) =>
+      client.reviews.askSummary(pageId, text);
+
+  @override
+  Future<wire.ReviewPostSheet> reviewPostSheet(int pageId) =>
+      client.reviews.postSheet(pageId);
+
+  @override
+  Future<wire.ReviewPosted> postReview(
+    int pageId,
+    wire.ReviewVerdict verdict,
+    String summary,
+    String stamp,
+  ) => client.reviews.post(pageId, verdict, summary, stamp);
 
   @override
   Future<wire.ReviewBlame?> filesBlame(

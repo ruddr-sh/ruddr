@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import 'count_pill.dart';
 import 'glyph.dart';
 import 'state_fade.dart';
 import 'tip.dart';
@@ -285,6 +286,7 @@ class Button extends StatefulWidget {
     this.large = false,
     this.keys,
     this.detail,
+    this.count,
     this.fill = 0,
     this.onPress,
     this.onPressed,
@@ -293,6 +295,12 @@ class Button extends StatefulWidget {
   final String label;
   final GlyphData? glyph;
   final ButtonLook look;
+
+  /// How many it acts on, on a pill after its words, as Post review counts
+  /// what it sends (review.md, round 4's `.btn .cn`): an ink one's on the
+  /// ink's ground with a quarter of the page mixed in, any other's on the
+  /// raised ground. Screen readers hear it as its value.
+  final int? count;
 
   /// What a press does as it lands, with true, and as it lifts or is
   /// called off, with false, as a hold counts it: anywhere the button takes
@@ -470,9 +478,11 @@ class _ButtonState extends State<Button> {
             : null,
       ),
     );
+    final count = widget.count;
     final face = Semantics(
       button: true,
       enabled: enabled,
+      value: count?.toString(),
       child: MouseRegion(
         cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
         onEnter: (_) => setState(() => _hovered = true),
@@ -539,6 +549,30 @@ class _ButtonState extends State<Button> {
                           color: grounded
                               ? ink.withValues(alpha: ink.a * .62)
                               : palette.ink3,
+                        ),
+                      ),
+                    ],
+                    if (count != null) ...[
+                      const SizedBox(width: 6),
+                      ExcludeSemantics(
+                        child: CountPill(
+                          count,
+                          across: 18,
+                          side: 5,
+                          decoration: BoxDecoration(
+                            color: widget.look == ButtonLook.ink
+                                ? Color.lerp(palette.ink, palette.page, .26)
+                                : palette.hoverRaised,
+                            borderRadius: BorderRadius.circular(Button._round),
+                          ),
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            height: 1,
+                            color: widget.look == ButtonLook.ink
+                                ? palette.page
+                                : palette.ink2,
+                          ),
                         ),
                       ),
                     ],

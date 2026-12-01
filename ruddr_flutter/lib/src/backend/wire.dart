@@ -734,6 +734,9 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
     wire.PageEntryKind.commit => PageEntryKind.commit,
     wire.PageEntryKind.finding => PageEntryKind.finding,
     wire.PageEntryKind.edit => PageEntryKind.edit,
+    wire.PageEntryKind.draft => PageEntryKind.draft,
+    wire.PageEntryKind.discard => PageEntryKind.discard,
+    wire.PageEntryKind.posted => PageEntryKind.posted,
     _ => null,
   };
   if (kind == null) return null;
@@ -759,6 +762,10 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
     byYou: entry.yours ?? false,
     by: entry.by,
     round: entry.round,
+    asksDraft: entry.draft ?? false,
+    github: entry.github,
+    url: entry.url,
+    sent: entry.sent,
     fromChat: switch (entry.fromChatId) {
       final chat? => ChatId(chat),
       null => null,
@@ -901,6 +908,133 @@ Review reviewOf(wire.ReviewView view, wire.ReviewState state) => Review(
       ),
   ]),
   state: reviewStateOf(state),
+);
+
+/// A PR's own parts of its review as the app draws them (S258): an item of
+/// its Conversation of a kind the app doesn't know yet left out, as one
+/// the server adds later, and a verdict it doesn't know none.
+ReviewGitHub reviewGitHubOf(wire.ReviewGitHub github) => ReviewGitHub(
+  talk: List.unmodifiable([
+    for (final item in github.talk)
+      if (switch (item.kind) {
+            wire.ReviewTalkKind.description => ReviewTalkKind.description,
+            wire.ReviewTalkKind.comment => ReviewTalkKind.comment,
+            wire.ReviewTalkKind.review => ReviewTalkKind.review,
+            wire.ReviewTalkKind.push => ReviewTalkKind.push,
+            wire.ReviewTalkKind.forcePush => ReviewTalkKind.forcePush,
+            wire.ReviewTalkKind.unknown => null,
+          }
+          case final kind?)
+        ReviewTalk(
+          kind: kind,
+          at: item.at,
+          who: item.who,
+          avatarUrl: item.avatarUrl,
+          body: item.body,
+          state: switch (item.state) {
+            wire.ReviewTalkState.approved => ReviewTalkState.approved,
+            wire.ReviewTalkState.changesRequested =>
+              ReviewTalkState.changesRequested,
+            wire.ReviewTalkState.commented => ReviewTalkState.commented,
+            wire.ReviewTalkState.dismissed => ReviewTalkState.dismissed,
+            wire.ReviewTalkState.unknown || null => null,
+          },
+          url: item.url,
+          threads: List.unmodifiable(item.threads ?? const <int>[]),
+          commits: List.unmodifiable(item.commits ?? const <String>[]),
+        ),
+  ]),
+  threads: List.unmodifiable([
+    for (final thread in github.threads)
+      ReviewGitHubThread(
+        id: thread.id,
+        path: thread.path,
+        line: thread.line,
+        startLine: thread.startLine,
+        side: codeSideOf(thread.side),
+        commit: thread.commit,
+        outdated: thread.outdated,
+        resolved: thread.resolved,
+        comments: List.unmodifiable([
+          for (final comment in thread.comments)
+            ReviewGitHubComment(
+              id: comment.id,
+              who: comment.who,
+              avatarUrl: comment.avatarUrl,
+              at: comment.at,
+              body: comment.body,
+              url: comment.url,
+            ),
+        ]),
+      ),
+  ]),
+  pending: switch (github.pending) {
+    final pending? => ReviewPending(
+      id: pending.id,
+      commit: pending.commit,
+      body: pending.body,
+      comments: List.unmodifiable(pending.comments.map(reviewPostCommentOf)),
+    ),
+    null => null,
+  },
+);
+
+/// A comment on lines Post review sends, as the app draws it (S258).
+ReviewPostComment reviewPostCommentOf(wire.ReviewPostComment comment) =>
+    ReviewPostComment(
+      id: comment.id,
+      note: comment.note,
+      path: comment.path,
+      line: comment.line,
+      startLine: comment.startLine,
+      side: codeSideOf(comment.side),
+      body: comment.body,
+      touched: comment.touched ?? false,
+      moved: comment.moved ?? false,
+    );
+
+/// Post's sheet as the app draws it (S258).
+ReviewPostSheet reviewPostSheetOf(wire.ReviewPostSheet sheet) =>
+    ReviewPostSheet(
+      login: sheet.login,
+      repository: sheet.repository,
+      number: sheet.number,
+      notifies: List.unmodifiable(sheet.notifies),
+      review: ReviewPostReview(
+        pendingId: sheet.review.pendingId,
+        commit: sheet.review.commit,
+        past: sheet.review.past,
+        summary: sheet.review.summary,
+        comments: List.unmodifiable(
+          sheet.review.comments.map(reviewPostCommentOf),
+        ),
+      ),
+      replies: List.unmodifiable([
+        for (final reply in sheet.replies)
+          ReviewPostReply(
+            note: reply.note,
+            to: reply.to,
+            path: reply.path,
+            line: reply.line,
+            body: reply.body,
+          ),
+      ]),
+      waiting: sheet.waiting,
+      stamp: sheet.stamp,
+    );
+
+/// [verdict] as Post review sends it.
+wire.ReviewVerdict wireVerdictOf(ReviewVerdict verdict) => switch (verdict) {
+  ReviewVerdict.comment => wire.ReviewVerdict.comment,
+  ReviewVerdict.approve => wire.ReviewVerdict.approve,
+  ReviewVerdict.requestChanges => wire.ReviewVerdict.requestChanges,
+};
+
+/// What Post review sent, as the app keeps it (S258).
+ReviewPosted reviewPostedOf(wire.ReviewPosted posted) => ReviewPosted(
+  url: posted.url,
+  comments: posted.comments,
+  replies: posted.replies,
 );
 
 /// [file] of a review as the app draws it (S115): one of a status the app

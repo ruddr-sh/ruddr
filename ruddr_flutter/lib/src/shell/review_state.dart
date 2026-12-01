@@ -368,6 +368,20 @@ final class ReviewHistoryShows extends ReviewShows {
   int get hashCode => Object.hash(ReviewHistoryShows, commit);
 }
 
+/// A PR's Conversation in the code's place (S258; review.md, *The list*:
+/// "Conversation is the PR's own, as GitHub keeps it"): its description,
+/// its people's comments and reviews, and its pushes, your review at its
+/// foot.
+final class ReviewConversationShows extends ReviewShows {
+  const ReviewConversationShows();
+
+  @override
+  bool operator ==(Object other) => other is ReviewConversationShows;
+
+  @override
+  int get hashCode => (ReviewConversationShows).hashCode;
+}
+
 /// Whether [shows] is a lens on the bar, Since your review or Landed since
 /// main, which Escape and ‹ turn off first, back to what it took the place
 /// of.
@@ -513,6 +527,11 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
       goes: true,
     ),
   );
+
+  /// Shows a PR's Conversation in the code's place (S258), the list's key
+  /// staying.
+  void showConversation() =>
+      _set(state._with(shows: const ReviewConversationShows(), goes: true));
 
   /// Shows unit [unit]'s patch, its files each whole, the list on its
   /// units (S131).
@@ -814,8 +833,9 @@ List<ReviewSection> sectionsOf(Review review, ReviewShows shows) {
       takes = (file, _) => review.ofTeam && file.folderKey.isEmpty;
     case ReviewAllShows():
       takes = (_, _) => true;
-    // History lists the commits in the code's place, with no code.
-    case ReviewHistoryShows():
+    // History lists the commits in the code's place, with no code, as
+    // Conversation stands there.
+    case ReviewHistoryShows() || ReviewConversationShows():
       return const [];
   }
   return [
@@ -854,7 +874,8 @@ Set<String>? brightOf(Review review, ReviewShows shows) => switch (shows) {
   ReviewFileShows() ||
   ReviewUnitShows() ||
   ReviewAllShows() ||
-  ReviewHistoryShows() => null,
+  ReviewHistoryShows() ||
+  ReviewConversationShows() => null,
   ReviewCommitShows(:final commit) => {review.commitOf(commit)?.key ?? commit},
   ReviewSinceShows() => {...review.state.since},
   ReviewLandedShows() => {for (final commit in review.landed) commit.key},
@@ -973,6 +994,33 @@ String reviewHeadOf(ReviewHead review) {
   }
   return '${shortSha(review.head)} · ${_count(review.commitCount, 'commit')}';
 }
+
+/// The number of the PR at [url], its page on GitHub, as 212 for
+/// `https://github.com/acme/rocket-sled/pull/212`; none for another.
+int? pullNumberOf(String? url) =>
+    switch (RegExp(r'/pull/(\d+)').firstMatch(url ?? '')) {
+      final match? => int.tryParse(match[1]!),
+      null => null,
+    };
+
+/// The people of a PR's Conversation (S258), by their GitHub logins, in
+/// the order they first spoke: its description's author, then those who
+/// commented or reviewed.
+List<String> talkersOf(ReviewGitHub? github) => [
+  ...{
+    for (final item in github?.talk ?? const <ReviewTalk>[])
+      if (item.kind != ReviewTalkKind.push &&
+          item.kind != ReviewTalkKind.forcePush)
+        ?item.who,
+  },
+];
+
+/// [names] as a sentence says them: `a`, `a and b`, `a, b and c`.
+String namesLabel(List<String> names) => switch (names) {
+  [] => '',
+  [final one] => one,
+  [...final rest, final last] => '${rest.join(', ')} and $last',
+};
 
 /// What a chat's work says of a file or a folder holding changes not
 /// committed yet (S130).

@@ -418,15 +418,25 @@ abstract final class ReviewPage {
   /// The review, standing at [state], as [stateOf] makes it when null;
   /// with [files], those in place of the picker and its test, and with
   /// [commits], those in place of its two; its branch force-pushed as
-  /// [pushes] say; its code on disk at [path], none unless given.
+  /// [pushes] say; its code on disk at [path], none unless given. A PR's,
+  /// of [source] pr, has its [url] and [title], and its own parts as gh
+  /// read them, [github] (S258).
   static Review reviewOf({
     ReviewState? state,
     List<ReviewFile>? files,
     List<ReviewCommit>? commits,
     List<ReviewPush> pushes = const [],
     String? path,
+    ReviewSource source = ReviewSource.branch,
+    String? url,
+    String? title,
+    ReviewGitHub? github,
   }) => Review(
     page: id,
+    source: source,
+    url: url,
+    title: title,
+    github: github,
     branch: 'picker',
     baseBranch: 'main',
     base: base,

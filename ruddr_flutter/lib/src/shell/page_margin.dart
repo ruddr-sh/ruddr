@@ -1588,7 +1588,12 @@ List<Widget> _usePageEntries(
           PageEntryKind.drop ||
           PageEntryKind.commit ||
           PageEntryKind.back ||
-          PageEntryKind.move => const SizedBox.shrink(),
+          PageEntryKind.move ||
+          // A PR's review's drafts for GitHub (S258) are drawn with
+          // GitHub's threads (A197).
+          PageEntryKind.draft ||
+          PageEntryKind.discard ||
+          PageEntryKind.posted => const SizedBox.shrink(),
           PageEntryKind.version => _VersionEntry(
             page: page,
             entry: entry,

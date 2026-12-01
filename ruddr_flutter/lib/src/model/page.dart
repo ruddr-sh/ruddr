@@ -304,6 +304,20 @@ enum PageEntryKind {
   /// edited. A view's thread keeps the note or write as edited, not the
   /// edit ([AgentPageView.gained]).
   edit,
+
+  /// A draft for GitHub in a PR's review's thread (S258; review.md, *Round
+  /// 2*: "Draft comment asks the agent for your reply, which stands in the
+  /// thread, Draft, yours to edit or discard"): its agent's, or your edit
+  /// of it, [PageEntry.byYou]. The latest in a note's thread is its draft
+  /// until a discard or a post takes it ([reviewDraftsOf]).
+  draft,
+
+  /// Your discard of a thread's draft (S258): it never reaches GitHub.
+  discard,
+
+  /// Post review sent a thread's draft (S258): its page on GitHub in
+  /// [PageEntry.url], and the draft it sent in [PageEntry.sent].
+  posted,
 }
 
 /// One entry of a page's thread, in the order the server took it.
@@ -331,6 +345,10 @@ class PageEntry {
     this.toChat,
     this.by,
     this.round,
+    this.asksDraft = false,
+    this.github,
+    this.url,
+    this.sent,
   });
 
   final PageEntryKind kind;
@@ -409,6 +427,21 @@ class PageEntry {
   final String? by;
   final int? round;
 
+  /// Whether your note or write in a PR's review is Draft comment (S258),
+  /// asking its agent for your words for GitHub.
+  final bool asksDraft;
+
+  /// A PR's review's note in a thread of GitHub's (S258): that thread, by
+  /// its first comment's id. A post's: what GitHub made of its draft.
+  final int? github;
+
+  /// A post's (S258): the page on GitHub of what it sent.
+  final String? url;
+
+  /// A post's (S258): the draft it sent, as `n9`, so that a draft written
+  /// while it went stays its thread's draft.
+  final String? sent;
+
   /// Whether it is your words, a note or a write: typed into the agent,
   /// as a message of yours is.
   bool get yours => kind == PageEntryKind.note || kind == PageEntryKind.write;
@@ -441,6 +474,10 @@ class PageEntry {
     toChat: toChat,
     by: by,
     round: round,
+    asksDraft: asksDraft,
+    github: github,
+    url: url,
+    sent: sent,
   );
 
   @override
@@ -466,7 +503,11 @@ class PageEntry {
       other.fromChat == fromChat &&
       other.toChat == toChat &&
       other.by == by &&
-      other.round == round;
+      other.round == round &&
+      other.asksDraft == asksDraft &&
+      other.github == github &&
+      other.url == url &&
+      other.sent == sent;
 
   @override
   int get hashCode => Object.hash(
@@ -488,8 +529,7 @@ class PageEntry {
     byYou,
     fromChat,
     toChat,
-    by,
-    round,
+    Object.hash(by, round, asksDraft, github, url, sent),
   );
 
   @override
@@ -646,7 +686,7 @@ class PageNote {
   final PageEntry first;
 
   /// Its thread: the note, then each write, reply, resolve and version
-  /// that names it, in order.
+  /// that names it, and a PR's review's drafts for GitHub (S258), in order.
   final List<PageEntry> thread;
 
   /// What resolved it last, while it stays resolved: the version that
@@ -779,7 +819,13 @@ List<PageNote> pageNotesOf(
         final id = entry.note;
         if (id == null || !firsts.containsKey(id)) continue;
         close(id, entry, 0);
-      case PageEntryKind.write || PageEntryKind.reply:
+      // A PR's review's drafts for GitHub (S258) join their note's thread,
+      // as its replies do: none closes or opens it.
+      case PageEntryKind.write ||
+          PageEntryKind.reply ||
+          PageEntryKind.draft ||
+          PageEntryKind.discard ||
+          PageEntryKind.posted:
         final id = entry.note;
         if (id == null || !firsts.containsKey(id)) continue;
         threads[id]!.add(entry);

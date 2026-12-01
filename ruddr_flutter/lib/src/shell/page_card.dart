@@ -505,7 +505,11 @@ class PageLineView extends ConsumerWidget {
       PageEntryKind.delete ||
       PageEntryKind.send ||
       PageEntryKind.finding ||
-      PageEntryKind.edit => null,
+      PageEntryKind.edit ||
+      // A PR's review's drafts for GitHub (S258) stand in their threads.
+      PageEntryKind.draft ||
+      PageEntryKind.discard ||
+      PageEntryKind.posted => null,
     };
     if (row == null) return const SizedBox.shrink();
     // Resting, the line opens its run, but from your words' link. On the

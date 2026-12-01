@@ -7,6 +7,7 @@ import 'dart:ui' show Color;
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show SynchronousFuture, listEquals;
 import 'package:ruddr_client/page_kit.dart';
+import 'package:ruddr_client/review_notes.dart' show reviewSummaryPath;
 
 import '../model/agents.dart';
 import '../model/call.dart';
@@ -5617,6 +5618,7 @@ class FakeBackend implements Backend {
       source: sent.source,
       url: sent.url,
       title: sent.title,
+      github: sent.github,
       branch: sent.branch,
       baseBranch: sent.baseBranch,
       base: sent.base,
@@ -5686,6 +5688,7 @@ class FakeBackend implements Backend {
       source: review.source,
       url: review.url,
       title: review.title,
+      github: review.github,
       branch: review.branch,
       baseBranch: review.baseBranch,
       base: review.base,
@@ -5758,6 +5761,7 @@ class FakeBackend implements Backend {
       source: review.source,
       url: review.url,
       title: review.title,
+      github: review.github,
       branch: review.branch,
       baseBranch: review.baseBranch,
       base: review.base,
@@ -6237,6 +6241,97 @@ class FakeBackend implements Backend {
 
   /// Its diff, as set; with [path], that file of it alone. One not set
   /// changes nothing; one [reviewCommitDiffFailures] holds fails.
+  // ---- A PR's review's own parts (S258).
+
+  /// Each PR's review's Post sheet, as the server reads it from GitHub as
+  /// it opens; one not set is refused, as with GitHub off.
+  final reviewPostSheets = <PageId, ReviewPostSheet>{};
+
+  /// How many times each review's Post sheet was read.
+  final reviewPostSheetReads = <PageId, int>{};
+
+  /// What each review's Post sheet waits for before it comes, when set, as
+  /// GitHub read over a slow connection.
+  Future<void>? reviewPostSheetHeld;
+
+  /// Each Post review, in order, as `reviews.post` took it.
+  final reviewsPosted =
+      <({PageId page, ReviewVerdict verdict, String summary, String stamp})>[];
+
+  /// How the server answers each review's Posts that fail, in order, one
+  /// each: a refusal in its words, as a sheet that moved since it was read,
+  /// or, any error but words, the call's own failure on its way, as an
+  /// answer lost. Once each is used, Post goes.
+  final reviewPostRefusals = <PageId, List<Object>>{};
+
+  /// The sheet each review's Post leaves for its next read, refused or not,
+  /// as GitHub then has what went.
+  final reviewPostSheetsAfter = <PageId, ReviewPostSheet>{};
+
+  /// What Post waits for before the server answers, when set.
+  Future<void>? reviewPostHeld;
+
+  @override
+  Future<PageEntry> askReviewSummary(PageId page, String words) {
+    final view = _pageViews[page];
+    // Your review's summary's thread, begun with the first ask, as the
+    // server's is (S258).
+    final standing = view?.notes
+        .where((note) => onReviewSummary(note.path))
+        .firstOrNull;
+    return _takeOnPage(
+      page,
+      (number) => PageEntry(
+        kind: standing == null ? PageEntryKind.note : PageEntryKind.write,
+        at: _clock.now(),
+        id: 'n$number',
+        note: standing?.id ?? 'n$number',
+        words: words.trim(),
+        path: standing == null ? reviewSummaryPath : null,
+        asksDraft: true,
+      ),
+    );
+  }
+
+  @override
+  Future<ReviewPostSheet> reviewPostSheet(PageId page) async {
+    reviewPostSheetReads[page] = (reviewPostSheetReads[page] ?? 0) + 1;
+    await reviewPostSheetHeld;
+    return reviewPostSheets[page] ??
+        (throw const Refused('GitHub is off on this server'));
+  }
+
+  @override
+  Future<ReviewPosted> postReview(
+    PageId page, {
+    required ReviewVerdict verdict,
+    required String summary,
+    required String stamp,
+  }) async {
+    reviewsPosted.add((
+      page: page,
+      verdict: verdict,
+      summary: summary,
+      stamp: stamp,
+    ));
+    await reviewPostHeld;
+    final sheet = reviewPostSheets[page];
+    if (reviewPostSheetsAfter[page] case final after?) {
+      reviewPostSheets[page] = after;
+    }
+    if (reviewPostRefusals[page] case [final failure, ...] && final failures) {
+      failures.removeAt(0);
+      throw failure is String ? Refused(failure) : failure;
+    }
+    return ReviewPosted(
+      url: sheet == null
+          ? null
+          : 'https://github.com/${sheet.repository}/pull/${sheet.number}',
+      comments: sheet?.review.comments.length ?? 0,
+      replies: sheet?.replies.length ?? 0,
+    );
+  }
+
   @override
   Future<ReviewCommitDiff> reviewCommitDiff(
     PageId page,

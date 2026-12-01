@@ -909,6 +909,32 @@ abstract interface class Backend {
     String? path,
   });
 
+  // ---- A PR's review's own parts (S258; review.md, *One review for every
+  // source*): what the review's stream carries of its Conversation, and
+  // Post review. Nothing reaches GitHub but through [postReview], on your
+  // click. A call the server refuses is [Refused], in its words.
+
+  /// Draft comment on your review of PR review [page] (S258's
+  /// `reviews.askSummary`): your [words], which may be none, asking its
+  /// agent for your review's summary, which waits as a draft until Post
+  /// review. Returns its entry, which the page's thread gains too.
+  Future<PageEntry> askReviewSummary(PageId page, String words);
+
+  /// Post's sheet of PR review [page] (S258's `reviews.postSheet`), read
+  /// again from GitHub as it opens: what Post sends, in order, as whom.
+  Future<ReviewPostSheet> reviewPostSheet(PageId page);
+
+  /// Post review of PR review [page] (S258's `reviews.post`), on your click
+  /// on its sheet, with your [verdict] and [summary], its sheet read at
+  /// [stamp]: nothing goes once what the server reads again moved since.
+  /// Returns what it sent.
+  Future<ReviewPosted> postReview(
+    PageId page, {
+    required ReviewVerdict verdict,
+    required String summary,
+    required String stamp,
+  });
+
   // ---- Files (S132; A118; review.md, *Round 3*, Files): a project's
   // repository read as it stands, any worktree of it, each by its full path,
   // a file by its path from the worktree's top. A call the server refuses,

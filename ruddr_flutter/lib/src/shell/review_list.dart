@@ -120,9 +120,19 @@ class ReviewList extends HookConsumerWidget {
     this.cardOf,
     this.newNote,
     this.yourMarks = 0,
+    this.onConversation,
+    this.footRoom = 0,
   });
 
   final Review review;
+
+  /// A PR's Conversation, its row first in the list (S258; review.md, *The
+  /// list*), which shows it in the code's place.
+  final VoidCallback? onConversation;
+
+  /// The room it leaves under its rows for what stands over its foot, as
+  /// Post review on the phone (round 2's `pfoot`).
+  final double footRoom;
 
   /// The card of a note on the review itself while it stands open under
   /// its row in Threads, [openNote]; and the box of a new one, first in
@@ -632,10 +642,39 @@ class ReviewList extends HookConsumerWidget {
       // It builds only the rows that show, however many files and commits
       // it holds (L236).
       child: GlideScrollView.slivers(
-        padding: const EdgeInsets.fromLTRB(8, 6, 8, 12),
+        padding: EdgeInsets.fromLTRB(8, 6, 8, 12 + footRoom),
         slivers: [
           GlideList(
             children: [
+              // A PR's Conversation first (S258; round 4's `.lv`), how many
+              // comments and reviews it holds at its end.
+              if (review.ofPull)
+                if (onConversation case final onConversation?)
+                  _Row(
+                    key: const ValueKey('conversation'),
+                    label: 'Conversation',
+                    group: null,
+                    selected: shows is ReviewConversationShows,
+                    onTap: onConversation,
+                    leading: Glyph(
+                      Glyphs.thread,
+                      size: 14,
+                      color: palette.ink3,
+                    ),
+                    trailing: switch (review.github?.said) {
+                      final said? when said > 0 => Text(
+                        '$said',
+                        style: TextStyle(
+                          fontFamily: Fonts.mono,
+                          fontSize: FontSizes.xs,
+                          fontWeight: FontWeight.w500,
+                          color: palette.ink4,
+                        ),
+                      ),
+                      _ => null,
+                    },
+                    child: const Text('Conversation'),
+                  ),
               if (progress.all > 0)
                 ReviewProgress(
                   key: const ValueKey(ReviewProgress),

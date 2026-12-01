@@ -42,10 +42,15 @@ class PageBar extends StatelessWidget {
     this.backTip = 'Back to Pages',
     this.listShown = false,
     this.onShownList,
+    this.post,
   });
 
   /// Where its ‹ goes, as its tip says it.
   final String backTip;
+
+  /// What stands last on it, as a PR's review's Post review (S258;
+  /// review.md, *Its head*); none for none.
+  final Widget? post;
 
   /// A review's list button at its start, after ‹, over the list it shows
   /// or hides (n54; round 4's rule 18), on while [listShown]; null for a
@@ -281,6 +286,7 @@ class PageBar extends StatelessWidget {
                         on: noting,
                         onPressed: onNoting,
                       ),
+                    ?post,
                   ],
                 ),
               ),

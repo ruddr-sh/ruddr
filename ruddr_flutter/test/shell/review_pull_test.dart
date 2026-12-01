@@ -1,0 +1,826 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard;
+import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewProgress;
+import 'package:ruddr_flutter/src/shell/review_post.dart' show PostReviewSheet;
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
+
+import '../support/pages.dart' show letPageSettle;
+import '../support/pull_review_fixtures.dart';
+import '../support/pull_reviews.dart';
+import '../support/review_fixtures.dart';
+import '../support/reviews.dart';
+import 'review_itself_test.dart' show itselfLine;
+
+// A PR's review (S258; A190; review.md, *One review for every source*: "A PR
+// only adds its own parts: Conversation, GitHub's threads and Post
+// review"): its list starts with Conversation, which shows the PR as GitHub
+// keeps it in the code's place, its people's faces from GitHub, your review
+// at its foot; Post review stands on its head, faded while nothing waits,
+// and opens its sheet, which lists what leaves in order and as whom, and
+// sends it once on your click.
+
+void main() {
+  group("Given PR #212's review, its Conversation as GitHub keeps it,", () {
+    late FakeBackend backend;
+
+    setUp(() => backend = PullReview.backend());
+
+    testWidgets('when it opens given the window, '
+        "then Conversation is its list's first row, above its progress.", (
+      tester,
+    ) async {
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+
+      expect(
+        tester.getBottomLeft(conversationRow).dy,
+        lessThanOrEqualTo(
+          tester.getTopLeft(inReviewList(find.byType(ReviewProgress))).dy,
+        ),
+      );
+    });
+
+    testWidgets(
+      'when Conversation is clicked in its list, '
+      "then fxschwartz's description, the push, tvaldez's review, the comment and the force push stand in that order.",
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await openConversation(tester);
+
+        final tops = topsOf(tester, [
+          inConversation(
+            find.textContaining('keeps the model you pick', findRichText: true),
+          ),
+          inConversation(find.text('F. Schwartz pushed 1 commit a1a1a1a')),
+          inConversation(
+            find.textContaining('One question on the pick', findRichText: true),
+          ),
+          inConversation(
+            find.textContaining('Answered on the lines', findRichText: true),
+          ),
+          inConversation(find.text('fxschwartz force-pushed to c2c2c2c')),
+        ]);
+        expect(tops, orderedEquals(List.of(tops)..sort()));
+      },
+    );
+
+    testWidgets(
+      'when Conversation is clicked in its list, '
+      "then tvaldez's review is tagged Commented and links its thread on lines 42 to 43 of picker.dart.",
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await openConversation(tester);
+
+        expect(
+          (
+            tag: inConversation(find.text('Commented')).evaluate().length,
+            link: inConversation(
+              find.text(
+                'Lines 42–43  picker.dart · '
+                'Why return when the model is picked already?',
+              ),
+            ).evaluate().length,
+          ),
+          (tag: 1, link: 1),
+        );
+      },
+    );
+
+    testWidgets(
+      "when tvaldez's link to lines 42 to 43 is clicked in Conversation, "
+      "then the code shows the picker's line 42 in Conversation's place.",
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        await openConversation(tester);
+
+        await tester.tap(
+          inConversation(
+            find.textContaining('Lines 42–43', findRichText: true),
+          ),
+        );
+        await letPageSettle(tester);
+
+        expect(
+          (
+            conversation: conversation.evaluate().length,
+            line: codeLine('    if (model == state) return;').evaluate().length,
+          ),
+          (conversation: 0, line: 1),
+        );
+      },
+    );
+
+    testWidgets(
+      'when Conversation is clicked in its list, '
+      "then fxschwartz's face is asked of GitHub at the description's avatar.",
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await openConversation(tester);
+
+        expect(
+          inConversation(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is Image &&
+                  widget.image is NetworkImage &&
+                  (widget.image as NetworkImage).url == PullReview.authorFace,
+            ),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'when Conversation is clicked in its list, '
+      "then each face shows its person's initials while its avatar doesn't load, FX for fxschwartz and TV for tvaldez.",
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await openConversation(tester);
+
+        expect(
+          (
+            fx: inConversation(find.text('FX')).evaluate().length,
+            tv: inConversation(find.text('TV')).evaluate().length,
+          ),
+          (fx: 2, tv: 1),
+        );
+      },
+    );
+
+    testWidgets('when it opens given the window, '
+        'then Post review on its head is faded.', (tester) async {
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+
+      expect(tester.widget<Button>(postOnHead).onPressed, isNull);
+    });
+
+    testWidgets(
+      'when Draft comment is clicked on your review in Conversation, '
+      "then the review's agent is asked for its summary, in your review's summary's thread.",
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        await openConversation(tester);
+
+        await tester.tap(inConversation(find.text('Draft comment')));
+        await letPageSettle(tester);
+
+        expect(
+          [
+            for (final (page, entry) in backend.pageNotes)
+              (page, entry.kind, entry.path, entry.asksDraft),
+          ],
+          [(ReviewPage.id, PageEntryKind.note, 'summary', true)],
+        );
+      },
+    );
+  });
+
+  testWidgets(
+    "Given PR #212's Conversation holding two force pushes by fxschwartz in one second, to c2c2c2c then to a1a1a1a, "
+    'when Conversation is clicked in its list, '
+    'then both force pushes stand in it.',
+    (tester) async {
+      final pushedAt = DateTime.utc(2026, 11, 23, 10);
+      final backend = PullReview.backend(
+        github: ReviewGitHub(
+          talk: [
+            PullReview.description,
+            ReviewTalk(
+              kind: ReviewTalkKind.forcePush,
+              who: 'fxschwartz',
+              at: pushedAt,
+              commits: const [ReviewPage.second],
+            ),
+            ReviewTalk(
+              kind: ReviewTalkKind.forcePush,
+              who: 'fxschwartz',
+              at: pushedAt,
+              commits: const [ReviewPage.first],
+            ),
+          ],
+          threads: [PullReview.thread],
+        ),
+      );
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+
+      await openConversation(tester);
+
+      expect(
+        (
+          first: inConversation(
+            find.text('fxschwartz force-pushed to c2c2c2c'),
+          ).evaluate().length,
+          second: inConversation(
+            find.text('fxschwartz force-pushed to a1a1a1a'),
+          ).evaluate().length,
+        ),
+        (first: 1, second: 1),
+      );
+    },
+  );
+
+  group('Given the review with your summary and a comment on lines 42 to 43 drafted, '
+      "and Post's sheet holding two comments on lines and a reply,", () {
+    late FakeBackend backend;
+
+    setUp(
+      () => backend = PullReview.backend(
+        thread: [
+          ReviewPage.note,
+          PullReview.summaryAsked,
+          PullReview.summaryDrafted,
+          PullReview.lineDrafted,
+        ],
+        sheet: PullReview.sheetOf(),
+      ),
+    );
+
+    testWidgets('when it opens given the window, '
+        'then Post review on its head counts the one comment it sends.', (
+      tester,
+    ) async {
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+
+      expect(
+        tester.getSemantics(
+          inReview(find.bySemanticsLabel(PostReviewSheet.title)),
+        ),
+        isSemantics(
+          label: PostReviewSheet.title,
+          isButton: true,
+          isEnabled: true,
+          value: '1',
+        ),
+      );
+    });
+
+    testWidgets('when Conversation is clicked in its list, '
+        'then your review at its foot holds the summary its agent drafted.', (
+      tester,
+    ) async {
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+
+      await openConversation(tester);
+
+      expect(
+        inConversation(
+          find.textContaining(
+            'The pick reads well; one early return',
+            findRichText: true,
+          ),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+      'when Post review on its head is clicked, '
+      'then its sheet lists the comment on lines 12 to 13, the one on lines 42 to 43, then the reply, in that order.',
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await openPostSheet(tester);
+
+        final tops = topsOf(tester, [
+          inPostSheet(
+            find.textContaining('Watch the pick here', findRichText: true),
+          ),
+          inPostSheet(
+            find.textContaining('Return before keeping it', findRichText: true),
+          ),
+          inPostSheet(
+            find.textContaining(
+              'a second pick of the same model',
+              findRichText: true,
+            ),
+          ),
+        ]);
+        expect(tops, orderedEquals(List.of(tops)..sort()));
+      },
+    );
+
+    testWidgets(
+      'when Post review on its head is clicked, '
+      'then its sheet says it goes as you-there on acme/rocket-sled, and whom GitHub notifies.',
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await openPostSheet(tester);
+
+        expect(
+          inPostSheet(
+            find.text(
+              'As you-there, on acme/rocket-sled. '
+              'GitHub notifies fxschwartz and tvaldez.',
+            ),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'when Post review on its head is clicked, '
+      "then its sheet marks the comment whose file a later commit changes, and says where the review lands.",
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await openPostSheet(tester);
+
+        expect(
+          (
+            touched: inPostSheet(
+              find.text('Its file changed since'),
+            ).evaluate().length,
+            lands: inPostSheet(
+              find.text('Lands on c2c2c2c.'),
+            ).evaluate().length,
+          ),
+          (touched: 1, lands: 1),
+        );
+      },
+    );
+
+    testWidgets(
+      'when Post review is clicked on its sheet twice while GitHub answers, '
+      "then the review is posted once, as a comment with its summary and the sheet's stamp.",
+      (tester) async {
+        final answer = Completer<void>();
+        backend.reviewPostHeld = answer.future;
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        await openPostSheet(tester);
+
+        await tester.tap(postOnSheet);
+        await tester.pump();
+        await tester.tap(postOnSheet, warnIfMissed: false);
+        await tester.pump();
+        answer.complete();
+        await letPageSettle(tester);
+
+        expect(backend.reviewsPosted, [
+          (
+            page: ReviewPage.id,
+            verdict: ReviewVerdict.comment,
+            summary: 'The pick reads well.',
+            stamp: 'stamp-212',
+          ),
+        ]);
+      },
+    );
+
+    testWidgets('when Post review is clicked on its sheet, '
+        'then the sheet closes.', (tester) async {
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+      await openPostSheet(tester);
+
+      await tester.tap(postOnSheet);
+      await letPageSettle(tester);
+
+      expect(postSheet, findsNothing);
+    });
+
+    testWidgets(
+      'when Approve is picked and Post review is clicked on its sheet, '
+      'then the review is posted approving.',
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        await openPostSheet(tester);
+
+        await tester.tap(inPostSheet(find.text('Approve')));
+        await tester.pump();
+        await tester.tap(postOnSheet);
+        await letPageSettle(tester);
+
+        expect(
+          [for (final post in backend.reviewsPosted) post.verdict],
+          [ReviewVerdict.approve],
+        );
+      },
+    );
+  });
+
+  group(
+    'Given the review with a comment drafted, the server refusing its first Post before sending any of it as the pending comments moved, its sheet then read at stamp-213 with its summary drafted again,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = PullReview.backend(
+          thread: [ReviewPage.note, PullReview.lineDrafted],
+          sheet: PullReview.sheetOf(summary: 'The pick reads well.'),
+        );
+        backend.reviewPostRefusals[ReviewPage.id] = [
+          'your pending comments moved on GitHub: Post sent nothing',
+        ];
+        backend.reviewPostSheetsAfter[ReviewPage.id] = PullReview.sheetOf(
+          summary: 'The pick reads well, its early return explained.',
+          stamp: 'stamp-213',
+        );
+      });
+
+      testWidgets('when Post review is clicked on its sheet, '
+          'then the sheet stays open, saying why.', (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        await openPostSheet(tester);
+
+        await tester.tap(postOnSheet);
+        await letPageSettle(tester);
+
+        expect(
+          inPostSheet(
+            find.text(
+              'your pending comments moved on GitHub: Post sent nothing',
+            ),
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets(
+        'when Post review is clicked on its sheet twice, the sheet read again between, '
+        'then the second Post goes with the stamp read again.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await openPostSheet(tester);
+
+          await tester.tap(postOnSheet);
+          await letPageSettle(tester);
+          await tester.tap(postOnSheet);
+          await letPageSettle(tester);
+
+          expect(
+            [for (final post in backend.reviewsPosted) post.stamp],
+            ['stamp-212', 'stamp-213'],
+          );
+        },
+      );
+
+      testWidgets(
+        'when Approve is picked, My review of the changed code written as the summary and Post review clicked on its sheet twice, '
+        'then the second Post goes approving, with the summary you wrote.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await openPostSheet(tester);
+
+          await tester.tap(inPostSheet(find.text('Approve')));
+          await tester.enterText(
+            inPostSheet(find.byType(EditableText)),
+            'My review of the changed code.',
+          );
+          await tester.pump();
+          await tester.tap(postOnSheet);
+          await letPageSettle(tester);
+          await tester.tap(postOnSheet);
+          await letPageSettle(tester);
+
+          expect(
+            [
+              for (final post in backend.reviewsPosted)
+                (post.verdict, post.summary),
+            ],
+            [
+              (ReviewVerdict.approve, 'My review of the changed code.'),
+              (ReviewVerdict.approve, 'My review of the changed code.'),
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        'when Post review is clicked on its sheet twice, its summary left as drafted, '
+        'then the second Post goes with the summary as the sheet opened with it.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await openPostSheet(tester);
+
+          await tester.tap(postOnSheet);
+          await letPageSettle(tester);
+          await tester.tap(postOnSheet);
+          await letPageSettle(tester);
+
+          expect(
+            [for (final post in backend.reviewsPosted) post.summary],
+            ['The pick reads well.', 'The pick reads well.'],
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the review with a comment drafted, the server failing its first Post before any write as GitHub can't be read, "
+    'when Approve is picked, Ready to merge written as the summary and Post review clicked on its sheet twice, '
+    'then the second Post goes approving, with the summary you wrote.',
+    (tester) async {
+      final backend = PullReview.backend(
+        thread: [ReviewPage.note, PullReview.lineDrafted],
+        sheet: PullReview.sheetOf(summary: 'The pick reads well.'),
+      );
+      backend.reviewPostRefusals[ReviewPage.id] = [
+        "GitHub can't be read: connection reset",
+      ];
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+      await openPostSheet(tester);
+
+      await tester.tap(inPostSheet(find.text('Approve')));
+      await tester.enterText(
+        inPostSheet(find.byType(EditableText)),
+        'Ready to merge.',
+      );
+      await tester.pump();
+      await tester.tap(postOnSheet);
+      await letPageSettle(tester);
+      await tester.tap(postOnSheet);
+      await letPageSettle(tester);
+
+      expect(
+        [
+          for (final post in backend.reviewsPosted)
+            (post.verdict, post.summary),
+        ],
+        [
+          (ReviewVerdict.approve, 'Ready to merge.'),
+          (ReviewVerdict.approve, 'Ready to merge.'),
+        ],
+      );
+    },
+  );
+
+  group(
+    'Given the review with a comment drafted, the server refusing its first Post as GitHub took the review but not its reply, its sheet then holding the reply alone,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = PullReview.backend(
+          thread: [ReviewPage.note, PullReview.lineDrafted],
+          sheet: PullReview.sheetOf(),
+        );
+        backend.reviewPostRefusals[ReviewPage.id] = [
+          'GitHub took your review, but not your reply on picker.dart 43: '
+              'try again. It and the replies after it stay drafts',
+        ];
+        backend.reviewPostSheetsAfter[ReviewPage.id] = PullReview.sheetOf(
+          comments: const [],
+          summary: null,
+          stamp: 'reply-alone',
+        );
+      });
+
+      testWidgets(
+        'when Approve is picked, Ready to merge written as the summary and Post review clicked on its sheet twice, '
+        'then the second Post goes approving, with the summary you wrote, to the sheet read again.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await openPostSheet(tester);
+
+          await tester.tap(inPostSheet(find.text('Approve')));
+          await tester.enterText(
+            inPostSheet(find.byType(EditableText)),
+            'Ready to merge.',
+          );
+          await tester.pump();
+          await tester.tap(postOnSheet);
+          await letPageSettle(tester);
+          await tester.tap(postOnSheet);
+          await letPageSettle(tester);
+
+          expect(
+            [
+              for (final post in backend.reviewsPosted)
+                (post.verdict, post.summary, post.stamp),
+            ],
+            [
+              (ReviewVerdict.approve, 'Ready to merge.', 'stamp-212'),
+              (ReviewVerdict.approve, 'Ready to merge.', 'reply-alone'),
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given the review with a comment drafted, the server's answer to its first Post lost on its way after 30 seconds,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = PullReview.backend(
+          thread: [ReviewPage.note, PullReview.lineDrafted],
+          sheet: PullReview.sheetOf(),
+        );
+        backend.reviewPostRefusals[ReviewPage.id] = [
+          TimeoutException('reviews.post', const Duration(seconds: 30)),
+        ];
+      });
+
+      testWidgets(
+        'when Post review is clicked on its sheet, '
+        "then the sheet stays open, saying the server didn't answer in 30 s.",
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await openPostSheet(tester);
+
+          await tester.tap(postOnSheet);
+          await letPageSettle(tester);
+
+          expect(
+            inPostSheet(find.text("The server didn't answer in 30 s")),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets('when Post review is clicked on its sheet, '
+          'then its sheet is read again.', (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        await openPostSheet(tester);
+
+        await tester.tap(postOnSheet);
+        await letPageSettle(tester);
+
+        expect(backend.reviewPostSheetReads[ReviewPage.id], 2);
+      });
+
+      testWidgets(
+        'when Approve is picked, Ready to merge written as the summary and Post review clicked on its sheet twice, '
+        'then the second Post goes approving, with the summary you wrote.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await openPostSheet(tester);
+
+          await tester.tap(inPostSheet(find.text('Approve')));
+          await tester.enterText(
+            inPostSheet(find.byType(EditableText)),
+            'Ready to merge.',
+          );
+          await tester.pump();
+          await tester.tap(postOnSheet);
+          await letPageSettle(tester);
+          await tester.tap(postOnSheet);
+          await letPageSettle(tester);
+
+          expect(
+            [
+              for (final post in backend.reviewsPosted)
+                (post.verdict, post.summary),
+            ],
+            [
+              (ReviewVerdict.approve, 'Ready to merge.'),
+              (ReviewVerdict.approve, 'Ready to merge.'),
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the review with your note on it, its line in the chat, the review itself still on its way, '
+    "when its note's line is clicked in the chat, and the review comes, "
+    'then the note stands open at the top of Conversation.',
+    (tester) async {
+      // Held in the test's own time, which its pumps move.
+      final arrives = Completer<void>();
+      final backend = ReviewPage.backend(
+        row: ReviewPage.row.copyWith(sentUpTo: 9),
+        view: ReviewPage.viewOf([ReviewPage.itselfNote]),
+        lines: [ReviewPage.itselfLine],
+        review: PullReview.reviewOf(),
+      )..reviewsHeld = arrives.future;
+      await startWithReview(tester, backend);
+
+      await tester.tap(itselfLine);
+      await letPageSettle(tester);
+      arrives.complete();
+      await letPageSettle(tester);
+
+      expect(inConversation(find.byType(NoteCard)), findsOneWidget);
+    },
+  );
+
+  group(
+    "Given the review with a comment drafted, its sheet read as fxschwartz, the PR's author,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PullReview.backend(
+          thread: [ReviewPage.note, PullReview.lineDrafted],
+          sheet: PullReview.sheetOf(login: 'fxschwartz'),
+        ),
+      );
+
+      testWidgets(
+        'when Post review on its head is clicked, '
+        'then its sheet offers Comment alone, saying a PR of yours posts as a comment.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+
+          await openPostSheet(tester);
+
+          expect(
+            (
+              approve: inPostSheet(find.text('Approve')).evaluate().length,
+              says: inPostSheet(
+                find.text('A PR of yours posts as a comment'),
+              ).evaluate().length,
+            ),
+            (approve: 0, says: 1),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given your review begun on GitHub with one comment, its sheet landing 2 commits behind the head, one draft here waiting behind it,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PullReview.backend(
+          thread: [ReviewPage.note, PullReview.lineDrafted],
+          github: PullReview.githubOf(
+            pending: const ReviewPending(
+              id: 77,
+              commit: ReviewPage.first,
+              comments: [PullReview.firstComment],
+            ),
+          ),
+          sheet: PullReview.sheetOf(
+            comments: const [PullReview.firstComment],
+            replies: const [],
+            pendingId: 77,
+            past: 2,
+            waiting: 1,
+          ),
+        ),
+      );
+
+      testWidgets(
+        'when Post review on its head is clicked, '
+        'then its sheet says where it lands, and that the draft here waits for your next Post review.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+
+          await openPostSheet(tester);
+
+          expect(
+            (
+              lands: inPostSheet(
+                find.text('Lands on c2c2c2c, 2 commits behind the head.'),
+              ).evaluate().length,
+              waits: inPostSheet(
+                find.text(
+                  'Your review begun on GitHub goes first; 1 draft here '
+                  'waits for your next Post review.',
+                ),
+              ).evaluate().length,
+            ),
+            (lands: 1, waits: 1),
+          );
+        },
+      );
+    },
+  );
+}

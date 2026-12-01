@@ -1,15 +1,18 @@
 import 'package:flutter/foundation.dart';
-import 'package:ruddr_client/review_notes.dart' show reviewItselfPath;
+import 'package:ruddr_client/review_notes.dart'
+    show reviewItselfPath, reviewSummaryPath;
 
 import 'code_blame.dart' show CodeLanded;
 import 'code_symbols.dart';
 import 'files.dart' show fileLinesOf;
 import 'highlight.dart';
 import 'page.dart';
+import 'review_github.dart';
 import 'state.dart' show UnitStatus;
 
 export 'code_blame.dart';
 export 'code_symbols.dart';
+export 'review_github.dart';
 
 // A review as the app draws it (S115; review.md, *Round 2: Ruddr's own* and
 // *Built in Ruddr*): a page of its chat, of the review kind, its files and
@@ -1065,9 +1068,15 @@ class Review implements ReviewHead {
     this.wslDistro,
     this.linesFailed = const {},
     this.lensesFailed = const {},
+    this.github,
   });
 
   final PageId page;
+
+  /// A PR's own parts (S258): its Conversation, GitHub's threads on its
+  /// lines and your review begun on GitHub, as gh last read them; none
+  /// before a read, and for a review of no PR.
+  final ReviewGitHub? github;
 
   /// Why the lines of each of its files whose reading failed couldn't be
   /// read (S224), by its path; and each commit's lens's, by its key: each
@@ -1200,6 +1209,7 @@ class Review implements ReviewHead {
     List<ReviewCommit>? commits,
     Map<String, Object>? linesFailed,
     Map<String, Object>? lensesFailed,
+    ReviewGitHub? github,
   }) => Review(
     page: page,
     source: source,
@@ -1221,10 +1231,21 @@ class Review implements ReviewHead {
     wslDistro: wslDistro,
     linesFailed: linesFailed ?? this.linesFailed,
     lensesFailed: lensesFailed ?? this.lensesFailed,
+    github: github ?? this.github,
   );
 
   /// It where [state] stands, as a move of its state tells.
   Review standing(ReviewState state) => _with(state: state);
+
+  /// It with its PR's own parts as gh read them again, [github], as a
+  /// `github` event tells (S258); as it is for none, as a new head's event
+  /// carries none.
+  Review withGitHub(ReviewGitHub? github) =>
+      github == null || github == this.github ? this : _with(github: github);
+
+  /// Whether it is a PR's, whose own parts Conversation and Post review
+  /// show (S258).
+  bool get ofPull => source == ReviewSource.pr;
 
   /// It with its file at [path]'s [read] code, as a `code` event tells.
   Review withCode(String path, ReviewFileCode read) =>
@@ -1456,7 +1477,8 @@ class Review implements ReviewHead {
       other.path == path &&
       other.wslDistro == wslDistro &&
       setEquals(other.linesFailed.keys.toSet(), linesFailed.keys.toSet()) &&
-      setEquals(other.lensesFailed.keys.toSet(), lensesFailed.keys.toSet());
+      setEquals(other.lensesFailed.keys.toSet(), lensesFailed.keys.toSet()) &&
+      other.github == github;
 
   @override
   int get hashCode => Object.hash(
@@ -1479,6 +1501,7 @@ class Review implements ReviewHead {
     wslDistro,
     Object.hashAllUnordered(linesFailed.keys),
     Object.hashAllUnordered(lensesFailed.keys),
+    github,
   );
 }
 
@@ -1503,12 +1526,135 @@ String reviewPathOf(String file, int first, int last) =>
 /// no commit and no element.
 bool onReviewItself(String path) => path == reviewItselfPath;
 
+/// Whether a PR's review's note on [path] is your review's summary's
+/// thread (S258), where Draft comment on your review asks for its summary:
+/// on no lines, no commit and no element.
+bool onReviewSummary(String path) => path == reviewSummaryPath;
+
+/// What a draft for GitHub in a PR's review's note's thread is (S258), by
+/// what its note is on: a reply in a thread of GitHub's, a comment on your
+/// note's lines, or your review's summary.
+enum ReviewDraftKind { reply, line, summary }
+
+/// What a draft in [note]'s thread is on GitHub, as the server reads it;
+/// none for a note on the review itself, where none stands.
+ReviewDraftKind? reviewDraftKindOf(PageEntry note) => switch (note) {
+  PageEntry(github: _?) => ReviewDraftKind.reply,
+  PageEntry(:final path?) when onReviewSummary(path) => ReviewDraftKind.summary,
+  PageEntry(:final path?, :final address?)
+      when address.isNotEmpty && reviewLinesOf(path) != null =>
+    ReviewDraftKind.line,
+  _ => null,
+};
+
+/// Each draft for GitHub of a PR's review's [thread] (S258), by its note's
+/// id, as the server reads them: the latest draft in its note's thread
+/// after its last discard, or after the post that sent it; none for a
+/// note the thread no longer holds, as one you deleted.
+Map<String, PageEntry> reviewDraftsOf(List<PageEntry> thread) {
+  final notes = {
+    for (final entry in thread)
+      if (entry.kind == PageEntryKind.note) ?entry.id,
+  };
+  final drafts = <String, PageEntry>{};
+  for (final entry in thread) {
+    final note = entry.note;
+    if (note == null) continue;
+    switch (entry.kind) {
+      case PageEntryKind.draft:
+        drafts[note] = entry;
+      case PageEntryKind.discard:
+        drafts.remove(note);
+      case PageEntryKind.posted:
+        // Only the draft it sent: one written while it went stays.
+        final sent = entry.sent;
+        if (sent == null || drafts[note]?.id == sent) drafts.remove(note);
+      default:
+        break;
+    }
+  }
+  drafts.removeWhere((note, _) => !notes.contains(note));
+  return drafts;
+}
+
+/// What Post review sends of a PR's review as it stands (S258; review.md,
+/// *Its head*), as its button counts it: the comments on lines of your
+/// review begun on GitHub, else your drafts on lines here, which wait
+/// behind such a review; your replies drafted in GitHub's threads; whether
+/// your summary is drafted; and whether a review begun on GitHub stands.
+@immutable
+class ReviewToPost {
+  const ReviewToPost({
+    this.comments = 0,
+    this.replies = 0,
+    this.summary = false,
+    this.pending = false,
+  });
+
+  /// What [review] sends with the drafts of its page's [thread]
+  /// ([reviewDraftsOf]).
+  factory ReviewToPost.of(Review review, List<PageEntry> thread) {
+    final notes = {
+      for (final entry in thread)
+        if (entry.kind == PageEntryKind.note) ?entry.id: entry,
+    };
+    var lines = 0;
+    var replies = 0;
+    var summary = false;
+    for (final note in reviewDraftsOf(thread).keys) {
+      switch (notes[note]) {
+        case final entry? when reviewDraftKindOf(entry) != null:
+          switch (reviewDraftKindOf(entry)!) {
+            case ReviewDraftKind.line:
+              lines++;
+            case ReviewDraftKind.reply:
+              replies++;
+            case ReviewDraftKind.summary:
+              summary = true;
+          }
+        default:
+          break;
+      }
+    }
+    final pending = review.github?.pending;
+    return ReviewToPost(
+      comments: pending?.comments.length ?? lines,
+      replies: replies,
+      summary: summary,
+      pending: pending != null,
+    );
+  }
+
+  final int comments;
+  final int replies;
+  final bool summary;
+  final bool pending;
+
+  /// How many comments on lines and replies it sends.
+  int get count => comments + replies;
+
+  /// Whether anything waits for Post review: with nothing, it's faded.
+  bool get waits => count > 0 || summary || pending;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReviewToPost &&
+      other.comments == comments &&
+      other.replies == replies &&
+      other.summary == summary &&
+      other.pending == pending;
+
+  @override
+  int get hashCode => Object.hash(comments, replies, summary, pending);
+}
+
 /// What a review's note is on, as its card and its line say it: its file's
-/// name and its lines, as `sync_streams.dart 58–60`, or the review, for
-/// one on the review itself.
+/// name and its lines, as `sync_streams.dart 58–60`, the review, for one on
+/// the review itself, or your review, for your review's summary's (S258).
 String reviewLinesLabel(String path) => switch (reviewLinesOf(path)) {
   (:final file, :final first, :final last) =>
     '${file.split('/').last} ${first == last ? '$first' : '$first–$last'}',
   null when onReviewItself(path) => 'the review',
+  null when onReviewSummary(path) => 'your review',
   null => path,
 };

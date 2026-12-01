@@ -33,6 +33,7 @@ import 'decision_view.dart' show BackButtonGhost;
 import 'decisions_state.dart';
 import 'files_state.dart' show FilesTree;
 import 'list_groups.dart' show ChangedLines;
+import 'margin.dart' show CardShift;
 import 'mentions.dart';
 import 'page_pane.dart';
 import 'pages_state.dart';
@@ -45,9 +46,11 @@ import 'code_texts.dart';
 import 'code_wrap.dart';
 import 'code_peek.dart';
 import 'review_code.dart';
+import 'review_conversation.dart';
 import 'review_go_to.dart';
 import 'review_history.dart';
 import 'review_list.dart';
+import 'review_post.dart';
 import 'review_state.dart';
 import 'vs_code.dart';
 import 'window_keys.dart' show Keys;
@@ -117,6 +120,10 @@ class ReviewPane extends ConsumerStatefulWidget {
 /// file stood at, that file's folder's in a chat's work ([Review.endsOf]),
 /// and what the code showed.
 typedef _PeekAt = ({String asked, String head, ReviewShows? shows});
+
+/// The room Post review takes over the phone's list's foot (round 2's
+/// `pfoot`): its height and the room under it.
+const _phoneFootRoom = 42.0 + 12;
 
 class _ReviewPaneState extends ConsumerState<ReviewPane>
     with TickerProviderStateMixin, CodePeeks<ReviewPane, _PeekAt> {
@@ -766,18 +773,42 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// The list on Threads, shown, once the thread open, [_threadOpen], is
   /// one on the review itself, which opens there under its row, as one on
   /// lines opens under its lines, whatever opened it, each time it does; as
-  /// [notes] have it.
+  /// [notes] have it. A PR's opens at Conversation's top instead, which
+  /// shows (review.md, *Note*), once the review is in to say it's a PR's.
   void _showItsThread(List<PageNote> notes) {
     final open = _threadOpen;
     final shown = (open, widget.goes);
     if (shown == _threadShown) return;
     final note = notes.where((each) => each.id == open).firstOrNull;
     if (open != null && note == null) return;
+    // Where it opens waits for the review, whose source says it.
+    if (note != null &&
+        onReviewItself(note.path) &&
+        !ref.read(reviewProvider(widget.page)).hasValue) {
+      return;
+    }
     _threadShown = shown;
     if (note == null || !onReviewItself(note.path)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _threadOpen == open) _showThreads();
+      if (mounted && _threadOpen == open) _showItselfThreads();
     });
+  }
+
+  /// Whether the review is a PR's, whose threads on the review itself, and
+  /// Note's box, stand at Conversation's top (S258; review.md, *Note*).
+  bool get _ofPull =>
+      ref.read(reviewProvider(widget.page)).value?.ofPull ?? false;
+
+  /// Shows where the threads on the review itself stand: Conversation, a
+  /// PR's, else the list on Threads.
+  void _showItselfThreads() {
+    if (!_ofPull) return _showThreads();
+    final places = ref.read(reviewPlaceProvider(widget.page).notifier);
+    if (ref.read(reviewPlaceProvider(widget.page)).shows
+        is! ReviewConversationShows) {
+      places.showConversation();
+    }
+    _foldBesideChat();
   }
 
   /// Turns the list to Threads and shows it, beside the code given the
@@ -1409,9 +1440,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }
 
   /// Note, on the bar: starts a note on the review itself, its box first
-  /// in the list's Threads, focused, the list showing on Threads, or in
-  /// the phone's sheet over its threads; or puts it away while it's
-  /// written.
+  /// in the list's Threads, focused, the list showing on Threads, or at
+  /// Conversation's top on a PR's review, Conversation showing (review.md,
+  /// *Note*); or in the phone's sheet over its threads; or puts it away
+  /// while it's written.
   void _noteOnItself() {
     if (_composing && _newOnItself) return _closeComposer();
     if (ref.read(agentPageProvider(widget.page))?.dropped ?? false) return;
@@ -1430,7 +1462,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final panel = ref.read(sidePanelProvider.notifier);
     if (widget.shows is! PageList) panel.focusOnPage(const PageList());
     if (_phone) return;
-    _showThreads();
+    _showItselfThreads();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _composing) _focus.requestFocus();
     });
@@ -2552,6 +2584,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       toSend: ref.watch(pageNotesToSendProvider(widget.page)),
       title: review == null ? null : reviewTitleOf(review),
       detail: review == null ? '' : reviewHeadOf(review),
+      // A PR's Post review, last (S258; review.md, *Its head*).
+      post: review?.ofPull ?? false
+          ? PostReviewButton(page: widget.page)
+          : null,
       lens: since == null && landed.isEmpty
           ? null
           : Row(
@@ -2787,6 +2823,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       child: switch ((shows, review)) {
                         (ReviewHistoryShows(:final commit), final review?) =>
                           _historyOf(review, commit),
+                        // A PR's Conversation in the code's place (S258).
+                        (ReviewConversationShows(), final review?) =>
+                          _conversationOf(review, notes, agent),
                         // Its lens on its way (S224), its code fading in as
                         // it comes.
                         _ when lensWait != null => KeyedSubtree(
@@ -2873,11 +2912,19 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               // One on the review itself opens under its row, in the list.
               if (!_onItself(note)) _foldBesideChat();
             },
-            cardOf: _phone ? null : _cardInList,
-            newNote: !_phone && _composing && _newOnItself
+            // A PR's threads on the review itself, and Note's box, stand at
+            // Conversation's top (S258; review.md, *Note*).
+            cardOf: _phone || review.ofPull ? null : _cardInList,
+            newNote: !_phone && !review.ofPull && _composing && _newOnItself
                 ? _newOnItselfInList(agent)
                 : null,
             yourMarks: _yourMarks,
+            onConversation: () {
+              places.showConversation();
+              _foldBesideChat();
+            },
+            // Post review stands over the phone's list's foot.
+            footRoom: _phone && review.ofPull ? _phoneFootRoom : 0,
           );
     final Widget body = LayoutBuilder(
       builder: (context, room) {
@@ -3098,6 +3145,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               review,
               commit,
             ),
+            // A PR's Conversation in the code's place (S258).
+            (ReviewConversationShows(), final review?) => _conversationOf(
+              review,
+              notes,
+              agent,
+            ),
             // Its lens on its way (S224), as on the desktop.
             _ when lensWait != null => _LensWait(wait: lensWait, chat: ofChat),
             _ => ListenableBuilder(
@@ -3210,7 +3263,25 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                           child: shows == null
                               ? KeyedSubtree(
                                   key: const ValueKey('list'),
-                                  child: list,
+                                  // A PR's Post review over its foot (round
+                                  // 2's `pfoot`).
+                                  child: review?.ofPull ?? false
+                                      ? Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            list,
+                                            Positioned(
+                                              left: 12,
+                                              right: 12,
+                                              bottom: 12,
+                                              child: PostReviewButton(
+                                                page: widget.page,
+                                                wide: true,
+                                              ),
+                                            ),
+                                          ],
+                                        )
+                                      : list,
                                 )
                               : KeyedSubtree(
                                   key: const ValueKey('code'),
@@ -3374,6 +3445,75 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
     place.showFile(file.path);
     _onceShown = (again: again, read: _reads.begin(#onceShown), file: true);
+  }
+
+  /// A PR's Conversation in the code's place (S258; review.md, *The
+  /// list*), its threads on the review itself at its top, each folded to
+  /// its line, the one open whole, and Note's box first while it's written
+  /// (review.md, *Note*); a review's link to one of GitHub's threads takes
+  /// the code to its lines ([_goToGitHubThread]).
+  Widget _conversationOf(Review review, List<PageNote> notes, String? agent) {
+    final panel = ref.read(sidePanelProvider.notifier);
+    return ReviewConversation(
+      review: review,
+      // On the phone, they stand in the page's sheet, as A103 built them.
+      top: [
+        if (_composing && _newOnItself && !_phone)
+          KeyedSubtree(
+            key: const ValueKey(('itself', 'new')),
+            child: _newOnItselfInList(agent),
+          ),
+        for (final note in notes)
+          if (!_phone &&
+              onReviewItself(note.path) &&
+              (note.open || note.id == _threadOpen))
+            // Folded to its line, or whole once open, gliding to its
+            // height as one cross-fades into the other (motion.md).
+            KeyedSubtree(
+              key: ValueKey(('itself', note.id)),
+              child: CardShift(
+                child: note.id == _threadOpen
+                    ? KeyedSubtree(
+                        key: const ValueKey('card'),
+                        child: Padding(
+                          padding: const EdgeInsets.only(
+                            top: ReviewThreadInline.cardTop,
+                            bottom: ReviewThreadInline.cardBottom,
+                          ),
+                          child: _cardOf(note),
+                        ),
+                      )
+                    : KeyedSubtree(
+                        key: const ValueKey('fold'),
+                        child: NoteFold(
+                          page: widget.page,
+                          note: note,
+                          onOpen: () =>
+                              panel.focusOnPage(PageNoteShows(note.id)),
+                        ),
+                      ),
+              ),
+            ),
+      ],
+      onThread: _goToGitHubThread,
+    );
+  }
+
+  /// Takes the code to [thread]'s lines, one of GitHub's a review in
+  /// Conversation links to, its file showing whole, its lines pulsing as it
+  /// lands on them.
+  void _goToGitHubThread(ReviewGitHubThread thread) {
+    final line = thread.line;
+    if (line == null) return;
+    final lines = (
+      file: thread.path,
+      first: thread.startLine ?? line,
+      last: line,
+      side: thread.side,
+    );
+    void go() => _goToLines(lines, again: go, pulses: true);
+    _codeFocus.requestFocus();
+    go();
   }
 
   /// History in the code's place (A154), [commit] open in it, by its id
@@ -3737,9 +3877,27 @@ class _CodeHead extends StatelessWidget {
         if (since != null && onSince != null) {
           news = (count: since.count, onPressed: onSince!);
         }
+      // The PR on GitHub and the people in its Conversation (S258; round
+      // 4's `.cnv-h`).
+      case ReviewConversationShows():
+        what = (
+          name: 'Conversation',
+          style: strong.copyWith(fontFamily: Fonts.ui),
+          rest: [
+            if (pullNumberOf(review?.url) case final number?)
+              '#$number on GitHub',
+            if (talkersOf(review?.github) case final people
+                when people.isNotEmpty)
+              namesLabel(people),
+          ].join(' · '),
+        );
       case null:
         what = null;
     }
+    // History and Conversation stand in the code's place, with no code to
+    // wrap nor a file to open.
+    final codeless =
+        shows is ReviewHistoryShows || shows is ReviewConversationShows;
     final onBack = this.onBack;
     return Container(
       height: phone ? _phoneHeight : marginHead,
@@ -3761,7 +3919,7 @@ class _CodeHead extends StatelessWidget {
             Expanded(
               child: what == null
                   ? const SizedBox.shrink()
-                  : path != null && shows is! ReviewHistoryShows
+                  : path != null && !codeless
                   ? Row(
                       spacing: 8,
                       children: [
@@ -3836,9 +3994,8 @@ class _CodeHead extends StatelessWidget {
             // Wrap, then its button, its icon alone where the code is
             // narrow, as docked beside its threads; History has no code to
             // wrap, nor a file to open.
-            if (what != null && shows is! ReviewHistoryShows)
-              CodeWrapButton(phone: phone),
-            if (vsCode case final vsCode? when shows is! ReviewHistoryShows)
+            if (what != null && !codeless) CodeWrapButton(phone: phone),
+            if (vsCode case final vsCode? when !codeless)
               VsCodeButton(link: vsCode.link, line: vsCode.line),
             if (news case (:final count, :final onPressed))
               // Its count's lenses read as it shows (S224).
