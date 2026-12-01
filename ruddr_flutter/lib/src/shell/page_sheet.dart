@@ -657,6 +657,7 @@ class SheetThread extends HookConsumerWidget {
             // At its foot, it follows what comes in (L69).
             child: FollowsFoot(
               entries: found.thread.length,
+              calls: _callsIn(found),
               padding: const EdgeInsets.fromLTRB(
                 _onSheetSide,
                 _onSheetTop,

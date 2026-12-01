@@ -11,7 +11,7 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/model/shortcuts.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
-import 'package:ruddr_flutter/src/shell/jump_button.dart';
+import 'package:ruddr_flutter/src/widgets/jump_button.dart';
 import 'package:ruddr_flutter/src/shell/staged_tab.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';

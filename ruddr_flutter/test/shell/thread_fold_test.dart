@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/chat_name.dart' show NameField;
-import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadCardLook;
 import 'package:ruddr_flutter/src/shell/decision_thread.dart' show CardOn;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show ListSection;

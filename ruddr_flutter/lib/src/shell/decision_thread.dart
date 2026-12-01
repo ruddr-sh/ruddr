@@ -27,11 +27,11 @@ import 'box_lists.dart' show BoxLists;
 import 'composer.dart';
 import 'composer_images.dart' show composerImagesProvider, keptImagesOf;
 import 'decision_field.dart';
-import 'decision_text.dart';
 import 'info_run.dart';
 import 'mentions.dart' show mentionMarksProvider;
 import 'pages_state.dart';
 import 'team.dart';
+import 'message_frame.dart';
 import 'thread_view.dart' show MessageWords;
 import 'time.dart';
 
@@ -339,7 +339,11 @@ class _EntryOf extends StatelessWidget {
           null => '',
         },
         at: stampLabel(entry.at, now),
-        words: entry.text,
+        words: AgentMessage(
+          id: entry.id ?? '',
+          at: entry.at,
+          text: entry.text ?? '',
+        ),
       ),
       DecisionEntryKind.patch => Padding(
         padding: const EdgeInsets.only(left: 2),
@@ -382,6 +386,15 @@ class _EntryOf extends StatelessWidget {
   }
 }
 
+/// The entries of [view]'s thread that call you, as an agent's message does
+/// in a chat's ([callsYou]), by their keys: its agent's replies, one that
+/// came in while you read above marking To the latest with its dot
+/// ([FollowsFoot.calls]).
+Set<Object> callsIn(DecisionView view) => {
+  for (final entry in view.thread)
+    if (entry.kind == DecisionEntryKind.reply) (entry.kind, entry.id, entry.at),
+};
+
 /// What a note is pinned to, as its chip in the thread says it: `on A`,
 /// `on the question`, or the capture's name.
 String pinnedLabel(String pin) =>
@@ -411,13 +424,15 @@ String blockLabel(String? block) => switch (block) {
   null => 'a block',
 };
 
-/// Your words or the agent's in a decision's thread or a page's note's (the
-/// decisions page's `.tn`): who, 20 px, beside a line with their name,
-/// when, and what a note is pinned to or an answer picked, then what a
-/// note is on in its page, when it says, and then the words: yours in a
-/// bubble of your colour, drawn as your messages are ([MessageWords]), a
-/// table too, the images they carried under them, and the agent's on the
-/// page, as the decision's own words are.
+/// Your words or the agent's in a decision's thread (the decisions page's
+/// `.tn`): who, 20 px, beside a line with their name, when, and what a note
+/// is pinned to or an answer picked, then what a note is on in its page,
+/// when it says, and then the words, drawn as the chat's are
+/// ([MessageWords]; threads.md, *One core*; A187): yours in a bubble of
+/// your colour, the images they carried under them, and the agent's on the
+/// page. The chat's frame is around them ([MessageFrame]): their Copy shows
+/// after that line as the pointer rests on them, or once a tap marks them
+/// on the phone, a code block's own Copy with it.
 class ThreadTalk extends StatelessWidget {
   const ThreadTalk({
     super.key,
@@ -445,8 +460,8 @@ class ThreadTalk extends StatelessWidget {
   /// question's note from its page, as `On “Flags 2”`.
   final Widget? on;
 
-  /// The agent's words, Markdown.
-  final String? words;
+  /// The agent's words, Markdown, as its message.
+  final AgentMessage? words;
 
   /// What stands in the words' place while you edit them: the box they
   /// were written in (S136; [WaitingToSend]).
@@ -462,14 +477,39 @@ class ThreadTalk extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final meta = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     final yours = this.yours;
     final words = switch (yours) {
       (:final message, chat: _) => message.text,
-      null => this.words ?? '',
+      null => this.words?.text ?? '',
     };
-    final text = words.trim().isEmpty && (yours?.message.images.isEmpty ?? true)
+    final shown =
+        box == null &&
+        (words.trim().isNotEmpty ||
+            (yours?.message.images.isNotEmpty ?? false));
+    if (!shown) return _talk(context, null);
+    return MessageFrame(
+      text: words,
+      child: Builder(
+        builder: (context) =>
+            FramedMessage(child: _talk(context, MessageFrame.of(context))),
+      ),
+    );
+  }
+
+  Widget _talk(BuildContext context, MessageFrameState? frame) {
+    final palette = Palette.of(context);
+    final meta = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    final yours = this.yours;
+    // Its Copy stands after the last of its line's items, where that line
+    // ends, however a long name wraps it, never over what a note is pinned
+    // to.
+    List<Widget> lasts(List<Widget> items) => [
+      for (final (index, item) in items.indexed)
+        index == items.length - 1 && frame != null
+            ? KeyedSubtree(key: frame.time, child: item)
+            : item,
+    ];
+    final text = frame == null
         ? null
         : DefaultTextStyle.merge(
             style: TextStyle(
@@ -477,15 +517,17 @@ class ThreadTalk extends StatelessWidget {
               height: 1.5,
               color: palette.ink,
             ),
-            // Your bubble is as wide as your words, as your message's is,
-            // which MessageWords can tell and a decision's table can't.
-            child: switch (yours) {
-              (:final chat, :final message) => MessageWords(
+            child: switch ((yours, words)) {
+              ((:final chat, :final message), _) => MessageWords(
                 chat: chat,
                 blocks: [message],
                 onPage: false,
               ),
-              null => UnreadLead(unread: unread, child: DecisionText(words)),
+              (null, final words?) => UnreadLead(
+                unread: unread,
+                child: MessageWords(chat: null, blocks: [words], onPage: true),
+              ),
+              (null, null) => const SizedBox.shrink(),
             },
           );
     return Row(
@@ -510,29 +552,35 @@ class ThreadTalk extends StatelessWidget {
                       color: palette.ink2,
                     ),
                   ),
-                  Text(at, style: meta),
-                  ?chip,
-                  if (saw case final saw?) Text(saw, style: meta),
+                  ...lasts([
+                    Text(at, style: meta),
+                    ?chip,
+                    if (saw case final saw?) Text(saw, style: meta),
+                  ]),
                 ],
               ),
               ?on,
               if (box case final box?)
                 box
               else if (text != null)
-                yours != null
-                    ? Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: palette.me,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        // As wide as your words are, as your messages' are.
-                        child: IntrinsicWidth(child: text),
-                      )
-                    : text,
+                KeyedSubtree(
+                  key: frame?.marks,
+                  child: yours != null
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.me,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          // As wide as your words are, as your messages'
+                          // are.
+                          child: IntrinsicWidth(child: text),
+                        )
+                      : text,
+                ),
             ],
           ),
         ),
@@ -700,78 +748,88 @@ class WaitingToSend extends HookConsumerWidget {
       return null;
     }, [waits]);
 
-    return MouseRegion(
-      onEnter: (_) => hovered.value = true,
-      onExit: (_) => hovered.value = false,
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: waits ? () => tapped.value = !tapped.value : null,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            PendingDim(
-              on: dims,
-              child: edits
-                  ? edit.shows(
-                      NoteEditBox(
-                        draft: edit.draft,
-                        takesImages: edit.images != null,
-                        lists: edit.lists,
-                        onKeep: (words, images, chips) async {
-                          await edit.keep(words, images, chips);
-                          if (context.mounted) editing.value = false;
-                        },
-                        onLeave: leave,
-                      ),
-                    )
-                  : child,
-            ),
-            Fold(
-              child: said == null
-                  ? null
-                  : Padding(
-                      padding: EdgeInsetsDirectional.only(
-                        start: indent,
-                        top: 2,
-                      ),
-                      child: Row(
-                        spacing: 6,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              said,
-                              maxLines: 1,
-                              softWrap: false,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: FontSizes.xs,
-                                color: palette.ink3,
+    // On the phone, a tap on words the chat's frame draws marks them, with
+    // their Copy, and shows Edit and Delete with it; one elsewhere puts
+    // them away with the mark (A187).
+    return NotificationListener<MessageMarked>(
+      onNotification: (marked) {
+        if (waits) tapped.value = marked.marked;
+        return false;
+      },
+      child: MouseRegion(
+        onEnter: (_) => hovered.value = true,
+        onExit: (_) => hovered.value = false,
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: waits ? () => tapped.value = !tapped.value : null,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PendingDim(
+                on: dims,
+                child: edits
+                    ? edit.shows(
+                        NoteEditBox(
+                          draft: edit.draft,
+                          takesImages: edit.images != null,
+                          lists: edit.lists,
+                          onKeep: (words, images, chips) async {
+                            await edit.keep(words, images, chips);
+                            if (context.mounted) editing.value = false;
+                          },
+                          onLeave: leave,
+                        ),
+                      )
+                    : child,
+              ),
+              Fold(
+                child: said == null
+                    ? null
+                    : Padding(
+                        padding: EdgeInsetsDirectional.only(
+                          start: indent,
+                          top: 2,
+                        ),
+                        child: Row(
+                          spacing: 6,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                said,
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: FontSizes.xs,
+                                  color: palette.ink3,
+                                ),
                               ),
                             ),
-                          ),
-                          if (waits)
-                            ShownFade(
-                              shown: !edits && (hovered.value || tapped.value),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                spacing: 2,
-                                children: [
-                                  if (edit != null)
-                                    IconButtonGhost(
-                                      glyph: Glyphs.rename,
-                                      label: 'Edit',
-                                      onPressed: () => unawaited(open(edit)),
-                                    ),
-                                  delete,
-                                ],
+                            if (waits)
+                              ShownFade(
+                                shown:
+                                    !edits && (hovered.value || tapped.value),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  spacing: 2,
+                                  children: [
+                                    if (edit != null)
+                                      IconButtonGhost(
+                                        glyph: Glyphs.rename,
+                                        label: 'Edit',
+                                        onPressed: () => unawaited(open(edit)),
+                                      ),
+                                    delete,
+                                  ],
+                                ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );

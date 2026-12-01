@@ -525,19 +525,18 @@ Set<String> _useReplies(
   required bool shows,
   required bool active,
 }) {
-  final marked = useRef(const <String>{});
-  if (!shows || note == null) {
-    marked.value = const {};
-  } else if (note.unread) {
-    marked.value = {...marked.value, ...note.unreadReplies};
-  }
+  // The one rule a chat's thread's card marks its replies by (A187).
+  final marked = useUnreadMarks(
+    shows: shows && note != null,
+    unread: note != null && note.unread ? note.unreadReplies : const [],
+  );
   final id = note?.id;
   final reads = shows && active && (note?.unread ?? false);
   useEffect(() {
     if (reads && id != null) unawaited(_readIn(ref, page, id));
     return null;
   }, [page, id, reads]);
-  return marked.value;
+  return marked;
 }
 
 /// Deletes your note or write [note] on [page] as it waits for Send notes
@@ -547,25 +546,6 @@ Future<void> _deleteIn(WidgetRef ref, PageId page, String? note) async {
   await _reported(
     ref.read(backendProvider).deletePageNote(page, note),
     'while deleting a note',
-  );
-}
-
-/// A thread's Resolve, on its head (L117; decisions.md, *The agent
-/// resolves a note with the version that answers it*): an icon with its
-/// tip, which resolves [note] on [page] as you ([_resolveIn]).
-class _Resolve extends ConsumerWidget {
-  const _Resolve({required this.page, required this.note});
-
-  final PageId page;
-  final String note;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => IconButtonGhost(
-    glyph: Glyphs.check,
-    label: 'Resolve',
-    onPressed: () => unawaited(
-      _resolveIn(ProviderScope.containerOf(context, listen: false), page, note),
-    ),
   );
 }
 

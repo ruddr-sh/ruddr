@@ -1070,121 +1070,122 @@ class NoteCard extends HookConsumerWidget {
     final replies = standsOf(note, row);
     final unread = _useReplies(ref, page, note, shows: whole, active: active);
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
-    // On the desktop, a click on it focused folds it, as Escape does, and
-    // it stays folded under the pointer (L170).
-    final onFold = this.onFold;
-    final folds = onFold != null && FormFactor.of(context) != FormFactor.phone;
-    final Widget shown = whole
-        ? Column(
-            key: const ValueKey('whole'),
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Its head stays at its top as its thread scrolls, as a
-              // thread's card's does (L170).
-              _HeadClicks(
-                onHead: onHead,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 9, 12, 0),
-                  child: _NoteHead(page: page, note: note),
-                ),
-              ),
-              Flexible(
-                // It opens at its foot, its newest reply in sight, and
-                // follows what comes in there (L69; L171).
-                child: FollowsFoot(
-                  entries: note.thread.length,
-                  opensAtFoot: true,
-                  holdsHeight: true,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                  child: _CardThread(
-                    page: page,
-                    note: note,
-                    unread: unread,
-                    onShowVersion: onShowVersion,
-                    headed: false,
-                  ),
-                ),
-              ),
-              // Rested on alone, it waits for a click into the thread,
-              // then opens in under it (L127).
-              // A finding's thread is its reviewer's, read-only (S131).
-              Fold(
-                fades: true,
-                child: answers && !note.finding
-                    ? Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 9),
-                        child: _NoteField(
-                          page: page,
-                          note: note.id,
-                          open: note.open,
-                        ),
-                      )
-                    : null,
-              ),
-            ],
-          )
-        : Padding(
-            key: const ValueKey('folded'),
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 2,
+    // The margin's one card, a chat's thread's too (threads.md, *One core*;
+    // A187), folded in page 9's own look.
+    return MarginThreadCard(
+      label: threadLabelOf(note, noteOnOf(ref, page, note).element),
+      look: whole ? ThreadCardLook.whole : ThreadCardLook.line,
+      focused: focused,
+      raised: raised,
+      onOpen: onFocus,
+      onFold: onFold,
+      line: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 2,
+          children: [
+            Row(
+              spacing: 10,
               children: [
-                Row(
-                  spacing: 10,
-                  children: [
-                    Expanded(
-                      child: MessageLine(
-                        note.words,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: FontSizes.s,
-                          height: 1.45,
-                          color: faded ? palette.ink3 : palette.ink,
-                        ),
-                      ),
-                    ),
-                    if (replies.isNotEmpty)
-                      _Replies(replies, unread: note.unread, style: small),
-                  ],
-                ),
-                if (on case final on?)
-                  Text(
-                    on,
+                Expanded(
+                  child: MessageLine(
+                    note.words,
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
-                    style: small,
+                    style: TextStyle(
+                      fontSize: FontSizes.s,
+                      height: 1.45,
+                      color: faded ? palette.ink3 : palette.ink,
+                    ),
                   ),
+                ),
+                if (replies.isNotEmpty)
+                  _Replies(replies, unread: note.unread, style: small),
               ],
             ),
-          );
-    return Semantics(
-      container: true,
-      label: threadLabelOf(note, noteOnOf(ref, page, note).element),
-      child: CardClicks(
-        open: focused,
-        onOpen: onFocus,
-        onFold: folds
-            ? () {
-                onFold();
-                MarginCards.foldCard(context);
-              }
-            : null,
-        child: CardGround(
-          focused: focused,
-          raised: raised,
-          // Whole, its thread scrolls in the room the margin gives it.
-          child: CardShift(child: shown),
+            if (on case final on?)
+              Text(
+                on,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: small,
+              ),
+          ],
         ),
+      ),
+      body: _NoteBody(
+        page: page,
+        note: note,
+        unread: unread,
+        answers: answers,
+        onHead: onHead,
+        onShowVersion: onShowVersion,
       ),
     );
   }
 }
+
+/// A note's card whole (design page 9, *A thread focused*), as the one
+/// card draws a thread ([ThreadCardBody]): its head, what it's on at which
+/// state, and when, with Resolve while it is open ([_NoteHead]), which
+/// stays at its top as its thread scrolls (L170), a click on it taking
+/// [onHead] when given; its thread ([_usePageEntries]), opening at its foot
+/// and following what comes in there (L69; L171), a dot before each reply
+/// [unread] names; and its field while it [answers], which waits for a
+/// click into the thread, then opens in under it (L127), but none on a
+/// finding, whose thread is its reviewer's, read-only (S131).
+class _NoteBody extends HookConsumerWidget {
+  const _NoteBody({
+    required this.page,
+    required this.note,
+    required this.unread,
+    required this.answers,
+    required this.onHead,
+    required this.onShowVersion,
+  });
+
+  final PageId page;
+  final PageNote note;
+  final Set<String> unread;
+  final bool answers;
+  final VoidCallback? onHead;
+  final VoidCallback onShowVersion;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ThreadCardBody(
+    padding: ThreadCardBody.notePadding,
+    head: _NoteHead(page: page, note: note),
+    onHead: onHead,
+    entries: _usePageEntries(
+      ref,
+      page,
+      note,
+      unread: unread,
+      onShowVersion: onShowVersion,
+    ),
+    calls: _callsIn(note),
+    box: answers && !note.finding
+        ? _NoteField(page: page, note: note.id, open: note.open)
+        : null,
+  );
+}
+
+/// Whether [entry], in a note's thread, calls you, as an agent's message
+/// does in a chat's ([callsYou]): its agent's reply, or a reviewer's
+/// finding.
+bool _callsYou(PageEntry entry) =>
+    entry.kind == PageEntryKind.reply || entry.kind == PageEntryKind.finding;
+
+/// The entries of [note]'s thread that call you ([_callsYou]), by the keys
+/// its card draws them by ([FollowsFoot.calls]).
+Set<Object> _callsIn(PageNote note) => {
+  for (final entry in note.thread)
+    if (_callsYou(entry)) (entry.kind, entry.id, entry.at),
+};
 
 /// A note's thread folded to one line inline, under the lines it's on, as
 /// the review's are (review.md, *Threads inline*; round 4's `.th-fold`;
@@ -1321,31 +1322,12 @@ class NoteFold extends ConsumerWidget {
   }
 }
 
-/// A card's head, [child], whose click [onHead] takes, its pointer a
-/// hand, as a part with its own click ([CardClicks]); as it is for none.
-class _HeadClicks extends StatelessWidget {
-  const _HeadClicks({required this.onHead, required this.child});
-
-  final VoidCallback? onHead;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => switch (onHead) {
-    final onHead? => MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onHead,
-        child: child,
-      ),
-    ),
-    null => child,
-  };
-}
-
-/// A note's head in its thread (design page 9, *A thread focused*): what
-/// it's on at which state, and when, with Resolve while it is open
-/// ([_Resolve]), which takes its own click, never its card's.
+/// A note's head in its thread (design page 9, *A thread focused*), as a
+/// thread's card's head stands ([CardHead]): what it's on at which state,
+/// and when, with Resolve while it is open ([ResolveButton]), which
+/// resolves it as you ([_resolveIn]) and takes its own click, never its
+/// card's, shown only rested on, clicked or tapped (shell.md, *An item's
+/// actions are icons*; L117).
 class _NoteHead extends HookConsumerWidget {
   const _NoteHead({super.key, required this.page, required this.note});
 
@@ -1359,56 +1341,40 @@ class _NoteHead extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => stampLabelChanges(at, now),
     );
-    // On the desktop, read apart from its card, as the part of it a click
-    // folds by.
-    return Semantics(
-      container: FormFactor.of(context) != FormFactor.phone,
-      explicitChildNodes: true,
-      child: Row(
-        spacing: 6,
-        children: [
-          Expanded(
-            child: switch (noteOnOf(ref, page, note)) {
-              (:final element, :final rest) => CardOn(
-                element: element,
-                rest: [
-                  if (rest.isNotEmpty) rest,
-                  stampLabel(at, now),
-                ].join(' · '),
+    return CardHead(
+      title: switch (noteOnOf(ref, page, note)) {
+        (:final element, :final rest) => CardOn(
+          element: element,
+          rest: [if (rest.isNotEmpty) rest, stampLabel(at, now)].join(' · '),
+        ),
+      },
+      actions: [
+        if (note.open && !note.finding)
+          ResolveButton(
+            onResolve: () => unawaited(
+              _resolveIn(
+                ProviderScope.containerOf(context, listen: false),
+                page,
+                note.id,
               ),
-            },
-          ),
-          // Its action, as an item's are: the thread shows only rested
-          // on, clicked or tapped (shell.md, *An item's actions are
-          // icons*; L117).
-          if (note.open && !note.finding)
-            OwnClick(
-              child: _Resolve(page: page, note: note.id),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }
 
-/// A note's thread in its card (design page 9, *A thread focused*, How it
-/// behaves 2): what it's on at which state, and when, with Resolve while
-/// it is open ([_Resolve]); your note and what
-/// you wrote since, each dimmed while it waits for Send notes, saying so,
-/// with Delete ([WaitingToSend]; S81), then while it is Queued for its
-/// agent (L96), a write deleted folding away; its
-/// agent's replies, each with its face, its name and
-/// when, and a dot before each [unread] names; and each version that
-/// answered it, and what resolved it. Not [headed], it leaves out its
-/// head, what it's on ([_NoteHead]), which its card keeps over it as it
-/// scrolls (L170).
+/// A note's thread on the phone's sheet (design page 9, *A thread*): its
+/// head, what it's on at which state, and when, with Resolve while it is
+/// open ([_NoteHead]), then its entries ([_usePageEntries]), a dot before
+/// each reply [unread] names. What comes in opens in at its end, as in the
+/// chat's thread (motion.md, *The thread*; L69).
 class _CardThread extends HookConsumerWidget {
   const _CardThread({
     required this.page,
     required this.note,
     required this.unread,
     required this.onShowVersion,
-    this.headed = true,
   });
 
   final PageId page;
@@ -1418,197 +1384,227 @@ class _CardThread extends HookConsumerWidget {
   final Set<String> unread;
 
   final VoidCallback onShowVersion;
-  final bool headed;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final panel = ref.read(sidePanelProvider.notifier);
-    final row = ref.watch(agentPageProvider(page));
-    final entries = note.thread;
-    final now = useTime(ref.watch(clockProvider), (now) {
-      DateTime? soonest;
-      for (final entry in entries) {
-        final next = stampLabelChanges(entry.at, now);
-        if (next != null && (soonest == null || next.isBefore(soonest))) {
-          soonest = next;
-        }
+  Widget build(BuildContext context, WidgetRef ref) => GlideColumn(
+    gap: 8,
+    children: [
+      _NoteHead(key: const ValueKey('on'), page: page, note: note),
+      ..._usePageEntries(
+        ref,
+        page,
+        note,
+        unread: unread,
+        onShowVersion: onShowVersion,
+      ),
+    ],
+  );
+}
+
+/// A note's thread's entries, [note]'s on [page], each by its own key, so
+/// that a write deleted leaves alone: your note and what you wrote since,
+/// each dimmed while it waits for Send notes, saying so, with Delete
+/// ([WaitingToSend]; S81), then while it is Queued for its agent (L96);
+/// its agent's replies and a reviewer's findings, each with its face, its
+/// name and when, a dot before each reply [unread] names; and each version
+/// that answered it, and what resolved it. Each message is drawn as the
+/// chat's in a thread ([ThreadNote]; threads.md, *One core*; A187), with
+/// its Copy and its words the chat's; what joins no thread stands as
+/// nothing in its place, one widget for each entry.
+List<Widget> _usePageEntries(
+  WidgetRef ref,
+  PageId page,
+  PageNote note, {
+  required Set<String> unread,
+  required VoidCallback onShowVersion,
+}) {
+  final panel = ref.read(sidePanelProvider.notifier);
+  final row = ref.watch(agentPageProvider(page));
+  final entries = note.thread;
+  final now = useTime(ref.watch(clockProvider), (now) {
+    DateTime? soonest;
+    for (final entry in entries) {
+      final next = stampLabelChanges(entry.at, now);
+      if (next != null && (soonest == null || next.isBefore(soonest))) {
+        soonest = next;
       }
-      return soonest;
-    });
-    final chat = ref.watch(
-      chatsProvider.select(
-        (chats) =>
-            chats.value?.where((each) => each.id == row?.chat).firstOrNull,
-      ),
-    );
-    final latest = row?.latestVersion;
-    // A finding's reviewer, by its name in the team of the chat whose page
-    // it is (S131), and its unit, by its lines' path.
-    final reviewer = switch (note.first) {
-      PageEntry(kind: PageEntryKind.finding, :final by?) => ref.watch(
-        chatsProvider.select((chats) {
-          final members = chat?.members ?? const <Member>[];
-          final member = members.where((each) => each.name == by).firstOrNull;
-          return chats.value
-              ?.where((each) => each.id == member?.chat)
-              .firstOrNull;
-        }),
-      ),
-      _ => null,
-    };
-    final unit = !note.finding
-        ? null
-        : ref.watch(
-            reviewProvider(page).select(
-              (review) =>
-                  review.value?.unitOf(note.path.split('/').first)?.status,
-            ),
-          );
-    bool queued(PageEntry entry) =>
-        entry.yours && (row?.queued(entryNumberOf(entry.id)) ?? false);
-    // Yours queued one after another share one line, under the last.
-    final sharing = {
-      for (var at = 0; at + 1 < entries.length; at++)
-        if (queued(entries[at]) && queued(entries[at + 1])) entries[at],
-    };
-    // What comes in opens in at its end, as in the chat's thread
-    // (motion.md, *The thread*; L69).
-    return GlideColumn(
-      gap: 8,
-      children: [
-        if (headed)
-          _NoteHead(key: const ValueKey('on'), page: page, note: note),
-        // Each by its own, so that a write deleted leaves alone.
-        for (final entry in entries)
-          KeyedSubtree(
-            key: ValueKey((entry.kind, entry.id, entry.at)),
-            child: switch (entry.kind) {
-              // Waiting for Send notes, dimmed, saying so, with Delete
-              // (S81).
-              PageEntryKind.note || PageEntryKind.write => WaitingToSend(
-                waits: row?.waits(entryNumberOf(entry.id)) ?? false,
-                // Then Queued until its agent is given it (L96).
-                queued: queued(entry) ? queuedLabel(chat) : null,
-                saysQueued: !sharing.contains(entry),
-                onDelete: () => unawaited(_deleteIn(ref, page, entry.id)),
-                // Its words back in the box, in their bubble's place, with
-                // its images (S136).
-                edit: switch (entry.id) {
-                  final id? => (
-                    draft: ('page note edit', page, id),
-                    words: entry.words ?? '',
-                    chips: entry.chips,
-                    images: switch (row?.chat) {
-                      final chat? => () => keptImagesOf(
-                        ref.read(backendProvider),
-                        chat,
-                        entry.images,
-                      ),
-                      // Never while it waits, which its row says.
-                      null => null,
-                    },
-                    keep: (words, images, chips) => ref
-                        .read(backendProvider)
-                        .editPageNote(
-                          page,
-                          id,
-                          words,
-                          images: images,
-                          chips: chips,
-                        ),
-                    shows: (box) => box,
-                    // As its note's box lists, for the page's chat.
-                    lists: listsForChat(ref, row?.chat),
+    }
+    return soonest;
+  });
+  final chat = ref.watch(
+    chatsProvider.select(
+      (chats) => chats.value?.where((each) => each.id == row?.chat).firstOrNull,
+    ),
+  );
+  final latest = row?.latestVersion;
+  // A finding's reviewer, by its name in the team of the chat whose page
+  // it is (S131), and its unit, by its lines' path.
+  final reviewer = switch (note.first) {
+    PageEntry(kind: PageEntryKind.finding, :final by?) => ref.watch(
+      chatsProvider.select((chats) {
+        final members = chat?.members ?? const <Member>[];
+        final member = members.where((each) => each.name == by).firstOrNull;
+        return chats.value
+            ?.where((each) => each.id == member?.chat)
+            .firstOrNull;
+      }),
+    ),
+    _ => null,
+  };
+  final unit = !note.finding
+      ? null
+      : ref.watch(
+          reviewProvider(page).select(
+            (review) =>
+                review.value?.unitOf(note.path.split('/').first)?.status,
+          ),
+        );
+  bool queued(PageEntry entry) =>
+      entry.yours && (row?.queued(entryNumberOf(entry.id)) ?? false);
+  // Yours queued one after another share one line, under the last.
+  final sharing = {
+    for (var at = 0; at + 1 < entries.length; at++)
+      if (queued(entries[at]) && queued(entries[at + 1])) entries[at],
+  };
+  return [
+    for (final entry in entries)
+      KeyedSubtree(
+        key: ValueKey((entry.kind, entry.id, entry.at)),
+        child: switch (entry.kind) {
+          // Waiting for Send notes, dimmed, saying so, with Delete
+          // (S81).
+          PageEntryKind.note || PageEntryKind.write => WaitingToSend(
+            waits: row?.waits(entryNumberOf(entry.id)) ?? false,
+            // Then Queued until its agent is given it (L96).
+            queued: queued(entry) ? queuedLabel(chat) : null,
+            saysQueued: !sharing.contains(entry),
+            onDelete: () => unawaited(_deleteIn(ref, page, entry.id)),
+            // Its words back in the box, in their bubble's place, with
+            // its images (S136).
+            edit: switch (entry.id) {
+              final id? => (
+                draft: ('page note edit', page, id),
+                words: entry.words ?? '',
+                chips: entry.chips,
+                images: switch (row?.chat) {
+                  final chat? => () => keptImagesOf(
+                    ref.read(backendProvider),
+                    chat,
+                    entry.images,
                   ),
+                  // Never while it waits, which its row says.
                   null => null,
                 },
-                // As a message of yours in a chat's thread is drawn, its
-                // images under its words (S84; AGENTS.md, Code: one core),
-                // read once its row names the chat that keeps them.
-                child: BubbleView(
-                  chat: row?.chat,
-                  bubble: Bubble([
-                    YourMessage(
-                      id: entry.id ?? '',
-                      at: entry.at,
-                      // The skills and files you picked in it as its
-                      // agent gets them, which your words draw back as
-                      // their chips (A175).
-                      text: writtenFor(
-                        entry.words ?? '',
-                        entry.chips,
-                        ref.watch(
-                          agentProvider(chat?.kind ?? AgentKind.unknown),
-                        ),
-                      ),
-                      images: entry.images,
+                keep: (words, images, chips) => ref
+                    .read(backendProvider)
+                    .editPageNote(
+                      page,
+                      id,
+                      words,
+                      images: images,
+                      chips: chips,
                     ),
-                  ]),
-                  now: now,
-                  look: BubbleLook.note,
+                shows: (box) => box,
+                // As its note's box lists, for the page's chat.
+                lists: listsForChat(ref, row?.chat),
+              ),
+              null => null,
+            },
+            // As a message of yours in a chat's thread is drawn, its
+            // images under its words (S84; AGENTS.md, Code: one core),
+            // read once its row names the chat that keeps them.
+            child: ThreadNote(
+              chat: row?.chat,
+              bubble: Bubble([
+                YourMessage(
+                  id: entry.id ?? '',
+                  at: entry.at,
+                  // The skills and files you picked in it as its
+                  // agent gets them, which your words draw back as
+                  // their chips (A175).
+                  text: writtenFor(
+                    entry.words ?? '',
+                    entry.chips,
+                    ref.watch(agentProvider(chat?.kind ?? AgentKind.unknown)),
+                  ),
+                  images: entry.images,
                 ),
-              ),
-              PageEntryKind.reply => AgentNote(
-                chat: chat,
+              ]),
+              face: chat,
+              now: now,
+            ),
+          ),
+          PageEntryKind.reply => ThreadNote(
+            chat: row?.chat,
+            bubble: Bubble([
+              AgentMessage(
+                id: entry.id ?? '',
                 at: entry.at,
-                now: now,
-                unread: unread.contains(entry.id),
-                child: DecisionText(entry.words ?? ''),
+                text: entry.words ?? '',
               ),
-              // A finding resolves as its unit passes, or once a later
-              // round came (S131).
-              PageEntryKind.resolve => InfoLineRow(
-                glyph: Glyphs.check,
-                what: switch ((note.first, unit)) {
-                  (_, UnitStatus.passed) => 'Passed',
-                  (PageEntry(kind: PageEntryKind.finding, :final round?), _?) =>
-                    'Fixed in round ${round + 1}',
-                  _ => 'Resolved',
-                },
-              ),
-              // A unit's reviewer's finding (S131): its name and round
-              // over its words, its face its chat's in the team.
-              PageEntryKind.finding => AgentNote(
-                chat: reviewer,
-                name: entry.by,
-                detail: switch (entry.round) {
-                  final round? => 'round $round',
-                  null => null,
-                },
-                at: entry.at,
-                now: now,
-                child: DecisionText(entry.words ?? ''),
-              ),
-              // Your reads join no thread, and its view's keeps no
-              // delete, no send and no edit ([AgentPageView.gained]).
-              // A drop, a coming back, a move or a review's commit is the
-              // page's, no note's.
-              PageEntryKind.read ||
-              PageEntryKind.delete ||
-              PageEntryKind.send ||
-              PageEntryKind.edit ||
-              PageEntryKind.drop ||
-              PageEntryKind.commit ||
-              PageEntryKind.back ||
-              PageEntryKind.move => const SizedBox.shrink(),
-              PageEntryKind.version => _VersionEntry(
-                page: page,
-                entry: entry,
-                latest: entry.version == latest,
-                onShow: () {
-                  final opened = _firstOpened(ref, row, entry);
-                  if (opened != null) {
-                    panel.showOnPage(PageQuestionShows(opened));
-                  } else {
-                    onShowVersion();
-                  }
-                },
-              ),
+            ]),
+            face: chat,
+            now: now,
+            unread: unread.contains(entry.id),
+          ),
+          // A finding resolves as its unit passes, or once a later
+          // round came (S131).
+          PageEntryKind.resolve => InfoLineRow(
+            glyph: Glyphs.check,
+            what: switch ((note.first, unit)) {
+              (_, UnitStatus.passed) => 'Passed',
+              (PageEntry(kind: PageEntryKind.finding, :final round?), _?) =>
+                'Fixed in round ${round + 1}',
+              _ => 'Resolved',
             },
           ),
-      ],
-    );
-  }
+          // A unit's reviewer's finding (S131): its name and round
+          // over its words, its face its chat's in the team.
+          PageEntryKind.finding => ThreadNote(
+            chat: row?.chat,
+            bubble: Bubble([
+              AgentMessage(
+                id: entry.id ?? '',
+                at: entry.at,
+                text: entry.words ?? '',
+              ),
+            ]),
+            face: reviewer,
+            name: entry.by,
+            detail: switch (entry.round) {
+              final round? => 'round $round',
+              null => null,
+            },
+            now: now,
+          ),
+          // Your reads join no thread, and its view's keeps no
+          // delete, no send and no edit ([AgentPageView.gained]).
+          // A drop, a coming back, a move or a review's commit is the
+          // page's, no note's.
+          PageEntryKind.read ||
+          PageEntryKind.delete ||
+          PageEntryKind.send ||
+          PageEntryKind.edit ||
+          PageEntryKind.drop ||
+          PageEntryKind.commit ||
+          PageEntryKind.back ||
+          PageEntryKind.move => const SizedBox.shrink(),
+          PageEntryKind.version => _VersionEntry(
+            page: page,
+            entry: entry,
+            latest: entry.version == latest,
+            onShow: () {
+              final opened = _firstOpened(ref, row, entry);
+              if (opened != null) {
+                panel.showOnPage(PageQuestionShows(opened));
+              } else {
+                onShowVersion();
+              }
+            },
+          ),
+        },
+      ),
+  ];
 }
 
 /// A new note's card in the margin, focused, level with what you clicked

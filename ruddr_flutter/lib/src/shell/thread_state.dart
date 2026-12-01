@@ -20,6 +20,26 @@ import 'chat_models.dart';
 import 'open_chat.dart';
 import 'time.dart';
 
+/// The items of [thread] that arrived after its newest page and call you
+/// ([callsYou]), by the ids they arrived as ([Thread.arrived],
+/// [Thread.fromQueue]), but those [shows] leaves out: what a thread's To
+/// the latest marks with its dot until its view has stood at its foot since
+/// they came (chat.md, *Scrolled up*), the chat's and a card's alike
+/// ([FollowsFoot.calls]). An older page, which comes in above, adds none.
+Set<String> arrivedCalls(
+  Thread thread, {
+  bool Function(ThreadItem item) shows = _all,
+}) => {
+  for (final item in thread.items)
+    if (thread.fromQueue[item.id] ?? item.id case final arrivedAs
+        when thread.arrived.contains(arrivedAs) &&
+            callsYou(item) &&
+            shows(item))
+      arrivedAs,
+};
+
+bool _all(ThreadItem item) => true;
+
 /// A chat's thread as the window holds it: the items read so far, the oldest
 /// first, and which of them arrived while it was open.
 @immutable

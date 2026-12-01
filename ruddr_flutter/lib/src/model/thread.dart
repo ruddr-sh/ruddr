@@ -1685,3 +1685,19 @@ class ThreadPlace {
   @override
   int get hashCode => Object.hash(top, at, edge);
 }
+
+/// Whether [item] is what you'd stop to read when it comes in below, which
+/// a thread's To the latest marks with its dot, the chat's and a card's
+/// alike (chat.md, *Scrolled up*; threads.md, *One core*): the agent's
+/// message, another agent's mail, or what asks you, a decision's card, or,
+/// while it waits, an Allow? or a stop. Lines that pass by, as a working
+/// agent's calls, its progress notes (L220) and thinking, its notices and
+/// the stream's end, don't call you back.
+bool callsYou(ThreadItem item) => switch (item) {
+  AgentMessage(progress: false) ||
+  FromAgent() ||
+  DecisionCard() ||
+  PageCard() => true,
+  Asked() || Stopped(went: false) => true,
+  _ => false,
+};

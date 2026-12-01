@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/shown_fade.dart';
 
 import 'app.dart';
 import 'captures.dart';
@@ -79,13 +80,29 @@ double foldShownAcross(WidgetTester tester, Finder finder) => tester
     .width;
 
 /// The words drawn in what [finder] finds, in reading order, one for each
-/// run of text: each label, each paragraph of Markdown, each button's.
+/// run of text: each label, each paragraph of Markdown, each button's; none
+/// of an action hidden until a hover or a tap shows it ([ShownFade]), as a
+/// message's Copy on the phone until a tap marks it.
 List<String> wordsIn(WidgetTester tester, Finder finder) => [
-  for (final text in tester.widgetList<RichText>(
-    find.descendant(of: finder, matching: find.byType(RichText)),
-  ))
-    if (text.text.toPlainText() case final words when words.isNotEmpty) words,
+  for (final element
+      in find
+          .descendant(of: finder, matching: find.byType(RichText))
+          .evaluate())
+    if (_drawn(element))
+      if ((element.widget as RichText).text.toPlainText() case final words
+          when words.isNotEmpty)
+        words,
 ];
+
+/// Whether [element] is drawn: no action's fade around it hides it.
+bool _drawn(Element element) {
+  var drawn = true;
+  element.visitAncestorElements((ancestor) {
+    if (ancestor.widget case ShownFade(shown: false)) drawn = false;
+    return drawn;
+  });
+  return drawn;
+}
 
 /// Tells, as the server does when P8's agent settles it on A at 14:44, its
 /// thread's settle with B's captures deleted, then its row, settled.

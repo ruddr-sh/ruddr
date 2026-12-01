@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show clampDouble;
 import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -108,6 +109,7 @@ class MessageFrameState extends State<MessageFrame>
     if (FormFactor.of(context) != FormFactor.phone) return;
     setState(() => _marked = true);
     _mark.forward();
+    const MessageMarked(true).dispatch(context);
   }
 
   /// A touch went down outside the message and its Copy.
@@ -123,6 +125,7 @@ class MessageFrameState extends State<MessageFrame>
     }
     setState(() => _marked = false);
     _mark.reverse();
+    const MessageMarked(false).dispatch(context);
   }
 
   @override
@@ -208,6 +211,49 @@ class MessageFrameState extends State<MessageFrame>
   /// How far its Copy floats from its time (the chat page's `.cpy`, past the
   /// time's own room).
   static const _apart = 4.0;
+}
+
+/// [child], a message's whole row in the [MessageFrame] around it, as the
+/// chat page's `.msg` is: the pointer hovers it on the desktop, showing its
+/// Copy, and a tap marks it on the phone, a tap outside putting the mark
+/// away. With no frame around it, it is [child] alone. The chat's bubbles,
+/// a thread's notes and a decision's thread's words are framed alike.
+class FramedMessage extends StatelessWidget {
+  const FramedMessage({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final frame = MessageFrame.of(context);
+    if (frame == null) return child;
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    return MouseRegion(
+      onEnter: (_) => frame.hover(true),
+      onExit: (_) => frame.hover(false),
+      child: TapRegion(
+        groupId: frame,
+        enabled: frame.marked,
+        onTapOutside: frame.downOutside,
+        onTapUpOutside: frame.upOutside,
+        child: GestureDetector(
+          behavior: phone ? HitTestBehavior.opaque : null,
+          onTap: phone ? frame.tap : null,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// That a tap marked the message in a [MessageFrame], on the phone, or that
+/// a tap elsewhere put its mark away, told to what stands around it: your
+/// words that wait for Send notes show their Edit and Delete with its Copy
+/// ([WaitingToSend]), the one tap showing the message's actions.
+class MessageMarked extends Notification {
+  const MessageMarked(this.marked);
+
+  final bool marked;
 }
 
 class _Scope extends InheritedWidget {
@@ -296,7 +342,11 @@ class _RenderBeside extends RenderProxyBox {
   /// Where its child stands, from its own top left, as it last painted.
   Offset _at = Offset.zero;
 
-  /// Where its child stands beside the keyed piece, as it is drawn now.
+  /// Where its child stands beside the keyed piece, as it is drawn now,
+  /// within the frame's width, which it stands at the top left of: where
+  /// the piece's line ends too near the frame's edge for it, as a long name
+  /// can leave it, it stands against that edge, over the line's end, never
+  /// past it, out of reach.
   Offset _place(RenderBox child) {
     final piece = _anchor.currentContext?.findRenderObject();
     if (piece is! RenderBox || !piece.attached || !piece.hasSize) {
@@ -306,10 +356,15 @@ class _RenderBeside extends RenderProxyBox {
       piece.getTransformTo(this),
       Offset.zero & piece.size,
     );
-    return rect.topLeft +
+    final at =
+        rect.topLeft +
         _anchorAt.alongSize(rect.size) -
         _childAt.alongSize(child.size) +
         _offset;
+    final frame = parent;
+    if (frame is! RenderBox || !frame.hasSize) return at;
+    final room = frame.size.width - child.size.width;
+    return Offset(room <= 0 ? 0 : clampDouble(at.dx, 0, room), at.dy);
   }
 
   @override

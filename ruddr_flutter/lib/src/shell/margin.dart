@@ -7,6 +7,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../model/chat.dart';
 import '../theme/form_factor.dart';
@@ -19,6 +20,8 @@ import '../widgets/follows_foot.dart';
 import '../widgets/glyph.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
+import '../widgets/buttons.dart' show IconButtonGhost;
+import '../widgets/glide_column.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
@@ -1345,6 +1348,363 @@ class ResolvedRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// What a thread's card shows (threads.md): its line, its first and last
+/// messages with its box, or the whole thread.
+enum ThreadCardLook { line, open, whole }
+
+/// A thread's card in a margin, a page's note's and a chat's thread's
+/// alike: the one card (threads.md, *One core*; A187), each place giving it
+/// its parts. At its [look]'s line, [line]; open or whole, [body], a
+/// [ThreadCardBody]. A click anywhere on it calls [onOpen], and anywhere on
+/// it [focused], on the desktop, folds it ([onFold], then
+/// [MarginCards.foldCard]), but on its box, a link or an icon
+/// ([CardClicks]; patches/c6, rule 5); with no [onFold], as on the phone
+/// where Back folds it, a click on it focused does nothing. Focused, it
+/// stands out in its ring; [raised] alone, as the pointer rests on it, its
+/// shadow rises over the others ([CardGround]). Going from one look to
+/// another, it glides to its new height as what it shows cross-fades
+/// ([CardShift]).
+class MarginThreadCard extends StatelessWidget {
+  const MarginThreadCard({
+    super.key,
+    required this.label,
+    required this.look,
+    required this.focused,
+    this.raised = false,
+    required this.onOpen,
+    this.onFold,
+    required this.line,
+    required this.body,
+  });
+
+  /// What a screen reader names it.
+  final String label;
+
+  final ThreadCardLook look;
+  final bool focused;
+  final bool raised;
+  final VoidCallback onOpen;
+  final VoidCallback? onFold;
+  final Widget line;
+
+  /// Its thread, open or whole ([ThreadCardBody]): built only then.
+  final Widget body;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final onFold = this.onFold;
+    final folds = onFold != null && FormFactor.of(context) != FormFactor.phone;
+    final shown = KeyedSubtree(
+      key: ValueKey(look),
+      child: look == ThreadCardLook.line ? line : body,
+    );
+    return Semantics(
+      container: true,
+      label: label,
+      child: CardClicks(
+        open: focused,
+        onOpen: onOpen,
+        onFold: folds
+            ? () {
+                onFold();
+                MarginCards.foldCard(context);
+              }
+            : null,
+        child: DefaultTextStyle.merge(
+          style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
+          child: CardGround(
+            focused: focused,
+            raised: raised,
+            child: CardShift(child: shown),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A thread's card's thread, open or whole ([MarginThreadCard]), a page's
+/// note's and a chat's thread's alike: [head] at its top, which stays there
+/// as its thread scrolls, a click on it taking [onHead] when given
+/// ([HeadClicks]; L170); then [above], as the line where its history will
+/// stand while it's on its way, its [entries], each by its own key, and
+/// [band]; then [box], folding in and out as it comes and goes, and [foot]
+/// under it, all within [padding], as its page drew its card. Its entries scroll between its head and its box by the chat's
+/// rules ([FollowsFoot]), opening at their foot and following what comes in
+/// there, holding still while you read up, To the latest marking what came
+/// that [calls] counts (threads.md, *One core*; L69; L171). Whole, it takes
+/// the room the margin gives it, and once it stands, a reply that comes
+/// changes its dot, never its height ([holdsHeight]; patches/c6, rule 11).
+/// Not [whole], it shows its first entry and its last, those between folded
+/// under N more ([MoreRow]), whose click is [onMore], and takes at most half
+/// the room the margin gives it, so that it stands under its group's head
+/// rather than in a pile, its head and box in sight (L171); on the phone's
+/// screen, which scrolls, it is as tall as it is.
+class ThreadCardBody extends StatelessWidget {
+  const ThreadCardBody({
+    super.key,
+    required this.head,
+    this.onHead,
+    this.above,
+    required this.entries,
+    this.calls = const {},
+    this.whole = true,
+    this.onMore,
+    this.band,
+    this.box,
+    this.foot,
+    this.padding = threadPadding,
+  });
+
+  final Widget head;
+  final VoidCallback? onHead;
+  final Widget? above;
+  final List<Widget> entries;
+  final Set<Object> calls;
+  final bool whole;
+  final VoidCallback? onMore;
+  final Widget? band;
+  final Widget? box;
+  final Widget? foot;
+
+  /// How far in its parts stand from its sides, its top and its foot.
+  final EdgeInsets padding;
+
+  /// A chat's thread's card's (page 11's `.tc`).
+  static const threadPadding = EdgeInsets.fromLTRB(12, 10, 12, 12);
+
+  /// A page's note's card's (page 9's `.card`).
+  static const notePadding = EdgeInsets.symmetric(horizontal: 12, vertical: 9);
+
+  /// How far apart its parts stand (`.tc` and `.card`'s gap).
+  static const _gap = 8.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final onMore = this.onMore;
+    final shown = whole || entries.length <= 2 || onMore == null
+        ? entries
+        : [
+            entries.first,
+            MoreRow(
+              key: const ValueKey('more'),
+              count: entries.length - 2,
+              onTap: onMore,
+            ),
+            entries.last,
+          ];
+    final box = this.box;
+    final foot = this.foot;
+    final EdgeInsets(:left, :top, :right, :bottom) = padding;
+    final body = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        HeadClicks(
+          onHead: onHead,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(left, top, right, 0),
+            child: head,
+          ),
+        ),
+        Flexible(
+          child: FollowsFoot(
+            entries: entries.length,
+            calls: calls,
+            opensAtFoot: true,
+            holdsHeight: whole,
+            padding: EdgeInsets.fromLTRB(left, _gap, right, _gap),
+            // It rests on its newest entry as the chat does, so that what
+            // comes at its foot opens there (motion.md, *The thread*).
+            child: RestsOnFoot(
+              child: GlideColumn(
+                gap: _gap,
+                children: [?above, ...shown, ?band],
+              ),
+            ),
+          ),
+        ),
+        // A peek's box waits for a click into its card, then opens in under
+        // its thread (patches/c6, rule 2; L127).
+        Fold(
+          fades: true,
+          child: box == null
+              ? null
+              : Padding(
+                  padding: EdgeInsets.fromLTRB(left, 0, right, _gap),
+                  child: DefaultTextStyle.merge(
+                    style: TextStyle(color: Palette.of(context).ink),
+                    child: box,
+                  ),
+                ),
+        ),
+        if (foot != null)
+          Padding(
+            padding: EdgeInsets.fromLTRB(left, 0, right, _gap),
+            child: foot,
+          ),
+        // Its foot's room, what the gap after its last part leaves of it.
+        SizedBox(height: math.max(0, bottom - _gap)),
+      ],
+    );
+    if (whole) return body;
+    return LayoutBuilder(
+      builder: (context, room) => ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: room.maxHeight / 2),
+        child: body,
+      ),
+    );
+  }
+}
+
+/// A thread's card's head ([ThreadCardBody]), a page's note's and a chat's
+/// thread's alike (page 9's `.card .on`, page 11's `.tc-h`): [lead], as a
+/// thread's icon, then [title], then where it stands, [stands], as how many
+/// replies and when, a dot before them while one is unread; then its
+/// [actions], icons that take their own clicks, never its card's
+/// ([OwnClick]), shown only rested on, clicked or tapped (shell.md, *An
+/// item's actions are icons*). [apart], on the desktop, it's read apart
+/// from its card, as the part of it a click folds by.
+class CardHead extends StatelessWidget {
+  const CardHead({
+    super.key,
+    this.lead,
+    required this.title,
+    this.stands,
+    this.actions = const [],
+    this.apart = true,
+  });
+
+  final Widget? lead;
+  final Widget title;
+  final Widget? stands;
+  final List<Widget> actions;
+  final bool apart;
+
+  /// How tall its line is (page 11's `.tc-h`).
+  static const height = 20.0;
+
+  @override
+  Widget build(BuildContext context) => Unselected(
+    child: Semantics(
+      container: apart && FormFactor.of(context) != FormFactor.phone,
+      explicitChildNodes: true,
+      child: SizedBox(
+        height: height,
+        child: Row(
+          spacing: 8,
+          children: [
+            ?lead,
+            Expanded(
+              child: Align(alignment: Alignment.centerLeft, child: title),
+            ),
+            ?stands,
+            for (final action in actions) OwnClick(child: action),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// A thread's Resolve (L117; threads.md), a page's note's and a chat's
+/// thread's alike, on its card's head and over a thread given the whole
+/// panel: an icon with its tip, its own as every icon button's (L270),
+/// which resolves it as you ([onResolve]), [small] as an item's are on a
+/// card.
+class ResolveButton extends StatelessWidget {
+  const ResolveButton({super.key, required this.onResolve, this.small = true});
+
+  final VoidCallback onResolve;
+  final bool small;
+
+  @override
+  Widget build(BuildContext context) => IconButtonGhost(
+    glyph: Glyphs.check,
+    label: 'Resolve',
+    small: small,
+    onPressed: onResolve,
+  );
+}
+
+/// A card's head, [child], whose click [onHead] takes, its pointer a hand,
+/// as a part with its own click ([CardClicks]); as it is for none.
+class HeadClicks extends StatelessWidget {
+  const HeadClicks({super.key, required this.onHead, required this.child});
+
+  final VoidCallback? onHead;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => switch (onHead) {
+    final onHead? => MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onHead,
+        child: child,
+      ),
+    ),
+    null => child,
+  };
+}
+
+/// N more between a card's first and last entries (`.tc-fold`): a line
+/// each side; a click shows the thread whole.
+class MoreRow extends StatelessWidget {
+  const MoreRow({super.key, required this.count, required this.onTap});
+
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final line = Expanded(child: Container(height: 1, color: palette.line));
+    return TouchTarget(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: Unselected(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: Row(
+              spacing: 8,
+              children: [
+                line,
+                Text(
+                  '$count more',
+                  style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+                ),
+                line,
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The replies a thread's card marks with a dot, one rule for a page's
+/// note's and a chat's thread's (threads.md, *One core*; design page 9's
+/// `.rep p .new`; A187): each of [unread], the replies you haven't read,
+/// while it [shows] them whole, kept until it no longer does, though
+/// reading them takes them out of [unread] meanwhile.
+Set<String> useUnreadMarks({
+  required bool shows,
+  required Iterable<String> unread,
+}) {
+  final marked = useRef(const <String>{});
+  if (!shows) {
+    marked.value = const {};
+  } else if (unread.isNotEmpty) {
+    marked.value = {...marked.value, ...unread};
+  }
+  return marked.value;
 }
 
 /// A card's ground in the margin (page 9's `.card`): the page's, in its

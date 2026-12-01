@@ -9,6 +9,7 @@ import '../shell/message_boxes_test.dart' show boxOf;
 import '../shell/page_docked_test.dart' show n4Row;
 import '../shell/page_margin_test.dart' show webWith;
 import '../shell/page_one_margin_test.dart' show marginBackend;
+import '../shell/thread_fold_test.dart' show longN4Reply;
 import '../support/app.dart';
 import '../support/decision_fixtures.dart';
 import '../support/motion.dart';
@@ -95,27 +96,6 @@ void main() {
 
       testWidgets(
         "when twenty lines are written in n4's box, "
-        "then it stands within half the sheet's height, short of it by less than a line.",
-        (tester) async {
-          await openN4(tester, marginBackend());
-          await tester.showKeyboard(n4Field);
-          raiseKeyboard(tester, 300);
-
-          await tester.enterText(n4Field, twentyLines);
-          await letPageSettle(tester);
-          // The sheet glides on to its height past the page's settling.
-          await settle(tester);
-
-          final half = tester.getSize(theSheet).height / 2;
-          expect(
-            tester.getSize(boxOf(n4Field)).height,
-            inInclusiveRange(half - lineOf(tester, n4Field), half),
-          );
-        },
-      );
-
-      testWidgets(
-        "when twenty lines are written in n4's box, "
         "then the sheet's foot, n4's box in it, stands whole on the keyboard.",
         (tester) async {
           await openN4(tester, marginBackend());
@@ -136,6 +116,31 @@ void main() {
             [moreOrLessEquals(phoneDrawing.height - 300), true],
           );
         },
+      );
+    },
+  );
+
+  // The box's place is the sheet at its most over the keyboard, whatever
+  // its thread holds; a thread taller than its room makes the sheet stand
+  // there, so that its height is that place.
+  testWidgets(
+    "Given Design pages open on the phone, the decisions page with your open note n4 in its sheet, its thread taller than the sheet with n4's reply of forty lines, and a keyboard 300 tall, "
+    "when twenty lines are written in n4's box, "
+    "then it stands within half the sheet's height, short of it by less than a line.",
+    (tester) async {
+      await openN4(tester, marginBackend(also: [longN4Reply]));
+      await tester.showKeyboard(n4Field);
+      raiseKeyboard(tester, 300);
+
+      await tester.enterText(n4Field, twentyLines);
+      await letPageSettle(tester);
+      // The sheet glides on to its height past the page's settling.
+      await settle(tester);
+
+      final half = tester.getSize(theSheet).height / 2;
+      expect(
+        tester.getSize(boxOf(n4Field)).height,
+        inInclusiveRange(half - lineOf(tester, n4Field), half),
       );
     },
   );

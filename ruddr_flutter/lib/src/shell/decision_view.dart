@@ -411,6 +411,7 @@ class DecisionPane extends HookConsumerWidget {
                             ? _ThreadColumn(
                                 room: room.maxWidth,
                                 entries: view.thread.length,
+                                calls: callsIn(view),
                                 child: thread,
                               )
                             : null,
@@ -438,6 +439,7 @@ class DecisionPane extends HookConsumerWidget {
               // box (L94), it follows what comes in (L69).
               FollowsFoot(
                 entries: view.thread.length,
+                calls: callsIn(view),
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(sides, 14, sides, 26),
                   // As the decision settles, its band opens in over
@@ -534,6 +536,7 @@ class _ThreadColumn extends StatelessWidget {
   const _ThreadColumn({
     required this.room,
     required this.entries,
+    required this.calls,
     required this.child,
   });
 
@@ -542,6 +545,9 @@ class _ThreadColumn extends StatelessWidget {
 
   /// How many entries the thread holds.
   final int entries;
+
+  /// Those of them that call you ([FollowsFoot.calls]).
+  final Set<Object> calls;
 
   final Widget child;
 
@@ -561,6 +567,7 @@ class _ThreadColumn extends StatelessWidget {
       ),
       child: FollowsFoot(
         entries: entries,
+        calls: calls,
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
         child: child,
       ),

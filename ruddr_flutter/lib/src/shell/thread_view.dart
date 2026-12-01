@@ -24,7 +24,9 @@ import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/fold.dart';
+import '../widgets/follows_foot.dart' show atFoot;
 import '../widgets/glyph.dart';
+import '../widgets/jump_button.dart';
 import '../widgets/line_box.dart';
 import '../widgets/pending_dim.dart';
 import '../widgets/quiet_scrollbar.dart';
@@ -48,7 +50,6 @@ import 'on_its_way.dart';
 import 'page_card.dart';
 import 'info_run.dart';
 import 'interrupted.dart';
-import 'jump_button.dart';
 import 'live_line.dart';
 import 'margin.dart' show AgentNote, YourNote;
 import 'message_frame.dart';
@@ -139,8 +140,7 @@ class ThreadView extends HookConsumerWidget {
     bool atEnd() =>
         !ref.read(threadProvider(chat.id)).away &&
         !wasAway.value &&
-        (!laidOut() ||
-            scroll.position.pixels <= scroll.position.minScrollExtent + .5);
+        (!laidOut() || atFoot(scroll.position));
 
     // What arrived and is shown. Coming back to the end shows the rest.
     final shown = useMemoized(() => <String>{});
@@ -201,12 +201,7 @@ class ThreadView extends HookConsumerWidget {
     ];
     // Whether what waits holds something you'd stop to read, which the
     // button to the latest marks with its dot.
-    final news = thread.items.any(
-      (item) =>
-          waiting.contains(arrivedAs(item.id)) &&
-          _callsYou(item) &&
-          shows(item),
-    );
+    final news = arrivedCalls(thread, shows: shows).any(waiting.contains);
     // What the agent does now ends the thread while it works on a turn, as
     // its machine tells it (chat-list/p2 A; A162), above what you queued for
     // it (chat.md, *Thinking*). While you read further up, it comes and goes
@@ -1361,20 +1356,6 @@ bool _sameDay(DateTime a, DateTime b) {
 /// which waits at the thread's foot.
 bool _waits(ThreadEntry entry) => entry is Bubble && entry.waits;
 
-/// Whether [item] is what you'd stop to read when it comes in below: the
-/// agent's message, another agent's mail, or what asks you, a decision's
-/// card, or, while it waits, an Allow? or a stop. Lines that pass by, as a
-/// working agent's calls, its progress notes (L220) and thinking, its
-/// notices and the stream's end, don't call you back.
-bool _callsYou(ThreadItem item) => switch (item) {
-  AgentMessage(progress: false) ||
-  FromAgent() ||
-  DecisionCard() ||
-  PageCard() => true,
-  Asked() || Stopped(went: false) => true,
-  _ => false,
-};
-
 /// [keyed] with each piece [drawn] showed that has left the thread since,
 /// kept where it was, after the piece it followed, until it has [folded]
 /// away; and the keys of those it keeps. A piece leaves once each of its
@@ -1827,6 +1808,9 @@ class BubbleView extends StatefulWidget {
     this.line,
     this.look = BubbleLook.chat,
     this.face,
+    this.name,
+    this.detail,
+    this.unread = false,
   });
 
   /// How it is drawn: in the chat, or as a page's note is.
@@ -1834,6 +1818,14 @@ class BubbleView extends StatefulWidget {
 
   /// The chat whose agent's face leads the agent's words as a note.
   final Chat? face;
+
+  /// As a note, what names the agent, as a unit's reviewer by its name in
+  /// its team, else [face]'s; what follows its name, as a finding's round;
+  /// and whether a dot leads the agent's words, a reply you hadn't read
+  /// ([AgentNote]).
+  final String? name;
+  final String? detail;
+  final bool unread;
 
   /// The chat whose thread it is in, which keeps its images: null
   /// while its place doesn't know it yet, as a page's note before its
@@ -1908,7 +1900,7 @@ class _BubbleViewState extends State<BubbleView> {
         ? column
         : DefaultTextStyle.merge(style: text, child: column);
     final frame = MessageFrame.of(context);
-    if (note) return _framed(context, frame, _note(palette, frame, words));
+    if (note) return FramedMessage(child: _note(palette, frame, words));
     final time = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Text(
@@ -1991,7 +1983,7 @@ class _BubbleViewState extends State<BubbleView> {
         ],
       ),
     );
-    return _framed(context, frame, message);
+    return FramedMessage(child: message);
   }
 
   /// [drawn], the bubble, [yours] or the agent's, ringed while the new
@@ -2005,33 +1997,6 @@ class _BubbleViewState extends State<BubbleView> {
     ),
     null => drawn,
   };
-
-  /// [message] in its [frame], if any: its whole row, as the page's `.msg`
-  /// is, which the pointer hovers on the desktop and a tap marks on the
-  /// phone, and outside which a tap puts the mark away.
-  Widget _framed(
-    BuildContext context,
-    MessageFrameState? frame,
-    Widget message,
-  ) {
-    if (frame == null) return message;
-    final phone = FormFactor.of(context) == FormFactor.phone;
-    return MouseRegion(
-      onEnter: (_) => frame.hover(true),
-      onExit: (_) => frame.hover(false),
-      child: TapRegion(
-        groupId: frame,
-        enabled: frame.marked,
-        onTapOutside: frame.downOutside,
-        onTapUpOutside: frame.upOutside,
-        child: GestureDetector(
-          behavior: phone ? HitTestBehavior.opaque : null,
-          onTap: phone ? frame.tap : null,
-          child: message,
-        ),
-      ),
-    );
-  }
 
   /// It as a page's note, [words] its own: yours as you wrote them, its
   /// Copy floating over the end of their first line, or the agent's led by
@@ -2073,8 +2038,11 @@ class _BubbleViewState extends State<BubbleView> {
           )
         : AgentNote(
             chat: widget.face,
+            name: widget.name,
+            detail: widget.detail,
             at: bubble.blocks.last.at,
             now: widget.now,
+            unread: widget.unread,
             stamp: frame?.time,
             child: KeyedSubtree(key: frame?.marks, child: words),
           );
@@ -2252,28 +2220,37 @@ class MessageWords extends StatelessWidget {
 /// chat's threads (threads.md, *The panel is a page's margin*).
 enum BubbleLook { chat, note }
 
-/// A message in one of chat [chat]'s threads, or the chat's message a new
-/// thread starts from: the chat's own ([BubbleView]) in a page note's look
-/// (threads.md, *One core*; AGENTS.md, Code), its words, its pictures,
-/// dimmed while on its way or queued and what it says then under it, and
-/// its Copy, never Reply in thread (threads.md, *A thread is a thread, not
-/// a chat*), shown as the chat shows it. A message of [thread]'s that
-/// wasn't sent is sent again there.
+/// A message in a thread outside the chat, drawn as the chat's own
+/// ([BubbleView]) in a page note's look (threads.md, *One core*; AGENTS.md,
+/// Code; A187): in one of chat [chat]'s threads, the chat's message a new
+/// thread starts from, or a page's note, yours, its agent's reply or a
+/// unit's reviewer's finding. Its words, its pictures, dimmed while on its
+/// way or queued and what it says then under it, and its Copy, never Reply
+/// in thread (threads.md, *A thread is a thread, not a chat*), shown as the
+/// chat shows it. A message of [thread]'s that wasn't sent is sent again
+/// there.
 class ThreadNote extends ConsumerWidget {
   const ThreadNote({
     super.key,
     required this.chat,
-    required this.thread,
+    this.thread,
     required this.bubble,
     required this.face,
     required this.now,
     this.arrivals = const {},
     this.drawnAs = const {},
+    this.name,
+    this.detail,
+    this.unread = false,
   });
 
-  final ChatId chat;
+  /// The chat that keeps its images and takes what it queued: null while
+  /// its place doesn't know it yet, as a page's note before its page's
+  /// row comes ([BubbleView.chat]).
+  final ChatId? chat;
 
-  /// The chat's thread it is in; null for the chat's own message.
+  /// The chat's thread it is in; null for the chat's own message, or a
+  /// page's note.
   final ChatThreadId? thread;
 
   final Bubble bubble;
@@ -2288,9 +2265,16 @@ class ThreadNote extends ConsumerWidget {
   final Set<String> arrivals;
   final Map<String, String> drawnAs;
 
+  /// What names its agent and what follows the name, and whether a dot
+  /// leads its words ([BubbleView.name], [BubbleView.detail],
+  /// [BubbleView.unread]).
+  final String? name;
+  final String? detail;
+  final bool unread;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final face = this.face;
+    final chat = this.chat;
     return MessageFrame(
       text: [for (final block in bubble.blocks) _textOf(block)].join('\n\n'),
       // Yours has no bubble for a tap's mark to ring but its words' box.
@@ -2304,15 +2288,23 @@ class ThreadNote extends ConsumerWidget {
         drawnAs: drawnAs,
         look: BubbleLook.note,
         face: face,
-        onInterrupt: () => unawaited(pressStopKey(ref, chat)),
-        line: switch (bubble) {
-          Bubble(held: final message?) => HeldLine(
+        name: name,
+        detail: detail,
+        unread: unread,
+        onInterrupt: chat == null
+            ? null
+            : () => unawaited(pressStopKey(ref, chat)),
+        line: switch ((bubble, chat)) {
+          (Bubble(held: final message?), final chat?) => HeldLine(
             chat: chat,
             message: message,
           ),
-          Bubble(
-            sending: Sending(notSent: true),
-            blocks: [final YourMessage message],
+          (
+            Bubble(
+              sending: Sending(notSent: true),
+              blocks: [final YourMessage message],
+            ),
+            final chat?,
           ) =>
             NotSentLine(chat: chat, thread: thread, message: message),
           _ => null,

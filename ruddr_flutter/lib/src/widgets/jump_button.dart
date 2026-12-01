@@ -3,10 +3,10 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
-import '../widgets/glyph.dart';
-import '../widgets/shown_fade.dart';
-import '../widgets/state_fade.dart';
-import '../widgets/touch_target.dart';
+import 'glyph.dart';
+import 'shown_fade.dart';
+import 'state_fade.dart';
+import 'touch_target.dart';
 
 /// A round button that jumps through the thread, as the one to the latest
 /// does (the chat page's `.jump`): its glyph in ink-2, ink under the pointer,

@@ -548,6 +548,7 @@ class _QuestionPage extends HookConsumerWidget {
     // it follows what comes in (L69).
     return FollowsFoot(
       entries: view.thread.length,
+      calls: callsIn(view),
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1421,6 +1422,7 @@ class _Answered extends StatelessWidget {
   @override
   Widget build(BuildContext context) => FollowsFoot(
     entries: view.thread.length,
+    calls: callsIn(view),
     padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
