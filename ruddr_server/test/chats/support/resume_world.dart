@@ -52,10 +52,11 @@ final class ResumeWorld {
   /// are in its pages. A usage limit's
   /// question is looked for [questionWithin]. A chat's images are kept in
   /// [images] when given. The agents' own writes run through
-  /// [agentSessions] when given (S207). With [waitsForHc] false, it starts
-  /// before hc's first snapshot comes, as the server's services do, and
-  /// its auto resume takes up what was kept once the server's state is
-  /// whole (S216). With [onWsl], it runs as a server in WSL does (S233).
+  /// [agentSessions] when given (S207). It returns once each live chat
+  /// whose terminal names a transcript has its tail following it (S288);
+  /// with [waitsForHc] false, it starts before hc's first snapshot comes,
+  /// as the server's services do, and its auto resume takes up what was
+  /// kept once the server's state is whole (S216). With [onWsl], it runs as a server in WSL does (S233).
   /// With `checks`, its chats start in [roles] when given, and with
   /// [calls] too, the calls run on its chats as `run` wires them, a
   /// member's stop its coordinator's line (S55).
@@ -169,6 +170,21 @@ final class ResumeWorld {
     addTearDown(resume.close);
     if (waitsForHc) {
       await starting;
+      // A server's start opens each live chat's tail after hc's first
+      // snapshot, in the background: the world is given once each whose
+      // terminal names a transcript follows it, so that what a scenario
+      // writes after, the tail tells, as a running server's does (S288).
+      final gateway = chats.agents.gateway;
+      bool names(AgentView agent) =>
+          gateway.terminals[agent.id]?.labels.containsKey('ruddr.transcript') ??
+          false;
+      await until(
+        () => chats.agents.agents.values.every(
+          (agent) =>
+              !agent.live || !names(agent) || chats.list.follows(agent.chatId),
+        ),
+        what: 'each live chat\'s tail following its transcript',
+      );
     } else {
       unawaited(starting);
     }

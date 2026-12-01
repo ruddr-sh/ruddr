@@ -1141,8 +1141,10 @@ void main() {
                 agent.chatId,
                 (record) => !record.compactions.any((it) => it.open),
               );
-              // B.'s /compact is handed to hc a second after the line's time.
-              final lineAt = clock.add(const Duration(seconds: 1));
+              // The line's time is after A.'s line, which its row read, and
+              // B.'s /compact is handed to hc a second after it: however
+              // long the steps before took (S288).
+              final lineAt = DateTime.now().toUtc();
               clock = lineAt.add(const Duration(seconds: 1));
               await world.compactor.compactMember(agent.chatId, focus: 'B.');
               await until(() => world.typedInto(agent.id).length == 2);

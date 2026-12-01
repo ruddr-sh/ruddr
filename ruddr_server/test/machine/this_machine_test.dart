@@ -12,8 +12,8 @@ import 'support/scratch_machine.dart';
 /// them, and what it couldn't find, and its languages' servers (S149).
 /// Every folder is a scratch one, the
 /// system's own under a scratch root, every program a stand-in, and every
-/// port the system's choice: the owner's machine, shell and ports are never
-/// read.
+/// port one found free below the system's own range: the owner's machine,
+/// shell and ports are never read.
 void main() {
   group('Given an installed server on macOS, with a scratch home,', () {
     late String home;
@@ -66,8 +66,7 @@ void main() {
 
     setUp(() async {
       folder = await machineScratch();
-      ports = await _freePorts();
-      await _hold(ports[0]);
+      ports = await _ports(taken: [0]);
     });
 
     test(
@@ -94,7 +93,7 @@ void main() {
 
       setUp(() async {
         folder = await machineScratch();
-        ports = await _freePorts();
+        ports = await _ports();
         await File('$folder/port').writeAsString('${ports[1]}\n');
       });
 
@@ -123,8 +122,7 @@ void main() {
 
       setUp(() async {
         folder = await machineScratch();
-        ports = await _freePorts();
-        await _hold(ports[1]);
+        ports = await _ports(taken: [1]);
         await File('$folder/port').writeAsString('${ports[1]}\n');
       });
 
@@ -153,9 +151,7 @@ void main() {
 
       setUp(() async {
         folder = await machineScratch();
-        ports = await _freePorts();
-        await _hold(ports[0]);
-        await _hold(ports[1]);
+        ports = await _ports(taken: [0, 1]);
       });
 
       test(
@@ -181,10 +177,7 @@ void main() {
 
     setUp(() async {
       folder = await machineScratch();
-      ports = await _freePorts();
-      for (final port in ports) {
-        await _hold(port);
-      }
+      ports = await _ports(taken: [0, 1, 2]);
     });
 
     test(
@@ -221,7 +214,7 @@ void main() {
 
       setUp(() async {
         folder = await machineScratch();
-        ports = await _freePorts();
+        ports = await _ports();
         await File('$folder/settings.yaml').writeAsString('port: 9341\n');
       });
 
@@ -1670,29 +1663,62 @@ List<String> _wordsOf(List<MachineGap> missing, String what) => [
     if (gap.what == what) gap.words,
 ];
 
-/// Three ports free now on 127.0.0.1, none of Serverpod's defaults nor the
-/// owner's server's.
-Future<List<int>> _freePorts() async {
-  const reserved = {8080, 8081, 8082, 8740, 8741, 8742};
+/// Three ports on 127.0.0.1, each free as it's found: those at [taken]
+/// held from then on by another listener, until the test that found them
+/// ends, and the others let go. They're below the range the system gives
+/// port 0 and its own connections from, so the system gives none to
+/// another process once let go, and above Serverpod's defaults and the
+/// owner's server's. Another run of these tests, as another land's, finds
+/// none until that test ended ([_portsAlone]), so it never takes one meant
+/// to stay free (S288).
+Future<List<int>> _ports({List<int> taken = const []}) async {
+  await _portsAlone();
+  const lowest = 10000;
+  final below = await _systemRangeStart();
   final sockets = <ServerSocket>[];
-  final ports = <int>[];
-  try {
-    while (ports.length < 3) {
-      final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-      sockets.add(socket);
-      if (!reserved.contains(socket.port)) ports.add(socket.port);
+  for (var port = lowest; port < below && sockets.length < 3; port++) {
+    try {
+      sockets.add(await ServerSocket.bind(InternetAddress.loopbackIPv4, port));
+    } on SocketException {
+      continue;
     }
-  } finally {
-    for (final socket in sockets) {
+  }
+  for (final (index, socket) in sockets.indexed) {
+    if (taken.contains(index)) {
+      addTearDown(socket.close);
+    } else {
       await socket.close();
     }
   }
-  return ports;
+  if (sockets.length < 3) {
+    throw StateError(
+      'only ${sockets.length} ports free from $lowest to $below',
+    );
+  }
+  return [for (final socket in sockets) socket.port];
 }
 
-/// Another listener on 127.0.0.1's [port], until the test that made it
-/// ends.
-Future<void> _hold(int port) async {
-  final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, port);
-  addTearDown(socket.close);
+/// Waits until no other run of these tests has ports of its own, and has
+/// them alone from then until the test that called it ends: a lock on a
+/// file every run on this machine shares, which the system lets go with
+/// the process that held it.
+Future<void> _portsAlone() async {
+  final lock = await File(
+    '/tmp/ruddr-this-machine-ports.lock',
+  ).open(mode: FileMode.append);
+  await lock.lock(FileLock.blockingExclusive);
+  addTearDown(() async {
+    await lock.unlock();
+    await lock.close();
+  });
+}
+
+/// Where the range the system gives port 0 and its own connections from
+/// starts: Linux's `ip_local_port_range`, else the one macOS and IANA name.
+Future<int> _systemRangeStart() async {
+  final range = File('/proc/sys/net/ipv4/ip_local_port_range');
+  if (!range.existsSync()) return 49152;
+  return int.parse(
+    (await range.readAsString()).trim().split(RegExp(r'\s+')).first,
+  );
 }

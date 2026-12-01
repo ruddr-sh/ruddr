@@ -332,6 +332,13 @@ final class ChatList {
   /// (S85: a pick compacts a session that had a turn).
   bool transcriptsRead(int chatId) => _readFrom.containsKey(chatId);
 
+  /// Whether [chatId]'s live tail follows a transcript: it opened on the
+  /// one its terminal named then, found where it starts in it, and tells
+  /// what its agent writes after (S288). False with no live tail, and while
+  /// its terminal names none yet. A server's start opens each live chat's
+  /// tail after hc's first snapshot, in the background.
+  bool follows(int chatId) => _tails[chatId]?.path != null;
+
   /// Each row's change, as [watchList] tells it.
   Stream<ChatListEvent> get changes => _changes.stream;
 
