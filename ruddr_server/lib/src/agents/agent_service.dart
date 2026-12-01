@@ -1682,6 +1682,7 @@ final class AgentService {
     switch (effect) {
       case m.After(:final after, :final move):
         _timers[(chatId, move.name, move.attempt)]?.cancel();
+        if (_closed) return;
         _timers[(chatId, move.name, move.attempt)] = Timer(after, () {
           _timers.remove((chatId, move.name, move.attempt));
           if (!_closed) _report(chatId, move);
@@ -1785,6 +1786,7 @@ final class AgentService {
   /// evidence, it didn't go in, and goes in again (S165's unconfirmed
   /// send).
   void _settleAsk(int chatId, String terminal, int ask) {
+    if (_closed) return;
     Timer(settleAfter, () {
       final record = _moves.recordOf(chatId);
       final open = record?.asks.any((it) => it.id == ask && it.open) ?? false;
@@ -1995,9 +1997,11 @@ final class AgentService {
     for (final timer in _readiness.values) {
       timer.cancel();
     }
+    _readiness.clear();
     for (final dialog in _dialogs.values) {
       dialog.timer.cancel();
     }
+    _dialogs.clear();
 
     for (final timer in _settles.values) {
       timer.cancel();
@@ -9732,6 +9736,9 @@ final class AgentService {
 
   /// Puts [terminal]'s view in the fleet, telling the apps if it changed.
   void _update(HcTerminal terminal) {
+    // Closed, it takes nothing in: what hc answers after its close began,
+    // such as a launch's terminal, adds no event and arms no watch (L292).
+    if (_closed) return;
     if (_joinsLater(terminal)) return;
     final view = _viewOf(terminal);
     if (view == null) {
@@ -10391,8 +10398,10 @@ final class AgentService {
     final lost = _lostAt[chatId];
     final from = lost != null && lost.isAfter(_cameBackAt) ? lost : _cameBackAt;
     _settles.remove(chatId)?.cancel();
+    if (_closed) return;
     _settles[chatId] = Timer(from.add(settleAfter).difference(_now()), () {
       _settles.remove(chatId);
+      if (_closed) return;
       final agent = agentOf(chatId);
       // Again once its turn ended: each such report looks.
       if (agent == null || !agent.live || !turnEnded(agent.status?.state)) {
@@ -10888,6 +10897,7 @@ final class AgentService {
   /// Rechecks [terminal] when its approvals change with time alone: Claude's
   /// own dialog showing, or an ask the agent moved past going (§10).
   void _watchDialog(HcTerminal terminal) {
+    if (_closed) return;
     final address = terminal.address;
     final at = approvalsChangeAt(
       terminal,
@@ -10914,6 +10924,7 @@ final class AgentService {
 
   /// Rechecks [terminal] when its time to report a status runs out (§8.3).
   void _watchReadiness(HcTerminal terminal) {
+    if (_closed) return;
     final address = terminal.address;
     final due = readyBy(terminal, attentionAfter).difference(_now());
     if (!terminal.live || terminal.reported || due.isNegative) {
