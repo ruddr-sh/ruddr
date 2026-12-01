@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
@@ -341,9 +342,10 @@ class BoxLook {
   /// The size of the words you write.
   final double fontSize;
 
-  /// How many lines it grows to as you write, past which what you write
-  /// scrolls inside it; none where it grows as long as you write, as a
-  /// note's text in Notes.
+  /// How many lines it grows to as you write, at rest, past which what you
+  /// write scrolls inside it; none where it grows as long as you write, as
+  /// a note's text in Notes. With the caret it grows further, to half its
+  /// place ([linesWithCaretIn]).
   final int? lines;
 
   /// Whether its words stand over a row of their own, the chat's, rather
@@ -401,6 +403,20 @@ class BoxLook {
     return math.max(1, most == null ? fit : math.min(most, fit));
   }
 
+  /// How many lines it shows while it has the caret (polish.md, *4*), its
+  /// lines [line] tall as its field draws them, in [room]: what's left for
+  /// its words in half its place once the rest of the box is taken out, its
+  /// edge, its row, and what stands over its words. As many as fit there,
+  /// round its words' own room, and never fewer than its own at rest; none
+  /// where it grows as long as you write.
+  int? linesWithCaretIn(double room, double line) {
+    final most = lines;
+    if (most == null) return null;
+    // A hair over, so that lines that fit exactly aren't lost to rounding.
+    final fit = ((room - words.vertical + .01) / line).floor();
+    return math.max(most, fit);
+  }
+
   BoxLook _with({double? fontSize, int? lines}) => BoxLook(
     padding: padding,
     radius: radius,
@@ -423,6 +439,352 @@ class BoxLook {
 /// When a box's edge is drawn: never, as the chat's, while it holds words,
 /// as a card's, or always, in the line's own ink, as the note dialog's.
 enum BoxLine { none, written, always }
+
+/// The place the message boxes in [child] stand in, as tall as the room it
+/// is given, half of which a box grows to while it has the caret (polish.md,
+/// *4*; [BoxLook.linesWithCaretIn]): the chat under its header for the
+/// chat's box, a page's margin or its sheet on the phone for its threads'
+/// boxes, and a decision or its answer sheet for its own. A box in no place,
+/// or in one with no end, keeps its look's lines with the caret too.
+///
+/// It's read as it's laid out, in the same frame as the boxes in it, so a
+/// box takes a new size of its place, a new text size, or the images that
+/// come over its words, in that frame.
+class BoxPlace extends SingleChildRenderObjectWidget {
+  const BoxPlace({super.key, required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderBoxPlace();
+}
+
+class _RenderBoxPlace extends RenderProxyBox {
+  /// How tall it's laid out to be at the most: null with no end.
+  double? height;
+
+  /// The boxes in it, laid out again as its height changes.
+  final boxes = <_RenderBoxFit>{};
+
+  @override
+  void performLayout() {
+    final room = constraints.maxHeight;
+    final now = room.isFinite ? room : null;
+    if (now != height) {
+      height = now;
+      invokeLayoutCallback<BoxConstraints>((_) {
+        for (final box in boxes) {
+          box.markNeedsLayout();
+        }
+      });
+    }
+    super.performLayout();
+  }
+}
+
+/// What a box's parts share as it lays out (polish.md, *4*): how many lines
+/// its field shows at the most, how tall they are, and how tall its words
+/// stand in it.
+class _Words {
+  /// How many lines its field shows at the most: none where it grows as
+  /// long as you write.
+  int? lines;
+
+  /// How tall its field's lines are, as it last laid them out.
+  double line = 0;
+
+  /// How tall its words stand in the box, as they last glided there.
+  double height = 0;
+
+  /// Its field's room, which lays out again as [lines] change.
+  RenderObject? field;
+
+  /// Brings the caret's line into sight as it shows fewer lines.
+  VoidCallback? onFewer;
+}
+
+/// A message box, [child], that shows its look's lines, and while it has
+/// the [caret] in a place, as many as fill half of it (polish.md, *4*;
+/// [BoxLook.linesWithCaretIn]), the rest of the box measured as it lays out.
+class _BoxFit extends SingleChildRenderObjectWidget {
+  const _BoxFit({
+    required this.look,
+    required this.caret,
+    required this.words,
+    required super.child,
+  });
+
+  final BoxLook look;
+  final bool caret;
+  final _Words words;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderBoxFit(look, caret, words);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) {
+    (renderObject as _RenderBoxFit)
+      ..look = look
+      ..caret = caret
+      ..words = words;
+  }
+}
+
+class _RenderBoxFit extends RenderProxyBox {
+  _RenderBoxFit(this._look, this._caret, this.words);
+
+  BoxLook _look;
+  set look(BoxLook value) {
+    if (value == _look) return;
+    _look = value;
+    markNeedsLayout();
+  }
+
+  bool _caret;
+  set caret(bool value) {
+    if (value == _caret) return;
+    _caret = value;
+    markNeedsLayout();
+  }
+
+  _Words words;
+
+  /// The place it stands in, the nearest.
+  _RenderBoxPlace? _place;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    for (var above = parent; above != null; above = above.parent) {
+      if (above is _RenderBoxPlace) {
+        _place = above..boxes.add(this);
+        break;
+      }
+    }
+  }
+
+  @override
+  void detach() {
+    _place?.boxes.remove(this);
+    _place = null;
+    super.detach();
+  }
+
+  /// Shows [lines] at the most from its field's next layout.
+  void _show(int? lines) {
+    final was = words.lines;
+    if (lines == was) return;
+    words.lines = lines;
+    if (was != null && lines != null && lines < was) words.onFewer?.call();
+    final field = words.field;
+    if (field != null) {
+      invokeLayoutCallback<BoxConstraints>((_) => field.markNeedsLayout());
+    }
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    final rest = _look.lines;
+    final height = _place?.height;
+    final grows = _caret && height != null && rest != null;
+    // Without the caret, at its lines at rest; with it, as last measured,
+    // then measured again.
+    _show(grows ? words.lines ?? rest : rest);
+    child.layout(constraints, parentUsesSize: true);
+    if (grows && words.line > 0) {
+      final around = child.size.height - words.height;
+      _show(_look.linesWithCaretIn(height / 2 - around, words.line));
+      // Again only where its field's lines changed.
+      child.layout(constraints, parentUsesSize: true);
+    }
+    size = child.size;
+  }
+}
+
+/// A box's field, [child], as tall as [_Words.lines] of its lines at the
+/// most, round its words' own room ([BoxLook.words]).
+class _FieldRoom extends SingleChildRenderObjectWidget {
+  const _FieldRoom({
+    required this.words,
+    required this.round,
+    required super.child,
+  });
+
+  final _Words words;
+
+  /// The room round its words, inside it.
+  final double round;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderFieldRoom(words, round);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) {
+    (renderObject as _RenderFieldRoom)
+      ..words = words
+      ..round = round;
+  }
+}
+
+class _RenderFieldRoom extends RenderProxyBox {
+  _RenderFieldRoom(this._words, this._round) {
+    _words.field = this;
+  }
+
+  _Words _words;
+  set words(_Words value) {
+    if (identical(value, _words)) return;
+    _words = value..field = this;
+    markNeedsLayout();
+  }
+
+  double _round;
+  set round(double value) {
+    if (value == _round) return;
+    _round = value;
+    markNeedsLayout();
+  }
+
+  /// The field's own text, whose lines it counts.
+  RenderEditable? get _editable {
+    RenderEditable? found;
+    void look(RenderObject child) {
+      if (found != null) return;
+      if (child is RenderEditable) {
+        found = child;
+      } else {
+        child.visitChildren(look);
+      }
+    }
+
+    visitChildren(look);
+    return found;
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    final line = _editable?.preferredLineHeight ?? 0;
+    _words.line = line;
+    final lines = _words.lines;
+    final most = lines == null || line == 0
+        ? constraints.maxHeight
+        // A hair over, so that whole lines aren't cut by rounding.
+        : math.min(constraints.maxHeight, _round + lines * line + .01);
+    child.layout(constraints.copyWith(maxHeight: most), parentUsesSize: true);
+    size = constraints.constrain(child.size);
+  }
+}
+
+/// How tall the words stand in a box, [child], as they glide there, which
+/// the box measures the rest of itself by ([_Words.height]).
+class _WordsHeight extends SingleChildRenderObjectWidget {
+  const _WordsHeight({required this.words, required super.child});
+
+  final _Words words;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderWordsHeight(words);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderWordsHeight).words = words;
+}
+
+class _RenderWordsHeight extends RenderProxyBox {
+  _RenderWordsHeight(this.words);
+
+  _Words words;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    words.height = size.height;
+  }
+}
+
+/// The scroll of a message box's field, which brings the caret's line into
+/// sight as the box goes back to fewer lines, as the caret leaves it
+/// (polish.md, *4*): in the layout that shrinks it, so that no frame shows
+/// it elsewhere. With the caret, the field keeps it in sight itself.
+class _FieldScroll extends ScrollController {
+  /// Asks the field's next layout to bring the caret's line into sight.
+  void keepCaret() {
+    for (final position in positions) {
+      if (position is _FieldPosition) position.keepCaret = true;
+    }
+  }
+
+  @override
+  ScrollPosition createScrollPosition(
+    ScrollPhysics physics,
+    ScrollContext context,
+    ScrollPosition? oldPosition,
+  ) => _FieldPosition(
+    physics: physics,
+    context: context,
+    oldPosition: oldPosition,
+  );
+}
+
+class _FieldPosition extends ScrollPositionWithSingleContext {
+  _FieldPosition({
+    required super.physics,
+    required super.context,
+    super.oldPosition,
+  });
+
+  /// Whether its next layout brings the caret's line into sight.
+  var keepCaret = false;
+
+  @override
+  bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
+    final applied = super.applyContentDimensions(
+      minScrollExtent,
+      maxScrollExtent,
+    );
+    if (!keepCaret) return applied;
+    keepCaret = false;
+    final field = context.storageContext
+        .findAncestorStateOfType<EditableTextState>()
+        ?.renderEditable;
+    final selection = field?.selection;
+    if (field == null || selection == null || !selection.isValid) {
+      return applied;
+    }
+    // The foot of the caret's line, where the field draws it now, read
+    // without the screen, which layout can't reach yet.
+    final foot = field
+        .getEndpointsForSelection(
+          TextSelection.collapsed(
+            offset: selection.extentOffset,
+            affinity: selection.affinity,
+          ),
+        )
+        .first
+        .point
+        .dy;
+    final by = switch ((foot - field.preferredLineHeight, foot)) {
+      (final top, _) when top < 0 => top,
+      (_, final bottom) when bottom > viewportDimension =>
+        bottom - viewportDimension,
+      _ => 0.0,
+    };
+    if (by == 0) return applied;
+    correctPixels((pixels + by).clamp(minScrollExtent, maxScrollExtent));
+    return applied;
+  }
+}
 
 /// When a box shows Send: always, while it holds words, or never, where
 /// its place's own buttons give what it holds, as a decision's do.
@@ -724,6 +1086,15 @@ class MessageBox extends HookConsumerWidget {
         kept != null &&
         lists?.openCard != null &&
         (shortcuts?.value?.card.contains(kept) ?? false);
+    // With the caret it grows to half its place, past which what you write
+    // scrolls inside it; as the caret leaves, it goes back to its lines at
+    // rest, keeping what you wrote, and the line you were on in sight
+    // (polish.md, *4*).
+    final caret = useListenableSelector(focus, () => focus.hasFocus);
+    final scroll = useMemoized(_FieldScroll.new);
+    useEffect(() => scroll.dispose, [scroll]);
+    final fit = useMemoized(_Words.new);
+    fit.onFewer = scroll.keepCaret;
     // Each ask puts you in the field, the one it's built with too, which
     // takes the keys once the field is in the tree.
     useEffect(() {
@@ -1132,95 +1503,103 @@ class MessageBox extends HookConsumerWidget {
               ),
               CopySelectionTextIntent: ClipAction(clip),
             },
-            child: TextField(
-              controller: controller,
-              focusNode: focus,
-              autofocus: autofocus,
-              // Its menu's Copy, Cut and Paste, a long press's on the
-              // phone, carry the images' tokens as the keys do.
-              contextMenuBuilder: (context, field) =>
-                  AdaptiveTextSelectionToolbar.buttonItems(
-                    anchors: field.contextMenuAnchors,
-                    // Search beside Copy, for the words selected (L119).
-                    buttonItems: withSearch(
-                      selected: mentions.writtenOut(
-                        withoutImageMarks(
-                          field.textEditingValue.selection.textInside(
-                            field.textEditingValue.text,
+            child: _FieldRoom(
+              words: fit,
+              round: look.words.vertical,
+              child: TextField(
+                controller: controller,
+                focusNode: focus,
+                autofocus: autofocus,
+                // Its menu's Copy, Cut and Paste, a long press's on the
+                // phone, carry the images' tokens as the keys do.
+                contextMenuBuilder: (context, field) =>
+                    AdaptiveTextSelectionToolbar.buttonItems(
+                      anchors: field.contextMenuAnchors,
+                      // Search beside Copy, for the words selected (L119).
+                      buttonItems: withSearch(
+                        selected: mentions.writtenOut(
+                          withoutImageMarks(
+                            field.textEditingValue.selection.textInside(
+                              field.textEditingValue.text,
+                            ),
                           ),
                         ),
-                      ),
-                      onSearch: () {
-                        field.hideToolbar();
-                        searchSelected(
-                          ref,
-                          mentions.writtenOut(
-                            withoutImageMarks(
-                              controller.selection.textInside(controller.text),
+                        onSearch: () {
+                          field.hideToolbar();
+                          searchSelected(
+                            ref,
+                            mentions.writtenOut(
+                              withoutImageMarks(
+                                controller.selection.textInside(
+                                  controller.text,
+                                ),
+                              ),
                             ),
-                          ),
-                          chat: ref.read(openChatProvider)?.id,
-                        );
-                      },
-                      [
-                        for (final item in field.contextMenuButtonItems)
-                          switch (item.type) {
-                            ContextMenuButtonType.copy ||
-                            ContextMenuButtonType.cut => item.copyWith(
-                              onPressed: () {
-                                clip(
-                                  cut: item.type == ContextMenuButtonType.cut,
-                                );
-                                field.hideToolbar();
-                              },
-                            ),
-                            ContextMenuButtonType.paste => item.copyWith(
-                              onPressed: () async {
-                                field.hideToolbar();
-                                if (!await pasteTokens()) {
-                                  field.pasteText(
-                                    SelectionChangedCause.toolbar,
+                            chat: ref.read(openChatProvider)?.id,
+                          );
+                        },
+                        [
+                          for (final item in field.contextMenuButtonItems)
+                            switch (item.type) {
+                              ContextMenuButtonType.copy ||
+                              ContextMenuButtonType.cut => item.copyWith(
+                                onPressed: () {
+                                  clip(
+                                    cut: item.type == ContextMenuButtonType.cut,
                                   );
-                                }
-                              },
-                            ),
-                            _ => item,
-                          },
-                      ],
+                                  field.hideToolbar();
+                                },
+                              ),
+                              ContextMenuButtonType.paste => item.copyWith(
+                                onPressed: () async {
+                                  field.hideToolbar();
+                                  if (!await pasteTokens()) {
+                                    field.pasteText(
+                                      SelectionChangedCause.toolbar,
+                                    );
+                                  }
+                                },
+                              ),
+                              _ => item,
+                            },
+                        ],
+                      ),
                     ),
+                scrollController: scroll,
+                minLines: 1,
+                // As many as its room holds ([_FieldRoom]).
+                maxLines: null,
+                keyboardType: TextInputType.multiline,
+                textInputAction: TextInputAction.newline,
+                contentInsertionConfiguration: takesImages
+                    ? ContentInsertionConfiguration(
+                        onContentInserted: inserted,
+                        allowedMimeTypes: keyboardImageTypes,
+                      )
+                    : null,
+                cursorColor: palette.ink,
+                cursorWidth: 1.5,
+                cursorHeight: look.cursorHeight,
+                mouseCursor: cursor,
+                // Material's field starts from its own type, so the window's
+                // is set again in full.
+                style: wordsStyle,
+                // No label, so nothing floats as it takes the focus, and the
+                // hint goes as a page's placeholder does, at the first key.
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  contentPadding: look.words,
+                  border: InputBorder.none,
+                  floatingLabelBehavior: FloatingLabelBehavior.never,
+                  hintText: hint,
+                  // A hint longer than a thread's field is cut short on one
+                  // line.
+                  hintMaxLines: look.rows ? null : 1,
+                  hintStyle: TextStyle(
+                    color: look.muted ? palette.ink4 : palette.ink3,
                   ),
-              minLines: 1,
-              maxLines: look.lines,
-              keyboardType: TextInputType.multiline,
-              textInputAction: TextInputAction.newline,
-              contentInsertionConfiguration: takesImages
-                  ? ContentInsertionConfiguration(
-                      onContentInserted: inserted,
-                      allowedMimeTypes: keyboardImageTypes,
-                    )
-                  : null,
-              cursorColor: palette.ink,
-              cursorWidth: 1.5,
-              cursorHeight: look.cursorHeight,
-              mouseCursor: cursor,
-              // Material's field starts from its own type, so the window's
-              // is set again in full.
-              style: wordsStyle,
-              // No label, so nothing floats as it takes the focus, and the
-              // hint goes as a page's placeholder does, at the first key.
-              decoration: InputDecoration(
-                isCollapsed: true,
-                contentPadding: look.words,
-                border: InputBorder.none,
-                floatingLabelBehavior: FloatingLabelBehavior.never,
-                hintText: hint,
-                // A hint longer than a thread's field is cut short on one
-                // line.
-                hintMaxLines: look.rows ? null : 1,
-                hintStyle: TextStyle(
-                  color: look.muted ? palette.ink4 : palette.ink3,
+                  hintFadeDuration: Duration.zero,
                 ),
-                hintFadeDuration: Duration.zero,
               ),
             ),
           ),
@@ -1277,11 +1656,14 @@ class MessageBox extends HookConsumerWidget {
     // there, the words still against the edge that stays (motion.md), with
     // [room] after them, inside the glide.
     Widget grownWith({double room = 0}) => ComposerMarks(
-      child: GlideSize(
-        alignment: growsUp ? Alignment.bottomLeft : Alignment.topLeft,
-        child: Padding(
-          padding: EdgeInsets.only(right: room),
-          child: moving(field),
+      child: _WordsHeight(
+        words: fit,
+        child: GlideSize(
+          alignment: growsUp ? Alignment.bottomLeft : Alignment.topLeft,
+          child: Padding(
+            padding: EdgeInsets.only(right: room),
+            child: moving(field),
+          ),
         ),
       ),
     );
@@ -1455,46 +1837,55 @@ class MessageBox extends HookConsumerWidget {
       GestureDetector(
         // The whole box is the field's.
         onTap: focus.requestFocus,
-        child: StateFade(
-          on: switch (look.line) {
-            BoxLine.none => false,
-            BoxLine.written => typing,
-            BoxLine.always => true,
-          },
-          builder: (context, t, inside) => Container(
-            constraints: BoxConstraints(minHeight: look.least),
-            padding: look.padding,
-            // Against the edge that stays, so that the words stay still as
-            // the box grows past its least height (motion.md).
-            alignment: look.rows
-                ? null
-                : growsUp && !look.wordsAtTop
-                ? Alignment.bottomLeft
-                : Alignment.topLeft,
-            decoration: BoxDecoration(
-              color: ground ?? palette.well,
-              borderRadius: BorderRadius.circular(look.radius),
-              boxShadow: floats ? palette.shadow2 : null,
-            ),
-            // A line inside its edge, drawn over it as an inset shadow is, so
-            // it takes no room.
-            foregroundDecoration: look.line == BoxLine.none
-                ? null
-                : BoxDecoration(
-                    borderRadius: BorderRadius.circular(look.radius),
-                    border: PixelBorder.allOf(
-                      context,
-                      color: switch (look.line) {
-                        BoxLine.always => palette.line,
-                        _ => palette.line2.withValues(
-                          alpha: palette.line2.a * t,
-                        ),
-                      },
+        // With the caret, it grows to half its place, then what you write
+        // scrolls inside it; as the caret leaves, it goes back to its
+        // lines at rest, keeping what you wrote, and the line you were on
+        // in sight (polish.md, *4*).
+        child: _BoxFit(
+          look: look,
+          caret: caret,
+          words: fit,
+          child: StateFade(
+            on: switch (look.line) {
+              BoxLine.none => false,
+              BoxLine.written => typing,
+              BoxLine.always => true,
+            },
+            builder: (context, t, inside) => Container(
+              constraints: BoxConstraints(minHeight: look.least),
+              padding: look.padding,
+              // Against the edge that stays, so that the words stay still as
+              // the box grows past its least height (motion.md).
+              alignment: look.rows
+                  ? null
+                  : growsUp && !look.wordsAtTop
+                  ? Alignment.bottomLeft
+                  : Alignment.topLeft,
+              decoration: BoxDecoration(
+                color: ground ?? palette.well,
+                borderRadius: BorderRadius.circular(look.radius),
+                boxShadow: floats ? palette.shadow2 : null,
+              ),
+              // A line inside its edge, drawn over it as an inset shadow is, so
+              // it takes no room.
+              foregroundDecoration: look.line == BoxLine.none
+                  ? null
+                  : BoxDecoration(
+                      borderRadius: BorderRadius.circular(look.radius),
+                      border: PixelBorder.allOf(
+                        context,
+                        color: switch (look.line) {
+                          BoxLine.always => palette.line,
+                          _ => palette.line2.withValues(
+                            alpha: palette.line2.a * t,
+                          ),
+                        },
+                      ),
                     ),
-                  ),
+              child: inside,
+            ),
             child: inside,
           ),
-          child: inside,
         ),
       ),
     );

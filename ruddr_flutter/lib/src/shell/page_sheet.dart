@@ -391,60 +391,67 @@ class _PageSheetState extends State<PageSheet>
                                         height: _rests.height,
                                       )
                                     : BoxConstraints(maxHeight: rest),
-                                child: Semantics(
-                                  container: true,
-                                  explicitChildNodes: true,
-                                  label: "The page's sheet",
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: palette.surface,
-                                      borderRadius: const BorderRadius.vertical(
-                                        top: Radius.circular(16),
-                                      ),
-                                      boxShadow: palette.shadow2,
-                                    ),
-                                    // Over the page, it takes every tap on it, and
-                                    // follows a swipe on its grab or its head, what
-                                    // scrolls in it taking its own.
-                                    child: GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onVerticalDragUpdate: (details) =>
-                                          follow(details.primaryDelta!),
-                                      onVerticalDragEnd: (details) => let(
-                                        details.velocity.pixelsPerSecond.dy,
-                                      ),
-                                      child: Padding(
-                                        padding: _sheetInsets.copyWith(
-                                          bottom: _sheetInsets.bottom + bar,
-                                        ),
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.stretch,
-                                          children: [
-                                            _grab,
-                                            const SizedBox(height: _sheetGap),
-                                            Flexible(
-                                              // Pulled up, what it holds takes the
-                                              // sheet's height with the finger.
-                                              fit: pulled
-                                                  ? FlexFit.tight
-                                                  : FlexFit.loose,
-                                              // Reduced motion takes its height at once:
-                                              // an AnimatedSize given no time lays itself
-                                              // out again as it lays out.
-                                              child:
-                                                  motion.medium == Duration.zero
-                                                  ? content
-                                                  : AnimatedSize(
-                                                      duration: motion.medium,
-                                                      curve: Motion.curve,
-                                                      alignment:
-                                                          Alignment.topCenter,
-                                                      child: content,
-                                                    ),
+                                child: BoxPlace(
+                                  // The sheet at its most, over the keyboard,
+                                  // is its threads' boxes' place, as the
+                                  // margin is on the desktop (polish.md, *4*).
+                                  child: Semantics(
+                                    container: true,
+                                    explicitChildNodes: true,
+                                    label: "The page's sheet",
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: palette.surface,
+                                        borderRadius:
+                                            const BorderRadius.vertical(
+                                              top: Radius.circular(16),
                                             ),
-                                          ],
+                                        boxShadow: palette.shadow2,
+                                      ),
+                                      // Over the page, it takes every tap on it, and
+                                      // follows a swipe on its grab or its head, what
+                                      // scrolls in it taking its own.
+                                      child: GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onVerticalDragUpdate: (details) =>
+                                            follow(details.primaryDelta!),
+                                        onVerticalDragEnd: (details) => let(
+                                          details.velocity.pixelsPerSecond.dy,
+                                        ),
+                                        child: Padding(
+                                          padding: _sheetInsets.copyWith(
+                                            bottom: _sheetInsets.bottom + bar,
+                                          ),
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: [
+                                              _grab,
+                                              const SizedBox(height: _sheetGap),
+                                              Flexible(
+                                                // Pulled up, what it holds takes the
+                                                // sheet's height with the finger.
+                                                fit: pulled
+                                                    ? FlexFit.tight
+                                                    : FlexFit.loose,
+                                                // Reduced motion takes its height at once:
+                                                // an AnimatedSize given no time lays itself
+                                                // out again as it lays out.
+                                                child:
+                                                    motion.medium ==
+                                                        Duration.zero
+                                                    ? content
+                                                    : AnimatedSize(
+                                                        duration: motion.medium,
+                                                        curve: Motion.curve,
+                                                        alignment:
+                                                            Alignment.topCenter,
+                                                        child: content,
+                                                      ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
                                     ),

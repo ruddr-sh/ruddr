@@ -134,75 +134,79 @@ class _PageMarginState extends ConsumerState<PageMargin> {
               alignment: Alignment.topLeft,
               minWidth: laidWidth,
               maxWidth: laidWidth,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  AnimatedSwitcher(
-                    duration: motion.medium,
-                    switchInCurve: Motion.curve,
-                    switchOutCurve: Motion.reverseCurve,
-                    layoutBuilder: (current, previous) => Stack(
-                      fit: StackFit.expand,
-                      children: [...previous, ?current],
-                    ),
-                    child: switch (shows) {
-                      // Under the head, the decision's own header without its ‹.
-                      PageQuestionShows(:final question) => Padding(
-                        key: ValueKey(shows),
-                        padding: const EdgeInsets.only(top: marginHead),
-                        child: ColoredBox(
-                          color: palette.page,
-                          child: _PageQuestion(
-                            page: page,
-                            id: question,
-                            active: active,
+              child: BoxPlace(
+                // The margin is its threads' boxes' place, half of which each
+                // grows to with the caret (polish.md, *4*).
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    AnimatedSwitcher(
+                      duration: motion.medium,
+                      switchInCurve: Motion.curve,
+                      switchOutCurve: Motion.reverseCurve,
+                      layoutBuilder: (current, previous) => Stack(
+                        fit: StackFit.expand,
+                        children: [...previous, ?current],
+                      ),
+                      child: switch (shows) {
+                        // Under the head, the decision's own header without its ‹.
+                        PageQuestionShows(:final question) => Padding(
+                          key: ValueKey(shows),
+                          padding: const EdgeInsets.only(top: marginHead),
+                          child: ColoredBox(
+                            color: palette.page,
+                            child: _PageQuestion(
+                              page: page,
+                              id: question,
+                              active: active,
+                            ),
                           ),
                         ),
-                      ),
-                      // Until the page's view comes, its agent's face where
-                      // its cards will stand, under the head, once it has
-                      // been on its way a while (loading.md, *No empty
-                      // state before the view knows*).
-                      _ => WaitsFor(
-                        key: const ValueKey(PageList),
-                        wait: waits.wait,
-                        chat: waits.chat,
-                        frame: (face) => Padding(
-                          padding: const EdgeInsets.only(top: marginHead),
-                          child: face,
+                        // Until the page's view comes, its agent's face where
+                        // its cards will stand, under the head, once it has
+                        // been on its way a while (loading.md, *No empty
+                        // state before the view knows*).
+                        _ => WaitsFor(
+                          key: const ValueKey(PageList),
+                          wait: waits.wait,
+                          chat: waits.chat,
+                          frame: (face) => Padding(
+                            padding: const EdgeInsets.only(top: marginHead),
+                            child: face,
+                          ),
+                          builder: (_) => _MarginCards(
+                            page: page,
+                            shows: shows,
+                            active: active,
+                            places: places,
+                            showingNotes: showingNotes,
+                            showingQuestions: showingQuestions,
+                            pageWidth: pageWidth,
+                            cards: cards,
+                            rested: rested,
+                            onShowVersion: onShowVersion,
+                            composer: composer,
+                            filter: _filter,
+                            onLevel: widget.onLevel,
+                          ),
                         ),
-                        builder: (_) => _MarginCards(
-                          page: page,
-                          shows: shows,
-                          active: active,
-                          places: places,
-                          showingNotes: showingNotes,
-                          showingQuestions: showingQuestions,
-                          pageWidth: pageWidth,
-                          cards: cards,
-                          rested: rested,
-                          onShowVersion: onShowVersion,
-                          composer: composer,
-                          filter: _filter,
-                          onLevel: widget.onLevel,
-                        ),
-                      ),
-                    },
-                  ),
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    right: 0,
-                    height: marginHead,
-                    child: _MarginHead(
-                      page: page,
-                      shows: shows,
-                      onClose: onClose,
-                      filter: _filter,
-                      onFilter: _choose,
+                      },
                     ),
-                  ),
-                ],
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      right: 0,
+                      height: marginHead,
+                      child: _MarginHead(
+                        page: page,
+                        shows: shows,
+                        onClose: onClose,
+                        filter: _filter,
+                        onFilter: _choose,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

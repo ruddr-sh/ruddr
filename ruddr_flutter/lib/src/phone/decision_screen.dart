@@ -102,37 +102,42 @@ class DecisionScreen extends HookConsumerWidget {
           // Until it's in, Ruddr's face once it has been on its way a while,
           // and it fades in as the face goes (loading.md).
           Expanded(
-            child: WaitsFor(
-              wait: decision != null && view != null
-                  ? null
-                  : waitOf(
-                          read,
-                          reading: 'Reading the decision',
-                          failed: "Couldn't read the decision",
-                          again: () => ref.invalidate(decisionViewProvider(id)),
-                        ) ??
-                        const ViewReading('Reading the decision'),
-              builder: (_) => ReadSelection(
-                chat: decision!.chat,
-                child: AnimatedSwitcher(
-                  duration: motion.medium,
-                  switchInCurve: Motion.curve,
-                  switchOutCurve: Motion.reverseCurve,
-                  layoutBuilder: (current, previous) => Stack(
-                    fit: StackFit.expand,
-                    children: [...previous, ?current],
+            child: BoxPlace(
+              // The screen under its app bar is its box's place, half of
+              // which the box grows to with the caret (polish.md, *4*).
+              child: WaitsFor(
+                wait: decision != null && view != null
+                    ? null
+                    : waitOf(
+                            read,
+                            reading: 'Reading the decision',
+                            failed: "Couldn't read the decision",
+                            again: () =>
+                                ref.invalidate(decisionViewProvider(id)),
+                          ) ??
+                          const ViewReading('Reading the decision'),
+                builder: (_) => ReadSelection(
+                  chat: decision!.chat,
+                  child: AnimatedSwitcher(
+                    duration: motion.medium,
+                    switchInCurve: Motion.curve,
+                    switchOutCurve: Motion.reverseCurve,
+                    layoutBuilder: (current, previous) => Stack(
+                      fit: StackFit.expand,
+                      children: [...previous, ?current],
+                    ),
+                    child: settled
+                        ? _Answered(
+                            key: const ValueKey('answered'),
+                            decision: decision,
+                            view: view!,
+                          )
+                        : _Pages(
+                            key: const ValueKey('pages'),
+                            decision: decision,
+                            view: view!,
+                          ),
                   ),
-                  child: settled
-                      ? _Answered(
-                          key: const ValueKey('answered'),
-                          decision: decision,
-                          view: view!,
-                        )
-                      : _Pages(
-                          key: const ValueKey('pages'),
-                          decision: decision,
-                          view: view!,
-                        ),
                 ),
               ),
             ),
@@ -1305,92 +1310,99 @@ class AnswerSheet extends HookConsumerWidget {
       fontWeight: FontWeight.w600,
       color: palette.ink,
     );
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        18,
-        16,
-        16 + MediaQuery.paddingOf(context).bottom,
-      ),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-        boxShadow: Shadows.float(Theme.of(context).brightness),
-      ),
-      // What you picked and your note scroll when the sheet has less room
-      // than they need, as over the keyboard, and the refusal, Answer and
-      // Back stay under them, in sight.
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          Flexible(
-            child: SheetFade(
-              child: GlideScrollView(
-                bars: BarsAt.foot,
-                controller: Popover.scrollOf(context),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 12,
-                  children: [
-                    Text(
-                      'YOUR ANSWER',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: .06 * 13,
-                        color: palette.ink3,
+    return BoxPlace(
+      // The sheet at its most is its box's place, half of which the
+      // box grows to with the caret (polish.md, *4*).
+      child: Container(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          18,
+          16,
+          16 + MediaQuery.paddingOf(context).bottom,
+        ),
+        decoration: BoxDecoration(
+          color: palette.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+          boxShadow: Shadows.float(Theme.of(context).brightness),
+        ),
+        // What you picked and your note scroll when the sheet has less room
+        // than they need, as over the keyboard, and the refusal, Answer and
+        // Back stay under them, in sight.
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            Flexible(
+              child: SheetFade(
+                child: GlideScrollView(
+                  bars: BarsAt.foot,
+                  controller: Popover.scrollOf(context),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 12,
+                    children: [
+                      Text(
+                        'YOUR ANSWER',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: .06 * 13,
+                          color: palette.ink3,
+                        ),
                       ),
-                    ),
-                    for (final option in options)
-                      Row(
-                        spacing: 10,
-                        children: [
-                          Text(
-                            option.id,
-                            style: TextStyle(
-                              fontFamily: Fonts.mono,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: palette.ink2,
+                      for (final option in options)
+                        Row(
+                          spacing: 10,
+                          children: [
+                            Text(
+                              option.id,
+                              style: TextStyle(
+                                fontFamily: Fonts.mono,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: palette.ink2,
+                              ),
                             ),
-                          ),
-                          Expanded(
-                            child: MessageLine(option.title ?? '', style: pick),
-                          ),
-                        ],
+                            Expanded(
+                              child: MessageLine(
+                                option.title ?? '',
+                                style: pick,
+                              ),
+                            ),
+                          ],
+                        ),
+                      MessageBox(
+                        draft: decisionDraft(id),
+                        words: DecisionBoxWords(id),
+                        look: BoxLook.phone,
+                        ground: palette.page,
+                        send: BoxSend.none,
+                        focus: focus,
+                        hint: 'Write a note',
+                        onEnter: gives,
                       ),
-                    MessageBox(
-                      draft: decisionDraft(id),
-                      words: DecisionBoxWords(id),
-                      look: BoxLook.phone,
-                      ground: palette.page,
-                      send: BoxSend.none,
-                      focus: focus,
-                      hint: 'Write a note',
-                      onEnter: gives,
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          if (refusal != null) _NotSent(refusal),
-          Button(
-            label: 'Answer',
-            look: ButtonLook.primary,
-            wide: true,
-            onPressed: gives,
-          ),
-          Center(
-            child: Button(
-              label: 'Back to the options',
-              look: ButtonLook.ghost,
-              onPressed: close,
+            if (refusal != null) _NotSent(refusal),
+            Button(
+              label: 'Answer',
+              look: ButtonLook.primary,
+              wide: true,
+              onPressed: gives,
             ),
-          ),
-        ],
+            Center(
+              child: Button(
+                label: 'Back to the options',
+                look: ButtonLook.ghost,
+                onPressed: close,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

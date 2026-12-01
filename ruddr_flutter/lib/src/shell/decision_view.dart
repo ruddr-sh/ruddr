@@ -30,6 +30,7 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_or_none.dart';
 import '../widgets/whole_pixels.dart';
 import 'copy_button.dart';
+import 'composer.dart' show BoxPlace;
 import 'decision_card.dart';
 import 'decision_field.dart';
 import 'decision_text.dart';
@@ -505,10 +506,14 @@ class DecisionPane extends HookConsumerWidget {
             ),
             foot: grounded(foot, const BorderRadius.vertical(bottom: round)),
           );
-    return WaitsFor(
-      wait: null,
-      builder: (_) =>
-          insetOn ? pane : ColoredBox(color: palette.page, child: pane),
+    // The decision is its box's place, half of which the box grows to
+    // with the caret (polish.md, *4*).
+    return BoxPlace(
+      child: WaitsFor(
+        wait: null,
+        builder: (_) =>
+            insetOn ? pane : ColoredBox(color: palette.page, child: pane),
+      ),
     );
   }
 

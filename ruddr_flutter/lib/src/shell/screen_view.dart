@@ -235,109 +235,113 @@ class ScreenView extends HookConsumerWidget {
             ),
           ),
           Expanded(
-            child: Stack(
-              clipBehavior: Clip.hardEdge,
-              children: [
-                Positioned.fill(
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: _dock),
-                    child: TapRegion(
-                      groupId: keysGroup,
-                      onTapOutside: (_) => giveBack(),
-                      child: _Screen(
-                        chat: chat.id,
-                        focus: focus,
-                        onClick: take,
-                        onGiveBack: giveBack,
-                        onKey: (key) {
-                          if (key == 'ctrl+c') {
-                            asking.value = true;
-                          } else {
-                            live().press(key);
-                          }
-                        },
-                        onPaste: (text) => live().paste(text),
-                        asking: asking.value,
-                        onAnswer: askedCtrlC,
-                      ),
-                    ),
-                  ),
-                ),
-                // The box docked, which a click slides up; it gives way to
-                // the box as that rises over it.
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: IgnorePointer(
-                    ignoring: shows,
-                    child: FadeTransition(
-                      opacity: ReverseAnimation(risen),
-                      child: ComposerColumn(
-                        child: BoxSliver(onTap: () => up.value = Object()),
-                      ),
-                    ),
-                  ),
-                ),
-                if (shows || !down)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 0,
-                    bottom: _upFoot - margin.bottom,
-                    // At its foot, as tall as it needs up to all the room.
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      // Going back down, it takes no key or click.
-                      child: IgnorePointer(
-                        ignoring: !shows,
-                        child: ExcludeFocus(
-                          excluding: !shows,
-                          // Cut at the foot, it comes up whole from under it,
-                          // and folds back down into it.
-                          child: FoldTransition(
-                            sizeFactor: risen,
-                            alignment: Alignment.topCenter,
-                            child: question.value
-                                ? TapRegion(
-                                    groupId: keysGroup,
-                                    child: Padding(
-                                      padding: EdgeInsets.only(
-                                        bottom: margin.bottom,
-                                      ),
-                                      child: ComposerColumn(
-                                        child: AskCtrlCBox(
-                                          onAnswer: askedCtrlC,
-                                          floats: true,
-                                        ),
-                                      ),
-                                    ),
-                                  )
-                                : HookConsumer(
-                                    builder: (context, ref, composer) =>
-                                        StagedOver(
-                                          chat: chat.id,
-                                          room: useStagedRoom(
-                                            context,
-                                            ref,
-                                            chat.id,
-                                          ),
-                                          child: composer!,
-                                        ),
-                                    child: ChatComposer(
-                                      known: known,
-                                      chat: chat,
-                                      typeIn: up.value,
-                                      floats: true,
-                                      onSent: () => up.value = null,
-                                    ),
-                                  ),
-                          ),
+            child: BoxPlace(
+              // The view under its header is the box's place, as the chat
+              // under its header is (polish.md, *4*).
+              child: Stack(
+                clipBehavior: Clip.hardEdge,
+                children: [
+                  Positioned.fill(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: _dock),
+                      child: TapRegion(
+                        groupId: keysGroup,
+                        onTapOutside: (_) => giveBack(),
+                        child: _Screen(
+                          chat: chat.id,
+                          focus: focus,
+                          onClick: take,
+                          onGiveBack: giveBack,
+                          onKey: (key) {
+                            if (key == 'ctrl+c') {
+                              asking.value = true;
+                            } else {
+                              live().press(key);
+                            }
+                          },
+                          onPaste: (text) => live().paste(text),
+                          asking: asking.value,
+                          onAnswer: askedCtrlC,
                         ),
                       ),
                     ),
                   ),
-              ],
+                  // The box docked, which a click slides up; it gives way to
+                  // the box as that rises over it.
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: IgnorePointer(
+                      ignoring: shows,
+                      child: FadeTransition(
+                        opacity: ReverseAnimation(risen),
+                        child: ComposerColumn(
+                          child: BoxSliver(onTap: () => up.value = Object()),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (shows || !down)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: 0,
+                      bottom: _upFoot - margin.bottom,
+                      // At its foot, as tall as it needs up to all the room.
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        // Going back down, it takes no key or click.
+                        child: IgnorePointer(
+                          ignoring: !shows,
+                          child: ExcludeFocus(
+                            excluding: !shows,
+                            // Cut at the foot, it comes up whole from under it,
+                            // and folds back down into it.
+                            child: FoldTransition(
+                              sizeFactor: risen,
+                              alignment: Alignment.topCenter,
+                              child: question.value
+                                  ? TapRegion(
+                                      groupId: keysGroup,
+                                      child: Padding(
+                                        padding: EdgeInsets.only(
+                                          bottom: margin.bottom,
+                                        ),
+                                        child: ComposerColumn(
+                                          child: AskCtrlCBox(
+                                            onAnswer: askedCtrlC,
+                                            floats: true,
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                  : HookConsumer(
+                                      builder: (context, ref, composer) =>
+                                          StagedOver(
+                                            chat: chat.id,
+                                            room: useStagedRoom(
+                                              context,
+                                              ref,
+                                              chat.id,
+                                            ),
+                                            child: composer!,
+                                          ),
+                                      child: ChatComposer(
+                                        known: known,
+                                        chat: chat,
+                                        typeIn: up.value,
+                                        floats: true,
+                                        onSent: () => up.value = null,
+                                      ),
+                                    ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ],

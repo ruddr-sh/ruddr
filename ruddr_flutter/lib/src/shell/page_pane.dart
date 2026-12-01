@@ -61,7 +61,6 @@ import '../widgets/whole_pixels.dart';
 import '../widgets/width_builder.dart';
 import '../widgets/zoom.dart';
 import 'box_lists.dart';
-import 'composer.dart' show BoxLook, BoxSend, MessageBox;
 import 'composer_images.dart' show keptImagesOf;
 import 'on_its_way.dart'
     show ViewFailed, ViewWait, WaitsFor, readingOf, waitOf, whyOf;
@@ -95,6 +94,7 @@ import 'window_frame.dart';
 import '../widgets/unselected.dart';
 import 'read_selection.dart';
 import '../widgets/primary_key.dart';
+import 'composer.dart' show BoxLook, BoxPlace, BoxSend, MessageBox;
 
 part 'page_bar.dart';
 part 'page_threads.dart';

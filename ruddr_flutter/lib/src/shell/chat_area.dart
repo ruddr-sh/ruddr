@@ -1086,13 +1086,17 @@ class ChatBody extends ConsumerWidget {
           // slides down out of sight as the thread's room takes its place,
           // and back up as the state comes back (L148); what it held stays
           // in its draft.
+          // The chat under its header is the box's place, half of which it
+          // grows to with the caret (polish.md, *4*).
           LayoutId(
             id: ComposerPart.composer,
-            child: Fold(
-              cutsOpen: false,
-              child: draft == null && fullStateIn(context, ref, chat.id)
-                  ? null
-                  : foot,
+            child: BoxPlace(
+              child: Fold(
+                cutsOpen: false,
+                child: draft == null && fullStateIn(context, ref, chat.id)
+                    ? null
+                    : foot,
+              ),
             ),
           ),
           LayoutId(id: ComposerPart.above, child: thread),
