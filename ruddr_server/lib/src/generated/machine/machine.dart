@@ -45,6 +45,7 @@ abstract class Machine
     this.holders,
     this.coreAnswers,
     this.wslDistro,
+    this.windowsStopped,
   });
 
   factory Machine({
@@ -68,6 +69,7 @@ abstract class Machine
     List<_ifhearcp.MachineHolder>? holders,
     bool? coreAnswers,
     String? wslDistro,
+    String? windowsStopped,
   }) = _MachineImpl;
 
   factory Machine.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -112,6 +114,7 @@ abstract class Machine
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['coreAnswers']),
       wslDistro: jsonSerialization['wslDistro'] as String?,
+      windowsStopped: jsonSerialization['windowsStopped'] as String?,
     );
   }
 
@@ -193,6 +196,14 @@ abstract class Machine
   /// on a Mac or Linux, and from a server before S250.
   String? wslDistro;
 
+  /// Why the PowerShell loop that reads Windows' figures stopped (S270;
+  /// platform.md, Windows with WSL): after three runs in a row that ended
+  /// before a line or didn't start, its last error's words, PowerShell's
+  /// own or its start's, until `machine.startLoop` starts it again. Null
+  /// while it runs or starts again, off Windows, and from a server before
+  /// S270.
+  String? windowsStopped;
+
   /// Returns a shallow copy of this [Machine]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -221,6 +232,7 @@ abstract class Machine
         const _is.$UndefinedList<_ifhearcp.MachineHolder>(),
     bool? coreAnswers,
     String? wslDistro,
+    String? windowsStopped,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -250,6 +262,7 @@ abstract class Machine
         'holders': holders?.toJson(valueToJson: (v) => v.toJson()),
       if (coreAnswers != null) 'coreAnswers': coreAnswers,
       if (wslDistro != null) 'wslDistro': wslDistro,
+      if (windowsStopped != null) 'windowsStopped': windowsStopped,
     };
   }
 
@@ -285,6 +298,7 @@ abstract class Machine
         'holders': holders?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (coreAnswers != null) 'coreAnswers': coreAnswers,
       if (wslDistro != null) 'wslDistro': wslDistro,
+      if (windowsStopped != null) 'windowsStopped': windowsStopped,
     };
   }
 
@@ -318,6 +332,7 @@ class _MachineImpl extends Machine {
     List<_ifhearcp.MachineHolder>? holders,
     bool? coreAnswers,
     String? wslDistro,
+    String? windowsStopped,
   }) : super._(
          at: at,
          cpu: cpu,
@@ -339,6 +354,7 @@ class _MachineImpl extends Machine {
          holders: holders,
          coreAnswers: coreAnswers,
          wslDistro: wslDistro,
+         windowsStopped: windowsStopped,
        );
 
   /// Returns a shallow copy of this [Machine]
@@ -370,6 +386,7 @@ class _MachineImpl extends Machine {
         const _is.$UndefinedList<_ifhearcp.MachineHolder>(),
     Object? coreAnswers = _Undefined,
     Object? wslDistro = _Undefined,
+    Object? windowsStopped = _Undefined,
   }) {
     return Machine(
       at: at is _is.UndefinedSentinel ? this.at : at,
@@ -402,6 +419,9 @@ class _MachineImpl extends Machine {
           : holders,
       coreAnswers: coreAnswers is bool? ? coreAnswers : this.coreAnswers,
       wslDistro: wslDistro is String? ? wslDistro : this.wslDistro,
+      windowsStopped: windowsStopped is String?
+          ? windowsStopped
+          : this.windowsStopped,
     );
   }
 }

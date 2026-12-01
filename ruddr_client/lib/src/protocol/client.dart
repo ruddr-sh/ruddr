@@ -2055,6 +2055,16 @@ class EndpointMachine extends _isc.EndpointRef {
     {},
   );
 
+  /// Starts the PowerShell loop that reads Windows' figures again once it
+  /// stopped (S270; platform.md, Windows with WSL), as the machine bar's
+  /// start asks: [watch]'s `windowsStopped` goes, and its figures come with
+  /// its lines. A loop that runs is left as it is.
+  _ida.Future<void> startLoop() => caller.callServerEndpoint<void>(
+    'machine',
+    'startLoop',
+    {},
+  );
+
   /// Reads each vendor's account now, as Providers opens (S145): what it
   /// reads comes through [watch]. Returns once both are read or failed.
   _ida.Future<void> readProviders() => caller.callServerEndpoint<void>(

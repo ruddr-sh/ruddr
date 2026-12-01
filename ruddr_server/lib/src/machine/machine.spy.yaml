@@ -63,3 +63,10 @@ fields:
   ### (S141), which a review's and a file's views name too. Null off WSL, as
   ### on a Mac or Linux, and from a server before S250.
   wslDistro: String?
+  ### Why the PowerShell loop that reads Windows' figures stopped (S270;
+  ### platform.md, Windows with WSL): after three runs in a row that ended
+  ### before a line or didn't start, its last error's words, PowerShell's
+  ### own or its start's, until `machine.startLoop` starts it again. Null
+  ### while it runs or starts again, off Windows, and from a server before
+  ### S270.
+  windowsStopped: String?

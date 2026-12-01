@@ -1,5 +1,9 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/disk_service.dart';
+import 'package:ruddr_server/src/machine/machine_service.dart';
 import 'package:ruddr_server/src/reviews/review_git.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
@@ -11,8 +15,9 @@ import 'support/given_accounts.dart';
 import 'support/machine_world.dart';
 
 /// The app's `machine.watch` (S47; SPEC §23): the machine's stream, as the
-/// server's service gives it; and `machine.watchDisk` and `measureDisk`
-/// (S144), where the disk goes.
+/// server's service gives it; `machine.watchDisk` and `measureDisk`
+/// (S144), where the disk goes; and `machine.startLoop` (S270), the
+/// machine bar's start of Windows' loop once it stopped.
 void main() {
   withServerpod('Watching the machine', (sessionBuilder, endpoints) {
     group('Given a machine with no PowerShell loop, and WSL using 13 GiB,', () {
@@ -160,6 +165,62 @@ void main() {
               ],
               [25.0, 2],
             );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Windows\' loop stopped after three runs in a row that failed, "Os contadores do Windows não respondem.", its next run reading CPU 48.5%, its restarts held,',
+      () {
+        late MachineWorld world;
+        late List<MachineEvent> events;
+
+        setUpAll(() async {
+          final scratch = await Directory.systemTemp.createTemp(
+            'machine-loop.',
+          );
+          addTearDown(() => scratch.delete(recursive: true));
+          await File('${scratch.path}/line').writeAsString(
+            '${jsonEncode(windowsLine(cpu: 48.5, ramTotal: 80, available: 27, vm: 22, diskTotal: 930, diskFree: 124))}\n',
+          );
+          world = await MachineWorld.start(
+            loop: WindowsLoop([
+              '/bin/sh',
+              '-c',
+              r'''echo run >> "$0/runs"
+if [ "$(wc -l < "$0/runs")" -gt 3 ]; then cat "$0/line"; exec sleep 3600; fi
+echo 'Os contadores do Windows não respondem.' >&2
+exit 1''',
+              scratch.path,
+            ]),
+            restartsDriven: true,
+            meminfo: meminfoOf(total: 60, available: 47),
+          );
+          RuddrServices.machine = world.machine;
+          addTearDown(() => RuddrServices.machine = null);
+          events = world.watching();
+          await world.failUntilStopped();
+        });
+
+        group(
+          'when the machine bar\'s start asks for it through its endpoint,',
+          () {
+            setUpAll(() async {
+              await endpoints.machine.startLoop(sessionBuilder);
+              await until(
+                () => events.lastOrNull?.machine?.cpu != null,
+                what: 'the loop\'s line',
+              );
+            });
+
+            test('then it is told Windows\' CPU again.', () {
+              expect(events.last.machine!.cpu, 48.5);
+            });
+
+            test('then the machine no longer says it stopped.', () {
+              expect(events.last.machine!.windowsStopped, isNull);
+            });
           },
         );
       },

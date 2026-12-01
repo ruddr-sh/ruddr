@@ -11,10 +11,34 @@ import 'dart:io';
 /// beside it: its PowerShell, by its path, and its local app data, where
 /// the backups go (S176).
 abstract final class WslDistro {
-  /// Windows' own PowerShell, by its path: the service's PATH holds none of
-  /// Windows' folders. Lifted from the machine's loop (S176), which runs it.
+  /// Windows' own PowerShell, by its path where WSL mounts Windows' drive
+  /// C: by default, `/mnt/c` ([powershellOn]): the service's PATH holds
+  /// none of Windows' folders. Lifted from the machine's loop (S176), which
+  /// runs it from the drive [drive] finds (S270).
   static const powershell =
       '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe';
+
+  /// Windows' own PowerShell on Windows' drive C: as WSL mounts it at
+  /// [drive].
+  static String powershellOn(String drive) =>
+      '$drive/Windows/System32/WindowsPowerShell/v1.0/powershell.exe';
+
+  /// Windows' drive C: as WSL mounts it (S270): `/mnt/c`, or under the
+  /// root `/etc/wsl.conf` names for its mounts, as `wslpath -u 'C:\'`
+  /// gives it, its trailing slash left out. Null where it can't tell, as
+  /// outside WSL.
+  static Future<String?> drive() async {
+    try {
+      final named = await Process.run('wslpath', ['-u', r'C:\']);
+      final path = '${named.stdout}'.trim();
+      if (named.exitCode != 0 || !path.startsWith('/')) return null;
+      return path.length > 1 && path.endsWith('/')
+          ? path.substring(0, path.length - 1)
+          : path;
+    } on ProcessException {
+      return null;
+    }
+  }
 
   /// Windows' `%LOCALAPPDATA%`, the folder the app keeps its own settings
   /// in (window.json, rail.json), as WSL reaches it

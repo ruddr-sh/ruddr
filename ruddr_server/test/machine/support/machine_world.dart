@@ -32,7 +32,10 @@ final class MachineWorld {
   /// Starts the machine. Windows' loop prints [windows], one JSON line
   /// each, then runs on; with [firstRunEnds], its first run ends at once,
   /// printing nothing, to start again [restartAfter] later. With no
-  /// [windows] there is no loop. [meminfo]
+  /// [windows] there is no loop, unless [loop] gives it, as the server's
+  /// start makes it: its command line, which runs in place of one that
+  /// prints them, or why it can't run. With [restartsDriven],
+  /// the loop starts again only when [restartLoop] says (S270). [meminfo]
   /// is WSL's /proc/meminfo, and [df] what df prints of WSL's disk's use
   /// ([dfOf]); with no [df], there is none to run. Before it starts, an
   /// agent of each kind in [labelled] runs, in order, its terminal labelled
@@ -58,9 +61,11 @@ final class MachineWorld {
   /// given.
   static Future<MachineWorld> start({
     List<Map<String, Object?>>? windows,
+    WindowsLoop? loop,
     List<(AgentKind, Map<String, Object?>)> labelled = const [],
     bool firstRunEnds = false,
     Duration restartAfter = const Duration(seconds: 30),
+    bool restartsDriven = false,
     String? meminfo,
     String? df,
     DateTime Function()? now,
@@ -127,17 +132,19 @@ final class MachineWorld {
     );
     world.machine = MachineService(
       gateway: gateway,
-      loop: windows == null
-          ? null
-          : [
-              '/bin/sh',
-              '-c',
-              firstRunEnds
-                  ? '[ -e "\$0.ran" ] || { : > "\$0.ran"; exit 0; }; '
-                        'cat "\$0"; exec sleep 3600'
-                  : 'cat "\$0"; exec sleep 3600',
-              lines,
-            ],
+      loop:
+          loop ??
+          (windows == null
+              ? null
+              : WindowsLoop([
+                  '/bin/sh',
+                  '-c',
+                  firstRunEnds
+                      ? '[ -e "\$0.ran" ] || { : > "\$0.ran"; exit 0; }; '
+                            'cat "\$0"; exec sleep 3600'
+                      : 'cat "\$0"; exec sleep 3600',
+                  lines,
+                ])),
       meminfo: world.meminfo,
       df: df == null
           ? ['${folder.path}/no-df']
@@ -167,7 +174,12 @@ final class MachineWorld {
     final turns = world._turns = turnsDriven
         ? TimerGate(every, periodic: true)
         : null;
-    await (turns?.run(world.machine.start) ?? world.machine.start());
+    final restarts = world._restarts = restartsDriven
+        ? TimerGate(restartAfter)
+        : null;
+    Future<void> start() =>
+        turns?.run(world.machine.start) ?? world.machine.start();
+    await (restarts?.run(start) ?? start());
     addTearDown(world.machine.close);
     return world;
   }
@@ -178,6 +190,34 @@ final class MachineWorld {
   final HcGateway gateway;
   late final MachineService machine;
   TimerGate? _turns;
+  TimerGate? _restarts;
+
+  /// Whether the loop waits to start again ([start]'s `restartsDriven`).
+  bool get restartWaits => _restarts?.pending ?? false;
+
+  /// Starts the loop again now, as its wait after it ended would: the
+  /// world's restarts must be driven ([start]'s `restartsDriven`).
+  void restartLoop() {
+    final restarts = _restarts;
+    if (restarts == null) {
+      throw StateError('the loop\'s restarts aren\'t driven');
+    }
+    restarts.fire();
+  }
+
+  /// Has the loop, whose every run fails, run until it stops: started
+  /// again after each of its first two runs ends, then its stop told
+  /// (mechanics only; [start]'s `restartsDriven`).
+  Future<void> failUntilStopped() async {
+    for (var run = 1; run < 3; run++) {
+      await until(() => restartWaits, what: 'run $run to end');
+      restartLoop();
+    }
+    await until(
+      () => machine.machine.windowsStopped != null,
+      what: 'the loop to stop',
+    );
+  }
 
   /// Gives the machine its turn now, which reads it as its timer would
   /// each [MachineService.every]: the world's turns must be driven

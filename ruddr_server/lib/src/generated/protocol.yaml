@@ -117,6 +117,7 @@ machine:
   - startCore:
   - watchDisk:
   - measureDisk:
+  - startLoop:
   - readProviders:
   - addSubscription:
   - setSubscriptionPlan:

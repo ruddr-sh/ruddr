@@ -15,3 +15,7 @@ config/passwords.yaml
 /port
 /.port.part
 /settings.yaml
+# The PowerShell loop a development run writes beside itself and runs by
+# its path (S270).
+/machine.ps1
+/machine.ps1.part

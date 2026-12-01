@@ -45,6 +45,12 @@ class MachineEndpoint extends Endpoint {
     unawaited(RuddrServices.disk.measure());
   }
 
+  /// Starts the PowerShell loop that reads Windows' figures again once it
+  /// stopped (S270; platform.md, Windows with WSL), as the machine bar's
+  /// start asks: [watch]'s `windowsStopped` goes, and its figures come with
+  /// its lines. A loop that runs is left as it is.
+  Future<void> startLoop(Session session) => RuddrServices.machine.startLoop();
+
   /// Reads each vendor's account now, as Providers opens (S145): what it
   /// reads comes through [watch]. Returns once both are read or failed.
   Future<void> readProviders(Session session) =>

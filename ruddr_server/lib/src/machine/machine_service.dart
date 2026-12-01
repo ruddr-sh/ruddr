@@ -22,9 +22,16 @@ import 'wsl_distro.dart';
 /// bar, RAM as really used, Only the main disk; machine.md, S47's answers).
 ///
 /// - Windows' CPU, RAM, the VM's working set and C:'s fill come from one
-///   long-lived `powershell.exe` loop, a JSON line every 5 s. It is
-///   started again [restartAfter] after it ends, its figures null
-///   meanwhile; a machine without it has none.
+///   long-lived `powershell.exe` loop, a JSON line every 5 s: a plain
+///   script the server writes beside itself and runs by its path
+///   ([defaultLoop]; S270, platform.md, Windows with WSL). It is started
+///   again [restartAfter] after it ends, its figures null meanwhile; after
+///   [stopAfter] runs in a row that end before a line, or don't start, it
+///   stops, and [Machine.windowsStopped] says why, in its last error's
+///   words, until [startLoop] starts it again; one run at a time, however
+///   its starts are asked. One that can't run, as with no PowerShell where
+///   WSL mounts Windows' drive, says why from the start. A machine without
+///   Windows beside it has none.
 /// - WSL's own use comes from [meminfo], read with each of Windows' lines.
 ///   RAM really used is Windows' in use less what the VM holds beyond
 ///   WSL's own use.
@@ -99,6 +106,7 @@ final class MachineService implements SubscriptionRoom {
     SystemReader? system,
     int? serverPid,
     Duration? restartAfter,
+    this.stopAfter = 3,
     Duration? every,
     Duration? diskEvery,
     Duration? hcEvery,
@@ -116,6 +124,7 @@ final class MachineService implements SubscriptionRoom {
        accountsEvery = accountsEvery ?? const Duration(minutes: 5),
        _now = now ?? DateTime.now,
        _log = log ?? ((_) {}),
+       _stopped = loop?.unavailable,
        _machine = Machine(
          remaining: [],
          missing: missing,
@@ -124,9 +133,9 @@ final class MachineService implements SubscriptionRoom {
 
   final HcGateway gateway;
 
-  /// The loop's command line, as [defaultLoop] gives it; null where there
-  /// is none.
-  final List<String>? loop;
+  /// Windows' loop, as [defaultLoop] makes it: its command line, or why
+  /// it can't run; null on a machine without Windows beside it.
+  final WindowsLoop? loop;
 
   /// WSL's memory figures, or a Linux machine's, as `/proc/meminfo` gives
   /// them, to the default [system].
@@ -205,13 +214,18 @@ final class MachineService implements SubscriptionRoom {
   /// How long after the loop ends it starts again.
   final Duration restartAfter;
 
+  /// How many of the loop's runs in a row may end before a line, or not
+  /// start, before it stops (S270).
+  final int stopAfter;
+
   /// How often the server reads WSL and Codex while no loop gives lines.
   final Duration every;
 
   final DateTime Function() _now;
   final void Function(String message) _log;
 
-  /// Windows' own PowerShell, by its path ([WslDistro.powershell]).
+  /// Windows' own PowerShell, by its path where WSL mounts Windows' drive
+  /// C: by default ([WslDistro.powershell]).
   static const powershell = WslDistro.powershell;
 
   /// The label Claude's status line records its windows to.
@@ -227,8 +241,23 @@ final class MachineService implements SubscriptionRoom {
   /// and its pages' web views ([processReader]). Its counters are made
   /// once, and the image found once ([imageLookup]), so a line costs
   /// little. A write that fails, as once the server is gone, ends it.
+  /// An error ends it ([counters]' `Stop`), and [errorTrap] writes its
+  /// words.
   static const script =
-      '$counters$processState$imageLookup$_loopHead$processReader$lineWriter}\n';
+      '$errorTrap$counters$processState$imageLookup$_loopHead$processReader$lineWriter}\n';
+
+  /// What an error that ends the loop writes (S270): its words alone, one
+  /// line to its errors, in UTF-8 with no mark, whatever Windows' code
+  /// page, as the
+  /// machine bar says them once the loop stops ([Machine.windowsStopped]);
+  /// then it ends with 1, as it did.
+  static const errorTrap = r'''
+trap {
+  [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+  [Console]::Error.WriteLine($_.Exception.Message)
+  exit 1
+}
+''';
 
   /// The loop's counters, RAM's total, Windows' name and CPUs, and its
   /// processes' counters (`Process V2`, null on a Windows without them),
@@ -384,29 +413,121 @@ $out.Flush()
     return '\$distro = $name\n$script';
   }
 
-  /// The PowerShell loop's command line, for WSL's distro [distro], as the
-  /// server's start found it once (S141, `WslDistro`), or null on a
-  /// machine without Windows' PowerShell.
-  static List<String>? defaultLoop({String? distro}) {
-    if (!File(powershell).existsSync()) return null;
-    return [
-      powershell,
-      '-NoProfile',
-      '-NonInteractive',
-      '-EncodedCommand',
-      base64.encode([
-        for (final unit in scriptFor(distro).codeUnits) ...[
-          unit & 0xff,
-          unit >> 8,
-        ],
-      ]),
-    ];
+  /// Windows' PowerShell loop, made for WSL's distro [distro], as the
+  /// server's start found it once (S141, `WslDistro`), by a server running
+  /// in WSL: [scriptFor] the distro, written to `machine.ps1` in [folder],
+  /// the server's own, whole before it's run, in UTF-8 with its mark, as
+  /// Windows' PowerShell reads a script without one in Windows' code page,
+  /// and run by its path as Windows names it ([windowsPath], `wslpath
+  /// -w`'s), never encoded ([commandFor]; S270, platform.md, Windows with
+  /// WSL: an encoded command is what security tools on work machines often
+  /// flag). It runs from Windows' drive C: wherever WSL mounts it
+  /// ([windowsDrive], `/mnt/c` by default), with Windows' own PowerShell
+  /// there ([WslDistro.powershellOn]).
+  ///
+  /// Where it can't run, it says why ([WindowsLoop.unavailable]), logged
+  /// too: with no folder for drive C:, no PowerShell in it, or its script
+  /// not written or named.
+  static Future<WindowsLoop> defaultLoop({
+    String? distro,
+    required String folder,
+    Future<String?> Function() windowsDrive = WslDistro.drive,
+    Future<String?> Function(String path) windowsPath = _windowsPathOf,
+    void Function(String message)? log,
+  }) async {
+    WindowsLoop unavailable(String why) {
+      log?.call('the PowerShell loop can\'t run: $why');
+      return WindowsLoop.unavailable(why);
+    }
+
+    final drive = await windowsDrive();
+    if (drive == null) {
+      return unavailable(
+        'WSL names no folder for Windows\' drive C:, so Windows\' figures '
+        'can\'t be read.',
+      );
+    }
+    final powershell = WslDistro.powershellOn(drive);
+    if (!File(powershell).existsSync()) {
+      return unavailable(
+        'Windows\' PowerShell isn\'t at $powershell, where WSL puts '
+        'Windows\' drive C:, so Windows\' figures can\'t be read.',
+      );
+    }
+    final file = File('$folder/$scriptName');
+    final String? named;
+    try {
+      final part = File('${file.path}.part');
+      await part.writeAsBytes([
+        ...utf8.encoder.convert('﻿'),
+        ...utf8.encoder.convert(scriptFor(distro)),
+      ], flush: true);
+      await part.rename(file.path);
+      named = await windowsPath(file.path);
+    } on FileSystemException catch (error) {
+      return unavailable(
+        'The script that reads Windows\' figures, ${file.path}, can\'t be '
+        'written: ${error.osError?.message ?? error.message}.',
+      );
+    }
+    if (named == null) {
+      return unavailable(
+        'The script that reads Windows\' figures, ${file.path}, has no '
+        'name in Windows, so Windows\' figures can\'t be read.',
+      );
+    }
+    return WindowsLoop(commandFor(powershell, named), folder: drive);
+  }
+
+  /// The command line that runs the loop's [script], as Windows names it,
+  /// in Windows' [powershell] (S270): by its path, its policy bypassed for
+  /// its run alone, as Windows runs no script by default, and never
+  /// encoded. Its output is set to UTF-8 first, so an error that stops the
+  /// script before it runs, such as Windows refusing it, is read in UTF-8
+  /// too, whatever Windows' code page: its words alone, one line, as
+  /// [errorTrap] writes the script's own, then it ends with 1.
+  static List<String> commandFor(String powershell, String script) => [
+    powershell,
+    '-NoProfile',
+    '-NonInteractive',
+    '-ExecutionPolicy',
+    'Bypass',
+    '-Command',
+    '[Console]::OutputEncoding = [Text.UTF8Encoding]::new(\$false); '
+        'try { & \'${script.replaceAll("'", "''")}\' } '
+        r'catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }',
+  ];
+
+  /// The file [defaultLoop] writes the loop to, in the server's folder.
+  static const scriptName = 'machine.ps1';
+
+  /// [path] as Windows names it, `wslpath -w`'s; null where it can't.
+  static Future<String?> _windowsPathOf(String path) async {
+    try {
+      final named = await Process.run('wslpath', ['-w', path]);
+      final windows = '${named.stdout}'.trim();
+      return named.exitCode == 0 && windows.isNotEmpty ? windows : null;
+    } on ProcessException {
+      return null;
+    }
   }
 
   final _changes = StreamController<MachineEvent>.broadcast();
   var _closed = false;
   Process? _process;
   Timer? _restart;
+
+  /// The loop's runs in a row that ended before a line, or didn't start;
+  /// a run that gave one starts the count again.
+  var _failures = 0;
+
+  /// Why the loop stopped, once it has ([stopAfter]), or why it can't run
+  /// ([WindowsLoop.unavailable]); null while it runs or starts again.
+  String? _stopped;
+
+  /// Whether a run of the loop is under way, from before it starts to
+  /// once it ended: one runs at a time, however its starts are asked.
+  var _looping = false;
   Timer? _timer;
   Timer? _accountsTimer;
   StreamSubscription<HcChange>? _labels;
@@ -672,20 +793,33 @@ $out.Flush()
     return controller.stream;
   }
 
+  /// Starts the loop again once it stopped (S270), as the machine bar's
+  /// start asks: at once, its count of failures in a row from none. A loop
+  /// that runs or is starting, or one with no command, is left as it is.
+  Future<void> startLoop() async {
+    if (loop?.command == null || _closed || _looping) return;
+    _restart?.cancel();
+    _failures = 0;
+    _stopped = null;
+    unawaited(_tick());
+    await _startLoop();
+  }
+
   Future<void> _startLoop() async {
-    final command = loop;
-    if (command == null || _closed) return;
+    final command = loop?.command;
+    if (command == null || _closed || _looping) return;
+    _looping = true;
     final Process process;
     try {
       process = await Process.start(
         command.first,
         command.sublist(1),
-        // Windows' own folder: a WSL one is a UNC path PowerShell warns of.
-        workingDirectory: Directory('/mnt/c').existsSync() ? '/mnt/c' : null,
+        workingDirectory: loop?.folder,
       );
     } on ProcessException catch (error) {
       _log('the PowerShell loop did not start: ${error.message}');
-      _again();
+      _looping = false;
+      _failed(error.message);
       return;
     }
     if (_closed) {
@@ -693,7 +827,14 @@ $out.Flush()
       return;
     }
     _process = process;
-    unawaited(process.stderr.drain<void>());
+    var read = false;
+    final errors = _Errors();
+    final errorsRead = process.stderr
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .transform(const LineSplitter())
+        .listen(errors.add)
+        .asFuture<void>()
+        .catchError((Object _) {});
     final lines = process.stdout
         .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
@@ -701,23 +842,51 @@ $out.Flush()
           final windows = _Windows.read(line, _now().toUtc());
           if (windows == null || _process != process) return;
           _windows = windows;
+          read = true;
           unawaited(_tick(line: windows));
         });
-    // Its end once its last line was read, so none comes after it.
+    // Its end once its last line and its errors were read, so none comes
+    // after it.
     unawaited(
       lines
           .asFuture<void>()
           .catchError((Object _) {})
+          .then((_) => errorsRead)
           .then((_) => process.exitCode)
           .then((code) {
             if (_closed) return;
             _log('the PowerShell loop ended with $code');
             _process = null;
+            _looping = false;
             _windows = null;
-            unawaited(_tick());
-            _again();
+            if (read) {
+              // It ran: it starts again, its count of failures from none.
+              _failures = 0;
+              _again();
+              unawaited(_tick());
+            } else {
+              _failed(errors.words ?? 'PowerShell ended with $code');
+            }
           }),
     );
+  }
+
+  /// One more of the loop's runs failed, by [why]: it starts again
+  /// [restartAfter] later, or, the [stopAfter]th in a row, it stops, and
+  /// the machine says why.
+  void _failed(String why) {
+    if (_closed) return;
+    _failures++;
+    if (_failures >= stopAfter) {
+      _stopped = why;
+      _log(
+        'the PowerShell loop stopped after $_failures failures in a row: '
+        '$why',
+      );
+    } else {
+      _again();
+    }
+    unawaited(_tick());
   }
 
   void _again() {
@@ -818,6 +987,7 @@ $out.Flush()
       holders: holders,
       coreAnswers: gateway.connected,
       wslDistro: wslDistro,
+      windowsStopped: _stopped,
     );
     _tellRoom();
     final encoded = jsonEncode(machine.toJson());
@@ -1345,5 +1515,49 @@ final class _Windows {
       }
     }
     return WindowsHolders(at: ms, app: app, views: views);
+  }
+}
+
+/// What a run of the loop wrote to its errors, its last lines kept (S270):
+/// an error that ends the loop writes its words alone ([MachineService.
+/// errorTrap]); one before the loop runs, as Windows' refusal of the
+/// script, comes in PowerShell's own form, its words then its details,
+/// each `+ ` a line.
+/// Windows' PowerShell loop, as the server's start made it (S270;
+/// [MachineService.defaultLoop]): the command line it runs and the folder
+/// it runs in, Windows' drive C:, where a WSL folder would be a UNC path
+/// PowerShell warns of; or, with no command, why it can't run, which the
+/// machine says from its start ([Machine.windowsStopped]).
+final class WindowsLoop {
+  const WindowsLoop(List<String> this.command, {this.folder})
+    : unavailable = null;
+
+  const WindowsLoop.unavailable(String this.unavailable)
+    : command = null,
+      folder = null;
+
+  final List<String>? command;
+  final String? folder;
+  final String? unavailable;
+}
+
+final class _Errors {
+  final _lines = <String>[];
+
+  void add(String line) {
+    _lines.add(line);
+    if (_lines.length > 40) _lines.removeAt(0);
+  }
+
+  /// Its words: its lines but their details and blanks, trimmed, joined
+  /// by a space; null for none.
+  String? get words {
+    final words = [
+      for (final line in _lines)
+        if (line.trim() case final kept
+            when kept.isNotEmpty && !kept.startsWith('+'))
+          kept,
+    ].join(' ');
+    return words.isEmpty ? null : words;
   }
 }

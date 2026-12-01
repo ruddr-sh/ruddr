@@ -504,7 +504,15 @@ Future<Serverpod> run(List<String> args) async {
   pod.experimental.shutdownTasks.addTask('Call times', callTimes.close);
   final machine = RuddrServices.machine = MachineService(
     gateway: gateway,
-    loop: MachineService.defaultLoop(distro: wslDistro),
+    // Windows' figures, inside WSL alone: a plain script beside the
+    // server, run by its path, or why it can't run (S270).
+    loop: thisMachine.vm == 'WSL'
+        ? await MachineService.defaultLoop(
+            distro: wslDistro,
+            folder: pod.serverDirectory.path,
+            log: (message) => stderr.writeln('machine: $message'),
+          )
+        : null,
     homes: thisMachine.homes,
     accounts: accounts,
     subscriptions: subscriptions,
