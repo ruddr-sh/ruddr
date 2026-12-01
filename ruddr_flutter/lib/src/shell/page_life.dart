@@ -228,6 +228,11 @@ class AgentPageLife extends PageLife<PageSurface> {
   var _opened = 0;
   int? _loadingIn;
 
+  /// Its page's own title, as the view shown tells it once its page has
+  /// loaded (pages.md, *A page stays where you left it*; L259): empty while
+  /// it has told none, as before it loads, and once it couldn't open.
+  String get title => _surface.title;
+
   /// Where its page is, as it last told.
   String get address => _address;
   String _address = '';
@@ -296,6 +301,8 @@ class AgentPageLife extends PageLife<PageSurface> {
             // what WebView2 shows for an error (L256).
             case PageFailed(:final failed):
               _fail(failed);
+            case PageTitled():
+              _told();
             default:
           }
           if (!_events.isClosed) _events.add(event);

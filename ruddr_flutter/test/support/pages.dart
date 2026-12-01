@@ -46,9 +46,14 @@ class FakePageSurface implements PageSurface {
     this.paintsLate = false,
     bool paintWaits = false,
     this.fails,
+    this.titled,
   }) : _painting = paintWaits ? Completer<void>() : null;
 
   final Uint8List? still;
+
+  /// The title the page at each address tells once it loads, as its view
+  /// tells its `<title>` (L259); null for a page with none.
+  final String? Function(Uri url)? titled;
 
   /// Why a load of each address fails, as its view tells its main frame's
   /// failure (L256); null for one that loads.
@@ -134,6 +139,16 @@ class FakePageSurface implements PageSurface {
     if (!_events.isClosed) _events.add(event);
   }
 
+  @override
+  String get title => _title;
+  var _title = '';
+
+  /// Has its view tell the page's own [title], as its `<title>` loads.
+  void tellsTitle(String title) {
+    _title = title;
+    tell(PageTitled(title));
+  }
+
   final _gone = StreamController<void>.broadcast();
 
   /// Has its view's renderer go, as Android ends it (A93).
@@ -197,6 +212,7 @@ class FakePageSurface implements PageSurface {
     }
     final address = url.hasFragment ? '#${url.fragment}' : '';
     tell(PageReady(address: address, name: stateNames[address]));
+    if (titled?.call(url) case final title?) tellsTitle(title);
   }
 
   @override
@@ -622,6 +638,17 @@ class FakePageWeb implements PageWeb {
   /// The surface the window made last.
   FakePageSurface get shown => surfaces.last;
 
+  /// The title each version's page tells as a new surface loads it, by its
+  /// number (L259); none for a version whose page has none.
+  final titles = <int, String>{};
+
+  /// The version [url] serves, as [urlOf] makes it; null for another.
+  static int? _versionOf(Uri url) =>
+      switch (RegExp(r'^/p\d+/v(\d+)/').firstMatch(url.path)) {
+        final at? => int.parse(at[1]!),
+        null => null,
+      };
+
   /// The still each new web page's surface draws.
   Uint8List? siteStill;
 
@@ -653,6 +680,7 @@ class FakePageWeb implements PageWeb {
             paintsLate: paintsLate,
             paintWaits: paintWaits,
             fails: _failingAt,
+            titled: (url) => titles[_versionOf(url)],
           )
           ..stateNames.addAll(stateNames)
           ..goneNotes.addAll(goneNotes)

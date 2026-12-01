@@ -69,6 +69,7 @@ import 'decision_thread.dart';
 import 'decision_text.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
+import 'file_place.dart' show filePlaceOf;
 import 'info_run.dart';
 import 'margin.dart';
 import 'mentions.dart';
@@ -660,8 +661,9 @@ class _PagePaneState extends ConsumerState<PagePane>
         });
       case PageFound(:final found):
         _placed(found);
-      // Its life shows why, in its view's place (L256).
-      case PageFailed():
+      // Its life shows why, in its view's place (L256), and tells of its
+      // title, which its bar shows (L259).
+      case PageFailed() || PageTitled():
         break;
       case PagePlaces(:final notes, :final questions, :final y, :final height):
         _scroll.value = PageScroll(
@@ -1281,17 +1283,22 @@ class _PagePaneState extends ConsumerState<PagePane>
     // The chat that holds it, which its bar names, and whose agent its
     // notes go to (navigation/p6 A: "the page says so").
     final holder = page?.chat;
-    final chatName = holder == null
-        ? null
+    // And its folder, which a Markdown page's path in its bar is read from,
+    // as a file's line reads it (L259).
+    final (:chatName, :chatFolder) = holder == null
+        ? (chatName: null, chatFolder: null)
         : ref.watch(
-            chatsProvider.select(
-              (chats) => chats.value
+            chatsProvider.select((chats) {
+              final chat = chats.value
                   ?.where((each) => each.id == holder)
-                  .firstOrNull
-                  ?.name,
-            ),
+                  .firstOrNull;
+              return (chatName: chat?.name, chatFolder: chat?.folder);
+            }),
           );
     final agent = holder == null ? null : ref.watch(agentNameProvider(holder));
+    // Its bar names it by its own title once its view has read it, until
+    // then by the title the server saved of it (L259).
+    final title = _life.title.isEmpty ? null : _life.title;
     final pane = ColoredBox(
       color: palette.page,
       child: Column(
@@ -1300,6 +1307,7 @@ class _PagePaneState extends ConsumerState<PagePane>
           if (phone)
             PagePhoneBar(
               page: page,
+              title: title,
               shown: shown,
               threads: threads,
               listOpen: _listOpen,
@@ -1309,7 +1317,9 @@ class _PagePaneState extends ConsumerState<PagePane>
           else
             PageBar(
               page: page,
+              title: title,
               chatName: chatName,
+              chatFolder: chatFolder,
               shown: shown,
               expanded: expanded,
               changes: changes?.count ?? 0,

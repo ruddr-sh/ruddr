@@ -25,6 +25,12 @@ const kitAddress = '/ruddr/kit.css';
 /// live link sets aside once the kit loads.
 const kitBaseId = 'ruddr-kit-base';
 
+/// Whether the file at [path] is a Markdown file, which the server draws as
+/// a page in the kit's look (pages.md, *A Markdown file is a page*), and
+/// whose bar in the app names its path (L259).
+bool isMarkdownFile(String path) =>
+    RegExp(r'\.(md|markdown)$', caseSensitive: false).hasMatch(path);
+
 /// The app's families: Geist for its text, JetBrains Mono for code
 /// (chat.md, JetBrains Mono for code).
 const kitFonts =

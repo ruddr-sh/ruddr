@@ -4,8 +4,9 @@ part of 'page_pane.dart';
 // page 9's `.pbar`): its title, its version, what changed, Seen,
 // Threads and Note.
 
-/// The page's bar (design page 9's `.pbar`): its topic, the chat that
-/// holds it (navigation/p6 A), given the window its file, and the version
+/// The page's bar (design page 9's `.pbar`): its title (L259), the chat
+/// that holds it (navigation/p6 A), given the window its file, a Markdown
+/// page's at any width, and the version
 /// it shows, cut at its end in a narrow panel;
 /// once a version came since the one you saw, how many changes it outlines
 /// and Seen; then Threads, the page's one (navigation.md, *A page's
@@ -35,6 +36,7 @@ class PageBar extends StatelessWidget {
     required this.onTitle,
     required this.toSend,
     this.title,
+    this.chatFolder,
     this.detail,
     this.lens,
     this.backTip = 'Back to Pages',
@@ -53,8 +55,9 @@ class PageBar extends StatelessWidget {
 
   final AgentPage? page;
 
-  /// What its title says, a review's (A101), in the topic's place; null
-  /// for the page's topic.
+  /// What its title says: the page's own, as its view read it (L259), or a
+  /// review's (A101); null for the title the server saved of it, else its
+  /// topic.
   final String? title;
 
   /// What it says given the window after the chat, in the file's place: a
@@ -68,6 +71,11 @@ class PageBar extends StatelessWidget {
   /// The name of the chat that holds it, after its title; null while the
   /// window doesn't list that chat.
   final String? chatName;
+
+  /// The folder of the chat that holds it, which a Markdown page's path is
+  /// read from, as a file's line reads it ([filePlaceOf]); null while the
+  /// window doesn't list that chat.
+  final String? chatFolder;
 
   /// What its title does: go back to the message that brought the page.
   final VoidCallback? onTitle;
@@ -161,7 +169,7 @@ class PageBar extends StatelessWidget {
                       _TitleLink(
                         onPressed: onTitle,
                         child: Text(
-                          title ?? page.topicLabel,
+                          title ?? page.titleLabel,
                           style: TextStyle(
                             fontSize: FontSizes.m,
                             fontWeight: FontWeight.w600,
@@ -174,7 +182,23 @@ class PageBar extends StatelessWidget {
                         final name? => Text(name),
                         null => null,
                       },
-                      if (expanded)
+                      // A Markdown page's path, docked too (pages.md, *A
+                      // Markdown file is a page*), as a file's line names
+                      // it: its name, then its folder, which gives way
+                      // first (L259).
+                      if (detail == null && page.markdown)
+                        Flexible(
+                          child: switch (filePlaceOf(
+                            page.file,
+                            chatFolder: chatFolder,
+                          )) {
+                            (:final name, :final folder) => FileName(
+                              name: name,
+                              folder: folder,
+                            ),
+                          },
+                        )
+                      else if (expanded)
                         Flexible(
                           child: Text(
                             detail ?? page.file,
@@ -290,7 +314,8 @@ class _TitleLink extends StatelessWidget {
 
 /// The page's bar on the phone (design page 9 v3, *Phone*): the phone's app
 /// bar, with ←, which goes Back; the page's title over the version it shows
-/// and its chat, muted; and Threads, its icon and how many of the page's
+/// and its chat, muted, a Markdown page's path before them; and Threads,
+/// its icon and how many of the page's
 /// questions and threads wait on you, as docked, which brings them up in
 /// the sheet and puts them away. A review's (A103) is its own [title] over
 /// its [detail], its project and its chat, and has Note before Threads, its
@@ -351,8 +376,15 @@ class PagePhoneBar extends ConsumerWidget {
                   ?.name,
             ),
           );
+    // A Markdown page's path before its version (pages.md, *A Markdown file
+    // is a page*).
     final under =
-        detail ?? [if (shown != null) 'v$shown', ?chatName].join(' · ');
+        detail ??
+        [
+          if (page != null && page.markdown) page.file,
+          if (shown != null) 'v$shown',
+          ?chatName,
+        ].join(' · ');
     return PhoneAppBar(
       // ← leaves the page from any depth, where the system's Back goes up
       // the sheet's levels first, as Escape does (L115).

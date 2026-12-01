@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:ruddr_client/page_kit.dart' show isMarkdownFile;
 
 import 'chat.dart';
 import 'decision.dart' show topicLabelOf;
@@ -91,6 +92,10 @@ class AgentPage {
   /// Its file, by its path from its chat's folder, as
   /// `design/decisions/index.html`.
   final String file;
+
+  /// Whether its file is a Markdown file, which the server draws as a page
+  /// (pages.md, *A Markdown file is a page*): its bar names its path.
+  bool get markdown => isMarkdownFile(file);
 
   /// Its latest version's number: 1 as opened, one more each publish; 0
   /// for a review, which has none.

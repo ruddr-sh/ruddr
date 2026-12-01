@@ -1,11 +1,6 @@
 import 'package:markdown/markdown.dart' as md;
 import 'package:ruddr_client/page_kit.dart';
 
-/// Whether the file at [path] is a Markdown file, which a page draws
-/// ([markdownPage]).
-bool isMarkdownFile(String path) =>
-    RegExp(r'\.(md|markdown)$', caseSensitive: false).hasMatch(path);
-
 /// The page the server draws of [markdown], a Markdown file (S93; pages.md,
 /// A Markdown file is a page), as the chat draws a message's Markdown: the
 /// same parser and flavour, GitHub's (flutter_markdown_plus's), in the
