@@ -89,10 +89,11 @@ final class ReviewService {
   /// Each clone's git work, one at a time, by its folder.
   final _clones = <String, Future<void>>{};
 
-  /// Whether each note's lines changed since its commit, by its page's id,
-  /// then by what it was read over ([_changedKey]; S224), known without
-  /// git once its read landed ([_readNotes]).
-  final _changedSince = <int, Map<String, bool>>{};
+  /// Where each note written on an older commit stands now, its lines
+  /// carried to its folder's head or base, or outdated (S284), by its
+  /// page's id, then by what it was read over ([_carriedKey]; S224), known
+  /// without git once its read landed ([_readNotes]).
+  final _carried = <int, Map<String, _Carried>>{};
 
   /// The commits each note's lines are on ([_commitsOfNote]), by its
   /// page's id, then by what they were read over ([_linesKey]), as its
@@ -1534,11 +1535,16 @@ final class ReviewService {
       );
     }
     return {
-      'path': first == last ? '$file:$first' : '$file:$first-$last',
+      'path': _pathOfLines(file, first, last),
       'element': lines.sublist(first - 1, last).join('\n'),
       'address': commit,
     };
   }
+
+  /// [file]'s lines [first] to [last], as a note names them: as
+  /// `lib/picker.dart:58-60`, or `:58` for one.
+  static String _pathOfLines(String file, int first, int last) =>
+      first == last ? '$file:$first' : '$file:$first-$last';
 
   /// [text]'s lines, its last newline ending its last line ([linesIn]).
   static List<String> _linesIn(String text) => linesIn(text);
@@ -5955,17 +5961,18 @@ final class ReviewService {
   }
 
   /// Review [pageId]'s state now: your marks on its changes at its head,
-  /// the commits since your review, its notes whose lines changed since
-  /// their commits, and each file's and commit's group, generated code
-  /// apart and left out of a commit's count (S160); a chat's work's per
-  /// folder (S130), its commits by their keys.
+  /// the commits since your review, where its notes' lines stand now and
+  /// which changed since their commits, and each file's and commit's
+  /// group, generated code apart and left out of a commit's count (S160);
+  /// a chat's work's per folder (S130), its commits by their keys.
   ///
   /// It reads nothing of git beyond its listing and the commits since your
   /// Seen (S224; review-open/p1 A, the list first, the rest after), and
   /// starts no read: what its notes need of git, the commits a waiting
-  /// note is on and whether a note's lines changed since, is taken as read
+  /// note is on and where a note's lines stand now, is taken as read
   /// before, from the notes' record. What isn't is read once it's told
-  /// ([_readNotes]); until then a note stands as its thread puts it.
+  /// ([_readNotes]); until then a note stands as its thread puts it, one
+  /// written on an older commit in no place.
   Future<ReviewState> _stateOf(int pageId) async {
     final read = _read[pageId]!;
     final kept = await _decisions.withSession(
@@ -5981,7 +5988,9 @@ final class ReviewService {
       for (final note in waiting) ...?await _commitsOfNote(pageId, note),
     };
     // A finding's too, as its unit's next round moves its lines (S131).
-    final changedNotes = _changedIn(pageId, [...notes, ...findings]);
+    final lined = [...notes, ...findings];
+    final placed = _placesOf(pageId, lined);
+    final fileOf = {for (final note in lined) note.id: note.file};
     final since = <String>[];
     // Where your last review stood on each folder's line (S200).
     final stood = <ReviewSeen>[];
@@ -6106,7 +6115,16 @@ final class ReviewService {
                 group: unreadGroupOf(commit, waitingOn.contains(key)),
               ),
       ],
-      changed: changedNotes,
+      // As an app before S284 reads them: outdated, or carried to another
+      // file, which it can't follow.
+      changed: [
+        for (final lines in placed)
+          if (lines.path case final path
+              when path == null ||
+                  fileLinesOf(path)?.path != fileOf[lines.note])
+            lines.note,
+      ],
+      lines: placed,
     );
   }
 
@@ -6138,8 +6156,8 @@ final class ReviewService {
   /// (S224, team/p24 A; review-open/p1 A, the list first, the rest after),
   /// once its state was sent, as [get]'s snapshot or as [_tell] tells it,
   /// and only while a device follows it: the commits a waiting note's
-  /// lines are on, and whether a note's or a finding's lines changed since
-  /// its commit.
+  /// lines are on, and where a note's or a finding's lines written on an
+  /// older commit stand now (S284).
   ///
   /// Its read and its folders are taken as it's called, as its state was
   /// told from them, and each note's read runs over them alone: its range,
@@ -6174,7 +6192,7 @@ final class ReviewService {
     final (:notes, :findings, :waiting) = await _notesNow(pageId);
     final waits = {for (final note in waiting) note.id};
     final recorded = await _noteCommitsOf(pageId);
-    final changedKnown = _changedSince[pageId] ?? const <String, bool>{};
+    final carried = _carried[pageId] ?? const <String, _Carried>{};
     final begun = <KeyedRead<(int, String, String), _Ends?>>[];
     final found = <(KeyedRead<(int, String, String), _Ends?>, _NoteRead)>[];
     try {
@@ -6183,11 +6201,11 @@ final class ReviewService {
         if (placed == null) continue;
         final (:source, :local) = placed;
         final lines = _linesKey(source, local, note);
-        final since = _changedKey(source, note);
+        final since = _carriedKey(source, note);
         final readsCommits =
             waits.contains(note.id) && !recorded.containsKey(lines);
-        final readsChanged = since != null && !changedKnown.containsKey(since);
-        if (!readsCommits && !readsChanged) continue;
+        final readsCarried = since != null && !carried.containsKey(since);
+        if (!readsCommits && !readsCarried) continue;
         final reading = _noteReads.begin(
           (pageId, source.key, note.id),
           at: (base: source.base, head: source.at),
@@ -6203,7 +6221,7 @@ final class ReviewService {
                 note,
                 reading,
                 lines: readsCommits ? lines : null,
-                since: readsChanged ? since : null,
+                since: readsCarried ? since : null,
               )
               case final noted?) {
             found.add((reading, noted));
@@ -6240,7 +6258,7 @@ final class ReviewService {
   /// What [note] of review [pageId] needs of git, read over [read] and
   /// [source], its folder there, where [local] is its file, for [reading]:
   /// with [lines], its record's key, the commits its lines are on; with
-  /// [since], whether they changed since its commit. Null once [reading]
+  /// [since], where they stand now (S284). Null once [reading]
   /// lands no more: it starts no more git, and the git it runs as it's
   /// dropped is stopped ([KeyedRead.whenDropped]; S229).
   ///
@@ -6253,10 +6271,11 @@ final class ReviewService {
   /// found the same way from its own commit (L147). Each blames the note's
   /// lines alone, never its whole file.
   ///
-  /// Its lines changed since its commit when a change of the diff from it
-  /// to its folder's head, of its file, touches them ([_touches]); for a
-  /// note at an older base, the diff to the base, as the base's side is
-  /// what it's on (L147).
+  /// Its lines are carried to its folder's head by the diff from its
+  /// commit to there, of its file, a rename followed ([_linesOn]): their
+  /// numbers moved by what changed above them, or outdated when a change
+  /// touches them or the file goes. A note at an older base is carried to
+  /// the base, as the base's side is what it's on (L147).
   ///
   /// Throws [ReviewGitException] when git can't read its file, and
   /// [ReviewGitStopped] once its git was stopped.
@@ -6310,12 +6329,29 @@ final class ReviewService {
             commit.sha,
       ];
     }
-    bool? changed;
+    _Carried? carried;
     if (since != null) {
       if (!reading.lands) return null;
-      final to = await atOlderBase() ? source.base : source.at;
+      final base = await atOlderBase();
       if (!reading.lands) return null;
-      changed = await _touches(source, local, note, to, stop: stop);
+      final now = await _linesOn(
+        source,
+        local,
+        note,
+        base ? source.base : source.at,
+        stop: stop,
+      );
+      carried = (
+        path: switch (now) {
+          null => null,
+          (:final file, :final first, :final last) => _pathOfLines(
+            source.pathOf(file),
+            first,
+            last,
+          ),
+        },
+        side: base ? ReviewSide.base : ReviewSide.head,
+      );
     }
     return (
       note: note,
@@ -6324,14 +6360,14 @@ final class ReviewService {
       lines: lines,
       commits: commits,
       since: since,
-      changed: changed,
+      carried: carried,
     );
   }
 
   /// Keeps what review [pageId]'s notes' reads [landed] found, in its turn,
   /// its folders still where they were read: the commits each note's lines
-  /// are on in its record ([ReviewNoteCommits]), whether they changed
-  /// since, and whether its commit is one an older base was at, each by
+  /// are on in its record ([ReviewNoteCommits]), where they stand now,
+  /// and whether its commit is one an older base was at, each by
   /// what it was read over.
   Future<void> _keepNotesRead(int pageId, List<_NoteRead> landed) async {
     final rows = [
@@ -6346,14 +6382,14 @@ final class ReviewService {
       );
     }
     final recorded = await _noteCommitsOf(pageId);
-    final changed = _changedSince[pageId] ??= {};
+    final carried = _carried[pageId] ??= {};
     final older = _olderBases[pageId] ??= {};
     for (final read in landed) {
       if ((read.lines, read.commits) case (final lines?, final commits?)) {
         recorded[lines] = commits;
       }
-      if ((read.since, read.changed) case (final since?, final touched?)) {
-        changed[since] = touched;
+      if ((read.since, read.carried) case (final since?, final now?)) {
+        carried[since] = now;
       }
       if (read.older case final value?) {
         older[_olderKey(read.source, read.note)] = value;
@@ -6580,10 +6616,10 @@ final class ReviewService {
       '${source.key}:${source.base}:${note.address}..${source.at}:$local:'
       '${note.first}-${note.last}';
 
-  /// What whether [note]'s lines changed since its commit is read over in
-  /// [source], its folder: its folder's base and head; null for a note
-  /// written at its head or its base, whose lines don't move.
-  static String? _changedKey(_Source source, _LinesNote note) =>
+  /// What where [note]'s lines stand now is read over in [source], its
+  /// folder: its folder's base and head; null for a note written at its
+  /// head or its base, whose lines don't move.
+  static String? _carriedKey(_Source source, _LinesNote note) =>
       note.address == source.at || note.address == source.base
       ? null
       : '${note.id}@${source.key}:${source.base}:${source.at}';
@@ -6626,44 +6662,49 @@ final class ReviewService {
     return agents ?? false;
   }
 
-  /// The ids of [notes] whose lines their folder's head, or what isn't
-  /// committed there, changed since the commit each was written on, as
-  /// their reads found it ([_readNote]; S224), with no read of git: a
-  /// change of the diff from it to there, of the note's file, touches
-  /// them, its removal or a move too. A note written there, or on its
-  /// folder's base, whose lines don't move, has none; one at an older
-  /// base, on the base's side as one at the base is, has its lines changed
-  /// only where the base changed them since its commit (L147). One not
-  /// read over its folder's base and head yet is counted as unchanged.
-  List<String> _changedIn(int pageId, List<_LinesNote> notes) {
-    final known = _changedSince[pageId] ?? const <String, bool>{};
+  /// Where each of [notes] stands now (S284), as their reads found it
+  /// ([_readNote]; S224), with no read of git: one written on its folder's
+  /// base on the base's lines as written, one written at its head, or on
+  /// what isn't committed there, on the head's; one written on another
+  /// commit carried to the head, or outdated: its lines changed since, its
+  /// file gone, as a change of the diff from its commit to there, of its
+  /// file or where a rename moved it, finds. One at an older base, on the
+  /// base's side as one at the base is, is carried to the base, by what
+  /// the base changed since its commit (L147). One not read over its
+  /// folder's base and head yet, and one in none of the review's folders,
+  /// has no place.
+  List<ReviewNoteLines> _placesOf(int pageId, List<_LinesNote> notes) {
+    final known = _carried[pageId] ?? const <String, _Carried>{};
+    ReviewNoteLines written(_LinesNote note, ReviewSide side) =>
+        ReviewNoteLines(
+          note: note.id,
+          path: _pathOfLines(note.file, note.first, note.last),
+          side: side,
+        );
     return [
       for (final note in notes)
-        if (_sourceFor(pageId, note.file) case (
-          :final source,
-          local: _,
-        ) when known[_changedKey(source, note)] ?? false)
-          note.id,
+        if (_sourceFor(pageId, note.file) case (:final source, local: _))
+          if (note.address == source.base)
+            written(note, ReviewSide.base)
+          else if (note.address == source.at)
+            written(note, ReviewSide.head)
+          else if (known[_carriedKey(source, note)] case final carried?)
+            ReviewNoteLines(
+              note: note.id,
+              path: carried.path,
+              side: carried.side,
+            ),
     ];
   }
 
-  /// Whether the diff from [note]'s commit to [to], in [source]'s folder,
-  /// touches its lines of [file], its path there; true for one git can't
-  /// read ([_linesOn]). Its git is ended by [stop] ([ReviewGitStopped]).
-  Future<bool> _touches(
-    _Source source,
-    String file,
-    _LinesNote note,
-    String to, {
-    Future<void>? stop,
-  }) async => await _linesOn(source, file, note, to, stop: stop) == null;
-
   /// Where [note]'s lines of [file], its path in [source]'s folder, are at
-  /// [to], when the diff from its commit doesn't touch them: moved by what
-  /// the changes above them added or took away (S258's review). Null when
-  /// a change touches them, the file goes or is renamed, or git can't read
-  /// it. Its git is ended by [stop] ([ReviewGitStopped]).
-  Future<({int first, int last})?> _linesOn(
+  /// [to], when the diff from its commit doesn't touch them: in [file], or
+  /// in the file a rename git finds moved it to (S284), their numbers moved
+  /// by what the changes above them added or took away (S258's review).
+  /// Null when a change touches them, the file goes with no rename git
+  /// finds, git reads it as binary or another kind of thing there, or git
+  /// can't read it. Its git is ended by [stop] ([ReviewGitStopped]).
+  Future<({String file, int first, int last})?> _linesOn(
     _Source source,
     String file,
     _LinesNote note,
@@ -6671,31 +6712,55 @@ final class ReviewService {
     Future<void>? stop,
   }) async {
     try {
-      final files = await _git.diff(
+      Future<List<DiffFile>> diffOf(List<String> paths) => _git.diff(
         source.folder,
         note.address,
         to,
-        paths: [file],
+        paths: paths,
         context: 0,
         stop: stop,
       );
-      var by = 0;
-      for (final diffed in files) {
-        if (diffed.status == 'D' || diffed.path != file) return null;
-        for (final hunk in diffed.hunks) {
-          // A hunk that only adds lines adds them after its old start.
-          final touches = hunk.oldCount == 0
-              ? hunk.oldStart >= note.first && hunk.oldStart < note.last
-              : hunk.oldStart <= note.last &&
-                    hunk.oldStart + hunk.oldCount - 1 >= note.first;
-          if (touches) return null;
-          final above = hunk.oldCount == 0
-              ? hunk.oldStart < note.first
-              : hunk.oldStart + hunk.oldCount - 1 < note.first;
-          if (above) by += hunk.newCount - hunk.oldCount;
-        }
+      // Its file's own record: under its path, or renamed from it, as a
+      // diff of its path finds a move into a folder of its name.
+      DiffFile? ownIn(List<DiffFile> files) => files
+          .where((diffed) => (diffed.from ?? diffed.path) == file)
+          .firstOrNull;
+      var own = ownIn(await diffOf([file]));
+      if (own == null) return (file: file, first: note.first, last: note.last);
+      if (own.status == 'D') {
+        // Gone from its path: a rename git finds over the whole diff, its
+        // records alone, takes it on, then the two paths' hunks.
+        final moved = (await _git.diff(
+          source.folder,
+          note.address,
+          to,
+          hunks: false,
+          stop: stop,
+        )).where((diffed) => diffed.status == 'R' && diffed.from == file);
+        final renamed = moved.firstOrNull?.path;
+        if (renamed == null) return null;
+        own = ownIn(await diffOf([file, renamed]));
+        if (own == null || own.status != 'R') return null;
       }
-      return (first: note.first + by, last: note.last + by);
+      // Its lines can't stand in a file git reads as binary now, nor in
+      // one made another kind of thing, as a link.
+      if (own.binary || (own.status != 'M' && own.status != 'R')) {
+        return null;
+      }
+      var by = 0;
+      for (final hunk in own.hunks) {
+        // A hunk that only adds lines adds them after its old start.
+        final touches = hunk.oldCount == 0
+            ? hunk.oldStart >= note.first && hunk.oldStart < note.last
+            : hunk.oldStart <= note.last &&
+                  hunk.oldStart + hunk.oldCount - 1 >= note.first;
+        if (touches) return null;
+        final above = hunk.oldCount == 0
+            ? hunk.oldStart < note.first
+            : hunk.oldStart + hunk.oldCount - 1 < note.first;
+        if (above) by += hunk.newCount - hunk.oldCount;
+      }
+      return (file: own.path, first: note.first + by, last: note.last + by);
     } on ReviewGitException {
       return null;
     }
@@ -7137,7 +7202,7 @@ typedef _Ends = ({String base, String head});
 /// note and its folder as read, whether its commit is one an older base
 /// was at, when it was asked, and with its record's key ([lines]), the
 /// commits its lines are on, and with what it's read over ([since]),
-/// whether they changed since.
+/// where they stand now ([carried]; S284).
 typedef _NoteRead = ({
   _LinesNote note,
   _Source source,
@@ -7145,8 +7210,13 @@ typedef _NoteRead = ({
   String? lines,
   List<String>? commits,
   String? since,
-  bool? changed,
+  _Carried? carried,
 });
+
+/// Where a review's note written on an older commit stands now (S284;
+/// [ReviewNoteLines]): its file and lines at [side]'s end, its path
+/// carrying its folder, or null for one outdated.
+typedef _Carried = ({String? path, ReviewSide side});
 
 /// A review's folder's base and head, and whether that base was exported,
 /// as a read of its code is for them ([ReviewService._codeReads]).

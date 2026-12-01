@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../reviews/review_note_lines.dart' as _ii5wahqj;
 import '../reviews/review_row.dart' as _ioryf38l;
 import '../reviews/review_seen.dart' as _ihazdymi;
 
@@ -31,6 +32,7 @@ abstract class ReviewState
     required this.files,
     required this.commits,
     required this.changed,
+    this.lines,
     this.resolvedBases,
   });
 
@@ -45,6 +47,7 @@ abstract class ReviewState
     required List<_ioryf38l.ReviewRow> files,
     required List<_ioryf38l.ReviewRow> commits,
     required List<String> changed,
+    List<_ii5wahqj.ReviewNoteLines>? lines,
     List<String>? resolvedBases,
   }) = _ReviewStateImpl;
 
@@ -76,6 +79,11 @@ abstract class ReviewState
       changed: _iiuo4gst.Protocol().deserialize<List<String>>(
         jsonSerialization['changed'],
       ),
+      lines: jsonSerialization['lines'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_ii5wahqj.ReviewNoteLines>>(
+              jsonSerialization['lines'],
+            ),
       resolvedBases: jsonSerialization['resolvedBases'] == null
           ? null
           : _iiuo4gst.Protocol().deserialize<List<String>>(
@@ -115,8 +123,16 @@ abstract class ReviewState
   List<_ioryf38l.ReviewRow> commits;
 
   /// Your notes on lines whose lines a later head changed, by id, as
-  /// `n3`: each says changed since its commit.
+  /// `n3`: each says changed since its commit. For an app before S284:
+  /// those [lines] holds outdated, or carried to another file.
   List<String> changed;
+
+  /// Where each of your notes on lines stands now (S284), in its thread's
+  /// order, then each finding: at its folder's head or base, its lines'
+  /// numbers there, or outdated. One written on an older commit is in it
+  /// once its read over its folder's base and head lands, in a state told
+  /// after the first that holds them. Null from a server before S284.
+  List<_ii5wahqj.ReviewNoteLines>? lines;
 
   /// The bases exported now, each by its folder's commit key, as
   /// [since]'s are (`<folder>@<sha>`, or the sha alone in the first
@@ -140,6 +156,8 @@ abstract class ReviewState
     List<_ioryf38l.ReviewRow>? files,
     List<_ioryf38l.ReviewRow>? commits,
     List<String>? changed,
+    List<_ii5wahqj.ReviewNoteLines>? lines =
+        const _isc.$UndefinedList<_ii5wahqj.ReviewNoteLines>(),
     List<String>? resolvedBases = const _isc.$UndefinedList<String>(),
   });
   @override
@@ -156,6 +174,7 @@ abstract class ReviewState
       'files': files.toJson(valueToJson: (v) => v.toJson()),
       'commits': commits.toJson(valueToJson: (v) => v.toJson()),
       'changed': changed.toJson(),
+      if (lines != null) 'lines': lines?.toJson(valueToJson: (v) => v.toJson()),
       if (resolvedBases != null) 'resolvedBases': resolvedBases?.toJson(),
     };
   }
@@ -175,6 +194,8 @@ abstract class ReviewState
       'files': files.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'commits': commits.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'changed': changed.toJson(),
+      if (lines != null)
+        'lines': lines?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (resolvedBases != null) 'resolvedBases': resolvedBases?.toJson(),
     };
   }
@@ -199,6 +220,7 @@ class _ReviewStateImpl extends ReviewState {
     required List<_ioryf38l.ReviewRow> files,
     required List<_ioryf38l.ReviewRow> commits,
     required List<String> changed,
+    List<_ii5wahqj.ReviewNoteLines>? lines,
     List<String>? resolvedBases,
   }) : super._(
          pageId: pageId,
@@ -211,6 +233,7 @@ class _ReviewStateImpl extends ReviewState {
          files: files,
          commits: commits,
          changed: changed,
+         lines: lines,
          resolvedBases: resolvedBases,
        );
 
@@ -230,6 +253,8 @@ class _ReviewStateImpl extends ReviewState {
     List<_ioryf38l.ReviewRow>? files,
     List<_ioryf38l.ReviewRow>? commits,
     List<String>? changed,
+    List<_ii5wahqj.ReviewNoteLines>? lines =
+        const _isc.$UndefinedList<_ii5wahqj.ReviewNoteLines>(),
     List<String>? resolvedBases = const _isc.$UndefinedList<String>(),
   }) {
     return ReviewState(
@@ -245,6 +270,9 @@ class _ReviewStateImpl extends ReviewState {
       files: files ?? this.files.map((e0) => e0.copyWith()).toList(),
       commits: commits ?? this.commits.map((e0) => e0.copyWith()).toList(),
       changed: changed ?? this.changed.map((e0) => e0).toList(),
+      lines: lines is _isc.UndefinedSentinel
+          ? this.lines?.map((e0) => e0.copyWith()).toList()
+          : lines,
       resolvedBases: resolvedBases is _isc.UndefinedSentinel
           ? this.resolvedBases?.map((e0) => e0).toList()
           : resolvedBases,

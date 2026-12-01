@@ -255,6 +255,7 @@ import 'reviews/review_line_kind.dart' as _i62g39y0;
 import 'reviews/review_lines.dart' as _iigtmeow;
 import 'reviews/review_mark.dart' as _i98s306x;
 import 'reviews/review_note_commits.dart' as _i106tj0i;
+import 'reviews/review_note_lines.dart' as _i2g2h1sv;
 import 'reviews/review_pending.dart' as _ihcdp5m2;
 import 'reviews/review_place.dart' as _iuio2prm;
 import 'reviews/review_post_comment.dart' as _ip563wxo;
@@ -546,6 +547,7 @@ export 'reviews/review_line_kind.dart';
 export 'reviews/review_lines.dart';
 export 'reviews/review_mark.dart';
 export 'reviews/review_note_commits.dart';
+export 'reviews/review_note_lines.dart';
 export 'reviews/review_pending.dart';
 export 'reviews/review_place.dart';
 export 'reviews/review_post_comment.dart';
@@ -851,6 +853,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iigtmeow.ReviewLines>,
           _is.getType<_i98s306x.ReviewMark>,
           _is.getType<_i106tj0i.ReviewNoteCommits>,
+          _is.getType<_i2g2h1sv.ReviewNoteLines>,
           _is.getType<_ihcdp5m2.ReviewPending>,
           _is.getType<_iuio2prm.ReviewPlace>,
           _is.getType<_ip563wxo.ReviewPostComment>,
@@ -1142,6 +1145,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iigtmeow.ReviewLines?>,
           _is.getType<_i98s306x.ReviewMark?>,
           _is.getType<_i106tj0i.ReviewNoteCommits?>,
+          _is.getType<_i2g2h1sv.ReviewNoteLines?>,
           _is.getType<_ihcdp5m2.ReviewPending?>,
           _is.getType<_iuio2prm.ReviewPlace?>,
           _is.getType<_ip563wxo.ReviewPostComment?>,
@@ -1331,6 +1335,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ib4pe2cb.ReviewSeen>>,
           _is.getType<List<_ib4pe2cb.ReviewSeen>?>,
           _is.getType<List<_ihqrywpl.ReviewRow>>,
+          _is.getType<List<_i2g2h1sv.ReviewNoteLines>>,
+          _is.getType<List<_i2g2h1sv.ReviewNoteLines>?>,
           _is.getType<List<_isdmqnj1.ReviewFolderView>>,
           _is.getType<List<_isdmqnj1.ReviewFolderView>?>,
           _is.getType<List<_if1pg745.ReviewUnitView>>,
@@ -1585,6 +1591,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ReviewLines',
           'ReviewMark',
           'ReviewNoteCommits',
+          'ReviewNoteLines',
           'ReviewPending',
           'ReviewPlace',
           'ReviewPostComment',
@@ -6447,6 +6454,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i106tj0i.ReviewNoteCommits) {
       return _i106tj0i.ReviewNoteCommits.fromJson(data) as T;
     }
+    if (t == _i2g2h1sv.ReviewNoteLines) {
+      return _i2g2h1sv.ReviewNoteLines.fromJson(data) as T;
+    }
     if (t == _ihcdp5m2.ReviewPending) {
       return _ihcdp5m2.ReviewPending.fromJson(data) as T;
     }
@@ -7419,6 +7429,10 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _i106tj0i.ReviewNoteCommits.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_i2g2h1sv.ReviewNoteLines?>()) {
+      return (data != null ? _i2g2h1sv.ReviewNoteLines.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_ihcdp5m2.ReviewPending?>()) {
       return (data != null ? _ihcdp5m2.ReviewPending.fromJson(data) : null)
           as T;
@@ -8380,6 +8394,20 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
+    if (t == List<_i2g2h1sv.ReviewNoteLines>) {
+      return (data as List)
+              .map((e) => deserialize<_i2g2h1sv.ReviewNoteLines>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i2g2h1sv.ReviewNoteLines>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i2g2h1sv.ReviewNoteLines>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_isdmqnj1.ReviewFolderView>) {
       return (data as List)
               .map((e) => deserialize<_isdmqnj1.ReviewFolderView>(e))
@@ -8910,6 +8938,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _iigtmeow.ReviewLines => 'ReviewLines',
       _i98s306x.ReviewMark => 'ReviewMark',
       _i106tj0i.ReviewNoteCommits => 'ReviewNoteCommits',
+      _i2g2h1sv.ReviewNoteLines => 'ReviewNoteLines',
       _ihcdp5m2.ReviewPending => 'ReviewPending',
       _iuio2prm.ReviewPlace => 'ReviewPlace',
       _ip563wxo.ReviewPostComment => 'ReviewPostComment',
@@ -9416,6 +9445,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ReviewMark';
       case _i106tj0i.ReviewNoteCommits():
         return 'ReviewNoteCommits';
+      case _i2g2h1sv.ReviewNoteLines():
+        return 'ReviewNoteLines';
       case _ihcdp5m2.ReviewPending():
         return 'ReviewPending';
       case _iuio2prm.ReviewPlace():
@@ -10212,6 +10243,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ReviewNoteCommits') {
       return deserialize<_i106tj0i.ReviewNoteCommits>(data['data']);
+    }
+    if (dataClassName == 'ReviewNoteLines') {
+      return deserialize<_i2g2h1sv.ReviewNoteLines>(data['data']);
     }
     if (dataClassName == 'ReviewPending') {
       return deserialize<_ihcdp5m2.ReviewPending>(data['data']);

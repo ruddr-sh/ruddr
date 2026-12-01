@@ -1,0 +1,20 @@
+### Where a note on a review's lines stands now (S284; review.md, A
+### GitHub thread: "A file's outdated threads pile at the margin's foot"),
+### a unit's reviewer's finding too (S131): on the lines it was written on,
+### at its folder's head or base; carried there from an older commit while
+### those lines' text stands as it was, their numbers moved by what
+### changed above them and their file followed through a rename git finds;
+### else outdated, its lines changed or its file gone.
+class: ReviewNoteLines
+fields:
+  ### Its id in its page's thread, as `n3`.
+  note: String
+  ### Its file and lines at [side]'s end now, as `lib/picker.dart:60-62`,
+  ### or `:60` for one, its path carrying its folder as a note's does
+  ### ([ReviewFile.path]); null when it's outdated. Its lines' text as
+  ### they were stays its note's.
+  path: String?
+  ### The end its lines are at: the base's for a note on the base's
+  ### lines, its folder's base now or an older one (L147); else the
+  ### head's.
+  side: ReviewSide

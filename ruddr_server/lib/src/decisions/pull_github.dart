@@ -1362,7 +1362,8 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
   /// Where [draft]'s lines are at [landing], where its review lands, as
   /// what changed above them since the older commit it was written on
   /// moved them; on the base's lines, at the review's base. Null when they
-  /// changed by then, as for a commit git can't read.
+  /// changed by then, or their file was renamed, as for a commit git can't
+  /// read.
   Future<({int first, int last})?> _landedLines(
     Review row,
     _Source source,
@@ -1373,7 +1374,16 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
     if (draft.lines.address == to) {
       return (first: draft.lines.first, last: draft.lines.last);
     }
-    return _reviews._linesOn(source, draft.lines.file, draft.lines, to);
+    final now = await _reviews._linesOn(
+      source,
+      draft.lines.file,
+      draft.lines,
+      to,
+    );
+    // A comment stays on the file it was drafted on: a rename stops its
+    // Post as changed lines do.
+    if (now == null || now.file != draft.lines.file) return null;
+    return (first: now.first, last: now.last);
   }
 
   /// How many commits [pull]'s head is past [commit], and the files they

@@ -25,8 +25,15 @@ fields:
   ### Each commit, oldest first, with its group.
   commits: List<ReviewRow>
   ### Your notes on lines whose lines a later head changed, by id, as
-  ### `n3`: each says changed since its commit.
+  ### `n3`: each says changed since its commit. For an app before S284:
+  ### those [lines] holds outdated, or carried to another file.
   changed: List<String>
+  ### Where each of your notes on lines stands now (S284), in its thread's
+  ### order, then each finding: at its folder's head or base, its lines'
+  ### numbers there, or outdated. One written on an older commit is in it
+  ### once its read over its folder's base and head lands, in a state told
+  ### after the first that holds them. Null from a server before S284.
+  lines: List<ReviewNoteLines>?
   ### The bases exported now, each by its folder's commit key, as
   ### [since]'s are (`<folder>@<sha>`, or the sha alone in the first
   ### folder), read from the disk (S161, rule A): a file's code read with
