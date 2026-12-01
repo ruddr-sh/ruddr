@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/providers_panel.dart';
 import 'package:ruddr_flutter/src/shell/status_bar.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart' show HeaderChip, TabMark;
+import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/hold_button.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuPanel;
@@ -23,6 +24,7 @@ import 'machine_fixtures.dart';
 import 'motion.dart';
 import 'phone.dart';
 import 'templates.dart' show iconButtonSaying;
+import 'threads.dart' show restOn;
 
 // The status bar, its Providers and Machine panels and the phone's foot, as
 // their tests open them and read them.
@@ -76,6 +78,13 @@ Future<void> tellMachine(
   backend.machine = machine;
   await deliver(tester);
 }
+
+/// Claude's, Codex's and Cursor's marks, as the fake's registry describes them
+/// ([FakeAgents]): what the status bar, Providers and Home's foot draw of
+/// each.
+final claudeMark = agentMarkOf(FakeAgents.claude);
+final codexMark = agentMarkOf(FakeAgents.codex);
+final cursorMark = agentMarkOf(FakeAgents.cursor);
 
 /// The status bar at the window's foot.
 final statusBar = find.byType(StatusBar);
@@ -132,6 +141,44 @@ List<String> wordsOfVendor(WidgetTester tester, String vendor) {
 /// Claude's + (Add a subscription) or a model's eye.
 Finder iconInProviders(String label) =>
     inProvidersPanel(iconButtonSaying(label));
+
+/// A window's name in Providers, [name], as `Fable · week`; the first of
+/// two windows of the same name, as Claude's `5 h` before Codex's, with
+/// [first], and the last with [last].
+Finder windowName(String name, {bool first = false, bool last = false}) {
+  final named = inProvidersPanel(find.text(name));
+  return first
+      ? named.first
+      : last
+      ? named.last
+      : named;
+}
+
+/// The eye in Providers on the row whose name [name] finds ([windowName]):
+/// the icon button on its line, whether it shows or waits for the pointer
+/// to rest on the row.
+Finder eyeOn(WidgetTester tester, Finder name) {
+  final line = tester.getRect(name);
+  return find.byElementPredicate((element) {
+    if (element.widget is! IconButtonGhost ||
+        element.findAncestorWidgetOfExactType<ProvidersPanel>() == null) {
+      return false;
+    }
+    final y = tester
+        .getCenter(find.byElementPredicate((each) => each == element))
+        .dy;
+    return y >= line.top && y <= line.bottom;
+  });
+}
+
+/// Rests the pointer on the row whose name [name] finds in Providers
+/// ([windowName]), so that its eye shows, and clicks the eye, letting what
+/// it moves end. Returns the pointer, still resting there.
+Future<TestGesture> clickEye(WidgetTester tester, Finder name) async {
+  final mouse = await restOn(tester, name);
+  await tapInProviders(tester, eyeOn(tester, name));
+  return mouse;
+}
 
 /// Claude's + in Providers' head, Add a subscription.
 final addSubscriptionButton = iconInProviders('Add a subscription');
@@ -309,7 +356,7 @@ Future<void> openMachineSheet(WidgetTester tester) async {
 /// Taps the vendors' half of Home's foot, at Claude's mark, and lets the
 /// Providers panel's sheet it opens rise to its end.
 Future<void> openProvidersSheet(WidgetTester tester) async {
-  await tester.tap(onFoot(findGlyph(Glyphs.claude)));
+  await tester.tap(onFoot(findGlyph(claudeMark)));
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();

@@ -123,7 +123,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showSearchWithMachine(tester, MachinePage.drawn);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
       final size = await captureWindow(tester, 'providers-panel.light');
 
@@ -138,7 +138,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await showSearchWithMachine(tester, MachinePage.drawn);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
       final size = await captureWindow(tester, 'providers-panel.dark');
 
@@ -153,7 +153,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showSearchWithMachine(tester, SubscriptionsDrawn.machine);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
       final size = await captureWindow(tester, 'providers-combined.light');
 
@@ -168,7 +168,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await showSearchWithMachine(tester, SubscriptionsDrawn.machine);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
       final size = await captureWindow(tester, 'providers-combined.dark');
 
@@ -183,7 +183,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showSearchWithMachine(tester, SubscriptionsDrawn.machine);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
       await tapInProviders(tester, inProvidersPanel(find.text('Claude')));
 
       final size = await captureWindow(tester, 'providers-two.light');
@@ -199,7 +199,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await showSearchWithMachine(tester, SubscriptionsDrawn.machine);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
       await tapInProviders(tester, inProvidersPanel(find.text('Claude')));
 
       final size = await captureWindow(tester, 'providers-two.dark');
@@ -215,7 +215,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showSearchWithMachine(tester, ProvidersDrawn.machine);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
       await tapInProviders(tester, addSubscriptionButton);
       await typeSubscription(
         tester,
@@ -236,7 +236,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await showSearchWithMachine(tester, ProvidersDrawn.machine);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
       await tapInProviders(tester, addSubscriptionButton);
       await typeSubscription(
         tester,
@@ -572,7 +572,7 @@ void main() {
         tester,
         page24Backend(ProvidersDrawn.machine, MachineDrawn.pcDisk),
       );
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
       final size = await captureWindow(tester, 'providers-page24.light');
 
@@ -590,7 +590,7 @@ void main() {
         tester,
         page24Backend(ProvidersDrawn.machine, MachineDrawn.pcDisk),
       );
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
       final size = await captureWindow(tester, 'providers-page24.dark');
 
@@ -608,7 +608,7 @@ void main() {
         tester,
         page24Backend(ProvidersDrawn.machine, MachineDrawn.pcDisk),
       );
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
       await restOn(tester, paceMarkOn(tester, barBeside(tester, '68% left')));
 
       final size = await captureWindow(tester, 'providers-page24-pace.light');
@@ -627,7 +627,7 @@ void main() {
         tester,
         page24Backend(ProvidersDrawn.machine, MachineDrawn.pcDisk),
       );
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
       await tapInProviders(tester, inProvidersPanel(find.text('Reset now')));
 
       final size = await captureWindow(

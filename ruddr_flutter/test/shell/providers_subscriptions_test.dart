@@ -4,7 +4,6 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/shell/providers_panel.dart';
-import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import '../support/app.dart' show deliver;
 import '../support/buttons.dart';
@@ -50,7 +49,7 @@ void main() {
             '2d 18h',
             '·',
             '32%',
-            'Fable',
+            'Fable · week',
           ]);
         },
       );
@@ -71,11 +70,11 @@ void main() {
         (tester) async {
           await showDesktop(tester, backend);
 
-          await restOn(tester, barFigure(Glyphs.claude));
+          await restOn(tester, barFigure(claudeMark));
 
           expect(
             tipSays(
-              barFigure(Glyphs.claude),
+              barFigure(claudeMark),
               "Claude, 2 subscriptions: 40% of the week left in all · Main's resets Mon 09:00, Second's Thu 14:00",
             ),
             findsOneWidget,
@@ -89,7 +88,7 @@ void main() {
         (tester) async {
           await showDesktop(tester, backend);
 
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
 
           expect(wordsOfVendor(tester, 'Claude'), [
             'Claude',
@@ -97,7 +96,7 @@ void main() {
             'Week',
             '40% left',
             'Main back Mon 09:00',
-            'Fable',
+            'Fable · week',
             '32% left',
             'in all',
             'Second · 8 chats',
@@ -112,7 +111,7 @@ void main() {
         (tester) async {
           await showDesktop(tester, backend);
 
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
 
           final (:fill, :track) = fillOf(tester, barBeside(tester, '40% left'));
           expect(fill.left, track.left);
@@ -129,7 +128,7 @@ void main() {
         (tester) async {
           await showDesktop(tester, backend);
 
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
 
           final bar = tester.getRect(barBeside(tester, '40% left'));
           final mark = tester.getCenter(
@@ -155,7 +154,7 @@ void main() {
         "then it opens per subscription, each head its name and its chats or when it's back (p3 A): Main with none until Mon 09:00, its week 0% left and Fable 72%; Second with 8 chats, its week 81% left and Fable 64%; neither saying its token's end a year away or its reading under 10 minutes old.",
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
 
           await tapInProviders(tester, claudeHead);
 
@@ -167,7 +166,7 @@ void main() {
             'Week',
             '0% left',
             'resets in 2d 18h',
-            'Fable',
+            'Fable · week',
             '72% left',
             'resets in 2d 18h',
             'Second',
@@ -175,7 +174,7 @@ void main() {
             'Week',
             '81% left',
             'resets in 5d 23h',
-            'Fable',
+            'Fable · week',
             '64% left',
             'resets in 5d 23h',
           ]);
@@ -185,7 +184,7 @@ void main() {
       testWidgets('when you click Claude, then its head, and its head again, '
           'then Claude reads combined again.', (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
         await tapInProviders(tester, claudeHead);
 
         await tapInProviders(tester, claudeHead);
@@ -260,7 +259,7 @@ void main() {
         (tester) async {
           await showDesktop(tester, backend);
 
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
 
           final bar = tester.getRect(barBeside(tester, '67% left'));
           final mark = tester.getCenter(
@@ -281,7 +280,7 @@ void main() {
         'then its tip says At this pace Main runs out Sat 19:21, 3 days before it resets (L225).',
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
           final mark = paceMarkOn(tester, barBeside(tester, '67% left'));
 
           await restOn(tester, mark);
@@ -302,7 +301,7 @@ void main() {
       ) async {
         await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
 
         expect(paceMarkOn(tester, barBeside(tester, '64% left')), findsNothing);
       });
@@ -340,7 +339,7 @@ void main() {
     testWidgets('when you click Claude and then its head, '
         'then Second says its token ends Thu 14:31.', (tester) async {
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
       await tapInProviders(tester, claudeHead);
 
@@ -364,7 +363,7 @@ void main() {
     testWidgets('when you click Claude and then its head, '
         "then Second's head says nothing of its token's end.", (tester) async {
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
       await tapInProviders(tester, claudeHead);
 
@@ -393,7 +392,7 @@ void main() {
       'then Second says its token ends Nov 14 14:31, within its last 30 days.',
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
 
         await tapInProviders(tester, claudeHead);
 
@@ -406,7 +405,7 @@ void main() {
       'then Second says its token ends Nov 14 14:31, and that it was read 1 d ago.',
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
         await tapInProviders(tester, claudeHead);
 
         await tester.pump(const Duration(days: 1, minutes: 1));
@@ -460,7 +459,7 @@ void main() {
             '5 h',
             '·',
             '100%',
-            'Fable',
+            'Fable · week',
             '68%',
           ]);
         },
@@ -490,7 +489,7 @@ void main() {
       tester,
     ) async {
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
       await tapInProviders(tester, addSubscriptionButton);
 
@@ -522,7 +521,7 @@ void main() {
       tester,
     ) async {
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
       await tapInProviders(tester, addSubscriptionButton);
 
@@ -533,7 +532,7 @@ void main() {
     testWidgets('when you add Second on Max with its token, '
         'then the server is given Second, its token and Max.', (tester) async {
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
       await tapInProviders(tester, addSubscriptionButton);
       await typeSubscription(
         tester,
@@ -558,7 +557,7 @@ void main() {
       'then Providers comes back with Claude combined of its 2 subscriptions.',
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
         await tapInProviders(tester, addSubscriptionButton);
         await typeSubscription(
           tester,
@@ -594,7 +593,7 @@ void main() {
       tester,
     ) async {
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
       await tapInProviders(tester, addSubscriptionButton);
       await typeSubscription(
         tester,

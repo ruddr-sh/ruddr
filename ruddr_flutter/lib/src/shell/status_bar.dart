@@ -3,7 +3,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
-import '../model/chat.dart';
+import '../model/agents.dart';
 import '../model/machine.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -16,7 +16,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
-import 'bar_models.dart';
+import 'bar_windows.dart';
 import 'machine_panel.dart';
 import 'interrupted.dart';
 import 'machine_state.dart';
@@ -32,9 +32,10 @@ import 'window_keys.dart' show Keys;
 /// The status bar (shell.md, *The status bar*; the shell page's
 /// `.statusbar`): the window's last row, under the rail, the chat and the
 /// side panel, and plain, for calm (*Machine colours, in the panel only*).
-/// Split: on its left, each vendor as Orca shows it, behind its own mark,
-/// its week left and the time to its reset, then each model's own window
-/// after a dot; at its right end CPU, RAM and Disk as icons with how much
+/// Split: on its left, each agent as Orca shows it, behind its own mark,
+/// the windows you keep on the bar (other-agents.md, *Usage, read alike*):
+/// its week left and the time to its reset, then each other window after a
+/// dot; at its right end CPU, RAM and Disk as icons with how much
 /// of each is in use, then past a line Pause all ([_PauseAllEnd]), and on
 /// the desktop the note button before them, past a line ([QuickNoteCorner]).
 /// A figure the
@@ -42,7 +43,9 @@ import 'window_keys.dart' show Keys;
 /// they are, with no motion (motion.md, *Nothing else moves*). A vendor's
 /// figure opens Providers over the bar's left end, and the machine's open
 /// Machine over its right (machine.md, *Two panels*), above it, the figure
-/// whose panel shows lit.
+/// whose panel shows lit. Once no agent keeps a window on the bar, each
+/// gone, Providers' own button stands in their place, its icon alone with
+/// its tip, so that its eyes can put one back.
 ///
 /// While the server can't be reached, it is painted in the warning's tint,
 /// and at its start "Can't reach the server", since when and when it tries
@@ -86,13 +89,22 @@ class StatusBar extends HookConsumerWidget {
     // drawing's does. One rule for the whole bar (A125): the figure whose
     // panel shows is lit; another figure of the same end moves the panel to
     // itself, which stays open, and the lit one closes it. Providers shows
-    // both vendors, so only its light moves; Machine shows the lit figure's
+    // every agent, so only its light moves; Machine shows the lit figure's
     // tile (L200).
-    final providersFrom = useState<AgentKind?>(null);
-    void Function() shows(AgentKind vendor, VoidCallback toggle) => () {
+    // It shows from an agent's kind, or from its own door ([_door]).
+    final providersFrom = useState<Object?>(null);
+    final agents = ref.watch(agentsProvider).value ?? Agents.none;
+    final hidden = ref.watch(barWindowsHiddenProvider);
+    final shown = agentsShown(machine, agents);
+    // With every agent's windows kept off, and so every agent gone from
+    // the bar, Providers' own button stands in their place, its door.
+    final noneKept = !shown.any(
+      (vendor) => keepsAny(machine, agents.of(vendor), hidden),
+    );
+    void Function() shows(Object from, VoidCallback toggle) => () {
       final lit = providersFrom.value;
-      providersFrom.value = vendor;
-      if (lit == null || lit == vendor) toggle();
+      providersFrom.value = from;
+      if (lit == null || lit == from) toggle();
     };
     final vendorsEnd = Popover(
       over: true,
@@ -104,16 +116,40 @@ class StatusBar extends HookConsumerWidget {
         padding: const EdgeInsets.only(left: 10),
         child: Row(
           mainAxisSize: MainAxisSize.min,
-          spacing: 12,
           children: [
-            for (final vendor in vendors)
+            // Each agent's figure, after the room between them; one with
+            // every window kept off folds away whole, its room too, as
+            // what follows glides (motion.md).
+            for (final (index, vendor) in shown.indexed)
               _VendorItem(
-                vendor: vendor,
+                key: ValueKey(vendor),
+                vendor: agents.of(vendor),
                 machine: machine,
+                hidden: hidden,
                 now: now,
+                first: index == 0,
                 on: providersFrom.value == vendor,
                 onTap: shows(vendor, toggle),
               ),
+            // Folding in as the last agent folds away, and out as one
+            // comes back (motion.md).
+            Fold(
+              axis: Axis.horizontal,
+              child: !noneKept
+                  ? null
+                  : _Item(
+                      tip: 'Providers',
+                      on: providersFrom.value == _door,
+                      onTap: shows(_door, toggle),
+                      children: [
+                        Glyph(
+                          Glyphs.limit,
+                          size: _Item.glyph,
+                          color: palette.ink2,
+                        ),
+                      ],
+                    ),
+            ),
           ],
         ),
       ),
@@ -257,14 +293,9 @@ class StatusBar extends HookConsumerWidget {
   }
 }
 
-/// [vendor]'s mark (the shell page's `#i-claude` and `#i-codex`), as the
-/// bar and Providers draw it until they read the registry's descriptors
-/// ("Providers for any agent", after A167); any other a terminal's.
-GlyphData markOf(AgentKind vendor) => switch (vendor) {
-  AgentKind.claude => Glyphs.claude,
-  AgentKind.codex => Glyphs.codex,
-  _ => Glyphs.terminal,
-};
+/// What Providers shows from while its own button opened it: the door that
+/// stands on the bar once no agent keeps a window there.
+const _door = #providers;
 
 /// One of the machine's figures in the bar: its icon, how much is in use,
 /// and its mini bar of it; lit ([on]) while Machine shows its tile.
@@ -296,29 +327,44 @@ class _MachineItem extends StatelessWidget {
   );
 }
 
-/// A vendor's remaining in the bar, as Orca shows it ([barReadingOf]): its
-/// mark, a mini bar of its week left, that share and the time to its reset;
-/// then after a dot Claude's five hours, its share and "5 h", while
-/// Providers shows their row; then each model's own window after a dot,
-/// its share and its name, but those whose eye in Providers is off. Claude
-/// with two or more subscriptions reads its week in all, with no
+/// An agent's remaining in the bar, as Orca shows it ([barReadingOf];
+/// other-agents.md, *Usage, read alike*): its mark, then the windows you
+/// keep on the bar, in Providers' order, its week leading: the first a mini
+/// bar of what's left of it, that share and the time to its reset, and its
+/// name where it isn't the one that leads; then each other after a dot,
+/// its share and its name. One not read yet reads – on an empty bar. With
+/// its subscriptions combined, Claude reads its week in all, with no
 /// subscription's name (the providers page's `#bar`). Lit ([on]) while
-/// Providers shows from it. Its figures and its tip read the vendor once
-/// per reading of its windows, whatever else of the machine moves.
+/// Providers shows from it. With every window kept off, it folds away, the
+/// room before it too, and a window whose eye goes off folds away whole
+/// (motion.md). Its figures and its tip read the agent once per reading of
+/// its windows, whatever else of the machine moves.
 class _VendorItem extends HookConsumerWidget {
   const _VendorItem({
+    super.key,
     required this.vendor,
     required this.machine,
+    required this.hidden,
     required this.now,
+    required this.first,
     required this.on,
     required this.onTap,
   });
 
-  final AgentKind vendor;
+  final AgentDescriptor vendor;
   final Machine machine;
+
+  /// The windows kept off the bar ([barWindowsHiddenProvider]).
+  final Set<KeptWindow> hidden;
   final DateTime now;
+
+  /// Whether it is the bar's first agent, with no room before it.
+  final bool first;
   final bool on;
   final VoidCallback onTap;
+
+  /// The room between two agents' figures.
+  static const _apart = 12.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -326,47 +372,84 @@ class _VendorItem extends HookConsumerWidget {
       VendorsReading(machine),
       vendor,
     ]);
-    final hidden = ref.watch(barModelsHiddenProvider);
     final palette = Palette.of(context);
-    return _Item(
-      tip: vendorTip(
-        machine,
-        ref.watch(agentProvider(vendor)),
-        now,
-        read: read,
-      ),
+    final kind = vendor.kind;
+    final kept = [
+      for (final window in read.windows)
+        if (!keptOff(hidden, kind, window)) window,
+    ];
+    final leading = kept.firstOrNull;
+    final item = _Item(
+      tip: vendorTip(machine, vendor, now, read: read),
       on: on,
       onTap: onTap,
       children: [
-        Glyph(markOf(vendor), size: _Item.glyph, color: palette.ink2),
-        MiniBar(share: read.week.shown),
-        // Its figures, each after its own room, so that one whose eye goes
-        // off folds away whole, the room before it too, as what follows
-        // glides (motion.md).
+        Glyph(agentMarkOf(vendor), size: _Item.glyph, color: palette.ink2),
+        MiniBar(share: leading?.left.shown),
+        // Its figures, each in its own fold, after its own room, so that
+        // one whose eye goes off folds away whole, the room before it too,
+        // as what follows glides (motion.md).
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _Figure(read.week.label),
-            if (resetLabel(read.resetAfter(now), now) case final reset?)
-              _After(_Figure(reset, muted: true)),
-            if (read.fiveHours case final hours?)
-              _Dotted(figure: hours.label, name: '5 h'),
-            for (final (name, left) in read.models)
+            if (read.windows.isEmpty) const _Figure('–'),
+            for (final window in read.windows)
               Fold(
-                key: ValueKey(('model', name)),
+                key: ValueKey(('window', window.name)),
                 axis: Axis.horizontal,
-                child: hidden.contains((vendor, name))
-                    ? null
-                    : _Dotted(figure: left.label, name: name),
+                child: switch (window) {
+                  _ when !kept.contains(window) => null,
+                  _ when window == leading => _Leading(
+                    window: window,
+                    named: window != read.lead,
+                    now: now,
+                  ),
+                  _ => _Dotted(figure: window.left.label, name: window.name),
+                },
               ),
           ],
         ),
       ],
     );
+    return Fold(
+      axis: Axis.horizontal,
+      child: read.windows.isNotEmpty && kept.isEmpty
+          ? null
+          : Padding(
+              padding: EdgeInsets.only(left: first ? 0 : _apart),
+              child: item,
+            ),
+    );
   }
 }
 
-/// What follows a vendor's figure in the bar, [child], after the room
+/// The window that leads an agent's figure on the bar: its share, the time
+/// to its reset, and its name after them where it isn't the one that leads
+/// the agent ([named]), as its week does.
+class _Leading extends StatelessWidget {
+  const _Leading({
+    required this.window,
+    required this.named,
+    required this.now,
+  });
+
+  final BarWindow window;
+  final bool named;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      _Figure(window.left.label),
+      if (resetLabel(window.resetAfter(now), now) case final reset?)
+        _After(_Figure(reset, muted: true)),
+      if (named) _After(_Figure(window.name, muted: true)),
+    ],
+  );
+}
+
+/// What follows an agent's figure in the bar, [child], after the room
 /// between the bar's words.
 class _After extends StatelessWidget {
   const _After(this.child);
@@ -380,8 +463,9 @@ class _After extends StatelessWidget {
   );
 }
 
-/// One of a vendor's windows after its week in the bar, past a dot: its
-/// [figure], and its [name] muted, as Claude's 5 h or Fable.
+/// One of an agent's windows after the one that leads it in the bar, past
+/// a dot: its [figure], and its [name] muted, as Claude's 5 h or Fable ·
+/// week.
 class _Dotted extends StatelessWidget {
   const _Dotted({required this.figure, required this.name});
 

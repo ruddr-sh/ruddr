@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/machine.dart';
 import '../shell/interrupted.dart';
@@ -10,7 +11,6 @@ import '../shell/machine_state.dart';
 import '../shell/out_of_reach.dart';
 import '../shell/pause_all.dart';
 import '../shell/providers_panel.dart';
-import '../shell/status_bar.dart';
 import '../shell/time.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -24,11 +24,12 @@ import '../widgets/whole_pixels.dart';
 
 /// The machine at Home's foot (the shell page's home, its pin 4; shell.md,
 /// *The status bar*): the status bar's line, shorter, under a rule, in its
-/// order. Each vendor's week left behind its own mark, then CPU, RAM and
+/// order. Each agent's leading window left behind its own mark, its week,
+/// or its longest where it has none ([barReadingOf]), then CPU, RAM and
 /// Disk as icons with how much is in use, plain, and – for a figure the
 /// server doesn't have. Its two halves each open their panel as a sheet
-/// (machine.md, *Two panels*): the vendors Providers, where the resets and
-/// the models' own windows are, and the machine's Machine, with Pause all
+/// (machine.md, *Two panels*): the agents' Providers, where the resets and
+/// their other windows are, and the machine's Machine, with Pause all
 /// at its foot (phone.md, *Pause all leaves Home's foot*; L129): the foot
 /// keeps the machine's line alone. While
 /// Pause all pauses, holds or resumes, what the bar says of it takes a line
@@ -148,17 +149,19 @@ class _Figures extends ConsumerWidget {
       ),
       panel: panel,
     );
+    final agents = ref.watch(agentsProvider).value ?? Agents.none;
     final providers = half(
       label: 'Providers',
       figures: [
-        for (final vendor in vendors)
-          (
-            markOf(vendor),
-            ref.watch(agentProvider(vendor)).name,
-            // Claude's week in all, with no subscription's name, as the
-            // status bar reads it (the providers page's `#bar`).
-            barReadingOf(machine, vendor).week,
-          ),
+        for (final vendor in agentsShown(machine, agents))
+          if (agents.of(vendor) case final vendor)
+            (
+              agentMarkOf(vendor),
+              vendor.name,
+              // Claude's week in all, with no subscription's name, as the
+              // status bar reads it (the providers page's `#bar`).
+              barReadingOf(machine, vendor).lead?.left ?? const Figure(null),
+            ),
       ],
       room: const EdgeInsets.only(left: _side),
       panel: (context, close) => ProvidersPanel(onClose: close),

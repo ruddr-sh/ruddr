@@ -6,7 +6,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
-import '../model/chat.dart';
+import '../model/agents.dart';
 import '../model/machine.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -17,24 +17,26 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/share_bar.dart';
+import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/view_swap.dart';
 import '../widgets/whole_pixels.dart';
-import 'bar_models.dart';
+import 'bar_windows.dart';
 import 'bar_panel.dart';
 import 'chat_area.dart' show viewRise;
 import 'kept_asks.dart';
 import 'machine_state.dart';
 import 'on_its_way.dart' show whyOf;
-import 'status_bar.dart' show markOf;
 import 'time.dart';
 
 /// The Providers panel (design page 24, `#d-prov` and `#d-pace`, and the
-/// phone's `#p-pprov`; machine.md, *Providers*): each vendor, Claude then
-/// Codex, under its mark, its name and when the server last read it, then
-/// each of its windows as it reports them, and for Codex the resets its
-/// account holds, with Reset now. Each vendor's account is read again as it
-/// opens (S145), what it reads changing the panel in place.
+/// phone's `#p-pprov`; machine.md, *Providers*; design page 28's `#usage`,
+/// other-agents.md, *Usage, read alike*): each agent, in the registry's
+/// order, under its mark, its name and when the server last read it, then
+/// one row for each of its windows, whatever the agent, and for one whose
+/// account holds resets, as Codex's, those, with Reset now. Each agent's
+/// account is read again as it opens (S145), what it reads changing the
+/// panel in place.
 ///
 /// It floats over the status bar's left end, as a vendor's figure opens it
 /// ([BarPanel]); in the phone's sheet each window's words stand under its
@@ -45,8 +47,8 @@ class ProvidersPanel extends HookConsumerWidget {
   /// What its ✕ does: it closes the panel.
   final VoidCallback onClose;
 
-  /// Its width, as the page gives it.
-  static const width = 432.0;
+  /// Its width, as design page 28 gives it (`.mp.l`).
+  static const width = 452.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -90,9 +92,9 @@ class ProvidersPanel extends HookConsumerWidget {
   }
 }
 
-/// Providers' vendors, Claude then Codex, each [BarPanel.gap] under the one
+/// Providers' agents ([agentsShown]), each [BarPanel.gap] under the one
 /// before, as the machine's reading has them: drawn again only as what they
-/// draw changes ([_Read]), or as their words change with the time.
+/// draw changes, or as their words change with the time.
 class _Vendors extends HookConsumerWidget {
   const _Vendors({
     super.key,
@@ -121,28 +123,19 @@ class _Vendors extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => _nextChange(machine, now),
     );
-    // Codex's windows move by your Reset now; any other reading came on its
-    // own (A135's ruling).
-    final codexCause = useShareCause(
-      [
-        for (final window in machine.remaining)
-          if (window.vendor == AgentKind.codex) window,
-      ],
-      ref.watch(codexResetProvider.select((reset) => reset.asked)),
-      same: listEquals,
-    );
+    final agents = ref.watch(agentsProvider).value ?? Agents.none;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: BarPanel.gap(context),
       children: [
-        for (final (index, vendor) in vendors.indexed)
+        for (final (index, vendor) in agentsShown(machine, agents).indexed)
           _Vendor(
-            vendor: vendor,
+            key: ValueKey(vendor),
+            vendor: agents.of(vendor),
             machine: machine,
             now: now,
             first: index == 0,
-            cause: vendor == AgentKind.codex ? codexCause : ShareCause.itsOwn,
             opened: opened,
             onOpen: onOpen,
             onAdd: onAdd,
@@ -197,36 +190,35 @@ const tokenAnnounced = Duration(days: 7);
 /// "read 10 min ago".
 const readShown = Duration(minutes: 10);
 
-/// A vendor in Providers (design page 24's `.pv`): its head, with its mark,
-/// its name and when it was read, and Claude's + to add a subscription (the
-/// providers page's `#plus`); then its windows, a model's with its eye, and
-/// for Codex its resets once its account was read; past a line under the
-/// vendor before it. Its rows come and go in place (motion.md).
-class _Vendor extends ConsumerWidget {
+/// An agent in Providers (design page 24's `.pv`; design page 28's
+/// `#usage`): its head, with its mark, its name and when it was read, and
+/// for the agent that takes subscriptions, Claude, + to add one (the
+/// providers page's `#plus`); then one row for each of its windows, each
+/// with its eye, and for one whose account holds resets, as Codex's, those
+/// once its account was read; past a line under the agent before it. Its
+/// rows come and go in place (motion.md).
+class _Vendor extends HookConsumerWidget {
   const _Vendor({
+    super.key,
     required this.vendor,
     required this.machine,
     required this.now,
     required this.first,
-    required this.cause,
     required this.opened,
     required this.onOpen,
     required this.onAdd,
   });
 
-  final AgentKind vendor;
+  /// The agent, as the registry describes it.
+  final AgentDescriptor vendor;
   final Machine machine;
   final DateTime now;
 
-  /// Whether Claude's combined row is opened per subscription, what a
-  /// click on its head does, and what Add a subscription does.
+  /// Whether its combined row is opened per subscription, what a click on
+  /// its head does, and what Add a subscription does.
   final bool opened;
   final VoidCallback onOpen;
   final VoidCallback onAdd;
-
-  /// What moved its windows' reading: your Reset now, or a reading of its
-  /// own.
-  final ShareCause cause;
 
   /// Whether it is the panel's first, with no line over it.
   final bool first;
@@ -234,38 +226,54 @@ class _Vendor extends ConsumerWidget {
   /// How tall its head is.
   static const _head = 28.0;
 
-  /// The room between its line and the vendor's head under it.
+  /// The room between its line and the agent's head under it.
   static const _overHead = 12.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final sheet = Popover.inSheet(context);
-    final resets = vendor == AgentKind.codex
-        ? providerOf(machine, vendor)?.resetsLeft
-        : null;
-    final claude = vendor == AgentKind.claude;
-    final combined = claude && combinesClaude(machine);
-    final read = readLabel(machine, vendor, now);
+    final kind = vendor.kind;
+    final resetting = vendor.can.contains(AgentCan.resets);
+    final resets = resetting ? providerOf(machine, kind)?.resetsLeft : null;
+    final subscribing = subscribes(vendor);
+    final combined = combines(machine, vendor);
+    final read = readLabel(machine, kind, now);
     final count = machine.subscriptions.length;
-    // A model's eye shows or hides its figure on the status bar (n4, n8);
-    // the phone's foot shows no model's, so its sheet has none.
-    final hidden = ref.watch(barModelsHiddenProvider);
-    ({bool shown, VoidCallback onToggle})? eyeOf(String model) => sheet
-        ? null
-        : (
-            shown: !hidden.contains((vendor, model)),
-            onToggle: () => ref.read(barModelsHiddenProvider.notifier).toggle((
-              vendor,
-              model,
-            )),
-          );
+    // Its windows move by your Reset now, where its account holds resets;
+    // any other reading came on its own (A135's ruling).
+    final cause = useShareCause(
+      [
+        for (final window in machine.remaining)
+          if (window.vendor == kind) window,
+      ],
+      ref.watch(
+        resetNowProvider(kind).select((reset) => resetting ? reset.asked : 0),
+      ),
+      same: listEquals,
+    );
+    // Each window's eye puts its figure on the status bar or takes it off
+    // (other-agents.md, *Usage, read alike*); the phone's foot shows each
+    // agent's leading window alone, so its sheet has none.
+    final bar = barReadingOf(machine, vendor);
+    final hidden = ref.watch(barWindowsHiddenProvider);
+    ({bool shown, VoidCallback onToggle})? eyeOf(String name) {
+      if (sheet) return null;
+      final window = bar.windows.where((each) => each.name == name).firstOrNull;
+      if (window == null) return null;
+      return (
+        shown: !keptOff(hidden, kind, window),
+        onToggle: () =>
+            ref.read(barWindowsHiddenProvider.notifier).toggle(kind, window),
+      );
+    }
+
     final head = Row(
       spacing: 8,
       children: [
-        Glyph(markOf(vendor), size: 16, color: palette.ink2),
+        Glyph(agentMarkOf(vendor), size: 16, color: palette.ink2),
         Text(
-          ref.watch(agentProvider(vendor)).name,
+          vendor.name,
           style: TextStyle(
             fontSize: sheet ? FontSizes.l : FontSizes.m,
             fontWeight: FontWeight.w600,
@@ -285,7 +293,7 @@ class _Vendor extends ConsumerWidget {
         ),
         // Add a subscription, its words in its tip (the providers page's
         // `#plus`), as every icon button's label is (L270).
-        if (claude)
+        if (subscribing)
           IconButtonGhost(
             glyph: Glyphs.plus,
             label: 'Add a subscription',
@@ -342,13 +350,8 @@ class _Vendor extends ConsumerWidget {
                   fact: switch (window.kind) {
                     // The five hours say when they next reset, of those
                     // they combine; the week, when one out of it is back.
-                    UsageWindowKind.fiveHours => switch (resetLabel(
-                      window.resetAfter(now),
-                      now,
-                    )) {
-                      final reset? => 'resets in $reset',
-                      null => 'in all',
-                    },
+                    UsageWindowKind.fiveHours =>
+                      resetsWords(window.resetAfter(now), now) ?? 'in all',
                     UsageWindowKind.week => switch (firstBackOf(machine)) {
                       final back? =>
                         '${back.name} back '
@@ -357,32 +360,29 @@ class _Vendor extends ConsumerWidget {
                     },
                     _ => 'in all',
                   },
-                  eye: window.kind == UsageWindowKind.model
-                      ? eyeOf(window.name)
-                      : null,
+                  eye: eyeOf(window.name),
                   now: now,
                   cause: cause,
                 ),
               _Runs(key: const ValueKey(_Runs), machine: machine, now: now),
             ] else
-              for (final (name, window) in windowsOf(machine, vendor))
+              for (final (name, window) in windowsOf(machine, kind))
                 _Window(
                   key: ValueKey(name),
                   name: name,
                   window: window,
-                  eye: window?.kind == UsageWindowKind.model
-                      ? eyeOf(name)
-                      : null,
+                  eye: eyeOf(name),
                   now: now,
                   cause: cause,
                 ),
             if (resets != null)
               _Resets(
                 key: const ValueKey(#resets),
+                vendor: vendor,
                 left: resets,
                 // Reset now would spend one for nothing while every window
                 // reads all left (n6).
-                nothingUsed: nothingUsed(machine, vendor),
+                nothingUsed: nothingUsed(machine, kind),
               ),
           ],
         ),
@@ -399,14 +399,16 @@ class _Vendor extends ConsumerWidget {
   }
 }
 
-/// One of a vendor's windows (design page 24's `.wn`): its name, its bar
-/// with its pace mark, what's left, its bar and figure coloured by its
-/// level, and when it resets; a window not read yet reads – on an empty
-/// bar. A model's has its eye after its words (the providers page's `.eye`).
-/// In the phone's sheet it is at the phone's size, its words under its
-/// bar, with when it runs out at this pace where it would before its reset
-/// (`.pwn`).
-class _Window extends StatelessWidget {
+/// One of an agent's windows (design page 24's `.wn`; design page 28's
+/// `#usage`): its name, its bar with its pace mark, what's left, its bar
+/// and figure coloured by its level, and when it resets; a window not read
+/// yet reads – on an empty bar. Its eye stands after its words (`.eye`):
+/// it shows as the pointer rests on the row, which takes its ground
+/// (`.wn.hv`), each fading in as a change of state does (motion.md), and
+/// stays, crossed, on a window kept off the status bar. In the phone's
+/// sheet it is at the phone's size, its words under its bar, with when it
+/// runs out at this pace where it would before its reset (`.pwn`).
+class _Window extends HookWidget {
   const _Window({
     super.key,
     required this.name,
@@ -419,12 +421,14 @@ class _Window extends StatelessWidget {
     this.eye,
   });
 
-  /// A model's eye, muted after its words: open while its figure [shown] on
-  /// the status bar, crossed while it's hidden, a click on it turning it
-  /// ([onToggle]); none for another window.
+  /// Its eye, muted after its words: open while its figure [shown] on the
+  /// status bar, crossed while it's kept off, a click on it turning it
+  /// ([onToggle]); none in a subscription's own windows, and in the phone's
+  /// sheet.
   final ({bool shown, VoidCallback onToggle})? eye;
 
-  /// Which window, as 5 h, Week or a model's own.
+  /// Which window, by its name ([windowNameOf]), as 5 h, Week or Fable ·
+  /// week.
   final String name;
 
   /// The window across Claude's subscriptions, its bar their rooms one
@@ -447,22 +451,24 @@ class _Window extends StatelessWidget {
   final UsageWindow? window;
   final DateTime now;
 
-  /// How tall a row is, the room between its columns, and their widths: its
-  /// name's, its figure's and its words'.
+  /// How tall a row is, the room between its columns, and their widths, as
+  /// design page 28 sets them: its name's, its figure's, its words' and its
+  /// eye's; and how far its ground reaches past its ends as the pointer
+  /// rests on it.
   static const _height = 28.0;
   static const _gap = 10.0;
-  static const _name = 40.0;
+  static const _name = 96.0;
   static const _figure = 64.0;
-  static const _words = 128.0;
-
-  /// The room between its words and a model's eye.
-  static const _eyeGap = 6.0;
+  static const _words = 108.0;
+  static const _eye = 22.0;
+  static const _groundOut = 6.0;
 
   /// In the phone's sheet: its line's height and the room over and under
-  /// it, its name's and its figure's widths, and its words' size.
+  /// it, its name's and its figure's widths, and its words' size. Its name
+  /// is as wide as the desktop's, for a window's name and its length.
   static const _sheetLine = 24.0;
   static const _sheetRoom = 3.0;
-  static const _sheetName = 46.0;
+  static const _sheetName = _name;
   static const _sheetFigure = 76.0;
   static const _sheetSmall = 12.5;
 
@@ -470,6 +476,7 @@ class _Window extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final sheet = Popover.inSheet(context);
+    final hovered = useState(false);
     final window = this.window;
     final combined = this.combined;
     final figure = combined?.left ?? leftOf(window);
@@ -509,16 +516,10 @@ class _Window extends StatelessWidget {
       name,
       style: TextStyle(color: this.muted ? palette.ink3 : palette.ink2),
     );
-    final resets =
-        fact ??
-        switch (resetLabel(window?.resetsAt, now)) {
-          final reset? => 'resets in $reset',
-          null => null,
-        };
+    final resets = fact ?? resetsWords(window?.resetsAt, now);
     if (!sheet) {
       final eye = this.eye;
-      final words = _Words(resets ?? '', style: muted);
-      return SizedBox(
+      final row = SizedBox(
         height: _height,
         child: Row(
           spacing: _gap,
@@ -528,16 +529,56 @@ class _Window extends StatelessWidget {
             SizedBox(width: _figure, child: left),
             SizedBox(
               width: _words,
-              child: eye == null
-                  ? words
-                  : Row(
-                      spacing: _eyeGap,
-                      children: [
-                        Flexible(child: words),
-                        _Eye(shown: eye.shown, onToggle: eye.onToggle),
-                      ],
-                    ),
+              child: _Words(resets ?? '', style: muted),
             ),
+            SizedBox(
+              width: _eye,
+              child: switch (eye) {
+                // Shown as the pointer rests on the row; kept off, it
+                // stays, crossed. A screen reader finds it and clicks it
+                // either way; the pointer can reach it only over its row,
+                // where it shows.
+                final eye? => StateFade(
+                  on: hovered.value || !eye.shown,
+                  builder: (context, t, child) => Opacity(
+                    opacity: t,
+                    alwaysIncludeSemantics: true,
+                    child: child,
+                  ),
+                  child: _Eye(shown: eye.shown, onToggle: eye.onToggle),
+                ),
+                null => null,
+              },
+            ),
+          ],
+        ),
+      );
+      if (eye == null) return row;
+      return MouseRegion(
+        onEnter: (_) => hovered.value = true,
+        onExit: (_) => hovered.value = false,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            // Its ground reaches past its ends, its words where they were.
+            Positioned(
+              left: -_groundOut,
+              right: -_groundOut,
+              top: 0,
+              bottom: 0,
+              child: StateFade(
+                on: hovered.value,
+                builder: (context, t, _) => DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: palette.hoverRaised.withValues(
+                      alpha: palette.hoverRaised.a * t,
+                    ),
+                    borderRadius: BorderRadius.circular(Radii.control),
+                  ),
+                ),
+              ),
+            ),
+            row,
           ],
         ),
       );
@@ -576,9 +617,9 @@ class _Window extends StatelessWidget {
   }
 }
 
-/// A model's eye (the providers page's `.eye`), muted: open while its
-/// figure shows on the status bar, crossed while it's hidden, its label,
-/// and so its tip (L270), saying what a click does.
+/// A window's eye (the providers page's `.eye`; design page 28's), muted:
+/// open while its figure shows on the status bar, crossed while it's kept
+/// off, its label, and so its tip (L270), saying what a click does.
 class _Eye extends StatelessWidget {
   const _Eye({required this.shown, required this.onToggle});
 
@@ -1267,19 +1308,28 @@ class MachineBar extends StatelessWidget {
   }
 }
 
-/// Codex's resets (design page 24's `.rs`; machine/p4 A): how many its
+/// An agent's resets, as Codex's (design page 24's `.rs`; machine/p4 A),
+/// for one whose account holds them ([AgentCan.resets]): how many its
 /// account holds, and Reset now, which asks first in the app's own confirm
-/// ([ResetSheet]), then has Codex reset its windows. The row says it
+/// ([ResetSheet]), then has the agent reset its windows. The row says it
 /// resets while it does, and the new count once Codex's account is read
 /// again; or that it couldn't and why, Reset now staying. With none left,
 /// the button goes, and the row reads the count, whatever failed before.
 /// While every window reads 100% left, Reset now fades, its tip saying
 /// there's nothing to reset (the providers page's `#codex`, n6). Ruddr
 /// never spends a reset on its own. Where Reset now
-/// stands outlives the panel ([codexResetProvider]): opened again while a
+/// stands outlives the panel ([resetNowProvider]): opened again while a
 /// reset is under way, the row still says it resets.
 class _Resets extends ConsumerWidget {
-  const _Resets({super.key, required this.left, required this.nothingUsed});
+  const _Resets({
+    super.key,
+    required this.vendor,
+    required this.left,
+    required this.nothingUsed,
+  });
+
+  /// The agent whose account holds them.
+  final AgentDescriptor vendor;
 
   /// How many resets the account holds.
   final int left;
@@ -1296,7 +1346,9 @@ class _Resets extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final sheet = Popover.inSheet(context);
-    final (:underWay, :failure, asked: _) = ref.watch(codexResetProvider);
+    final (:underWay, :failure, asked: _) = ref.watch(
+      resetNowProvider(vendor.kind),
+    );
     return SizedBox(
       height: sheet ? _sheetHeight : _height,
       child: Row(
@@ -1334,10 +1386,12 @@ class _Resets extends ConsumerWidget {
                     : button;
               },
               panel: (context, close) => ResetSheet(
+                vendor: vendor,
                 left: left,
                 close: close,
-                onReset: () =>
-                    unawaited(ref.read(codexResetProvider.notifier).reset()),
+                onReset: () => unawaited(
+                  ref.read(resetNowProvider(vendor.kind).notifier).reset(),
+                ),
               ),
             ),
         ],
@@ -1347,19 +1401,22 @@ class _Resets extends ConsumerWidget {
 }
 
 /// Reset now's confirm (machine/p4 A), the app's own, as Delete's is: that
-/// it uses one of the [left] resets Codex's account holds, or the last of
-/// them, and that Codex's windows start over now; Cancel, and Reset now,
-/// which closes it and resets ([onReset]). Reset now fades as the row's
-/// does, its tip saying there's nothing to reset, once a reading shows
-/// every Codex window 100% left while it's open (n6).
+/// it uses one of the [left] resets the agent's account holds, or the last
+/// of them, and that its windows start over now, by its name, as Codex's;
+/// Cancel, and Reset now, which closes it and resets ([onReset]). Reset now
+/// fades as the row's does, its tip saying there's nothing to reset, once a
+/// reading shows every one of its windows 100% left while it's open (n6).
 class ResetSheet extends ConsumerWidget {
   const ResetSheet({
     super.key,
+    required this.vendor,
     required this.left,
     required this.close,
     required this.onReset,
   });
 
+  /// The agent whose account holds them.
+  final AgentDescriptor vendor;
   final int left;
   final VoidCallback close;
   final VoidCallback onReset;
@@ -1376,7 +1433,7 @@ class ResetSheet extends ConsumerWidget {
     final nothing = ref.watch(
       machineProvider.select(
         (reading) => switch (reading.value) {
-          final machine? => nothingUsed(machine, AgentKind.codex),
+          final machine? => nothingUsed(machine, vendor.kind),
           null => false,
         },
       ),
@@ -1403,12 +1460,12 @@ class ResetSheet extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          const SheetHead(
+          SheetHead(
             glyph: Glyphs.reload,
-            title: "Reset Codex's windows?",
+            title: "Reset ${vendor.name}'s windows?",
           ),
           Text(
-            "$uses Codex's windows start over now.",
+            "$uses ${vendor.name}'s windows start over now.",
             style: TextStyle(
               fontSize: FontSizes.s,
               height: 1.5,

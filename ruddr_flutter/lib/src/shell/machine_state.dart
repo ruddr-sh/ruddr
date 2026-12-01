@@ -104,45 +104,102 @@ int? _percentOf(int? part, int? whole) {
 /// [bytes] in whole GB, as Windows counts them (1024³).
 int gigabytes(int bytes) => (bytes / (1 << 30)).round();
 
-/// The vendors, in the order the bar and the panel show them: Claude, then
-/// Codex, each whether or not it was read yet.
-const vendors = [AgentKind.claude, AgentKind.codex];
+/// The agents Providers and the status bar show (other-agents.md, *Usage,
+/// read alike*), in the registry's order ([Agents]): each it lists, whether
+/// or not it was read yet, then any other whose windows or reading the
+/// server sent, as it sent them, an agent the app has never heard of
+/// among them.
+List<AgentKind> agentsShown(Machine machine, Agents agents) {
+  final listed = agents.kinds;
+  return [
+    ...listed,
+    ...{
+      for (final window in machine.remaining) window.vendor,
+      for (final reading in machine.providers) reading.vendor,
+    }.where((kind) => !listed.contains(kind)),
+  ];
+}
 
-/// [vendor]'s week, if it was read.
-UsageWindow? weekOf(Machine machine, AgentKind vendor) => machine.remaining
-    .where(
-      (window) =>
-          window.vendor == vendor && window.kind == UsageWindowKind.week,
-    )
-    .firstOrNull;
+/// How long [window] runs, in words, as its name says it (other-agents.md,
+/// *Usage, read alike*): "5 h", "week", "month" for 28 to 31 days, and any
+/// other length exactly, so that two lengths never read alike: in hours and
+/// minutes under a day, as "2 h" or "1 h 30 m", in days and hours from one,
+/// as "3 d" or "1 d 12 h"; its kind's, the five hours' or the week's, where
+/// the server gave no length; none for another with none.
+String? lengthWords(UsageWindow window) {
+  final minutes =
+      window.minutes ??
+      switch (window.kind) {
+        UsageWindowKind.fiveHours => WindowLength.fiveHours,
+        UsageWindowKind.week => WindowLength.week,
+        UsageWindowKind.model || UsageWindowKind.other => null,
+      };
+  if (minutes == null || minutes <= 0) return null;
+  if (minutes == WindowLength.week) return 'week';
+  if (minutes >= 28 * _day && minutes <= 31 * _day) return 'month';
+  final days = minutes ~/ _day;
+  final hours = minutes % _day ~/ 60;
+  final rest = minutes % 60;
+  return [
+    if (days > 0) '$days d',
+    if (hours > 0) '$hours h',
+    if (rest > 0) '$rest m',
+  ].join(' ');
+}
 
-/// [vendor]'s models' own windows, in the order the server gives them.
-List<UsageWindow> modelsOf(Machine machine, AgentKind vendor) => [
-  for (final window in machine.remaining)
-    if (window.vendor == vendor && window.kind == UsageWindowKind.model) window,
-];
+/// [window]'s name, as its row in Providers and its figure on the status
+/// bar say it (other-agents.md, *Usage, read alike*): its own name and its
+/// length, as "Fable · week" or "Auto · month"; its length alone for one
+/// with no name of its own, as "5 h", "Week" or "Month".
+String windowNameOf(UsageWindow window) {
+  final length = lengthWords(window);
+  return switch ((window.name, length)) {
+    (final name?, final length?) => '$name · $length',
+    (final name?, null) => name,
+    (null, final length?) => '${length[0].toUpperCase()}${length.substring(1)}',
+    (null, null) => '',
+  };
+}
 
 /// What the server last heard of [vendor], if it heard anything.
 ProviderReading? providerOf(Machine machine, AgentKind vendor) =>
     machine.providers.where((reading) => reading.vendor == vendor).firstOrNull;
 
-/// [vendor]'s windows as Providers lists them (machine.md, *Providers*):
-/// its five hours when it has one, its week whether or not it was read,
-/// then its models' own, each with its name.
-List<(String, UsageWindow?)> windowsOf(Machine machine, AgentKind vendor) => [
-  if (fiveHoursOf(machine, vendor) case final hours?) ('5 h', hours),
-  ('Week', weekOf(machine, vendor)),
-  for (final model in modelsOf(machine, vendor)) (model.name!, model),
-];
+/// [agent]'s windows as Providers lists them (other-agents.md, *Usage, read
+/// alike*): one row for each window the server sent, in its order, each by
+/// its name ([windowNameOf]); none before any was read.
+List<(String, UsageWindow)> windowsOf(Machine machine, AgentKind agent) =>
+    _named([
+      for (final window in machine.remaining)
+        if (window.vendor == agent) window,
+    ]);
 
-/// Whether Providers shows Claude combined (subscriptions.md, *Providers*,
-/// p2 A): once it has a subscription beside Main.
-bool combinesClaude(Machine machine) => machine.subscriptions.length > 1;
+/// [windows], each by its name, in their order; a later one of a name an
+/// earlier one has stands under it, as one row has one name.
+List<(String, UsageWindow)> _named(Iterable<UsageWindow> windows) {
+  final names = <String>{};
+  return [
+    for (final window in windows)
+      if (windowNameOf(window) case final name when names.add(name))
+        (name, window),
+  ];
+}
 
-/// The subscription new chats start on, once Claude has two or more
+/// Whether [agent] takes subscriptions, as its descriptor says
+/// ([AgentCan.subscriptions]): the machine's [Machine.subscriptions] are
+/// its.
+bool subscribes(AgentDescriptor agent) =>
+    agent.can.contains(AgentCan.subscriptions);
+
+/// Whether Providers shows [agent] combined (subscriptions.md,
+/// *Providers*, p2 A): it takes subscriptions, and has one beside Main.
+bool combines(Machine machine, AgentDescriptor agent) =>
+    subscribes(agent) && machine.subscriptions.length > 1;
+
+/// The subscription new chats start on, once there are two or more
 /// (subscriptions.md, *Providers*), whose pace mark the combined bars show;
 /// none with one.
-Subscription? newChatsOn(Machine machine) => combinesClaude(machine)
+Subscription? newChatsOn(Machine machine) => machine.subscriptions.length > 1
     ? machine.subscriptions.where((each) => each.startsNew).firstOrNull
     : null;
 
@@ -184,66 +241,115 @@ class VendorsReading {
   );
 }
 
-/// What the status bar shows of a vendor (subscriptions.md, *Providers*;
-/// the providers page's `#bar`): its [week] left, Claude's in all as
-/// Providers folds it, with no subscription's name, and its time to the
-/// next week's reset, any subscription's ([week]'s [CombinedWindow.resets]);
-/// Claude's [fiveHours] while Providers shows their row; and its [models]'
-/// own windows, each by its name.
+/// One of an agent's windows as the status bar shows it (other-agents.md,
+/// *Usage, read alike*): its [name], as its row in Providers says it, its
+/// [own] name and its [length], what's [left], and when each window it
+/// stands for resets, a combined one's of each subscription.
 @immutable
-class BarReading {
-  const BarReading({
-    required this.week,
+class BarWindow {
+  const BarWindow({
+    required this.name,
+    required this.left,
+    this.own,
+    this.length,
     this.resets = const [],
-    this.fiveHours,
-    this.models = const [],
   });
 
-  final Figure week;
+  final String name;
 
-  /// When each week it reads resets.
+  /// Its own name, as Fable, by which A167 kept a model's figure off the
+  /// bar ([BarWindowsHidden]); none for one with none.
+  final String? own;
+
+  /// How long it runs, in words ([lengthWords]); none where unknown.
+  final String? length;
+
+  final Figure left;
   final List<DateTime> resets;
 
-  final Figure? fiveHours;
-  final List<(String, Figure)> models;
-
-  /// The first of its weeks' resets after [now]; none with none to come.
+  /// The first of its resets after [now]; none with none to come.
   DateTime? resetAfter(DateTime now) => _firstAfter(resets, now);
 }
 
-/// [vendor] as the status bar reads it ([BarReading]): Claude, once it has
-/// two or more subscriptions, as [combinedOf] folds it; else its own
-/// windows. Claude's five hours follow while Providers shows their row
-/// (n4), whatever the count.
-BarReading barReadingOf(Machine machine, AgentKind vendor) {
-  if (vendor == AgentKind.claude && combinesClaude(machine)) {
-    final rows = combinedOf(machine);
-    final week = rows.firstWhere((row) => row.name == 'Week');
+/// What the status bar shows of an agent (other-agents.md, *Usage, read
+/// alike*; the providers page's `#bar`): its [windows], the one that leads
+/// it first ([lead]), its week, or its longest where it has none, as
+/// Cursor's month; then the rest in Providers' order. With its
+/// subscriptions combined, each is the combined row's, the week's left in
+/// all, with no subscription's name, and its time any subscription's next
+/// reset. None before any window was read.
+@immutable
+class BarReading {
+  const BarReading(this.windows);
+
+  final List<BarWindow> windows;
+
+  /// The window that leads its figure on the bar, its mini bar's; none
+  /// before any was read.
+  BarWindow? get lead => windows.firstOrNull;
+}
+
+/// [agent] as the status bar reads it ([BarReading]): with its
+/// subscriptions combined ([combines]), as [combinedOf] folds them; else
+/// its own windows.
+BarReading barReadingOf(Machine machine, AgentDescriptor agent) {
+  if (combines(machine, agent)) {
     return BarReading(
-      week: week.left,
-      resets: week.resets,
-      fiveHours: rows.where((row) => row.name == '5 h').firstOrNull?.left,
-      models: [
-        for (final row in rows)
-          if (row.kind == UsageWindowKind.model) (row.name, row.left),
-      ],
+      _leading([
+        for (final row in combinedOf(machine))
+          (
+            BarWindow(
+              name: row.name,
+              own: row.own,
+              length: row.length,
+              left: row.left,
+              resets: row.resets,
+            ),
+            row.kind,
+            null,
+          ),
+      ]),
     );
   }
-  final week = weekOf(machine, vendor);
   return BarReading(
-    week: leftOf(week),
-    resets: [?week?.resetsAt],
-    fiveHours: vendor == AgentKind.claude
-        ? switch (fiveHoursOf(machine, vendor)) {
-            final hours? => leftOf(hours),
-            null => null,
-          }
-        : null,
-    models: [
-      for (final model in modelsOf(machine, vendor))
-        (model.name!, leftOf(model)),
-    ],
+    _leading([
+      for (final (name, window) in windowsOf(machine, agent.kind))
+        (
+          BarWindow(
+            name: name,
+            own: window.name,
+            length: lengthWords(window),
+            left: leftOf(window),
+            resets: [?window.resetsAt],
+          ),
+          window.kind,
+          window.minutes,
+        ),
+    ]),
   );
+}
+
+/// [windows], each with its kind and its length, the one that leads first
+/// (other-agents.md, *Usage, read alike*): the week, the agent's own before
+/// one named, as a pool of a week; or where there's none the first of the
+/// longest; then the rest in their order.
+List<BarWindow> _leading(List<(BarWindow, UsageWindowKind, int?)> windows) {
+  if (windows.isEmpty) return const [];
+  var lead = windows.indexWhere((each) => each.$2 == UsageWindowKind.week);
+  if (lead < 0) {
+    lead = windows.indexWhere((each) => each.$3 == WindowLength.week);
+  }
+  if (lead < 0) {
+    lead = 0;
+    for (final (index, (_, _, minutes)) in windows.indexed) {
+      if ((minutes ?? 0) > (windows[lead].$3 ?? 0)) lead = index;
+    }
+  }
+  return [
+    windows[lead].$1,
+    for (final (index, (window, _, _)) in windows.indexed)
+      if (index != lead) window,
+  ];
 }
 
 /// When what the status bar says of the vendors next changes after [now]:
@@ -260,12 +366,13 @@ DateTime? barResetChange(Machine machine, DateTime now) => nextResetChange(
 );
 
 /// [subscription]'s windows as Providers lists them when it's opened per
-/// subscription, as [windowsOf] lists a vendor's.
-List<(String, UsageWindow?)> windowsOfSubscription(Subscription subscription) =>
-    windowsOf(Machine(remaining: subscription.windows), AgentKind.claude);
+/// subscription, as [windowsOf] lists an agent's.
+List<(String, UsageWindow)> windowsOfSubscription(Subscription subscription) =>
+    _named(subscription.windows);
 
-/// One of Claude's windows across its subscriptions (subscriptions.md,
-/// *Providers*, p2 A): each one's room, one after the other from the left,
+/// One of an agent's windows across its subscriptions, Claude's
+/// (subscriptions.md, *Providers*, p2 A): each one's room, one after the
+/// other from the left,
 /// as shares of the bar, each subscription's part its plan's week, and
 /// what's left in all, with the pace mark of the subscription new chats
 /// start on ([newChatsOn]) in its part.
@@ -276,6 +383,8 @@ class CombinedWindow {
     required this.kind,
     required this.rooms,
     required this.left,
+    this.own,
+    this.length,
     this.resets = const [],
     this.on,
     this.onWindow,
@@ -323,9 +432,15 @@ class CombinedWindow {
     null => null,
   };
 
-  /// Which window, as 5 h, Week or a model's own, and its kind.
+  /// Which window, by its name ([windowNameOf]), as 5 h, Week or Fable ·
+  /// week, and its kind.
   final String name;
   final UsageWindowKind kind;
+
+  /// Its own name, as Fable, and how long it runs, in words, as the
+  /// windows it combines have them ([lengthWords]).
+  final String? own;
+  final String? length;
 
   /// Each subscription's room, in their order, each a share of the whole
   /// bar: what's left of its own window, over its part of the bar.
@@ -347,6 +462,8 @@ class CombinedWindow {
       other is CombinedWindow &&
       other.name == name &&
       other.kind == kind &&
+      other.own == own &&
+      other.length == length &&
       listEquals(other.rooms, rooms) &&
       other.left.shown == left.shown &&
       listEquals(other.resets, resets) &&
@@ -359,6 +476,8 @@ class CombinedWindow {
   int get hashCode => Object.hash(
     name,
     kind,
+    own,
+    length,
     Object.hashAll(rooms),
     left.shown,
     Object.hashAll(resets),
@@ -369,12 +488,12 @@ class CombinedWindow {
   );
 }
 
-/// Claude's windows across its subscriptions (subscriptions.md,
-/// *Providers*), in the order [windowsOf] gives a vendor's:
+/// The windows across the subscriptions (subscriptions.md, *Providers*),
+/// each by its name, as the subscriptions read them, Main's first:
 /// - the five hours only while every subscription with its week left has
 ///   five hours of its own, combining those alone;
-/// - the week, and each model's own window, combining each subscription
-///   that read it.
+/// - then the week, and each other window, as a model's own, combining
+///   each subscription that read it.
 ///
 /// Each subscription's part of a bar is its plan's week ([Subscription.weeks]),
 /// filled by what's left of its own window. One out of its week counts none
@@ -387,43 +506,56 @@ List<CombinedWindow> combinedOf(Machine machine) {
       windowsOfSubscription(
         each,
       ).where((window) => window.$1 == name).firstOrNull?.$2;
+  // Each window's name, with the first of it a subscription read.
+  final named = <String, UsageWindow>{};
+  for (final each in subscriptions) {
+    for (final (name, window) in windowsOfSubscription(each)) {
+      named.putIfAbsent(name, () => window);
+    }
+  }
+  bool ofKind(UsageWindow window, UsageWindowKind kind) => window.kind == kind;
   final withWeek = subscriptions.where(hasWeek);
-  final models = <String>{
-    for (final each in subscriptions)
-      for (final model in each.windows)
-        if (model.kind == UsageWindowKind.model) model.name!,
-  };
   final on = newChatsOn(machine);
+  CombinedWindow combine(
+    String name,
+    UsageWindow first, {
+    required UsageWindow? Function(Subscription each) windowOf,
+    required bool Function(Subscription each) out,
+  }) => _combine(
+    subscriptions,
+    name,
+    first.kind,
+    own: first.name,
+    length: lengthWords(first),
+    on: on,
+    windowOf: windowOf,
+    out: out,
+  );
   return [
-    if (withWeek.isNotEmpty &&
-        withWeek.every((each) => windowOf(each, '5 h') != null))
-      _combine(
-        subscriptions,
-        '5 h',
-        UsageWindowKind.fiveHours,
-        on: on,
-        windowOf: (each) => hasWeek(each) ? windowOf(each, '5 h') : null,
-        // With its week left, it's out of its five hours, or of a window no
-        // reading names.
-        out: (each) => each.outUntil != null,
-      ),
-    _combine(
-      subscriptions,
-      'Week',
-      UsageWindowKind.week,
-      on: on,
-      windowOf: (each) => windowOf(each, 'Week'),
-      out: (each) => !hasWeek(each),
-    ),
-    for (final model in models)
-      _combine(
-        subscriptions,
-        model,
-        UsageWindowKind.model,
-        on: on,
-        windowOf: (each) => windowOf(each, model),
-        out: (each) => !hasWeek(each),
-      ),
+    for (final MapEntry(key: name, value: first) in named.entries)
+      if (ofKind(first, UsageWindowKind.fiveHours) &&
+          withWeek.isNotEmpty &&
+          withWeek.every((each) => windowOf(each, name) != null))
+        combine(
+          name,
+          first,
+          windowOf: (each) => hasWeek(each) ? windowOf(each, name) : null,
+          // With its week left, it's out of its five hours, or of a window
+          // no reading names.
+          out: (each) => each.outUntil != null,
+        ),
+    for (final kinds in [
+      [UsageWindowKind.week],
+      [UsageWindowKind.model, UsageWindowKind.other],
+    ])
+      for (final MapEntry(key: name, value: first) in named.entries)
+        if (kinds.contains(first.kind))
+          combine(
+            name,
+            first,
+            windowOf: (each) => windowOf(each, name),
+            out: (each) => !hasWeek(each),
+          ),
   ];
 }
 
@@ -434,6 +566,8 @@ CombinedWindow _combine(
   List<Subscription> subscriptions,
   String name,
   UsageWindowKind kind, {
+  required String? own,
+  required String? length,
   required Subscription? on,
   required UsageWindow? Function(Subscription each) windowOf,
   required bool Function(Subscription each) out,
@@ -467,6 +601,8 @@ CombinedWindow _combine(
   return CombinedWindow(
     name: name,
     kind: kind,
+    own: own,
+    length: length,
     rooms: rooms,
     // Rounded down, past what a sum of fractions can lose.
     left: whole == 0
@@ -590,14 +726,6 @@ bool nothingUsed(Machine machine, AgentKind vendor) {
       windows.every((window) => leftOf(window).shown == 100);
 }
 
-/// [vendor]'s five hours, if it was read.
-UsageWindow? fiveHoursOf(Machine machine, AgentKind vendor) => machine.remaining
-    .where(
-      (window) =>
-          window.vendor == vendor && window.kind == UsageWindowKind.fiveHours,
-    )
-    .firstOrNull;
-
 /// What the status bar's CPU says of itself, as its tip.
 String cpuTip(Machine machine) => switch (cpuOf(machine).shown) {
   final shown? => 'CPU: Windows, $shown% in use',
@@ -622,37 +750,51 @@ String diskTip(Machine machine) =>
     };
 
 /// What the status bar's [vendor] says of itself at [now], as its tip, by
-/// its descriptor's name (A147): its week left and when it resets, then
-/// each model's own window; Claude, once it has two or more subscriptions,
-/// as [combinedTip] says it. [read] is the bar's reading of [vendor], when
-/// it has it, which its figures show ([barReadingOf]): the tip reads the
-/// same, folded once.
+/// its descriptor's name (A147): what's left of the window that leads it
+/// and when it resets, as "39% of the week left" or "62% of Auto's month
+/// left", then each other window of its own name, as a model's; with its
+/// subscriptions combined ([combines]), as [combinedTip] says it. [read] is
+/// the bar's reading of [vendor], when it has it, which its figures show
+/// ([barReadingOf]): the tip reads the same, folded once.
 String vendorTip(
   Machine machine,
   AgentDescriptor vendor,
   DateTime now, {
   BarReading? read,
 }) {
-  final bar = read ?? barReadingOf(machine, vendor.kind);
-  if (vendor.kind == AgentKind.claude && combinesClaude(machine)) {
+  final bar = read ?? barReadingOf(machine, vendor);
+  if (combines(machine, vendor)) {
     return combinedTip(machine, bar, vendor, now);
   }
-  final resets = resetWords(bar.resets.firstOrNull, now);
-  final head = switch (bar.week.shown) {
-    final left? when resets != null =>
-      '$left% of the week left, resets in $resets',
-    final left? => '$left% of the week left',
-    null => 'no reading yet',
+  final lead = bar.lead;
+  final head = switch ((lead, lead?.left.shown)) {
+    (final lead?, final left?) => [
+      '$left% of ${_windowWords(lead)} left',
+      ?switch (resetWords(lead.resets.firstOrNull, now)) {
+        final resets? => 'resets in $resets',
+        null => null,
+      },
+    ].join(', '),
+    _ => 'no reading yet',
   };
   final models = [
-    for (final (name, left) in bar.models)
-      "; $name's own limit has ${left.label} left",
+    for (final window in bar.windows.skip(1))
+      if (window.own case final own?)
+        "; $own's own limit has ${window.left.label} left",
   ];
   return '${vendor.name}: $head${models.join()}';
 }
 
-/// What the status bar's Claude says at [now] once it has two or more
-/// subscriptions (the providers page's `#bar`), from [read], its reading
+/// [window] as a tip names it after "of": "the week", "the month", or by
+/// its own name, "Auto's month".
+String _windowWords(BarWindow window) => switch ((window.own, window.length)) {
+  (null, final length) => 'the ${length ?? window.name}',
+  (final own?, final length?) => "$own's $length",
+  (final own?, null) => own,
+};
+
+/// What the status bar's Claude, the agent that takes subscriptions, says
+/// at [now] once it has two or more (the providers page's `#bar`), from [read], its reading
 /// in all ([barReadingOf]): how many, the week left in all, and when each
 /// one's week resets, the next first, as "Claude, 2 subscriptions: 33% of
 /// the week left in all · Second's resets Sun 01:00, Main's Mon 11:00".
@@ -662,10 +804,13 @@ String combinedTip(
   AgentDescriptor vendor,
   DateTime now,
 ) {
-  final week = read.week.shown;
+  final week = read.lead?.left.shown;
   final resets = [
     for (final each in machine.subscriptions)
-      if (weekOf(Machine(remaining: each.windows), AgentKind.claude)?.resetsAt
+      if (each.windows
+              .where((window) => window.kind == UsageWindowKind.week)
+              .firstOrNull
+              ?.resetsAt
           case final at? when at.isAfter(now))
         (each.name, at),
   ]..sort((a, b) => a.$2.compareTo(b.$2));
@@ -719,36 +864,41 @@ class MachineTilePick extends Notifier<MachineTile> {
   void pick(MachineTile tile) => state = tile;
 }
 
-/// Where Reset now stands on this device while the app runs (machine/p4
-/// A): under way from your confirm until the server answers, whether
-/// Providers stays open or not, or what kept the last one from resetting,
-/// until Reset now is pressed again. The new count comes with the machine's
-/// reading. How many resets you asked here: the reading of Codex's windows
-/// that comes after one moves by your action (A135's ruling).
-typedef CodexResetting = ({bool underWay, Object? failure, int asked});
+/// Where an agent's Reset now stands on this device while the app runs
+/// (machine/p4 A), for one whose account holds resets
+/// ([AgentCan.resets]), as Codex's: under way from your confirm until the
+/// server answers, whether Providers stays open or not, or what kept the
+/// last one from resetting, until Reset now is pressed again. The new
+/// count comes with the machine's reading. How many resets you asked here:
+/// the reading of its windows that comes after one moves by your action
+/// (A135's ruling).
+typedef Resetting = ({bool underWay, Object? failure, int asked});
 
-/// Reset now as this device asked it ([CodexResetting]), outliving the
-/// panel, so that Providers opened again while a reset is under way says
-/// so and offers no second one.
-final codexResetProvider = NotifierProvider<CodexReset, CodexResetting>(
-  CodexReset.new,
-);
+/// Each agent's Reset now as this device asked it ([Resetting]), outliving
+/// the panel, so that Providers opened again while a reset is under way
+/// says so and offers no second one.
+final resetNowProvider =
+    NotifierProvider.family<ResetNow, Resetting, AgentKind>(ResetNow.new);
 
-/// Keeps Reset now as this device asked it ([codexResetProvider]).
-class CodexReset extends Notifier<CodexResetting> {
+/// Keeps an agent's Reset now as this device asked it ([resetNowProvider]).
+class ResetNow extends Notifier<Resetting> {
+  ResetNow(this.agent);
+
+  final AgentKind agent;
+
   @override
-  CodexResetting build() => (underWay: false, failure: null, asked: 0);
+  Resetting build() => (underWay: false, failure: null, asked: 0);
 
-  /// Reset now, confirmed: Codex resets its windows, unless a reset is under
-  /// way already, beside which it would spend a second of the account's
-  /// resets.
+  /// Reset now, confirmed: [agent] resets its windows, unless a reset is
+  /// under way already, beside which it would spend a second of the
+  /// account's resets.
   Future<void> reset() async {
     if (state.underWay) return;
     final asked = state.asked + 1;
     state = (underWay: true, failure: null, asked: asked);
     Object? failure;
     try {
-      await ref.read(backendProvider).resetUsage(AgentKind.codex);
+      await ref.read(backendProvider).resetUsage(agent);
     } catch (error) {
       failure = error;
     }
@@ -933,12 +1083,26 @@ String? tileFact(Machine machine, MachineTile tile) => switch (tile) {
 };
 
 /// How long from [now] until [resetsAt], as Orca shows it: 2d 18h, then
-/// 2h 10m, then 45m, in whole minutes, rounded up; none without a reset, or
-/// once it has come.
+/// 2h 10m, then 45m, in whole minutes, rounded up; or its day, as "Dec 1",
+/// once it's more than a week away, as a month's pool's is (design page
+/// 28's Cursor); none without a reset, or once it has come.
 String? resetLabel(DateTime? resetsAt, DateTime now) {
   final minutes = _minutesTo(resetsAt, now);
   if (minutes == null) return null;
+  if (minutes > WindowLength.week) return dayLabel(resetsAt!, now);
   return shortSpanLabel(minutes);
+}
+
+/// What a window's row in Providers says of when [resetsAt] comes, as
+/// [resetLabel] reads it: "resets in 2d 18h", or "resets Dec 1"; none
+/// without a reset, or once it has come.
+String? resetsWords(DateTime? resetsAt, DateTime now) {
+  final minutes = _minutesTo(resetsAt, now);
+  return switch (resetLabel(resetsAt, now)) {
+    final reset? when minutes! > WindowLength.week => 'resets $reset',
+    final reset? => 'resets in $reset',
+    null => null,
+  };
 }
 
 /// [resetLabel] in words, as a tip says it: 2 days 18 hours, 2 hours 10

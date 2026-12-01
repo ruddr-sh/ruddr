@@ -543,12 +543,21 @@ int? sumOf(Iterable<int?> parts) {
   return sum;
 }
 
-/// Which of a vendor's windows: its five hours, its week, or a model's own
-/// weekly one.
-enum UsageWindowKind { fiveHours, week, model }
+/// Which of an agent's windows, by its length (other-agents.md, *Usage,
+/// read alike*): its five hours, its week, one of its own name, as a
+/// model's or a pool's, or one of another length.
+enum UsageWindowKind { fiveHours, week, model, other }
 
-/// One of a vendor's usage windows, as last read (SPEC §23): Claude's from
-/// its status line, Codex's from its rollouts.
+/// A window's length, in minutes, by which its kind is read: the five
+/// hours' and the week's.
+abstract final class WindowLength {
+  static const fiveHours = 300;
+  static const week = 7 * 24 * 60;
+}
+
+/// One of an agent's usage windows, as last read (SPEC §23): Claude's from
+/// its status line, Codex's from its rollouts, Cursor's from its
+/// dashboard's endpoint, any agent's alike.
 @immutable
 class UsageWindow {
   const UsageWindow({
@@ -568,14 +577,16 @@ class UsageWindow {
   /// reading.
   final double usedPercent;
 
-  /// A model's own window's name, as Fable.
+  /// Its own name, as a model's, Fable, or a pool's, Auto; none for its
+  /// agent's own five hours, week, or other.
   final String? name;
 
   /// When it starts again; none once past it, until a newer reading.
   final DateTime? resetsAt;
 
   /// How long it runs, in minutes (S145): 300 for the five hours, 10080 for
-  /// a week; null when unknown, which places no pace mark.
+  /// a week, a billing period's for Cursor's pools; null when unknown,
+  /// which places no pace mark.
   final int? minutes;
 
   /// When its share used was read; null when the server didn't say.

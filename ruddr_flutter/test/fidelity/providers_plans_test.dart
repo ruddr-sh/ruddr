@@ -2,9 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/model/machine.dart';
-import 'package:ruddr_flutter/src/shell/bar_models.dart';
+import 'package:ruddr_flutter/src/shell/bar_windows.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
-import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuPanel;
 
 import '../support/captures.dart';
@@ -26,7 +25,7 @@ import 'machine_test.dart' show showSearchWithMachine;
 
 /// This device keeping Fable's figure off the status bar.
 final fableHidden = [
-  barModelsHiddenAtStartProvider.overrideWithValue({
+  barWindowsHiddenAtStartProvider.overrideWithValue({
     (AgentKind.claude, 'Fable'),
   }),
 ];
@@ -62,7 +61,7 @@ void main() {
       setSystemBrightness(tester, Brightness.light);
       await showSearchWithMachine(tester, PlansDrawn.machineWith());
 
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
       await captureWindow(tester, 'providers-folded-fa.light');
 
       expect(
@@ -83,7 +82,7 @@ void main() {
         PlansDrawn.machineWith(PlansDrawn.before),
       );
 
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
       await captureWindow(tester, 'providers-folded-fb.light');
 
       expect(wordsOfVendor(tester, 'Claude').sublist(0, 4), [
@@ -107,7 +106,7 @@ void main() {
         overrides: fableHidden,
       );
 
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
       await captureWindow(tester, 'providers-folded-fo.light');
 
       expect(iconInProviders('Show on the status bar'), findsOneWidget);
@@ -122,12 +121,12 @@ void main() {
       setSystemBrightness(tester, Brightness.light);
       await showSearchWithMachine(tester, PlansDrawn.machineWith());
 
-      await restOn(tester, barFigure(Glyphs.claude));
+      await restOn(tester, barFigure(claudeMark));
       await captureWindow(tester, 'providers-bar-fix.light');
 
       expect(
         tipSays(
-          barFigure(Glyphs.claude),
+          barFigure(claudeMark),
           "Claude, 2 subscriptions: 33% of the week left in all · Second's resets Sun 02:31, Main's Mon 12:31",
         ),
         findsOneWidget,
@@ -147,7 +146,7 @@ void main() {
         overrides: fableHidden,
       );
 
-      await restOn(tester, barFigure(Glyphs.claude));
+      await restOn(tester, barFigure(claudeMark));
       await captureWindow(tester, 'providers-bar-hid.light');
 
       expect(barWords(tester).sublist(0, 6), [
@@ -168,7 +167,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showSearchWithMachine(tester, PlansDrawn.machineWith());
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
       await tapInProviders(tester, inProvidersPanel(find.text('Claude')));
       await captureWindow(tester, 'providers-open-fix.light');
@@ -187,7 +186,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await showSearchWithMachine(tester, PlansDrawn.machineWith());
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
       await tapInProviders(tester, inProvidersPanel(find.text('Claude')));
       await captureWindow(tester, 'providers-open-fix.dark');
@@ -206,7 +205,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showSearchWithMachine(tester, PlansDrawn.machineWith());
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
       await tapInProviders(tester, inProvidersPanel(find.text('Claude')));
 
       await tapInProviders(tester, inProvidersPanel(find.text('Max')));
@@ -223,7 +222,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showSearchWithMachine(tester, PlansDrawn.machineWith());
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
       await tapInProviders(tester, addSubscriptionButton);
       await typeSubscription(
@@ -248,7 +247,7 @@ void main() {
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showSearchWithMachine(tester, codexAllLeft());
-      await openProvidersPanel(tester, Glyphs.codex);
+      await openProvidersPanel(tester, codexMark);
 
       await restOn(tester, inProvidersPanel(buttonSaying('Reset now')));
       await captureWindow(tester, 'providers-codex-fix.light');

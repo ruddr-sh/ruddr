@@ -60,7 +60,7 @@ void main() {
           'Week',
           '53% left',
           'resets in 2d 20h',
-          'Fable',
+          'Fable · week',
           '100% left',
           'resets in 2d 20h',
           'Codex',
@@ -156,7 +156,7 @@ void main() {
   testWidgets(
     "Given Claude's windows as design page 24 draws them, and Codex not read yet, "
     "when you tap the vendors' half of Home's foot, "
-    'then Codex says it has no reading yet, its week reading – with no reset, and no resets.',
+    "then Codex says it has no reading yet, with no window's row, as the server sent none, and no resets.",
     (tester) async {
       await showPhone(tester, FakeBackend(machine: ProvidersDrawn.codexUnread));
 
@@ -166,8 +166,6 @@ void main() {
       expect(words.sublist(words.indexOf('Codex')), [
         'Codex',
         'no reading yet',
-        'Week',
-        '–',
       ]);
     },
   );

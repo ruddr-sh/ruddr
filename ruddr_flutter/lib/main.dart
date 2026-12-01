@@ -11,7 +11,7 @@ import 'src/backend/server_address.dart';
 import 'src/backend/server_api.dart';
 import 'src/backend/server_backend.dart';
 import 'src/phone/push.dart';
-import 'src/shell/bar_models.dart';
+import 'src/shell/bar_windows.dart';
 import 'src/shell/changes_state.dart';
 import 'src/shell/decisions_state.dart';
 import 'src/shell/live_pages.dart';
@@ -100,10 +100,10 @@ Future<void> main(List<String> args) async {
   // How you left the list's filter and grouping on this device (L202).
   final railChoices = RailChoicesFile.here();
   final railChoicesAtStart = await railChoices?.read();
-  // The models whose figures you hid from the status bar on this device
-  // (subscriptions.md, *Providers*).
-  final barModels = BarModelsFile.here();
-  final barModelsHiddenAtStart = await barModels?.read();
+  // The windows whose figures you took off the status bar on this device
+  // (other-agents.md, *Usage, read alike*).
+  final barWindows = BarWindowsFile.here();
+  final barWindowsHiddenAtStart = await barWindows?.read();
   // What the build brought that this device hadn't shown, for What's new to
   // show as the window does (design page 13).
   final builds = BuildsFile.here();
@@ -163,9 +163,9 @@ Future<void> main(List<String> args) async {
         railChoicesAtStartProvider.overrideWithValue(
           railChoicesAtStart ?? const RailChoices(),
         ),
-        barModelsFileProvider.overrideWithValue(barModels),
-        barModelsHiddenAtStartProvider.overrideWithValue(
-          barModelsHiddenAtStart ?? const {},
+        barWindowsFileProvider.overrideWithValue(barWindows),
+        barWindowsHiddenAtStartProvider.overrideWithValue(
+          barWindowsHiddenAtStart ?? const {},
         ),
       ],
       child: const RuddrApp(),

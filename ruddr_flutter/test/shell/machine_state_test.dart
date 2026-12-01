@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/agents.dart' show Agents;
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/shell/machine_state.dart';
@@ -18,6 +19,16 @@ UsageWindow week(double used) => UsageWindow(
 
 /// What [figure] reads, and its level.
 (String, Level?) read(Figure figure) => (figure.label, figure.level);
+
+/// One of an agent's windows lasting [minutes], none where the server gave
+/// no length, with its own [name] where it has one.
+UsageWindow lasting(int? minutes, {String? name}) => UsageWindow(
+  vendor: const AgentKind('plover'),
+  kind: name == null ? UsageWindowKind.other : UsageWindowKind.model,
+  name: name,
+  usedPercent: 0,
+  minutes: minutes,
+);
 
 void main() {
   test("Given Windows' CPU at 49.4%, "
@@ -167,14 +178,6 @@ void main() {
       "when RAM's figure is read, "
       'then it reads –, rather than 0%.', () {
     expect(read(ramOf(const Machine(ramUsed: 44 * gb))), ('–', null));
-  });
-
-  test("Given Claude's week read and none of Codex's, "
-      "when Codex's week is read, "
-      'then it reads –, with no level.', () {
-    final machine = Machine(remaining: [MachinePage.claudeWeek]);
-
-    expect(read(leftOf(weekOf(machine, AgentKind.codex))), ('–', null));
   });
 
   test('Given a window resetting in 2 days 18 hours, '
@@ -389,6 +392,108 @@ void main() {
       expect(
         [for (final window in folded) (window.name, window.left.shown)],
         [('5 h', 8), ('Week', 75)],
+      );
+    },
+  );
+
+  test('Given a window of 300 minutes with no name of its own, '
+      'when its name is read, '
+      'then it reads 5 h.', () {
+    expect(windowNameOf(lasting(300)), '5 h');
+  });
+
+  test('Given a window of 10080 minutes with no name of its own, '
+      'when its name is read, '
+      'then it reads Week.', () {
+    expect(windowNameOf(lasting(10080)), 'Week');
+  });
+
+  test("Given Fable's own window of 10080 minutes, "
+      'when its name is read, '
+      'then it reads Fable · week.', () {
+    expect(windowNameOf(lasting(10080, name: 'Fable')), 'Fable · week');
+  });
+
+  test("Given Cursor's Auto pool of a 30-day billing period, "
+      'when its name is read, '
+      'then it reads Auto · month.', () {
+    expect(windowNameOf(lasting(30 * 24 * 60, name: 'Auto')), 'Auto · month');
+  });
+
+  test('Given a window of 3 days with no name of its own, '
+      'when its name is read, '
+      'then it reads 3 d.', () {
+    expect(windowNameOf(lasting(3 * 24 * 60)), '3 d');
+  });
+
+  test('Given a window of 2 hours with no name of its own, '
+      'when its name is read, '
+      'then it reads 2 h.', () {
+    expect(windowNameOf(lasting(120)), '2 h');
+  });
+
+  test('Given a window of 90 minutes with no name of its own, '
+      'when its name is read, '
+      'then it reads 1 h 30 m.', () {
+    expect(windowNameOf(lasting(90)), '1 h 30 m');
+  });
+
+  test('Given a window of 36 hours with no name of its own, '
+      'when its name is read, '
+      'then it reads 1 d 12 h.', () {
+    expect(windowNameOf(lasting(36 * 60)), '1 d 12 h');
+  });
+
+  test("Given an agent's window of 90 minutes and one of 120, "
+      'when its rows in Providers are read, '
+      'then each has its own: 1 h 30 m, then 2 h.', () {
+    final machine = Machine(remaining: [lasting(90), lasting(120)]);
+
+    expect(
+      [
+        for (final (name, _) in windowsOf(machine, const AgentKind('plover')))
+          name,
+      ],
+      ['1 h 30 m', '2 h'],
+    );
+  });
+
+  test("Given an agent's API pool of a month, then its Auto pool of a week, "
+      'when its windows on the status bar are read, '
+      'then Auto · week leads, then API · month.', () {
+    final machine = Machine(
+      remaining: [
+        lasting(30 * 24 * 60, name: 'API'),
+        lasting(10080, name: 'Auto'),
+      ],
+    );
+
+    expect(
+      [
+        for (final window in barReadingOf(
+          machine,
+          Agents.none.of(const AgentKind('plover')),
+        ).windows)
+          window.name,
+      ],
+      ['Auto · week', 'API · month'],
+    );
+  });
+
+  test("Given Fable's own window, its length not given, "
+      'when its name is read, '
+      'then it reads Fable alone.', () {
+    expect(windowNameOf(lasting(null, name: 'Fable')), 'Fable');
+  });
+
+  test(
+    "Given design page 28's Cursor, its Auto pool with 38% of its month left and its API pool with 90%, "
+    "when Cursor's tip is read, "
+    "then it reads Cursor: 38% of Auto's month left, resets in 24 days 9 hours; API's own limit has 90% left.",
+    () {
+      expect(
+        vendorTip(UsageDrawn.machine, FakeAgents.cursor, UsageDrawn.now),
+        "Cursor: 38% of Auto's month left, resets in 24 days 9 hours; API's own limit has 90% left",
       );
     },
   );

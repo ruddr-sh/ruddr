@@ -6,7 +6,7 @@ import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/model/machine.dart';
-import 'package:ruddr_flutter/src/shell/bar_models.dart';
+import 'package:ruddr_flutter/src/shell/bar_windows.dart';
 import 'package:ruddr_flutter/src/shell/providers_panel.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart' show TabMark;
@@ -134,7 +134,7 @@ void main() {
         (tester) async {
           await showDesktop(tester, backend);
 
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
 
           expect(wordsOfVendor(tester, 'Claude'), [
             'Claude',
@@ -145,7 +145,7 @@ void main() {
             'Week',
             '33% left',
             'Main back Mon 12:31',
-            'Fable',
+            'Fable · week',
             '0% left',
             'in all',
             'Second · 8 chats',
@@ -160,7 +160,7 @@ void main() {
         (tester) async {
           await showDesktop(tester, backend);
 
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
 
           final (:fill, :track) = fillOf(tester, barBeside(tester, '33% left'));
           expect(
@@ -184,7 +184,7 @@ void main() {
             '5 h',
             '·',
             '0%',
-            'Fable',
+            'Fable · week',
             '68%',
           ]);
         },
@@ -196,11 +196,11 @@ void main() {
         (tester) async {
           await showDesktop(tester, backend);
 
-          await restOn(tester, barFigure(Glyphs.claude));
+          await restOn(tester, barFigure(claudeMark));
 
           expect(
             tipSays(
-              barFigure(Glyphs.claude),
+              barFigure(claudeMark),
               "Claude, 2 subscriptions: 33% of the week left in all · Second's resets Sun 02:31, Main's Mon 12:31",
             ),
             findsOneWidget,
@@ -219,16 +219,13 @@ void main() {
       );
 
       testWidgets(
-        "when you click Claude and Fable's eye, "
+        "when you click Claude, rest on Fable · week's row and click its eye, "
         "then the status bar's Claude reads its week and its 5 hours, with no Fable.",
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
 
-          await tapInProviders(
-            tester,
-            iconInProviders('Hide from the status bar'),
-          );
+          await clickEye(tester, windowName('Fable · week'));
 
           expect(barWords(tester).sublist(0, 6), [
             '33%',
@@ -241,32 +238,29 @@ void main() {
         },
       );
 
-      testWidgets("when you click Claude and Fable's eye, "
-          'then the eye is drawn crossed.', (tester) async {
-        await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.claude);
+      testWidgets(
+        "when you click Claude, rest on Fable · week's row and click its eye, "
+        'then the eye is drawn crossed.',
+        (tester) async {
+          await showDesktop(tester, backend);
+          await openProvidersPanel(tester, claudeMark);
 
-        await tapInProviders(
-          tester,
-          iconInProviders('Hide from the status bar'),
-        );
+          await clickEye(tester, windowName('Fable · week'));
 
-        expect(
-          iconSaying(tester, 'Show on the status bar').glyph,
-          Glyphs.eyeOff,
-        );
-      });
+          expect(
+            iconSaying(tester, 'Show on the status bar').glyph,
+            Glyphs.eyeOff,
+          );
+        },
+      );
 
       testWidgets(
-        "when you click Claude, Fable's eye, and the crossed eye, "
+        "when you click Claude, rest on Fable · week's row, click its eye, and click the crossed eye, "
         "then the status bar's Claude reads Fable's 0% again after its 5 hours.",
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, Glyphs.claude);
-          await tapInProviders(
-            tester,
-            iconInProviders('Hide from the status bar'),
-          );
+          await openProvidersPanel(tester, claudeMark);
+          await clickEye(tester, windowName('Fable · week'));
 
           await tapInProviders(
             tester,
@@ -281,28 +275,29 @@ void main() {
             '5 h',
             '·',
             '0%',
-            'Fable',
+            'Fable · week',
             '68%',
           ]);
         },
       );
 
       testWidgets(
-        "when you click Claude and Fable's eye, "
+        "when you click Claude, rest on Fable · week's row and click its eye, "
         "then Fable's figure on the status bar folds away in place over the frames that follow, from all of its width to none.",
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, Glyphs.claude);
-          final full = tester.getSize(barText('Fable')).width;
+          await openProvidersPanel(tester, claudeMark);
+          final full = tester.getSize(barText('Fable · week')).width;
+          await restOn(tester, windowName('Fable · week'));
 
-          await tester.tap(iconInProviders('Hide from the status bar'));
+          await tester.tap(eyeOn(tester, windowName('Fable · week')));
           await tester.pump();
           final drawn = await eachFrame(
             tester,
             motionLimit,
-            () => barText('Fable').evaluate().isEmpty
+            () => barText('Fable · week').evaluate().isEmpty
                 ? 0.0
-                : uncutOf(tester, barText('Fable')).width,
+                : uncutOf(tester, barText('Fable · week')).width,
           );
 
           expect(
@@ -313,13 +308,14 @@ void main() {
       );
 
       testWidgets(
-        "when you click Claude and Fable's eye, and half a change of state passes, "
+        "when you click Claude, rest on Fable · week's row, click its eye, and half a change of state passes, "
         'then the open eye and the crossed one are both drawn, each partly, as one fades into the other.',
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
+          await restOn(tester, windowName('Fable · week'));
 
-          await tester.tap(iconInProviders('Hide from the status bar'));
+          await tester.tap(eyeOn(tester, windowName('Fable · week')));
           await tester.pump();
           await tester.pump(midMotion);
 
@@ -344,7 +340,7 @@ void main() {
         "then Main's head reads its plan, Ultra, and none until Mon 12:31, and Second's its plan's chip, Max, and its 8 chats, over their own windows.",
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
 
           await tapInProviders(tester, claudeHead);
 
@@ -357,7 +353,7 @@ void main() {
             'Week',
             '0% left',
             'resets in 2d 22h',
-            'Fable',
+            'Fable · week',
             '100% left',
             'resets in 2d 22h',
             'Second',
@@ -378,7 +374,7 @@ void main() {
         "then no line goes round Second's subscription that doesn't go round Claude's head: they part by space alone.",
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
 
           await tapInProviders(tester, claudeHead);
 
@@ -397,7 +393,7 @@ void main() {
         "then the server is given Second's id and Ultra.",
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
           await tapInProviders(tester, claudeHead);
           await tapInProviders(tester, inProvidersPanel(find.text('Max')));
 
@@ -412,7 +408,7 @@ void main() {
         "then Second's chip reads Ultra.",
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
           await tapInProviders(tester, claudeHead);
           await tapInProviders(tester, inProvidersPanel(find.text('Max')));
 
@@ -440,7 +436,7 @@ void main() {
         "then Second's chip reads Ultra before the server answers.",
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
           await tapInProviders(tester, claudeHead);
           await tapInProviders(tester, planChip);
 
@@ -456,7 +452,7 @@ void main() {
         "then Second's chip reads Max, the plan you picked last.",
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
           await tapInProviders(tester, claudeHead);
           await tapInProviders(tester, planChip);
           await tapInProviders(tester, inPlanMenu(find.text('Ultra')));
@@ -485,7 +481,7 @@ void main() {
       testWidgets("when you pick Ultra on Second's row and the server answers, "
           "then Second's chip still reads Ultra.", (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
         await tapInProviders(tester, claudeHead);
         await tapInProviders(tester, planChip);
 
@@ -501,7 +497,7 @@ void main() {
         "then Second's chip reads Max, the plan the server set last.",
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
           await tapInProviders(tester, claudeHead);
           await tapInProviders(tester, planChip);
           await tapInProviders(tester, inPlanMenu(find.text('Ultra')));
@@ -526,7 +522,7 @@ void main() {
         "then Second's chip reads Pro.",
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
           await tapInProviders(tester, claudeHead);
           await tapInProviders(tester, planChip);
           await tapInProviders(tester, inPlanMenu(find.text('Ultra')));
@@ -550,7 +546,7 @@ void main() {
       final backend = FakeBackend(machine: PlansDrawn.machineWith())
         ..planRefusal = const Refused('no subscription 1');
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
       await tapInProviders(tester, claudeHead);
       await tapInProviders(tester, planChip);
 
@@ -588,7 +584,7 @@ void main() {
         (tester) async {
           await showDesktop(tester, backend);
 
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
 
           expect(wordsOfVendor(tester, 'Claude'), [
             'Claude',
@@ -596,7 +592,7 @@ void main() {
             'Week',
             '33% left',
             'in all',
-            'Fable',
+            'Fable · week',
             '100% left',
             'in all',
             'Main · 8 chats',
@@ -616,7 +612,7 @@ void main() {
             '1d 12h',
             '·',
             '100%',
-            'Fable',
+            'Fable · week',
             '68%',
           ]);
         },
@@ -645,7 +641,7 @@ void main() {
       testWidgets('when you click Claude and its head, '
           "then Second's head says it was read 11 min ago.", (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
 
         await tapInProviders(tester, claudeHead);
 
@@ -672,7 +668,7 @@ void main() {
         ]),
       );
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
       await tapInProviders(tester, claudeHead);
 
       await tester.pump(const Duration(seconds: 15));
@@ -704,7 +700,7 @@ void main() {
         ),
       );
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
       await tester.pump(const Duration(seconds: 15));
 
@@ -723,7 +719,7 @@ void main() {
         tester,
         backend,
         overrides: [
-          barModelsHiddenAtStartProvider.overrideWithValue({
+          barWindowsHiddenAtStartProvider.overrideWithValue({
             (AgentKind.claude, 'Fable'),
           }),
         ],
@@ -750,7 +746,7 @@ void main() {
     testWidgets('when you click Claude and Add a subscription, '
         'then no plan stands picked.', (tester) async {
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
       await tapInProviders(tester, addSubscriptionButton);
 
@@ -760,7 +756,7 @@ void main() {
     testWidgets('when you type Second and its token in Add a subscription, '
         'then Add stays off, with no plan picked.', (tester) async {
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
       await tapInProviders(tester, addSubscriptionButton);
 
       await typeSubscription(
@@ -777,7 +773,7 @@ void main() {
       'then Add is on.',
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
         await tapInProviders(tester, addSubscriptionButton);
         await typeSubscription(
           tester,
@@ -794,7 +790,7 @@ void main() {
     testWidgets("when you rest the pointer on Claude's + in Providers, "
         'then its tip says Add a subscription.', (tester) async {
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
       await restOn(tester, addSubscriptionButton);
 
@@ -818,7 +814,7 @@ void main() {
           'then Reset now is off.', (tester) async {
         await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, Glyphs.codex);
+        await openProvidersPanel(tester, codexMark);
 
         expect(
           tester
@@ -831,7 +827,7 @@ void main() {
       testWidgets('when you click Codex and rest the pointer on Reset now, '
           'then its tip says Nothing to reset.', (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.codex);
+        await openProvidersPanel(tester, codexMark);
         final resetNow = inProvidersPanel(buttonSaying('Reset now'));
 
         await restOn(tester, resetNow);
@@ -848,7 +844,7 @@ void main() {
     (tester) async {
       final backend = FakeBackend(machine: ProvidersDrawn.machine);
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, Glyphs.codex);
+      await openProvidersPanel(tester, codexMark);
       await tapInProviders(tester, inProvidersPanel(buttonSaying('Reset now')));
 
       await tellMachine(tester, backend, codexAllLeft());

@@ -161,6 +161,132 @@ abstract final class ProvidersDrawn {
   );
 }
 
+/// Design page 28's Providers with four agents (design/other-agents,
+/// `#usage`; other-agents.md, *Usage, read alike*), read when the shell
+/// page's figures were: design page 24's Claude, its five hours, its week
+/// and Fable's; Codex's five hours with 64% left, resetting in 1h 40m, and
+/// its week; Cursor's two pools, as its dashboard's endpoint gives them
+/// (S187), Auto with 38% left and API with 90%, each a billing period of
+/// 30 days that resets on December 1st, read 4 minutes before; and
+/// Antigravity's, an agent the app has never heard of, Gemini's five hours
+/// with 90% left and its week with 76%, and the other models' week with
+/// 95%, read a minute before.
+abstract final class UsageDrawn {
+  static final now = ProvidersDrawn.now;
+
+  /// Cursor's agent and Antigravity's, by the server's names for them.
+  static const cursor = AgentKind('cursor');
+  static const antigravity = AgentKind('antigravity');
+
+  /// When Cursor's pools and Antigravity's windows were read.
+  static final cursorReadAt = now.subtract(const Duration(minutes: 4));
+  static final antigravityReadAt = now.subtract(const Duration(minutes: 1));
+
+  /// A billing period of 30 days, in minutes, and its end.
+  static const month = 30 * 24 * 60;
+  static final monthEnds = DateTime(2026, 12, 1);
+
+  /// Codex's five hours: 64% left, resetting in 1h 40m.
+  static final codexFiveHours = UsageWindow(
+    vendor: AgentKind.codex,
+    kind: UsageWindowKind.fiveHours,
+    usedPercent: 36,
+    resetsAt: now.add(const Duration(hours: 1, minutes: 40)),
+    minutes: 300,
+    readAt: ProvidersDrawn.codexReadAt,
+  );
+
+  /// Cursor's pool of the auto models: 38% left, resetting on December
+  /// 1st.
+  static final cursorAuto = UsageWindow(
+    vendor: cursor,
+    kind: UsageWindowKind.model,
+    name: 'Auto',
+    usedPercent: 62,
+    resetsAt: monthEnds,
+    minutes: month,
+    readAt: cursorReadAt,
+  );
+
+  /// Cursor's pool of the named models: 90% left, resetting with Auto.
+  static final cursorApi = UsageWindow(
+    vendor: cursor,
+    kind: UsageWindowKind.model,
+    name: 'API',
+    usedPercent: 10,
+    resetsAt: monthEnds,
+    minutes: month,
+    readAt: cursorReadAt,
+  );
+
+  /// Antigravity's windows: Gemini's five hours, 90% left, resetting in
+  /// 2h 05m; its week, 76% left, and the other models' week, 95% left,
+  /// each resetting in 4d 2h.
+  static final geminiFiveHours = UsageWindow(
+    vendor: antigravity,
+    kind: UsageWindowKind.model,
+    name: 'Gemini',
+    usedPercent: 10,
+    resetsAt: now.add(const Duration(hours: 2, minutes: 5)),
+    minutes: 300,
+    readAt: antigravityReadAt,
+  );
+  static final geminiWeek = UsageWindow(
+    vendor: antigravity,
+    kind: UsageWindowKind.model,
+    name: 'Gemini',
+    usedPercent: 24,
+    resetsAt: now.add(const Duration(days: 4, hours: 2)),
+    minutes: ProvidersDrawn.week,
+    readAt: antigravityReadAt,
+  );
+  static final othersWeek = UsageWindow(
+    vendor: antigravity,
+    kind: UsageWindowKind.model,
+    name: 'Others',
+    usedPercent: 5,
+    resetsAt: now.add(const Duration(days: 4, hours: 2)),
+    minutes: ProvidersDrawn.week,
+    readAt: antigravityReadAt,
+  );
+
+  /// The PC with Claude's, Codex's and Cursor's windows as drawn, in the
+  /// server's order, and Codex's account holding 2 resets.
+  static final machine = MachineDrawn.pc.copyWith(
+    remaining: [
+      ProvidersDrawn.claudeFiveHours,
+      ProvidersDrawn.claudeWeek,
+      ProvidersDrawn.fable,
+      codexFiveHours,
+      ProvidersDrawn.codexWeek,
+      cursorAuto,
+      cursorApi,
+    ],
+    providers: [
+      ProviderReading(
+        vendor: AgentKind.claude,
+        readAt: ProvidersDrawn.claudeReadAt,
+      ),
+      ProviderReading(
+        vendor: AgentKind.codex,
+        readAt: ProvidersDrawn.codexReadAt,
+        resetsLeft: 2,
+      ),
+      ProviderReading(vendor: cursor, readAt: cursorReadAt),
+    ],
+  );
+
+  /// [machine] with Antigravity's windows after Cursor's, as a server that
+  /// reads an agent this app has never heard of sends them.
+  static final withAntigravity = machine.copyWith(
+    remaining: [...machine.remaining, geminiFiveHours, geminiWeek, othersWeek],
+    providers: [
+      ...machine.providers,
+      ProviderReading(vendor: antigravity, readAt: antigravityReadAt),
+    ],
+  );
+}
+
 /// Design page 32's subscriptions (design/subscriptions/index.html, `#p-all`
 /// and `#p-two`), read when the shell page's figures were, on Friday at
 /// 14:31: Main, the stored login, out of its week until Monday at 09:00,

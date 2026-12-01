@@ -1363,8 +1363,8 @@ StateEntry? stateEntryOf(wire.StateEntry entry) {
 }
 
 /// [machine] as the status bar and its panels show it (SPEC §23), each of
-/// its windows as [usageWindowOf] reads it, and what the server heard of
-/// each vendor it knows (S145).
+/// its windows as [usageWindowOf] reads it, what the server heard of each
+/// agent (S145), and the subscriptions of the one that takes them.
 Machine machineOf(wire.Machine machine) => Machine(
   cpu: machine.cpu,
   ramTotal: machine.ramTotal,
@@ -1383,10 +1383,9 @@ Machine machineOf(wire.Machine machine) => Machine(
   ]),
   subscriptions: List.unmodifiable([
     for (final reading in machine.providers ?? const <wire.ProviderReading>[])
-      if (reading.vendor == wire.AgentKind.claude)
-        for (final subscription
-            in reading.subscriptions ?? const <wire.ProviderSubscription>[])
-          ?subscriptionOf(subscription),
+      for (final subscription
+          in reading.subscriptions ?? const <wire.ProviderSubscription>[])
+        ?subscriptionOf(subscription),
   ]),
   host: machine.host,
   os: machine.os,
@@ -1532,22 +1531,16 @@ DiskReading diskReadingOf(wire.DiskReading disk) => DiskReading(
   other: disk.other,
 );
 
-/// [reading] as Providers shows it, or null for a vendor the app doesn't
-/// know (SPEC §12.1).
+/// [reading] as Providers shows it, whatever its agent (other-agents.md,
+/// *Usage, read alike*), or null for one that names none.
 ProviderReading? providerReadingOf(wire.ProviderReading reading) =>
     switch (reading.vendor) {
-      wire.AgentKind.claude => ProviderReading(
-        vendor: AgentKind.claude,
+      final vendor? => ProviderReading(
+        vendor: kindOf(vendor),
         readAt: reading.readAt,
         resetsLeft: reading.resetsLeft,
       ),
-      wire.AgentKind.codex => ProviderReading(
-        vendor: AgentKind.codex,
-        readAt: reading.readAt,
-        resetsLeft: reading.resetsLeft,
-      ),
-      // Ruddr reads no usage of Cursor's yet: none.
-      wire.AgentKind.cursor || wire.AgentKind.unknown || null => null,
+      null => null,
     };
 
 /// Claude's [subscription] as Providers shows it (S203), or null for one
@@ -1587,26 +1580,26 @@ wire.SubscriptionPlan wirePlanOf(SubscriptionPlan plan) => switch (plan) {
   SubscriptionPlan.ultra => wire.SubscriptionPlan.ultra,
 };
 
-/// [window] as the window shows it, or null for one it can't: a vendor or a
-/// kind it doesn't know, no share, or a model's window with no name.
+/// [window] as the window shows it, whatever its agent (other-agents.md,
+/// *Usage, read alike*), its kind read from its length: one of its own name
+/// is a model's or a pool's; one with none, its agent's five hours, its
+/// week, or another of its length; one whose length the server didn't
+/// give, of the kind it says. Null for one it can't show: with no agent,
+/// no share, or neither a name nor a length.
 UsageWindow? usageWindowOf(wire.UsageWindow window) {
-  final vendor = switch (window.vendor) {
-    wire.AgentKind.claude => AgentKind.claude,
-    wire.AgentKind.codex => AgentKind.codex,
-    // Ruddr reads no usage of Cursor's yet: none.
-    wire.AgentKind.cursor || wire.AgentKind.unknown || null => null,
+  final kind = switch ((window.name, window.minutes, window.kind)) {
+    (_?, _, _) => UsageWindowKind.model,
+    (null, WindowLength.fiveHours, _) ||
+    (null, null, wire.UsageWindowKind.fiveHours) => UsageWindowKind.fiveHours,
+    (null, WindowLength.week, _) ||
+    (null, null, wire.UsageWindowKind.week) => UsageWindowKind.week,
+    (null, _?, _) => UsageWindowKind.other,
+    (null, null, _) => null,
   };
-  final kind = switch (window.kind) {
-    wire.UsageWindowKind.fiveHours => UsageWindowKind.fiveHours,
-    wire.UsageWindowKind.week => UsageWindowKind.week,
-    wire.UsageWindowKind.model when window.name != null =>
-      UsageWindowKind.model,
-    _ => null,
-  };
-  final used = window.usedPercent;
+  final (vendor, used) = (window.vendor, window.usedPercent);
   if (vendor == null || kind == null || used == null) return null;
   return UsageWindow(
-    vendor: vendor,
+    vendor: kindOf(vendor),
     kind: kind,
     usedPercent: used,
     name: window.name,

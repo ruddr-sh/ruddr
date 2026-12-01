@@ -9,7 +9,6 @@ import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/shell/providers_panel.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
-import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import '../support/keys.dart';
 import '../support/machine.dart';
@@ -70,7 +69,7 @@ void main() {
       (tester) async {
         await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
 
         expect(providersWords(tester), [
           'Providers',
@@ -82,7 +81,7 @@ void main() {
           'Week',
           '53% left',
           'resets in 2d 20h',
-          'Fable',
+          'Fable · week',
           '100% left',
           'resets in 2d 20h',
           'Codex',
@@ -103,7 +102,7 @@ void main() {
     ) async {
       await showDesktop(tester, backend);
 
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
       expect(backend.providerReads, 1);
     });
@@ -113,7 +112,7 @@ void main() {
       tester,
     ) async {
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
       await tester.pump(const Duration(minutes: 1));
 
@@ -132,7 +131,7 @@ void main() {
       (tester) async {
         await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
 
         final bar = tester.getRect(barBeside(tester, '68% left'));
         final mark = tester.getCenter(
@@ -151,7 +150,7 @@ void main() {
       (tester) async {
         await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
 
         final bar = tester.getRect(barBeside(tester, '82% left'));
         final mark = tester.getCenter(
@@ -169,7 +168,7 @@ void main() {
       'then its tip says At this pace it runs out Sun 02:35, 5 days before it resets.',
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
         final mark = paceMarkOn(tester, barBeside(tester, '68% left'));
 
         await restOn(tester, mark);
@@ -189,7 +188,7 @@ void main() {
       'then its tip says At this pace it lasts past its reset.',
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
         final mark = paceMarkOn(tester, barBeside(tester, '53% left'));
 
         await restOn(tester, mark);
@@ -206,7 +205,7 @@ void main() {
       "then its confirm's Reset now stands on the ink with round ends, as Send.",
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
 
         await tapInProviders(tester, resetNow);
 
@@ -220,7 +219,7 @@ void main() {
       "then its confirm asks Reset Codex's windows?, that it uses one of the 2 resets your account holds and Codex's windows start over now, with none used yet.",
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
 
         await tapInProviders(tester, resetNow);
 
@@ -240,7 +239,7 @@ void main() {
       "then the confirm closes and Codex's resets read 1 available, its week started over with all of it left.",
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
         await tapInProviders(tester, resetNow);
 
         await tapInProviders(tester, inResetSheet(find.text('Reset now')));
@@ -266,7 +265,7 @@ void main() {
       "then in the reading's own frame its bar's fill covers 22% of it, as its words read.",
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
 
         await tellMachine(
           tester,
@@ -297,7 +296,7 @@ void main() {
       "then the week's bar has filled part of the way from its 68% to the whole.",
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
         await tapInProviders(tester, resetNow);
 
         await tester.tap(inResetSheet(find.text('Reset now')));
@@ -319,7 +318,7 @@ void main() {
       "then the confirm closes with none used, Codex's resets still reading 2 available.",
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
         await tapInProviders(tester, resetNow);
 
         await tapInProviders(tester, inResetSheet(find.text('Cancel')));
@@ -337,7 +336,7 @@ void main() {
       'then the confirm closes and Providers stays open.',
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
         await tapInProviders(tester, resetNow);
 
         await tester.tapAt(
@@ -359,7 +358,7 @@ void main() {
     testWidgets('when you click Claude, Reset now, and press Escape, '
         'then the confirm closes and Providers stays open.', (tester) async {
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
       await tapInProviders(tester, resetNow);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -394,7 +393,7 @@ void main() {
           final answer = Completer<void>();
           backend.resetHeld = answer.future;
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
           await tapInProviders(tester, resetNow);
           final confirmed = inResetSheet(find.text('Reset now'));
 
@@ -415,7 +414,7 @@ void main() {
         "then Codex's resets read Resetting…, its Reset now off.",
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
           await tapInProviders(tester, resetNow);
 
           await tapInProviders(tester, inResetSheet(find.text('Reset now')));
@@ -430,12 +429,12 @@ void main() {
         "then Codex's resets still read Resetting…, its Reset now off.",
         (tester) async {
           await showDesktop(tester, backend);
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
           await tapInProviders(tester, resetNow);
           await tapInProviders(tester, inResetSheet(find.text('Reset now')));
 
-          await openProvidersPanel(tester, Glyphs.claude);
-          await openProvidersPanel(tester, Glyphs.claude);
+          await openProvidersPanel(tester, claudeMark);
+          await openProvidersPanel(tester, claudeMark);
 
           expect(resetsRow(tester), ['Resets', 'Resetting…', 'Reset now']);
           expect(tester.widget<Button>(resetNow).onPressed, isNull);
@@ -455,7 +454,7 @@ void main() {
           passes: true,
         );
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
       await tapInProviders(tester, resetNow);
 
       await tapInProviders(tester, inResetSheet(find.text('Reset now')));
@@ -481,7 +480,7 @@ void main() {
               passes: true,
             );
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
       await tapInProviders(tester, resetNow);
 
       await tapInProviders(tester, inResetSheet(find.text('Reset now')));
@@ -500,7 +499,7 @@ void main() {
         tester,
         FakeBackend(machine: ProvidersDrawn.machineWith(resets: 1)),
       );
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
       await tapInProviders(tester, resetNow);
 
@@ -521,7 +520,7 @@ void main() {
         FakeBackend(machine: ProvidersDrawn.machineWith(resets: 0)),
       );
 
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
       expect(resetsRow(tester), ['Resets', '0 available']);
     },
@@ -530,23 +529,16 @@ void main() {
   testWidgets(
     "Given Claude's windows as design page 24 draws them, and Codex not read yet, "
     'when you click Claude, '
-    'then Codex says it has no reading yet, its week reading – on an empty bar with no pace mark, and no resets.',
+    "then Codex says it has no reading yet, with no window's row, as the server sent none, and no resets.",
     (tester) async {
       await showDesktop(
         tester,
         FakeBackend(machine: ProvidersDrawn.codexUnread),
       );
 
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
-      final codexBar = tester.widget<MachineBar>(barBeside(tester, '–'));
-      expect(wordsOfVendor(tester, 'Codex'), [
-        'Codex',
-        'no reading yet',
-        'Week',
-        '–',
-      ]);
-      expect((codexBar.share, codexBar.pace), (null, null));
+      expect(wordsOfVendor(tester, 'Codex'), ['Codex', 'no reading yet']);
     },
   );
 
@@ -565,7 +557,7 @@ void main() {
         ),
       );
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
       final stood = codexUnderHead(tester);
 
       await tellMachine(
@@ -605,7 +597,7 @@ void main() {
         ),
       );
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
       final stood = codexUnderHead(tester);
 
       await tellMachine(
@@ -641,19 +633,19 @@ void main() {
     ) async {
       await showDesktop(tester, backend);
 
-      await openProvidersPanel(tester, Glyphs.claude);
+      await openProvidersPanel(tester, claudeMark);
 
       expect(notTippedOnce(tester), isEmpty);
     });
 
     testWidgets(
       "when Claude's Providers opens with a screen reader on, "
-      'then its add button and its eye each say their name once, with no tip repeating it.',
+      "then its add button and Fable · week's eye each say their name once, with no tip repeating it.",
       (tester) async {
         final semantics = tester.ensureSemantics();
         await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
 
         final add = tester
             .getSemantics(
@@ -662,8 +654,9 @@ void main() {
             .getSemanticsData();
         final eye = tester
             .getSemantics(
-              inProvidersPanel(
-                find.bySemanticsLabel('Hide from the status bar'),
+              find.descendant(
+                of: eyeOn(tester, windowName('Fable · week')),
+                matching: find.bySemanticsLabel('Hide from the status bar'),
               ),
             )
             .getSemanticsData();

@@ -87,8 +87,8 @@ void main() {
 
         final marks = [
           for (final (glyph, figure) in [
-            (Glyphs.claude, '39%'),
-            (Glyphs.codex, '28%'),
+            (claudeMark, '39%'),
+            (codexMark, '28%'),
             (Glyphs.cpu, '48%'),
             (Glyphs.ram, '55%'),
             (Glyphs.disk, '87%'),
@@ -225,7 +225,7 @@ void main() {
       (tester) async {
         await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, Glyphs.codex);
+        await openProvidersPanel(tester, codexMark);
 
         final bar = tester.getRect(statusBar);
         final panel = tester.getRect(providersPanel);
@@ -249,7 +249,7 @@ void main() {
         await showDesktop(tester, backend);
         await openMachinePanel(tester, findGlyph(Glyphs.cpu));
 
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
         await tester.pump(motionLimit);
 
         expect(
@@ -259,7 +259,7 @@ void main() {
           ),
           (machine: false, providers: tester.getRect(statusBar).left),
         );
-        expect(litOnBar(tester), [Glyphs.claude]);
+        expect(litOnBar(tester), [claudeMark]);
       },
     );
 
@@ -268,7 +268,7 @@ void main() {
       "then the Machine panel stands over the status bar's right end alone, CPU's figure lit.",
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
 
         await openMachinePanel(tester, findGlyph(Glyphs.cpu));
         await tester.pump(motionLimit);
@@ -289,12 +289,12 @@ void main() {
       "then the Providers panel stays open, Codex's figure lit and Claude's no longer.",
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
 
-        await openProvidersPanel(tester, Glyphs.codex);
+        await openProvidersPanel(tester, codexMark);
 
         expect(providersPanel, findsOneWidget);
-        expect(litOnBar(tester), [Glyphs.codex]);
+        expect(litOnBar(tester), [codexMark]);
       },
     );
 
@@ -303,12 +303,12 @@ void main() {
       "then the Providers panel stays open, Claude's figure lit and Codex's no longer.",
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.codex);
+        await openProvidersPanel(tester, codexMark);
 
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
 
         expect(providersPanel, findsOneWidget);
-        expect(litOnBar(tester), [Glyphs.claude]);
+        expect(litOnBar(tester), [claudeMark]);
       },
     );
 
@@ -317,11 +317,11 @@ void main() {
       tester,
     ) async {
       await showDesktop(tester, backend);
-      await openProvidersPanel(tester, Glyphs.claude);
-      await openProvidersPanel(tester, Glyphs.codex);
+      await openProvidersPanel(tester, claudeMark);
+      await openProvidersPanel(tester, codexMark);
       final open = tester.any(providersPanel);
 
-      await openProvidersPanel(tester, Glyphs.codex);
+      await openProvidersPanel(tester, codexMark);
 
       expect((open, tester.any(providersPanel)), (true, false));
       expect(litOnBar(tester), isEmpty);
@@ -383,7 +383,7 @@ void main() {
       (tester) async {
         await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
 
         expect(providersWords(tester), [
           'Providers',
@@ -444,7 +444,7 @@ void main() {
       (tester) async {
         await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
 
         final palette = paletteOf(tester);
         expect(
@@ -468,7 +468,7 @@ void main() {
       (tester) async {
         await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
 
         final palette = paletteOf(tester);
         expect(
@@ -563,7 +563,7 @@ void main() {
         // A popover laid out from its control reads it again in each frame,
         // which the tester counts as motion: its end is read past the
         // limit.
-        await tester.tap(onBar(findGlyph(Glyphs.claude)));
+        await tester.tap(onBar(findGlyph(claudeMark)));
         await tester.pump();
         await tester.pump(midMotion);
         final growing = tester.getRect(providersPanel);
@@ -603,7 +603,7 @@ void main() {
       'then the Providers panel folds back into its bottom left corner within the motion limit.',
       (tester) async {
         await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
         final open = tester.getRect(providersPanel);
 
         await tester.tap(inProvidersPanel(findGlyph(Glyphs.x)));
@@ -683,32 +683,20 @@ void main() {
 
     testWidgets(
       'when you click Claude, '
-      "then each vendor says it has no reading yet, its week reading – on an empty bar with no pace mark and no reset.",
+      "then each agent says it has no reading yet, with no window's row, as the server sent none.",
       (tester) async {
         await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, Glyphs.claude);
+        await openProvidersPanel(tester, claudeMark);
 
         expect(providersWords(tester), [
           'Providers',
           'Claude',
           'no reading yet',
-          'Week',
-          '–',
           'Codex',
           'no reading yet',
-          'Week',
-          '–',
         ]);
-        expect(
-          [
-            for (final bar in tester.widgetList<MachineBar>(
-              inProvidersPanel(find.byType(MachineBar)),
-            ))
-              (bar.share, bar.pace),
-          ],
-          [(null, null), (null, null)],
-        );
+        expect(inProvidersPanel(find.byType(MachineBar)), findsNothing);
       },
     );
   });

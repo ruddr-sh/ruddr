@@ -317,8 +317,8 @@ void main() {
     );
 
     test(
-      "when a reading comes with Codex's week beside windows of a kind or a vendor the app doesn't know, one with no share and a model's with no name, "
-      "then the machine has Codex's week alone.",
+      "when a reading comes with Codex's week beside the week of an agent the app doesn't know, and windows it can't show: one with no share, a model's with no name, and one of a kind it doesn't know with no length, "
+      "then the machine has the other agent's week and Codex's, alone.",
       () async {
         await api.tellMachine(
           reading(
@@ -359,7 +359,55 @@ void main() {
             for (final window in machine.remaining)
               (window.vendor, window.kind, window.usedPercent),
           ],
-          [(AgentKind.codex, UsageWindowKind.week, 72)],
+          [
+            (AgentKind.unknown, UsageWindowKind.week, 20),
+            (AgentKind.codex, UsageWindowKind.week, 72),
+          ],
+        );
+      },
+    );
+
+    test(
+      "when a reading comes with Cursor's Auto pool of a 30-day billing period, and a Codex window of 3 days of a kind the server doesn't name, "
+      "then the machine has Cursor's pool by its own name, and Codex's as a window of another length.",
+      () async {
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              remaining: [
+                wire.UsageWindow(
+                  vendor: wire.AgentKind.cursor,
+                  kind: wire.UsageWindowKind.model,
+                  name: 'Auto',
+                  usedPercent: 62,
+                  minutes: 30 * 24 * 60,
+                ),
+                wire.UsageWindow(
+                  vendor: wire.AgentKind.codex,
+                  kind: wire.UsageWindowKind.unknown,
+                  usedPercent: 10,
+                  minutes: 3 * 24 * 60,
+                ),
+              ],
+            ),
+          ),
+        );
+        final machine = machines.said.single;
+
+        expect(
+          [
+            for (final window in machine.remaining)
+              (window.vendor, window.kind, window.name, window.minutes),
+          ],
+          [
+            (
+              const AgentKind('cursor'),
+              UsageWindowKind.model,
+              'Auto',
+              30 * 24 * 60,
+            ),
+            (AgentKind.codex, UsageWindowKind.other, null, 3 * 24 * 60),
+          ],
         );
       },
     );
@@ -592,8 +640,8 @@ void main() {
     });
 
     test(
-      "when a reading comes with Claude's and Codex's readings, Codex's with its account's 2 resets, and a vendor's the app doesn't know, "
-      'then the machine has Claude read when it was and Codex read with its 2 resets, and nothing of the other.',
+      "when a reading comes with Claude's and Codex's readings, Codex's with its account's 2 resets, and an agent's the app doesn't know, "
+      'then the machine has Claude read when it was, Codex read with its 2 resets, and the other agent read when it was.',
       () async {
         await api.tellMachine(
           reading(
@@ -625,6 +673,7 @@ void main() {
           [
             (AgentKind.claude, DateTime.utc(2026, 11, 6, 14, 29), null),
             (AgentKind.codex, DateTime.utc(2026, 11, 6, 14, 30), 2),
+            (AgentKind.unknown, DateTime.utc(2026, 11, 6, 14, 30), null),
           ],
         );
       },

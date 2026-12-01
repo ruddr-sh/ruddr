@@ -36,8 +36,8 @@ void main() {
 
         final marks = [
           for (final (glyph, figure) in [
-            (Glyphs.claude, '39%'),
-            (Glyphs.codex, '28%'),
+            (claudeMark, '39%'),
+            (codexMark, '28%'),
             (Glyphs.cpu, '48%'),
             (Glyphs.ram, '55%'),
             (Glyphs.disk, '87%'),
