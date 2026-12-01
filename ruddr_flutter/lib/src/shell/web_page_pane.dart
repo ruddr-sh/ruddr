@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart'
-    show InputDecoration, Material, MaterialType, TextField;
+    show InputDecoration, Material, MaterialType, TextField, Theme;
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -20,7 +20,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
-import '../widgets/fold.dart';
+import '../widgets/toast.dart' show ToastStay, ToastSwitcher;
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/tip.dart';
@@ -123,13 +123,6 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // It opens in at the top (design page 19, motion).
-            Fold(
-              child: switch (page) {
-                LivePage(:final woke?) => _SleptLine(page: page, since: woke),
-                _ => null,
-              },
-            ),
             Expanded(
               child: LayoutBuilder(
                 builder: (context, room) {
@@ -194,6 +187,14 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
                             },
                           ),
                         ),
+                      ),
+                      // Over the page, which never moves under it as it
+                      // comes and goes (live.md, *Round 2*).
+                      Positioned(
+                        top: _SleptBand.inset,
+                        left: _SleptBand.inset,
+                        right: _SleptBand.inset,
+                        child: _SleptBand.over(page),
                       ),
                       if (newing)
                         _NewPageOptions(
@@ -445,14 +446,46 @@ class LiveShortcuts extends ConsumerWidget {
   }
 }
 
-/// The line over a page that woke from its address (design page 19's
-/// `.wl`): its moon, when it fell asleep, a way to pin it, and ✕, which
-/// puts the line away.
-class _SleptLine extends ConsumerWidget {
-  const _SleptLine({required this.page, required this.since});
+/// How long the band over a page that slept shows, its time running while
+/// the pointer isn't on it (live.md, *Round 2*; the owner's n12: "just hide
+/// the band after 3-5 seconds").
+const sleptBandStays = Duration(seconds: 4);
+
+/// The band over a page that woke from its address (design page 50's
+/// `.nw`): its moon, when it fell asleep, a way to pin it, and ✕, which
+/// puts it away. It floats over the page, taking no room, so nothing moves
+/// under the pointer as it comes and goes, and goes by itself
+/// [sleptBandStays] after the page wakes, held while the pointer rests on
+/// it (live.md, *Round 2*).
+class _SleptBand extends ConsumerWidget {
+  const _SleptBand({super.key, required this.page, required this.since});
 
   final LivePage page;
   final DateTime since;
+
+  /// How far it stands from the page's top and sides.
+  static const inset = 10.0;
+
+  /// The band over [page], when it woke from its address, or nothing: it
+  /// rises in and fades out where it stands, as a notification does
+  /// (motion.md, *Toast*).
+  static Widget over(LivePage? page) {
+    final showing = switch (page) {
+      LivePage(:final id, :final woke?) => ValueKey(('slept', id, woke)),
+      _ => null,
+    };
+    return ToastSwitcher(
+      showing: showing,
+      child: switch (page) {
+        LivePage(:final woke?) => _SleptBand(
+          key: showing,
+          page: page,
+          since: woke,
+        ),
+        _ => const SizedBox.shrink(),
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -460,51 +493,56 @@ class _SleptLine extends ConsumerWidget {
     final live = ref.read(livePagesProvider.notifier);
     final now = ref.watch(clockProvider).now();
     final style = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
-      decoration: BoxDecoration(
-        color: palette.page,
-        border: PixelBorder.of(
-          context,
-          bottom: BorderSide(color: palette.line),
+    return ToastStay(
+      shown: (page.id, since),
+      stays: sleptBandStays,
+      onGone: () => live.putLineAway(page.id),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+        decoration: BoxDecoration(
+          color: palette.page,
+          borderRadius: BorderRadius.circular(Radii.card),
+          border: PixelBorder.allOf(context, color: palette.line),
+          boxShadow: Shadows.float(Theme.of(context).brightness),
         ),
-      ),
-      child: Row(
-        spacing: 8,
-        children: [
-          Glyph(Glyphs.moon, size: 14, color: palette.ink4),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                text:
-                    'Asleep since ${stampLabel(since, now)}, so it opened '
-                    'again from its address. ',
-                children: [
-                  WidgetSpan(
-                    alignment: PlaceholderAlignment.baseline,
-                    baseline: TextBaseline.alphabetic,
-                    child: _LineLink(
-                      label: 'Pin it',
-                      style: style,
-                      onTap: () {
-                        live.pin(page.id, pinned: true);
-                        live.putLineAway(page.id);
-                      },
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            Glyph(Glyphs.moon, size: 14, color: palette.ink4),
+            Flexible(
+              child: Text.rich(
+                TextSpan(
+                  text:
+                      'Asleep since ${stampLabel(since, now)}, so it opened '
+                      'again from its address. ',
+                  children: [
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.baseline,
+                      baseline: TextBaseline.alphabetic,
+                      child: _LineLink(
+                        label: 'Pin it',
+                        style: style,
+                        onTap: () {
+                          live.pin(page.id, pinned: true);
+                          live.putLineAway(page.id);
+                        },
+                      ),
                     ),
-                  ),
-                  const TextSpan(text: ' to keep it awake.'),
-                ],
+                    const TextSpan(text: ' to keep it awake.'),
+                  ],
+                ),
+                style: style,
               ),
-              style: style,
             ),
-          ),
-          IconButtonGhost(
-            glyph: Glyphs.x,
-            label: 'Close the line',
-            color: palette.ink4,
-            onPressed: () => live.putLineAway(page.id),
-          ),
-        ],
+            IconButtonGhost(
+              glyph: Glyphs.x,
+              label: 'Close the line',
+              color: palette.ink4,
+              onPressed: () => live.putLineAway(page.id),
+            ),
+          ],
+        ),
       ),
     );
   }
