@@ -8,7 +8,7 @@ import '../state/state_service.dart';
 import '../threads/thread_service.dart';
 import '../transcripts/chat_tail.dart';
 import '../transcripts/page_lead.dart'
-    show OpenRun, RunStamper, noRun, runOfLead;
+    show OpenRun, RunStamper, isRuddrs, noRun, runOfLead;
 import '../transcripts/transcript_service.dart';
 import '../transcripts/whole_at.dart';
 import 'auto_resume.dart' show heldForLostConnection;
@@ -1431,7 +1431,7 @@ final class _LiveRuns {
     for (final item in turn.items) {
       // A recorded line that carries a stamp stands for a transcript line's
       // place, whose id it has.
-      if (!recorded.contains(item.id)) {
+      if (!isRuddrs(item, recorded)) {
         _transcript.add(item);
       } else if (item.runAt != null) {
         _transcript.add(item);

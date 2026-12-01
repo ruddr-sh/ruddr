@@ -14,11 +14,13 @@ import '../reviews/support/review_repos.dart';
 import '../team/support/team_support.dart';
 import '../transcripts/support/counted_reads.dart';
 import '../transcripts/support/fixtures.dart' show appendLines;
+import 'support/chat_world.dart';
 import 'support/compaction_world.dart' show claudePrompt, claudeReply;
 import 'support/fake_clock.dart';
 import 'support/limit_world.dart';
 import 'support/link_lines.dart' show claudeOutput, claudeToolUse;
 import 'support/model_world.dart';
+import 'support/resume_world.dart' show claudeApiError;
 
 /// Every line of a run says its run and its place in it (S238; A174): its
 /// run by the id of the run's first line, its place from 0, the same on
@@ -1149,6 +1151,299 @@ void main() {
                 expect((commit.runId, commit.runAt), (null, null));
               },
             );
+          },
+        );
+      },
+    );
+
+    /// A world whose pages stop at two items, read in windows of 512 bytes,
+    /// each page's lead read back 2 KB at most: less than a run of forty
+    /// calls, as a long run's start lies past the 8 MB a lead reads.
+    Future<ModelWorld> shortLeadWorld() async => ModelWorld.start(
+      sessionBuilder,
+      roles: await teamRoles(),
+      pager: (TranscriptAdapter adapter) => TranscriptPager(
+        adapter: adapter,
+        minItems: 2,
+        window: 512,
+        firstWindow: 512,
+        maxScan: 2048,
+      ),
+    );
+
+    /// Your message "Run the batch.", forty calls and their outputs, then
+    /// your message "Ship it." and its reply "Shipped.".
+    final fortyCalls = [
+      ...batch('Run the batch.', 40),
+      claudePrompt('p2', 'Ship it.', at(100)),
+      claudeReply('r2', 'Shipped.', at(110), tokens: 1000),
+    ];
+
+    group(
+      'Given a coordinator whose record holds your message "Run the batch.", 40 calls and their outputs, then your message "Ship it." and its reply "Shipped.", read in pages of two items, each page\'s lead read back 2 KB at most, less than the run, its map never read,',
+      () {
+        late ModelWorld world;
+        late Teammate chat;
+
+        setUpAll(() async {
+          world = await shortLeadWorld();
+          chat = await world.chatWith('app', fortyCalls, last: 'Shipped.');
+        });
+
+        test(
+          'when its newest page is read, '
+          'then its lead leaves the run open before it untold, the run\'s start past what the lead reads.',
+          () async {
+            final page = await world.chats.transcripts.page(chat.chatId);
+
+            expect((page.lead?.runId, page.lead?.runAt), (null, null));
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a coordinator whose record holds your message "Run the batch.", 40 calls and their outputs, then your message "Ship it." and its reply "Shipped.", read in pages of two items, each page\'s lead read back 2 KB at most, less than the run, and its map read,',
+      () {
+        late ModelWorld world;
+        late Teammate chat;
+
+        setUpAll(() async {
+          world = await shortLeadWorld();
+          chat = await world.chatWith('app', fortyCalls, last: 'Shipped.');
+          await world.chats.transcripts.map(chat.chatId);
+        });
+
+        test(
+          'when its newest page is read, '
+          'then its lead names the run of b1 open before it, at the forty places its calls took, as the map tells it.',
+          () async {
+            final page = await world.chats.transcripts.page(chat.chatId);
+
+            expect((page.lead?.runId, page.lead?.runAt), ('b1-call', 40));
+          },
+        );
+
+        group(
+          "when a desktop that tells its view 100 high opens the models' stream,",
+          () {
+            late List<ChatItem> turn;
+
+            setUpAll(() async {
+              turn = (await world.watch(view: desktop).modelOf(chat.chatId))
+                  .turn
+                  .items;
+            });
+
+            test(
+              'then the run\'s rest stands for its first 36 places in the run of b1, and its last four calls take the places 36 to 39 after it.',
+              () {
+                expect(
+                  [
+                    for (final item in turn)
+                      if (item.kind == ChatItemKind.runRest ||
+                          item.kind == ChatItemKind.toolCall)
+                        (item.id, item.runId, item.runAt, item.wholeLength),
+                  ],
+                  [
+                    ('rest:b1-call', 'b1-call', 0, 36),
+                    ('b37-call', 'b1-call', 36, null),
+                    ('b38-call', 'b1-call', 37, null),
+                    ('b39-call', 'b1-call', 38, null),
+                    ('b40-call', 'b1-call', 39, null),
+                  ],
+                );
+              },
+            );
+          },
+        );
+
+        group(
+          "when a desktop that tells its view 100 high opens the models' stream, "
+          "and the run's rest is read back from its cursor,",
+          () {
+            late List<ChatItem> read;
+
+            setUpAll(() async {
+              final turn =
+                  (await world.watch(view: desktop).modelOf(chat.chatId)).turn;
+              read = await readBack(
+                world,
+                chat.chatId,
+                turn.items.singleWhere(
+                  (item) => item.kind == ChatItemKind.runRest,
+                ),
+              );
+            });
+
+            test(
+              'then the lines at its 36 places, by its run, are the run\'s first 36 calls, b1 to b36, in order.',
+              () {
+                expect(
+                  [
+                    for (final item in read)
+                      if (item.runId == 'b1-call' &&
+                          item.runAt != null &&
+                          item.runAt! < 36)
+                        item.id,
+                  ],
+                  [for (var n = 1; n <= 36; n++) 'b$n-call'],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    /// A Claude agent's chat in a world whose pages stop at two items, read
+    /// in windows of 512 bytes, its recorded lines its runs of tries of a
+    /// lost connection (S244), as `run` has them.
+    Future<(ChatWorld, AgentView)> triedWorld() async {
+      late final ChatWorld world;
+      world = await ChatWorld.start(
+        sessionBuilder,
+        pager: (TranscriptAdapter adapter) => TranscriptPager(
+          adapter: adapter,
+          minItems: 2,
+          window: 512,
+          firstWindow: 512,
+        ),
+        recordedLines: (chatId) => world.agents.lostConnectionLinesOf(chatId),
+      );
+      return (world, await world.launch());
+    }
+
+    /// The agent's calls [from] to [to], each with its output, the call
+    /// `b<n>` at [start] seconds on and its output a second after, two
+    /// seconds apart.
+    List<String> calls(int from, int to, {required int start}) => [
+      for (var n = from; n <= to; n++) ...[
+        claudeToolUse(
+          'b$n',
+          'Bash',
+          {'command': 'echo $n'},
+          at(start + 2 * (n - from)),
+        ),
+        claudeOutput('o$n', 'b$n', '$n', at(start + 2 * (n - from) + 1)),
+      ],
+    ];
+
+    /// Your message "Run the batch." and the agent's calls b1 to b20.
+    final firstTwenty = [
+      claudePrompt('p1', 'Run the batch.', at(0)),
+      ...calls(1, 20, start: 1),
+    ];
+
+    /// Its connection refused at 09:00:41, Ruddr's "Continue where you
+    /// stopped." at 09:00:42, the calls b21 to b40 from 09:00:43, then your
+    /// message "Ship it." and its reply "Shipped.".
+    final triedThenTwenty = [
+      claudeApiError(
+        'e1',
+        'API Error: Connection refused',
+        at(41),
+        error: 'server_error',
+        apiError: 'connection_failed',
+      ),
+      claudePrompt('resume1', resumeNote, at(42)),
+      ...calls(21, 40, start: 43),
+      claudePrompt('p2', 'Ship it.', at(100)),
+      claudeReply('r2', 'Shipped.', at(110), tokens: 1000),
+    ];
+
+    /// The run of tries from 09:00:41, of one try, back at 09:00:43.
+    ChatLostConnection oneTry(int chatId) => ChatLostConnection(
+      chatId: chatId,
+      cause: InterruptionCause.connection,
+      since: at(41),
+      tries: 1,
+      words: 'API Error: Connection refused',
+      endedAt: at(43),
+      endedFor: LostConnectionEnd.back,
+    );
+
+    group(
+      'Given a Claude agent whose record holds your message "Run the batch.", calls b1 to b20, its connection refused, Ruddr\'s one try, calls b21 to b40, then your message "Ship it." and its reply "Shipped.", read in pages of two items, its run of tries recorded and then its map read,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          (world, agent) = await triedWorld();
+          await world.recordFor(agent, [
+            ...firstTwenty,
+            ...triedThenTwenty,
+          ], session: 'tried');
+          await world.agents.keepLostConnection(oneTry(agent.chatId));
+          await world.transcripts.map(agent.chatId);
+        });
+
+        test(
+          'when its newest page is read, '
+          'then its lead names the run of b1 open before it, at the forty places its calls took, the try left out.',
+          () async {
+            final page = await world.transcripts.page(agent.chatId);
+
+            expect((page.lead?.runId, page.lead?.runAt), ('b1-call', 40));
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Claude agent whose record holds your message "Run the batch.", calls b1 to b20, its connection refused, Ruddr\'s one try, calls b21 to b40, then your message "Ship it." and its reply "Shipped.", read in pages of two items, its map read before its run of tries was recorded,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          (world, agent) = await triedWorld();
+          await world.recordFor(agent, [
+            ...firstTwenty,
+            ...triedThenTwenty,
+          ], session: 'tried');
+          await world.transcripts.map(agent.chatId);
+        });
+
+        test(
+          'when its run of tries is recorded and its newest page read, '
+          'then its lead names the run of b1 open before it, at the forty places its calls took, the try left out.',
+          () async {
+            await world.agents.keepLostConnection(oneTry(agent.chatId));
+            final page = await world.transcripts.page(agent.chatId);
+
+            expect((page.lead?.runId, page.lead?.runAt), ('b1-call', 40));
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Claude agent whose record holds your message "Run the batch." and calls b1 to b20, read in pages of two items, its map read, then its connection refused, Ruddr\'s one try, calls b21 to b40, your message "Ship it." and its reply "Shipped." written after, with its run of tries recorded,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          (world, agent) = await triedWorld();
+          final path = await world.recordFor(
+            agent,
+            firstTwenty,
+            session: 'tried',
+          );
+          await world.transcripts.map(agent.chatId);
+          await appendLines(path, triedThenTwenty);
+          await world.agents.keepLostConnection(oneTry(agent.chatId));
+        });
+
+        test(
+          'when its newest page is read, '
+          'then its lead names the run of b1 open before it, at the forty places its calls took, the try left out.',
+          () async {
+            final page = await world.transcripts.page(agent.chatId);
+
+            expect((page.lead?.runId, page.lead?.runAt), ('b1-call', 40));
           },
         );
       },

@@ -7,6 +7,7 @@ import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/state/state_service.dart';
 import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart';
+import 'package:ruddr_server/src/transcripts/chat_map.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 
@@ -33,8 +34,8 @@ final class ModelWorld {
   /// Starts the services, their decisions' clock [now] and their state's
   /// [stateNow] when given, the chats' pages read by what [pager] makes
   /// when given, each read of a chat's recorded lines waiting for
-  /// [recordedLinesWait] first when given, its team's [roles] when given;
-  /// after [after],
+  /// [recordedLinesWait] first when given, its team's [roles] when given,
+  /// its chats' maps kept by [maps] when given; after [after],
   /// stopped, as a server started again on the hc, the rows and the data
   /// it left.
   static Future<ModelWorld> start(
@@ -45,6 +46,7 @@ final class ModelWorld {
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     Future<void> Function()? recordedLinesWait,
     Roles? roles,
+    MapKeeper? maps,
   }) async {
     final threadsFolder = after?._threadsFolder ?? (await scratchFolder()).path;
     late final ThreadService threads;
@@ -57,6 +59,7 @@ final class ModelWorld {
       pager: pager,
       recordedLinesWait: recordedLinesWait,
       roles: roles,
+      maps: maps,
       // Before the rows' tails, as `run` starts them.
       beforeRows: (chats) async {
         threads = ThreadService(

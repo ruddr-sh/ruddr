@@ -3,10 +3,23 @@ import 'dart:io';
 
 import 'page_lead.dart';
 
+/// Where the turns stand at a stretch's top, and the run open there
+/// (A171): whose turn it is, whether the agent's latest step was its
+/// words, the id of the item that started the turn, null for the turn
+/// before the chat's first, and the run, by its first line's id, with how
+/// many places it reached (S238), as the map's fold and its stamps leave
+/// them.
+typedef StretchLead = ({
+  bool yours,
+  bool turnEnded,
+  String? start,
+  OpenRun run,
+});
+
 /// A stretch of a chat's map as it is kept (S119): where the page that
 /// holds it ends, by its transcript and offset, the transcripts a read
-/// from there goes on through, newest first, and what the thread draws of
-/// it.
+/// from there goes on through, newest first, what the thread draws of
+/// it, and where the turns and the run stand at its top ([lead], A171).
 final class KeptStretch {
   KeptStretch({
     required this.session,
@@ -18,6 +31,7 @@ final class KeptStretch {
     required this.messages,
     required this.runs,
     required this.lines,
+    required this.lead,
   });
 
   /// The session of the transcript its top is in, and its top's offset
@@ -41,6 +55,10 @@ final class KeptStretch {
   final int runs;
   final int lines;
 
+  /// Where the turns and the run stand at its top; null in a map kept
+  /// before them, which is cut anew.
+  final StretchLead? lead;
+
   Map<String, Object?> toJson() => {
     'session': session,
     'offset': offset,
@@ -51,6 +69,7 @@ final class KeptStretch {
     'messages': messages,
     'runs': runs,
     'lines': lines,
+    if (lead case final lead?) 'lead': _leadJson(lead),
   };
 
   static KeptStretch? fromJson(Object? json) {
@@ -75,10 +94,41 @@ final class KeptStretch {
         messages: messages,
         runs: runs,
         lines: lines,
+        lead: _leadOf(json['lead']),
       );
     }
     return null;
   }
+}
+
+/// [lead] as a kept map writes it: whose turn, whether it ended, the item
+/// that started it, and the run's places, then its first line's id, none
+/// when no run is open.
+Map<String, Object?> _leadJson(StretchLead lead) => {
+  'yours': lead.yours,
+  'turnEnded': lead.turnEnded,
+  'start': lead.start,
+  'run': [lead.run.at, ?lead.run.id],
+};
+
+/// The lead [json] tells, as [_leadJson] wrote it; null for none, or one
+/// written before it named its turn's start, which is cut anew.
+StretchLead? _leadOf(Object? json) {
+  if (json case {
+    'yours': final bool yours,
+    'turnEnded': final bool turnEnded,
+    'start': final String? start,
+    'run': final List<Object?> run,
+  }) {
+    final OpenRun? open = switch (run) {
+      [final int at] => (id: null, at: at),
+      [final int at, final String id] => (id: id, at: at),
+      _ => null,
+    };
+    if (open == null) return null;
+    return (yours: yours, turnEnded: turnEnded, start: start, run: open);
+  }
+  return null;
 }
 
 /// A day's start as a chat's map keeps it (S119): the day, the stretch it
@@ -90,7 +140,7 @@ typedef KeptDay = ({String day, int stretch, String itemId, DateTime at});
 /// cut, by session; and the fold as the newest stretch cut leaves it, with
 /// the recorded lines its stretches hold.
 final class KeptMap {
-  KeptMap({required this.fold});
+  KeptMap({required this.fold, this.run = noRun});
 
   final stretches = <KeptStretch>[];
   final days = <KeptDay>[];
@@ -101,6 +151,14 @@ final class KeptMap {
 
   /// The fold as the newest stretch cut leaves it.
   ThreadFold fold;
+
+  /// The run open as the newest stretch cut leaves it (S238; A171), which
+  /// the next cut's stamps go on from.
+  OpenRun run;
+
+  /// Whether each of its stretches keeps its lead (A171): a map kept
+  /// before them has none, and is cut anew.
+  bool get hasLeads => stretches.every((stretch) => stretch.lead != null);
 
   /// The ids of the server's recorded lines its stretches hold, each held
   /// once.
@@ -132,6 +190,7 @@ final class KeptMap {
         session: {'path': value.path, 'offset': value.offset},
     },
     'fold': fold.toJson(),
+    'run': [run.at, ?run.id],
     'recorded': [...recorded],
     'leftOut': leftOut,
     'runs': runs,
@@ -150,7 +209,14 @@ final class KeptMap {
     }) {
       final folded = ThreadFold.fromJson(fold, createdAt: createdAt);
       if (folded == null) return null;
-      final map = KeptMap(fold: folded)
+      final OpenRun run = switch (json['run']) {
+        [final int at] => (id: null, at: at),
+        [final int at, final String id] => (id: id, at: at),
+        // One kept before its run (A171) keeps no leads either, and is cut
+        // anew.
+        _ => noRun,
+      };
+      final map = KeptMap(fold: folded, run: run)
         ..leftOut = leftOut
         // One kept before runs were (S244) holds none.
         ..runs = switch (json['runs']) {

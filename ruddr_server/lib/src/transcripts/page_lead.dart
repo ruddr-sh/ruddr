@@ -105,7 +105,10 @@ final class LeadReader {
   }
 
   /// The calls [page]'s notices name that it doesn't hold, once each, in
-  /// the order they name them.
+  /// the order they name them: those a page's lead tells whether each was
+  /// made in a turn of yours.
+  static List<String> namedBefore(List<ChatItem> page) => _namedBefore(page);
+
   static List<String> _namedBefore(List<ChatItem> page) {
     final held = {
       for (final item in page)
@@ -306,17 +309,20 @@ final class ThreadFold {
   /// A fold that begins where [lead] says the turns stand, as entriesOf
   /// begins a page's items (A170): at the chat's start when [fromStart];
   /// with no lead, in a turn of yours that goes on, as entriesOf draws
-  /// what no page says.
+  /// what no page says. The turn it begins in was started by the item
+  /// [turnStart] names, when given ([ThreadFold.turnStart]).
   factory ThreadFold.at(
     ChatPageLead? lead, {
     bool fromStart = false,
     DateTime? createdAt,
+    String? turnStart,
   }) {
     final fold = ThreadFold(createdAt: createdAt);
     if (fromStart) return fold;
     fold
       .._yours = lead?.yours ?? true
-      .._turnEnded = lead?.turnEnded ?? false;
+      .._turnEnded = lead?.turnEnded ?? false
+      .._turnStart = turnStart;
     lead?.yourCalls.forEach(fold._called);
     return fold;
   }
@@ -337,7 +343,12 @@ final class ThreadFold {
         .._inRun = inRun
         .._joins = joins
         .._lastDay = lastDay
-        .._yourCalls.addAll(calls.whereType<String>());
+        .._yourCalls.addAll(calls.whereType<String>())
+        // One kept before it named its turn's start (A171) names none.
+        .._turnStart = switch (json['turnStart']) {
+          final String start => start,
+          _ => null,
+        };
     }
     return null;
   }
@@ -351,6 +362,11 @@ final class ThreadFold {
   /// Whether a line that may start a turn starts one: the agent's latest
   /// step was its words, or nothing came before it.
   var _turnEnded = true;
+
+  /// The id of the item that started the turn, as [TurnReader.start]
+  /// names it (A171): null for the turn before the chat's first, which
+  /// nothing started.
+  String? _turnStart;
 
   /// Whether the last piece drawn is a run, which the next line joins.
   var _inRun = false;
@@ -388,6 +404,7 @@ final class ThreadFold {
     'joins': _joins,
     'lastDay': _lastDay,
     'yourCalls': [..._yourCalls],
+    'turnStart': _turnStart,
   };
 
   /// Takes [items], in their order, as [take] takes each.
@@ -396,8 +413,20 @@ final class ThreadFold {
   /// Whether the turn is yours, as the items taken leave it.
   bool get yours => _yours;
 
+  /// Whether the last piece drawn is a run, which the next line joins.
+  bool get inRun => _inRun;
+
+  /// Whether the call [call] was made in a turn of yours, among the newest
+  /// the items taken made.
+  bool madeInYours(String call) => _yourCalls.contains(call);
+
   /// Whether a user line now starts a turn, as the items taken leave it.
   bool get turnEnded => _turnEnded;
+
+  /// The id of the item that started the turn the items taken leave, as a
+  /// page's cursor carries it (A171; SPEC §9.2): null for the turn before
+  /// the chat's first, which nothing started.
+  String? get turnStart => _turnStart;
 
   /// Takes [item], newer than every item taken so far, and says what the
   /// thread draws of it: a run's rest ([ChatItemKind.runRest], A170) joins
@@ -417,6 +446,7 @@ final class ThreadFold {
         _joins = null;
         _yours = true;
         _turnEnded = false;
+        _turnStart = item.id;
         step = FoldStep.bubble;
       case _Drawn.words:
         if (!_yours) {
@@ -450,6 +480,7 @@ final class ThreadFold {
                   (createdAt != null && item.at.isBefore(createdAt!)) ||
                   (item.kind == ChatItemKind.notice &&
                       _yourCalls.contains(item.toolCallId));
+              _turnStart = item.id;
             }
             _turnEnded = false;
           case _Step.goesOn:
@@ -462,6 +493,7 @@ final class ThreadFold {
           case _Step.ruddrs:
             _yours = false;
             _turnEnded = false;
+            _turnStart = item.id;
             _inRun = false;
             _joins = null;
           case _Step.yours || _Step.words || _Step.none:
@@ -669,6 +701,13 @@ enum _RunPart {
   starts,
 }
 
+/// Whether [item] is one of Ruddr's own lines, as [recorded], the ids of
+/// the chat's recorded lines, tells it (S238): what a run's stamps, a
+/// fill's rests and its skip over a run's middle (A171) all ask, this test
+/// alone.
+bool isRuddrs(ChatItem item, Set<String> recorded) =>
+    recorded.contains(item.id);
+
 /// What [item], the transcript's, is to a run's stamps.
 _RunPart _partOf(ChatItem item) {
   if (item.threadId != null && item.kind != ChatItemKind.threadLine) {
@@ -792,7 +831,7 @@ final class RunStamper {
   ];
 
   ({String id, int at})? _take(ChatItem item) {
-    final part = recorded.contains(item.id)
+    final part = isRuddrs(item, recorded)
         ? (item.runAt == null ? _RunPart.none : _RunPart.place)
         : _partOf(item);
     switch (part) {

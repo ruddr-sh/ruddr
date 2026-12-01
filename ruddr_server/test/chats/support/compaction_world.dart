@@ -574,8 +574,14 @@ String takenWithImage(String id, String prompt, DateTime at) => jsonEncode({
 });
 
 /// Claude Code's notice of a background task's end, its summary
-/// [summary], as Claude takes one at rest.
-String claudeTaskNotice(String id, String summary, DateTime at) => jsonEncode({
+/// [summary], as Claude takes one at rest; naming the call that left the
+/// task running, [call], when given.
+String claudeTaskNotice(
+  String id,
+  String summary,
+  DateTime at, {
+  String? call,
+}) => jsonEncode({
   'type': 'user',
   'uuid': id,
   'timestamp': at.toUtc().toIso8601String(),
@@ -584,6 +590,7 @@ String claudeTaskNotice(String id, String summary, DateTime at) => jsonEncode({
     'content':
         '<task-notification>\n'
         '<task-id>task-$id</task-id>\n'
+        '${call == null ? '' : '<tool-use-id>$call</tool-use-id>\n'}'
         '<status>completed</status>\n'
         '<summary>$summary</summary>\n'
         '</task-notification>',

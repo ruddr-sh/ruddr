@@ -303,7 +303,7 @@ Filled fillAbove({
       }
 
       for (final line in piece.lines.where((line) => line < shows)) {
-        if (recorded.contains(items[line].id) && items[line].runAt == null) {
+        if (isRuddrs(items[line], recorded) && items[line].runAt == null) {
           restUntil(line);
           held.add((item: items[line], from: fromOf(line)));
         } else {
