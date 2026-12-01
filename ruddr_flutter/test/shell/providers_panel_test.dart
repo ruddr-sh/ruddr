@@ -19,6 +19,7 @@ import '../support/system.dart';
 import '../support/threads.dart' show restOn;
 import '../support/buttons.dart';
 import '../support/templates.dart' show buttonSaying;
+import 'icon_button_tips_test.dart' show notTippedOnce;
 
 // Providers on the desktop (design page 24, `#d-prov` and `#d-pace`;
 // machine.md, *Providers*; A125): each vendor's windows with their pace,
@@ -65,7 +66,7 @@ void main() {
 
     testWidgets(
       'when you click Claude, '
-      "then Providers reads Claude read 2 min ago with its 5 h, its week and Fable's and Add a subscription, then Codex read 1 min ago with its week and its 2 resets, each window's share left and when it resets.",
+      "then Providers reads Claude read 2 min ago with its 5 h, its week and Fable's, then Codex read 1 min ago with its week and its 2 resets, each window's share left and when it resets.",
       (tester) async {
         await showDesktop(tester, backend);
 
@@ -84,7 +85,6 @@ void main() {
           'Fable',
           '100% left',
           'resets in 2d 20h',
-          'Add a subscription',
           'Codex',
           'read 1 min ago',
           'Week',
@@ -627,4 +627,53 @@ void main() {
       expect((moved: first > stood, first: first), (moved: true, first: ended));
     },
   );
+
+  group("Given design page 24's providers, Fable's figure among Claude's,", () {
+    late FakeBackend backend;
+
+    setUp(() {
+      backend = FakeBackend(machine: ProvidersDrawn.machine);
+    });
+
+    testWidgets("when Claude's Providers opens on the desktop, "
+        'then every icon button in it stands under one tip alone.', (
+      tester,
+    ) async {
+      await showDesktop(tester, backend);
+
+      await openProvidersPanel(tester, Glyphs.claude);
+
+      expect(notTippedOnce(tester), isEmpty);
+    });
+
+    testWidgets(
+      "when Claude's Providers opens with a screen reader on, "
+      'then its add button and its eye each say their name once, with no tip repeating it.',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        await showDesktop(tester, backend);
+
+        await openProvidersPanel(tester, Glyphs.claude);
+
+        final add = tester
+            .getSemantics(
+              inProvidersPanel(find.bySemanticsLabel('Add a subscription')),
+            )
+            .getSemanticsData();
+        final eye = tester
+            .getSemantics(
+              inProvidersPanel(
+                find.bySemanticsLabel('Hide from the status bar'),
+              ),
+            )
+            .getSemanticsData();
+        semantics.dispose();
+
+        expect(
+          (add.label, add.tooltip, eye.label, eye.tooltip),
+          ('Add a subscription', '', 'Hide from the status bar', ''),
+        );
+      },
+    );
+  });
 }

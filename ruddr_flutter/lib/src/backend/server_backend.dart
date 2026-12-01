@@ -2918,8 +2918,15 @@ final class ServerBackend implements Backend {
       _refusedIn(() => _api.resetUsage(wireKindOf(agent)));
 
   @override
-  Future<void> addSubscription({required String name, required String token}) =>
-      _refusedIn(() => _api.addSubscription(name, token));
+  Future<void> addSubscription({
+    required String name,
+    required String token,
+    required SubscriptionPlan plan,
+  }) => _refusedIn(() => _api.addSubscription(name, token, wirePlanOf(plan)));
+
+  @override
+  Future<void> setSubscriptionPlan(int id, SubscriptionPlan plan) =>
+      _refusedIn(() => _api.setSubscriptionPlan(id, wirePlanOf(plan)));
 
   /// Each opening of `calls.watch` sends the newest of [places] at once,
   /// since the server routes each call by where the app is, then each place

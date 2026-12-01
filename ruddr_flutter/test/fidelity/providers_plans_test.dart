@@ -1,0 +1,265 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
+import 'package:ruddr_flutter/src/model/machine.dart';
+import 'package:ruddr_flutter/src/shell/bar_models.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuPanel;
+
+import '../support/captures.dart';
+import '../support/decision_panel.dart' show wordsIn;
+import '../support/keys.dart' show tipSays;
+import '../support/machine.dart';
+import '../support/machine_fixtures.dart';
+import '../support/system.dart';
+import '../support/templates.dart' show buttonSaying;
+import '../support/threads.dart' show restOn;
+import 'machine_test.dart' show showSearchWithMachine;
+
+// Captures of Providers and the status bar with two subscriptions weighed
+// by their plans (A167), for the coordinator to hold to the providers page
+// (design/subscriptions/providers.html): `#folded` after the move, before
+// it, and with Fable's eye off; `#bar` with its tip, and Fable hidden;
+// `#open` opened per subscription, and Add with its plan; and `#codex`'s
+// Reset now with nothing used.
+
+/// This device keeping Fable's figure off the status bar.
+final fableHidden = [
+  barModelsHiddenAtStartProvider.overrideWithValue({
+    (AgentKind.claude, 'Fable'),
+  }),
+];
+
+/// Design page 24's PC with Codex's week all left, as just after a reset,
+/// and Claude's subscriptions after the move.
+Machine codexAllLeft() {
+  final machine = PlansDrawn.machineWith();
+  return machine.copyWith(
+    remaining: [
+      for (final window in machine.remaining)
+        if (window.vendor == AgentKind.codex)
+          UsageWindow(
+            vendor: AgentKind.codex,
+            kind: window.kind,
+            usedPercent: 0,
+            resetsAt: window.resetsAt,
+            minutes: window.minutes,
+            readAt: window.readAt,
+          )
+        else
+          window,
+    ],
+  );
+}
+
+void main() {
+  testWidgets(
+    "Given Search's chat with Claude's subscriptions after the move, Main on Ultra out of its week and Second on Max, in the light theme, "
+    'when Providers opens from Claude and the window is captured, '
+    "then the capture shows Claude's one row, its week 33% left in all with Main back Mon 12:31.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showSearchWithMachine(tester, PlansDrawn.machineWith());
+
+      await openProvidersPanel(tester, Glyphs.claude);
+      await captureWindow(tester, 'providers-folded-fa.light');
+
+      expect(
+        inProvidersPanel(find.text('Main back Mon 12:31')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Search's chat with Claude's subscriptions before the move, Main on Ultra with 1% of its week left and Second on Max, in the light theme, "
+    'when Providers opens from Claude and the window is captured, '
+    "then the capture shows Claude's one row with its week first, no 5 hours over it.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showSearchWithMachine(
+        tester,
+        PlansDrawn.machineWith(PlansDrawn.before),
+      );
+
+      await openProvidersPanel(tester, Glyphs.claude);
+      await captureWindow(tester, 'providers-folded-fb.light');
+
+      expect(wordsOfVendor(tester, 'Claude').sublist(0, 4), [
+        'Claude',
+        '2 subscriptions · read 2 min ago',
+        'Week',
+        '33% left',
+      ]);
+    },
+  );
+
+  testWidgets(
+    "Given Search's chat with Claude's subscriptions after the move, Fable kept off the status bar, in the light theme, "
+    'when Providers opens from Claude and the window is captured, '
+    "then the capture shows Fable's eye crossed.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showSearchWithMachine(
+        tester,
+        PlansDrawn.machineWith(),
+        overrides: fableHidden,
+      );
+
+      await openProvidersPanel(tester, Glyphs.claude);
+      await captureWindow(tester, 'providers-folded-fo.light');
+
+      expect(iconInProviders('Show on the status bar'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "Given Search's chat with Claude's subscriptions after the move, in the light theme, "
+    "when the pointer rests on the status bar's Claude and the window is captured, "
+    "then the capture shows its tip saying Claude's 2 subscriptions have 33% of the week left in all.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showSearchWithMachine(tester, PlansDrawn.machineWith());
+
+      await restOn(tester, barFigure(Glyphs.claude));
+      await captureWindow(tester, 'providers-bar-fix.light');
+
+      expect(
+        tipSays(
+          barFigure(Glyphs.claude),
+          "Claude, 2 subscriptions: 33% of the week left in all · Second's resets Sun 02:31, Main's Mon 12:31",
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Search's chat with Claude's subscriptions after the move, Fable kept off the status bar, in the light theme, "
+    "when the pointer rests on the status bar's Claude and the window is captured, "
+    "then the capture shows the status bar's Claude with its week and its 5 hours, no Fable after them, and its tip.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showSearchWithMachine(
+        tester,
+        PlansDrawn.machineWith(),
+        overrides: fableHidden,
+      );
+
+      await restOn(tester, barFigure(Glyphs.claude));
+      await captureWindow(tester, 'providers-bar-hid.light');
+
+      expect(barWords(tester).sublist(0, 6), [
+        '33%',
+        '1d 12h',
+        '·',
+        '91%',
+        '5 h',
+        "Claude, 2 subscriptions: 33% of the week left in all · Second's resets Sun 02:31, Main's Mon 12:31",
+      ]);
+    },
+  );
+
+  testWidgets(
+    "Given Search's chat with Claude's subscriptions after the move, in the light theme, "
+    'when Providers opens from Claude, its head opens it per subscription, and the window is captured, '
+    "then the capture shows Providers opened per subscription, Main's head saying none until Mon 12:31.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showSearchWithMachine(tester, PlansDrawn.machineWith());
+      await openProvidersPanel(tester, Glyphs.claude);
+
+      await tapInProviders(tester, inProvidersPanel(find.text('Claude')));
+      await captureWindow(tester, 'providers-open-fix.light');
+
+      expect(
+        inProvidersPanel(find.text('none until Mon 12:31')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Search's chat with Claude's subscriptions after the move, in the dark theme, "
+    'when Providers opens from Claude, its head opens it per subscription, and the window is captured, '
+    "then the capture shows Providers opened per subscription, Main's head saying none until Mon 12:31.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showSearchWithMachine(tester, PlansDrawn.machineWith());
+      await openProvidersPanel(tester, Glyphs.claude);
+
+      await tapInProviders(tester, inProvidersPanel(find.text('Claude')));
+      await captureWindow(tester, 'providers-open-fix.dark');
+
+      expect(
+        inProvidersPanel(find.text('none until Mon 12:31')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Search's chat with Claude's subscriptions after the move, in the light theme, "
+    "when Second's plan chip is clicked in Providers opened per subscription, and the window is captured, "
+    "then the capture shows the plan's menu, with Pro, Max and Ultra.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showSearchWithMachine(tester, PlansDrawn.machineWith());
+      await openProvidersPanel(tester, Glyphs.claude);
+      await tapInProviders(tester, inProvidersPanel(find.text('Claude')));
+
+      await tapInProviders(tester, inProvidersPanel(find.text('Max')));
+      await captureWindow(tester, 'providers-open-plan.light');
+
+      expect(wordsIn(tester, find.byType(MenuPanel)), ['Pro', 'Max', 'Ultra']);
+    },
+  );
+
+  testWidgets(
+    "Given Search's chat with Claude's subscriptions after the move, in the light theme, "
+    'when Add a subscription opens with Third, its token and Max, and the window is captured, '
+    'then the capture shows Add on, its plan picked.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showSearchWithMachine(tester, PlansDrawn.machineWith());
+      await openProvidersPanel(tester, Glyphs.claude);
+
+      await tapInProviders(tester, addSubscriptionButton);
+      await typeSubscription(
+        tester,
+        name: 'Third',
+        token: 'sk-ant-oat01-capture',
+      );
+      await tapInProviders(tester, inProvidersPanel(find.text('Max')));
+      await captureWindow(tester, 'providers-open-add.light');
+
+      expect(
+        tester.widget<Button>(inAdding(buttonSaying('Add'))).onPressed,
+        isNotNull,
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Search's chat with Codex's week all left, as just after a reset, in the light theme, "
+    'when Providers opens from Codex, the pointer rests on Reset now, and the window is captured, '
+    "then the capture shows Reset now's tip saying Nothing to reset.",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showSearchWithMachine(tester, codexAllLeft());
+      await openProvidersPanel(tester, Glyphs.codex);
+
+      await restOn(tester, inProvidersPanel(buttonSaying('Reset now')));
+      await captureWindow(tester, 'providers-codex-fix.light');
+
+      expect(
+        tipSays(
+          inProvidersPanel(buttonSaying('Reset now')),
+          'Nothing to reset',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+}

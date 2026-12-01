@@ -329,4 +329,67 @@ void main() {
       );
     });
   });
+
+  test(
+    "Given Main on Ultra with 1% of its week left, and Second with no plan set and 97% of its week left, "
+    "when Claude's subscriptions are folded, "
+    "then the week reads 9% left in all, Second's weighed as Pro's until its plan is set.",
+    () {
+      final folded = combinedOf(
+        PlansDrawn.machineWith([
+          PlansDrawn.mainWith(weekUsed: 99),
+          PlansDrawn.secondWith(hoursUsed: 0, weekUsed: 3, plan: null),
+        ]),
+      );
+
+      expect(
+        folded.firstWhere((window) => window.name == 'Week').left.shown,
+        9,
+      );
+    },
+  );
+
+  test(
+    'Given Main on Pro with half its five hours and half its week left, and Second on Max out of its five hours alone, its last reading of them at 40% used, with 80% of its week left, '
+    "when Claude's subscriptions are folded, "
+    "then the 5 hours read 8% left in all, Second's counting none, and the week 75%, Second's counting its week's room.",
+    () {
+      final folded = combinedOf(
+        PlansDrawn.machineWith([
+          Subscription(
+            name: 'Main',
+            login: true,
+            plan: SubscriptionPlan.pro,
+            windows: [
+              PlansDrawn.fiveHours(50),
+              PlansDrawn.window(
+                UsageWindowKind.week,
+                50,
+                PlansDrawn.mainResets,
+              ),
+            ],
+          ),
+          Subscription(
+            name: 'Second',
+            id: 1,
+            plan: SubscriptionPlan.max,
+            windows: [
+              PlansDrawn.fiveHours(40),
+              PlansDrawn.window(
+                UsageWindowKind.week,
+                20,
+                PlansDrawn.secondResets,
+              ),
+            ],
+            outUntil: PlansDrawn.hoursReset,
+          ),
+        ]),
+      );
+
+      expect(
+        [for (final window in folded) (window.name, window.left.shown)],
+        [('5 h', 8), ('Week', 75)],
+      );
+    },
+  );
 }

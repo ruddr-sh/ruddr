@@ -52,15 +52,21 @@ void main() {
       backend = FakeBackend(machine: MachinePage.drawn);
     });
 
+    // The 5 hours follow Claude's week while Providers shows their row (the
+    // providers page's `#bar`, n4), where the shell page drew the week and
+    // Fable's alone.
     testWidgets(
       'when the window opens, '
-      "then the status bar reads Claude's 39% with 2d 18h and Fable's 71% after a dot, Codex's 28% with 2d 16h, then CPU's 48%, RAM's 55% and Disk's 87%, with no Remaining.",
+      "then the status bar reads Claude's 39% with 2d 18h, its 5 hours' 66% and Fable's 71% each after a dot, Codex's 28% with 2d 16h, then CPU's 48%, RAM's 55% and Disk's 87%, with no Remaining.",
       (tester) async {
         await showDesktop(tester, backend);
 
         expect(barWords(tester), [
           '39%',
           '2d 18h',
+          '·',
+          '66%',
+          '5 h',
           '·',
           '71%',
           'Fable',
@@ -127,12 +133,14 @@ void main() {
 
         final palette = paletteOf(tester);
         expect([
-          for (final text in ['48%', '55%', '87%', '39%', '71%', '28%'])
+          for (final text in ['48%', '55%', '87%', '39%', '66%', '71%', '28%'])
             colourOnBar(tester, text),
         ], everyElement(palette.ink));
         expect([
-          for (final text in ['2d 18h', '·', 'Fable', '2d 16h'])
+          for (final text in ['2d 18h', '5 h', 'Fable', '2d 16h'])
             colourOnBar(tester, text),
+          for (final dot in tester.widgetList<Text>(onBar(find.text('·'))))
+            dot.style?.color,
         ], everyElement(palette.ink3));
       },
     );
@@ -371,7 +379,7 @@ void main() {
 
     testWidgets(
       'when you click Claude, '
-      "then the Providers panel reads Claude's five hours, its week and Fable's own and Add a subscription, then Codex's week, each with its share left and when it resets, under each vendor read a minute ago.",
+      "then the Providers panel reads Claude's five hours, its week and Fable's own, then Codex's week, each with its share left and when it resets, under each vendor read a minute ago.",
       (tester) async {
         await showDesktop(tester, backend);
 
@@ -390,7 +398,6 @@ void main() {
           'Fable',
           '71% left',
           'resets in 2d 18h',
-          'Add a subscription',
           'Codex',
           'read 1 min ago',
           'Week',
@@ -676,7 +683,7 @@ void main() {
 
     testWidgets(
       'when you click Claude, '
-      "then each vendor says it has no reading yet, its week reading – on an empty bar with no pace mark and no reset, Claude's with Add a subscription under it.",
+      "then each vendor says it has no reading yet, its week reading – on an empty bar with no pace mark and no reset.",
       (tester) async {
         await showDesktop(tester, backend);
 
@@ -688,7 +695,6 @@ void main() {
           'no reading yet',
           'Week',
           '–',
-          'Add a subscription',
           'Codex',
           'no reading yet',
           'Week',

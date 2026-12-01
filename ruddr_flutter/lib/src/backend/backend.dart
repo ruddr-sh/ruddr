@@ -1171,10 +1171,20 @@ abstract interface class Backend {
   Future<void> resetUsage(AgentKind agent);
 
   /// Adds a Claude subscription (S203; subscriptions.md, *Providers*), by
-  /// its [name] and its [token] from `claude setup-token`: the server checks
-  /// the token once, and the new subscription comes on [watchMachine]. A
-  /// token it refuses is [Refused], with why.
-  Future<void> addSubscription({required String name, required String token});
+  /// its [name], its [token] from `claude setup-token` and its [plan]
+  /// (S222), which a token can't say: the server checks the token once, and
+  /// the new subscription comes on [watchMachine]. A token it refuses is
+  /// [Refused], with why.
+  Future<void> addSubscription({
+    required String name,
+    required String token,
+    required SubscriptionPlan plan,
+  });
+
+  /// Sets Claude's subscription [id]'s plan to [plan] (S222), as its row
+  /// changes it: [watchMachine] tells the new one. One the server refuses,
+  /// as a subscription removed meanwhile, is [Refused].
+  Future<void> setSubscriptionPlan(int id, SubscriptionPlan plan);
 
   /// Each call made while the app watches (SPEC §24; calls.md), from
   /// [places], where the app is: it sends one at once, at each change and

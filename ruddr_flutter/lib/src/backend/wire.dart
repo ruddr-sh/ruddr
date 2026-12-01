@@ -1570,8 +1570,22 @@ Subscription? subscriptionOf(wire.ProviderSubscription subscription) {
     outUntil: subscription.outUntil,
     weekOutUntil: subscription.weekOutUntil,
     startsNew: subscription.startsNew ?? false,
+    plan: switch (subscription.plan) {
+      wire.SubscriptionPlan.pro => SubscriptionPlan.pro,
+      wire.SubscriptionPlan.max => SubscriptionPlan.max,
+      wire.SubscriptionPlan.ultra => SubscriptionPlan.ultra,
+      // Unset, or a plan a newer server names: none.
+      wire.SubscriptionPlan.unknown || null => null,
+    },
   );
 }
+
+/// [plan] as the server takes it (S222).
+wire.SubscriptionPlan wirePlanOf(SubscriptionPlan plan) => switch (plan) {
+  SubscriptionPlan.pro => wire.SubscriptionPlan.pro,
+  SubscriptionPlan.max => wire.SubscriptionPlan.max,
+  SubscriptionPlan.ultra => wire.SubscriptionPlan.ultra,
+};
 
 /// [window] as the window shows it, or null for one it can't: a vendor or a
 /// kind it doesn't know, no share, or a model's window with no name.

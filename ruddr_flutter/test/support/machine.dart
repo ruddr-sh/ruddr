@@ -10,9 +10,10 @@ import 'package:ruddr_flutter/src/shell/machine_panel.dart';
 import 'package:ruddr_flutter/src/shell/providers_panel.dart';
 import 'package:ruddr_flutter/src/shell/status_bar.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
-import 'package:ruddr_flutter/src/widgets/chips.dart' show TabMark;
+import 'package:ruddr_flutter/src/widgets/chips.dart' show HeaderChip, TabMark;
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/hold_button.dart';
+import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuPanel;
 import 'package:ruddr_flutter/src/widgets/share_bar.dart';
 
 import 'app.dart';
@@ -21,6 +22,7 @@ import 'decision_panel.dart' show wordsIn;
 import 'machine_fixtures.dart';
 import 'motion.dart';
 import 'phone.dart';
+import 'templates.dart' show iconButtonSaying;
 
 // The status bar, its Providers and Machine panels and the phone's foot, as
 // their tests open them and read them.
@@ -125,6 +127,26 @@ List<String> wordsOfVendor(WidgetTester tester, String vendor) {
       ? words.sublist(codex)
       : words.sublist(words.indexOf(vendor), codex);
 }
+
+/// The icon button in Providers whose tip, and label, says [label], as
+/// Claude's + (Add a subscription) or a model's eye.
+Finder iconInProviders(String label) =>
+    inProvidersPanel(iconButtonSaying(label));
+
+/// Claude's + in Providers' head, Add a subscription.
+final addSubscriptionButton = iconInProviders('Add a subscription');
+
+/// What [finder] finds in Add a subscription.
+Finder inAdding(Finder finder) =>
+    find.descendant(of: find.byType(AddSubscription), matching: finder);
+
+/// What [finder] finds in a plan's menu, over the window.
+Finder inPlanMenu(Finder finder) =>
+    find.descendant(of: find.byType(MenuPanel), matching: finder);
+
+/// A token's plan chip in Providers opened per subscription, whatever it
+/// reads: Main's plan is its login's, and only Second's row has one.
+final planChip = inProvidersPanel(find.byType(HeaderChip));
 
 /// Add a subscription's field labelled [label], as Its name or Its token.
 Finder subscriptionField(String label) => find.descendant(
@@ -254,6 +276,16 @@ Future<void> openMachinePanel(WidgetTester tester, Finder finder) async {
 /// its end.
 Future<void> openProvidersPanel(WidgetTester tester, GlyphData vendor) =>
     openMachinePanel(tester, barFigure(vendor));
+
+/// [text], as a figure's words, in the status bar itself, outside the
+/// panels over it, whose rows can read the same.
+Finder barText(String text) => find.byElementPredicate(
+  (element) =>
+      element.widget is Text &&
+      (element.widget as Text).data == text &&
+      element.findAncestorWidgetOfExactType<StatusBar>() != null &&
+      element.findAncestorWidgetOfExactType<BarPanel>() == null,
+);
 
 /// [glyph]'s figure in the status bar itself, outside the panels over it,
 /// whose tiles and vendors draw the same marks.

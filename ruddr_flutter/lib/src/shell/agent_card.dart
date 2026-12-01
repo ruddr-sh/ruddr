@@ -41,7 +41,7 @@ final keptPicksProvider = NotifierProvider<KeptPicks, Map<ChatId, RunsOn>>(
   KeptPicks.new,
 );
 
-class KeptPicks extends KeptAsks<RunsOn> {
+class KeptPicks extends KeptAsks<ChatId, RunsOn> {
   /// Has [chat]'s agent run on [runsOn] ([Backend.pick]).
   void pick(ChatId chat, RunsOn runsOn) => ask(
     chat,
@@ -57,7 +57,7 @@ final keptRolesProvider = NotifierProvider<KeptRoles, Map<ChatId, TakenRole>>(
   KeptRoles.new,
 );
 
-class KeptRoles extends KeptAsks<TakenRole> {
+class KeptRoles extends KeptAsks<ChatId, TakenRole> {
   /// Gives [chat] [role], a role's name or null for none
   /// ([Backend.setRole]): its agent takes it at its next idle moment, or as
   /// it resumes; its own role again calls off one waiting.
@@ -77,7 +77,7 @@ final keptSubscriptionsProvider =
       KeptSubscriptions.new,
     );
 
-class KeptSubscriptions extends KeptAsks<String> {
+class KeptSubscriptions extends KeptAsks<ChatId, String> {
   /// Has [chat]'s agent move to [subscription] at its next rest
   /// ([Backend.pickSubscription]).
   void pick(ChatId chat, Subscription subscription) => ask(
@@ -95,7 +95,7 @@ final keptPinsProvider = NotifierProvider<KeptPins, Map<ChatId, bool>>(
   KeptPins.new,
 );
 
-class KeptPins extends KeptAsks<bool> {
+class KeptPins extends KeptAsks<ChatId, bool> {
   /// Pins [chat] to the subscription its agent runs on, or, not [pinned],
   /// unpins it ([Backend.pinSubscription]).
   void pin(ChatId chat, {required bool pinned}) => ask(

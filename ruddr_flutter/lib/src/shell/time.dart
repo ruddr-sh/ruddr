@@ -291,9 +291,10 @@ String waitLabel(DateTime at, DateTime now) {
   return spanLabel(waited);
 }
 
-/// When [waitLabel] of [at] next changes after [now]: at the next whole
-/// minute it has waited within the hour, then at the next whole hour, then
-/// at the next whole day.
+/// When [waitLabel] of [at] next changes after [now], and [spanLabel] of
+/// the time since [at] with it: at the next whole minute it has waited
+/// within the hour, then at the next whole hour, then at the next whole
+/// day.
 DateTime waitLabelChanges(DateTime at, DateTime now) {
   final waited = now.difference(at);
   final step = waited < const Duration(hours: 1)

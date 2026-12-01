@@ -6979,8 +6979,9 @@ class FakeBackend implements Backend {
     );
   }
 
-  /// The subscriptions added, by name and token, in order.
-  final addedSubscriptions = <({String name, String token})>[];
+  /// The subscriptions added, by name, token and plan, in order.
+  final addedSubscriptions =
+      <({String name, String token, SubscriptionPlan plan})>[];
 
   /// What adding a subscription waits for, while it's set, as from a
   /// server checking the token; and what it's refused with once that comes,
@@ -6988,18 +6989,19 @@ class FakeBackend implements Backend {
   Future<void>? subscriptionHeld;
   Refused? subscriptionRefusal;
 
-  /// Adds the subscription after Claude's others, with no chat on it yet
-  /// and its token ending a year on, as each watch of the machine is told;
-  /// with none before, Main comes first, the stored login. One refused adds
-  /// none.
+  /// Adds the subscription after Claude's others, on its plan, with the id
+  /// after theirs, no chat on it yet and its token ending a year on, as each
+  /// watch of the machine is told; with none before, Main comes first, the
+  /// stored login. One refused adds none.
   @override
   Future<void> addSubscription({
     required String name,
     required String token,
+    required SubscriptionPlan plan,
   }) async {
     if (subscriptionHeld case final held?) await held;
     if (subscriptionRefusal case final refusal?) throw refusal;
-    addedSubscriptions.add((name: name, token: token));
+    addedSubscriptions.add((name: name, token: token, plan: plan));
     final subscriptions = _machine.subscriptions;
     machine = _machine.copyWith(
       subscriptions: [
@@ -7019,8 +7021,47 @@ class FakeBackend implements Backend {
         ...subscriptions,
         Subscription(
           name: name,
+          id:
+              [for (final each in subscriptions) ?each.id].fold(0, math.max) +
+              1,
           tokenEnds: _clock.now().add(const Duration(days: 365)),
+          plan: plan,
         ),
+      ],
+    );
+  }
+
+  /// Each plan set on a subscription's row, by its id, in order.
+  final plansSet = <(int, SubscriptionPlan)>[];
+
+  /// What setting a plan is refused with, while it's set.
+  Refused? planRefusal;
+
+  /// Sets subscription [id]'s plan, as each watch of the machine is told.
+  /// One refused changes none.
+  @override
+  Future<void> setSubscriptionPlan(int id, SubscriptionPlan plan) async {
+    if (planRefusal case final refusal?) throw refusal;
+    plansSet.add((id, plan));
+    machine = _machine.copyWith(
+      subscriptions: [
+        for (final each in _machine.subscriptions)
+          if (each.id == id)
+            Subscription(
+              name: each.name,
+              id: each.id,
+              login: each.login,
+              windows: each.windows,
+              readAt: each.readAt,
+              chats: each.chats,
+              tokenEnds: each.tokenEnds,
+              outUntil: each.outUntil,
+              weekOutUntil: each.weekOutUntil,
+              startsNew: each.startsNew,
+              plan: plan,
+            )
+          else
+            each,
       ],
     );
   }

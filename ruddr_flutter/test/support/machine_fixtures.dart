@@ -245,6 +245,111 @@ abstract final class SubscriptionsDrawn {
   static final machine = machineWith();
 }
 
+/// The providers page's subscriptions (design/subscriptions/providers.html,
+/// `#folded`, `#open` and `#bar`), read a minute before the shell page's
+/// figures were: Main, the stored login on Ultra, with no five hours of its
+/// own, and Second, a token on Max, with 8 chats on it and new chats
+/// starting on it.
+abstract final class PlansDrawn {
+  /// When the page's figures were read.
+  static final now = MachinePage.readAt;
+
+  /// When both were read.
+  static final readAt = now.subtract(const Duration(minutes: 1));
+
+  /// When Main's week resets, and Second's, and Second's five hours.
+  static final mainResets = now.add(const Duration(days: 2, hours: 22));
+  static final secondResets = now.add(const Duration(days: 1, hours: 12));
+  static final hoursReset = now.add(const Duration(hours: 4, minutes: 33));
+
+  /// A window of Claude's of [kind], [usedPercent] used, resetting at
+  /// [resetsAt] after [minutes], read at [readAt].
+  static UsageWindow window(
+    UsageWindowKind kind,
+    double usedPercent,
+    DateTime resetsAt, {
+    String? name,
+    int minutes = ProvidersDrawn.week,
+  }) => UsageWindow(
+    vendor: AgentKind.claude,
+    kind: kind,
+    name: name,
+    usedPercent: usedPercent,
+    resetsAt: resetsAt,
+    minutes: minutes,
+    readAt: readAt,
+  );
+
+  /// Second's five hours, [usedPercent] used.
+  static UsageWindow fiveHours(double usedPercent) => window(
+    UsageWindowKind.fiveHours,
+    usedPercent,
+    hoursReset,
+    minutes: 5 * 60,
+  );
+
+  /// Main, on Ultra: its week [weekUsed] used and Fable's own all left,
+  /// out of its week until it resets while [out].
+  static Subscription mainWith({required double weekUsed, bool out = false}) =>
+      Subscription(
+        name: 'Main',
+        login: true,
+        plan: SubscriptionPlan.ultra,
+        windows: [
+          window(UsageWindowKind.week, weekUsed, mainResets),
+          window(UsageWindowKind.model, 0, mainResets, name: 'Fable'),
+        ],
+        readAt: readAt,
+        chats: out ? 0 : 8,
+        outUntil: out ? mainResets : null,
+        weekOutUntil: out ? mainResets : null,
+        startsNew: !out,
+      );
+
+  /// Second, the subscription with id 1, on [plan], Max as drawn, or none
+  /// set: its five hours [hoursUsed] used and its week [weekUsed], read at
+  /// [readAt], a minute before the page's figures unless given, with 8
+  /// chats on it and new chats starting on it while [on].
+  static Subscription secondWith({
+    required double hoursUsed,
+    required double weekUsed,
+    SubscriptionPlan? plan = SubscriptionPlan.max,
+    DateTime? readAt,
+    bool on = true,
+  }) => Subscription(
+    name: 'Second',
+    id: 1,
+    plan: plan,
+    windows: [
+      fiveHours(hoursUsed),
+      window(UsageWindowKind.week, weekUsed, secondResets),
+    ],
+    readAt: readAt ?? PlansDrawn.readAt,
+    chats: on ? 8 : 0,
+    tokenEnds: now.add(const Duration(days: 365)),
+    startsNew: on,
+  );
+
+  /// After the move (`#folded`'s "After it"): Main out of its week, and
+  /// Second with 91% of its five hours and 99% of its week left.
+  static final after = [
+    mainWith(weekUsed: 100, out: true),
+    secondWith(hoursUsed: 9, weekUsed: 1),
+  ];
+
+  /// Before it ("Before the move"): Main with 1% of its week left and new
+  /// chats on it, and Second with all its five hours and 97% of its week.
+  static final before = [
+    mainWith(weekUsed: 99),
+    secondWith(hoursUsed: 0, weekUsed: 3, on: false),
+  ];
+
+  /// The PC with the providers of design page 24, and Claude's
+  /// [subscriptions], after the move unless given.
+  static Machine machineWith([List<Subscription>? subscriptions]) =>
+      ProvidersDrawn.machine.copyWith(subscriptions: subscriptions ?? after);
+}
+
 /// Design page 24's machines (design/machine/index.html, `#d-cpu` to
 /// `#d-macdisk`): a PC with WSL and a Mac, read when the shell page's
 /// figures were ([MachinePage.readAt]), with who holds their memory and

@@ -89,7 +89,7 @@ final keptPausesProvider = NotifierProvider<KeptPauses, Map<ChatId, bool>>(
   KeptPauses.new,
 );
 
-class KeptPauses extends KeptAsks<bool> {
+class KeptPauses extends KeptAsks<ChatId, bool> {
   /// Pauses [chat]'s agent once its turn ends (SPEC §21).
   void pause(ChatId chat) => ask(
     chat,

@@ -2345,9 +2345,22 @@ class FakeApi implements ServerApi {
   Object? subscriptionFailure;
 
   @override
-  Future<void> addSubscription(String name, String token) async {
-    calls.add(['addSubscription', name, token]);
+  Future<void> addSubscription(
+    String name,
+    String token,
+    wire.SubscriptionPlan plan,
+  ) async {
+    calls.add(['addSubscription', name, token, plan]);
     if (subscriptionFailure case final failure?) throw failure;
+  }
+
+  /// What `machine.setSubscriptionPlan()` throws, while it's set.
+  Object? planFailure;
+
+  @override
+  Future<void> setSubscriptionPlan(int id, wire.SubscriptionPlan plan) async {
+    calls.add(['setSubscriptionPlan', id, plan]);
+    if (planFailure case final failure?) throw failure;
   }
 
   /// Sends [event] on the disk's stream opened last, and lets it arrive.

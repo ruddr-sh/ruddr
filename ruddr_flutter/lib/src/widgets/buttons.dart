@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/material.dart';
 
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import 'glyph.dart';
@@ -110,11 +111,13 @@ class _InkIconButtonState extends State<InkIconButton> {
 }
 
 /// A button that is its icon alone, on no ground until hovered (app.css's
-/// `.btn.icon.ghost`, small as `.btn.sm.icon.ghost`). With nothing to do it
-/// is drawn faded (`.btn.off`). Every one has its tip (navigation.md, rule
-/// 1; L270), through the app's one [Tip]: its [label], or the [tip] given,
-/// with the [keys] that do what it does, on hover on the desktop and on a
-/// long press on the phone.
+/// `.btn.icon.ghost`, small as `.btn.sm.icon.ghost`), [on] on the accent's
+/// soft ground. With nothing to do it is drawn faded (`.btn.off`). Another
+/// [glyph] cross-fades in as it turns, as a model's eye does in Providers
+/// (motion.md: a small change of state). Every one has its tip
+/// (navigation.md, rule 1; L270), through the app's one [Tip]: its [label],
+/// or the [tip] given, with the [keys] that do what it does, on hover on the
+/// desktop and on a long press on the phone.
 class IconButtonGhost extends StatefulWidget {
   const IconButtonGhost({
     super.key,
@@ -210,13 +213,19 @@ class _IconButtonGhostState extends State<IconButtonGhost> {
                         ),
                         borderRadius: BorderRadius.circular(Radii.control),
                       ),
-                      child: Glyph(
-                        widget.glyph,
-                        size: widget.small ? 14 : 16,
-                        color: Color.lerp(
-                          widget.color ?? palette.ink2,
-                          palette.ink,
-                          on,
+                      child: AnimatedSwitcher(
+                        duration: Motion.of(context).short,
+                        switchInCurve: Motion.curve,
+                        switchOutCurve: Motion.reverseCurve,
+                        child: Glyph(
+                          widget.glyph,
+                          key: ValueKey(widget.glyph),
+                          size: widget.small ? 14 : 16,
+                          color: Color.lerp(
+                            widget.color ?? palette.ink2,
+                            palette.ink,
+                            on,
+                          ),
                         ),
                       ),
                     ),

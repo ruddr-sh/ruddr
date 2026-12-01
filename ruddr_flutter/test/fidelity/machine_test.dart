@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
@@ -12,7 +13,6 @@ import '../support/machine_fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
-import '../support/templates.dart' show buttonSaying;
 import '../support/threads.dart' show restOn;
 
 /// The shell page's chats with Search's thread, and [machine].
@@ -23,9 +23,14 @@ FakeBackend pageBackend(Machine machine) => FakeBackend(
 );
 
 /// Starts the app as a desktop drawing on the page's chats and [machine],
-/// and opens Search, as the page's chat and machine states draw it.
-Future<void> showSearchWithMachine(WidgetTester tester, Machine machine) async {
-  await showDesktop(tester, pageBackend(machine));
+/// with [overrides], as what this device kept, and opens Search, as the
+/// page's chat and machine states draw it.
+Future<void> showSearchWithMachine(
+  WidgetTester tester,
+  Machine machine, {
+  List<Override> overrides = const [],
+}) async {
+  await showDesktop(tester, pageBackend(machine), overrides: overrides);
   openChat(tester, ChatState.search.id);
   // Design pages' agent works and its avatar never comes to rest, so the
   // capture waits out the rest's motion instead.
@@ -211,7 +216,7 @@ void main() {
       setSystemBrightness(tester, Brightness.light);
       await showSearchWithMachine(tester, ProvidersDrawn.machine);
       await openProvidersPanel(tester, Glyphs.claude);
-      await tapInProviders(tester, buttonSaying('Add a subscription'));
+      await tapInProviders(tester, addSubscriptionButton);
       await typeSubscription(
         tester,
         name: 'Second',
@@ -232,7 +237,7 @@ void main() {
       setSystemBrightness(tester, Brightness.dark);
       await showSearchWithMachine(tester, ProvidersDrawn.machine);
       await openProvidersPanel(tester, Glyphs.claude);
-      await tapInProviders(tester, buttonSaying('Add a subscription'));
+      await tapInProviders(tester, addSubscriptionButton);
       await typeSubscription(
         tester,
         name: 'Second',

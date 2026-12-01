@@ -269,6 +269,54 @@ void main() {
     );
 
     test(
+      "when a reading comes with Claude's Main on Ultra, Second on Max, Third on a plan this app doesn't know and Fourth with none set, "
+      'then the machine has Main on Ultra, Second on Max, and Third and Fourth with no plan.',
+      () async {
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              providers: [
+                wire.ProviderReading(
+                  vendor: wire.AgentKind.claude,
+                  subscriptions: [
+                    wire.ProviderSubscription(
+                      name: 'Main',
+                      plan: wire.SubscriptionPlan.ultra,
+                    ),
+                    wire.ProviderSubscription(
+                      id: 1,
+                      name: 'Second',
+                      plan: wire.SubscriptionPlan.max,
+                    ),
+                    wire.ProviderSubscription(
+                      id: 2,
+                      name: 'Third',
+                      plan: wire.SubscriptionPlan.unknown,
+                    ),
+                    wire.ProviderSubscription(id: 3, name: 'Fourth'),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+
+        expect(
+          [
+            for (final each in machines.said.single.subscriptions)
+              (each.name, each.plan),
+          ],
+          [
+            ('Main', SubscriptionPlan.ultra),
+            ('Second', SubscriptionPlan.max),
+            ('Third', null),
+            ('Fourth', null),
+          ],
+        );
+      },
+    );
+
+    test(
       "when a reading comes with Codex's week beside windows of a kind or a vendor the app doesn't know, one with no share and a model's with no name, "
       "then the machine has Codex's week alone.",
       () async {
@@ -847,17 +895,55 @@ void main() {
   });
 
   test('Given the machine, '
-      'when you add Second with its token, '
-      'then the server is given its name and its token.', () async {
+      'when you add Second on Max with its token, '
+      'then the server is given its name, its token and its plan.', () async {
     final api = FakeApi();
 
-    await backendOver(
-      api,
-    ).addSubscription(name: 'Second', token: 'sk-ant-oat01-probe');
+    await backendOver(api).addSubscription(
+      name: 'Second',
+      token: 'sk-ant-oat01-probe',
+      plan: SubscriptionPlan.max,
+    );
 
     expect(api.calls, [
-      ['addSubscription', 'Second', 'sk-ant-oat01-probe'],
+      [
+        'addSubscription',
+        'Second',
+        'sk-ant-oat01-probe',
+        wire.SubscriptionPlan.max,
+      ],
     ]);
+  });
+
+  test('Given Second, the subscription with id 2, '
+      'when its plan is set to Ultra, '
+      "then the server is given Second's id and Ultra.", () async {
+    final api = FakeApi();
+
+    await backendOver(api).setSubscriptionPlan(2, SubscriptionPlan.ultra);
+
+    expect(api.calls, [
+      ['setSubscriptionPlan', 2, wire.SubscriptionPlan.ultra],
+    ]);
+  });
+
+  test('Given Second, the subscription with id 2, removed on another device, '
+      'when its plan is set to Ultra, '
+      "then it fails as the server's refusal, in its words.", () async {
+    final api = FakeApi()
+      ..planFailure = wire.AgentException(
+        kind: wire.AgentErrorKind.notFound,
+        message: 'no subscription 2',
+      );
+
+    final failure = await backendOver(api)
+        .setSubscriptionPlan(2, SubscriptionPlan.ultra)
+        .then<Object?>((_) => null, onError: (Object error) => error);
+
+    expect(switch (failure) {
+      Refused(:final reason) => reason,
+      _ => failure,
+    }, 'no subscription 2');
   });
 
   test('Given a token Claude refuses, '
@@ -870,7 +956,11 @@ void main() {
       );
 
     final failure = await backendOver(api)
-        .addSubscription(name: 'Second', token: 'sk-ant-oat01-wrong')
+        .addSubscription(
+          name: 'Second',
+          token: 'sk-ant-oat01-wrong',
+          plan: SubscriptionPlan.max,
+        )
         .then<Object?>((_) => null, onError: (Object error) => error);
 
     expect(switch (failure) {

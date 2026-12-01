@@ -12,6 +12,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/chips.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
@@ -19,8 +20,10 @@ import '../widgets/share_bar.dart';
 import '../widgets/tip.dart';
 import '../widgets/view_swap.dart';
 import '../widgets/whole_pixels.dart';
+import 'bar_models.dart';
 import 'bar_panel.dart';
 import 'chat_area.dart' show viewRise;
+import 'kept_asks.dart';
 import 'machine_state.dart';
 import 'on_its_way.dart' show whyOf;
 import 'status_bar.dart' show markOf;
@@ -110,7 +113,9 @@ class _Vendors extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final machine = ref
-        .watch(machineProvider.select((reading) => _Read(reading.value)))
+        .watch(
+          machineProvider.select((reading) => VendorsReading(reading.value)),
+        )
         .machine;
     final now = useTime(
       ref.watch(clockProvider),
@@ -156,67 +161,47 @@ class _Vendors extends HookConsumerWidget {
       if (next == null || at.isBefore(next!)) next = at;
     }
 
+    // A "read N min ago" counts the minutes from its own reading.
+    for (final reading in machine.providers) {
+      if (reading.readAt case final read?) take(waitLabelChanges(read, now));
+    }
     for (final subscription in machine.subscriptions) {
       final windows = Machine(remaining: subscription.windows);
       if (nextResetChange(windows, now) case final reset?) take(reset);
       if (subscription.tokenEnds case final ends?) {
-        final announced = ends.subtract(tokenAnnounced);
-        if (announced.isAfter(now)) take(announced);
+        for (final at in [
+          ends.subtract(tokenShown),
+          ends.subtract(tokenAnnounced),
+          ends,
+        ]) {
+          if (at.isAfter(now)) take(at);
+        }
       }
-    }
-    if (machine.providers.any((reading) => reading.readAt != null) ||
-        machine.subscriptions.any((each) => each.readAt != null)) {
-      take(archivedLabelChanges(now));
+      if (subscription.readAt case final read?) {
+        final shows = read.add(readShown);
+        take(now.isBefore(shows) ? shows : waitLabelChanges(read, now));
+      }
     }
     return next;
   }
 }
 
-/// How long before its token ends Providers says it does (subscriptions.md,
-/// *Providers*): a week.
+/// How long before its token ends Providers says when (subscriptions.md,
+/// *Providers*): its last 30 days; and from when it says it in the
+/// warning's ink: its last week.
+const tokenShown = Duration(days: 30);
 const tokenAnnounced = Duration(days: 7);
 
-/// What Providers draws of the machine's reading: each vendor's windows,
-/// and what the server last heard of it. Two are equal when they hold the
-/// same, so that a reading that changes only the machine's own figures, its
-/// CPU, its memory or what holds them, leaves the panel as it stands.
-@immutable
-class _Read {
-  _Read(Machine? machine)
-    : remaining = machine?.remaining ?? const [],
-      providers = machine?.providers ?? const [],
-      subscriptions = machine?.subscriptions ?? const [];
-
-  final List<UsageWindow> remaining;
-  final List<ProviderReading> providers;
-  final List<Subscription> subscriptions;
-
-  /// A machine that holds them alone, as the rows read it.
-  Machine get machine => Machine(
-    remaining: remaining,
-    providers: providers,
-    subscriptions: subscriptions,
-  );
-
-  @override
-  bool operator ==(Object other) =>
-      other is _Read &&
-      listEquals(other.remaining, remaining) &&
-      listEquals(other.providers, providers) &&
-      listEquals(other.subscriptions, subscriptions);
-
-  @override
-  int get hashCode => Object.hash(
-    Object.hashAll(remaining),
-    Object.hashAll(providers),
-    Object.hashAll(subscriptions),
-  );
-}
+/// How old a subscription's reading is as its head starts saying when it
+/// was read (subscriptions.md, *Providers*): 10 minutes, its first words
+/// "read 10 min ago".
+const readShown = Duration(minutes: 10);
 
 /// A vendor in Providers (design page 24's `.pv`): its head, with its mark,
-/// its name and when it was read, then its windows, and for Codex its
-/// resets once its account was read; past a line under the vendor before
-/// it. Its rows come and go in place (motion.md).
+/// its name and when it was read, and Claude's + to add a subscription (the
+/// providers page's `#plus`); then its windows, a model's with its eye, and
+/// for Codex its resets once its account was read; past a line under the
+/// vendor before it. Its rows come and go in place (motion.md).
 class _Vendor extends ConsumerWidget {
   const _Vendor({
     required this.vendor,
@@ -263,6 +248,18 @@ class _Vendor extends ConsumerWidget {
     final combined = claude && combinesClaude(machine);
     final read = readLabel(machine, vendor, now);
     final count = machine.subscriptions.length;
+    // A model's eye shows or hides its figure on the status bar (n4, n8);
+    // the phone's foot shows no model's, so its sheet has none.
+    final hidden = ref.watch(barModelsHiddenProvider);
+    ({bool shown, VoidCallback onToggle})? eyeOf(String model) => sheet
+        ? null
+        : (
+            shown: !hidden.contains((vendor, model)),
+            onToggle: () => ref.read(barModelsHiddenProvider.notifier).toggle((
+              vendor,
+              model,
+            )),
+          );
     final head = Row(
       spacing: 8,
       children: [
@@ -286,6 +283,14 @@ class _Vendor extends ConsumerWidget {
             ),
           ),
         ),
+        // Add a subscription, its words in its tip (the providers page's
+        // `#plus`), as every icon button's label is (L270).
+        if (claude)
+          IconButtonGhost(
+            glyph: Glyphs.plus,
+            label: 'Add a subscription',
+            onPressed: onAdd,
+          ),
         if (combined)
           AnimatedRotation(
             turns: opened ? .5 : 0,
@@ -334,11 +339,27 @@ class _Vendor extends ConsumerWidget {
                   name: window.name,
                   window: null,
                   combined: window,
-                  fact: switch (firstBackOf(machine)) {
-                    final back? when window.name == 'Week' =>
-                      '${back.name} back ${tryLabel(back.outUntil!, now)}',
+                  fact: switch (window.kind) {
+                    // The five hours say when they next reset, of those
+                    // they combine; the week, when one out of it is back.
+                    UsageWindowKind.fiveHours => switch (resetLabel(
+                      window.resetAfter(now),
+                      now,
+                    )) {
+                      final reset? => 'resets in $reset',
+                      null => 'in all',
+                    },
+                    UsageWindowKind.week => switch (firstBackOf(machine)) {
+                      final back? =>
+                        '${back.name} back '
+                            '${tryLabel(back.weekOutUntil!, now)}',
+                      null => 'in all',
+                    },
                     _ => 'in all',
                   },
+                  eye: window.kind == UsageWindowKind.model
+                      ? eyeOf(window.name)
+                      : null,
                   now: now,
                   cause: cause,
                 ),
@@ -349,25 +370,19 @@ class _Vendor extends ConsumerWidget {
                   key: ValueKey(name),
                   name: name,
                   window: window,
+                  eye: window?.kind == UsageWindowKind.model
+                      ? eyeOf(name)
+                      : null,
                   now: now,
                   cause: cause,
                 ),
             if (resets != null)
-              _Resets(key: const ValueKey(#resets), left: resets),
-            if (claude && (opened || !combined))
-              Padding(
-                key: const ValueKey(#add),
-                padding: const EdgeInsets.only(top: 4),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Button(
-                    label: 'Add a subscription',
-                    glyph: Glyphs.plus,
-                    look: ButtonLook.ghost,
-                    small: !sheet,
-                    onPressed: onAdd,
-                  ),
-                ),
+              _Resets(
+                key: const ValueKey(#resets),
+                left: resets,
+                // Reset now would spend one for nothing while every window
+                // reads all left (n6).
+                nothingUsed: nothingUsed(machine, vendor),
               ),
           ],
         ),
@@ -387,7 +402,8 @@ class _Vendor extends ConsumerWidget {
 /// One of a vendor's windows (design page 24's `.wn`): its name, its bar
 /// with its pace mark, what's left, its bar and figure coloured by its
 /// level, and when it resets; a window not read yet reads – on an empty
-/// bar. In the phone's sheet it is at the phone's size, its words under its
+/// bar. A model's has its eye after its words (the providers page's `.eye`).
+/// In the phone's sheet it is at the phone's size, its words under its
 /// bar, with when it runs out at this pace where it would before its reset
 /// (`.pwn`).
 class _Window extends StatelessWidget {
@@ -400,7 +416,13 @@ class _Window extends StatelessWidget {
     this.combined,
     this.fact,
     this.muted = false,
+    this.eye,
   });
+
+  /// A model's eye, muted after its words: open while its figure [shown] on
+  /// the status bar, crossed while it's hidden, a click on it turning it
+  /// ([onToggle]); none for another window.
+  final ({bool shown, VoidCallback onToggle})? eye;
 
   /// Which window, as 5 h, Week or a model's own.
   final String name;
@@ -432,6 +454,9 @@ class _Window extends StatelessWidget {
   static const _name = 40.0;
   static const _figure = 64.0;
   static const _words = 128.0;
+
+  /// The room between its words and a model's eye.
+  static const _eyeGap = 6.0;
 
   /// In the phone's sheet: its line's height and the room over and under
   /// it, its name's and its figure's widths, and its words' size.
@@ -491,6 +516,8 @@ class _Window extends StatelessWidget {
           null => null,
         };
     if (!sheet) {
+      final eye = this.eye;
+      final words = _Words(resets ?? '', style: muted);
       return SizedBox(
         height: _height,
         child: Row(
@@ -501,7 +528,15 @@ class _Window extends StatelessWidget {
             SizedBox(width: _figure, child: left),
             SizedBox(
               width: _words,
-              child: _Words(resets ?? '', style: muted),
+              child: eye == null
+                  ? words
+                  : Row(
+                      spacing: _eyeGap,
+                      children: [
+                        Flexible(child: words),
+                        _Eye(shown: eye.shown, onToggle: eye.onToggle),
+                      ],
+                    ),
             ),
           ],
         ),
@@ -539,6 +574,24 @@ class _Window extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A model's eye (the providers page's `.eye`), muted: open while its
+/// figure shows on the status bar, crossed while it's hidden, its label,
+/// and so its tip (L270), saying what a click does.
+class _Eye extends StatelessWidget {
+  const _Eye({required this.shown, required this.onToggle});
+
+  final bool shown;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) => IconButtonGhost(
+    glyph: shown ? Glyphs.eye : Glyphs.eyeOff,
+    label: shown ? 'Hide from the status bar' : 'Show on the status bar',
+    color: Palette.of(context).ink3,
+    onPressed: onToggle,
+  );
 }
 
 /// A row's words, on one line, ending in … where they don't fit.
@@ -614,11 +667,14 @@ class _Runs extends StatelessWidget {
   }
 }
 
-/// One of Claude's subscriptions as its combined row opens (design page
-/// 32's `.sbk`): its name, what it is, Main your login or a token until its
-/// end, said a week ahead, and when its chats' lines were read; how many
-/// chats run on it, or when it comes back once out of its week; then its own
-/// windows, muted while it's out.
+/// One of Claude's subscriptions as its combined row opens (the providers
+/// page's `#open`), apart from the one before by space alone (p2 A): its
+/// head, with its name and its plan, a token's a chip that changes it and
+/// Main's as its login names it; its token's end within its last 30 days,
+/// in the warning's ink in its last week, and when it was read once that's
+/// over 10 minutes ago; and how many chats run on it, or until when none
+/// can, while it has no room (p3 A). Then its own windows, muted while it
+/// has no room.
 class _SubscriptionBlock extends StatelessWidget {
   const _SubscriptionBlock({
     super.key,
@@ -635,7 +691,7 @@ class _SubscriptionBlock extends StatelessWidget {
 
   /// How tall its head is, and the room between two subscriptions.
   static const _head = 24.0;
-  static const _apart = 6.0;
+  static const _apart = 12.0;
 
   @override
   Widget build(BuildContext context) {
@@ -645,100 +701,216 @@ class _SubscriptionBlock extends StatelessWidget {
     final subscription = this.subscription;
     final out = subscription.outUntil;
     final ends = subscription.tokenEnds;
-    final what = <InlineSpan>[
-      if (subscription.login)
-        const TextSpan(text: 'your login')
-      else ...[
-        const TextSpan(text: 'a token'),
-        if (ends != null) const TextSpan(text: ' · '),
-        if (ends != null)
-          switch (ends) {
-            _ when !ends.isAfter(now) => TextSpan(
-              text: 'ended',
-              style: TextStyle(color: palette.levelBad),
-            ),
-            _ when ends.difference(now) <= tokenAnnounced => TextSpan(
-              text: 'ends ${tryLabel(ends, now)}',
-              style: TextStyle(color: palette.levelWarn),
-            ),
-            _ => TextSpan(text: 'until ${monthLabel(ends)}'),
-          },
-        TextSpan(
-          text: switch (subscription.readAt) {
-            final at? =>
-              ' · from its chats, ${spanLabel(now.difference(at))} ago',
-            null => ' · no chat on it yet',
-          },
-        ),
-      ],
-    ];
+    final readAt = subscription.readAt;
+    final says = <TextSpan?>[
+      if (ends != null)
+        switch (ends) {
+          _ when !ends.isAfter(now) => TextSpan(
+            text: 'ended',
+            style: TextStyle(color: palette.levelBad),
+          ),
+          _ when ends.difference(now) <= tokenAnnounced => TextSpan(
+            text: 'ends ${tryLabel(ends, now)}',
+            style: TextStyle(color: palette.levelWarn),
+          ),
+          _ when ends.difference(now) <= tokenShown => TextSpan(
+            text: 'ends ${tryLabel(ends, now)}',
+          ),
+          _ => null,
+        },
+      if (readAt != null && now.difference(readAt) >= readShown)
+        TextSpan(text: 'read ${spanLabel(now.difference(readAt))} ago'),
+    ].nonNulls.toList();
+    final plan = subscription.plan;
+    final id = subscription.id;
     return Padding(
       padding: EdgeInsets.only(top: first ? 0 : _apart),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(Radii.control),
-          border: PixelBorder.allOf(context, color: palette.line),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height: _head,
-              child: Row(
-                spacing: 8,
-                children: [
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: _head,
+            child: Row(
+              spacing: 8,
+              children: [
+                Text(
+                  subscription.name,
+                  style: const TextStyle(
+                    fontSize: FontSizes.s,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                // A token's plan, which it can't say, is yours to set;
+                // Main's is its login's.
+                if (!subscription.login && id != null)
+                  _PlanChip(id: id, plan: plan, name: subscription.name)
+                else if (plan != null)
                   Text(
-                    subscription.name,
-                    style: const TextStyle(
-                      fontSize: FontSizes.s,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    plan.label,
+                    style: TextStyle(fontSize: small, color: palette.ink3),
                   ),
-                  Expanded(
-                    child: Text.rich(
-                      TextSpan(children: what),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: small, color: palette.ink3),
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        for (final (index, span) in says.indexed) ...[
+                          if (index > 0) const TextSpan(text: ' · '),
+                          span,
+                        ],
+                      ],
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: small, color: palette.ink3),
                   ),
-                  Text(
-                    switch ((out, subscription.chats)) {
-                      (final out?, _) => 'no chat until ${tryLabel(out, now)}',
-                      (null, 0) => 'no chat on it',
-                      (null, final chats) =>
-                        '${countLabel(chats, 'chat')} on it',
-                    },
-                    style: TextStyle(
-                      fontSize: small,
-                      color: out == null ? palette.ink2 : palette.ink3,
-                    ),
+                ),
+                Text(
+                  switch ((out, subscription.chats)) {
+                    (final out?, _) => 'none until ${tryLabel(out, now)}',
+                    (null, 0) => 'no chats',
+                    (null, final chats) => countLabel(chats, 'chat'),
+                  },
+                  style: TextStyle(
+                    fontSize: small,
+                    color: out == null ? palette.ink2 : palette.ink3,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            for (final (name, window) in windowsOfSubscription(subscription))
-              _Window(
-                name: name,
-                window: window,
-                now: now,
-                cause: ShareCause.itsOwn,
-                muted: out != null,
-              ),
-          ],
-        ),
+          ),
+          for (final (name, window) in windowsOfSubscription(subscription))
+            _Window(
+              name: name,
+              window: window,
+              now: now,
+              cause: ShareCause.itsOwn,
+              muted: out != null,
+            ),
+        ],
       ),
     );
   }
 }
 
-/// Add a subscription (design page 32's `#p-add`; subscriptions.md,
-/// *Providers*), in Providers' place: its steps, to run
-/// `claude setup-token` in a terminal of yours, sign in as the other
-/// account and paste the token it prints; its name, and its token, masked;
-/// and Add, on the ink as what you do on your own time is (shell.md),
-/// beside Cancel. Add sends both to the server, which checks the token
+/// The plan you picked on each token's row, by its subscription's id,
+/// kept from your pick until the server answers ([KeptAsks]): its chip
+/// reads it at once. Picks go to the server in turn, so that the last one
+/// is the plan it keeps, however its answers come.
+final keptPlansProvider =
+    NotifierProvider<KeptPlans, Map<int, SubscriptionPlan>>(KeptPlans.new);
+
+/// The plans you picked, each kept past the server's answer until the
+/// machine's reading tells the plan again: the server answers once it set
+/// it, and its next reading comes after, so the reading in between still
+/// has the plan from before.
+class KeptPlans extends KeptAsks<int, SubscriptionPlan> {
+  /// Each answered pick's subscription, by its id, with the plan the
+  /// machine's reading had it on as the answer came.
+  final _answered = <int, SubscriptionPlan?>{};
+
+  @override
+  Map<int, SubscriptionPlan> build() {
+    _answered.clear();
+    ref.listen(machineProvider, (_, reading) => _read(reading.value));
+    return super.build();
+  }
+
+  /// Sets subscription [id]'s plan to [plan]
+  /// ([Backend.setSubscriptionPlan]).
+  void pick(int id, SubscriptionPlan plan) {
+    _answered.remove(id);
+    ask(
+      id,
+      plan,
+      () => ref.read(backendProvider).setSubscriptionPlan(id, plan),
+      doing: "while setting a subscription's plan",
+      inTurn: true,
+    );
+  }
+
+  /// Keeps [id]'s pick until a reading has its plan otherwise than the
+  /// one at hand has it: one that shows the pick already lets it go.
+  @override
+  void answered(int id) {
+    final plan = _planIn(ref.read(machineProvider).value, id);
+    if (plan == state[id]) return drop(id);
+    _answered[id] = plan;
+  }
+
+  /// Lets go of each answered pick whose subscription [machine], a new
+  /// reading, has on the pick, or on any plan but the one it had as the
+  /// answer came, or has no more.
+  void _read(Machine? machine) {
+    for (final MapEntry(key: id, value: before) in _answered.entries.toList()) {
+      final now = _planIn(machine, id);
+      if (now == before && now != state[id]) continue;
+      _answered.remove(id);
+      drop(id);
+    }
+  }
+
+  static SubscriptionPlan? _planIn(Machine? machine, int id) =>
+      machine?.subscriptions.where((each) => each.id == id).firstOrNull?.plan;
+}
+
+/// A token's plan on its subscription's head (subscriptions.md,
+/// *Providers*): an outlined chip, "No plan yet" while it has none, which
+/// opens Pro, Max and Ultra, its plan checked; a pick sets it on the server,
+/// which tells the machine's next reading. Your pick shows at once, and
+/// the menu checks it, until that reading comes ([keptPlansProvider]).
+class _PlanChip extends ConsumerWidget {
+  const _PlanChip({required this.id, required this.plan, required this.name});
+
+  /// The subscription's id in the server's store, and its name, as the
+  /// phone's sheet titles the menu.
+  final int id;
+  final String name;
+
+  /// Its plan, as the machine's reading says it.
+  final SubscriptionPlan? plan;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shown =
+        ref.watch(keptPlansProvider.select((kept) => kept[id])) ?? plan;
+    return Popover(
+      anchor: (context, toggle) => HeaderChip(
+        label: shown?.label ?? 'No plan yet',
+        outlined: true,
+        small: !Popover.inSheet(context),
+        onTap: toggle,
+      ),
+      panel: (context, close) => MenuPanel(
+        width: _width,
+        sheetTitle: Text("$name's plan"),
+        children: [
+          for (final each in SubscriptionPlan.values)
+            MenuItem(
+              label: each.label,
+              chosen: each == shown,
+              onTap: () {
+                close();
+                if (each == shown) return;
+                ref.read(keptPlansProvider.notifier).pick(id, each);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// How wide its menu is.
+  static const _width = 160.0;
+}
+
+/// Add a subscription (design page 32's `#p-add`, and the providers page's
+/// `#open` at its +; subscriptions.md, *Providers*), in Providers' place:
+/// its steps, to run `claude setup-token` in a terminal of yours, sign in
+/// as the other account and paste the token it prints; its name, and its
+/// token, masked; its plan, Pro, Max or Ultra, none picked at first, since
+/// Add guesses nothing (n9), with why it's asked under it; and Add, on the
+/// ink as what you do on your own time is (shell.md), beside Cancel, which
+/// takes all three. Add sends them to the server, which checks the token
 /// once: once it's added, Providers comes back with it, and one refused
 /// says why under the token, Add standing to try again.
 class AddSubscription extends HookConsumerWidget {
@@ -760,11 +932,13 @@ class AddSubscription extends HookConsumerWidget {
     final token = useTextEditingController();
     useListenable(name);
     useListenable(token);
+    final plan = useState<SubscriptionPlan?>(null);
     final adding = useState(false);
     final failure = useState<Object?>(null);
     final ready =
         name.text.trim().isNotEmpty &&
         token.text.trim().isNotEmpty &&
+        plan.value != null &&
         !adding.value;
     Future<void> add() async {
       if (!ready) return;
@@ -773,7 +947,11 @@ class AddSubscription extends HookConsumerWidget {
       try {
         await ref
             .read(backendProvider)
-            .addSubscription(name: name.text.trim(), token: token.text.trim());
+            .addSubscription(
+              name: name.text.trim(),
+              token: token.text.trim(),
+              plan: plan.value!,
+            );
         if (context.mounted) onDone();
       } on Object catch (error) {
         if (!context.mounted) return;
@@ -926,6 +1104,38 @@ class AddSubscription extends HookConsumerWidget {
           'skills and sessions are the same on both.',
           style: TextStyle(fontSize: small, height: 1.5, color: palette.ink3),
         ),
+        // Its plan, which a token can't say (the providers page's `.sz`),
+        // and why it's asked, in the owner's words (n9).
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 5,
+          children: [
+            Text(
+              'Its plan',
+              style: TextStyle(fontSize: small, color: palette.ink3),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Tabs<SubscriptionPlan?>(
+                values: SubscriptionPlan.values,
+                chosen: plan.value,
+                labelOf: (each) => each!.label,
+                onChosen: (each) => plan.value = each,
+                height: sheet ? SheetSizes.tabs : 24,
+              ),
+            ),
+            Text(
+              'The plan information is used to calculate the combined weekly '
+              'limits. It does not alter the functioning of the app and can '
+              'be updated on its row at any time.',
+              style: TextStyle(
+                fontSize: small,
+                height: 1.5,
+                color: palette.ink3,
+              ),
+            ),
+          ],
+        ),
         Row(
           mainAxisAlignment: MainAxisAlignment.end,
           spacing: 8,
@@ -1063,14 +1273,20 @@ class MachineBar extends StatelessWidget {
 /// resets while it does, and the new count once Codex's account is read
 /// again; or that it couldn't and why, Reset now staying. With none left,
 /// the button goes, and the row reads the count, whatever failed before.
-/// Ruddr never spends a reset on its own. Where Reset now
+/// While every window reads 100% left, Reset now fades, its tip saying
+/// there's nothing to reset (the providers page's `#codex`, n6). Ruddr
+/// never spends a reset on its own. Where Reset now
 /// stands outlives the panel ([codexResetProvider]): opened again while a
 /// reset is under way, the row still says it resets.
 class _Resets extends ConsumerWidget {
-  const _Resets({super.key, required this.left});
+  const _Resets({super.key, required this.left, required this.nothingUsed});
 
   /// How many resets the account holds.
   final int left;
+
+  /// Whether every window reads 100% left, a reset spending one for
+  /// nothing: Reset now fades, its tip saying why (n6).
+  final bool nothingUsed;
 
   /// How tall the row is, on the desktop and in the phone's sheet.
   static const _height = 34.0;
@@ -1107,11 +1323,16 @@ class _Resets extends ConsumerWidget {
           if (left > 0)
             Popover(
               sheetWidth: ResetSheet.width,
-              anchor: (context, toggle) => Button(
-                label: 'Reset now',
-                small: !sheet,
-                onPressed: underWay ? null : toggle,
-              ),
+              anchor: (context, toggle) {
+                final button = Button(
+                  label: 'Reset now',
+                  small: !sheet,
+                  onPressed: underWay || nothingUsed ? null : toggle,
+                );
+                return nothingUsed && !underWay
+                    ? Tip(tip: 'Nothing to reset', child: button)
+                    : button;
+              },
               panel: (context, close) => ResetSheet(
                 left: left,
                 close: close,
@@ -1128,8 +1349,10 @@ class _Resets extends ConsumerWidget {
 /// Reset now's confirm (machine/p4 A), the app's own, as Delete's is: that
 /// it uses one of the [left] resets Codex's account holds, or the last of
 /// them, and that Codex's windows start over now; Cancel, and Reset now,
-/// which closes it and resets ([onReset]).
-class ResetSheet extends StatelessWidget {
+/// which closes it and resets ([onReset]). Reset now fades as the row's
+/// does, its tip saying there's nothing to reset, once a reading shows
+/// every Codex window 100% left while it's open (n6).
+class ResetSheet extends ConsumerWidget {
   const ResetSheet({
     super.key,
     required this.left,
@@ -1145,9 +1368,30 @@ class ResetSheet extends StatelessWidget {
   static const width = 520.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final phone = Popover.inSheet(context);
+    // It floats apart from the row, which it never rebuilds with: it reads
+    // the machine itself.
+    final nothing = ref.watch(
+      machineProvider.select(
+        (reading) => switch (reading.value) {
+          final machine? => nothingUsed(machine, AgentKind.codex),
+          null => false,
+        },
+      ),
+    );
+    final reset = Button(
+      label: 'Reset now',
+      look: ButtonLook.ink,
+      tall: phone,
+      onPressed: nothing
+          ? null
+          : () {
+              close();
+              onReset();
+            },
+    );
     final uses = left == 1
         ? 'This uses the last reset your account holds.'
         : 'This uses one of the $left resets your account holds.';
@@ -1183,15 +1427,10 @@ class ResetSheet extends StatelessWidget {
                   tall: phone,
                   onPressed: close,
                 ),
-                Button(
-                  label: 'Reset now',
-                  look: ButtonLook.ink,
-                  tall: phone,
-                  onPressed: () {
-                    close();
-                    onReset();
-                  },
-                ),
+                if (nothing)
+                  Tip(tip: 'Nothing to reset', child: reset)
+                else
+                  reset,
               ],
             ),
           ),

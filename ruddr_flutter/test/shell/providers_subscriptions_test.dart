@@ -36,18 +36,20 @@ void main() {
         backend = FakeBackend(machine: SubscriptionsDrawn.machine);
       });
 
+      // The bar reads Claude's week in all, as Providers folds it, with no
+      // subscription's name, where it read the subscription new chats start
+      // on (the providers page's `#bar`).
       testWidgets(
         'when the window opens, '
-        "then the status bar's Claude reads Second's 81% with 5d 23h and its name, then Fable's 64% after a dot.",
+        "then the status bar's Claude reads the week's 40% in all with Main's 2d 18h, the next week's reset, and no name, then Fable's 32% in all after a dot.",
         (tester) async {
           await showDesktop(tester, backend);
 
-          expect(barWords(tester).sublist(0, 6), [
-            '81%',
-            '5d 23h',
-            'Second',
+          expect(barWords(tester).sublist(0, 5), [
+            '40%',
+            '2d 18h',
             '·',
-            '64%',
+            '32%',
             'Fable',
           ]);
         },
@@ -55,17 +57,17 @@ void main() {
 
       testWidgets(
         'when Home opens on the phone, '
-        "then its foot's Claude reads Second's 81% and its name, then Codex's 68%.",
+        "then its foot's Claude reads the week's 40% in all with no name, then Codex's 68%.",
         (tester) async {
           await showPhone(tester, backend);
 
-          expect(footWords(tester).sublist(0, 3), ['81%', 'Second', '68%']);
+          expect(footWords(tester).sublist(0, 2), ['40%', '68%']);
         },
       );
 
       testWidgets(
         "when you rest the pointer on the status bar's Claude, "
-        "then its tip says Claude, on Second, has 81% of the week left, and Fable's own limit 64%.",
+        "then its tip says Claude's 2 subscriptions have 40% of the week left in all, and when each one's week resets, Main's first.",
         (tester) async {
           await showDesktop(tester, backend);
 
@@ -74,7 +76,7 @@ void main() {
           expect(
             tipSays(
               barFigure(Glyphs.claude),
-              "Claude, on Second: 81% of the week left, resets in 5 days 23 hours; Fable's own limit has 64% left",
+              "Claude, 2 subscriptions: 40% of the week left in all · Main's resets Mon 09:00, Second's Thu 14:00",
             ),
             findsOneWidget,
           );
@@ -150,7 +152,7 @@ void main() {
 
       testWidgets(
         'when you click Claude and then its head, '
-        'then it opens per subscription: Main, your login, with no chat until Mon 09:00, its week 0% left and Fable 72%; Second, a token until Nov 2027 read from its chats 3 min ago, with 8 chats on it, its week 81% left and Fable 64%; then Add a subscription.',
+        "then it opens per subscription, each head its name and its chats or when it's back (p3 A): Main with none until Mon 09:00, its week 0% left and Fable 72%; Second with 8 chats, its week 81% left and Fable 64%; neither saying its token's end a year away or its reading under 10 minutes old.",
         (tester) async {
           await showDesktop(tester, backend);
           await openProvidersPanel(tester, Glyphs.claude);
@@ -161,8 +163,7 @@ void main() {
             'Claude',
             '2 subscriptions · read 2 min ago',
             'Main',
-            'your login',
-            'no chat until Mon 09:00',
+            'none until Mon 09:00',
             'Week',
             '0% left',
             'resets in 2d 18h',
@@ -170,15 +171,13 @@ void main() {
             '72% left',
             'resets in 2d 18h',
             'Second',
-            'a token · until Nov 2027 · from its chats, 3 min ago',
-            '8 chats on it',
+            '8 chats',
             'Week',
             '81% left',
             'resets in 5d 23h',
             'Fable',
             '64% left',
             'resets in 5d 23h',
-            'Add a subscription',
           ]);
         },
       );
@@ -345,9 +344,33 @@ void main() {
 
       await tapInProviders(tester, claudeHead);
 
+      expect(providersWords(tester), contains('ends Thu 14:31'));
+    });
+  });
+
+  group("Given Second's token ending in 31 days,", () {
+    late FakeBackend backend;
+
+    setUp(() {
+      backend = FakeBackend(
+        machine: SubscriptionsDrawn.machineWith(
+          second: SubscriptionsDrawn.secondWith(
+            tokenEnds: SubscriptionsDrawn.now.add(const Duration(days: 31)),
+          ),
+        ),
+      );
+    });
+
+    testWidgets('when you click Claude and then its head, '
+        "then Second's head says nothing of its token's end.", (tester) async {
+      await showDesktop(tester, backend);
+      await openProvidersPanel(tester, Glyphs.claude);
+
+      await tapInProviders(tester, claudeHead);
+
       expect(
-        providersWords(tester),
-        contains('a token · ends Thu 14:31 · from its chats, 3 min ago'),
+        providersWords(tester).where((words) => words.contains('ends')),
+        isEmpty,
       );
     });
   });
@@ -367,35 +390,33 @@ void main() {
 
     testWidgets(
       'when you click Claude and then its head, '
-      'then Second says its token lasts until Nov 2026, with no end said yet.',
+      'then Second says its token ends Nov 14 14:31, within its last 30 days.',
       (tester) async {
         await showDesktop(tester, backend);
         await openProvidersPanel(tester, Glyphs.claude);
 
         await tapInProviders(tester, claudeHead);
 
-        expect(
-          providersWords(tester),
-          contains('a token · until Nov 2026 · from its chats, 3 min ago'),
-        );
+        expect(providersWords(tester), contains('ends Nov 14 14:31'));
       },
     );
 
-    testWidgets('when you click Claude, then its head, and a day passes, '
-        'then Second says its token ends Nov 14 14:31, within the week.', (
-      tester,
-    ) async {
-      await showDesktop(tester, backend);
-      await openProvidersPanel(tester, Glyphs.claude);
-      await tapInProviders(tester, claudeHead);
+    testWidgets(
+      'when you click Claude and its head, and a day passes, '
+      'then Second says its token ends Nov 14 14:31, and that it was read 1 d ago.',
+      (tester) async {
+        await showDesktop(tester, backend);
+        await openProvidersPanel(tester, Glyphs.claude);
+        await tapInProviders(tester, claudeHead);
 
-      await tester.pump(const Duration(days: 1, minutes: 1));
+        await tester.pump(const Duration(days: 1, minutes: 1));
 
-      expect(
-        providersWords(tester),
-        contains('a token · ends Nov 14 14:31 · from its chats, 1 d ago'),
-      );
-    });
+        expect(
+          providersWords(tester),
+          contains('ends Nov 14 14:31 · read 1 d ago'),
+        );
+      },
+    );
   });
 
   group(
@@ -423,15 +444,20 @@ void main() {
         );
       });
 
+      // The 5 hours follow the week while Providers shows their row, one
+      // subscription or several (the providers page's `#bar`, n4).
       testWidgets(
         'when the window opens, '
-        "then the status bar's Claude reads as with no subscription, 53% with 2d 20h and Fable's 100% after a dot, with no name.",
+        "then the status bar's Claude reads as with no subscription, 53% with 2d 20h, its 5 hours' 82% and Fable's 100% each after a dot, with no name.",
         (tester) async {
           await showDesktop(tester, backend);
 
-          expect(barWords(tester).sublist(0, 6), [
+          expect(barWords(tester).sublist(0, 9), [
             '53%',
             '2d 20h',
+            '·',
+            '82%',
+            '5 h',
             '·',
             '100%',
             'Fable',
@@ -459,33 +485,37 @@ void main() {
       backend = FakeBackend(machine: ProvidersDrawn.machine);
     });
 
-    testWidgets(
-      'when you click Claude and then Add a subscription, '
-      'then Add a Claude subscription reads its three steps, its name and its token, then Cancel and Add.',
-      (tester) async {
-        await showDesktop(tester, backend);
-        await openProvidersPanel(tester, Glyphs.claude);
+    testWidgets('when you click Claude and then Add a subscription, '
+        'then Add a Claude subscription reads its three steps, its name and its token, its plan, Pro, Max or Ultra, and why it asks it, then Cancel and Add.', (
+      tester,
+    ) async {
+      await showDesktop(tester, backend);
+      await openProvidersPanel(tester, Glyphs.claude);
 
-        await tapInProviders(tester, buttonSaying('Add a subscription'));
+      await tapInProviders(tester, addSubscriptionButton);
 
-        expect(providersWords(tester), [
-          'Add a Claude subscription',
-          '1',
-          'In a terminal of yours, run claude setup-token.',
-          '2',
-          'Sign in as the other account in the browser it opens.',
-          '3',
-          'Paste the token it prints here. It lasts a year.',
-          'Its name',
-          'Second',
-          'Its token',
-          'sk-ant-oat01-…',
-          'Ruddr keeps it in its store and gives it only to the agents it starts on this subscription. Your setup stays one: settings, skills and sessions are the same on both.',
-          'Cancel',
-          'Add',
-        ]);
-      },
-    );
+      expect(providersWords(tester), [
+        'Add a Claude subscription',
+        '1',
+        'In a terminal of yours, run claude setup-token.',
+        '2',
+        'Sign in as the other account in the browser it opens.',
+        '3',
+        'Paste the token it prints here. It lasts a year.',
+        'Its name',
+        'Second',
+        'Its token',
+        'sk-ant-oat01-…',
+        'Ruddr keeps it in its store and gives it only to the agents it starts on this subscription. Your setup stays one: settings, skills and sessions are the same on both.',
+        'Its plan',
+        'Pro',
+        'Max',
+        'Ultra',
+        'The plan information is used to calculate the combined weekly limits. It does not alter the functioning of the app and can be updated on its row at any time.',
+        'Cancel',
+        'Add',
+      ]);
+    });
 
     testWidgets('when you click Claude and then Add a subscription, '
         'then its Add stands on the ink with round ends, as Send.', (
@@ -494,42 +524,48 @@ void main() {
       await showDesktop(tester, backend);
       await openProvidersPanel(tester, Glyphs.claude);
 
-      await tapInProviders(tester, buttonSaying('Add a subscription'));
+      await tapInProviders(tester, addSubscriptionButton);
 
       final add = inAdding(buttonSaying('Add'));
       expect(faceOf(tester, add), inkFace(paletteOf(tester, add)));
     });
 
-    testWidgets('when you add Second with its token, '
-        'then the server is given Second and its token.', (tester) async {
+    testWidgets('when you add Second on Max with its token, '
+        'then the server is given Second, its token and Max.', (tester) async {
       await showDesktop(tester, backend);
       await openProvidersPanel(tester, Glyphs.claude);
-      await tapInProviders(tester, buttonSaying('Add a subscription'));
+      await tapInProviders(tester, addSubscriptionButton);
       await typeSubscription(
         tester,
         name: 'Second',
         token: 'sk-ant-oat01-probe',
       );
+      await tapInProviders(tester, inAdding(find.text('Max')));
 
       await tapInProviders(tester, inAdding(buttonSaying('Add')));
 
       expect(backend.addedSubscriptions, [
-        (name: 'Second', token: 'sk-ant-oat01-probe'),
+        (
+          name: 'Second',
+          token: 'sk-ant-oat01-probe',
+          plan: SubscriptionPlan.max,
+        ),
       ]);
     });
 
     testWidgets(
-      'when you add Second with its token, '
+      'when you add Second on Max with its token, '
       'then Providers comes back with Claude combined of its 2 subscriptions.',
       (tester) async {
         await showDesktop(tester, backend);
         await openProvidersPanel(tester, Glyphs.claude);
-        await tapInProviders(tester, buttonSaying('Add a subscription'));
+        await tapInProviders(tester, addSubscriptionButton);
         await typeSubscription(
           tester,
           name: 'Second',
           token: 'sk-ant-oat01-probe',
         );
+        await tapInProviders(tester, inAdding(find.text('Max')));
 
         await tapInProviders(tester, inAdding(buttonSaying('Add')));
         await deliver(tester);
@@ -553,18 +589,19 @@ void main() {
         );
     });
 
-    testWidgets('when you add Second with its token, '
+    testWidgets('when you add Second on Max with its token, '
         "then Add a Claude subscription stays, saying under the token Couldn't add it and why.", (
       tester,
     ) async {
       await showDesktop(tester, backend);
       await openProvidersPanel(tester, Glyphs.claude);
-      await tapInProviders(tester, buttonSaying('Add a subscription'));
+      await tapInProviders(tester, addSubscriptionButton);
       await typeSubscription(
         tester,
         name: 'Second',
         token: 'sk-ant-oat01-wrong',
       );
+      await tapInProviders(tester, inAdding(find.text('Max')));
 
       await tapInProviders(tester, inAdding(buttonSaying('Add')));
 

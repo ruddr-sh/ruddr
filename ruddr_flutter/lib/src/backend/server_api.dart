@@ -740,8 +740,15 @@ abstract interface class ServerApi {
   /// `machine.resetUsage(agent)` (S180).
   Future<void> resetUsage(wire.AgentKind agent);
 
-  /// `machine.addSubscription(name, token)`.
-  Future<void> addSubscription(String name, String token);
+  /// `machine.addSubscription(name, token, plan: plan)` (S222).
+  Future<void> addSubscription(
+    String name,
+    String token,
+    wire.SubscriptionPlan plan,
+  );
+
+  /// `machine.setSubscriptionPlan(id, plan)` (S222).
+  Future<void> setSubscriptionPlan(int id, wire.SubscriptionPlan plan);
 
   /// `calls.watch(place)`: each call made while the app watches, routed by
   /// where [place] says it is.
@@ -1710,8 +1717,15 @@ class ClientApi implements ServerApi {
       client.machine.resetUsage(agent);
 
   @override
-  Future<void> addSubscription(String name, String token) =>
-      client.machine.addSubscription(name, token);
+  Future<void> addSubscription(
+    String name,
+    String token,
+    wire.SubscriptionPlan plan,
+  ) => client.machine.addSubscription(name, token, plan: plan);
+
+  @override
+  Future<void> setSubscriptionPlan(int id, wire.SubscriptionPlan plan) =>
+      client.machine.setSubscriptionPlan(id, plan);
 
   @override
   Stream<wire.CallEvent> watchCalls(Stream<wire.AppPlace> place) =>

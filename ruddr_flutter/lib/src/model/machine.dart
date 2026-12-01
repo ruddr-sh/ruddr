@@ -148,10 +148,27 @@ class ProviderReading {
   int get hashCode => Object.hash(vendor, readAt, resetsLeft);
 }
 
+/// A Claude subscription's plan (S222; subscriptions.md, *Providers*), and
+/// its week in Pro's: what its part of Claude's combined bar weighs. This is
+/// the one place the weights live (the owner's plans page, providers/p1).
+enum SubscriptionPlan {
+  pro('Pro', 1),
+  max('Max', 5),
+  ultra('Ultra', 10);
+
+  const SubscriptionPlan(this.label, this.weeks);
+
+  /// Its name, as Add and a subscription's row say it.
+  final String label;
+
+  /// Its week, in Pro's.
+  final int weeks;
+}
+
 /// One of Claude's subscriptions (subscriptions.md, *One setup*): Main, the
 /// stored login, or another by its token from `claude setup-token`; with
-/// its windows, how many chats run on it, until when it has no room, and
-/// until when its week is out.
+/// its windows, how many chats run on it, until when it has no room, until
+/// when its week is out, and its plan.
 @immutable
 class Subscription {
   const Subscription({
@@ -165,6 +182,7 @@ class Subscription {
     this.outUntil,
     this.weekOutUntil,
     this.startsNew = false,
+    this.plan,
   });
 
   /// Its name, as Main or Second.
@@ -205,10 +223,19 @@ class Subscription {
   /// the next with room.
   final bool startsNew;
 
+  /// Its plan (S222): Main's as its login names it, another's as you gave
+  /// it; null while unset, or one this app doesn't know.
+  final SubscriptionPlan? plan;
+
+  /// What its week weighs in Claude's combined one, in Pro's: its plan's,
+  /// and Pro's until its plan is set.
+  int get weeks => (plan ?? SubscriptionPlan.pro).weeks;
+
   @override
   bool operator ==(Object other) =>
       other is Subscription &&
       other.startsNew == startsNew &&
+      other.plan == plan &&
       other.name == name &&
       other.id == id &&
       other.login == login &&
@@ -231,6 +258,7 @@ class Subscription {
     outUntil,
     weekOutUntil,
     startsNew,
+    plan,
   );
 }
 

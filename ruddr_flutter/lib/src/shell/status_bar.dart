@@ -8,6 +8,7 @@ import '../model/machine.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/hold_button.dart';
 import '../widgets/popover.dart';
@@ -15,6 +16,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
+import 'bar_models.dart';
 import 'machine_panel.dart';
 import 'interrupted.dart';
 import 'machine_state.dart';
@@ -77,7 +79,7 @@ class StatusBar extends HookConsumerWidget {
         dimmed ? Opacity(opacity: unreachedFigures, child: figures) : figures;
     final now = useTime(
       ref.watch(clockProvider),
-      (now) => nextResetChange(barReadingOf(machine), now),
+      (now) => barResetChange(machine, now),
     );
     // Each end opens its panel over itself: its control spans the bar's
     // height, from the window's edge, so the panel stands where the
@@ -294,11 +296,16 @@ class _MachineItem extends StatelessWidget {
   );
 }
 
-/// A vendor's remaining in the bar, as Orca shows it: its mark, a mini bar
-/// of its week left, that share and the time to its reset, then each
-/// model's own window after a dot, its share and its name; lit ([on])
-/// while Providers shows from it.
-class _VendorItem extends ConsumerWidget {
+/// A vendor's remaining in the bar, as Orca shows it ([barReadingOf]): its
+/// mark, a mini bar of its week left, that share and the time to its reset;
+/// then after a dot Claude's five hours, its share and "5 h", while
+/// Providers shows their row; then each model's own window after a dot,
+/// its share and its name, but those whose eye in Providers is off. Claude
+/// with two or more subscriptions reads its week in all, with no
+/// subscription's name (the providers page's `#bar`). Lit ([on]) while
+/// Providers shows from it. Its figures and its tip read the vendor once
+/// per reading of its windows, whatever else of the machine moves.
+class _VendorItem extends HookConsumerWidget {
   const _VendorItem({
     required this.vendor,
     required this.machine,
@@ -315,46 +322,84 @@ class _VendorItem extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Claude's figure is the subscription new chats start on, named after
-    // its reset, once there are two or more (subscriptions.md, *Providers*).
-    final startsOn = vendor == AgentKind.claude ? newChatsOn(machine) : null;
-    final read = barReadingOf(machine);
-    final week = weekOf(read, vendor);
-    final left = leftOf(week);
+    final read = useMemoized(() => barReadingOf(machine, vendor), [
+      VendorsReading(machine),
+      vendor,
+    ]);
+    final hidden = ref.watch(barModelsHiddenProvider);
     final palette = Palette.of(context);
     return _Item(
       tip: vendorTip(
-        read,
+        machine,
         ref.watch(agentProvider(vendor)),
         now,
-        on: startsOn?.name,
+        read: read,
       ),
       on: on,
       onTap: onTap,
       children: [
         Glyph(markOf(vendor), size: _Item.glyph, color: palette.ink2),
-        MiniBar(share: left.shown),
-        _Figure(left.label),
-        if (resetLabel(week?.resetsAt, now) case final reset?)
-          _Figure(reset, muted: true),
-        // app.css's `.sb-sub` on design page 32.
-        if (startsOn != null)
-          Text(
-            startsOn.name,
-            style: TextStyle(
-              fontFamily: Fonts.ui,
-              fontSize: FontSizes.xs,
-              color: palette.ink3,
-            ),
-          ),
-        for (final model in modelsOf(read, vendor)) ...[
-          const _Figure('·', muted: true),
-          _Figure(leftOf(model).label),
-          _Figure(model.name!, muted: true),
-        ],
+        MiniBar(share: read.week.shown),
+        // Its figures, each after its own room, so that one whose eye goes
+        // off folds away whole, the room before it too, as what follows
+        // glides (motion.md).
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _Figure(read.week.label),
+            if (resetLabel(read.resetAfter(now), now) case final reset?)
+              _After(_Figure(reset, muted: true)),
+            if (read.fiveHours case final hours?)
+              _Dotted(figure: hours.label, name: '5 h'),
+            for (final (name, left) in read.models)
+              Fold(
+                key: ValueKey(('model', name)),
+                axis: Axis.horizontal,
+                child: hidden.contains((vendor, name))
+                    ? null
+                    : _Dotted(figure: left.label, name: name),
+              ),
+          ],
+        ),
       ],
     );
   }
+}
+
+/// What follows a vendor's figure in the bar, [child], after the room
+/// between the bar's words.
+class _After extends StatelessWidget {
+  const _After(this.child);
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: _Item.gap),
+    child: child,
+  );
+}
+
+/// One of a vendor's windows after its week in the bar, past a dot: its
+/// [figure], and its [name] muted, as Claude's 5 h or Fable.
+class _Dotted extends StatelessWidget {
+  const _Dotted({required this.figure, required this.name});
+
+  final String figure;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => _After(
+    Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: _Item.gap,
+      children: [
+        const _Figure('·', muted: true),
+        _Figure(figure),
+        _Figure(name, muted: true),
+      ],
+    ),
+  );
 }
 
 /// What a figure of the bar is drawn on (app.css's `.sb-it`): on no ground
@@ -385,8 +430,9 @@ class _Item extends HookWidget {
   /// The room on each side of what it holds.
   final double padding;
 
-  /// How large its icon or mark is.
+  /// How large its icon or mark is, and the room between what it holds.
   static const glyph = 13.0;
+  static const gap = 6.0;
 
   @override
   Widget build(BuildContext context) {
@@ -425,7 +471,7 @@ class _Item extends HookWidget {
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
-                  spacing: 6,
+                  spacing: gap,
                   children: children,
                 ),
               ),
