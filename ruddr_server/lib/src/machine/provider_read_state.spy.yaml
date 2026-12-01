@@ -1,0 +1,16 @@
+### How an agent's usage stands in Providers (S285; other-agents.md, Usage,
+### read alike): read, failed, or not on this machine. An agent not read
+### yet has none.
+enum: ProviderReadState
+serialized: byName
+default: unknown
+values:
+  ### Read: its windows' time is the reading's readAt.
+  - read
+  ### Its last read failed: why is the reading's failure, in its reader's
+  ### words, until a read works again.
+  - failed
+  ### Its command isn't on this machine: the server's start didn't find
+  ### it (Machine.missing).
+  - notHere
+  - unknown

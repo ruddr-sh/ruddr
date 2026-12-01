@@ -65,7 +65,7 @@ void main() {
   test(
     'Given a usage answer whose period moved out of it, '
     'when it is read, '
-    'then it reads as no windows, so its row says not reported.',
+    'then it reads as no windows.',
     () {
       expect(
         CursorAccount.usageOf({

@@ -16,6 +16,7 @@ import 'subscription_limits.dart';
 import 'subscription_room.dart';
 import 'subscriptions.dart';
 import 'system_reader.dart';
+import 'this_machine.dart' show Tool;
 import 'token_reads.dart';
 import 'usage_reading.dart';
 import 'wsl_distro.dart';
@@ -604,6 +605,10 @@ $out.Flush()
   final _accounts = <AgentKind, UsageReading>{};
   final _accountReads = <AgentKind, Future<void>>{};
 
+  /// Why each vendor's account's last read failed, in its reader's words
+  /// (S285; ProviderReading.failure), until a read of it works again.
+  final _readFailures = <AgentKind, String>{};
+
   /// The usage limits the chats of the agent that has subscriptions
   /// reported ([ranOut]), each by its own row, as the database keeps them:
   /// which subscription, which window, until when (S219, L239; team/p21
@@ -800,7 +805,8 @@ $out.Flush()
     try {
       final (reset, reading) = await reader.reset(vendor);
       outcome = reset;
-      if (reading != null) _keepAccount(vendor, reading);
+      // None when its read again failed, which the reset logged.
+      if (reading != null) _accountRead(vendor, reading);
     } on AccountException catch (error) {
       throw AgentException(
         kind: AgentErrorKind.unavailable,
@@ -840,10 +846,10 @@ $out.Flush()
     if (reader == null || _closed) return Future.value();
     return _accountReads[vendor] ??= () async {
       try {
-        final reading = await reader.read(vendor);
-        if (reading != null) _keepAccount(vendor, reading);
-      } on AccountException {
-        // Its other sources' windows stand: the reader logged why.
+        _accountRead(vendor, await reader.read(vendor));
+      } on AccountException catch (error) {
+        // Its other sources' windows stand, and its row says why (S285).
+        _readFailures[vendor] = error.message;
       } finally {
         unawaited(_accountReads.remove(vendor));
       }
@@ -851,8 +857,12 @@ $out.Flush()
     }();
   }
 
-  /// Keeps [reading] of [vendor]'s account unless a newer one is kept.
-  void _keepAccount(AgentKind vendor, UsageReading reading) {
+  /// Takes a read of [vendor]'s account that worked, its own or Reset
+  /// now's: it clears the account's failure (S285), and keeps [reading],
+  /// when it holds one, unless a newer one is kept.
+  void _accountRead(AgentKind vendor, UsageReading? reading) {
+    _readFailures.remove(vendor);
+    if (reading == null) return;
     final kept = _accounts[vendor];
     if (kept == null || !kept.at.isAfter(reading.at)) {
       _accounts[vendor] = reading;
@@ -1339,8 +1349,11 @@ $out.Flush()
 
   /// [program]'s row in Providers, with its [reading]: its subscriptions'
   /// [rows] for the agent that has them, as Claude's, and its account's
-  /// resets for one that has them, as Codex's; none while it has neither
-  /// windows, subscriptions nor resets.
+  /// resets for one that has them, as Codex's; and how its usage stands
+  /// (S285): not on this machine when its start didn't find its command,
+  /// else failed while its account's last read failed, else read once it
+  /// has windows or resets. None while it has neither windows,
+  /// subscriptions, resets nor a state: not read yet.
   ProviderReading? _providerOf(
     AgentProgram program,
     UsageReading? reading,
@@ -1351,12 +1364,24 @@ $out.Flush()
     final resets = program.can.contains(AgentCan.resets)
         ? account?.resetsLeft
         : null;
-    if (reading == null && !subscribes && resets == null) return null;
+    final readAt = reading?.at ?? (resets == null ? null : account?.at);
+    final command = Tool.of(program).name;
+    final failure = _readFailures[program.kind];
+    final state = missing.any((gap) => gap.what == command)
+        ? ProviderReadState.notHere
+        : failure != null
+        ? ProviderReadState.failed
+        : readAt != null
+        ? ProviderReadState.read
+        : null;
+    if (state == null && !subscribes) return null;
     return ProviderReading(
       vendor: program.kind,
-      readAt: reading?.at ?? (resets == null ? null : account?.at),
+      readAt: readAt,
       subscriptions: subscribes ? rows : null,
       resetsLeft: resets,
+      state: state,
+      failure: state == ProviderReadState.failed ? failure : null,
     );
   }
 

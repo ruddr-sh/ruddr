@@ -1,6 +1,7 @@
 ### A vendor's last reading (S145; machine.md, Providers): when the server
-### last heard its windows, from any of its sources, and what its account
-### holds besides them. A vendor with no reading has none.
+### last heard its windows, from any of its sources, what its account holds
+### besides them, and how its usage stands (S285). A vendor not read yet,
+### with no subscriptions nor resets, has none.
 class: ProviderReading
 fields:
   vendor: AgentKind?
@@ -12,3 +13,11 @@ fields:
   ### Its subscriptions (S203), Main's first: Claude's, each with its own
   ### windows; null for an agent that takes none, as Codex.
   subscriptions: List<ProviderSubscription>?
+  ### How its usage stands (S285; other-agents.md, Usage, read alike): read,
+  ### its readAt when; failed, why in [failure]; or not on this machine.
+  ### Null for an agent not read yet, and from a server before S285.
+  state: ProviderReadState?
+  ### Why its account's last read failed, in its reader's words, while its
+  ### state is failed: a read that works again clears it. Its windows read
+  ### before stand, with their readAt. Null otherwise.
+  failure: String?

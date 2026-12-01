@@ -9,7 +9,8 @@ import 'cursor_reader.dart';
 /// its history's reader runs, with the login Cursor's CLI keeps. Its pools
 /// are its billing period's: the auto models' and the named ones', each a
 /// window of the period's length that resets as it ends. An answer whose
-/// fields moved reads as no window: its row says not reported.
+/// fields moved fails the read, which its row says until we follow (S285;
+/// other-agents.md, Usage, read alike).
 final class CursorAccount extends AccountPart {
   const CursorAccount();
 
@@ -37,7 +38,12 @@ final class CursorAccount extends AccountPart {
       (message) => message.containsKey('usage') || message.containsKey('error'),
     );
     if (answer['error'] case final String why) throw AccountException(why);
-    return usageOf(answer['usage'], now().toUtc());
+    // An answer whose fields moved holds no period or no pool's use where
+    // usageOf reads them.
+    return usageOf(answer['usage'], now().toUtc()) ??
+        (throw const AccountException(
+          'Cursor\'s usage answered in a form Ruddr doesn\'t read',
+        ));
   };
 
   /// The windows [usage], the endpoint's answer, gives at [at]: the auto

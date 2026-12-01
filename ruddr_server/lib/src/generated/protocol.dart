@@ -194,6 +194,7 @@ import 'machine/machine_holder_kind.dart' as _i9zybpsg;
 import 'machine/machine_part.dart' as _injglmo5;
 import 'machine/machine_part_kind.dart' as _izts1xe1;
 import 'machine/project_disk.dart' as _i6czu3bj;
+import 'machine/provider_read_state.dart' as _ijnubevn;
 import 'machine/provider_reading.dart' as _inj1xnrb;
 import 'machine/provider_subscription.dart' as _i1vr4tis;
 import 'machine/subscription_limit.dart' as _ie5ocawp;
@@ -486,6 +487,7 @@ export 'machine/machine_holder_kind.dart';
 export 'machine/machine_part.dart';
 export 'machine/machine_part_kind.dart';
 export 'machine/project_disk.dart';
+export 'machine/provider_read_state.dart';
 export 'machine/provider_reading.dart';
 export 'machine/provider_subscription.dart';
 export 'machine/subscription_limit.dart';
@@ -792,6 +794,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_injglmo5.MachinePart>,
           _is.getType<_izts1xe1.MachinePartKind>,
           _is.getType<_i6czu3bj.ProjectDisk>,
+          _is.getType<_ijnubevn.ProviderReadState>,
           _is.getType<_inj1xnrb.ProviderReading>,
           _is.getType<_i1vr4tis.ProviderSubscription>,
           _is.getType<_ie5ocawp.SubscriptionLimit>,
@@ -1084,6 +1087,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_injglmo5.MachinePart?>,
           _is.getType<_izts1xe1.MachinePartKind?>,
           _is.getType<_i6czu3bj.ProjectDisk?>,
+          _is.getType<_ijnubevn.ProviderReadState?>,
           _is.getType<_inj1xnrb.ProviderReading?>,
           _is.getType<_i1vr4tis.ProviderSubscription?>,
           _is.getType<_ie5ocawp.SubscriptionLimit?>,
@@ -1530,6 +1534,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'MachinePart',
           'MachinePartKind',
           'ProjectDisk',
+          'ProviderReadState',
           'ProviderReading',
           'ProviderSubscription',
           'SubscriptionLimit',
@@ -6271,6 +6276,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i6czu3bj.ProjectDisk) {
       return _i6czu3bj.ProjectDisk.fromJson(data) as T;
     }
+    if (t == _ijnubevn.ProviderReadState) {
+      return _ijnubevn.ProviderReadState.fromJson(data) as T;
+    }
     if (t == _inj1xnrb.ProviderReading) {
       return _inj1xnrb.ProviderReading.fromJson(data) as T;
     }
@@ -7208,6 +7216,10 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_i6czu3bj.ProjectDisk?>()) {
       return (data != null ? _i6czu3bj.ProjectDisk.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ijnubevn.ProviderReadState?>()) {
+      return (data != null ? _ijnubevn.ProviderReadState.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_inj1xnrb.ProviderReading?>()) {
       return (data != null ? _inj1xnrb.ProviderReading.fromJson(data) : null)
@@ -8877,6 +8889,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _injglmo5.MachinePart => 'MachinePart',
       _izts1xe1.MachinePartKind => 'MachinePartKind',
       _i6czu3bj.ProjectDisk => 'ProjectDisk',
+      _ijnubevn.ProviderReadState => 'ProviderReadState',
       _inj1xnrb.ProviderReading => 'ProviderReading',
       _i1vr4tis.ProviderSubscription => 'ProviderSubscription',
       _ie5ocawp.SubscriptionLimit => 'SubscriptionLimit',
@@ -9323,6 +9336,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'MachinePartKind';
       case _i6czu3bj.ProjectDisk():
         return 'ProjectDisk';
+      case _ijnubevn.ProviderReadState():
+        return 'ProviderReadState';
       case _inj1xnrb.ProviderReading():
         return 'ProviderReading';
       case _i1vr4tis.ProviderSubscription():
@@ -10060,6 +10075,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ProjectDisk') {
       return deserialize<_i6czu3bj.ProjectDisk>(data['data']);
+    }
+    if (dataClassName == 'ProviderReadState') {
+      return deserialize<_ijnubevn.ProviderReadState>(data['data']);
     }
     if (dataClassName == 'ProviderReading') {
       return deserialize<_inj1xnrb.ProviderReading>(data['data']);
