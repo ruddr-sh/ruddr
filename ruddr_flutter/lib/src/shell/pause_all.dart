@@ -896,10 +896,16 @@ class PausingRow extends HookConsumerWidget {
     // ruling 5; A165): its Resume tries it alone, which Resume all now
     // leaves out.
     final resumes = says == PausingRowSays.nextTry && chat.heldByLimit;
+    // Its next try's words change as its day does, a restart's "goes on at
+    // Sat 00:01" reading "goes on at 00:01" from midnight (A180), as its row
+    // and the bar's do ([interruptionWordsChange]).
+    final next = says == PausingRowSays.nextTry ? chat.interrupted : null;
     final now = useTime(
       ref.watch(clockProvider),
       (now) => wait != null
           ? limitWaitChange(wait, now)
+          : next != null
+          ? interruptionWordsChange(next, now)
           : since == null
           ? null
           : ranLabelChanges(since, now),

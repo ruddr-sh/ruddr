@@ -286,6 +286,11 @@ enum InterruptionCause {
   /// The login the API refused.
   login,
 
+  /// A restart stopped it in its turn (S233; startup.md, *The agents after
+  /// a restart*): its terminal went with WSL or hc, and the restart paused
+  /// it. It goes on from that pause by itself, as an interrupted one does.
+  restart,
+
   /// One a newer server tells that this app doesn't know.
   other,
 }
@@ -946,15 +951,29 @@ class Chat {
   bool get pinned => pinnedAt != null;
 
   /// Its [interruption] as the chat shows it, while it waits for its next
-  /// try: none while its agent is paused, pausing or held by Pause all, or
-  /// its chat archived, which calls every resume off; nor while its turn
-  /// runs, the one a resume started, which the server keeps the
-  /// interruption open for until it ends (L212). A command it left running
-  /// in the background is no such turn: it still waits for its try.
+  /// try: none while its agent is pausing or held by Pause all, or its chat
+  /// archived, which calls every resume off; nor while its turn runs, the
+  /// one a resume started, which the server keeps the interruption open for
+  /// until it ends (L212). A command it left running in the background is
+  /// no such turn: it still waits for its try. A paused agent's row keeps
+  /// one only from a restart's pause, whatever stopped its turn (S233; a
+  /// pause of yours closes it): the restart's own, or one already open at
+  /// the restart, as a limit's wait, from which it goes on by itself
+  /// (startup/p2 A; startup.md, *The agents after a restart*), shown
+  /// wherever an interrupted chat shows.
   Interruption? get interrupted =>
-      paused || pausing || inPauseAll || archived || state == AgentState.working
+      pausing || inPauseAll || archived || state == AgentState.working
       ? null
       : interruption;
+
+  /// Whether its agent rests paused until you resume it or write to it:
+  /// paused, but not while it shows the interruption a restart's pause kept
+  /// ([interrupted]; startup/p2 A), its avatar unfaded as an interrupted
+  /// one's: with the gray dot while it goes on by itself (design page 41,
+  /// section 4), and stopped for your Resume in Needs you once Ruddr gave
+  /// up on it past its 6 hours (S146). It stands with the paused in the
+  /// list all the same ([needsYouFirst]).
+  bool get restsPaused => paused && interrupted == null;
 
   /// Whether a usage limit holds it (S219; subscriptions.md, *The switch,
   /// at the limit*), in a wait and in a move alike, while its interruption
@@ -1350,8 +1369,9 @@ List<Chat> byActivity(List<Chat> chats) {
 /// agents is (n1 on chat-list/p2), its members among [chats]. Paused ones,
 /// and one pausing, come last whatever their dot, below the rest (L112; the
 /// owner, 2026-11-14: "on pause, move them below"), and go back among the
-/// others as they resume. With no [dotted], no row leads for its dot, as
-/// the lists that keep no dots order.
+/// others as they resume, one going on by itself from a restart's pause
+/// too (startup/p2 A). With no [dotted], no row leads for its dot, as the
+/// lists that keep no dots order.
 List<Chat> needsYouFirst(List<Chat> chats, {bool Function(Chat chat)? dotted}) {
   final byId = {for (final chat in chats) chat.id: chat};
   bool held(Chat chat) => chat.paused || chat.pausing;

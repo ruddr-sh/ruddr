@@ -21,6 +21,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/terminal.dart';
+import 'attention_test.dart' show inThread;
 
 /// The screen view, where the agent's live terminal shows.
 Finder get screenView => find.byType(ScreenView);
@@ -480,6 +481,22 @@ void main() {
 
       expect(chatMenu, findsOneWidget);
       expect(menuItem('Terminal'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's agent stopped as its program exited, its terminal's id t7 kept, "
+    'when its chat opens, '
+    'then its card says so and offers no Open screen.',
+    (tester) async {
+      final backend = FakeBackend(
+        chats: [FailedState.blocked.copyWith(stop: AgentStop.exited)],
+      );
+
+      await openChatOf(tester, backend, ChatState.retryFix.id);
+
+      expect(inThread('Its program exited'), findsOneWidget);
+      expect(inThread('Open screen'), findsNothing);
     },
   );
 

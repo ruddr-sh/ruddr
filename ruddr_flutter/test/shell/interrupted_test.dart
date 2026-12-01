@@ -270,7 +270,8 @@ void main() {
     });
 
     testWidgets('when its turn ends short on a lost connection, '
-        'and its agent is paused, then its row reads its latest message, '
+        'and you pause its agent, which takes its interruption, '
+        'then its row reads its latest message, '
         'and the status bar counts no agent interrupted.', (tester) async {
       await pumpApp(tester, backend: backend);
 
@@ -282,12 +283,7 @@ void main() {
           nextTryAt: at(14, 40),
         ),
       );
-      backend.chats = [
-        for (final chat in backend.chats)
-          chat.id == ChatState.designPages.id
-              ? chat.copyWith(agentId: null, pausedAt: at(14, 30))
-              : chat,
-      ];
+      await backend.pause(ChatState.designPages.id);
       await deliver(tester);
 
       expect(

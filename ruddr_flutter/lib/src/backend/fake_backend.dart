@@ -2980,6 +2980,10 @@ class FakeBackend implements Backend {
                 agentId: null,
                 pausedAt: now,
                 pausing: false,
+                // It takes the interruption of a turn that failed under it,
+                // as the server's pause does: only a restart's pause keeps
+                // one (S233).
+                interruption: null,
               )
             : each,
     ];
@@ -3428,6 +3432,9 @@ class FakeBackend implements Backend {
   /// How many times Resume all now was asked (S146).
   var resumeAllsInterrupted = 0;
 
+  /// Each chat Resume all now tried, in order (A180).
+  final triedByResumeAll = <ChatId>[];
+
   /// [chat]'s agent's turn ended short, as the server reads it (S146): its
   /// row carries [interruption], and past its 6 hours
   /// ([Interruption.waitsForYouSince]) its agent reads stopped, as the
@@ -3447,6 +3454,41 @@ class FakeBackend implements Backend {
           : each,
   ];
 
+  /// [chat]'s agent paused by a restart at [at], as the server keeps it
+  /// (S233; startup.md, *The agents after a restart*): its terminal gone,
+  /// its thread's pause line saying what stopped it, [why]; and, the
+  /// restart having stopped it in its turn, the restart's [interruption],
+  /// or one open at the restart, from which it goes on by itself, and past
+  /// its 6 hours ([Interruption.waitsForYouSince]) reads stopped, as
+  /// [endsShort]'s does; none for one at rest, which stays paused.
+  void restartPaused(
+    ChatId chat, {
+    required DateTime at,
+    required String why,
+    Interruption? interruption,
+  }) {
+    final paused = _chats.where((each) => each.id == chat).firstOrNull;
+    if (paused == null) return;
+    chats = [
+      for (final each in _chats)
+        each.id == chat
+            ? each.copyWith(
+                state: (interruption?.waitsForYou ?? false)
+                    ? AgentState.stopped
+                    : AgentState.idle,
+                stop: (interruption?.waitsForYou ?? false)
+                    ? AgentStop.interrupted
+                    : null,
+                agentId: null,
+                pausedAt: at,
+                running: false,
+                interruption: interruption,
+              )
+            : each,
+    ];
+    _lines(paused, at: at, resumed: false, why: why);
+  }
+
   /// Resume (S146): the server tries [chat]'s agent at once here, its 6
   /// hours counted again, its next try a minute on, as one that failed
   /// again would read.
@@ -3465,6 +3507,7 @@ class FakeBackend implements Backend {
       for (final chat in _chats)
         if (chat.interruption != null) chat.id,
     ];
+    triedByResumeAll.addAll(tried);
     tried.forEach(_tryAgain);
     return tried;
   }
@@ -3521,11 +3564,19 @@ class FakeBackend implements Backend {
     write(chat, const [], gone: [message]);
   }
 
-  /// Writes [chat]'s pause or resume at [at], in its thread and, naming it,
-  /// in its coordinator's.
-  void _lines(Chat chat, {required DateTime at, required bool resumed}) {
+  /// Writes [chat]'s pause or resume at [at], in its thread, saying what
+  /// stopped its terminal, [why], for a restart's pause (S233), and, naming
+  /// it, in its coordinator's, as the server's pause lines are.
+  void _lines(
+    Chat chat, {
+    required DateTime at,
+    required bool resumed,
+    String? why,
+  }) {
     final what = resumed ? 'resumed' : 'paused';
-    write(chat.id, [Pause(id: '$what:${_made++}', at: at, resumed: resumed)]);
+    write(chat.id, [
+      Pause(id: '$what:${_made++}', at: at, resumed: resumed, why: why),
+    ]);
     if (chat.coordinator case final coordinator?) {
       write(coordinator, [
         Pause(

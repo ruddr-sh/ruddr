@@ -16,13 +16,15 @@ import 'time.dart';
 
 /// Why [interruption], of [agent], stopped it, by its descriptor's name
 /// (A147): "Lost connection", "Claude is at capacity", "Codex's usage limit
-/// ran out", "Claude's login was refused".
+/// ran out", "Claude's login was refused"; a restart's "Stopped by a
+/// restart" (A180), as Pause all's panel heads them.
 String interruptionCause(InterruptionCause cause, AgentDescriptor agent) =>
     switch (cause) {
       InterruptionCause.connection => 'Lost connection',
       InterruptionCause.capacity => '${agent.name} is at capacity',
       InterruptionCause.usageLimit => "${agent.name}'s usage limit ran out",
       InterruptionCause.login => "${agent.name}'s login was refused",
+      InterruptionCause.restart => 'Stopped by a restart',
       InterruptionCause.other => 'Stopped short',
     };
 
@@ -139,8 +141,9 @@ String? _windowOf(UsageWindowKind? window) => switch (window) {
 /// cause: "trying again at 17:42", from its second try on with which it is,
 /// "trying again at 17:42 (3rd)"; a usage limit's "resumes Fri 00:10", at
 /// its reset once Ruddr answered its question, as its agent goes on then
-/// by itself (S182); a login's "resumes once you log in"; past its 6
-/// hours, "tried for 6 hours". Null with no next try known.
+/// by itself (S182); a login's "resumes once you log in"; a restart's
+/// "goes on at 14:36", from the pause the restart made (A180; startup/p2
+/// A); past its 6 hours, "tried for 6 hours". Null with no next try known.
 String? nextTryWords(Interruption interruption, DateTime now) {
   if (interruption.waitsForYouSince case final gaveUp?) {
     return 'tried for ${_hoursOf(interruption, gaveUp)}';
@@ -151,6 +154,8 @@ String? nextTryWords(Interruption interruption, DateTime now) {
     (_, null) => null,
     (InterruptionCause.usageLimit || InterruptionCause.login, final next?) =>
       'resumes ${tryLabel(next, now)}',
+    (InterruptionCause.restart, final next?) =>
+      'goes on at ${tryLabel(next, now)}',
     (_, final next?) => [
       'trying again at ${tryLabel(next, now)}',
       if (interruption.attempt >= 1) '(${ordinal(interruption.attempt + 1)})',
@@ -160,15 +165,21 @@ String? nextTryWords(Interruption interruption, DateTime now) {
 
 /// What an interrupted chat's working line and its row say (agents.md,
 /// *Auto resume*): its cause, then when Ruddr tries again, as "Claude is at
-/// capacity · trying again at 17:42".
+/// capacity · trying again at 17:42"; a restart's when it goes on alone,
+/// "Goes on at 14:36", under its pause's line saying what restarted
+/// (A180; design page 41, section 4).
 String interruptionWords(
   Interruption interruption,
   AgentDescriptor agent,
   DateTime now,
-) => [
-  interruptionCause(interruption.cause, agent),
-  ?nextTryWords(interruption, now),
-].join(' · ');
+) => switch ((interruption.cause, nextTryWords(interruption, now))) {
+  (InterruptionCause.restart, final next?) when !interruption.waitsForYou =>
+    '${next[0].toUpperCase()}${next.substring(1)}',
+  (final cause, final next) => [
+    interruptionCause(cause, agent),
+    ?next,
+  ].join(' · '),
+};
 
 /// What a chat whose interruption waits for you says as its stop (its row,
 /// Needs you and its card): "Lost connection for 6 hours", "Claude was at
@@ -369,12 +380,21 @@ DateTime? interruptedWordsChange(List<Chat> chats, DateTime now) => chats
 
 /// What the status bar's end and the phone's foot say of [chats], the
 /// interrupted ones, at [now]: "5 interrupted · next try 17:42", or with no
-/// next try, "5 interrupted"; null for none.
+/// next try, "5 interrupted"; when each is a restart's, which goes on by
+/// itself, when the first goes on, "1 goes on at 14:36", "2 go on at 14:36"
+/// (A180; design page 41, section 4). Null for none.
 String? interruptedWords(List<Chat> chats, DateTime now) {
   if (chats.isEmpty) return null;
+  final next = nextTryOf(chats, now);
+  if (next != null &&
+      chats.every(
+        (chat) => chat.interrupted?.cause == InterruptionCause.restart,
+      )) {
+    final goes = chats.length == 1 ? 'goes' : 'go';
+    return '${chats.length} $goes on at ${tryLabel(next, now)}';
+  }
   return [
     '${chats.length} interrupted',
-    if (nextTryOf(chats, now) case final next?)
-      'next try ${tryLabel(next, now)}',
+    if (next != null) 'next try ${tryLabel(next, now)}',
   ].join(' · ');
 }

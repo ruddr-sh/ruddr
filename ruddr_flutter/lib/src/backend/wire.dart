@@ -71,11 +71,10 @@ Chat chatOf(
     wire.AgentStop.error || wire.AgentStop.unknown => AgentStop.error,
     null when dialog || (blocked && !limit) => AgentStop.ownDialog,
     // Past its 6 hours, its interruption waits for your Resume, as a stop
-    // does (S146).
-    null
-        when (interruption?.waitsForYou ?? false) &&
-            row.pausedAt == null &&
-            row.archivedAt == null =>
+    // does (S146): paused too, as a row keeps one only from a restart's
+    // pause, which Ruddr gives up on as on any other (startup.md, *The
+    // agents after a restart*; S233).
+    null when (interruption?.waitsForYou ?? false) && row.archivedAt == null =>
       AgentStop.interrupted,
     null => null,
   };
@@ -243,7 +242,7 @@ InterruptionCause interruptionCauseOf(wire.InterruptionCause? cause) =>
       wire.InterruptionCause.capacity => InterruptionCause.capacity,
       wire.InterruptionCause.usageLimit => InterruptionCause.usageLimit,
       wire.InterruptionCause.login => InterruptionCause.login,
-      wire.InterruptionCause.restart => InterruptionCause.other,
+      wire.InterruptionCause.restart => InterruptionCause.restart,
       wire.InterruptionCause.unknown || null => InterruptionCause.other,
     };
 

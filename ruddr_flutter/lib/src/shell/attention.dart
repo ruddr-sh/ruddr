@@ -18,6 +18,7 @@ import '../widgets/glyph.dart';
 import '../widgets/whole_pixels.dart';
 import 'info_run.dart';
 import 'interrupted.dart';
+import 'live_terminal.dart' show hasLiveTerminal;
 import 'message_text.dart';
 import 'open_chat.dart';
 import 'screen_view.dart';
@@ -352,7 +353,8 @@ class _AskCard extends StatelessWidget {
 
 /// A card for what the agent's screen shows, edged in red (app.css's
 /// `.attn`): Claude's own dialog, with Allow and Deny, or a stop, with why a
-/// member's reaches you once forwarded. Open screen shows the rest.
+/// member's reaches you once forwarded. Open screen shows the rest, while
+/// its agent has a live terminal.
 class _ScreenCard extends StatelessWidget {
   const _ScreenCard({
     required this.title,
@@ -470,7 +472,11 @@ class _ScreenCard extends StatelessWidget {
                 forward: forward,
                 at: at,
                 now: now,
-                screen: true,
+                // Only while the agent has a terminal to watch, as Terminal
+                // in its menu and Ctrl+` ask: one a restart's pause or its
+                // program's exit took is gone, and the server refuses it
+                // (shell.md, *Only what the app can do*).
+                screen: hasLiveTerminal(chat),
                 resumes: resumes,
               ),
             ],

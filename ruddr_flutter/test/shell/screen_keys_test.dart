@@ -414,7 +414,7 @@ void main() {
   });
 
   testWidgets(
-    'Given the screen of a chat you started with +, its keys taken by a click, '
+    'Given the screen of a chat you started with +, its agent stopped on an error at its terminal, its keys taken by a click, '
     'when you press Enter, '
     'then its agent gets Enter.',
     (tester) async {
@@ -427,21 +427,32 @@ void main() {
       );
       await ctrlEnter(tester);
       await deliver(tester);
-      final chats = races.containerOf(tester).read(chatsProvider).requireValue;
-      final started = chats.last;
+      final started = races
+          .containerOf(tester)
+          .read(chatsProvider)
+          .requireValue
+          .last
+          .id;
+      // Its terminal joins its row at hc's first report, then it stops.
+      backend.ready(started);
       backend
         ..chats = [
-          ...chats.take(chats.length - 1),
-          started.copyWith(state: AgentState.stopped, stop: AgentStop.error),
+          for (final chat in backend.chats)
+            chat.id == started
+                ? chat.copyWith(
+                    state: AgentState.stopped,
+                    stop: AgentStop.error,
+                  )
+                : chat,
         ]
-        ..screens[started.id] = 'The agent stopped.';
+        ..screens[started] = 'The agent stopped.';
       await deliver(tester);
-      await showScreenWithKeys(tester, started.id);
+      await showScreenWithKeys(tester, started);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
 
-      expect(backend.typedIn(started.id), keyBytes.enter);
+      expect(backend.typedIn(started), keyBytes.enter);
     },
   );
 }

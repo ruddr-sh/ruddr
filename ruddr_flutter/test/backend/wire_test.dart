@@ -501,19 +501,48 @@ void main() {
   });
 
   test(
-    "Given a row whose agent a restart stopped in its turn, its interruption the restart's, "
+    "Given S233's row of an agent a restart stopped in its turn, paused at 14:33, its terminal gone, its interruption the restart's, going on at 14:36, "
     'when the app maps it, '
-    'then it reads as another cause, until the app draws its own (A180).',
+    "then the chat is paused and shows the restart's interruption, going on at 14:36 (A180).",
     () {
+      final goesOnAt = DateTime.utc(2026, 11, 28, 14, 36);
       final chat = chatOf(
         retryFixRow().copyWith(
+          agentId: null,
+          pausedAt: DateTime.utc(2026, 11, 28, 14, 33),
           interruption: wire.Interruption(
             cause: wire.InterruptionCause.restart,
+            since: DateTime.utc(2026, 11, 28, 14, 33),
+            nextTryAt: goesOnAt,
           ),
         ),
       );
 
-      expect(chat.interruption?.cause, InterruptionCause.other);
+      expect(
+        (chat.paused, chat.interrupted?.cause, chat.interrupted?.nextTryAt),
+        (true, InterruptionCause.restart, goesOnAt),
+      );
+    },
+  );
+
+  test(
+    "Given S233's row of an agent whose lost connection a restart kept as it paused it at 08:00, its terminal gone, Ruddr giving up on it then past its 6 hours, "
+    'when the app maps it, '
+    'then its agent stops on the interruption for you, as the row unpaused does.',
+    () {
+      final chat = chatOf(
+        retryFixRow().copyWith(
+          agentId: null,
+          pausedAt: DateTime.utc(2026, 11, 7, 8),
+          interruption: wire.Interruption(
+            cause: wire.InterruptionCause.connection,
+            since: DateTime.utc(2026, 11, 6, 18),
+            waitsForYouSince: DateTime.utc(2026, 11, 7, 8),
+          ),
+        ),
+      );
+
+      expect((chat.stop, chat.stopReachesYou), (AgentStop.interrupted, true));
     },
   );
 

@@ -53,7 +53,9 @@ bool callsYou(AvatarMark? mark) => switch (mark) {
 /// while its agent works ([Chat.works]): its own turn, as its machine tells
 /// it, or a command it left running in the background, quiet once
 /// it has worked 10 minutes with nothing new and nothing running, faded and
-/// still while it is paused (the shell page, pauseone, note 2), and, with
+/// still while it is paused (the shell page, pauseone, note 2), but while
+/// it goes on from a restart's pause by itself, its gray dot saying so
+/// ([Chat.restsPaused]; startup/p2 A; design page 41, section 4), and, with
 /// [dot], marked when it stopped, for as long as it is, or with news that
 /// needs you, until you see the chat, whatever still waits there: an
 /// Allow?, a decision waiting on you, an answer to a message of yours or a
@@ -129,7 +131,7 @@ class ChatAvatar extends HookConsumerWidget {
           working: moving ?? chat.works,
           quiet: chat.quietAt(now),
           ring: ring,
-          dim: chat.paused,
+          dim: chat.restsPaused,
         ),
       ),
     );

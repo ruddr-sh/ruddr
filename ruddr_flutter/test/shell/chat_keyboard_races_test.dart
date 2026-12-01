@@ -172,7 +172,7 @@ void main() {
   );
 
   testWidgets(
-    'Given a launched chat has stopped and its screen is open before the launch reply returns, '
+    'Given a launched chat has stopped on an error at its terminal and its screen is open before the launch reply returns, '
     'when that reply replaces the chat view and Enter precedes the next frame, '
     'then the leaving screen sends no key.',
     (tester) async {
@@ -186,11 +186,14 @@ void main() {
       await ctrlEnter(tester);
       await deliver(tester);
       final container = containerOf(tester);
-      final chats = container.read(chatsProvider).requireValue;
-      final started = chats.last;
+      final started = container.read(chatsProvider).requireValue.last;
+      // Its terminal joins its row at hc's first report, then it stops.
+      backend.ready(started.id);
       backend.chats = [
-        ...chats.take(chats.length - 1),
-        started.copyWith(state: AgentState.stopped, stop: AgentStop.error),
+        for (final chat in backend.chats)
+          chat.id == started.id
+              ? chat.copyWith(state: AgentState.stopped, stop: AgentStop.error)
+              : chat,
       ];
       backend.screens[started.id] = 'The agent stopped.';
       await deliver(tester);
