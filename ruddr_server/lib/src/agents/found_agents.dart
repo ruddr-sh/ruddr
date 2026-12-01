@@ -469,14 +469,15 @@ final class FoundAgents {
         (place: FoundPlace.terminal, where: FoundPlace.terminal, name: null);
   }
 
-  /// The worktree of Orca's [session]'s folder is in, by that one's name;
-  /// null for none.
-  static _Place? _keptIn(
+  /// The worktree of Orca's [session]'s folder is in, by that one's name,
+  /// each folder read as the server reads one another program names
+  /// (FolderPaths; S271); null for none.
+  _Place? _keptIn(
     OutsideSession session,
     _Places places,
   ) {
     for (final MapEntry(key: path, value: name) in places.worktrees.entries) {
-      if (session.folder == path || session.folder.startsWith('$path/')) {
+      if (outside.paths.within(session.folder, path)) {
         return (place: FoundPlace.orca, where: FoundPlace.orca, name: name);
       }
     }

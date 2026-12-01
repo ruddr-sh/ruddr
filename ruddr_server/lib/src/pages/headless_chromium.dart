@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../machine/system_reader.dart';
 import '../process_end.dart';
 
 /// A headless Chromium the server starts for a page's pictures (S93), the
@@ -34,21 +35,21 @@ final class HeadlessChromium {
 
   /// Removes the profiles under [home] no running server owns: those left
   /// by a server stopped mid-picture, as by an install, its browser ended
-  /// with it. A profile of a server still running stays, as does one whose
-  /// name names no server; on a system with no /proc to tell, every one
-  /// does.
+  /// with it, as [system], the system's reader, tells (S271). A profile of
+  /// a server still running stays, as does one whose name names no server.
   static Future<void> sweep(
     String home, {
+    required SystemReader system,
     void Function(String message)? log,
   }) async {
-    if (!await Directory('/proc/self').exists()) return;
     try {
       await for (final entry in Directory(home).list()) {
         if (entry is! Directory) continue;
         final name = entry.path.substring(entry.path.lastIndexOf('/') + 1);
         final match = _profileName.firstMatch(name);
         if (match == null) continue;
-        if (await Directory('/proc/${match[1]}').exists()) continue;
+        final owner = int.tryParse(match[1]!);
+        if (owner == null || system.startOf(owner) != null) continue;
         await entry.delete(recursive: true);
         log?.call('removed $name, left by a server that ended');
       }

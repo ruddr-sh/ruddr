@@ -6,6 +6,7 @@ import 'package:ruddr_server/src/agents/credential_files.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/disk_service.dart';
 import 'package:ruddr_server/src/machine/machine_holders.dart';
 import 'package:ruddr_server/src/machine/machine_service.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
@@ -61,14 +62,16 @@ final class MachineWorld {
   /// empty /proc folder when not given, with [meminfo]; it's WSL's inside
   /// Windows, as [vm] says,
   /// unless [vm] is null, a Linux machine of its own named [os]; the
-  /// machine is named [host]. Before it starts, an agent runs in each chat
-  /// of [agents], its terminal's process the pid given. The server's own
-  /// process is [serverPid], and hc tells its core's and holders' as [hc];
-  /// without them, hc can't be asked. A turn comes each [every] while no
-  /// loop gives lines; with [turnsDriven], only when [turn] gives it
-  /// (S257), so no read lands amid what a test writes. What the server
-  /// knows its processes and agents run for is [known], none when not
-  /// given.
+  /// machine is named [host]. Off a VM, its own main disk reads [mainDisk],
+  /// none when not given, named [diskName], and the app's process runs by
+  /// [appName], Linux's unless given. Before it starts, an agent
+  /// runs in each chat of [agents], its terminal's process the pid given.
+  /// The server's own process is [serverPid], and hc tells its core's and
+  /// holders' as [hc]; without them, hc can't be asked. A turn comes each
+  /// [every] while no loop gives lines; with [turnsDriven], only when
+  /// [turn] gives it (S257), so no read lands amid what a test writes.
+  /// What the server knows its processes and agents run for is [known],
+  /// none when not given.
   static Future<MachineWorld> start({
     List<Map<String, Object?>>? windows,
     WindowsLoop? loop,
@@ -85,6 +88,9 @@ final class MachineWorld {
     String? vm = 'WSL',
     String? os,
     String? host,
+    String? diskName,
+    MainDisk? mainDisk,
+    String appName = 'ruddr',
     Map<int, int> agents = const {},
     int? serverPid,
     ({int core, List<int> holders})? hc,
@@ -211,6 +217,9 @@ final class MachineWorld {
       vm: vm,
       os: os,
       host: host,
+      diskName: diskName,
+      mainDisk: () async => mainDisk,
+      appName: appName,
       serverPid: serverPid ?? 0,
       restartAfter: restartAfter,
       every: every,

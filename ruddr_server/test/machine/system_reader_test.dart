@@ -169,7 +169,7 @@ void main() {
                   AgentKind.claude: proc.path,
                   AgentKind.codex: proc.path,
                 },
-                procRoot: proc.path,
+                system: ProcReader(proc: proc.path, pageSize: 4096),
               ).commandOf(46),
             ],
             [
@@ -177,6 +177,79 @@ void main() {
               ['bash', '-c', ''],
             ],
           );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a /proc whose own process\'s status names 1000 as its real user and 0 as its effective one,',
+    () {
+      late Directory proc;
+
+      setUpAll(() async {
+        proc = await Directory.systemTemp.createTemp('proc.');
+        addTearDown(() => proc.delete(recursive: true));
+        await Directory('${proc.path}/self').create();
+        await File(
+          '${proc.path}/self/status',
+        ).writeAsString(
+          'Name:\tdart\nUid:\t1000\t0\t0\t0\nGid:\t1000\t0\t0\t0\n',
+        );
+      });
+
+      test(
+        'when the user the server runs as is asked, then it is 1000.',
+        () {
+          expect(ProcReader(proc: proc.path, pageSize: 4096).userId, 1000);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a /proc where process 50 holds sled.lock and notes.txt, through a link to their folder, process 51 holds sled.lock by the folder\'s own path, and process 52 holds a file elsewhere,',
+    () {
+      late Directory scratch;
+      late String locks;
+
+      setUpAll(() async {
+        scratch = await Directory.systemTemp.createTemp('holding.');
+        addTearDown(() => scratch.delete(recursive: true));
+        locks = (await Directory(
+          '${scratch.path}/locks',
+        ).create()).path;
+        await Link('${scratch.path}/linked').create(locks);
+        Future<void> holds(int pid, List<String> files) async {
+          final fd = await Directory(
+            '${scratch.path}/proc/$pid/fd',
+          ).create(recursive: true);
+          for (final (index, file) in files.indexed) {
+            await Link('${fd.path}/${index + 3}').create(file);
+          }
+        }
+
+        await holds(50, [
+          '${scratch.path}/linked/sled.lock',
+          '${scratch.path}/linked/notes.txt',
+        ]);
+        await holds(51, ['$locks/sled.lock']);
+        await holds(52, ['${scratch.path}/elsewhere/sled.lock']);
+      });
+
+      test(
+        'when the files held in the linked folder are asked, '
+        'then sled.lock is held by 50 and 51, and notes.txt by 50.',
+        () {
+          final held = ProcReader(
+            proc: '${scratch.path}/proc',
+            pageSize: 4096,
+          ).holding('${scratch.path}/linked');
+
+          expect(held, {
+            'sled.lock': [50, 51],
+            'notes.txt': [50],
+          });
         },
       );
     },

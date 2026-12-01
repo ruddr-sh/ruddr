@@ -1003,6 +1003,68 @@ void main() {
     },
   );
 
+  test(
+    'Given a Mac whose /Volumes holds Macintosh HD, linked to /, Backup, a disk of its own, and Photos, linked to another disk, '
+    'when the machine is found, '
+    'then its main disk is Macintosh HD.',
+    () async {
+      final folder = await machineScratch();
+      await Directory('$folder/Volumes/Backup').create(recursive: true);
+      await Link('$folder/Volumes/Macintosh HD').create('/');
+      await Link('$folder/Volumes/Photos').create('/Volumes/Backup');
+
+      final machine = await _find(
+        folder,
+        environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+        os: MachineOs.macOS,
+      );
+
+      expect(machine.diskName, 'Macintosh HD');
+    },
+  );
+
+  test(
+    'Given a Linux machine, '
+    'when the machine is found, '
+    'then its main disk is /.',
+    () async {
+      final folder = await machineScratch();
+
+      final machine = await _find(
+        folder,
+        environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+        os: MachineOs.linux,
+      );
+
+      expect(machine.diskName, '/');
+    },
+  );
+
+  test(
+    'Given a Mac, its home on a disk that tells case apart, '
+    'when the machine is found, '
+    'then it reads /private\'s folders as the ones macOS links to them, and tells names apart by their case.',
+    () async {
+      final folder = await machineScratch();
+      await Directory('$folder/home').create();
+
+      final machine = await _find(
+        folder,
+        environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
+        os: MachineOs.macOS,
+      );
+
+      expect(
+        [
+          machine.paths.same('/private/tmp/sled', '/tmp/sled'),
+          machine.paths.same('/tmp/Sled', '/tmp/sled'),
+        ],
+        [true, false],
+      );
+    },
+    testOn: 'linux',
+  );
+
   group(
     'Given dart and yaml-language-server on the login shell\'s PATH, and no other language\'s server anywhere, on Linux,',
     () {

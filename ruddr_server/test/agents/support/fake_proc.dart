@@ -1,8 +1,9 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/machine/system_reader.dart';
 import 'package:test/test.dart';
 
-/// A scratch `/proc` for [OutsideSessions.procRoot]: the processes a test
+/// A scratch `/proc` for Linux's reader ([reader]): the processes a test
 /// makes up, each with its parent, its start, its command line and the
 /// files it holds open, as Linux shows them. Removed after the test or
 /// group that made it.
@@ -16,6 +17,9 @@ final class FakeProc {
   }
 
   final String root;
+
+  /// Linux's reader of the system, reading this `/proc`.
+  ProcReader get reader => ProcReader(proc: root, pageSize: 4096);
 
   /// Makes up process [pid], a child of [parent], started at [start] clock
   /// ticks since boot, run as [command], with [holding] open.

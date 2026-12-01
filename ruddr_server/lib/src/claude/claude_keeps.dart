@@ -45,13 +45,14 @@ final class ClaudeKeeps extends FolderKeeps {
   /// [home] for none: its home ([claudeHomeIn]) `CLAUDE_CONFIG_DIR` or
   /// `~/.claude`, its config `.claude.json` in `CLAUDE_CONFIG_DIR` or the
   /// home, its temporary folder `claude-<uid>` in `CLAUDE_CODE_TMPDIR` or
-  /// `TMPDIR` or `/tmp`.
+  /// `TMPDIR` or `/tmp`, for the user of id [userId]; none without one.
   factory ClaudeKeeps.of(
     Map<String, String> environment,
     String? home, {
+    int? userId,
     void Function(String message)? log,
   }) {
-    final uid = _uid();
+    final uid = userId;
     final temp =
         environment['CLAUDE_CODE_TMPDIR'] ?? environment['TMPDIR'] ?? '/tmp';
     return ClaudeKeeps(
@@ -251,23 +252,6 @@ final class ClaudeKeeps extends FolderKeeps {
   static String _encodeLike(Map<String, Object?> json, String before) {
     final text = const JsonEncoder.withIndent('  ').convert(json);
     return before.endsWith('\n') ? '$text\n' : text;
-  }
-
-  /// The server's user id, from `/proc/self/status`; null when it can't
-  /// be read.
-  static int? _uid() {
-    try {
-      for (final line in File('/proc/self/status').readAsLinesSync()) {
-        if (line.startsWith('Uid:')) {
-          return int.tryParse(
-            line.substring(4).trim().split(RegExp(r'\s+'))[0],
-          );
-        }
-      }
-    } on FileSystemException {
-      return null;
-    }
-    return null;
   }
 
   /// Its transcripts under `projects/` for each of [folders], together.

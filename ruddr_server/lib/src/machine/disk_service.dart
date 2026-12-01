@@ -69,7 +69,10 @@ typedef PartsMeasurer =
 /// - **The rest:** where WSL runs inside Windows, what WSL uses inside its
 ///   disk less the projects and Ruddr, C:'s used space less WSL's image,
 ///   and what the image holds beyond what WSL uses; on a machine of its
-///   own, its main disk's used space less the projects and Ruddr.
+///   own, what its main disk holds, its size less its free space as the
+///   machine's head shows them, less the projects and Ruddr: on a Mac,
+///   what the System volume and the others sharing the data volume's
+///   space hold counts with it (S271).
 ///
 /// Each folder is measured by [sizeOf], one at a time: by default `du`,
 /// at the lowest CPU and I/O priority, which reads each file's size and no
@@ -155,8 +158,8 @@ final class DiskService {
             path: (size: size, newest: null),
       };
 
-  /// The main disk's used space, as [mainDiskUsed] reads it: WSL's own disk
-  /// where WSL runs inside Windows.
+  /// WSL's own disk's used space, where WSL runs inside Windows, as
+  /// [mainDiskUsed] reads it.
   final Future<int?> Function() diskUsed;
 
   /// How often a walk runs in the background.
@@ -239,7 +242,7 @@ final class DiskService {
         measured.add(await _project(project, onDisk));
       }
       final ruddr = await sizeOf(dataFolder);
-      final used = await diskUsed();
+      final used = inVm ? await diskUsed() : null;
       if (_closed) return;
       final kept = [
         for (final project in measured) _heldBy(project),
@@ -261,7 +264,9 @@ final class DiskService {
         wslFree: !inVm || image == null || used == null
             ? null
             : max(0, image - used),
-        other: inVm ? null : less(used, kept),
+        other: inVm || total == null || free == null
+            ? null
+            : less(total - free, kept),
       );
       _reading = reading;
       if (!_changes.isClosed) {
@@ -686,24 +691,44 @@ final class DiskService {
       ? folder.replaceFirst(RegExp(r'/+$'), '')
       : folder;
 
-  /// The main disk's used space, in bytes, as `df -P -k` gives it: `/`'s,
-  /// or on a Mac its data volume's, which holds the home.
-  static Future<int?> mainDiskUsed() async {
+  /// The main disk's used space, in bytes, as [mainDisk] reads it.
+  static Future<int?> mainDiskUsed() async => (await mainDisk())?.used;
+
+  /// The main disk's size, its used space and its free space, in bytes,
+  /// as `df -P -k` gives them ([mainDiskIn]): `/`'s, or on a Mac its data
+  /// volume's, which holds the home (S144, S271); null where it can't be
+  /// read.
+  static Future<MainDisk?> mainDisk() async {
     final volume = Platform.isMacOS ? '/System/Volumes/Data' : '/';
     try {
       final result = await Process.run('df', ['-P', '-k', volume]);
       if (result.exitCode != 0) return null;
-      final lines = LineSplitter.split(result.stdout as String).toList();
-      if (lines.length < 2) return null;
-      final fields = lines[1].trim().split(RegExp(r'\s+'));
-      if (fields.length < 3) return null;
-      final kib = int.tryParse(fields[2]);
-      return kib == null ? null : kib * 1024;
+      return mainDiskIn('${result.stdout}');
     } on ProcessException {
       return null;
     }
   }
+
+  /// The disk [output], what `df -P -k` printed of one, tells: its second
+  /// line's size, used and available KiB, before its capacity, in bytes,
+  /// whatever spaces the filesystem's name holds; null for none.
+  static MainDisk? mainDiskIn(String output) {
+    final lines = LineSplitter.split(output).toList();
+    if (lines.length < 2) return null;
+    final figures = RegExp(
+      r'(\d+)\s+(\d+)\s+(\d+)\s+\d+%\s',
+    ).firstMatch('${lines[1]} ');
+    if (figures == null) return null;
+    final [total, used, free] = [
+      for (final group in [1, 2, 3]) int.parse(figures[group]!) * 1024,
+    ];
+    return (total: total, used: used, free: free);
+  }
 }
+
+/// A disk's size, its used space and its free space, in bytes
+/// ([DiskService.mainDisk]).
+typedef MainDisk = ({int total, int used, int free});
 
 /// A worktree's parts as [DiskService] split it (S163): what it holds
 /// without the worktrees and checkouts inside it, its parts, and when it

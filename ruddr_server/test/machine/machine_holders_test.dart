@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/system_reader.dart';
+import 'package:ruddr_server/src/machine/this_machine.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -559,6 +560,68 @@ void main() {
   );
 
   group(
+    "Given sled-mac, a Mac, macOS 27, with 8 GiB of RAM, 5 available, and 8 CPUs busy 200 of every 1000 ticks between readings, the server 1 GiB, the app, Ruddr, 0.5 GiB, busy 20 ticks, and someone else's process 1.5 GiB,",
+    () {
+      late MachineWorld world;
+
+      setUpAll(() async {
+        world = await MachineWorld.start(
+          vm: null,
+          os: 'macOS 27',
+          host: 'sled-mac',
+          appName: ThisMachine.appNameOf(MachineOs.macOS),
+          serverPid: 200,
+          system: ScriptedReader(
+            (n) => SystemReading(
+              processes: processesOf([
+                processOf(200, parent: 1, memory: 1),
+                processOf(
+                  400,
+                  parent: 1,
+                  memory: 0.5,
+                  ticks: 20 * n,
+                  name: 'Ruddr',
+                ),
+                processOf(300, parent: 1, memory: 1.5),
+              ]),
+              busy: 200 * n,
+              total: 1000 * n,
+              cpus: 8,
+              memoryTotal: 8 * gib,
+              memoryAvailable: 5 * gib,
+            ),
+          ),
+        );
+      });
+
+      test(
+        'when the app watches the machine, '
+        'then the app holds its 0.5 GiB, busy 2%, in Ruddr\'s group.',
+        () async {
+          final events = world.watching();
+          await until(() => events.lastOrNull?.machine?.cpu != null);
+
+          expect(
+            figuresOf(
+              events.last.machine!.holders!.singleWhere(
+                (holder) => holder.kind == MachineHolderKind.app,
+              ),
+            ),
+            [
+              MachineGroup.ruddr,
+              MachineHolderKind.app,
+              null,
+              gib ~/ 2,
+              2.0,
+              1,
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
     "Given WSL with no loop from Windows, using 13 GiB of its 60, chat 5's agent holding 6 GiB and the server 1 GiB,",
     () {
       late MachineWorld world;
@@ -673,7 +736,7 @@ void main() {
   );
 
   test(
-    'Given a Mac, macOS 27 named sled-mac, whose reader comes with the Mac step, '
+    'Given a Mac, macOS 27 named sled-mac, whose system can\'t be read at all, '
     'when the app reads the machine off the wire, '
     'then it has no holders, and its head names sled-mac and macOS 27.',
     () async {
@@ -681,7 +744,7 @@ void main() {
         vm: null,
         os: 'macOS 27',
         host: 'sled-mac',
-        system: const MacReader(),
+        system: ScriptedReader((_) => null),
       );
       final events = world.watching();
       await until(() => events.isNotEmpty);

@@ -2,6 +2,7 @@ import 'package:meta/meta.dart';
 
 import '../generated/protocol.dart';
 import '../machine/provider_accounts.dart' show AccountPart;
+import '../machine/system_reader.dart';
 import '../machine/usage_reading.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/chat_work.dart';
@@ -222,7 +223,7 @@ abstract base class AgentProgram {
 
   /// Where it keeps its sessions under its [home], read only (SPEC §8.5):
   /// its transcripts, and how one of them runs outside the app.
-  SessionStore sessionsIn(String home, Processes processes);
+  SessionStore sessionsIn(String home, SystemReader processes);
 
   /// Whether its records name each running session's process and its
   /// state, so Ruddr can stop one where it runs once it's idle (§8.5), as
@@ -239,10 +240,13 @@ abstract base class AgentProgram {
   /// What it keeps by a folder's path, which a project's rename moves
   /// with its folder (S129) and the disk's walk counts as the project's
   /// (S144), as it finds its own in [environment], the server's, and
-  /// [home], the user's; null for an agent that keeps nothing so.
+  /// [home], the user's, for the user of id [userId], the server's, as
+  /// the system's reader tells it (S271); null for an agent that keeps
+  /// nothing so.
   FolderKeeps? folderKeepsIn(
     Map<String, String> environment,
     String? home, {
+    int? userId,
     void Function(String message)? log,
   });
 

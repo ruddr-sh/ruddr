@@ -76,15 +76,32 @@ int residentAnonymous(List<int> pids) {
 
 /// A system's reader that gives the readings a test scripts: its [n]th
 /// read, from 1, gives `reading(n)`, so that each reading can advance the
-/// busy times by what the test says.
+/// busy times by what the test says; null for a system that can't be read
+/// at all. It's asked of no process by its pid.
 final class ScriptedReader implements SystemReader {
   ScriptedReader(this.reading);
 
-  final SystemReading Function(int n) reading;
+  final SystemReading? Function(int n) reading;
   var _reads = 0;
 
   @override
   Future<SystemReading?> read() async => reading(++_reads);
+
+  @override
+  String? startOf(int pid) => throw UnimplementedError('startOf');
+
+  @override
+  int? parentOf(int pid) => throw UnimplementedError('parentOf');
+
+  @override
+  List<String>? commandOf(int pid) => throw UnimplementedError('commandOf');
+
+  @override
+  Map<String, List<int>> holding(String folder) =>
+      throw UnimplementedError('holding');
+
+  @override
+  int? get userId => throw UnimplementedError('userId');
 }
 
 /// One process of a scripted reading: [pid] under [parent], holding

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:ruddr_client/content_types.dart';
 import 'package:ruddr_client/page_kit.dart';
 
+import '../machine/system_reader.dart';
 import 'headless_chromium.dart';
 
 /// A page's pictures (S93; pages.md, A page's picture): each version
@@ -33,8 +34,10 @@ final class PagePictures {
     required this.home,
     this.kit = kitStyle,
     this.deadline = const Duration(seconds: 30),
+    SystemReader? system,
     void Function(String message)? log,
-  }) : _log = log ?? ((_) {});
+  }) : system = system ?? SystemReader.here(),
+       _log = log ?? ((_) {});
 
   /// Chromium's program, by the full path the server found it at (S137;
   /// ThisMachine); null on a machine with none, where no picture is
@@ -44,6 +47,10 @@ final class PagePictures {
   /// The folder each browser's profile goes in, a folder of its own: the
   /// home folder.
   final String home;
+
+  /// The system's reader, which tells whose profiles were left (S271):
+  /// this machine's when none is given.
+  final SystemReader system;
 
   /// The kit a page's live link loads ([kitAddress]): Ruddr's own.
   final String kit;
@@ -137,7 +144,11 @@ final class PagePictures {
       }
       return;
     }
-    await (_swept ??= HeadlessChromium.sweep(home, log: _log));
+    await (_swept ??= HeadlessChromium.sweep(
+      home,
+      system: system,
+      log: _log,
+    ));
     final started = DateTime.now();
     HttpServer? server;
     HeadlessChromium? browser;

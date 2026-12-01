@@ -8,6 +8,7 @@ import '../agents/settings_file.dart';
 import '../agents/shortcut_part.dart';
 import '../generated/protocol.dart';
 import '../machine/provider_accounts.dart' show AccountPart;
+import '../machine/system_reader.dart';
 import '../machine/usage_reading.dart';
 import '../projects/agent_keeps.dart';
 import '../transcripts/adapter.dart';
@@ -186,7 +187,7 @@ final class CodexProgram extends AgentProgram {
   bool get labelsRunsOn => false;
 
   @override
-  SessionStore sessionsIn(String home, Processes processes) =>
+  SessionStore sessionsIn(String home, SystemReader processes) =>
       CodexSessions(home, processes);
 
   @override
@@ -199,6 +200,7 @@ final class CodexProgram extends AgentProgram {
   FolderKeeps folderKeepsIn(
     Map<String, String> environment,
     String? home, {
+    int? userId,
     void Function(String message)? log,
   }) => CodexKeeps.of(environment, home, log: log);
 

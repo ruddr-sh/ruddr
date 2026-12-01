@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math';
 
+import 'mac_reader.dart';
 import 'process_command.dart';
 
 /// One process as a system's reader saw it (S143).
@@ -21,8 +22,9 @@ final class ProcessSample {
   /// Its parent's pid, 0 for none.
   final int parent;
 
-  /// When it started, in the system's ticks since its boot: with [pid],
-  /// which process this is, as a pid comes back for another.
+  /// When it started, as the system counts it, Linux's ticks since its
+  /// boot, macOS's microseconds since 1970: with [pid], which process this
+  /// is, as a pid comes back for another.
   final int start;
 
   /// Its program's name, as the system shows it: at most 15 bytes on
@@ -75,16 +77,62 @@ final class SystemReading {
 
 /// The reader of what runs on the system the server runs on, one for each
 /// OS (S143; platform.md, macOS): Linux's `/proc` serves WSL and a Linux
-/// machine alike ([ProcReader]), macOS's comes with the Mac step
-/// ([MacReader]). Windows' own processes, the app's and its pages', come
-/// with the machine's PowerShell loop's lines instead.
+/// machine alike ([ProcReader]), and macOS has libproc, `ps` and `lsof`
+/// ([MacReader]; S271). Windows' own processes, the app's and its pages',
+/// come with the machine's PowerShell loop's lines instead.
+///
+/// The one reader of processes (S271): the machine's readings (Machine's
+/// holders), and every process the server asks of by its pid, as the
+/// agents' sessions that run outside the app (OutsideSessions), the
+/// command line an agent of theirs runs, the user the server runs as, and
+/// the browsers a server left. One is made at the server's start and
+/// given to each.
 abstract interface class SystemReader {
   /// This system's reader, Linux's reading its RAM from [meminfo].
   static SystemReader here({String meminfo = '/proc/meminfo'}) =>
-      Platform.isMacOS ? const MacReader() : ProcReader(meminfo: meminfo);
+      Platform.isMacOS ? MacReader() : ProcReader(meminfo: meminfo);
 
   /// The system now; null where it can't be read at all.
   Future<SystemReading?> read();
+
+  /// When process [pid] started, as the system tells it, in the words
+  /// Claude's records name it by (`procStart`), so that a pid that comes
+  /// back for another process reads as another: on Linux, the clock ticks
+  /// since boot of its `stat`; on macOS, `ps -o lstart=` in C's words and
+  /// UTC. Null when it's gone.
+  String? startOf(int pid);
+
+  /// The parent of process [pid]; null when it's gone.
+  int? parentOf(int pid);
+
+  /// Process [pid]'s command line, its program first, its arguments in
+  /// order, empty ones kept; null when it's gone or can't be read.
+  ///
+  /// Throws [FormatException] for one that isn't UTF-8.
+  List<String>? commandOf(int pid);
+
+  /// The processes with a file open right in [folder], by that file's
+  /// name, each lowest first, as `fuser` reads them: [folder] as named
+  /// and as its links resolve. None where [folder] isn't there; a process
+  /// whose files can't be read, as one that ended meanwhile, holds none.
+  Map<String, List<int>> holding(String folder);
+
+  /// The user the server runs as, by its id; null where it can't tell.
+  int? get userId;
+}
+
+/// What a [SystemReader] tells of processes, from what it reads of each.
+extension ProcessParents on SystemReader {
+  /// Whether process [pid] is [ancestor] or runs under it, as the parents
+  /// [SystemReader.parentOf] reads tell.
+  bool runsUnder(int pid, int ancestor) {
+    int? current = pid;
+    for (var depth = 0; depth < 64 && current != null && current > 0; depth++) {
+      if (current == ancestor) return true;
+      current = parentOf(current);
+    }
+    return false;
+  }
 }
 
 /// The processes [proc], Linux's `/proc`, lists now, by pid: [ProcReader]'s
@@ -126,7 +174,7 @@ Future<List<int>?> pidsIn(String proc) async {
 final class ProcReader implements SystemReader {
   ProcReader({this.proc = '/proc', String? meminfo, int? pageSize})
     : meminfo = meminfo ?? '$proc/meminfo',
-      pageSize = pageSize ?? _systemPageSize();
+      _fixedPageSize = pageSize;
 
   /// The folder of the system's processes, `/proc`.
   final String proc;
@@ -134,8 +182,113 @@ final class ProcReader implements SystemReader {
   /// The system's memory figures, as `/proc/meminfo` gives them.
   final String meminfo;
 
-  /// The bytes of a page, as `statm` counts in them.
-  final int pageSize;
+  /// The bytes of a page, as `statm` counts in them: the one given, else
+  /// the system's, asked at the first reading.
+  late final int pageSize = _fixedPageSize ?? _systemPageSize();
+  final int? _fixedPageSize;
+
+  @override
+  String? startOf(int pid) {
+    final fields = _statOf(pid)?.fields;
+    // The start is the 22nd field.
+    return fields != null && fields.length > 19 ? fields[19] : null;
+  }
+
+  @override
+  int? parentOf(int pid) {
+    final fields = _statOf(pid)?.fields;
+    return fields != null && fields.length > 1 ? int.tryParse(fields[1]) : null;
+  }
+
+  /// Process [pid]'s `stat`: its name, in brackets, which may hold spaces
+  /// and brackets of its own, and its fields after the name's last `)`,
+  /// from its state on; null when it's gone, or its `stat` isn't whole.
+  ({String name, List<String> fields})? _statOf(int pid) {
+    final String stat;
+    try {
+      stat = File('$proc/$pid/stat').readAsStringSync();
+    } on FileSystemException {
+      return null;
+    }
+    final open = stat.indexOf('(');
+    final close = stat.lastIndexOf(')');
+    if (open < 0 || close < open || close + 2 > stat.length) return null;
+    return (
+      name: stat.substring(open + 1, close),
+      fields: stat.substring(close + 2).split(' '),
+    );
+  }
+
+  @override
+  List<String>? commandOf(int pid) => commandAt(proc, pid);
+
+  /// Read from `<proc>/<pid>/fd`, each descriptor's link to what it has
+  /// open.
+  @override
+  Map<String, List<int>> holding(String folder) {
+    final String resolved;
+    try {
+      resolved = Directory(folder).resolveSymbolicLinksSync();
+    } on FileSystemException {
+      return const {};
+    }
+    final folders = {folder, resolved};
+    final held = <String, List<int>>{};
+    final List<FileSystemEntity> processes;
+    try {
+      processes = Directory(proc).listSync(followLinks: false);
+    } on FileSystemException {
+      return held;
+    }
+    for (final process in processes) {
+      final name = process.path.substring(process.path.lastIndexOf('/') + 1);
+      final pid = int.tryParse(name);
+      if (pid == null) continue;
+      try {
+        final files = <String>{};
+        for (final fd in Directory(
+          '${process.path}/fd',
+        ).listSync(followLinks: false)) {
+          final String target;
+          try {
+            target = Link(fd.path).targetSync();
+          } on FileSystemException {
+            continue;
+          }
+          final at = target.lastIndexOf('/');
+          if (at > 0 && folders.contains(target.substring(0, at))) {
+            files.add(target.substring(at + 1));
+          }
+        }
+        for (final file in files) {
+          (held[file] ??= []).add(pid);
+        }
+      } on FileSystemException {
+        continue;
+      }
+    }
+    for (final pids in held.values) {
+      pids.sort();
+    }
+    return held;
+  }
+
+  /// From `<proc>/self/status`'s `Uid:`, its real one.
+  @override
+  int? get userId {
+    try {
+      for (final line in File('$proc/self/status').readAsLinesSync()) {
+        if (line.startsWith('Uid:')) {
+          return int.tryParse(
+            line.substring(4).trim().split(RegExp(r'\s+'))[0],
+          );
+        }
+      }
+    } on FileSystemException {
+      return null;
+    }
+    return null;
+  }
 
   @override
   Future<SystemReading> read() async {
@@ -159,10 +312,10 @@ final class ProcReader implements SystemReader {
   /// [pid]'s sample; null for one that ended before its `stat` and `statm`
   /// were read. Its command line is none when it ended before that was.
   ProcessSample? _sample(int pid) {
-    final String stat;
+    final stat = _statOf(pid);
+    if (stat == null) return null;
     final List<String> statm;
     try {
-      stat = File('$proc/$pid/stat').readAsStringSync();
       statm = File('$proc/$pid/statm').readAsStringSync().split(' ');
     } on FileSystemException {
       return null;
@@ -175,11 +328,7 @@ final class ProcReader implements SystemReader {
     } on FormatException {
       command = null;
     }
-    // Its name, in brackets, may hold spaces and brackets of its own.
-    final open = stat.indexOf('(');
-    final close = stat.lastIndexOf(')');
-    if (open < 0 || close < open || close + 2 > stat.length) return null;
-    final fields = stat.substring(close + 2).split(' ');
+    final fields = stat.fields;
     int? field(int index) =>
         index < fields.length ? int.tryParse(fields[index]) : null;
     final [parent, utime, stime, cutime, cstime, start] = [
@@ -201,7 +350,7 @@ final class ProcReader implements SystemReader {
       pid: pid,
       parent: parent,
       start: start,
-      name: stat.substring(open + 1, close),
+      name: stat.name,
       memory: max(0, resident - shared) * pageSize,
       ticks: utime + stime,
       childTicks: cutime + cstime,
@@ -268,13 +417,4 @@ final class ProcReader implements SystemReader {
       return 4096;
     }
   }
-}
-
-/// macOS's reader: it comes with the Mac step (platform.md, macOS: libproc
-/// and `ps`), and reads nothing until then, so a Mac's holders are null.
-final class MacReader implements SystemReader {
-  const MacReader();
-
-  @override
-  Future<SystemReading?> read() async => null;
 }

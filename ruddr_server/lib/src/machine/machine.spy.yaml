@@ -21,10 +21,16 @@ fields:
   wslHolds: int?
   ### What WSL itself uses, its cache aside, in bytes.
   wslUses: int?
-  ### C:'s size, in bytes.
+  ### The main disk's size, in bytes: C:'s where WSL runs inside Windows,
+  ### as the loop reads it; else the machine's own, the Mac's data volume
+  ### or Linux's `/`, read at most once a minute (S271).
   diskTotal: int?
-  ### C:'s free space, in bytes.
+  ### The main disk's free space, in bytes, as [diskTotal] reads it.
   diskFree: int?
+  ### The main disk's name, as its system names it (S271): "C:" where WSL
+  ### runs inside Windows; the Mac's volume, such as "Macintosh HD"; "/" on
+  ### Linux; null while its figures aren't read.
+  diskName: String?
   ### What WSL's disk image (its distro's `ext4.vhdx`) holds of C:: the
   ### file's size, in bytes (S65). Freeing space inside never shrinks it;
   ### only compacting it from Windows does.

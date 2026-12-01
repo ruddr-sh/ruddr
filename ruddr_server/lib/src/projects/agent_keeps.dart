@@ -25,15 +25,16 @@ final class AgentKeeps {
   AgentKeeps({this.agents = const []});
 
   /// The server's, as each agent finds its own in [environment], the
-  /// server's [home] for none.
+  /// server's [home] for none, the server's user of id [userId].
   factory AgentKeeps.of(
     Map<String, String> environment,
     String? home, {
+    int? userId,
     void Function(String message)? log,
   }) => AgentKeeps(
     agents: [
       for (final program in agentPrograms)
-        ?program.folderKeepsIn(environment, home, log: log),
+        ?program.folderKeepsIn(environment, home, userId: userId, log: log),
     ],
   );
 

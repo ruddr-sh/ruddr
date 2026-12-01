@@ -61,6 +61,7 @@ import 'src/machine/provider_accounts.dart';
 import 'src/machine/subscription_limits.dart';
 import 'src/machine/plan_questions.dart';
 import 'src/machine/subscriptions.dart';
+import 'src/machine/system_reader.dart';
 import 'src/machine/this_machine.dart';
 import 'src/machine/token_reads.dart';
 import 'src/machine/wsl_distro.dart';
@@ -128,6 +129,10 @@ Future<Serverpod> run(List<String> args) async {
     await stderr.flush();
     exit(1);
   }
+  // The one reader of the system's processes (S271): the machine's
+  // readings, the agents' sessions outside the app, and every process
+  // asked of by its pid.
+  final system = SystemReader.here();
   // Every call's time, kept a day in the data folder (S155).
   final callTimes = CallTimes(
     folder: '${thisMachine.dataFolder}/call-times',
@@ -307,7 +312,12 @@ Future<Serverpod> run(List<String> args) async {
     homes: thisMachine.homes,
     // Where the agents keep their sessions: read only, to bring a session
     // in (SPEC §8.5); each agent's whose home was found.
-    outside: OutsideSessions.ofHomes(thisMachine.homes, titles: titles),
+    outside: OutsideSessions.ofHomes(
+      thisMachine.homes,
+      system: system,
+      paths: thisMachine.paths,
+      titles: titles,
+    ),
     onWsl: wslDistro != null,
     launchPaths: launchPaths,
     log: (message) => stderr.writeln('agents: $message'),
@@ -427,6 +437,7 @@ Future<Serverpod> run(List<String> args) async {
     pictures: PagePictures(
       chromium: home == null ? null : thisMachine[Tool.chromium],
       home: home ?? '',
+      system: system,
       log: (message) => stderr.writeln('pages: $message'),
     ),
     log: (message) => stderr.writeln('decisions: $message'),
@@ -523,6 +534,7 @@ Future<Serverpod> run(List<String> args) async {
   agents.beforeHcStops = tokenReads.close;
   final machine = RuddrServices.machine = MachineService(
     gateway: gateway,
+    system: system,
     // Windows' figures, inside WSL alone: a plain script beside the
     // server, run by its path, or why it can't run (S270).
     loop: thisMachine.vm == 'WSL'
@@ -546,6 +558,9 @@ Future<Serverpod> run(List<String> args) async {
     host: thisMachine.host,
     os: thisMachine.system,
     vm: thisMachine.vm,
+    // Its own main disk's name, and the app's process's, off WSL (S271).
+    diskName: thisMachine.diskName,
+    appName: thisMachine.appName,
     // The distro the Windows app starts WSL in (S250; startup.md).
     wslDistro: wslDistro,
     log: (message) => stderr.writeln('machine: $message'),
@@ -838,6 +853,7 @@ Future<Serverpod> run(List<String> args) async {
   final keeps = AgentKeeps.of(
     environment,
     home,
+    userId: system.userId,
     log: (message) => stderr.writeln('projects: $message'),
   );
   // A project's rename (S129): its folder, what its agents keep by its

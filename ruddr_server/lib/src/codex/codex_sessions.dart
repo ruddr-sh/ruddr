@@ -14,57 +14,38 @@ final class CodexSessions extends SessionStore {
   /// it (SPEC §8.5): `<home>/thread-writer-locks/<thread>.lock`.
   String lockOf(String thread) => '$home/thread-writer-locks/$thread.lock';
 
+  /// The folder of Codex's writer locks, one for each thread a process
+  /// writes.
+  String get _locks => '$home/thread-writer-locks';
+
   /// The processes that hold Codex's thread [thread], lowest first: the
-  /// ones with its writer lock open, read from `<procRoot>/<pid>/fd` as
-  /// `fuser` reads them (SPEC §8.5). The lock itself is never opened, let
-  /// alone taken: its holder may be writing the thread. None when there is
-  /// no lock file, as Codex removes it once it lets the thread go
-  /// (docs/probes/s70-probe.txt). A process whose descriptors can't be read,
-  /// as one that ended meanwhile, holds nothing.
+  /// ones with its writer lock open, as the system's reader reads them
+  /// (SystemReader.holding; SPEC §8.5). The lock itself is never opened,
+  /// let alone taken: its holder may be writing the thread. None when there
+  /// is no lock file, as Codex removes it once it lets the thread go
+  /// (docs/probes/s70-probe.txt).
   @override
   List<int> holders(String thread) {
     if (!OutsideSessions.sessionIdPattern.hasMatch(thread)) return const [];
-    final lock = lockOf(thread);
-    final String resolved;
-    try {
-      resolved = File(lock).resolveSymbolicLinksSync();
-    } on FileSystemException {
+    if (FileSystemEntity.typeSync(lockOf(thread)) ==
+        FileSystemEntityType.notFound) {
       return const [];
     }
-    return processes.holding(
-          (target) => target == lock || target == resolved ? thread : null,
-        )[thread] ??
-        const [];
+    return processes.holding(_locks)['$thread.lock'] ?? const [];
   }
 
   /// The processes that hold each Codex thread, as [holders] reads them,
   /// all in one read of the processes (S100): the threads none holds left
   /// out.
   @override
-  Map<String, List<int>> held() {
-    final locks = '$home/thread-writer-locks';
-    final String resolved;
-    try {
-      resolved = Directory(locks).resolveSymbolicLinksSync();
-    } on FileSystemException {
-      return const {};
-    }
-    String? threadOf(String target) {
-      for (final folder in {locks, resolved}) {
-        if (!target.startsWith('$folder/') || !target.endsWith('.lock')) {
-          continue;
-        }
-        final name = target.substring(
-          folder.length + 1,
-          target.length - '.lock'.length,
-        );
-        if (OutsideSessions.sessionIdPattern.hasMatch(name)) return name;
-      }
-      return null;
-    }
-
-    return processes.holding(threadOf);
-  }
+  Map<String, List<int>> held() => {
+    for (final MapEntry(key: file, value: pids)
+        in processes.holding(_locks).entries)
+      if (file.endsWith('.lock'))
+        if (file.substring(0, file.length - '.lock'.length) case final thread
+            when OutsideSessions.sessionIdPattern.hasMatch(thread))
+          thread: pids,
+  };
 
   @override
   Future<List<StoredTranscript>> transcriptsOf(String folder) =>

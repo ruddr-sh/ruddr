@@ -34,6 +34,7 @@ abstract class Machine
     this.wslUses,
     this.diskTotal,
     this.diskFree,
+    this.diskName,
     this.wslDiskHolds,
     this.wslDiskUses,
     this.remaining,
@@ -58,6 +59,7 @@ abstract class Machine
     int? wslUses,
     int? diskTotal,
     int? diskFree,
+    String? diskName,
     int? wslDiskHolds,
     int? wslDiskUses,
     List<_iig8yivk.UsageWindow>? remaining,
@@ -85,6 +87,7 @@ abstract class Machine
       wslUses: jsonSerialization['wslUses'] as int?,
       diskTotal: jsonSerialization['diskTotal'] as int?,
       diskFree: jsonSerialization['diskFree'] as int?,
+      diskName: jsonSerialization['diskName'] as String?,
       wslDiskHolds: jsonSerialization['wslDiskHolds'] as int?,
       wslDiskUses: jsonSerialization['wslDiskUses'] as int?,
       remaining: jsonSerialization['remaining'] == null
@@ -141,11 +144,18 @@ abstract class Machine
   /// What WSL itself uses, its cache aside, in bytes.
   int? wslUses;
 
-  /// C:'s size, in bytes.
+  /// The main disk's size, in bytes: C:'s where WSL runs inside Windows,
+  /// as the loop reads it; else the machine's own, the Mac's data volume
+  /// or Linux's `/`, read at most once a minute (S271).
   int? diskTotal;
 
-  /// C:'s free space, in bytes.
+  /// The main disk's free space, in bytes, as [diskTotal] reads it.
   int? diskFree;
+
+  /// The main disk's name, as its system names it (S271): "C:" where WSL
+  /// runs inside Windows; the Mac's volume, such as "Macintosh HD"; "/" on
+  /// Linux; null while its figures aren't read.
+  String? diskName;
 
   /// What WSL's disk image (its distro's `ext4.vhdx`) holds of C:: the
   /// file's size, in bytes (S65). Freeing space inside never shrinks it;
@@ -217,6 +227,7 @@ abstract class Machine
     int? wslUses,
     int? diskTotal,
     int? diskFree,
+    String? diskName,
     int? wslDiskHolds,
     int? wslDiskUses,
     List<_iig8yivk.UsageWindow>? remaining =
@@ -247,6 +258,7 @@ abstract class Machine
       if (wslUses != null) 'wslUses': wslUses,
       if (diskTotal != null) 'diskTotal': diskTotal,
       if (diskFree != null) 'diskFree': diskFree,
+      if (diskName != null) 'diskName': diskName,
       if (wslDiskHolds != null) 'wslDiskHolds': wslDiskHolds,
       if (wslDiskUses != null) 'wslDiskUses': wslDiskUses,
       if (remaining != null)
@@ -279,6 +291,7 @@ abstract class Machine
       if (wslUses != null) 'wslUses': wslUses,
       if (diskTotal != null) 'diskTotal': diskTotal,
       if (diskFree != null) 'diskFree': diskFree,
+      if (diskName != null) 'diskName': diskName,
       if (wslDiskHolds != null) 'wslDiskHolds': wslDiskHolds,
       if (wslDiskUses != null) 'wslDiskUses': wslDiskUses,
       if (remaining != null)
@@ -321,6 +334,7 @@ class _MachineImpl extends Machine {
     int? wslUses,
     int? diskTotal,
     int? diskFree,
+    String? diskName,
     int? wslDiskHolds,
     int? wslDiskUses,
     List<_iig8yivk.UsageWindow>? remaining,
@@ -343,6 +357,7 @@ class _MachineImpl extends Machine {
          wslUses: wslUses,
          diskTotal: diskTotal,
          diskFree: diskFree,
+         diskName: diskName,
          wslDiskHolds: wslDiskHolds,
          wslDiskUses: wslDiskUses,
          remaining: remaining,
@@ -371,6 +386,7 @@ class _MachineImpl extends Machine {
     Object? wslUses = _Undefined,
     Object? diskTotal = _Undefined,
     Object? diskFree = _Undefined,
+    Object? diskName = _Undefined,
     Object? wslDiskHolds = _Undefined,
     Object? wslDiskUses = _Undefined,
     List<_iig8yivk.UsageWindow>? remaining =
@@ -400,6 +416,7 @@ class _MachineImpl extends Machine {
       wslUses: wslUses is int? ? wslUses : this.wslUses,
       diskTotal: diskTotal is int? ? diskTotal : this.diskTotal,
       diskFree: diskFree is int? ? diskFree : this.diskFree,
+      diskName: diskName is String? ? diskName : this.diskName,
       wslDiskHolds: wslDiskHolds is int? ? wslDiskHolds : this.wslDiskHolds,
       wslDiskUses: wslDiskUses is int? ? wslDiskUses : this.wslDiskUses,
       remaining: remaining is _isc.UndefinedSentinel

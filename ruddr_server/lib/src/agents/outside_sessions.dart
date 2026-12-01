@@ -3,7 +3,8 @@ import 'dart:io';
 
 import '../claude/claude_sessions.dart';
 import '../generated/protocol.dart';
-import '../machine/process_command.dart';
+import '../machine/folder_paths.dart';
+import '../machine/system_reader.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/entry.dart';
 import '../transcripts/session_titles.dart';
@@ -60,9 +61,10 @@ typedef HeadFolder = ({bool its, String? folder, bool consumed});
 final class OutsideSessions {
   OutsideSessions({
     required Map<AgentKind, String> homes,
-    String procRoot = '/proc',
+    SystemReader? system,
+    this.paths = FolderPaths.exact,
     this.titles,
-  }) : processes = Processes(procRoot),
+  }) : processes = system ?? SystemReader.here(),
        homes = Map.unmodifiable(homes) {
     for (final MapEntry(key: kind, value: home) in homes.entries) {
       if (programOf(kind)?.sessionsIn(home, processes) case final store?) {
@@ -77,18 +79,29 @@ final class OutsideSessions {
   /// home here, and the server reads no agent's sessions.
   static OutsideSessions? ofHomes(
     Map<AgentKind, String> homes, {
+    SystemReader? system,
+    FolderPaths paths = FolderPaths.exact,
     SessionTitles? titles,
-  }) => homes.isEmpty ? null : OutsideSessions(homes: homes, titles: titles);
+  }) => homes.isEmpty
+      ? null
+      : OutsideSessions(
+          homes: homes,
+          system: system,
+          paths: paths,
+          titles: titles,
+        );
 
   /// Each agent's home, as it finds it itself: Claude's `~/.claude`, or
   /// `CLAUDE_CONFIG_DIR`; Codex's `~/.codex`, or `CODEX_HOME`.
   final Map<AgentKind, String> homes;
 
-  /// The processes, as their `stat` and `fd` files under its root tell.
-  final Processes processes;
+  /// The system's processes, as the server's one reader reads them
+  /// (S271): this machine's when none is given.
+  final SystemReader processes;
 
-  /// Where the processes' `stat` files are.
-  String get procRoot => processes.root;
+  /// How a folder an agent's transcript names compares with the one asked
+  /// of (S271): each side as [FolderPaths.keyOf] reads it.
+  final FolderPaths paths;
 
   /// Where each agent keeps its sessions' titles beside their transcripts
   /// (S197), read once for every session; none without it, but the titles
@@ -133,7 +146,7 @@ final class OutsideSessions {
   }) async {
     final store = storeOf(kind);
     if (store == null) return const [];
-    folder = _plain(folder);
+    folder = FolderPaths.plain(folder);
     final candidates = [
       for (final (:id, :file) in await store.transcriptsOf(folder))
         if (!held(id)) (id: id, file: file, at: await _modified(file)),
@@ -168,7 +181,7 @@ final class OutsideSessions {
     String session,
   ) async {
     if (!sessionIdPattern.hasMatch(session)) return null;
-    folder = _plain(folder);
+    folder = FolderPaths.plain(folder);
     final file = await storeOf(kind)?.transcriptOf(folder, session);
     if (file == null || !await file.exists()) return null;
     return _read(kind, folder, session, file, withTitle: true);
@@ -187,15 +200,15 @@ final class OutsideSessions {
     }
   }
 
-  /// When process [pid] started, in clock ticks since boot, as its `stat`
-  /// says, which Claude's records call `procStart`; null when it's gone.
+  /// When process [pid] started, as Claude's records name it,
+  /// `procStart` (SystemReader.startOf); null when it's gone.
   String? startOf(int pid) => processes.startOf(pid);
 
-  /// The parent of process [pid], as its `stat` says; null when it's gone.
+  /// The parent of process [pid]; null when it's gone.
   int? parentOf(int pid) => processes.parentOf(pid);
 
   /// Whether process [pid] is [ancestor] or runs under it, as the parents
-  /// their `stat` files name tell.
+  /// tell.
   bool runsUnder(int pid, int ancestor) => processes.runsUnder(pid, ancestor);
 
   /// [file] as [id]'s session, when its own lines name [folder] as theirs,
@@ -222,7 +235,7 @@ final class OutsideSessions {
     );
     if (head == null) return null;
     final cwd = head.cwd;
-    if (store.namesItsFolder ? cwd != folder : cwd != null && cwd != folder) {
+    if (cwd == null ? store.namesItsFolder : !paths.same(cwd, folder)) {
       return null;
     }
     await index?.read;
@@ -275,7 +288,9 @@ final class OutsideSessions {
           if (!its) return null;
           if (folder != null || consumed) {
             cwd = folder;
-            if (until != null && cwd != until) break;
+            if (until != null && (cwd == null || !paths.same(cwd, until))) {
+              break;
+            }
           }
           if (consumed) continue;
         }
@@ -350,7 +365,7 @@ final class OutsideSessions {
                 kind: kind,
                 id: id,
                 path: file.path,
-                folder: _plain(cwd),
+                folder: FolderPaths.plain(cwd),
                 title: head?.title ?? head?.firstMessage,
                 lastActivityAt: stat.modified.toUtc(),
               );
@@ -373,16 +388,9 @@ final class OutsideSessions {
 
   /// Process [pid]'s command line, its arguments in order; null when it's
   /// gone or can't be read.
+  ///
+  /// Throws [FormatException] for one that isn't UTF-8.
   List<String>? commandOf(int pid) => processes.commandOf(pid);
-
-  /// [folder] without the trailing `/` the agents never write in a `cwd`.
-  static String _plain(String folder) {
-    var plain = folder;
-    while (plain.length > 1 && plain.endsWith('/')) {
-      plain = plain.substring(0, plain.length - 1);
-    }
-    return plain;
-  }
 
   /// [text] on one line, its spaces collapsed, at most 200 characters.
   static String? oneLine(String text) {
@@ -420,8 +428,8 @@ abstract base class SessionStore {
   /// Its home: `~/.claude`, `~/.codex`, or the folder its variable names.
   final String home;
 
-  /// The processes, to read who runs a session.
-  final Processes processes;
+  /// The system's processes, to read who runs a session.
+  final SystemReader processes;
 
   /// The transcripts that may be [folder]'s, by name only.
   Future<List<StoredTranscript>> transcriptsOf(String folder);
@@ -467,99 +475,6 @@ abstract base class SessionStore {
   /// The processes that hold each session, as [holders] reads them, all in
   /// one read of the processes (S100); the sessions none holds left out.
   Map<String, List<int>> held() => const {};
-}
-
-/// The processes, as their files under [root], `/proc`, tell.
-final class Processes {
-  Processes(this.root);
-
-  final String root;
-
-  /// When process [pid] started, in clock ticks since boot, as its `stat`
-  /// says, which Claude's records call `procStart`; null when it's gone.
-  String? startOf(int pid) {
-    final fields = _statOf(pid);
-    // The start is the 22nd field.
-    return fields != null && fields.length > 19 ? fields[19] : null;
-  }
-
-  /// The parent of process [pid], as its `stat` says; null when it's gone.
-  int? parentOf(int pid) {
-    final fields = _statOf(pid);
-    return fields != null && fields.length > 1 ? int.tryParse(fields[1]) : null;
-  }
-
-  /// Whether process [pid] is [ancestor] or runs under it, as the parents
-  /// their `stat` files name tell.
-  bool runsUnder(int pid, int ancestor) {
-    int? current = pid;
-    for (var depth = 0; depth < 64 && current != null && current > 0; depth++) {
-      if (current == ancestor) return true;
-      current = parentOf(current);
-    }
-    return false;
-  }
-
-  /// The fields of process [pid]'s `stat` from its state on, or null when
-  /// it's gone.
-  List<String>? _statOf(int pid) {
-    try {
-      final stat = File('$root/$pid/stat').readAsStringSync();
-      // The command may hold spaces and parentheses: the fields after it
-      // start past its last `)`.
-      final end = stat.lastIndexOf(')');
-      if (end < 0 || end + 2 > stat.length) return null;
-      return stat.substring(end + 2).split(' ');
-    } on FileSystemException {
-      return null;
-    }
-  }
-
-  /// The processes with a descriptor open on a file [threadOf] names a
-  /// thread for, by that thread, each lowest first; read from
-  /// `<root>/<pid>/fd` as `fuser` reads them. A process whose descriptors
-  /// can't be read, as one that ended meanwhile, holds nothing.
-  Map<String, List<int>> holding(String? Function(String target) threadOf) {
-    final held = <String, List<int>>{};
-    final List<FileSystemEntity> processes;
-    try {
-      processes = Directory(root).listSync(followLinks: false);
-    } on FileSystemException {
-      return held;
-    }
-    for (final process in processes) {
-      final name = process.path.substring(process.path.lastIndexOf('/') + 1);
-      final pid = int.tryParse(name);
-      if (pid == null) continue;
-      try {
-        final threads = <String>{};
-        for (final fd in Directory(
-          '${process.path}/fd',
-        ).listSync(followLinks: false)) {
-          final String target;
-          try {
-            target = Link(fd.path).targetSync();
-          } on FileSystemException {
-            continue;
-          }
-          if (threadOf(target) case final thread?) threads.add(thread);
-        }
-        for (final thread in threads) {
-          (held[thread] ??= []).add(pid);
-        }
-      } on FileSystemException {
-        continue;
-      }
-    }
-    for (final pids in held.values) {
-      pids.sort();
-    }
-    return held;
-  }
-
-  /// Process [pid]'s command line, its arguments in order; null when it's
-  /// gone or can't be read.
-  List<String>? commandOf(int pid) => commandAt(root, pid);
 }
 
 /// The running state of the sessions an agent's records name.

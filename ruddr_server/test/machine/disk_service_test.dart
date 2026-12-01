@@ -310,7 +310,7 @@ void main() {
   );
 
   group(
-    'Given a machine of its own whose main disk uses 200 GiB, the project sled holding 30 GiB in its folder, and Ruddr\'s data 1 GiB,',
+    'Given a machine of its own whose main disk of 1000 GiB has 800 GiB free, as its head shows it, the project sled holding 30 GiB in its folder, and Ruddr\'s data 1 GiB,',
     () {
       late DiskService service;
 
@@ -319,11 +319,11 @@ void main() {
         service = DiskService(
           projects: () async => [(id: 1, folder: '/disk/sled')],
           dataFolder: '/disk/ruddr',
-          machine: machineWith,
+          machine: () =>
+              machineWith(diskTotal: 1000 * gib, diskFree: 800 * gib),
           inVm: false,
           git: ReviewGit(git: '/no/git'),
           sizeOf: (folder) async => sizes[folder],
-          diskUsed: () async => 200 * gib,
         );
         addTearDown(service.close);
       });
@@ -347,6 +347,38 @@ void main() {
               [null, null, null],
             );
           });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Mac whose main disk, the data volume\'s container of 1000 GiB, has 600 GiB free, the data volume itself using 300 GiB and the System volume and the others the other 100, the project sled holding 30 GiB in its folder, and Ruddr\'s data 1 GiB,',
+    () {
+      late DiskService service;
+
+      setUpAll(() async {
+        final sizes = {'/disk/sled': 30 * gib, '/disk/ruddr': gib};
+        service = DiskService(
+          projects: () async => [(id: 1, folder: '/disk/sled')],
+          dataFolder: '/disk/ruddr',
+          machine: () =>
+              machineWith(diskTotal: 1000 * gib, diskFree: 600 * gib),
+          inVm: false,
+          git: ReviewGit(git: '/no/git'),
+          sizeOf: (folder) async => sizes[folder],
+          diskUsed: () async => 300 * gib,
+        );
+        addTearDown(service.close);
+      });
+
+      test(
+        'when the disk is measured, and the app reads it off the wire, '
+        'then the rest of its disk is 369 GiB: all its container holds but the project and Ruddr, the System volume\'s with it.',
+        () async {
+          final reading = onTheWire(await service.watch().first);
+
+          expect(reading.other, 369 * gib);
         },
       );
     },

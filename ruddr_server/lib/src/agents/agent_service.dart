@@ -8274,16 +8274,13 @@ final class AgentService {
   }
 
   /// The choices the command line of process [pid], a [kind] agent running
-  /// outside the app, names (LaunchRecipe.choicesIn); null when it can't
-  /// be read, as once it ended.
-  static LaunchChoices? _commandLineOf(AgentKind kind, int pid) {
-    try {
-      final raw = File('/proc/$pid/cmdline').readAsStringSync();
-      return LaunchRecipe.choicesIn(kind, raw.split('\x00'));
-    } on FileSystemException {
-      return null;
-    }
-  }
+  /// outside the app, names (LaunchRecipe.choicesIn), as the system's
+  /// reader reads it (S271); null when it can't be read, as once it ended.
+  LaunchChoices? _commandLineOf(AgentKind kind, int pid) =>
+      switch (outside?.commandOf(pid)) {
+        final command? => LaunchRecipe.choicesIn(kind, command),
+        null => null,
+      };
 
   /// Keeps [model], [effort] and [permissionMode] on [chatId]'s row, each
   /// one that is null staying as kept: in memory now, then on disk, the

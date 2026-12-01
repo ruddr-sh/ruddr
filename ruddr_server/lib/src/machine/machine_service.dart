@@ -9,6 +9,7 @@ import '../agents/agent_programs.dart';
 import '../agents/launch_recipe.dart';
 import '../generated/protocol.dart';
 import '../transcripts/adapter.dart' show jsonObject;
+import 'disk_service.dart';
 import 'machine_holders.dart';
 import 'provider_accounts.dart';
 import 'subscription_limits.dart';
@@ -43,7 +44,9 @@ import 'wsl_distro.dart';
 ///   are asked of hc once each [hcEvery].
 /// - On a machine of its own, with no VM ([vm] null), the CPU and RAM are
 ///   [system]'s own, and there are no WSL figures; a Mac's reader comes
-///   with the Mac step, its holders null until then.
+///   with the Mac step, its holders null until then. Its main disk is its
+///   own ([mainDisk]), read at most once each [diskEvery] and named
+///   [diskName], as C: is inside Windows (S271).
 /// - Its head names it: [host], its system ([os], Windows' from the loop
 ///   where WSL runs inside it) and its [vm].
 /// - WSL's disk (S65): what its image holds of C: comes with the loop's
@@ -109,6 +112,9 @@ final class MachineService implements SubscriptionRoom {
     this.os,
     this.vm,
     this.wslDistro,
+    this.diskName,
+    this.appName = 'ruddr',
+    Future<MainDisk?> Function()? mainDisk,
     SystemReader? system,
     int? serverPid,
     Duration? restartAfter,
@@ -126,6 +132,7 @@ final class MachineService implements SubscriptionRoom {
        restartAfter = restartAfter ?? const Duration(seconds: 30),
        every = every ?? const Duration(seconds: 5),
        diskEvery = diskEvery ?? const Duration(minutes: 1),
+       mainDisk = mainDisk ?? DiskService.mainDisk,
        hcEvery = hcEvery ?? const Duration(minutes: 1),
        accountsEvery = accountsEvery ?? const Duration(minutes: 5),
        _now = now ?? DateTime.now,
@@ -184,8 +191,21 @@ final class MachineService implements SubscriptionRoom {
   /// df's Used for WSL's `/`, in bytes, on its last line.
   static const defaultDf = ['df', '-B1', '--output=used', '/'];
 
-  /// How long a reading of [df] stands: the use inside changes slowly.
+  /// How long a reading of [df], or of [mainDisk], stands: a disk fills
+  /// slowly.
   final Duration diskEvery;
+
+  /// The machine's own main disk's name, off a VM, as this machine's start
+  /// found it (S271; ThisMachine.diskName); null for none known.
+  final String? diskName;
+
+  /// The name the app's process runs by on a machine of its own
+  /// (ThisMachine.appName): its row holds that process and those under it.
+  final String appName;
+
+  /// Reads the machine's own main disk off a VM (S271), as
+  /// [DiskService.mainDisk]: inside Windows, the loop reads C:.
+  final Future<MainDisk?> Function() mainDisk;
 
   /// Each agent's home, whose sessions' files its program reads windows
   /// from (AgentProgram.usageFilesIn), as Codex's rollouts under
@@ -962,7 +982,11 @@ $out.Flush()
   Future<void> _read({required bool turn, _Windows? line}) async {
     final reading = await system.read();
     final inVm = vm != null;
-    if (inVm) await _readDisk();
+    if (inVm) {
+      await _readDisk();
+    } else {
+      await _readMainDisk();
+    }
     await _readHc();
     await _readFiles();
     if (_closed) return;
@@ -995,6 +1019,7 @@ $out.Flush()
       server: serverPid,
       hc: _hc,
       inVm: inVm,
+      appName: appName,
       known: known(),
       windows: windows?.holders,
       machineCpus: windows?.cpus,
@@ -1018,8 +1043,11 @@ $out.Flush()
       windowsRamUsed: inUse,
       wslHolds: windows?.vm,
       wslUses: wslUses,
-      diskTotal: windows?.diskTotal,
-      diskFree: windows?.diskFree,
+      diskTotal: inVm ? windows?.diskTotal : _mainDisk?.total,
+      diskFree: inVm ? windows?.diskFree : _mainDisk?.free,
+      diskName: inVm
+          ? (windows == null ? null : 'C:')
+          : (_mainDisk == null ? null : diskName),
       wslDiskHolds: windows?.wslDisk,
       wslDiskUses: inVm ? _diskUsed : null,
       remaining: [
@@ -1413,6 +1441,21 @@ $out.Flush()
   /// was taken; null before the first, or for a reading that failed.
   int? _diskUsed;
   DateTime? _diskReadAt;
+
+  /// The machine's own main disk off a VM, from [mainDisk]'s last reading,
+  /// taken when [_diskReadAt] says; null before the first, or for a
+  /// reading that failed.
+  MainDisk? _mainDisk;
+
+  /// Reads [mainDisk] again once [diskEvery] passed since its last
+  /// reading.
+  Future<void> _readMainDisk() async {
+    final now = _now();
+    final last = _diskReadAt;
+    if (last != null && now.difference(last) < diskEvery) return;
+    _diskReadAt = now;
+    _mainDisk = await mainDisk();
+  }
 
   /// Reads [df] again once [diskEvery] passed since its last reading.
   Future<void> _readDisk() async {

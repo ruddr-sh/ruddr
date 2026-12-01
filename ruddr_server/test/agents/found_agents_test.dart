@@ -48,7 +48,7 @@ void main() {
               AgentKind.claude: homes.claude,
               AgentKind.codex: homes.codex,
             },
-            procRoot: proc.root,
+            system: proc.reader,
           );
           herdr = await gitRepository(name: 'herdr');
           await gitOrigin(herdr, 'https://github.com/example/herdr.git');

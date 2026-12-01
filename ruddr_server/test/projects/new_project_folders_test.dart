@@ -32,7 +32,7 @@ void main() {
               AgentKind.claude: homes.claude,
               AgentKind.codex: homes.codex,
             },
-            procRoot: proc.root,
+            system: proc.reader,
           );
           final projects = ProjectService(
             withSession: <T>(action) => action(sessionBuilder.build()),

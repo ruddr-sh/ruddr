@@ -7,6 +7,7 @@ import 'package:yaml/yaml.dart';
 import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
 import '../languages/languages.dart';
+import 'folder_paths.dart';
 import 'login_shell.dart';
 import 'programs.dart';
 
@@ -193,6 +194,8 @@ final class ThisMachine {
     this.host,
     this.system,
     this.vm,
+    this.diskName,
+    this.paths = FolderPaths.exact,
   });
 
   final MachineOs os;
@@ -245,9 +248,23 @@ final class ThisMachine {
   /// of its own.
   final String? vm;
 
+  /// Its main disk's name, as its system names it ([diskNameOf]; S271):
+  /// the Mac's volume, Linux's `/`; null for none known. Inside Windows,
+  /// the disk the machine bar shows is C:, the loop's.
+  final String? diskName;
+
   /// The languages a review's and Files' code is read in, each by its
   /// server found here (S149).
   final Languages languages;
+
+  /// How a folder another program names compares with the server's own
+  /// (S271): macOS's `/private` read as the folders it links, and names
+  /// in lower case on a disk that tells no case apart, as the home's
+  /// disk, else the data folder's, says.
+  final FolderPaths paths;
+
+  /// The name the app's process runs by here ([appNameOf]).
+  String get appName => appNameOf(os);
 
   /// [tool]'s full path; null when it wasn't found.
   String? operator [](Tool tool) => tools[tool];
@@ -447,6 +464,11 @@ final class ThisMachine {
       host: Platform.localHostname,
       system: vmOf(on, root: root) == null ? systemOf(on, root: root) : null,
       vm: vmOf(on, root: root),
+      diskName: diskNameOf(on, root: root),
+      paths: FolderPaths.here(
+        home ?? dataFolder,
+        macOS: on == MachineOs.macOS,
+      ),
     );
   }
 
@@ -460,6 +482,38 @@ final class ThisMachine {
       return version.toLowerCase().contains('microsoft') ? 'WSL' : null;
     } on FileSystemException {
       return null;
+    }
+  }
+
+  /// The name the app's process runs by on [os], as its build names its
+  /// program (ruddr_flutter): `ruddr` on Linux, its `BINARY_NAME`; `Ruddr`
+  /// on macOS, its `PRODUCT_NAME`, the program in `Ruddr.app`.
+  static String appNameOf(MachineOs os) => switch (os) {
+    MachineOs.linux => 'ruddr',
+    MachineOs.macOS => 'Ruddr',
+  };
+
+  /// The main disk's name on [os], its system's own files under [root]:
+  /// on macOS, the volume Finder names, the one of `/Volumes` that links
+  /// to `/`, such as "Macintosh HD"; on Linux, `/`. Null where none can be
+  /// told.
+  static String? diskNameOf(MachineOs os, {String root = ''}) {
+    switch (os) {
+      case MachineOs.linux:
+        return '/';
+      case MachineOs.macOS:
+        try {
+          for (final entry in Directory(
+            '$root/Volumes',
+          ).listSync(followLinks: false)) {
+            if (entry is Link && entry.targetSync() == '/') {
+              return entry.path.substring(entry.path.lastIndexOf('/') + 1);
+            }
+          }
+        } on FileSystemException {
+          return null;
+        }
+        return null;
     }
   }
 
