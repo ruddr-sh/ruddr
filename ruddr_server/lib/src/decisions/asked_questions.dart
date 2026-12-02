@@ -10,9 +10,11 @@ import 'decision_markdown.dart';
 typedef AskedDecision = ({String topic, DecisionKind kind, String markdown});
 
 /// The decisions Claude's AskUserQuestion call opens, one per question of
-/// [input], the call's input as its PreToolUse hook gets it, as JSON:
+/// [input], the hook's input whole, as its PreToolUse hook gets it, as
+/// JSON (S268): its `tool_name` AskUserQuestion's, and its `tool_input`
 /// `{questions: [{question, header, options: [{label, description,
-/// preview}], multiSelect}]}`. Each is its question as its `#` line, then
+/// preview}], multiSelect}]}`; or that call's input alone, as the hook sent
+/// it before. Each is its question as its `#` line, then
 /// each option as `## A. <label>` and on, or `## 1. <label>` and on, any
 /// of which can be chosen, for a multiSelect question, with its
 /// description under it and its preview, when it has one, as a code block
@@ -32,6 +34,12 @@ List<AskedDecision> askedDecisions(String input) {
     throw _invalid(_notACall);
   }
   return switch (call) {
+    {
+      'tool_name': 'AskUserQuestion',
+      'tool_input': {'questions': final List<Object?> questions},
+    }
+        when questions.isNotEmpty =>
+      [for (final question in questions) _decisionOf(question)],
     {'questions': final List<Object?> questions} when questions.isNotEmpty => [
       for (final question in questions) _decisionOf(question),
     ],

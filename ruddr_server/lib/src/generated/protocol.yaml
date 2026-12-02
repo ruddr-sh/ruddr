@@ -35,6 +35,8 @@ agents:
   - pinSubscription:
   - sendToChat:
   - cancel:
+hooks:
+  - statusLine:
 approvals:
   - answer:
 calls:

@@ -8,7 +8,8 @@ import 'package:test/test.dart';
 /// its command's name and its arguments; `hc events` playing the lines of
 /// `events` there, when it holds any, then ending, as hc's events end
 /// with their core; and `hc read` printing the screens of `screens`
-/// there, a JSON list, one each read, its last from then on.
+/// there, a JSON list, one each read, its last from then on; and
+/// `ruddr hook`, as the CLI's, reading its input to its end (S268).
 const fakeCommands = '''#!/usr/bin/python3
 import json
 import os
@@ -17,6 +18,8 @@ import sys
 root = os.environ['PROBE_ROOT']
 with open(os.path.join(root, 'calls'), 'a') as log:
     log.write(json.dumps([os.path.basename(sys.argv[0])] + sys.argv[1:]) + '\\n')
+if sys.argv[1:2] == ['hook']:
+    sys.stdin.read()
 if sys.argv[1:2] == ['events']:
     events = os.path.join(root, 'events')
     if os.path.exists(events):
@@ -39,6 +42,43 @@ if sys.argv[1:2] == ['read']:
 const fakeDate =
     '#!/bin/sh\n'
     'if [ "\$1" = -u ]; then echo "\$PROBE_AT"; else echo "\$PROBE_NOW"; fi\n';
+
+/// What the hooks call besides `hc`, `ruddr` and `date`, each of which a
+/// Mac has (S268): POSIX's tools, and no jq.
+const macTools = [
+  'cat',
+  'sed',
+  'grep',
+  'tail',
+  'wc',
+  'cut',
+  'mkdir',
+  'rm',
+  'sleep',
+];
+
+/// Makes [folder] the system folder of a Mac's PATH, as the hooks call it:
+/// a link to each of [macTools] as this machine has it, and nothing else
+/// (mechanics only).
+Future<void> macSystem(String folder) async {
+  await Directory(folder).create(recursive: true);
+  for (final tool in macTools) {
+    final found = Process.runSync('/bin/sh', ['-c', 'command -v $tool']);
+    await Link('$folder/$tool').create((found.stdout as String).trim());
+  }
+}
+
+/// The `date` of a Mac's PATH, as the hooks may call it (S268): `date +%s`,
+/// which BSD's and GNU's both write, PROBE_NOW; any other format, as GNU's
+/// `%N`, `%3N` or `-u`, it refuses, as no BSD `date` writes it so.
+const macDate = r'''#!/bin/sh
+if [ "$#" = 1 ] && [ "$1" = '+%s' ]; then
+  echo "$PROBE_NOW"
+else
+  echo "date: illegal time format: $*" >&2
+  exit 1
+fi
+''';
 
 /// hc's events for terminal [terminal], as `hc events --json --terminal`
 /// prints them, one JSON line each: its snapshot first, then each of
@@ -69,12 +109,18 @@ String hcEvents(String terminal, List<(String, Object?)> events) => [
 /// agent's terminal; its folders are scratch ones of its own, removed
 /// after the test or group that made it (mechanics only).
 final class HookRun {
-  HookRun._(this.root, this.commands);
+  HookRun._(this.root, this.commands, {this.asOnAMac = false});
 
   /// With the fake `hc` and `ruddr` on the hooks' PATH, or, with
   /// [commandsOnPath] false, in a folder of their own off it, where only
-  /// their full paths, [hc] and [cli], reach them.
-  static Future<HookRun> create({bool commandsOnPath = true}) async {
+  /// their full paths, [hc] and [cli], reach them. With [asOnAMac], the
+  /// hooks' PATH holds what a Mac has of what they call alone ([macTools]),
+  /// and no jq, and its `date` writes only what BSD's and GNU's both do,
+  /// the seconds, `date +%s`, and refuses anything else ([macDate]).
+  static Future<HookRun> create({
+    bool commandsOnPath = true,
+    bool asOnAMac = false,
+  }) async {
     final root = await Directory.systemTemp.createTemp('hook-run.');
     addTearDown(() => root.delete(recursive: true));
     final commands = '${root.path}/${commandsOnPath ? 'bin' : 'given'}';
@@ -85,10 +131,14 @@ final class HookRun {
     final ruddr = File('$commands/ruddr');
     await ruddr.writeAsString(fakeCommands);
     final date = File('${root.path}/bin/date');
-    await date.writeAsString(fakeDate);
+    await date.writeAsString(asOnAMac ? macDate : fakeDate);
     await Process.run('/bin/chmod', ['+x', hc.path, ruddr.path, date.path]);
-    return HookRun._(root.path, commands);
+    if (asOnAMac) await macSystem('${root.path}/system');
+    return HookRun._(root.path, commands, asOnAMac: asOnAMac);
   }
+
+  /// Whether the hooks' PATH is a Mac's ([create]).
+  final bool asOnAMac;
 
   final String root;
 
@@ -117,15 +167,17 @@ final class HookRun {
     await next.rename('$root/screens');
   }
 
-  /// Runs the hook [script], in `hooks/`, with [arguments] on [input], in
-  /// an agent launched as [environment] says, at [now], the clock's
-  /// reading in whatever unit the hook asks `date` for, [at] when it asks
-  /// for UTC in ISO: what it answered.
+  /// Runs the hook [script], in `hooks/`, with [arguments] on [input], or
+  /// on [text], as given, in its place, in an agent launched as
+  /// [environment] says, at [now], the clock's reading in whatever unit the
+  /// hook asks `date` for, [at] when it asks for UTC in ISO: what it
+  /// answered.
   Future<String> run(
     String script, {
     List<String> arguments = const [],
     required Map<String, String> environment,
     Map<String, Object?> input = const {},
+    String? text,
     int now = 0,
     String at = '1970-01-01T00:00:00.000Z',
   }) async {
@@ -133,7 +185,7 @@ final class HookRun {
       '/bin/sh',
       ['hooks/$script', ...arguments],
       environment: {
-        'PATH': '$root/bin:/usr/bin:/bin',
+        'PATH': asOnAMac ? '$root/bin:$root/system' : '$root/bin:/usr/bin:/bin',
         'HOME': '$root/home',
         'XDG_RUNTIME_DIR': root,
         'PROBE_ROOT': root,
@@ -143,7 +195,7 @@ final class HookRun {
       },
       includeParentEnvironment: false,
     );
-    process.stdin.write(jsonEncode(input));
+    process.stdin.write(text ?? jsonEncode(input));
     await process.stdin.close();
     final answer = await process.stdout.transform(utf8.decoder).join();
     await process.stderr.drain<void>();

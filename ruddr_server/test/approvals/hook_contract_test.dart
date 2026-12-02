@@ -1,14 +1,18 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/approvals/pending_approvals.dart';
 import 'package:ruddr_server/src/codex/codex_hooks.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../cursor/support/hook_run.dart' show macSystem;
 import '../hc/support/waits.dart';
 
 void main() {
   group(
-    'Given the real permission hook in a folder with spaces and quotes and hc replying on its second poll,',
+    'Given the real permission hook in a folder with spaces and quotes, under a PATH with neither GNU date nor jq, as on a Mac, at second 1000, and hc replying on its second poll,',
     () {
       late HookHarness harness;
 
@@ -28,17 +32,15 @@ void main() {
           });
 
           test(
-            'then the hook preserves the request as one label argument and returns Allow.',
+            'then the hook asks with its request as it came, as one label argument, under an id of second 1000 and its process, and returns Allow.',
             () {
-              final asked = result.calls.firstWhere(
-                (call) => call.first == 'label',
-              )[2];
-              final value = jsonDecode(asked.substring(asked.indexOf('=') + 1));
-
               expect(result.exitCode, 0);
-              expect(value, {
-                'tool': 'Bash',
-                'what': "printf 'hello' ls \"\$HOME\"; echo \$(whoami)",
+              expect(result.askedId, matches(RegExp(r'^a1000p\d+$')));
+              expect(jsonDecode(result.asked), {
+                'tool_name': 'Bash',
+                'tool_input': {
+                  'command': "printf 'hello'\nls \"\$HOME\"; echo \$(whoami)",
+                },
               });
               expect(jsonDecode(result.output), {
                 'hookSpecificOutput': {
@@ -46,6 +48,22 @@ void main() {
                   'decision': {'behavior': 'allow'},
                 },
               });
+            },
+          );
+
+          test(
+            'then the server reads Bash and the command on one line from its ask, as the hook told them before, asked at second 1000.',
+            () {
+              final approval = askOf(result).single;
+
+              expect(
+                (approval.tool, approval.summary, approval.requestedAt),
+                (
+                  'Bash',
+                  "printf 'hello' ls \"\$HOME\"; echo \$(whoami)",
+                  DateTime.fromMillisecondsSinceEpoch(1000000, isUtc: true),
+                ),
+              );
             },
           );
 
@@ -61,9 +79,7 @@ void main() {
           );
 
           test('then the ack remains and the ask and reply are cleared.', () {
-            expect(result.labels, {
-              'ruddr.ack.a1794038400000000000': 'allow',
-            });
+            expect(result.labels, {'ruddr.ack.${result.askedId}': 'allow'});
           });
         },
       );
@@ -71,7 +87,129 @@ void main() {
   );
 
   group(
-    'Given the real permission hook and a clock advancing through its default give-up time,',
+    'Given the real permission hook, under a Mac\'s PATH, at second 1000, and hc replying on its second poll,',
+    () {
+      late HookHarness harness;
+
+      setUp(() async {
+        harness = await HookHarness.create('reply');
+      });
+
+      test(
+        'when Claude asks to Write /work/big.txt with 70 KiB of text, more than one argument of hc label takes, '
+        'then the hook asks for Write on that file alone.',
+        () async {
+          final result = await harness.run(
+            '',
+            input: {
+              'session_id': 's-1',
+              'hook_event_name': 'PermissionRequest',
+              'tool_name': 'Write',
+              'tool_input': {
+                'file_path': '/work/big.txt',
+                'content': 'x' * (70 * 1024),
+              },
+            },
+          );
+
+          expect(jsonDecode(result.asked), {
+            'tool_name': 'Write',
+            'tool_input': {'file_path': '/work/big.txt'},
+          });
+        },
+      );
+
+      test(
+        'when Claude asks to Write /work/café with 70 KiB of text, more than one argument of hc label takes, '
+        'then the hook asks for Write on that file, its name whole.',
+        () async {
+          final result = await harness.run(
+            '',
+            input: {
+              'tool_name': 'Write',
+              'tool_input': {
+                'file_path': '/work/café',
+                'content': 'x' * (70 * 1024),
+              },
+            },
+          );
+
+          expect(jsonDecode(result.asked), {
+            'tool_name': 'Write',
+            'tool_input': {'file_path': '/work/café'},
+          });
+        },
+      );
+
+      test(
+        'when Claude asks to run a 70 KiB heredoc that writes report.txt, more than one argument of hc label takes, '
+        'then the server reads Bash and the command\'s first 160 characters on one line from its ask, as the hook told them before.',
+        () async {
+          final command =
+              "cat > report.txt <<'EOF'\n"
+              '${'Line of the "report".\n' * 3500}'
+              'EOF';
+
+          final result = await harness.run(command);
+
+          final approval = askOf(result).single;
+          expect(
+            (approval.tool, approval.summary),
+            ('Bash', command.substring(0, 160).replaceAll('\n', ' ')),
+          );
+        },
+      );
+
+      test(
+        'when Claude asks to run a 70 KiB Bash command whose JSON escapes a newline at its 2048th byte, '
+        'then the hook asks for Bash with the command up to that newline.',
+        () async {
+          final command = '${'a' * 2047}\n${'b' * (70 * 1024)}';
+
+          final result = await harness.run(command);
+
+          expect(jsonDecode(result.asked), {
+            'tool_name': 'Bash',
+            'tool_input': {'command': 'a' * 2047},
+          });
+        },
+      );
+
+      test(
+        'when Claude asks to run a 70 KiB Bash command whose JSON writes an "é" across its 2048th byte, '
+        'then the hook asks for Bash with the command up to that "é".',
+        () async {
+          final command = '${'a' * 2047}é${'b' * (70 * 1024)}';
+
+          final result = await harness.run(command);
+
+          expect(jsonDecode(result.asked), {
+            'tool_name': 'Bash',
+            'tool_input': {'command': 'a' * 2047},
+          });
+        },
+      );
+
+      test(
+        'when Claude\'s request to run `ls` comes ending in two newlines, '
+        'then the hook asks with that request whole, its newlines too.',
+        () async {
+          final request =
+              '${jsonEncode({
+                'tool_name': 'Bash',
+                'tool_input': {'command': 'ls'},
+              })}\n\n';
+
+          final result = await harness.run('', text: request);
+
+          expect(result.asked, request);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the real permission hook, under a Mac\'s PATH, and a clock advancing through its default give-up time,',
     () {
       late HookHarness harness;
 
@@ -98,7 +236,7 @@ void main() {
                 1,
               );
               expect(result.labels, {
-                'ruddr.ack.a1794038400000000000': 'expired',
+                'ruddr.ack.${result.askedId}': 'expired',
               });
             },
           );
@@ -109,6 +247,38 @@ void main() {
               expect(harness.settingsEntry['timeout'], 3600);
             },
           );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the real permission hook, under a Mac\'s PATH, and hc replying deny on its second poll with your words `Not "now", \\ later`, a quote and a backslash in them,',
+    () {
+      late HookHarness harness;
+
+      setUpAll(() async {
+        harness = await HookHarness.create(
+          'deny',
+          why: r'Not "now", \ later',
+        );
+      });
+
+      test(
+        'when its settings entry runs it on ls -la, '
+        'then it gives Claude its deny with your words as you wrote them.',
+        () async {
+          final result = await harness.run('ls -la');
+
+          expect(jsonDecode(result.output), {
+            'hookSpecificOutput': {
+              'hookEventName': 'PermissionRequest',
+              'decision': {
+                'behavior': 'deny',
+                'message': r'Not "now", \ later',
+              },
+            },
+          });
         },
       );
     },
@@ -138,7 +308,7 @@ void main() {
           final asked = result.calls.firstWhere(
             (call) => call.first == 'label',
           )[2];
-          expect(asked, startsWith('ruddr.ask.a1794038400000000000='));
+          expect(asked, matches(RegExp(r'^ruddr\.ask\.a1000p\d+=')));
         });
 
         test(
@@ -185,13 +355,13 @@ void main() {
           });
 
           test('then it asks for Bash on that command.', () {
-            final asked = result.calls.firstWhere(
-              (call) => call.first == 'label',
-            )[2];
-            expect(jsonDecode(asked.substring(asked.indexOf('=') + 1)), {
-              'tool': 'Bash',
-              'what': 'touch notes.txt',
-            });
+            expect(
+              [
+                for (final approval in askOf(result))
+                  (approval.tool, approval.summary),
+              ],
+              [('Bash', 'touch notes.txt')],
+            );
           });
 
           test('then it gives Codex its allow.', () {
@@ -216,7 +386,11 @@ void main() {
       late String transcript;
 
       setUpAll(() async {
-        harness = await HookHarness.create('deny', entry: _codexEntry);
+        harness = await HookHarness.create(
+          'deny',
+          entry: _codexEntry,
+          why: 'Use the fixture.',
+        );
         transcript = await harness.transcript([
           _turnContext('turn-1', reviewer: 'user'),
         ]);
@@ -316,7 +490,7 @@ void main() {
   test(
     'Given the real SessionStart hook in an agent started before the rename, with only COMMAND_AGENT and COMMAND_HOOKS, '
     'when its settings entry runs it, '
-    'then it labels the session under ruddr.*.',
+    'then it labels the session\'s own label under ruddr.*, its input as it came, and names the session started last.',
     () async {
       final harness = await HookHarness.create('reply');
 
@@ -325,12 +499,11 @@ void main() {
         hooks: 'COMMAND_HOOKS',
       );
 
-      expect(labels.keys, [
-        'ruddr.session',
-        'ruddr.transcript',
-        'ruddr.source',
-        'ruddr.s.s-1',
-      ]);
+      expect(labels, {
+        'ruddr.s.s-1':
+            '{"session_id":"s-1","transcript_path":"/work/s-1.jsonl","source":"startup"}',
+        'ruddr.started': 's-1',
+      });
     },
   );
 }
@@ -343,7 +516,37 @@ class HookResult {
   final List<List<String>> calls;
   final Map<String, String> labels;
   final List<String> sleeps;
+
+  /// The `ruddr.ask.<id>=<value>` its first label call set.
+  String get _ask => calls.firstWhere((call) => call.first == 'label')[2];
+
+  /// The id it asked under.
+  String get askedId => _ask.substring('ruddr.ask.'.length, _ask.indexOf('='));
+
+  /// What it asked with.
+  String get asked => _ask.substring(_ask.indexOf('=') + 1);
 }
+
+/// The approvals the server reads from [result]'s ask, on Claude's terminal
+/// blocked on its permission since second 1000, at second 1001.
+List<ApprovalRequest> askOf(HookResult result) => approvalsOf(
+  HcTerminal(
+    address: 't7',
+    state: 'live',
+    labels: {
+      'app': 'ruddr',
+      'ruddr.agent': 'claude',
+      'ruddr.chat': '1',
+      'ruddr.ask.${result.askedId}': result.asked,
+    },
+    status: const HcStatus('blocked', kind: 'permission'),
+    statusMs: 1000000,
+    turn: 1,
+    createdMs: 900000,
+  ),
+  now: DateTime.fromMillisecondsSinceEpoch(1001000, isUtc: true),
+  dialogAfter: defaultDialogAfter,
+);
 
 /// Runs the actual hook through its actual settings command, with fake hc,
 /// date and sleep executables in a clean scratch environment. No real core
@@ -355,7 +558,11 @@ class HookHarness {
     this.mode,
     this.settingsEntry,
     this.sessionEntry,
+    this.why,
   );
+
+  /// The words a deny's reply carries.
+  final String why;
 
   final Directory root;
   final Directory hooks;
@@ -365,12 +572,15 @@ class HookHarness {
   /// The settings' SessionStart entry.
   final Map<String, dynamic> sessionEntry;
 
-  /// A harness whose hc answers as [mode] says, the permission hook run
-  /// through Claude's settings entry, or [entry] when given, as Codex's
-  /// hooks.json holds it (S189).
+  /// A harness whose hc answers as [mode] says, a deny with your words
+  /// [why], the permission hook run through Claude's settings entry, or
+  /// [entry] when given, as Codex's hooks.json holds it (S189). Its PATH is
+  /// a Mac's: its own fakes, and what a Mac has of the rest, with no jq
+  /// (S268).
   static Future<HookHarness> create(
     String mode, {
     Map<String, dynamic>? entry,
+    String why = '',
   }) async {
     final root = await Directory.systemTemp.createTemp('hook-contract.');
     addTearDown(() => root.delete(recursive: true));
@@ -383,6 +593,7 @@ class HookHarness {
     final sessionScript = await File(
       'hooks/on-session-start.sh',
     ).copy('${hooks.path}/on-session-start.sh');
+    await File('hooks/json.sh').copy('${hooks.path}/json.sh');
     final settings =
         jsonDecode(await File('hooks/claude-settings.json').readAsString())
             as Map;
@@ -411,12 +622,13 @@ def count(key):
     return n
 
 if name == 'date':
-    if sys.argv[1] == '+%s%N':
-        print('1794038400000000000')
-    else:
-        n = count('clock')
-        values = [1000, 4499, 4500, 4501, 100000]
-        print(values[min(n, len(values) - 1)] if mode == 'deadline' else 1000)
+    # As BSD's date answers: the seconds alone, and no GNU format.
+    if sys.argv[1:] != ['+%s']:
+        sys.stderr.write('date: illegal time format\n')
+        sys.exit(1)
+    n = count('clock')
+    values = [1000, 1000, 4499, 4500, 4501, 100000]
+    print(values[min(n, len(values) - 1)] if mode == 'deadline' else 1000)
 elif name == 'sleep':
     with (root / 'sleeps').open('a') as log:
         log.write(sys.argv[1] + '\n')
@@ -433,11 +645,12 @@ else:
             else:
                 labels.pop(key, None)
     elif sys.argv[1] == 'get':
-        if mode == 'reply' and count('polls') >= 1:
-            labels['ruddr.reply.a1794038400000000000'] = 'allow'
-        if mode == 'deny' and count('polls') >= 1:
-            labels['ruddr.reply.a1794038400000000000'] = 'deny'
-            labels['ruddr.why.a1794038400000000000'] = 'Use the fixture.'
+        asked = [key[len('ruddr.ask.'):] for key in labels if key.startswith('ruddr.ask.')]
+        if asked and mode == 'reply' and count('polls') >= 1:
+            labels['ruddr.reply.' + asked[0]] = 'allow'
+        if asked and mode == 'deny' and count('polls') >= 1:
+            labels['ruddr.reply.' + asked[0]] = 'deny'
+            labels['ruddr.why.' + asked[0]] = os.environ['PROBE_WHY']
         print(json.dumps({'labels': labels}))
     file.write_text(json.dumps(labels))
 ''');
@@ -450,17 +663,27 @@ else:
     for (final name in ['hc', 'date', 'sleep']) {
       await Link('${bin.path}/$name').create(fake.path);
     }
-    return HookHarness(root, hooks, mode, entry ?? claudeEntry, sessionEntry);
+    await macSystem('${root.path}/system');
+    return HookHarness(
+      root,
+      hooks,
+      mode,
+      entry ?? claudeEntry,
+      sessionEntry,
+      why,
+    );
   }
 
   /// Runs the permission hook on a request for Bash on [command], in an
   /// agent whose environment marks it with [agent]=1 and names the hooks'
-  /// folder in [hooks]; with [input], the agent's own request, as Codex's.
+  /// folder in [hooks]; with [input], the agent's own request, as Codex's;
+  /// with [text], the request as given, byte for byte.
   Future<HookResult> run(
     String command, {
     String agent = 'RUDDR_AGENT',
     String hooks = 'RUDDR_HOOKS',
     Map<String, Object?>? input,
+    String? text,
   }) async {
     final process = await Process.start(
       '/bin/sh',
@@ -475,13 +698,14 @@ else:
     final stdout = process.stdout.transform(utf8.decoder).join();
     final stderr = process.stderr.transform(utf8.decoder).join();
     process.stdin.write(
-      jsonEncode(
-        input ??
-            {
-              'tool_name': 'Bash',
-              'tool_input': {'command': command},
-            },
-      ),
+      text ??
+          jsonEncode(
+            input ??
+                {
+                  'tool_name': 'Bash',
+                  'tool_input': {'command': command},
+                },
+          ),
     );
     await process.stdin.close();
     final code = await process.exitCode.timeout(hangAfter);
@@ -554,12 +778,13 @@ else:
     required String hooks,
   }) => {
     'HOME': root.path,
-    'PATH': '${root.path}/bin:/usr/bin:/bin',
+    'PATH': '${root.path}/bin:${root.path}/system',
     agent: '1',
     hooks: this.hooks.path,
     'HC_TERMINAL_ID': 't7',
     'PROBE_ROOT': root.path,
     'PROBE_MODE': mode,
+    'PROBE_WHY': why,
   };
 }
 

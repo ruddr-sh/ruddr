@@ -46,10 +46,10 @@ class DecisionsEndpoint extends Endpoint {
     checkAnswer: checkAnswer,
   );
 
-  /// `ruddr decision ask`, from Claude's AskUserQuestion hook (S66): opens
-  /// a decision for each question of [input], the call's input as JSON,
-  /// each waiting for your answer, and returns what the hook tells the
-  /// agent as it denies the call, naming them.
+  /// `ruddr hook ask`, from Claude's AskUserQuestion hook (S66): opens a
+  /// decision for each question of [input], the hook's input as it came,
+  /// as JSON (S268), each waiting for your answer, and returns what the
+  /// hook tells the agent as it denies the call, naming them.
   Future<String> ask(Session session, String token, String input) =>
       RuddrServices.decisions.ask(token, input);
 

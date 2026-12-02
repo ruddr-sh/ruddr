@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../../cursor/support/hook_run.dart' show macSystem;
+
 /// One call of `ruddr` the hook made: its arguments, what it piped in, and
 /// the token it carried.
 typedef RuddrCall = ({List<String> args, String input, String? token});
@@ -18,10 +20,11 @@ typedef AskHookRun = ({
 
 /// Claude's PreToolUse hooks as its settings run them: AskUserQuestion's
 /// (S66) and Artifact's (L227), the real `claude-settings.json`,
-/// `on-ask.sh` and `on-artifact.sh`, copied into a hooks folder of its
-/// own, in a scratch root removed after the test or group, which stands
-/// as Ruddr's data folder, with a `ruddr` on PATH. No real agent is
-/// contacted.
+/// `on-ask.sh`, `on-artifact.sh`, the `json.sh` they read with and the
+/// `cli.sh` that finds the CLI, copied into a hooks folder of its own, in
+/// a scratch root removed after the test or group, which stands as Ruddr's
+/// data folder, with a `ruddr` on PATH, a Mac's PATH, with neither GNU's
+/// `date` nor jq (S268). No real agent is contacted.
 final class AskHook {
   AskHook._(this.root, this.hooks);
 
@@ -32,7 +35,7 @@ final class AskHook {
   final String hooks;
 
   /// With a fake `ruddr` that keeps each call and prints [answer], exiting
-  /// [exitCode], as the agents' CLI prints the server's line or its
+  /// [exitCode], as the agents' CLI prints the hook's answer or its
   /// refusal.
   static Future<AskHook> withFakeCli({
     required String answer,
@@ -79,6 +82,8 @@ sys.exit($exitCode)
       'claude-settings.json',
       'on-ask.sh',
       'on-artifact.sh',
+      'json.sh',
+      'cli.sh',
     ]) {
       await File('hooks/$name').copy('${hooks.path}/$name');
     }
@@ -88,6 +93,7 @@ sys.exit($exitCode)
       '${hooks.path}/on-artifact.sh',
     ]);
     await Directory('${root.path}/bin').create();
+    await macSystem('${root.path}/system');
     return AskHook._(root.path, hooks.path);
   }
 
@@ -116,8 +122,7 @@ sys.exit($exitCode)
   /// AskUserQuestion's unless given, from [settings] when given, as Claude
   /// runs it on a call of [tool], the matcher's unless given, with [input],
   /// the call's input, in session [session], in an agent whose environment
-  /// is [environment], on a PATH with this root's `ruddr`, jq and the
-  /// system's tools.
+  /// is [environment], on a Mac's PATH with this root's `ruddr`.
   Future<AskHookRun> run(
     Map<String, Object?> input, {
     required Map<String, String> environment,
@@ -137,7 +142,7 @@ sys.exit($exitCode)
       includeParentEnvironment: false,
       environment: {
         'HOME': root,
-        'PATH': '$root/bin:/usr/bin:/bin',
+        'PATH': '$root/bin:$root/system',
         ...environment,
       },
     );

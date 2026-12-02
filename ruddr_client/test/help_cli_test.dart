@@ -102,11 +102,11 @@ void main() {
   );
 
   test(
-    'Given the hidden decision ask, which has no help, '
-    'when `ruddr decision ask --help` runs, '
+    'Given the hidden hook ask, which has no help, '
+    'when `ruddr hook ask --help` runs, '
     'then the top list is printed, with exit code 0.',
     () async {
-      final result = await cli.run(['decision', 'ask', '--help'], replies: []);
+      final result = await cli.run(['hook', 'ask', '--help'], replies: []);
 
       expect(result, {'code': 0, 'out': help.top, 'err': '', 'requests': []});
     },

@@ -46,6 +46,7 @@ import 'package:ruddr_server/src/generated/state/state_item_kind.dart'
     as _imc3iblo;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agents_endpoint.dart' as _i8yc5wb0;
+import '../agents/hooks_endpoint.dart' as _iz35j3qa;
 import '../approvals/approvals_endpoint.dart' as _is1nt0q3;
 import '../calls/calls_endpoint.dart' as _iqvni65q;
 import '../calls/devices_endpoint.dart' as _inkksyx2;
@@ -75,6 +76,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'agents',
+          null,
+        ),
+      'hooks': _iz35j3qa.HooksEndpoint()
+        ..initialize(
+          server,
+          'hooks',
           null,
         ),
       'approvals': _is1nt0q3.ApprovalsEndpoint()
@@ -965,6 +972,43 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['chatId'],
                     streamParams['view']!.cast<_ibwqvhse.TerminalView>(),
+                  ),
+        ),
+      },
+    );
+    connectors['hooks'] = _is.EndpointConnector(
+      name: 'hooks',
+      endpoint: endpoints['hooks']!,
+      methodConnectors: {
+        'statusLine': _is.MethodConnector(
+          name: 'statusLine',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'terminal': _is.ParameterDescription(
+              name: 'terminal',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'input': _is.ParameterDescription(
+              name: 'input',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['hooks'] as _iz35j3qa.HooksEndpoint).statusLine(
+                    session,
+                    params['token'],
+                    params['terminal'],
+                    params['input'],
                   ),
         ),
       },

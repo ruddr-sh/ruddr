@@ -146,7 +146,7 @@ void main() {
 
       test(
         'when Claude\'s status line runs on a reading of its model, '
-        'then its terminal is labelled with nothing.',
+        'then it labels nothing itself, and hands the line to the CLI\'s status line.',
         () async {
           await hooks.run(
             'statusline.sh',
@@ -158,7 +158,9 @@ void main() {
             now: 1795764626,
           );
 
-          expect(await hooks.calls(), isEmpty);
+          expect(await hooks.calls(), [
+            ['ruddr', 'hook', 'statusline'],
+          ]);
         },
       );
     },

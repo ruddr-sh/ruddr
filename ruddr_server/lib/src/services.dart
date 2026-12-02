@@ -21,6 +21,7 @@ import 'machine/core_start.dart';
 import 'machine/disk_service.dart';
 import 'machine/machine_service.dart';
 import 'machine/plan_questions.dart';
+import 'machine/status_lines.dart';
 import 'machine/subscriptions.dart';
 import 'projects/project_renames.dart';
 import 'projects/project_service.dart';
@@ -226,6 +227,15 @@ abstract final class RuddrServices {
       _renames ?? (throw StateError('renames are not set up'));
 
   static set renames(ProjectRenames? renames) => _renames = renames;
+
+  static StatusLines? _statusLines;
+
+  /// Claude's status lines as their hook sends them (S268). Throws
+  /// [StateError] before `run` set them up.
+  static StatusLines get statusLines =>
+      _statusLines ?? (throw StateError('the status lines are not set up'));
+
+  static set statusLines(StatusLines? lines) => _statusLines = lines;
 
   static DecisionService? _decisions;
 

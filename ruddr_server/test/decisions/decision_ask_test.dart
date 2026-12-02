@@ -59,7 +59,7 @@ final whereItGoes = jsonEncode({
 });
 
 /// Claude's AskUserQuestion call through its PreToolUse hook, as `ruddr
-/// decision ask` sends it (S66; quiet.md, Nothing in the state calls you):
+/// hook ask` sends it (S66, S268; quiet.md, Nothing in the state calls you):
 /// a decision for each question, waiting for your answer, and the words
 /// the hook denies the call with; a refusal logged, so the hook lets
 /// Claude's dialog through.

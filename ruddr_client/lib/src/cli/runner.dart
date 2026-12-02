@@ -8,6 +8,7 @@ import 'agent.dart';
 import 'arguments.dart';
 import 'command.dart';
 import 'decision.dart';
+import 'hook.dart';
 import 'note.dart';
 import 'page.dart';
 import 'review.dart';
@@ -42,6 +43,7 @@ final class RuddrCommandRunner
       UnitCommand(context),
       WakeCommand(context),
       savingsCommand(context),
+      HookCommand(context),
     ]);
   }
 
@@ -61,6 +63,7 @@ final class RuddrCommandRunner
     if (asks(0)) return topHelp();
     return switch (raw.isEmpty ? null : commands[raw[0]]) {
       RuddrAction() when asks(1) => _helpOfCall(raw[0]),
+      RuddrFamily(hidden: true) when asks(1) => topHelp(),
       RuddrFamily() when asks(1) => groupHelp(raw[0]),
       final RuddrFamily family
           when asks(2) && family.subcommands[raw[1]] is RuddrAction =>
@@ -76,6 +79,7 @@ final class RuddrCommandRunner
       ? topHelp()
       : switch (commands[raw[0]]) {
           RuddrAction() => _helpOfCall(raw[0]),
+          RuddrFamily(hidden: true) when raw.length == 1 => topHelp(),
           RuddrFamily() when raw.length == 1 => groupHelp(raw[0]),
           final RuddrFamily family
               when family.subcommands[raw[1]] is RuddrAction =>

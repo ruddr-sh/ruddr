@@ -31,18 +31,29 @@ const opened =
     'your chat, a line of a `<ruddr-watch>` message. Ask nothing again, '
     'neither in prose nor with AskUserQuestion.';
 
+/// The CLI's denial of the call with [opened], as `ruddr hook ask` prints
+/// it (S268).
+final denial = jsonEncode({
+  'hookSpecificOutput': {
+    'hookEventName': 'PreToolUse',
+    'permissionDecision': 'deny',
+    'permissionDecisionReason': opened,
+  },
+});
+
 /// Claude's PreToolUse hook on AskUserQuestion (S66; hooks/README.md), the
-/// real `on-ask.sh` run through its settings entry: in an agent the server
-/// launched, with its token, it sends the call's input to `ruddr decision
-/// ask` and denies the call with the server's words; with no token, or a
-/// refusal, Claude shows its own dialog.
+/// real `on-ask.sh` run through its settings entry, under a Mac's PATH, with
+/// neither GNU's `date` nor jq: in an agent the server launched, with its
+/// token, it sends its input, whole, as it came, to `ruddr hook ask`
+/// (S268), and denies the call with what the CLI prints; with no token, or
+/// a refusal, Claude shows its own dialog.
 void main() {
   test(
     'Given Claude\'s settings for the agents the server launches, '
     'when their PreToolUse hooks are read, '
     'then AskUserQuestion\'s runs on-ask.sh from the launch\'s hooks folder, within a minute, beside Artifact\'s alone (L227).',
     () async {
-      final hook = await AskHook.withFakeCli(answer: opened);
+      final hook = await AskHook.withFakeCli(answer: denial);
 
       final entries = hook.preToolUseIn();
 
@@ -70,12 +81,12 @@ void main() {
 
   group(
     'Given the real AskUserQuestion hook in an agent the server launched with the token "tok-1", '
-    'and a server that opens button-color/p1 for its question,',
+    'and a CLI that denies the call with the server\'s words, which open button-color/p1 for its question,',
     () {
       late AskHook hook;
 
       setUpAll(() async {
-        hook = await AskHook.withFakeCli(answer: opened);
+        hook = await AskHook.withFakeCli(answer: denial);
       });
 
       group(
@@ -95,7 +106,7 @@ void main() {
           });
 
           test(
-            'then it sends the call\'s input to `ruddr decision ask`, once, with the chat\'s token.',
+            'then it sends its input, whole, as it came, to `ruddr hook ask`, once, with the chat\'s token.',
             () {
               expect(
                 [
@@ -104,8 +115,14 @@ void main() {
                 ],
                 [
                   [
-                    ['decision', 'ask'],
-                    buttonColor,
+                    ['hook', 'ask'],
+                    {
+                      'session_id': 's-1',
+                      'hook_event_name': 'PreToolUse',
+                      'tool_name': 'AskUserQuestion',
+                      'tool_input': buttonColor,
+                      'tool_use_id': 'toolu_1',
+                    },
                     'tok-1',
                   ],
                 ],
@@ -114,7 +131,7 @@ void main() {
           );
 
           test(
-            'then it denies the call with the server\'s words, so Claude shows no dialog.',
+            'then it denies the call with the server\'s words, as the CLI printed them, so Claude shows no dialog.',
             () {
               expect(run.exitCode, 0);
               expect(jsonDecode(run.stdout), {
@@ -188,7 +205,7 @@ void main() {
       late AskHook hook;
 
       setUpAll(() async {
-        hook = await AskHook.withFakeCli(answer: opened);
+        hook = await AskHook.withFakeCli(answer: denial);
       });
 
       group(
@@ -226,7 +243,7 @@ void main() {
       late AskHook hook;
 
       setUpAll(() async {
-        hook = await AskHook.withFakeCli(answer: opened);
+        hook = await AskHook.withFakeCli(answer: denial);
       });
 
       test(

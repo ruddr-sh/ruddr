@@ -2406,19 +2406,22 @@ void main() {
     "Given a hook question, when its command succeeds, then its request and printed result match the golden.",
     () async {
       final result = await cli.run(
-        ["decision", "ask"],
+        ["hook", "ask"],
         replies: ["Questions opened."],
         input: "{\"questions\":[]}\n",
       );
 
       expect(result, {
         "code": 0,
-        "out": "Questions opened.\n",
+        "out":
+            "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\","
+            "\"permissionDecision\":\"deny\","
+            "\"permissionDecisionReason\":\"Questions opened.\"}}\n",
         "err": "",
         "requests": [
           {
             "path": "/decisions/ask",
-            "body": {"token": "test-token", "input": "{\"questions\":[]}"},
+            "body": {"token": "test-token", "input": "{\"questions\":[]}\n"},
           },
         ],
       });
@@ -2429,7 +2432,7 @@ void main() {
     "Given a hook question, when its command is refused, then its request and refusal match the golden.",
     () async {
       final result = await cli.run(
-        ["decision", "ask"],
+        ["hook", "ask"],
         replies: [
           {
             "__className__": "AgentException",
@@ -2448,7 +2451,7 @@ void main() {
         "requests": [
           {
             "path": "/decisions/ask",
-            "body": {"token": "test-token", "input": "{\"questions\":[]}"},
+            "body": {"token": "test-token", "input": "{\"questions\":[]}\n"},
           },
         ],
       });
@@ -4237,9 +4240,9 @@ void main() {
   );
 
   test(
-    "Given decision ask extra operand, when the command line is invalid, then the top list is printed with exit code 2, as it has no help.",
+    "Given hook ask extra operand, when the command line is invalid, then the top list is printed with exit code 2, as it has no help.",
     () async {
-      final result = await cli.run(["decision", "ask", "extra"], replies: []);
+      final result = await cli.run(["hook", "ask", "extra"], replies: []);
 
       expect(result, {"code": 2, "out": "", "err": help.top, "requests": []});
     },

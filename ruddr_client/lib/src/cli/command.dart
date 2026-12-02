@@ -122,6 +122,27 @@ abstract class RuddrFamily extends BetterCommand<OptionDefinition, int> {
     );
   }
 
+  /// Adds the action [name], which does [run] in place of a call whose
+  /// line it prints, and ends with what [run] returns: a hook's own (S268),
+  /// which prints only what its agent reads, and ends as its hook must.
+  void ownAction(
+    String name,
+    ArgumentShape shape,
+    Future<int> Function(CliArguments args) run, {
+    bool hidden = false,
+  }) {
+    addSubcommand(
+      RuddrAction(
+        name,
+        context,
+        shape,
+        (client, token, args) async => '',
+        hidden: hidden,
+        own: run,
+      ),
+    );
+  }
+
   @override
   String get description => name;
 
@@ -139,9 +160,14 @@ final class RuddrAction extends BetterCommand<OptionDefinition, int> {
     this.sending = false,
     this.tokenless = false,
     this.timeout,
+    this.own,
   }) {
     shape.register(argParser);
   }
+
+  /// What it does in place of [request], when given: its exit status
+  /// (RuddrFamily.ownAction).
+  final Future<int> Function(CliArguments args)? own;
 
   @override
   final String name;
@@ -177,6 +203,7 @@ final class RuddrAction extends BetterCommand<OptionDefinition, int> {
   @override
   Future<int> runWithConfig(Configuration<OptionDefinition> commandConfig) {
     final args = CliArguments(argResults!, emptyLists);
+    if (own case final own?) return own(args);
     return context.invoke(
       (client, token) => request(client, token, args),
       sending: sending,

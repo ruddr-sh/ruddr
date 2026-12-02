@@ -315,6 +315,8 @@ void withServerpod(
 class TestEndpoints {
   late final _AgentsEndpoint agents;
 
+  late final _HooksEndpoint hooks;
+
   late final _ApprovalsEndpoint approvals;
 
   late final _CallsEndpoint calls;
@@ -364,6 +366,10 @@ class _InternalTestEndpoints extends TestEndpoints
     _is.EndpointDispatch endpoints,
   ) {
     agents = _AgentsEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    hooks = _HooksEndpoint(
       endpoints,
       serializationManager,
     );
@@ -1630,6 +1636,54 @@ class _AgentsEndpoint {
           parameters: _ist.testObjectToJson({
             'chatId': chatId,
             'messageId': messageId,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+}
+
+class _HooksEndpoint {
+  _HooksEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<void> statusLine(
+    _ist.TestSessionBuilder sessionBuilder,
+    String token,
+    String terminal,
+    String input,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'hooks',
+            method: 'statusLine',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'hooks',
+          methodName: 'statusLine',
+          parameters: _ist.testObjectToJson({
+            'token': token,
+            'terminal': terminal,
+            'input': input,
           }),
           serializationManager: _serializationManager,
         );

@@ -18,11 +18,11 @@
 // at the port it wrote in its data folder, else http://localhost:8740/
 // (lib/local_server.dart).
 //
-// `ruddr decision ask`, Claude's AskUserQuestion hook's own call
-// (ruddr_server/hooks/on-ask.sh), opens a decision for each question of
-// the call's input piped in and prints what the hook tells the agent, as
-// the server words it. It has no help, and its own `--help` prints the
-// top list: no agent calls it.
+// `ruddr hook ask` and `ruddr hook statusline` are Ruddr's hooks' own calls
+// (S268; ruddr_server/hooks/on-ask.sh and statusline.sh), each with the
+// hook's input piped in as it came, for the server to read
+// (lib/src/cli/hook.dart). They have no help, and their own `--help` prints
+// the top list: no agent calls them.
 import 'dart:io';
 
 import 'package:ruddr_client/src/cli/runner.dart';

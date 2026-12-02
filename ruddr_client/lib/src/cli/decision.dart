@@ -130,13 +130,6 @@ final class DecisionCommand extends RuddrFamily {
         await context.piped(),
       ),
     );
-    action(
-      'ask',
-      const ArgumentShape(),
-      (client, token, args) async =>
-          client.decisions.ask(token, await context.piped()),
-      hidden: true,
-    );
   }
 
   @override

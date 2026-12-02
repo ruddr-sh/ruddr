@@ -726,6 +726,38 @@ class EndpointAgents extends _isc.EndpointRef {
   );
 }
 
+/// What Ruddr's hooks send the server as it came, for it to read and stamp
+/// (S268; platform.md, What every machine needs: hooks need neither GNU's
+/// `date` nor `jq`, the server stamps the time), through the agents' CLI,
+/// each call carrying the calling agent's token, from its RUDDR_TOKEN.
+/// {@category Endpoint}
+class EndpointHooks extends _isc.EndpointRef {
+  EndpointHooks(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'hooks';
+
+  /// `ruddr hook statusline`: the line Claude's status line drew in hc
+  /// terminal [terminal], from its HC_TERMINAL_ID, its input [input] as
+  /// JSON, which the server labels the terminal from (StatusLines).
+  ///
+  /// Throws [AgentException] `unauthorized` for a token of no live chat,
+  /// or a terminal that isn't its chat's.
+  _ida.Future<void> statusLine(
+    String token,
+    String terminal,
+    String input,
+  ) => caller.callServerEndpoint<void>(
+    'hooks',
+    'statusLine',
+    {
+      'token': token,
+      'terminal': terminal,
+      'input': input,
+    },
+  );
+}
+
 /// The chats' Allow? cards (SPEC §10, §12.3). Errors are [AgentException]s.
 /// {@category Endpoint}
 class EndpointApprovals extends _isc.EndpointRef {
@@ -1257,10 +1289,10 @@ class EndpointDecisions extends _isc.EndpointRef {
     },
   );
 
-  /// `ruddr decision ask`, from Claude's AskUserQuestion hook (S66): opens
-  /// a decision for each question of [input], the call's input as JSON,
-  /// each waiting for your answer, and returns what the hook tells the
-  /// agent as it denies the call, naming them.
+  /// `ruddr hook ask`, from Claude's AskUserQuestion hook (S66): opens a
+  /// decision for each question of [input], the hook's input as it came,
+  /// as JSON (S268), each waiting for your answer, and returns what the
+  /// hook tells the agent as it denies the call, naming them.
   _ida.Future<String> ask(
     String token,
     String input,
@@ -4577,6 +4609,7 @@ class Client extends _isc.ServerpodClientShared {
          httpClientOverride: httpClientOverride,
        ) {
     agents = EndpointAgents(this);
+    hooks = EndpointHooks(this);
     approvals = EndpointApprovals(this);
     calls = EndpointCalls(this);
     devices = EndpointDevices(this);
@@ -4600,6 +4633,8 @@ class Client extends _isc.ServerpodClientShared {
   }
 
   late final EndpointAgents agents;
+
+  late final EndpointHooks hooks;
 
   late final EndpointApprovals approvals;
 
@@ -4644,6 +4679,7 @@ class Client extends _isc.ServerpodClientShared {
   @override
   Map<String, _isc.EndpointRef> get endpointRefLookup => {
     'agents': agents,
+    'hooks': hooks,
     'approvals': approvals,
     'calls': calls,
     'devices': devices,

@@ -61,6 +61,7 @@ import 'src/machine/memory_log.dart';
 import 'src/machine/provider_accounts.dart';
 import 'src/machine/subscription_limits.dart';
 import 'src/machine/plan_questions.dart';
+import 'src/machine/status_lines.dart';
 import 'src/machine/subscriptions.dart';
 import 'src/machine/system_reader.dart';
 import 'src/machine/this_machine.dart';
@@ -78,6 +79,7 @@ import 'src/team/team_service.dart';
 import 'src/team/worktrees.dart';
 import 'src/threads/thread_service.dart';
 import 'src/transcripts/chat_links.dart';
+import 'src/transcripts/session_starts.dart';
 import 'src/transcripts/chat_work.dart';
 import 'src/transcripts/chat_map.dart';
 import 'src/transcripts/session_titles.dart';
@@ -585,6 +587,14 @@ Future<Serverpod> run(List<String> args) async {
     withSession: withSession,
     log: (message) => stderr.writeln('approvals: $message'),
   );
+  // Claude's status lines as their hook sends them (S268), which label
+  // their terminals only as what they show changes.
+  final statusLines = RuddrServices.statusLines = StatusLines(
+    labelsOf: (terminal) => gateway.terminals[terminal]?.labels,
+    label: gateway.label,
+  );
+  // What it knows of a terminal goes with the terminal.
+  final linesGone = statusLines.follow(gateway.changes);
   final transcripts = RuddrServices.transcripts = TranscriptService(
     gateway: gateway,
     withSession: withSession,
@@ -947,7 +957,19 @@ Future<Serverpod> run(List<String> args) async {
   // Serverpod's own log tells each call of 100 ms or more, with where its
   // time went (S155; timeCalls).
   await pod.updateRuntimeSettings(_slowFrom100ms(pod.runtimeSettings));
-  // Before the gateway starts, so its first snapshot counts (SPEC §9.1).
+  // Before the gateway starts, so its first snapshot counts (SPEC §9.1):
+  // with the sessions each SessionStart hook told on its terminal as it
+  // came, stamped as the server takes them (S268), those told while it was
+  // away at that snapshot.
+  final sessionStarts = SessionStarts(
+    gateway: gateway,
+    log: (message) => stderr.writeln('sessions: $message'),
+  )..start();
+  pod.experimental.shutdownTasks.addTask(
+    'Session starts',
+    sessionStarts.close,
+  );
+  pod.experimental.shutdownTasks.addTask('Status lines', linesGone.cancel);
   transcripts.start();
   approvals.start();
   // Before the gateway starts, so its first snapshot settles the Allow?s

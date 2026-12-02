@@ -1203,6 +1203,95 @@ void main() {
     },
   );
 
+  group(
+    'Given a chat the server launched, the token its agent got, and Claude\'s status line in its terminal, through the agents\' CLI, under a PATH with neither GNU date nor jq,',
+    () {
+      late String token;
+      late String terminal;
+      late String cli;
+
+      setUpAll(() async {
+        token = await launchedToken();
+        terminal = terminals.records.keys.last;
+        final folder = await Directory.systemTemp.createTemp('status-line.');
+        addTearDown(() => folder.delete(recursive: true));
+        cli = '${folder.path}/ruddr';
+        await File(cli).writeAsString(
+          '#!/bin/sh\n'
+          'exec ${Platform.resolvedExecutable} '
+          '--packages=$client/.dart_tool/package_config.json '
+          '$client/bin/ruddr.dart "\$@"\n',
+        );
+        await Process.run('/bin/chmod', ['+x', cli]);
+      });
+
+      group(
+        'when Claude draws its line with its week 36% used, on claude-haiku-5-5 at low (S268),',
+        () {
+          late int before;
+          late int after;
+          late Map<String, String> labels;
+
+          setUpAll(() async {
+            before = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+            final process = await Process.start(
+              '/bin/sh',
+              ['hooks/statusline.sh'],
+              environment: {
+                'PATH': '/nowhere',
+                'HOME': '/nowhere',
+                'RUDDR_AGENT': '1',
+                'RUDDR_TOKEN': token,
+                'HC_TERMINAL_ID': terminal,
+                'RUDDR_SERVER': 'http://127.0.0.1:${server.port}/',
+                'RUDDR_CLI': cli,
+              },
+              includeParentEnvironment: false,
+            );
+            process.stdin.write(
+              jsonEncode({
+                'model': {'id': 'claude-haiku-5-5'},
+                'effort': {'level': 'low'},
+                'rate_limits': {
+                  'seven_day': {'used_percentage': 36, 'resets_at': 1795132800},
+                },
+              }),
+            );
+            await process.stdin.close();
+            await process.stdout.drain<void>();
+            await process.exitCode;
+            after = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+            labels = (terminals.records[terminal]!['labels'] as Map)
+                .cast<String, String>();
+          });
+
+          test(
+            'then the server labels its terminal with its week, at a second of the server\'s own while the line ran.',
+            () {
+              final limits = jsonDecode(labels['ruddr.limits']!) as Map;
+
+              expect(limits['seven_day'], {
+                'used_percentage': 36,
+                'resets_at': 1795132800,
+              });
+              expect(limits['at'], inInclusiveRange(before, after));
+            },
+          );
+
+          test(
+            'then the server labels its terminal with that model and effort.',
+            () {
+              expect(
+                [labels['ruddr.model'], labels['ruddr.effort']],
+                ['claude-haiku-5-5', 'low'],
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+
   group('Given a chat the server launched, and the token its agent got,', () {
     late String token;
 

@@ -31,6 +31,16 @@ const opened =
     'a `<ruddr-watch>` message. '
     'Ask nothing again, neither in prose nor with AskUserQuestion.';
 
+/// The CLI's denial of the call with [opened], as `ruddr hook ask` prints
+/// it (S268).
+final denial = jsonEncode({
+  'hookSpecificOutput': {
+    'hookEventName': 'PreToolUse',
+    'permissionDecision': 'deny',
+    'permissionDecisionReason': opened,
+  },
+});
+
 /// The AskUserQuestion hook that opens decisions reaches the Claude chats
 /// already running through launch 11 (S66, SPEC §8.6): a chat launched
 /// before it asks through a decision after it.
@@ -39,15 +49,15 @@ void main() {
     'Claude\'s own question opens a decision in the chats already running',
     (builder, _) {
       group(
-        'Given a chat\'s own Claude launched under launch 10 by a server whose hooks are the real ones, '
-        'reporting session "s66-old", its turn ended, and a server that opens place/p1 for its question,',
+        'Given a chat\'s own Claude launched under launch 10 by a server whose hooks are the real ones, reporting session "s66-old", its turn ended, '
+        'and a CLI that denies the call with the server\'s words, which open place/p1 for its question,',
         () {
           late AskHook hook;
           late PauseWorld before;
           late AgentView old;
 
           setUpAll(() async {
-            hook = await AskHook.withFakeCli(answer: opened);
+            hook = await AskHook.withFakeCli(answer: denial);
             before = await PauseWorld.start(
               builder,
               hooksDirectory: hook.hooks,
@@ -118,7 +128,7 @@ void main() {
               );
 
               test(
-                'then its question goes to `ruddr decision ask` with its new launch\'s token.',
+                'then its hook\'s input goes, whole, to `ruddr hook ask` with its new launch\'s token.',
                 () {
                   expect(
                     [
@@ -127,8 +137,14 @@ void main() {
                     ],
                     [
                       [
-                        ['decision', 'ask'],
-                        whereItGoes,
+                        ['hook', 'ask'],
+                        {
+                          'session_id': 's-1',
+                          'hook_event_name': 'PreToolUse',
+                          'tool_name': 'AskUserQuestion',
+                          'tool_input': whereItGoes,
+                          'tool_use_id': 'toolu_1',
+                        },
                         environment['RUDDR_TOKEN'],
                       ],
                     ],

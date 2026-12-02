@@ -31,13 +31,29 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   holds none, or older ones, is typed them once its agent is ready, in a
   `<ruddr-skills>` message, as Codex's resume keeps a session's first
   instructions; its chat keeps their hash.
-- `on-session-start.sh` publishes the session's transcript to hc as labels:
-  `ruddr.session`, `ruddr.transcript`, `ruddr.source` and one
-  `ruddr.s.<session id>` per session (SPEC §7.4, §9.1).
+- `on-session-start.sh` tells the server of the session through hc, its
+  input as it came as the label `ruddr.s.<session id>`, the session's id
+  alone read in the hook (S268), and `ruddr.started` with that id, the
+  session started last, as hc keeps the last label it took; the server
+  parses it, stamps it with the time it took it, and labels the terminal
+  from it as the hook did before: `ruddr.session`, `ruddr.transcript`,
+  `ruddr.source`, and the session's own label as `{path, source, at}`
+  (SPEC §7.4, §9.1; SessionStarts). One told while the server is away
+  waits on the terminal for it, its time that of the snapshot that brings
+  it, and of those `ruddr.started`'s becomes the terminal's own, the others
+  a millisecond before it; a session with no transcript, as Codex's memory
+  agent's, the server leaves out (S225).
 - `on-permission.sh`, Claude's `PermissionRequest` hook, and Codex's for
   its shell (S189), asks the chat through labels (SPEC §8.4, §10): it sets
-  `ruddr.ask.<id>`, waits for the server's `ruddr.reply.<id>`, then sets
-  `ruddr.ack.<id>` to the answer it took and clears both. After 3500 s
+  `ruddr.ask.<id>` to its input as it came, which the server parses for
+  the tool and what it does (S268), the id the second it asked and its
+  process, `a<second>p<pid>`; waits for the server's `ruddr.reply.<id>`,
+  then sets `ruddr.ack.<id>` to the answer it took and clears both. An
+  input over 64 KiB, more than one argument of `hc label` takes, as a long
+  file's Write, asks with what the server reads of it alone: its tool and
+  the first of its command, file and address, as its JSON writes it,
+  whole within 2 KiB, else its first 2 KiB, more than the card's 160
+  characters, cut where no character or escape is split. After 3500 s
   (`RUDDR_APPROVAL_TIMEOUT`) it acks `expired` and gives no decision, so
   Claude shows its own dialog, and Codex its own screen. Codex's entry
   runs it with the argument `codex`: Codex runs it before its own
@@ -45,10 +61,11 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   transcript names you that reviewer, and otherwise gives no decision, for
   Codex's auto-review to decide (other-agents/p12 A).
 - `on-ask.sh`, Claude's `PreToolUse` hook on AskUserQuestion (S66;
-  quiet.md, *Nothing in the state calls you*): it pipes the call's input
-  to `ruddr decision ask`, with the chat's token, and the server opens a
-  decision for each question, waiting in Needs you. The hook then denies
-  the call with the server's words, which name the decisions, say their
+  quiet.md, *Nothing in the state calls you*): it pipes its input, whole,
+  to `ruddr hook ask` (S268; the CLI as `cli.sh` finds it, below), with
+  the chat's token, and the server opens a
+  decision for each question of the call, waiting in Needs you. The hook
+  then denies the call with the server's words, which name the decisions, say their
   answers come typed into the chat, as lines of a `<ruddr-watch>`
   message, and that the agent asks nothing again, so Claude shows no
   dialog. A chat without a token, or a
@@ -65,22 +82,22 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   file per session id in `artifact-nudged/` of Ruddr's data folder, this
   folder's parent, so a resume keeps it; anything it can't read or keep
   lets the call through.
-- `statusline.sh`, Claude's status line, which the settings set (SPEC §23):
-  in an agent the server launched, it labels its terminal `ruddr.limits`
-  with the input's usage windows, `{at, five_hour, seven_day,
-  model_scoped}`, at most once a minute, and only as they change, `at`
-  the time it first drew them (S222: a stamp per terminal in
-  `XDG_RUNTIME_DIR` keeps what hc last took and when, and what it drew
-  last and when it first did; one from before S222, the time alone, takes
-  the rest from its terminal's own label, through `hc get`), so an idle
-  chat's line drawn again labels nothing, a line with none changes
-  nothing, and one hc refused goes again at the next line;
-  `ruddr.model` and `ruddr.effort` with the input's
-  `model.id` and `effort.level` at once when either changed (S48: Claude
-  runs it at once on `/model` and `/effort`), an empty effort removing its
-  label; and runs your own status line with the same input,
-  the one Claude would pick (the project's local settings', the
-  project's, then yours), so the TUI looks as before. The server takes the
+- `statusline.sh`, Claude's status line, which the settings set (SPEC §23),
+  runs `ruddr hook statusline` (S268; the CLI as `cli.sh` finds it,
+  below): in an agent the server launched,
+  the CLI sends each line, as it came, to the server, which labels its
+  terminal only as what the line shows changes (StatusLines):
+  `ruddr.limits` with the input's usage windows, `{at, five_hour,
+  seven_day, model_scoped}`, at most once a minute, and only as they
+  change, `at` the second it first drew them (S222), so an idle chat's
+  line drawn again labels nothing, a line with none changes nothing, and
+  one hc refused goes again at the next line; `ruddr.model` and
+  `ruddr.effort` with the input's `model.id` and `effort.level` at once
+  when either changed (S48: Claude runs it at once on `/model` and
+  `/effort`), an empty effort removing its label. Meanwhile the CLI runs
+  your own status line with the same input, the one Claude would pick (the
+  project's local settings', the project's, then yours), so the TUI looks
+  as before, with the server away too. The server takes the
   newest label among its Claude terminals for the machine's Remaining, and
   a chat's model and effort from its terminal's at each pause or relaunch.
   A subscription no chat runs on is read through it with no message
@@ -163,7 +180,9 @@ one when the `RUDDR_*` one is missing, and so does the Codex entry.
 The hooks call hc and the agents' CLI by the full paths each launch gives
 them (S267; `docs/features/platform.md`, *What every machine needs*),
 `RUDDR_HC` and `RUDDR_CLI`, never through PATH; an agent launched before
-them calls each by its name, as before.
+them calls each by its name, as before. The CLI, which the status line
+needs since S268, is found by `cli.sh`: where PATH has none for such an
+agent, it's where the install puts it, `~/.local/bin/ruddr`.
 
 `start-core.sh` is no agent's hook: it starts hc's core when none answers
 (S232; `docs/features/startup.md`), with hc's own `hc server start` in your
@@ -172,4 +191,11 @@ answers, so hc gives the core a unit of its own. The server runs it from
 here at its start and on the foot's "start it", and the install from the
 bundle's copy; it ships and swaps with this folder.
 
-Dependencies: `sh`, `jq` and `hc`; Cursor's launch also Node, the one Cursor's CLI carries; `start-core.sh` also `busctl`.
+Neither jq nor GNU's `date` is on every machine, macOS's among them
+(S268; platform.md, *What every machine needs*): Claude's and Codex's
+hooks hand what they read to the server as it came, which parses it and
+stamps the time. What one reads of a JSON before that, as a session's id,
+it reads with what POSIX sh has, through `json.sh`'s `field`; the only
+`date` it calls is `date +%s`, which every `date` writes.
+
+Dependencies: `sh`, `sed`, `grep`, `tail`, `wc`, `cut`, `hc` and the agents' CLI; Cursor's hooks also `jq` and GNU's `date`, and Node, the one Cursor's CLI carries; `start-core.sh` also `busctl`.

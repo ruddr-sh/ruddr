@@ -172,13 +172,30 @@ DateTime? approvalsChangeAt(
   return times.firstOrNull;
 }
 
-/// Orders the hook's request ids, `a` and the nanoseconds it asked at, by
-/// time; ids of another shape go by their text.
+/// Orders the hook's request ids by the time each names ([_nanos]), then,
+/// of one second, by the process each asked from ([_pid]); ids of another
+/// shape go by their text.
 int compareRequestIds(String a, String b) {
   final (x, y) = (_nanos(a), _nanos(b));
-  return x != null && y != null && x != y ? x.compareTo(y) : a.compareTo(b);
+  if (x != null && y != null && x != y) return x.compareTo(y);
+  final (p, q) = (_pid(a), _pid(b));
+  if (p != null && q != null && p != q) return p.compareTo(q);
+  return a.compareTo(b);
 }
 
+/// The process a hook id of S268's form, `a<second>p<pid>`, asked from: of
+/// two asks in one second on one terminal, the later's is the higher, as
+/// Claude asks one at a time, each from a hook's process of its own.
+int? _pid(String id) => switch (RegExp(r'^a\d{1,10}p(\d+)$').firstMatch(id)) {
+  final match? => int.tryParse(match[1]!),
+  null => null,
+};
+
+/// The ask [value] tells: the hook's input as it came (S268), the call's
+/// `tool_name` and what it does, the first of its input's `command`,
+/// `file_path` and `url`, on one line, its first [whatLength] characters,
+/// as the hook cut it before; or, from before S268, the hook's own
+/// `{tool, what}`.
 ApprovalRequest _askOf(HcTerminal terminal, String id, String value) {
   final Object? json;
   try {
@@ -187,6 +204,27 @@ ApprovalRequest _askOf(HcTerminal terminal, String id, String value) {
     return _ask(terminal, id, tool: '?', summary: value);
   }
   final ask = json is Map ? json : const {};
+  if (ask.containsKey('tool_name')) {
+    final input = ask['tool_input'];
+    final what = input is Map
+        ? input['command'] ?? input['file_path'] ?? input['url']
+        : null;
+    return _ask(
+      terminal,
+      id,
+      tool: switch (ask['tool_name']) {
+        final String tool when tool.isNotEmpty => tool,
+        _ => '?',
+      },
+      summary: String.fromCharCodes(
+        switch (what) {
+          null => '',
+          final String text => text,
+          _ => jsonEncode(what),
+        }.replaceAll('\n', ' ').runes.take(whatLength),
+      ),
+    );
+  }
   return _ask(
     terminal,
     id,
@@ -200,6 +238,9 @@ ApprovalRequest _askOf(HcTerminal terminal, String id, String value) {
     },
   );
 }
+
+/// How many characters of what a call does its ask shows.
+const whatLength = 160;
 
 ApprovalRequest _ask(
   HcTerminal terminal,
@@ -221,9 +262,14 @@ ApprovalRequest _ask(
   },
 );
 
-/// The nanoseconds since the epoch in a hook id, `a$(date +%s%N)`. A `date`
-/// without `%N` leaves seconds and a literal `N`.
+/// The nanoseconds since the epoch in a hook id: the second it asked and
+/// its process, `a$(date +%s)p$$` (S268), which every `date` writes; or,
+/// from before it, `a$(date +%s%N)`, where a `date` without `%N` left
+/// seconds and a literal `N`.
 int? _nanos(String id) {
+  if (RegExp(r'^a(\d{1,10})p\d+$').firstMatch(id) case final match?) {
+    return int.parse(match[1]!) * 1000000000;
+  }
   final match = RegExp(r'^a(\d{1,19})(N?)$').firstMatch(id);
   final value = match == null ? null : int.tryParse(match[1]!);
   if (value == null) return null;

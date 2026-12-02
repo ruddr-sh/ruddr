@@ -123,6 +123,168 @@ void main() {
     },
   );
 
+  group(
+    'Given a terminal whose hook asked as it came, its input whole, to run `git status` then `ls -la`, on two lines, with Bash, under the id of second 1794038400 and its process 4242 (S268),',
+    () {
+      late HcTerminal asking;
+
+      setUpAll(() {
+        asking = terminal(
+          labels: {
+            'ruddr.ask.a1794038400p4242': jsonEncode({
+              'session_id': 's-1',
+              'hook_event_name': 'PermissionRequest',
+              'tool_name': 'Bash',
+              'tool_input': {'command': 'git status\nls -la'},
+            }),
+          },
+          status: permission,
+        );
+      });
+
+      group('when its approvals are read,', () {
+        late List<ApprovalRequest> approvals;
+
+        setUpAll(() {
+          approvals = approvalsOf(asking, now: blockedAt, dialogAfter: after);
+        });
+
+        test(
+          'then there is one hook card with its id, Bash, and the command on one line.',
+          () {
+            expect(
+              [for (final a in approvals) (a.id, a.kind, a.tool, a.summary)],
+              [
+                (
+                  'a1794038400p4242',
+                  ApprovalKind.hook,
+                  'Bash',
+                  'git status ls -la',
+                ),
+              ],
+            );
+          },
+        );
+
+        test('then the card was asked at the second its id carries.', () {
+          expect(approvals.single.requestedAt, blockedAt);
+        });
+      });
+    },
+  );
+
+  test(
+    'Given a terminal whose hook asked as it came to write /work/notes.md with Write, its content longer than a card shows, '
+    'when its approvals are read, '
+    'then its card shows the file it writes.',
+    () {
+      final approvals = approvalsOf(
+        terminal(
+          labels: {
+            'ruddr.ask.a1794038400p4242': jsonEncode({
+              'tool_name': 'Write',
+              'tool_input': {
+                'file_path': '/work/notes.md',
+                'content': 'x' * 1000,
+              },
+            }),
+          },
+          status: permission,
+        ),
+        now: blockedAt,
+        dialogAfter: after,
+      );
+
+      expect(
+        [for (final a in approvals) (a.tool, a.summary)],
+        [('Write', '/work/notes.md')],
+      );
+    },
+  );
+
+  test(
+    'Given a terminal whose hook asked as it came to run a command of 200 letters with Bash, '
+    'when its approvals are read, '
+    'then its card shows the command\'s first 160, as the hook cut it before.',
+    () {
+      final approvals = approvalsOf(
+        terminal(
+          labels: {
+            'ruddr.ask.a1794038400p4242': jsonEncode({
+              'tool_name': 'Bash',
+              'tool_input': {'command': 'é' * 200},
+            }),
+          },
+          status: permission,
+        ),
+        now: blockedAt,
+        dialogAfter: after,
+      );
+
+      expect(approvals.single.summary, 'é' * 160);
+    },
+  );
+
+  test(
+    'Given a terminal whose hooks asked twice in second 1794038400, as two processes do, '
+    'when its approvals are read, '
+    'then there are two cards, one for each.',
+    () {
+      final approvals = approvalsOf(
+        terminal(
+          labels: {
+            'ruddr.ask.a1794038400p4242': jsonEncode({
+              'tool_name': 'Bash',
+              'tool_input': {'command': 'ls'},
+            }),
+            'ruddr.ask.a1794038400p4243': jsonEncode({
+              'tool_name': 'Bash',
+              'tool_input': {'command': 'pwd'},
+            }),
+          },
+          status: permission,
+        ),
+        now: blockedAt,
+        dialogAfter: after,
+      );
+
+      expect(
+        [for (final a in approvals) (a.id, a.summary)],
+        [('a1794038400p4242', 'ls'), ('a1794038400p4243', 'pwd')],
+      );
+    },
+  );
+
+  test(
+    'Given a terminal whose hook asked for `ls` from process 9999, then, in the same second 1794038400, for `pwd` from process 12345, '
+    'when its approvals are read, '
+    'then `ls`\'s card comes first, as the later hook\'s process is the higher.',
+    () {
+      final approvals = approvalsOf(
+        terminal(
+          labels: {
+            'ruddr.ask.a1794038400p12345': jsonEncode({
+              'tool_name': 'Bash',
+              'tool_input': {'command': 'pwd'},
+            }),
+            'ruddr.ask.a1794038400p9999': jsonEncode({
+              'tool_name': 'Bash',
+              'tool_input': {'command': 'ls'},
+            }),
+          },
+          status: permission,
+        ),
+        now: blockedAt,
+        dialogAfter: after,
+      );
+
+      expect(
+        [for (final a in approvals) a.summary],
+        ['ls', 'pwd'],
+      );
+    },
+  );
+
   test(
     'Given a finished terminal that still carries an ask, '
     'when its approvals are read, '

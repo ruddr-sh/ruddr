@@ -40,7 +40,8 @@ final class CliHarness {
   /// Runs [entry] with [args] against a fake answering [replies]. The CLI
   /// finds the fake by RUDDR_SERVER; with a [dataHome], by the port the
   /// fake writes in its `ruddr/port`, as the server writes its own (S137),
-  /// with that folder as XDG_DATA_HOME and no RUDDR_SERVER.
+  /// with that folder as XDG_DATA_HOME and no RUDDR_SERVER. [environment]
+  /// adds to the CLI's, as an agent's launch gives it.
   Future<Map<String, Object?>> run(
     List<String> args, {
     required List<Object?> replies,
@@ -51,6 +52,7 @@ final class CliHarness {
     bool trailingSlash = true,
     String? workingDirectory,
     String? dataHome,
+    Map<String, String> environment = const {},
   }) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final requests = <Map<String, Object?>>[];
@@ -69,6 +71,7 @@ final class CliHarness {
         trailingSlash: trailingSlash,
         workingDirectory: workingDirectory,
         dataHome: dataHome,
+        environment: environment,
       );
     }
     if (dataHome != null) {
@@ -114,6 +117,7 @@ final class CliHarness {
           else
             'XDG_DATA_HOME': dataHome,
           if (token != null) 'RUDDR_TOKEN': token,
+          ...environment,
         },
         includeParentEnvironment: false,
         workingDirectory: workingDirectory,
