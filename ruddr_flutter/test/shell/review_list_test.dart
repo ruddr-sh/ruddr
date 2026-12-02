@@ -19,7 +19,8 @@ import 'review_generated_test.dart' show generatedHead;
 // and its radios, All changes a lens over every change, then History's
 // line (A154), a commit on two lines, its type and subject over its sha
 // and date; and each file's changes left, its lines added and removed
-// while the pointer rests on it (A149).
+// while the pointer rests on it (A149), with no tip of its path, which the
+// tree gives (L281).
 
 void main() {
   group("Given the picker's review given the window, none of its 3 changes marked,", () {
@@ -89,6 +90,32 @@ void main() {
             test: listRowOf(tester, 'picker_test.dart').join(' '),
           ),
           (picker: 'picker.dart 2', test: 'picker_test.dart 1'),
+        );
+      },
+    );
+
+    testWidgets(
+      "when it opens and the pointer rests on the picker's name in its row, "
+      'then the row reads its lines added and removed, and no tip shows its path.',
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        final mouse = await mouseIn(tester);
+
+        await mouse.moveTo(
+          tester.getCenter(inReviewList(find.text('picker.dart'))),
+        );
+        await letPageSettle(tester);
+
+        expect(
+          (
+            row: listRowOf(tester, 'picker.dart').join(' '),
+            tip: find
+                .text(ReviewPage.picker, findRichText: true)
+                .evaluate()
+                .length,
+          ),
+          (row: 'picker.dart +4 −1', tip: 0),
         );
       },
     );

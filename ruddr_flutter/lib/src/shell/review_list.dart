@@ -17,7 +17,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import 'chat_avatar.dart';
-import 'info_run.dart' show FileName, PathTip;
+import 'info_run.dart' show FileName;
 import 'list_groups.dart';
 import 'message_text.dart' show messageLineSpans;
 import '../widgets/share_bar.dart';
@@ -356,27 +356,25 @@ class ReviewList extends HookConsumerWidget {
         threads: threads[key] ?? 0,
         selected: selected,
         onTap: () => onFile(key),
-        name: PathTip(
-          path: key,
-          copies: false,
-          child: notCommittedHere
-              ? Row(
-                  children: [
-                    Flexible(child: name),
-                    Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: Text(
-                        notCommitted,
-                        style: TextStyle(
-                          fontSize: FontSizes.xs,
-                          color: palette.ink3,
-                        ),
+        // No tip of its path: it covered the rows under it, and the tree
+        // says where the file is (the owner, 2026-11-30; L281).
+        name: notCommittedHere
+            ? Row(
+                children: [
+                  Flexible(child: name),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: Text(
+                      notCommitted,
+                      style: TextStyle(
+                        fontSize: FontSizes.xs,
+                        color: palette.ink3,
                       ),
                     ),
-                  ],
-                )
-              : name,
-        ),
+                  ),
+                ],
+              )
+            : name,
       );
     }
 
