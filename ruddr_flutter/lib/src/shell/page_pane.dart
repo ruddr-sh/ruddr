@@ -156,9 +156,10 @@ part 'page_thread_line.dart';
 /// as docked, which the keyboard pushes up. A question picked there opens
 /// on its own screen, and one the page opens for takes the page to its
 /// element, ringed, with the sheet up on the list. A long press notes, and
-/// Back puts the sheet away first. Nothing outlines what changed. Should
-/// Android end its view's renderer, it opens again from the server's copy
-/// where it stood (A93).
+/// Back puts the sheet away first. It outlines what changed since the
+/// version you saw as the desktop does, with Seen in its app bar until you
+/// press it (L262). Should Android end its view's renderer, it opens again
+/// from the server's copy where it stood (A93).
 ///
 /// Back in a chat the window keeps, its page shows as you left it, its view
 /// kept while you were away ([PageViews]; L192). Anywhere else a page that
@@ -1198,12 +1199,16 @@ class _PagePaneState extends ConsumerState<PagePane>
     final shown = _life.shown;
     final seen = page?.seenVersion ?? 0;
     final phone = _phone;
-    // The phone outlines nothing that changed, and has no Seen.
+    // What changed since the version you saw, outlined on the phone as on
+    // the desktop until Seen, one seen version for both (L262).
     final file = view?.file;
-    final changes =
-        !phone && shown != null && file != null && seen > 0 && seen < shown
+    final canSee = shown != null && seen > 0 && seen < shown;
+    final changes = canSee && file != null
         ? ref.watch(pageChangesProvider((widget.page, seen, shown, file))).value
         : null;
+    final VoidCallback? onSeen = shown == null
+        ? null
+        : () => unawaited(_seeIn(version: shown));
     _changes = changes;
     final notes = view?.notes ?? const <PageNote>[];
     final expanded = widget.expanded;
@@ -1312,6 +1317,7 @@ class _PagePaneState extends ConsumerState<PagePane>
               listOpen: _listOpen,
               onList: _toggleList,
               onTitle: toItsCard,
+              onSeen: canSee ? onSeen : null,
             )
           else
             PageBar(
@@ -1322,14 +1328,12 @@ class _PagePaneState extends ConsumerState<PagePane>
               shown: shown,
               expanded: expanded,
               changes: changes?.count ?? 0,
-              canSee: shown != null && seen > 0 && seen < shown,
+              canSee: canSee,
               noting: _life.noting,
               threads: threads,
               // On while the threads stand beside the page.
               listOpen: widget.threads,
-              onSeen: shown == null
-                  ? null
-                  : () => unawaited(_seeIn(version: shown)),
+              onSeen: onSeen,
               onNoting: page?.dropped ?? false ? null : _toggleNoting,
               onList: _toggleList,
               onBack: widget.onBack,

@@ -310,6 +310,9 @@ class _TitleLink extends StatelessWidget {
 /// the sheet and puts them away. A review's (A103) is its own [title] over
 /// its [detail], its project and its chat, and has Note before Threads, its
 /// icon with its tip, which writes a note on the review itself (A159).
+///
+/// Once a version came since the one you saw, Seen stands first, its icon
+/// with its tip, as the desktop's bar has Seen (L262).
 class PagePhoneBar extends ConsumerWidget {
   const PagePhoneBar({
     super.key,
@@ -324,6 +327,7 @@ class PagePhoneBar extends ConsumerWidget {
     this.actions = const [],
     this.noting = false,
     this.onNoting,
+    this.onSeen,
   });
 
   final AgentPage? page;
@@ -335,6 +339,10 @@ class PagePhoneBar extends ConsumerWidget {
   /// Note, on while its box is written; null for a bar with no Note.
   final bool noting;
   final VoidCallback? onNoting;
+
+  /// Seen, which tells the server you saw the version it shows; null while
+  /// nothing changed since the one you saw, and for a bar with no Seen.
+  final VoidCallback? onSeen;
 
   /// What it holds before Threads, as a file's Wrap (review-speed/p4 n3).
   final List<Widget> actions;
@@ -412,6 +420,16 @@ class PagePhoneBar extends ConsumerWidget {
         ),
       ),
       actions: [
+        if (onSeen case final onSeen?)
+          _BarButton(
+            glyph: Glyphs.check,
+            label: 'Seen',
+            shows: false,
+            on: false,
+            ghost: true,
+            height: 32,
+            onPressed: onSeen,
+          ),
         ...actions,
         if (onNoting case final onNoting?)
           _BarButton(
