@@ -24,6 +24,7 @@ import 'src/shell/pc_presence.dart';
 import 'src/shell/rail_choices.dart';
 import 'src/shell/reopen.dart';
 import 'src/shell/side_widths.dart';
+import 'src/shell/sign_in_start.dart';
 import 'src/shell/startup.dart' show serverFoundAtStartProvider;
 import 'src/shell/system_notifications.dart';
 import 'src/shell/window_frame.dart';
@@ -33,6 +34,10 @@ import 'src/shell/wsl.dart';
 /// The server the build names with `--dart-define=RUDDR_SERVER=<url>`, or
 /// none.
 const definedServer = String.fromEnvironment('RUDDR_SERVER');
+
+/// The commit an install built the app from, which it names with
+/// `--dart-define=RUDDR_BUILD=<commit>`; empty for a build of your own.
+const installedBuild = String.fromEnvironment('RUDDR_BUILD');
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -79,6 +84,16 @@ Future<void> main(List<String> args) async {
   final wsl = windows && local != null;
   final wslFile = wsl ? WslFile.here() : null;
   final wslDistro = await wslFile?.read();
+  // The app's entry in Startup apps, which starts WSL 3 minutes after you
+  // sign in (platform.md, *The app sets up its own server*), which the
+  // window rewrites as each installed build starts; a build of your own, as
+  // a probe's, never writes it.
+  final signInStart = wsl && installedBuild.isNotEmpty
+      ? SignInStart(
+          registry: WindowsRegistry(),
+          executable: Platform.resolvedExecutable,
+        )
+      : null;
   final push = defaultTargetPlatform == TargetPlatform.android
       ? await FirebasePush.start()
       : null;
@@ -108,7 +123,7 @@ Future<void> main(List<String> args) async {
   // show as the window does (design page 13).
   final builds = BuildsFile.here();
   final changes = await KnownChanges.load(
-    build: const String.fromEnvironment('RUDDR_BUILD'),
+    build: installedBuild,
     asset: changesAsset(rootBundle),
     kept: builds,
     now: DateTime.now(),
@@ -134,6 +149,7 @@ Future<void> main(List<String> args) async {
         wslProvider.overrideWithValue(wsl ? const WslExe() : null),
         wslFileProvider.overrideWithValue(wslFile),
         wslDistroAtStartProvider.overrideWithValue(wslDistro),
+        signInStartProvider.overrideWithValue(signInStart),
         // Whether the look as the app started found its server, which asks
         // WSL at once when it didn't (startup.md).
         serverFoundAtStartProvider.overrideWithValue(local?.trusted ?? true),

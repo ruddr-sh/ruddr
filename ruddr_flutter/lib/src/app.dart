@@ -7,8 +7,10 @@ import 'shell.dart';
 import 'shell/calls.dart';
 import 'shell/chat_models.dart';
 import 'shell/page_web.dart';
+import 'shell/sign_in_start.dart';
 import 'shell/window_frame.dart';
 import 'shell/window_keys.dart';
+import 'shell/wsl.dart';
 import 'theme/form_factor.dart';
 import 'theme/motion.dart';
 import 'theme/sizes.dart';
@@ -103,11 +105,15 @@ class AppRoot extends HookConsumerWidget {
     final hadFocus = useRef(false);
     if (windowFocused) hadFocus.value = true;
     final lifecycle = useAppLifecycleState();
-    // What a first page waits for is made once the first frame is drawn,
-    // WebView2's environment on Windows (chat/p1 B).
+    // Once the first frame is drawn, the app's entry in Startup apps is
+    // written again, for the distro kept, so an update's new path holds
+    // (platform.md, *The app sets up its own server*); and what a first
+    // page waits for is made, WebView2's environment on Windows (chat/p1 B).
     useEffect(() {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) ref.read(pageWebProvider).warm();
+        if (!context.mounted) return;
+        ref.read(signInStartProvider)?.keep(ref.read(wslDistroProvider));
+        ref.read(pageWebProvider).warm();
       });
       return null;
     }, const []);

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'sign_in_start.dart';
 import 'window_place.dart';
 
 // WSL as the Windows app asks it (startup.md, *The app, on Windows*): which
@@ -213,8 +214,9 @@ final wslFileProvider = Provider<WslFile?>((ref) => null);
 final wslDistroAtStartProvider = Provider<String?>((ref) => null);
 
 /// The distro the server last named, kept for the next window: the one
-/// whose running says WSL runs, and that Start the WSL starts; none until
-/// the server names one, when WSL's default stands for it.
+/// whose running says WSL runs, and that Start the WSL and the app's entry
+/// in Startup apps start; none until the server names one, when WSL's
+/// default stands for it.
 final wslDistroProvider = NotifierProvider<WslDistro, String?>(WslDistro.new);
 
 class WslDistro extends Notifier<String?> {
@@ -224,10 +226,12 @@ class WslDistro extends Notifier<String?> {
   @override
   String? build() => ref.read(wslDistroAtStartProvider);
 
-  /// The server named [distro]: kept, for the next window too.
+  /// The server named [distro]: kept, for the next window too, and for
+  /// the app's entry in Startup apps, which starts it when you sign in.
   void named(String distro) {
     if (distro == state) return;
     state = distro;
+    ref.read(signInStartProvider)?.keep(distro);
     final file = ref.read(wslFileProvider);
     if (file == null) return;
     _kept = _kept.then((_) => file.write(distro)).catchError((Object _) {});
