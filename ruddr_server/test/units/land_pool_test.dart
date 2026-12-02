@@ -12,8 +12,9 @@ import 'support/land_pool.dart';
 
 /// The land queue checks with a pool of checkers (S280; SPEC §19,
 /// Checkers, a pool): each free checker takes the oldest land it can
-/// check, the first whose parts no check under way and not on its branch
-/// yet shares, and a land commits once its check passes, one commit at a
+/// check, the first whose parts no check under way ahead of it and not on
+/// its branch yet shares, a land moved first whatever it shares (L299),
+/// and a land commits once its check passes, one commit at a
 /// time, the one whose commits began first. A land whose branch moved
 /// during its check, by a commit touching one of its parts, or one they
 /// read, checks those parts again before it commits, and its project's
@@ -578,6 +579,150 @@ projects:
                     'feat: Add S80',
                     'feat: Add S81',
                   ]);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, with checkers one and two, and parts server, of server/, and app, of app/, each part\'s check waiting at a gate of its own, passing once it says pass, '
+        'and S79, writing app/s79.txt, S80, writing server/s80.txt, S81, writing server/s81.txt, and S82, writing app/s82.txt, passed,',
+        () {
+          late LandPool pool;
+
+          setUpAll(() async {
+            pool = await LandPool.start(
+              sessionBuilder,
+              projects: (scripts) =>
+                  '''
+projects:
+  app:
+    branch: main
+    parts:
+      server: { paths: [server/], check: '${ownGateCheck(scripts, 'server')}' }
+      app: { paths: [app/], check: '${ownGateCheck(scripts, 'app')}' }
+    checkers:
+      one: {}
+      two: {}
+''',
+              passed: {
+                'S79': {'app/s79.txt': 'S79\n'},
+                'S80': {'server/s80.txt': 'S80\n'},
+                'S81': {'server/s81.txt': 'S81\n'},
+                'S82': {'app/s82.txt': 'S82\n'},
+              },
+            );
+          });
+
+          group(
+            'when you land S80, S79, S81 and S82, in that order, move S81 first, S79\'s check passes, then S80\'s, '
+            'then S81\'s, and each check after passes,',
+            () {
+              late String third;
+              late List<Object> recheck;
+
+              setUpAll(() async {
+                for (final name in ['S80', 'S79', 'S81', 'S82']) {
+                  await pool.land(name);
+                }
+                final first = await untilGated(pool.scripts, 2);
+                await pool.world.units.move(
+                  pool.coordinator.token,
+                  'S81',
+                  first: true,
+                );
+                await sayAt(await pool.checkOf('S79', first), 'pass');
+                final s81 = (await untilGated(pool.scripts, 3)).last;
+                third = await pool.unitOf(s81);
+                await sayAt(await pool.checkOf('S80', first), 'pass');
+                await pool.untilLanded('S80');
+                await untilGated(pool.scripts, 4);
+                await sayAt(s81, 'pass');
+                final again = (await untilGated(pool.scripts, 5)).last;
+                recheck = [await pool.unitOf(again), again.name, again.files];
+                await pool.passUntilLanded(['S81', 'S82'], said: 3);
+              });
+
+              test(
+                'then the checker S79 left took S81, moved first, though it shares server with S80\'s check.',
+                () {
+                  expect(third, 'S81');
+                },
+              );
+
+              test(
+                'then S81 checked server again on main as S80 left it, as a land checked beside another of its part does.',
+                () {
+                  expect(recheck, [
+                    'S81',
+                    'server',
+                    ['s80.txt', 's81.txt'],
+                  ]);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, with checkers one and two, and parts server, of server/, and app, of app/, each part\'s check waiting at a gate of its own, passing once it says pass, '
+        'and S78, writing app/s78.txt, S79, writing server/s79.txt, S81, writing server/s81.txt and app/s81.txt, S82, writing server/s82.txt, and S83, writing app/s83.txt, passed,',
+        () {
+          late LandPool pool;
+
+          setUpAll(() async {
+            pool = await LandPool.start(
+              sessionBuilder,
+              projects: (scripts) =>
+                  '''
+projects:
+  app:
+    branch: main
+    parts:
+      server: { paths: [server/], check: '${ownGateCheck(scripts, 'server')}' }
+      app: { paths: [app/], check: '${ownGateCheck(scripts, 'app')}' }
+    checkers:
+      one: {}
+      two: {}
+''',
+              passed: {
+                'S78': {'app/s78.txt': 'S78\n'},
+                'S79': {'server/s79.txt': 'S79\n'},
+                'S81': {'server/s81.txt': 'S81\n', 'app/s81.txt': 'S81\n'},
+                'S82': {'server/s82.txt': 'S82\n'},
+                'S83': {'app/s83.txt': 'S83\n'},
+              },
+            );
+          });
+
+          group(
+            'when you land S78, S79, S81, S82 and S83, in that order, S78\'s check passes, then S79\'s, '
+            'and each check after passes,',
+            () {
+              late List<String> picked;
+
+              setUpAll(() async {
+                for (final name in ['S78', 'S79', 'S81', 'S82', 'S83']) {
+                  await pool.land(name);
+                }
+                final first = await untilGated(pool.scripts, 2);
+                await sayAt(await pool.checkOf('S78', first), 'pass');
+                await pool.untilLanded('S78');
+                final third = (await untilGated(pool.scripts, 3)).last;
+                await sayAt(await pool.checkOf('S79', first), 'pass');
+                await pool.untilLanded('S79');
+                final fourth = (await untilGated(pool.scripts, 4)).last;
+                picked = [await pool.unitOf(third), await pool.unitOf(fourth)];
+                await pool.passUntilLanded(['S81', 'S82', 'S83'], said: 2);
+              });
+
+              test(
+                'then the checkers took S83, whose part no check ahead of S81 shares, then S81, before S82 queued after it, though S81 shares app with S83\'s check.',
+                () {
+                  expect(picked, ['S83', 'S81']);
                 },
               );
             },

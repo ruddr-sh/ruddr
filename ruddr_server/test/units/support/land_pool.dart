@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:test/test.dart';
 
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
@@ -164,6 +165,23 @@ final class LandPool {
   Future<void> untilPhase(String name, LandPhase phase) => untilDone(() async {
     while ((await landOf(name)).phase != phase) {}
   }(), '$name\'s land $phase');
+
+  /// Says pass to each check at its gate as it comes, the first [said]
+  /// of them said already, until each of [names] landed (mechanics only).
+  Future<void> passUntilLanded(List<String> names, {required int said}) async {
+    var answered = said;
+    while (!names.every(hasLanded)) {
+      await until(
+        () => names.every(hasLanded) || gatedChecks(scripts).length > answered,
+        what: '${names.join(', ')} landed, or checking on',
+      );
+      for (final check in gatedChecks(scripts).skip(answered)) {
+        addTearDown(() => killGroupIfRunning('${check.gate}.pgid'));
+        await sayAt(check, 'pass');
+        answered++;
+      }
+    }
+  }
 
   /// The unit whose land [check] checks, by its worktree's name.
   Future<String> unitOf(GatedCheck check) async {

@@ -2206,11 +2206,16 @@ final class Units implements OwedLines, TeamUnits {
   /// lands that wait, in their turn (S280; lands-speed/p1 C, the
   /// coordinator's answer to S280's map): of those it takes ([_takes]),
   /// a split's half once the halves before it ended ([_halfWaits]), a land
-  /// that checks again first, as it keeps its place; else the first whose
-  /// parts no land under way and not on its branch yet shares ([_shares]),
+  /// that checks again first, as it keeps its place; else the first that
+  /// gives way to no land under way and not on its branch yet ([_yields]),
   /// as two units of one part checked at once would check one again; else
   /// the first. One on its branch, in its after-steps, shares none: a
   /// check takes it in. Null for none.
+  ///
+  /// A land so passed over waits only for the checks ahead of it (L299):
+  /// those that came after it never hold it back, so one touching every
+  /// part starts once the checks before it end, however many lands of one
+  /// part keep coming.
   UnitLand? _pick(LandChecker checker, List<UnitLand> waiting) {
     final takes = [
       for (final land in waiting)
@@ -2223,11 +2228,19 @@ final class Units implements OwedLines, TeamUnits {
       for (final key in _taken.keys)
         if (_open[key] case final land? when land.movedAt == null) land,
     ];
-    return takes
-            .where((land) => !underWay.any((other) => _shares(land, other)))
-            .firstOrNull ??
+    return takes.where((land) => !_yields(land, underWay)).firstOrNull ??
         takes.firstOrNull;
   }
+
+  /// Whether [land] gives way to one of [underWay], the lands under way and
+  /// not on their branch yet (L299): to one ahead of it in the queue's
+  /// order ([_byPlace]) whose parts it shares ([_shares]). One that goes
+  /// next gives way to none: the next free checker that takes it takes it.
+  bool _yields(UnitLand land, List<UnitLand> underWay) =>
+      !(land.goesNext ?? false) &&
+      underWay.any(
+        (other) => _byPlace(other, land) < 0 && _shares(land, other),
+      );
 
   /// The pool [land] is checked in (S280; the coordinator's answer to
   /// S280's first round): its project's, by its name, when its settings
@@ -2479,9 +2492,16 @@ final class Units implements OwedLines, TeamUnits {
   /// then the lands that go next, then the rest, each by its turn
   /// ([_turnOf]).
   int _byTurn(UnitLand a, UnitLand b) {
+    final waits = _waits(a).compareTo(_waits(b));
+    return waits != 0 ? waits : _byPlace(a, b);
+  }
+
+  /// The queue's order of [a] and [b], under way or not ([_byTurn]; L299):
+  /// the lands that go next, then the rest, each by its turn ([_turnOf]),
+  /// a split's first half first.
+  static int _byPlace(UnitLand a, UnitLand b) {
     int next(UnitLand land) => (land.goesNext ?? false) ? 0 : 1;
     for (final order in [
-      _waits(a).compareTo(_waits(b)),
       next(a).compareTo(next(b)),
       _turnOf(a).compareTo(_turnOf(b)),
       (a.half ?? '').compareTo(b.half ?? ''),
