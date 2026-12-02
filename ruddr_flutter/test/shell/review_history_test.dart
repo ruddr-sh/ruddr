@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/code_wrap.dart' show CodeWrapButton;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
+import 'package:ruddr_flutter/src/shell/path_tree.dart' show PathTreeRow;
 import 'package:ruddr_flutter/src/shell/review_history.dart'
     show HistoryCommitDetail, HistoryDiffLine;
 import 'package:ruddr_flutter/src/theme/motion.dart';
@@ -496,6 +497,89 @@ void main() {
       });
 
       testWidgets(
+        'when History opens and picker.dart then picker_test.dart are clicked in its files, '
+        "then picker_test.dart's diff alone shows under it, its row alone marked.",
+        (tester) async {
+          await openHistoryExpanded(tester, backend);
+
+          await tester.tap(
+            find.descendant(
+              of: historyDetail,
+              matching: find.text('picker.dart'),
+            ),
+          );
+          await letPageSettle(tester);
+          await tester.tap(
+            find.descendant(
+              of: historyDetail,
+              matching: find.text('picker_test.dart'),
+            ),
+          );
+          await letPageSettle(tester);
+
+          expect(
+            (
+              diffs: [
+                for (final diff in historyDiffsShown(tester)) diff.first,
+              ].join(', '),
+              marked: markedFilesOf(tester).join(', '),
+            ),
+            (diffs: ReviewPage.pickerTest, marked: 'picker_test.dart'),
+          );
+        },
+      );
+
+      testWidgets(
+        'when History opens and picker.dart is clicked in its files twice, '
+        "then picker.dart's diff still shows under it.",
+        (tester) async {
+          await openHistoryExpanded(tester, backend);
+          final picker = find.descendant(
+            of: historyDetail,
+            matching: find.text('picker.dart'),
+          );
+
+          await tester.tap(picker);
+          await letPageSettle(tester);
+          await tester.tap(picker);
+          await letPageSettle(tester);
+
+          expect(
+            [for (final diff in historyDiffsShown(tester)) diff.first],
+            [ReviewPage.picker],
+          );
+        },
+      );
+
+      testWidgets(
+        'when History opens, its Only its changes is clicked and then picker.dart in its files, '
+        "then picker.dart's diff alone shows under it.",
+        (tester) async {
+          await openHistoryExpanded(tester, backend);
+
+          await tester.tap(
+            find.descendant(
+              of: historyDetail,
+              matching: find.widgetWithText(Button, 'Only its changes'),
+            ),
+          );
+          await letPageSettle(tester);
+          await tester.tap(
+            find.descendant(
+              of: historyDetail,
+              matching: find.text('picker.dart'),
+            ),
+          );
+          await letPageSettle(tester);
+
+          expect(
+            [for (final diff in historyDiffsShown(tester)) diff.first],
+            [ReviewPage.picker],
+          );
+        },
+      );
+
+      testWidgets(
         "when History opens, picker.dart's diff is opened and then its Close is clicked, "
         'then no diff stands under the commit.',
         (tester) async {
@@ -555,34 +639,6 @@ void main() {
                   .contains(tester.getCenter(codeLine(_secondReturn))),
             ),
             (history: 0, once: true, inSight: true),
-          );
-        },
-      );
-
-      testWidgets(
-        'when History opens and picker.dart, then picker_test.dart are clicked in its files, '
-        "then both their diffs stand under it, picker.dart's first.",
-        (tester) async {
-          await openHistoryExpanded(tester, backend);
-          await tester.tap(
-            find.descendant(
-              of: historyDetail,
-              matching: find.text('picker.dart'),
-            ),
-          );
-          await letPageSettle(tester);
-
-          await tester.tap(
-            find.descendant(
-              of: historyDetail,
-              matching: find.text('picker_test.dart'),
-            ),
-          );
-          await letPageSettle(tester);
-
-          expect(
-            [for (final diff in historyDiffsShown(tester)) diff.first],
-            [ReviewPage.picker, ReviewPage.pickerTest],
           );
         },
       );
@@ -1427,3 +1483,12 @@ int _rowsOf(WidgetTester tester, String text) => {
           ))
     box.top,
 }.length;
+
+/// The names of the open commit's files whose rows stand marked, as their
+/// diffs show, in the order they stand.
+List<String> markedFilesOf(WidgetTester tester) => [
+  for (final row in tester.widgetList<PathTreeRow>(
+    find.descendant(of: historyDetail, matching: find.byType(PathTreeRow)),
+  ))
+    if (row.selected) row.label,
+];

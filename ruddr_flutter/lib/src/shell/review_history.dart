@@ -1681,7 +1681,8 @@ class _PageCommit extends StatelessWidget {
 /// are left as it [standing]s, and Only its changes, every file's diff
 /// under it; its [files] as a tree, once [read], each marked as its changes
 /// stand in the review, with the lines it adds and removes, a click
-/// opening its diff under it, [shown] holding those that show ([onShown]);
+/// showing its diff alone under it, [shown] holding those that show
+/// ([onShown]);
 /// while they're [reading], the line of what's on its way once it has been
 /// a while, and once their reading [failed], what failed and why, the line
 /// reading them again; its ground's foot rounded at the [foot] of what it
@@ -1770,8 +1771,8 @@ class HistoryCommitDetail extends StatelessWidget {
           ),
       ],
     );
-    // A file of it opens its diff under the others open, each until its
-    // Close.
+    // A file of it shows its diff alone, in place of those shown, until its
+    // Close (L279).
     final tree = _CommitFiles(
       review: review,
       commit: commit,
@@ -1780,7 +1781,7 @@ class HistoryCommitDetail extends StatelessWidget {
       reading: reading,
       failed: failed,
       shown: shown,
-      onFile: (path) => onShown({...shown, path}),
+      onFile: (path) => onShown({path}),
     );
     return HistoryRow(
       look: HistoryLook.page,
