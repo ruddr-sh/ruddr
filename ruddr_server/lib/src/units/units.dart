@@ -1424,14 +1424,15 @@ final class Units implements OwedLines, TeamUnits {
   /// an earlier round fixed, and in a lane that parks repeats the unit
   /// parks as the owner's question instead. The coordinator gives a passed
   /// unit back the same way, in either lane, as after a land that failed
-  /// (S110): its next round goes as any round does. Returns the CLI's
+  /// (S110): its next round goes as any round does, and a land that waits
+  /// its turn with it leaves the queue unchecked (L300). Returns the CLI's
   /// line, as `S79 · findings to server-implementer, round 1`.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for blank findings, a unit neither in review nor, for
-  /// its coordinator, passed, one landing now, a caller that isn't its
-  /// reviewer, or the coordinator for a light one, or [repeats] before a
-  /// third review; `notFound` for a unit the team hasn't.
+  /// its coordinator, passed, one whose land is under way, a caller that
+  /// isn't its reviewer, or the coordinator for a light one, or [repeats]
+  /// before a third review; `notFound` for a unit the team hasn't.
   Future<String> findings(
     String token,
     String unit,
@@ -5145,6 +5146,11 @@ final class Units implements OwedLines, TeamUnits {
   /// them, tells its coordinator's state of the unit (S102), and sends or
   /// gathers the lines, each after the item says it. A step but the
   /// stall's own clears its stall.
+  ///
+  /// A land that waits its turn ([_waits]) with [unit] in it, which isn't
+  /// passed with the patch it was called with any more, held, dropped or
+  /// given back, ends in the same transaction with no check, and wakes the
+  /// coordinator, as a land refused at its commit does (L300; [_unpassed]).
   Future<TeamUnit> _write(
     TeamUnit unit, {
     List<_Step> steps = const [],
@@ -5153,9 +5159,16 @@ final class Units implements OwedLines, TeamUnits {
     UnitLand? land,
   }) async {
     final at = _now().toUtc();
+    final unpassed = land == null ? _unpassed(unit, at) : null;
+    final ended = unpassed == null
+        ? unit
+        : unit.copyWith(landFailed: unpassed.ends.words);
     final row = steps.any((step) => step.kind != UnitStepKind.stalled)
-        ? unit.copyWith(steppedAt: at, stalledAt: null)
-        : unit;
+        ? ended.copyWith(steppedAt: at, stalledAt: null)
+        : ended;
+    final ending = land ?? unpassed?.land;
+    final ends = landEnds ?? unpassed?.ends;
+    final owing = [...lines, ?unpassed?.wake];
     final state = this.state;
     // The asks to be woken its step fired, and the other units' rows a
     // failed land wrote, kept once it's committed.
@@ -5194,7 +5207,7 @@ final class Units implements OwedLines, TeamUnits {
           );
         }
         final owed = [
-          for (final line in lines)
+          for (final line in owing)
             await UnitLine.db.insertRow(
               session,
               UnitLine(
@@ -5209,12 +5222,12 @@ final class Units implements OwedLines, TeamUnits {
         ];
         await item(session, transaction);
         // The land that ends with it (S164).
-        if (land != null) {
-          await _writeByKey(session, land, transaction: transaction);
+        if (ending != null) {
+          await _writeByKey(session, ending, transaction: transaction);
         }
         // The other units of a land that committed nothing keep its words
         // too ([row] keeps them for its own).
-        if (landEnds case (:final units, :final words, failed: true)) {
+        if (ends case (:final units, :final words, failed: true)) {
           for (final id in units) {
             if (id == saved.id || _units[id] == null) continue;
             failedToo.add(
@@ -5228,7 +5241,7 @@ final class Units implements OwedLines, TeamUnits {
           }
         }
         // The asks waiting for a land that ends with it (S157).
-        if ((wakes, landEnds) case (final wakes?, final ends?)) {
+        if ((wakes, ends) case (final wakes?, final ends?)) {
           woken = await wakes.firingLand(
             session,
             transaction,
@@ -5245,6 +5258,10 @@ final class Units implements OwedLines, TeamUnits {
     _units[saved.id!] = saved;
     for (final unit in failedToo) {
       _units[unit.id!] = unit;
+    }
+    if (unpassed != null) {
+      _open.remove(unpassed.land.key);
+      _uncount(unpassed.land.key);
     }
     _told(saved);
     // Its coordinator's Today and Next, its steps' bars (S102).
@@ -5264,6 +5281,59 @@ final class Units implements OwedLines, TeamUnits {
     // its wakes gather take them along ([gathering]).
     wakes?.fired(woken);
     return saved;
+  }
+
+  /// The land that waits its turn ([_waits]) with [unit] in it, once
+  /// [unit] isn't passed with the patch it was called with any more (L300):
+  /// ended at [at], its words, and its coordinator's wake, which names the
+  /// units of it still passed for their findings, as [_landEnded] does.
+  /// Null when [unit] lands so still, or no land waits with it: one a
+  /// checker took keeps its way, refused at its commit ([_landCommitted]).
+  ({
+    UnitLand land,
+    ({List<int> units, String words, bool failed}) ends,
+    _Line wake,
+  })?
+  _unpassed(TeamUnit unit, DateTime at) {
+    final id = unit.id;
+    if (id == null) return null;
+    final waiting = _open.values
+        .where((land) => _waits(land) == 1 && land.units.contains(id))
+        .firstOrNull;
+    if (waiting == null) return null;
+    final entry = _entriesOf(
+      waiting,
+    ).where((each) => each.unit == id).firstOrNull;
+    if (unit.status == UnitStatus.passed && unit.patchSha == entry?.sha) {
+      return null;
+    }
+    final words =
+        'not landed: ${unit.name} is ${_statusOf(unit)}, so nothing was '
+        'checked';
+    final units = [
+      for (final each in waiting.units)
+        if (each == id) unit else ?_units[each],
+    ];
+    final passed = [
+      for (final each in units)
+        if (each.id != id && each.status == UnitStatus.passed) each.name,
+    ];
+    return (
+      land: waiting.copyWith(
+        phase: LandPhase.failed,
+        endedAt: at,
+        words: words,
+      ),
+      ends: (units: waiting.units, words: words, failed: true),
+      wake: _wakeOf(
+        unit,
+        [
+          'unit ${_namesOf(units)} $words',
+          if (passed.isNotEmpty)
+            'ruddr unit findings ${passed.join(' or ')} gives it back',
+        ].join(' · '),
+      ),
+    );
   }
 
   /// [lines], owed on [unit] with no step of its: written as [_write]
@@ -5493,12 +5563,17 @@ final class Units implements OwedLines, TeamUnits {
   /// gives it back with findings (S110); null for any other caller, or a
   /// unit not passed, which [_reviewedBy] takes.
   ///
-  /// Throws [AgentException] `invalid` for one landing now.
+  /// Throws [AgentException] `invalid` for one landing now, its land under
+  /// way.
   TeamUnit? _passedOf(Chat caller, String unit) {
     if (caller.coordinatorChatId != null) return null;
     final named = _unitIn(_teamOf(caller), unit);
     if (named.status != UnitStatus.passed) return null;
-    if (_landsNow(named.id!)) throw _invalid('${named.name} lands now');
+    // One whose land waits its turn goes back, and its land leaves the
+    // queue unchecked (L300; [_unpassed]).
+    if (_landOfUnit(named.id!) case final land? when _waits(land) == 0) {
+      throw _invalid('${named.name} lands now');
+    }
     return named;
   }
 

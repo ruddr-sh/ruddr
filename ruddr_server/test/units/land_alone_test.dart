@@ -88,6 +88,294 @@ void main() {
 
       group(
         'Given a team whose project app lands on main, with a part notes, of notes/, whose check waits at a gate, passing once the gate says long, '
+        'and S80, writing notes/s80.txt, landing, its check waiting at the gate, S81 and S82 passed, writing notes/s81.txt and notes/s82.txt, landing behind it, called in that order, and S83 passed, writing notes/s83.txt,',
+        () {
+          late _Queue queue;
+
+          setUpAll(() async {
+            queue = await _Queue.start(
+              sessionBuilder,
+              part: 'notes/',
+              passingWord: 'long',
+              passed: {
+                'S80': 'notes/s80.txt',
+                'S81': 'notes/s81.txt',
+                'S82': 'notes/s82.txt',
+                'S83': 'notes/s83.txt',
+              },
+            );
+            await queue.world.units.land(queue.coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80');
+            await untilChecking(queue.scripts);
+            await queue.world.units.land(queue.coordinator.token, [
+              'S81',
+            ], message: 'feat: Add S81');
+            await queue.world.units.land(queue.coordinator.token, [
+              'S82',
+            ], message: 'feat: Add S82');
+          });
+
+          group(
+            'when you hold S81, then land S83, and the gate then says long to each check,',
+            () {
+              late List<String> wake;
+              late String line;
+              late List<String> landed;
+              late UnitLand s81;
+              late TeamUnit unit;
+
+              setUpAll(() async {
+                await queue.world.units.hold(queue.coordinator.token, ['S81']);
+                wake = await queue.world.lineIn(
+                  queue.coordinator,
+                  'unit S81 not landed',
+                );
+                line = await queue.world.units.land(queue.coordinator.token, [
+                  'S83',
+                ], message: 'feat: Add S83');
+                await sayToEach(queue.scripts, 'long', checks: 3);
+                await queue.world.units.lands;
+                landed = await queue.landed();
+                unit = await queue.world.unitOf(queue.coordinator, 'S81');
+                s81 = (await queue.world.landsOf(
+                  queue.coordinator,
+                )).singleWhere((land) => land.units.contains(unit.id));
+              });
+
+              test(
+                'then you are woken at once: S81 is held, so nothing was checked.',
+                () {
+                  expect(wake, [
+                    'unit S81 not landed: S81 is held, so nothing was checked',
+                  ]);
+                },
+              );
+
+              test(
+                'then S81\'s land ended, never checked, and S81 stays held.',
+                () {
+                  expect(
+                    [s81.phase, s81.checkingAt, unit.status],
+                    [LandPhase.failed, isNull, UnitStatus.held],
+                  );
+                },
+              );
+
+              test(
+                'then S83\'s call printed that it lands behind S80 and S82, S81 gone from the queue.',
+                () {
+                  expect(
+                    line,
+                    'S83 · queued to land on main, behind S80 and S82',
+                  );
+                },
+              );
+
+              test('then main holds S80, then S82, then S83.', () {
+                expect(landed, [
+                  'feat: Add S80',
+                  'feat: Add S82',
+                  'feat: Add S83',
+                ]);
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, with a part notes, of notes/, whose check waits at a gate, passing once the gate says long, '
+        'and S80, writing notes/s80.txt, landing, its check waiting at the gate, and S81 passed, writing notes/s81.txt, landing behind it,',
+        () {
+          late _Queue queue;
+
+          setUpAll(() async {
+            queue = await _Queue.start(
+              sessionBuilder,
+              part: 'notes/',
+              passingWord: 'long',
+              passed: {'S80': 'notes/s80.txt', 'S81': 'notes/s81.txt'},
+            );
+            await queue.world.units.land(queue.coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80');
+            await untilChecking(queue.scripts);
+            await queue.world.units.land(queue.coordinator.token, [
+              'S81',
+            ], message: 'feat: Add S81');
+          });
+
+          group('when you drop S81, and the gate then says long,', () {
+            late List<String> wake;
+            late List<String> landed;
+            late UnitLand s81;
+
+            setUpAll(() async {
+              await queue.world.units.drop(queue.coordinator.token, 'S81');
+              wake = await queue.world.lineIn(
+                queue.coordinator,
+                'unit S81 not landed',
+              );
+              await say(queue.scripts, 'long');
+              await queue.world.units.lands;
+              landed = await queue.landed();
+              final unit = await queue.world.unitOf(queue.coordinator, 'S81');
+              s81 = (await queue.world.landsOf(
+                queue.coordinator,
+              )).singleWhere((land) => land.units.contains(unit.id));
+            });
+
+            test(
+              'then you are woken at once: S81 is dropped, so nothing was checked.',
+              () {
+                expect(wake, [
+                  'unit S81 not landed: S81 is dropped, so nothing was checked',
+                ]);
+              },
+            );
+
+            test(
+              'then main holds S80 alone, S81\'s land ended, never checked.',
+              () {
+                expect(
+                  [landed, s81.phase, s81.checkingAt],
+                  [
+                    ['feat: Add S80'],
+                    LandPhase.failed,
+                    isNull,
+                  ],
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, with a part notes, of notes/, whose check waits at a gate, passing once the gate says long, '
+        'and S80, writing notes/s80.txt, landing, its check waiting at the gate, and S81 passed, writing notes/s81.txt, landing behind it,',
+        () {
+          late _Queue queue;
+
+          setUpAll(() async {
+            queue = await _Queue.start(
+              sessionBuilder,
+              part: 'notes/',
+              passingWord: 'long',
+              passed: {'S80': 'notes/s80.txt', 'S81': 'notes/s81.txt'},
+            );
+            await queue.world.units.land(queue.coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80');
+            await untilChecking(queue.scripts);
+            await queue.world.units.land(queue.coordinator.token, [
+              'S81',
+            ], message: 'feat: Add S81');
+          });
+
+          group(
+            'when you give S81 back with findings, and the gate then says long,',
+            () {
+              late String line;
+              late List<String> wake;
+              late List<String> landed;
+
+              setUpAll(() async {
+                line = await queue.world.units.findings(
+                  queue.coordinator.token,
+                  'S81',
+                  'blocker: two tests fail.',
+                );
+                wake = await queue.world.lineIn(
+                  queue.coordinator,
+                  'unit S81 not landed',
+                );
+                await say(queue.scripts, 'long');
+                await queue.world.units.lands;
+                landed = await queue.landed();
+              });
+
+              test(
+                'then its call printed that S81 went back to its member.',
+                () {
+                  expect(line, 'S81 · findings to server-implementer, round 1');
+                },
+              );
+
+              test(
+                'then you are woken at once: S81 is fixing its findings, so nothing was checked.',
+                () {
+                  expect(wake, [
+                    'unit S81 not landed: S81 is fixing round 1\'s findings, '
+                        'so nothing was checked',
+                  ]);
+                },
+              );
+
+              test('then main holds S80 alone.', () {
+                expect(landed, ['feat: Add S80']);
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, with a part notes, of notes/, whose check waits at a gate, passing once the gate says long, '
+        'and S80, writing notes/s80.txt, landing, its check waiting at the gate,',
+        () {
+          late _Queue queue;
+
+          setUpAll(() async {
+            queue = await _Queue.start(
+              sessionBuilder,
+              part: 'notes/',
+              passingWord: 'long',
+              passed: {'S80': 'notes/s80.txt'},
+            );
+            await queue.world.units.land(queue.coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80');
+            await untilChecking(queue.scripts);
+          });
+
+          group('when you hold S80, and the gate then says long,', () {
+            late List<String> wake;
+            late List<String> landed;
+
+            setUpAll(() async {
+              await queue.world.units.hold(queue.coordinator.token, ['S80']);
+              await say(queue.scripts, 'long');
+              await queue.world.units.lands;
+              wake = await queue.world.lineIn(
+                queue.coordinator,
+                'unit S80 not landed',
+              );
+              landed = (await queue.landed())
+                  .where((s) => s.isNotEmpty)
+                  .toList();
+            });
+
+            test(
+              'then you are woken once its check ended: S80 is held now, so nothing was committed.',
+              () {
+                expect(wake, [
+                  'unit S80 not landed: S80 is held now, so nothing was '
+                      'committed · ruddr unit findings S80 gives it back',
+                ]);
+              },
+            );
+
+            test('then main holds nothing new.', () {
+              expect(landed, isEmpty);
+            });
+          });
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, with a part notes, of notes/, whose check waits at a gate, passing once the gate says long, '
         'and S80, writing notes/s80.txt, landing, its check waiting at the gate, and S81, S82, S83 and S84 passed, in that order, each writing notes/<its name>.txt,',
         () {
           late _Queue queue;
