@@ -561,13 +561,13 @@ void main() {
             });
 
             test(
-              'then the implementer is typed that its patch no longer applies, with git\'s words.',
+              'then the implementer is typed that its patch no longer applies, naming the file it conflicts in.',
               () {
                 expect(
                   line.first,
                   startsWith(
                     'unit S79: its patch doesn\'t apply on the coordinator\'s '
-                    'HEAD now: error: patch failed: notes.txt:1',
+                    'HEAD now: a conflict in notes.txt',
                   ),
                 );
               },

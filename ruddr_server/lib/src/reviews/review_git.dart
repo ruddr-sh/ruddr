@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../process_end.dart';
+import '../units/patch_apply.dart';
 import 'git_batch.dart';
 import 'review_diff.dart';
 
@@ -1647,8 +1648,9 @@ final class ReviewGit {
   }
 
   /// A commit in the server's [store] over [at], of [folder]'s
-  /// repository, holding [at]'s files with [patches] applied in order
-  /// (S131): a team's unit's round as its review reads it, with [message],
+  /// repository, holding [at]'s files with [patches] applied in order,
+  /// each three-way as a land applies it ([applyPatch], S298) (S131): a
+  /// team's unit's round as its review reads it, with [message],
   /// written by [author], its member. Nothing is written in [folder]'s
   /// repository: its index is a scratch one, and its objects go in
   /// [store]. [folder] is its working tree's top, which the patches' paths
@@ -1683,7 +1685,15 @@ final class ReviewGit {
       };
       await _out(folder, ['read-tree', at], adding: writing);
       for (final patch in patches) {
-        await _out(folder, ['apply', '--cached', patch], adding: writing);
+        try {
+          await applyPatch(
+            (args) => _run(folder, args, adding: writing),
+            patch,
+            cached: true,
+          );
+        } on PatchConflict catch (error) {
+          throw ReviewGitException('git apply: ${error.message}');
+        }
       }
       final tree = (await _out(folder, [
         'write-tree',

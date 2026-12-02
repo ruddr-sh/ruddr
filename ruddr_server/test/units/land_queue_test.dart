@@ -887,14 +887,14 @@ projects:
             });
 
             test(
-              'then S81 went back to server-implementer, with its findings: a blocker that its patch doesn\'t apply, and git\'s words.',
+              'then S81 went back to server-implementer, with its findings: a blocker that its patch doesn\'t apply, and the file it conflicts in.',
               () {
                 expect(
                   [back.status, findings[1], findings.last],
                   [
                     UnitStatus.fixing,
                     startsWith('blocker: its patch doesn\'t apply on main at '),
-                    'error: notes.txt: patch does not apply',
+                    'a conflict in notes.txt',
                   ],
                 );
               },
@@ -943,7 +943,7 @@ projects:
           });
 
           test(
-            'when you land S80, then the call refuses it, with git\'s words, and queues nothing.',
+            'when you land S80, then the call refuses it, naming the file it conflicts in, and queues nothing.',
             () async {
               Object? refused;
               try {
@@ -958,10 +958,7 @@ projects:
               expect(
                 [refused, lands],
                 [
-                  startsWith(
-                    'S80 doesn\'t apply on main: error: patch failed: '
-                    'notes.txt:1',
-                  ),
+                  'S80 doesn\'t apply on main: a conflict in notes.txt',
                   isEmpty,
                 ],
               );

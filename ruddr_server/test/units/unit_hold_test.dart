@@ -296,7 +296,7 @@ void main() {
           );
 
           test(
-            'when S80\'s done comes with a patch made on the HEAD alone, then the done is refused with git\'s words.',
+            'when S80\'s done comes with a patch made on the HEAD alone, then the done is refused, naming the file it conflicts in.',
             () async {
               final failure = await failureOf(
                 () async => world.units.done(
@@ -312,10 +312,8 @@ void main() {
                 isA<AgentException>().having(
                   (error) => error.message,
                   'message',
-                  startsWith(
-                    'S80\'s patch doesn\'t apply on the coordinator\'s HEAD '
-                    'over S79: error: patch failed: notes.txt:1',
-                  ),
+                  'S80\'s patch doesn\'t apply on the coordinator\'s HEAD '
+                      'over S79: a conflict in notes.txt',
                 ),
               );
             },

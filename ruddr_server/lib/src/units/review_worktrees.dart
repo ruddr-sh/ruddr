@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../generated/protocol.dart';
 import '../projects/folder_work.dart';
+import 'patch_apply.dart';
 
 /// What git said when a unit's patches didn't apply, or its worktree
 /// couldn't be made.
@@ -22,7 +23,9 @@ final class ReviewWorktreeException implements Exception {
 /// resets it, detached at the coordinator's HEAD, and applies the unit's
 /// patches on it in order: the one it's built over first, then its own. A
 /// land's worktree, `land-<key>`, is made the same way at its branch's
-/// tip, the patches applied to its index too (S80).
+/// tip, the patches applied to its index too (S80). Each patch applies
+/// three-way (S298, [applyPatch]), so one whose lines only moved under it
+/// applies, and only a real conflict doesn't.
 final class ReviewWorktrees {
   ReviewWorktrees({this.git = 'git', this.environment, FolderWork? work})
     : work = work ?? FolderWork.server;
@@ -56,10 +59,11 @@ final class ReviewWorktrees {
   }
 
   /// Null when [patches] apply in order on [cwd]'s HEAD, or on the commit
-  /// [at], else git's words, tried on a scratch index: nothing in [cwd]
-  /// changes. It's counted as [what]: a unit's done, its review's, or a
-  /// land's. Once they apply, [onApplied] is handed that index's path before
-  /// it goes, to read what they change there (S243).
+  /// [at], each three-way ([applyPatch]), else why they don't, tried on a
+  /// scratch index: nothing in [cwd] changes. It's counted as [what]: a
+  /// unit's done, its review's, or a land's. Once they apply, [onApplied]
+  /// is handed that index's path before it goes, to read what they change
+  /// there (S243).
   Future<String?> check(
     String cwd,
     List<String> patches, {
@@ -73,12 +77,15 @@ final class ReviewWorktrees {
       final read = await _git(cwd, ['read-tree', at], index);
       if (read.exitCode != 0) return _words(read);
       for (final patch in patches) {
-        final applied = await _git(cwd, [
-          'apply',
-          '--cached',
-          patch,
-        ], index);
-        if (applied.exitCode != 0) return _words(applied);
+        try {
+          await applyPatch(
+            (args) => _git(cwd, args, index),
+            patch,
+            cached: true,
+          );
+        } on PatchConflict catch (error) {
+          return error.message;
+        }
       }
       await onApplied?.call(index['GIT_INDEX_FILE']!);
       return null;
@@ -99,7 +106,7 @@ final class ReviewWorktrees {
     List<String> patches,
   ) => _locked(cwd, reviewOf([unit]), () async {
     final head = await headOf(cwd);
-    final path = await _prepare(
+    final (:path, threeWay: _) = await _prepare(
       cwd,
       'review-${unit.toLowerCase()}',
       head,
@@ -121,10 +128,11 @@ final class ReviewWorktrees {
   /// The worktree land [key] of [units] checks and commits in (S80), at
   /// [landPathOf], made or reset detached at [at], with [patches] applied
   /// in order to its files and its index, so a commit there takes them
-  /// alone. Returns its path.
+  /// alone. Returns its path, and those of [patches] that applied
+  /// three-way, not as they stood (S298, [applyPatch]), in their order.
   ///
   /// Throws [ReviewWorktreeException] as [prepare] does.
-  Future<String> prepareLand(
+  Future<({String path, List<String> threeWay})> prepareLand(
     String cwd,
     String key,
     List<String> units,
@@ -149,7 +157,11 @@ final class ReviewWorktrees {
     String at, {
     List<String> patches = const [],
     required FolderWorkView what,
-  }) => _locked(cwd, what, () => _prepare(cwd, name, at, patches));
+  }) => _locked(
+    cwd,
+    what,
+    () async => (await _prepare(cwd, name, at, patches)).path,
+  );
 
   /// Removes the worktree [name] of [cwd]'s repository, as [prepareAt]
   /// made it, if any (S131), counted as [what].
@@ -267,8 +279,12 @@ final class ReviewWorktrees {
       FolderWorkView(kind: FolderWorkKind.land, units: units);
 
   /// The worktree [name] of [cwd]'s repository, made or reset detached at
-  /// [at], with [patches] applied in order, to its index too with [index].
-  Future<String> _prepare(
+  /// [at], with [patches] applied in order ([applyPatch]), to its index too
+  /// with [index]; without, its index is put back at [at] once they
+  /// applied, so their changes read unstaged, new files untracked, as
+  /// `git apply` alone left them before S298. Returns its path, and those
+  /// of [patches] that applied three-way, in their order.
+  Future<({String path, List<String> threeWay})> _prepare(
     String cwd,
     String name,
     String at,
@@ -300,13 +316,23 @@ final class ReviewWorktrees {
       ]);
       if (added.exitCode != 0) throw ReviewWorktreeException(_words(added));
     }
+    final threeWay = <String>[];
     for (final patch in patches) {
-      final applied = await _git(path, ['apply', if (index) '--index', patch]);
-      if (applied.exitCode != 0) {
-        throw ReviewWorktreeException(_words(applied));
+      try {
+        if (await applyPatch((args) => _git(path, args), patch)) {
+          threeWay.add(patch);
+        }
+      } on PatchConflict catch (error) {
+        throw ReviewWorktreeException(error.message);
       }
     }
-    return path;
+    if (!index && patches.isNotEmpty) {
+      final unstaged = await _git(path, ['reset', '-q']);
+      if (unstaged.exitCode != 0) {
+        throw ReviewWorktreeException(_words(unstaged));
+      }
+    }
+    return (path: path, threeWay: threeWay);
   }
 
   /// The main repository of [cwd], also when [cwd] is in another of its

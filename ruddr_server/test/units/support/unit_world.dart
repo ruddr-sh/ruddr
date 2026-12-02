@@ -431,20 +431,23 @@ final class UnitWorld {
     orderBy: (t) => t.id,
   );
 
-  /// Adds unit [name] for [implementer], hands its one round in with the
-  /// patch [patch], and has [reviewer] pass it, each resting after, ready
-  /// for the next (mechanics only).
+  /// Adds unit [name] for [implementer], built over unit [over] when
+  /// given, hands its one round in with the patch [patch], and has
+  /// [reviewer] pass it, each resting after, ready for the next (mechanics
+  /// only).
   Future<void> passedWith(
     Teammate coordinator,
     Teammate implementer,
     Teammate reviewer,
     String name,
-    String patch,
-  ) async {
+    String patch, {
+    String? over,
+  }) async {
     await units.add(
       coordinator.token,
       member: memberNameOf(implementer),
       brief: briefOf(name, 'Reviewed'),
+      over: over,
     );
     await watchWith(implementer, 'unit $name is yours');
     await units.done(implementer.token, name, patch, '');
@@ -577,23 +580,32 @@ final class UnitWorld {
   /// A patch of [coordinator]'s repository at its HEAD that writes
   /// [files], each path's text whole, a new one added (S131), written to a
   /// file of its own; returns its path. Made in a scratch worktree, so the
-  /// coordinator's folder stays as it was.
+  /// coordinator's folder stays as it was. Over the files [over] writes,
+  /// staged first, as a unit built over another's patch makes it (S298):
+  /// its own changes alone, on the blobs that one's left.
   Future<String> patchWriting(
     Teammate coordinator,
-    Map<String, String> files,
-  ) async {
+    Map<String, String> files, {
+    Map<String, String> over = const {},
+  }) async {
     final repository = repositoryOf(coordinator);
     final folder = await Directory('/dev/shm').createTemp('patch.');
     addTearDown(() => folder.delete(recursive: true));
     final tree = '${folder.path}/tree';
     await git(repository, ['worktree', 'add', '-q', '--detach', tree, 'HEAD']);
-    for (final MapEntry(key: name, value: text) in files.entries) {
-      final file = File('$tree/$name');
-      await file.parent.create(recursive: true);
-      await file.writeAsString(text);
+    Future<String> staged(Map<String, String> files) async {
+      for (final MapEntry(key: name, value: text) in files.entries) {
+        final file = File('$tree/$name');
+        await file.parent.create(recursive: true);
+        await file.writeAsString(text);
+      }
+      await git(tree, ['add', '-A']);
+      return git(tree, ['write-tree']);
     }
-    await git(tree, ['add', '-A']);
-    final diff = await git(tree, ['diff', '--cached']);
+
+    final base = over.isEmpty ? null : await staged(over);
+    await staged(files);
+    final diff = await git(tree, ['diff', '--cached', ?base]);
     await git(repository, ['worktree', 'remove', '--force', tree]);
     final path = '${folder.path}/unit.patch';
     await File(path).writeAsString('$diff\n');

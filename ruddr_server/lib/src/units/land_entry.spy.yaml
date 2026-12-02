@@ -17,3 +17,8 @@ fields:
   readyAt: DateTime
   ### The commit it landed as, once made.
   commit: String?
+  ### Whether its patch applied three-way on its land's tip as its check
+  ### was made (S298): not as it stood, its lines moved under it, but by
+  ### git's three-way merge, which a failed check's words say; null for
+  ### one that applied as it stood, or one from before S298.
+  threeWay: bool?

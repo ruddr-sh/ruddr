@@ -25,6 +25,7 @@ abstract class LandEntry
     required this.flags,
     required this.readyAt,
     this.commit,
+    this.threeWay,
   });
 
   factory LandEntry({
@@ -35,6 +36,7 @@ abstract class LandEntry
     required List<String> flags,
     required DateTime readyAt,
     String? commit,
+    bool? threeWay,
   }) = _LandEntryImpl;
 
   factory LandEntry.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -48,6 +50,9 @@ abstract class LandEntry
       ),
       readyAt: _is.DateTimeJsonExtension.fromJson(jsonSerialization['readyAt']),
       commit: jsonSerialization['commit'] as String?,
+      threeWay: jsonSerialization['threeWay'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['threeWay']),
     );
   }
 
@@ -72,6 +77,12 @@ abstract class LandEntry
   /// The commit it landed as, once made.
   String? commit;
 
+  /// Whether its patch applied three-way on its land's tip as its check
+  /// was made (S298): not as it stood, its lines moved under it, but by
+  /// git's three-way merge, which a failed check's words say; null for
+  /// one that applied as it stood, or one from before S298.
+  bool? threeWay;
+
   /// Returns a shallow copy of this [LandEntry]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -83,6 +94,7 @@ abstract class LandEntry
     List<String>? flags,
     DateTime? readyAt,
     String? commit,
+    bool? threeWay,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -95,6 +107,7 @@ abstract class LandEntry
       'flags': flags.toJson(),
       'readyAt': readyAt.toJson(),
       if (commit != null) 'commit': commit,
+      if (threeWay != null) 'threeWay': threeWay,
     };
   }
 
@@ -120,6 +133,7 @@ class _LandEntryImpl extends LandEntry {
     required List<String> flags,
     required DateTime readyAt,
     String? commit,
+    bool? threeWay,
   }) : super._(
          unit: unit,
          patch: patch,
@@ -128,6 +142,7 @@ class _LandEntryImpl extends LandEntry {
          flags: flags,
          readyAt: readyAt,
          commit: commit,
+         threeWay: threeWay,
        );
 
   /// Returns a shallow copy of this [LandEntry]
@@ -142,6 +157,7 @@ class _LandEntryImpl extends LandEntry {
     List<String>? flags,
     DateTime? readyAt,
     Object? commit = _Undefined,
+    Object? threeWay = _Undefined,
   }) {
     return LandEntry(
       unit: unit is int? ? unit : this.unit,
@@ -151,6 +167,7 @@ class _LandEntryImpl extends LandEntry {
       flags: flags ?? this.flags.map((e0) => e0).toList(),
       readyAt: readyAt ?? this.readyAt,
       commit: commit is String? ? commit : this.commit,
+      threeWay: threeWay is bool? ? threeWay : this.threeWay,
     );
   }
 }

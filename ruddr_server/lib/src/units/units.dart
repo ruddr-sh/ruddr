@@ -1253,10 +1253,10 @@ final class Units implements OwedLines, TeamUnits {
 
   /// Hands the caller's unit [unit] on, done with its patch at [patch], an
   /// absolute path, and [note]: to its reviewer, or the coordinator for a
-  /// light one. The patch must apply on the coordinator's HEAD, or its
-  /// team's worktree's when its settings give it one ([_placeOf]), over the
-  /// patches of the units it's built over, the whole chain of those not
-  /// landed yet ([_overChain]). Returns the CLI's line, as
+  /// light one. The patch must apply, as it stands or three-way (S298), on
+  /// the coordinator's HEAD, or its team's worktree's when its settings
+  /// give it one ([_placeOf]), over the patches of the units it's built
+  /// over, the whole chain of those not landed yet ([_overChain]). Returns the CLI's line, as
   /// `S79 · to server-reviewer, round 1 · sha256 3b10923f1846 · end your
   /// turn: your next comes as a line`, its last words from what the member
   /// takes up next ([_aheadOf]): the unit it holds to go on with, a line to
@@ -3427,6 +3427,8 @@ final class Units implements OwedLines, TeamUnits {
   /// [land] checked on [checker] (S280): queued, it's made in its worktree
   /// at its branch's tip, the two written before the worktree is made,
   /// with its checker, so a delete that comes meanwhile finds it, its
+  /// patches applied as they stand, else three-way, as its entries keep,
+  /// which a check that fails names (S298), its
   /// checks chosen by what its patches touch there ([_checksOf], S227), or
   /// those it checks again, and the parts they touch written; a status a
   /// check before it left goes, and its check starts there under its
@@ -3464,13 +3466,15 @@ final class Units implements OwedLines, TeamUnits {
       );
       final String worktree;
       try {
-        worktree = await worktrees.prepareLand(
+        final prepared = await worktrees.prepareLand(
           place.folder,
           land.key,
           names,
           tip,
           land.patches,
         );
+        worktree = prepared.path;
+        land = _appliedThreeWay(land, prepared.threeWay);
       } on ReviewWorktreeException catch (error) {
         throw _CheckFails(
           land.patches.length > 1
@@ -3545,7 +3549,7 @@ final class Units implements OwedLines, TeamUnits {
       }
       if (ran.exit != 0) {
         throw _CheckFails(
-          'its check failed with exit ${ran.exit}',
+          'its check failed with exit ${ran.exit}${_threeWayWords(land)}',
           tail: ran.tail,
           lines: await _failingLines(log, run),
           log: log,
@@ -3558,6 +3562,37 @@ final class Units implements OwedLines, TeamUnits {
         committingAt: land.committingAt ?? _now().toUtc(),
       ),
     );
+  }
+
+  /// [land] with its entries whose patches are among [threeWay] marked as
+  /// applied three-way on its tip, the rest unmarked (S298); one from
+  /// before S227, of no entries, as it is.
+  static UnitLand _appliedThreeWay(UnitLand land, List<String> threeWay) =>
+      switch (land.entries) {
+        null => land,
+        final entries => land.copyWith(
+          entries: [
+            for (final entry in entries)
+              entry.copyWith(
+                threeWay: threeWay.contains(entry.patch) ? true : null,
+              ),
+          ],
+        ),
+      };
+
+  /// What a failed check of [land] says of its patches that applied
+  /// three-way on its tip (S298), so you know what it checked: `, its
+  /// patch applied three-way`, or of several entries, `, S81 applied
+  /// three-way`; nothing for none.
+  String _threeWayWords(UnitLand land) {
+    final entries = _entriesOf(land);
+    final merged = [
+      for (final entry in entries)
+        if (entry.threeWay ?? false) entry,
+    ];
+    if (merged.isEmpty) return '';
+    if (entries.length == 1) return ', its patch applied three-way';
+    return ', ${_entriesNamed(merged)} applied three-way';
   }
 
   /// Where [land]'s check on another machine writes why it didn't run to
