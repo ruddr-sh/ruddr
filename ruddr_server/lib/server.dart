@@ -377,10 +377,17 @@ Future<Serverpod> run(List<String> args) async {
     withSession: withSession,
     team: team,
     files: UnitFiles(directory: pod.serverDirectory.path),
-    worktrees: ReviewWorktrees(git: git),
+    // A land's git, and a review's worktree's, run as yours does (S303):
+    // with your login shell's PATH, so a merge driver of yours merges its
+    // three-way applies as it does your rebase.
+    worktrees: ReviewWorktrees(
+      git: git,
+      environment: thisMachine.toolEnvironment,
+    ),
     // A land's commands at a low CPU weight (S155).
     landing: Landing(
       git: git,
+      environment: thisMachine.toolEnvironment,
       lowered: await Landing.lowFound(),
       shell: loginShell,
     ),
@@ -422,7 +429,10 @@ Future<Serverpod> run(List<String> args) async {
     wakes: wakes,
     // Your notes' images, with their chat's (S84).
     images: images,
+    // A review's git runs as yours does too (S303), its worktrees' and
+    // its unit's patches applied three-way.
     git: git,
+    environment: thisMachine.toolEnvironment,
     // A PR's review reads it as your gh login (S115; §26).
     github: github,
     // A review's code, by its languages' servers, Dart's first (S116):

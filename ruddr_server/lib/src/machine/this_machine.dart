@@ -176,6 +176,9 @@ final class MachineException implements Exception {
 ///   one of those its own, a `command` found as a tool's is when it names
 ///   a program alone. Each server starts with the PATH they were looked
 ///   for on.
+/// - **What your programs run with** (S303): your login shell's PATH
+///   ([toolEnvironment]), which the server's git runs with for a land and
+///   a review, so a merge driver of yours runs as in your terminal.
 ///
 /// What it couldn't find is [missing], each with what it turns off, logged
 /// once and in what the app reads of the machine.
@@ -196,6 +199,7 @@ final class ThisMachine {
     this.vm,
     this.diskName,
     this.paths = FolderPaths.exact,
+    this.loginPath,
   });
 
   final MachineOs os;
@@ -225,6 +229,17 @@ final class ThisMachine {
 
   /// Each tool found, by its full path.
   final Map<Tool, String> tools;
+
+  /// The PATH your login shell gives, as an interactive login shell has
+  /// it, as `PATH` writes it; null when it couldn't be read.
+  final String? loginPath;
+
+  /// What a program the server runs for you starts with over the server's
+  /// own environment (S303): your login shell's PATH ([loginPath]) alone,
+  /// as your terminal's git has it, so the server's git finds what yours
+  /// does, as a merge driver of yours in `~/.cargo/bin`, and nothing the
+  /// profile leaves out; the server's own PATH when it couldn't be read.
+  Map<String, String> get toolEnvironment => {'PATH': ?loginPath};
 
   /// What wasn't found, each with what it turns off, in words.
   final List<MachineGap> missing;
@@ -461,6 +476,7 @@ final class ThisMachine {
           program.kind: ?program.homeIn(environment, home),
       },
       languages: languages,
+      loginPath: shellPath.isEmpty ? null : shellPath.join(':'),
       host: Platform.localHostname,
       system: vmOf(on, root: root) == null ? systemOf(on, root: root) : null,
       vm: vmOf(on, root: root),

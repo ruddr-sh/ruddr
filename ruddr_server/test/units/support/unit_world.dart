@@ -71,6 +71,7 @@ final class UnitWorld {
     this._landGit,
     this._landSsh,
     this._languages,
+    this._tools,
   );
 
   /// Starts the services; [team] is the team's settings, team.yaml, when
@@ -81,7 +82,9 @@ final class UnitWorld {
   /// HeldGit's script and its folder (S131), and read a review's code in
   /// [languages] (S162); a land runs [landGit], as a script that holds one
   /// of its steps (S164), and reaches a checker's host with [landSsh], as a
-  /// stand-in's (S281). The roles in [codex] run on Codex (S190).
+  /// stand-in's (S281); a land's git and its worktrees' run with [tools]
+  /// too, as `run` gives them the machine's (S303; ThisMachine
+  /// .toolEnvironment). The roles in [codex] run on Codex (S190).
   static Future<UnitWorld> start(
     TestSessionBuilder sessionBuilder, {
     String? team,
@@ -94,6 +97,7 @@ final class UnitWorld {
     String landGit = 'git',
     String landSsh = 'ssh',
     Languages languages = Languages.none,
+    Map<String, String> tools = const {},
   }) async {
     final roles = await Directory.systemTemp.createTemp('roles.');
     addTearDown(() => roles.delete(recursive: true));
@@ -133,6 +137,7 @@ final class UnitWorld {
     addTearDown(() => home.delete(recursive: true));
     final landEnvironment = {
       ...scratchGit,
+      ...tools,
       'HOME': home.path,
       'GIT_AUTHOR_NAME': 'Test',
       'GIT_AUTHOR_EMAIL': 'test@example.com',
@@ -162,6 +167,7 @@ final class UnitWorld {
       landGit,
       landSsh,
       languages,
+      tools,
     );
     await world._startUnits();
     return world;
@@ -226,6 +232,10 @@ final class UnitWorld {
   /// The ssh a land reaches a checker's host with (S281).
   final String _landSsh;
 
+  /// What a land's git and its worktrees' run with of the machine's
+  /// (S303).
+  final Map<String, String> _tools;
+
   String get teamYaml => '$directory/team.yaml';
 
   /// Starts the state, the units and the decisions, as `run` does: the
@@ -255,7 +265,7 @@ final class UnitWorld {
       team: chats.team,
       files: UnitFiles(directory: directory),
       settings: TeamSettings(path: teamYaml, log: logLines.add),
-      worktrees: ReviewWorktrees(environment: scratchGit),
+      worktrees: ReviewWorktrees(environment: {...scratchGit, ..._tools}),
       landing: Landing(
         git: _landGit,
         ssh: _landSsh,

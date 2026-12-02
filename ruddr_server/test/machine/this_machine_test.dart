@@ -793,6 +793,40 @@ void main() {
   );
 
   group(
+    'Given bash as the login shell, its scratch home\'s .profile setting its PATH to /usr/bin:/bin, and the server\'s own PATH holding server-tools before them,',
+    () {
+      late String folder;
+
+      setUp(() async {
+        folder = await machineScratch();
+        await Directory('$folder/home').create();
+        await Directory('$folder/server-tools').create();
+        await File(
+          '$folder/home/.profile',
+        ).writeAsString('export PATH="/usr/bin:/bin"\n');
+      });
+
+      test(
+        'when the machine is found, '
+        'then the PATH it gives your programs, as the server\'s git, is the login shell\'s alone.',
+        () async {
+          final machine = await _find(
+            folder,
+            environment: {
+              'HOME': '$folder/home',
+              'PATH': '$folder/server-tools:/usr/bin:/bin',
+              'RUDDR_SHELL': '/bin/bash',
+            },
+            os: MachineOs.linux,
+          );
+
+          expect(machine.toolEnvironment, {'PATH': '/usr/bin:/bin'});
+        },
+      );
+    },
+  );
+
+  group(
     'Given bash as the login shell, its scratch home\'s .profile never answering, orca in the home\'s .local/bin, and a second for the shell to answer in,',
     () {
       late String folder;
