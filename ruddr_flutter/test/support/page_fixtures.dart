@@ -787,8 +787,85 @@ Uint8List pageStill(int version, {int width = 904, int height = 720}) {
 /// on the phone: Design pages' chat with thirty turns before the page's
 /// card, the page with forty notes and n4's thread of twenty entries more,
 /// and P9 waiting on it with a thread of thirty, each reply in Markdown, a
-/// list, code and bold among them. Every word is made up.
+/// list, code and bold among them. The page itself is long, a box first
+/// on it, and a site's long page goes with it, as A184 measures their own
+/// scrolls, each telling the run that measures it that it loaded and how
+/// far its content moved ([tells]). Every word is made up.
 abstract final class LongSheets {
+  /// Where a tap lands in the page's box, from the page's top left at its
+  /// top: the box is the page's first thing, 12 px in, 48 px tall.
+  static const boxTap = (x: 60.0, y: 36.0);
+
+  /// Long words for a page, [count] blocks of them, numbered by [seed].
+  static String blocks(String seed, int count) => [
+    for (var n = 1; n <= count; n++)
+      '<div><h3>$seed, part $n</h3>'
+          '<p>The rail and the review move together while the list keeps '
+          'its order and each row its avatar, and the sheet stands over the '
+          'page, line $n.</p>'
+          '<ul><li>the sheet keeps its place</li><li>the list and the box '
+          'move with it</li><li>nothing under it moves</li></ul>'
+          '<pre>final sheet = $seed.of(context); // $n\n'
+          'sheet.follow(delta);</pre>'
+          '<div style="height:48px;border-radius:8px;'
+          'background:linear-gradient(90deg,#d8e3f0,#f0e0d8)"></div>'
+          '</div>',
+  ].join('\n');
+
+  /// A script that tells [to], the run's own server (`/told`), that its
+  /// page, [from], loaded, and, every 200 ms while it scrolls, where its
+  /// content stood down at least and at most in those 200 ms, from where
+  /// it stood before them, any scroller of it, where it stands at their
+  /// end, and when they began, in ms since the epoch: as
+  /// `/told?from=site&loaded=1` and
+  /// `/told?from=site&low=0&high=420&at=420&since=1764597600000`.
+  static String tells(String from, {required String to}) =>
+      '<script>(() => {'
+      'const tell = (what) => navigator.sendBeacon('
+      '"$to/told?from=$from&" + what);'
+      'addEventListener("load", () => tell("loaded=1"));'
+      'let at = 0, low = 0, high = 0, since = null;'
+      'document.addEventListener("scroll", (event) => {'
+      'const el = event.target === document '
+      '? document.scrollingElement : event.target;'
+      'if (since === null) {'
+      'since = Date.now();'
+      'low = high = at;'
+      'setTimeout(() => {'
+      'tell("low=" + Math.round(low) + "&high=" + Math.round(high) '
+      '+ "&at=" + Math.round(at) + "&since=" + since);'
+      'since = null;'
+      '}, 200);'
+      '}'
+      'at = el.scrollTop;'
+      'low = Math.min(low, at);'
+      'high = Math.max(high, at);'
+      '}, {capture: true, passive: true});'
+      '})();</script>';
+
+  /// The decisions page's v1, at the view's width, with its box first and
+  /// forty blocks after its own words, telling the run's server at
+  /// 127.0.0.1:[port] what it does ([tells]).
+  static String page({required int port}) => PagesPage.v1Html
+      .replaceFirst(
+        '<body><main>',
+        '<body>${tells('page', to: 'http://127.0.0.1:$port')}'
+            '<textarea id="box" style="display:block;box-sizing:border-box;'
+            'margin:12px;width:80%;height:48px;font-size:16px"></textarea>'
+            '<main>',
+      )
+      .replaceFirst('</main>', '</main>${blocks('Page', 40)}')
+      .replaceFirst('</style>', 'main { width: auto; }\n</style>');
+
+  /// A site's long page, sixty blocks of words, telling the server it came
+  /// from what it does ([tells]).
+  static final site =
+      '<!doctype html><html><head><meta charset="utf-8">'
+      '<meta name="viewport" content="width=device-width, initial-scale=1">'
+      '<title>A long site</title></head><body style="margin:16px;'
+      'font-family:sans-serif">${tells('site', to: '')}'
+      '${blocks('Site', 60)}</body></html>';
+
   /// Markdown a paragraph at a time, [count] of them, numbered by [seed].
   static String markdown(String seed, int count) => [
     for (var n = 1; n <= count; n++)
@@ -866,8 +943,9 @@ abstract final class LongSheets {
     ],
   );
 
-  /// The fake server with all of it.
-  static FakeBackend backend() => FakeBackend(
+  /// The fake server with all of it; the page's v1 long ([page]), telling
+  /// the run's server at 127.0.0.1:[tellsTo] what it does, given one.
+  static FakeBackend backend({int? tellsTo}) => FakeBackend(
     chats: DecisionsPage.chats,
     projects: Projects.all,
     threads: {
@@ -881,7 +959,13 @@ abstract final class LongSheets {
     },
     pages: [PagesPage.page.copyWith(seenVersion: 1)],
     pageViews: {PagesPage.id: view(20)},
-    pageFiles: PagesPage.files,
+    pageFiles: {
+      ...PagesPage.files,
+      if (tellsTo != null)
+        (PagesPage.id, 1, PagesPage.file): Uint8List.fromList(
+          utf8.encode(page(port: tellsTo)),
+        ),
+    },
   );
 }
 

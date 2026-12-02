@@ -1,5 +1,9 @@
 // A178's measure's flow: what it does on the phone, on the fake backend's
-// [LongSheets], for its run on a device ([measure_sheets.dart]).
+// [LongSheets], for its run on a device ([measure_sheets.dart]); and
+// A184's, the page's own scroll and a site's, and the keyboard over the
+// page, through the web view as the phone draws it.
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart' show Composer;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+import 'package:ruddr_flutter/src/shell/live_pages.dart' show openLivePage;
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show PageSheet;
 import 'package:ruddr_flutter/src/widgets/popover.dart' show SheetGrab;
@@ -68,18 +73,40 @@ Future<void> _sheetTop(WidgetTester tester, Steps steps) async {
   await steps.wait(const Duration(milliseconds: 600));
 }
 
-/// Taps [field], which brings the phone's own keyboard up, and waits it
-/// out.
-Future<void> _keyboardUp(WidgetTester tester, Steps steps, Finder field) async {
-  await tester.tap(field);
-  await steps.wait(const Duration(milliseconds: 1800));
+/// Fails unless the phone's keyboard stands [up], or away, as the window's
+/// insets at its foot say: a step that meant to move it measured nothing
+/// if it didn't.
+void _keyboardStands(WidgetTester tester, {required bool up}) {
+  final inset = tester.view.viewInsets.bottom;
+  if ((inset > 0) != up) {
+    throw StateError(
+      'the keyboard stands ${inset > 0 ? 'up' : 'away'}, '
+      'its inset $inset, where the step meant it ${up ? 'up' : 'away'}; '
+      'focus on ${FocusManager.instance.primaryFocus}',
+    );
+  }
 }
 
-/// Puts the keyboard away, and waits it out.
-Future<void> _keyboardDown(Steps steps) async {
+/// Taps [at], a field, which brings the phone's own keyboard up, waits it
+/// out, and fails unless it came up.
+Future<void> _keyboardUpAt(WidgetTester tester, Steps steps, Offset at) async {
+  _keyboardStands(tester, up: false);
+  await tester.tapAt(at);
+  await steps.wait(const Duration(milliseconds: 1800));
+  _keyboardStands(tester, up: true);
+}
+
+/// Taps [field], as [_keyboardUpAt].
+Future<void> _keyboardUp(WidgetTester tester, Steps steps, Finder field) =>
+    _keyboardUpAt(tester, steps, tester.getCenter(field));
+
+/// Puts the keyboard away, waits it out, and fails unless it went.
+Future<void> _keyboardDown(WidgetTester tester, Steps steps) async {
+  _keyboardStands(tester, up: true);
   FocusManager.instance.primaryFocus?.unfocus();
   await SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
   await steps.wait(const Duration(milliseconds: 1800));
+  _keyboardStands(tester, up: false);
 }
 
 /// The flow: Design pages' chat, its page's card's Open page, P9 whole in
@@ -125,11 +152,11 @@ Future<void> sheetsFlow(WidgetTester tester, Steps steps) async {
   await steps.measure(
     'thread box: keyboard up',
     () => _keyboardUp(tester, steps, sheetField),
-    reset: () => _keyboardDown(steps),
+    reset: () => _keyboardDown(tester, steps),
   );
   await steps.measure(
     'thread box: keyboard down',
-    () => _keyboardDown(steps),
+    () => _keyboardDown(tester, steps),
     reset: () => _keyboardUp(tester, steps, sheetField),
   );
 
@@ -147,11 +174,240 @@ Future<void> sheetsFlow(WidgetTester tester, Steps steps) async {
   await steps.measure(
     'chat box: keyboard up',
     () => _keyboardUp(tester, steps, chatField),
-    reset: () => _keyboardDown(steps),
+    reset: () => _keyboardDown(tester, steps),
   );
   await steps.measure(
     'chat box: keyboard down',
-    () => _keyboardDown(steps),
+    () => _keyboardDown(tester, steps),
     reset: () => _keyboardUp(tester, steps, chatField),
+  );
+}
+
+/// What a page told of its content's moves over 200 ms ([LongSheets.tells]):
+/// when they began, where it stood at least and at most, from where it
+/// stood before them, and where it stood at their end.
+typedef _Move = ({int since, double low, double high, double at});
+
+/// What the web views' own pages tell the run of themselves, as
+/// [LongSheets.tells] has them tell it, by the page: `page` for ours,
+/// `site` for the site.
+class WebTold {
+  final _loaded = <String>{};
+  final _moves = <String, List<_Move>>{};
+
+  /// Takes what a page told, from its request to the run's server.
+  void heard(Uri told) {
+    final query = told.queryParameters;
+    final from = query['from'];
+    if (from == null) return;
+    if (query['loaded'] != null) _loaded.add(from);
+    if ((
+          double.tryParse(query['low'] ?? ''),
+          double.tryParse(query['high'] ?? ''),
+          double.tryParse(query['at'] ?? ''),
+          int.tryParse(query['since'] ?? ''),
+        )
+        case (final low?, final high?, final at?, final since?)) {
+      (_moves[from] ??= []).add((since: since, low: low, high: high, at: at));
+    }
+  }
+
+  /// Waits for [from] to tell it loaded, for at most 20 s, and fails if it
+  /// never did: a view that couldn't reach its page shows a failure, which
+  /// nothing measures.
+  Future<void> loaded(String from, Steps steps) async {
+    for (var n = 0; n < 40 && !_loaded.contains(from); n++) {
+      await steps.wait(const Duration(milliseconds: 500));
+    }
+    if (!_loaded.contains(from)) throw StateError('$from never loaded');
+  }
+
+  /// Where [from]'s content stands down, as it last told it: at its top,
+  /// as it loaded, if it never moved.
+  double standsAt(String from) => _moves[from]?.last.at ?? 0;
+
+  /// Fails unless [from]'s content stands at its top ([standsAt]): where
+  /// each drag and fling starts.
+  void atTop(String from) {
+    final at = standsAt(from);
+    if (at != 0) throw StateError('$from stands at $at, not at its top');
+  }
+
+  /// Runs [action], and fails unless [from]'s content moved at least 100
+  /// of its pixels meanwhile, from where it stood as it began to where it
+  /// went farthest, as it told it: only what it told of its moves since
+  /// [action] began counts, never the reset's before it.
+  Future<void> moves(String from, Future<void> Function() action) async {
+    final began = DateTime.now().millisecondsSinceEpoch;
+    await action();
+    final since = [
+      for (final move in _moves[from] ?? const <_Move>[])
+        if (move.since >= began) move,
+    ];
+    final moved = since.isEmpty
+        ? 0.0
+        : since.map((move) => move.high).reduce(math.max) -
+              since.map((move) => move.low).reduce(math.min);
+    if (moved < 100) {
+      throw StateError('$from moved $moved px, where it was dragged');
+    }
+  }
+
+  /// How each web view was drawn, by the page it showed
+  /// ([compositionOf]).
+  final drawn = <String, String>{};
+}
+
+/// How the web view on screen is drawn, as its controller says: texture
+/// layer (`SurfaceAndroidViewController`, not composed as views), hybrid
+/// (`ExpensiveAndroidViewController`, or a texture layer's fallback to it,
+/// composed as views), or HCPP (`HybridAndroidViewController`); its
+/// controller's class, whether it's composed as views, and its texture.
+String compositionOf(WidgetTester tester) {
+  final surfaces = find.byType(AndroidViewSurface).evaluate();
+  if (surfaces.isEmpty) return 'no Android view';
+  final controller = (surfaces.last.widget as AndroidViewSurface).controller;
+  final views = controller.requiresViewComposition;
+  final mode = switch (controller) {
+    ExpensiveAndroidViewController() => 'hybrid',
+    HybridAndroidViewController() => 'HCPP',
+    SurfaceAndroidViewController() when views =>
+      'hybrid, as texture layer fell back',
+    SurfaceAndroidViewController() => 'texture layer',
+    _ => 'unknown',
+  };
+  // A view composed as views has no texture, and says so by throwing.
+  String texture;
+  try {
+    texture = '${controller.textureId}';
+  } on Object {
+    texture = 'none';
+  }
+  return '$mode: ${controller.runtimeType}, composed as views $views, '
+      'texture $texture';
+}
+
+/// The web view on screen.
+Finder get _webView => find.byType(PlatformViewLink).last;
+
+/// Drags what [at] stands on a frame at a time: up 400 px and back down,
+/// then lets go.
+Future<void> _dragAt(WidgetTester tester, Steps steps, Offset at) async {
+  final gesture = await tester.startGesture(at);
+  for (final (by, times) in [(-8.0, 50), (8.0, 50)]) {
+    for (var n = 0; n < times; n++) {
+      await gesture.moveBy(Offset(0, by));
+      await steps.frame();
+    }
+  }
+  await gesture.up();
+  await steps.wait(const Duration(milliseconds: 900));
+}
+
+/// Flings what [at] stands on up, and once it rests, down slower.
+Future<void> _flingAt(WidgetTester tester, Steps steps, Offset at) async {
+  await tester.flingFrom(at, const Offset(0, -400), 2400);
+  await steps.wait(const Duration(milliseconds: 2000));
+  await tester.flingFrom(at, const Offset(0, 300), 1400);
+  await steps.wait(const Duration(milliseconds: 2000));
+}
+
+/// Back to the top of what [at] stands on, by two hard flings down.
+Future<void> _topAt(WidgetTester tester, Steps steps, Offset at) async {
+  for (var n = 0; n < 2; n++) {
+    await tester.flingFrom(at, const Offset(0, 600), 6000);
+    await steps.wait(const Duration(milliseconds: 1200));
+  }
+}
+
+/// Back to the top of [from]'s content, which [at] stands on ([_topAt]),
+/// again while it says it stands below it, four times more at most, and
+/// fails unless it does ([WebTold.atTop]).
+Future<void> _toTop(
+  WidgetTester tester,
+  Steps steps,
+  WebTold told,
+  String from,
+  Offset at,
+) async {
+  await _topAt(tester, steps, at);
+  for (var n = 0; n < 4 && told.standsAt(from) != 0; n++) {
+    await _topAt(tester, steps, at);
+  }
+  told.atTop(from);
+}
+
+/// A184's flow, from the chat A178's flow ends in: its page's card's Open
+/// page, the sheet swiped away, and the page's own content dragged and
+/// flung; the keyboard on the page's box, up and down; then [site], a long
+/// page the run serves itself, dragged and flung. Each page must tell
+/// [told] it loaded, and each drag and fling that its content moved, or the
+/// flow fails; how each view is drawn goes in [WebTold.drawn].
+Future<void> webFlow(
+  WidgetTester tester,
+  Steps steps,
+  Uri site,
+  WebTold told,
+) async {
+  final container = _container(tester);
+  await tester.tap(find.text('Open page').last);
+  await told.loaded('page', steps);
+  // The page's web view lays out.
+  await steps.wait(const Duration(seconds: 2));
+  for (var n = 0; n < 3 && find.byType(SheetGrab).evaluate().isNotEmpty; n++) {
+    await tester.flingFrom(tester.getCenter(_grab), const Offset(0, 600), 2400);
+    await steps.wait(const Duration(milliseconds: 1500));
+  }
+  told.drawn['page'] = compositionOf(tester);
+  final page = tester.getRect(_webView);
+  final at = page.center + Offset(0, page.height / 4);
+  Future<void> pageTop() => _toTop(tester, steps, told, 'page', at);
+
+  await pageTop();
+  await steps.measure(
+    'page: drag',
+    () => told.moves('page', () => _dragAt(tester, steps, at)),
+    reset: pageTop,
+  );
+  await pageTop();
+  await steps.measure(
+    'page: fling',
+    () => told.moves('page', () => _flingAt(tester, steps, at)),
+    reset: pageTop,
+  );
+  await pageTop();
+
+  final box = page.topLeft + Offset(LongSheets.boxTap.x, LongSheets.boxTap.y);
+  await steps.measure(
+    'page box: keyboard up',
+    () => _keyboardUpAt(tester, steps, box),
+    reset: () => _keyboardDown(tester, steps),
+  );
+  await steps.measure(
+    'page box: keyboard down',
+    () => _keyboardDown(tester, steps),
+    reset: () => _keyboardUpAt(tester, steps, box),
+  );
+
+  openLivePage(container.read, site, from: PagesPage.chat.id);
+  await told.loaded('site', steps);
+  // The site's web view lays out.
+  await steps.wait(const Duration(seconds: 2));
+  told.drawn['site'] = compositionOf(tester);
+  final view = tester.getRect(_webView);
+  final siteAt = view.center + Offset(0, view.height / 4);
+  Future<void> siteTop() => _toTop(tester, steps, told, 'site', siteAt);
+
+  await siteTop();
+  await steps.measure(
+    'site: drag',
+    () => told.moves('site', () => _dragAt(tester, steps, siteAt)),
+    reset: siteTop,
+  );
+  await siteTop();
+  await steps.measure(
+    'site: fling',
+    () => told.moves('site', () => _flingAt(tester, steps, siteAt)),
+    reset: siteTop,
   );
 }
