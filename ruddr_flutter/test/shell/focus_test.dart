@@ -93,7 +93,7 @@ T _read<T>(WidgetTester tester, ProviderListenable<T> provider) =>
     ).read(provider);
 
 void main() {
-  group('Given Observações with two questions waiting on you, '
+  group('Given Observações with two questions waiting on you, P2 from 14:10 and P3 from 14:12, '
       'and two checks its agent goes on without,', () {
     testWidgets('when the desktop lists All, '
         'then Observações stands on one row, gold 2 then ring 2.', (
@@ -138,7 +138,7 @@ void main() {
     });
 
     testWidgets('when the desktop lists All, '
-        'then its row names its oldest question at its news time.', (
+        'then its row names its newest question, P3, at its news time.', (
       tester,
     ) async {
       await pumpApp(
@@ -149,29 +149,30 @@ void main() {
       await readDecisions(tester);
 
       expect(rowReads(tester, 'Observações'), (
-        line: 'Decision · ${ObservacoesWaits.p2Question}',
+        line: 'Decision · ${ObservacoesWaits.p3Question}',
         time: '14:07',
       ));
     });
 
-    testWidgets('when the desktop lists Focus, '
-        'then its row names its oldest question with how long it has waited.', (
-      tester,
-    ) async {
-      await pumpApp(
-        tester,
-        backend: ObservacoesWaits.backend(),
-        clock: drawingClock(),
-      );
-      await readDecisions(tester);
+    testWidgets(
+      'when the desktop lists Focus, '
+      'then its row names its newest question, P3, with how long it has waited.',
+      (tester) async {
+        await pumpApp(
+          tester,
+          backend: ObservacoesWaits.backend(),
+          clock: drawingClock(),
+        );
+        await readDecisions(tester);
 
-      await lookThrough(tester, 'Focus');
+        await lookThrough(tester, 'Focus');
 
-      expect(rowReads(tester, 'Observações'), (
-        line: 'Decision · ${ObservacoesWaits.p2Question}',
-        time: '21 min',
-      ));
-    });
+        expect(rowReads(tester, 'Observações'), (
+          line: 'Decision · ${ObservacoesWaits.p3Question}',
+          time: '19 min',
+        ));
+      },
+    );
 
     testWidgets('when its row is tapped, '
         'then its chat opens alone, no question beside it.', (tester) async {

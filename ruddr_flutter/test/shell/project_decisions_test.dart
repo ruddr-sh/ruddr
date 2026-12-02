@@ -200,7 +200,7 @@ void main() {
 
     testWidgets(
       "when herdr's Decisions view shows, "
-      'then Waiting on you lists its four not blocking ones, the oldest first.',
+      'then Waiting on you lists its four not blocking ones, the newest first.',
       (tester) async {
         await showDecisionsView(tester, backend, Projects.herdr.id);
 
@@ -215,10 +215,10 @@ void main() {
               decision.question,
           ]),
           [
-            'Which kinds does Larch prototype with?',
-            'Which kind does herdr prototype with?',
-            'Does the review screen edit code?',
             "Where does the first design's analysis run?",
+            'Does the review screen edit code?',
+            'Which kind does herdr prototype with?',
+            'Which kinds does Larch prototype with?',
           ],
         );
       },

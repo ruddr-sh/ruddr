@@ -70,13 +70,10 @@ class Need {
     null => 'stop:${chat.id.value}',
   };
 
-  /// The entry its row stands for and opens: what waited longest, or of
-  /// what goes on without you, the newest; null for a stop or an Allow?.
-  NeedEntry? get lead => entries.isEmpty
-      ? null
-      : notBlocking
-      ? entries.last
-      : entries.first;
+  /// The entry its row stands for and opens: the newest, of what waits on
+  /// you as of what goes on without you (the owner, 2026-11-30: "Recent ones
+  /// can be blocking current work"; L280); null for a stop or an Allow?.
+  NeedEntry? get lead => entries.lastOrNull;
 
   /// Since when it has waited on you, when that is known: a chat's, since
   /// its [lead] was asked, which a wait keeps.
@@ -461,23 +458,25 @@ class ChatWaits {
 
   bool get isEmpty => gold == 0 && ring == 0;
 
-  /// The oldest thing that needs you, which its line names: a stop or an
-  /// Allow? ([Need]), or a decision or a page's questions ([NeedEntry]);
-  /// one whose time isn't known after those whose is, and of two as old,
-  /// the first in shell.md's order. Null while nothing needs you.
+  /// The newest thing that needs you, which its line names (the owner,
+  /// 2026-11-30: "Recent ones can be blocking current work"; L280): a stop
+  /// or an Allow? ([Need]), or a decision or a page's questions
+  /// ([NeedEntry]); one whose time isn't known after those whose is, and of
+  /// two as new, the first in shell.md's order. Null while nothing needs
+  /// you.
   Object? get lead {
-    Object? oldest;
+    Object? newest;
     DateTime? at;
     for (final (each, since) in [
       for (final ask in asks) (ask, ask.since),
-      if (needs.firstOrNull case final entry?) (entry, entry.since),
+      if (needs.lastOrNull case final entry?) (entry, entry.since),
     ]) {
-      if (oldest == null ||
-          (since != null && (at == null || since.isBefore(at)))) {
-        (oldest, at) = (each, since);
+      if (newest == null ||
+          (since != null && (at == null || since.isAfter(at)))) {
+        (newest, at) = (each, since);
       }
     }
-    return oldest;
+    return newest;
   }
 
   /// The first thing that needs you in shell.md's order, as Needs you

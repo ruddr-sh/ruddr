@@ -342,7 +342,7 @@ void main() {
         await tester.pump();
         await tester.pump(motionLimit);
 
-        expect(grownOf(tester, find.byType(NeedCard)), 1);
+        expect(grownOf(tester, find.byType(NeedCard)), moreOrLessEquals(1));
       });
 
       testWidgets('when the mouse rests on its row with reduced motion, '
@@ -353,7 +353,7 @@ void main() {
         await restOn(tester, designPagesRow);
         await tester.pump();
 
-        expect(grownOf(tester, find.byType(NeedCard)), 1);
+        expect(grownOf(tester, find.byType(NeedCard)), moreOrLessEquals(1));
       });
     },
   );

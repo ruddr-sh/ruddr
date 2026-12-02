@@ -19,20 +19,23 @@ Finder needOf(String line) =>
     find.ancestor(of: find.text(line), matching: find.byType(ChatRow));
 
 void main() {
-  group('Given P9 and P10 waiting on the decisions page,', () {
+  group('Given P9 and P10 waiting on the decisions page, opened after P8,', () {
     late FakeBackend backend;
 
     setUp(() {
       backend = PagesPage.backend(
         row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 2),
         view: PagesPage.v2,
-        questions: [PagesPage.p10, PagesPage.p9],
+        questions: [
+          PagesPage.p10.copyWith(openedAt: DateTime(2026, 11, 6, 14, 41)),
+          PagesPage.p9.copyWith(openedAt: DateTime(2026, 11, 6, 14, 40)),
+        ],
       );
     });
 
     testWidgets(
       'when the desktop lists the chats, '
-      "then Design pages' row leads with the page, the oldest there, and how many of its questions wait.",
+      "then Design pages' row leads with the page, the newest there, and how many of its questions wait.",
       (tester) async {
         await startWithPage(tester, backend, FakePageWeb());
 

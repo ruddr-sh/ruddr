@@ -112,7 +112,7 @@ Future<void> openFromNotification(
 
 void main() {
   group(
-    'Given P13, and P8 and P10 opened after it at 14:40, waiting on you in Design pages, P13 on its screen over Home,',
+    'Given P13, and P10 at 14:40 and P8 at 14:45 opened after it, waiting on you in Design pages, P13 on its screen over Home,',
     () {
       late FakeBackend backend;
 
@@ -120,7 +120,7 @@ void main() {
         () => backend = PhoneDecisionPage.backend(
           decisions: [
             ...PhoneDecisionPage.p13Alone,
-            DecisionsPage.p8.copyWith(openedAt: DateTime(2026, 11, 6, 14, 40)),
+            DecisionsPage.p8.copyWith(openedAt: DateTime(2026, 11, 6, 14, 45)),
             DecisionsPage.p10.copyWith(openedAt: DateTime(2026, 11, 6, 14, 40)),
           ],
         ),
@@ -170,6 +170,25 @@ void main() {
           );
         },
       );
+
+      testWidgets("when you answer A, and then P8's A, "
+          "then P10's screen shows in its place, opened after P13.", (
+        tester,
+      ) async {
+        await showPhoneDecision(tester, backend, PhoneDecisionPage.p13.id);
+        await answerP13(tester);
+
+        await chooseOn(tester, option: 'A', pages: 1);
+        await tapAndSettle(tester, inSheet(find.text('Answer')));
+
+        expect(
+          [
+            screenOf(DecisionsPage.p10.id),
+            screenOf(DecisionsPage.p8.id),
+          ].map((screen) => screen.evaluate().length),
+          [1, 0],
+        );
+      });
 
       testWidgets('when you answer A, and then tap ←, '
           'then Home shows again.', (tester) async {

@@ -699,11 +699,12 @@ abstract final class HerdrPages {
   /// pebble_sync's, Where things stand's thread as [stateThread] has it,
   /// [stateView] unless given, the decisions page's card in Design pages'
   /// chat, then [lines], and each chat's state in [states], none unless
-  /// given.
+  /// given; P9 as [p9] has it, else as it was opened.
   static FakeBackend backend({
     List<ThreadItem> lines = const [],
     AgentPageView? stateThread,
     Map<ChatId, StateView> states = const {},
+    Decision? p9,
   }) => FakeBackend(
     chats: DecisionsPage.chats,
     projects: Projects.all,
@@ -711,7 +712,7 @@ abstract final class HerdrPages {
     threads: {
       PagesPage.chat.id: [PagesPage.card, ...lines],
     },
-    decisions: [...DecisionsPage.decisions, PagesPage.p9],
+    decisions: [...DecisionsPage.decisions, p9 ?? PagesPage.p9],
     decisionViews: {...DecisionsPage.views, PagesPage.p9.id: PagesPage.p9View},
     pages: [decisions, state, projects, offline],
     pageViews: {

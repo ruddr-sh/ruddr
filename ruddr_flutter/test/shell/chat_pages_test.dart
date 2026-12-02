@@ -301,28 +301,6 @@ void main() {
         },
       );
 
-      testWidgets(
-        "when Triage shows, P9 is clicked in the card beside Design pages' row, which opens the decisions page at P9, and then its back arrow goes up past the margin, "
-        "then Design pages' list takes the page's place.",
-        (tester) async {
-          await startWithPage(tester, backend, web);
-          await showChat(tester, ChatState.triage.id);
-          await restOnRow(tester, 'Design pages');
-          await tester.tap(inRowsCard(find.text(PagesPage.p9Question)));
-          await letPageSettle(tester);
-
-          await backFromQuestionToPages(tester);
-
-          expect(headingsAndRows(tester).take(4), [
-            'WAITING ON YOU',
-            'Decisions page · v2 · 1 question',
-            'ANSWERED',
-            'Where things stand · v2 · 2 threads wait on Design pages',
-          ]);
-          expect(find.byType(PagePane), findsNothing);
-        },
-      );
-
       group(
         'when, in a full-HD window, the decisions page opens from its card, its threads beside it as the chat keeps its least, and Pages is clicked,',
         () {
@@ -962,6 +940,35 @@ void main() {
           'Decisions page · v2 · 1 question',
         ]),
       );
+    },
+  );
+
+  testWidgets(
+    "Given Design pages holding the decisions page, at v2 with P9 open, the newest waiting on you there, and Where things stand, opened after it, its v2 earlier, with two notes open, "
+    "when Triage shows, P9 is clicked in the card beside Design pages' row, which opens the decisions page at P9, and then its back arrow goes up past the margin, "
+    "then Design pages' list takes the page's place.",
+    (tester) async {
+      await startWithPage(
+        tester,
+        HerdrPages.backend(
+          p9: PagesPage.p9.copyWith(openedAt: DateTime(2026, 11, 6, 14, 40)),
+        ),
+        FakePageWeb(),
+      );
+      await showChat(tester, ChatState.triage.id);
+      await restOnRow(tester, 'Design pages');
+      await tester.tap(inRowsCard(find.text(PagesPage.p9Question)));
+      await letPageSettle(tester);
+
+      await backFromQuestionToPages(tester);
+
+      expect(headingsAndRows(tester).take(4), [
+        'WAITING ON YOU',
+        'Decisions page · v2 · 1 question',
+        'ANSWERED',
+        'Where things stand · v2 · 2 threads wait on Design pages',
+      ]);
+      expect(find.byType(PagePane), findsNothing);
     },
   );
 }

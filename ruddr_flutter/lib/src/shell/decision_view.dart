@@ -1658,7 +1658,7 @@ class _PassedBand extends ConsumerWidget {
         ? '$code answered with ${passed.answer}. Next here, '
               '${left == 1 ? 'the one left' : '1 of the $left left'}.'
         : '$code answered with ${passed.answer}, and it waits $waits. Next, '
-              '${left == 1 ? 'the one left here' : 'the oldest of the $left left here'}.';
+              '${left == 1 ? 'the one left here' : 'the newest of the $left left here'}.';
     // In the same panel, as passing on kept you where you answered it
     // (navigation.md, *Your answer passes on where you opened it*), going
     // back where it would have (L175).

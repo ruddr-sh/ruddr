@@ -11,7 +11,7 @@ import '../support/fixtures.dart';
 
 // herdr's Decisions view in round 2 of design page 2 (round2.html, rview),
 // in the three groups of design page 14 (navigation.md, Every list in three
-// groups): what waits on you, the oldest first, then what you answered,
+// groups): what waits on you, the newest first, then what you answered,
 // waiting on its agent, with your option and the agent's name, then
 // Settled.
 
@@ -103,7 +103,7 @@ void main() {
       });
 
       testWidgets("when herdr's Decisions view shows, "
-          'then Waiting on you lists P3, then P10, the oldest first.', (
+          'then Waiting on you lists P10, then P3, the newest first.', (
         tester,
       ) async {
         await showDecisionsView(tester, backend, Projects.herdr.id);
@@ -113,7 +113,7 @@ void main() {
             DecisionsPage.p10Question,
             DecisionsPage.p3Question,
           ]),
-          [DecisionsPage.p3Question, DecisionsPage.p10Question],
+          [DecisionsPage.p10Question, DecisionsPage.p3Question],
         );
       });
 
@@ -149,7 +149,7 @@ void main() {
   testWidgets(
     "Given herdr's decisions as the view state has them, with P10 and P3 waiting on you, Find finding both for 'next', "
     "when you type 'next' in herdr's Find, "
-    'then Waiting on you lists P3, then P10, the oldest first, as the view does without Find.',
+    'then Waiting on you lists P3, then P10, the newest first, as the view does without Find.',
     (tester) async {
       final backend = backendWith(
         [p10, p3],
@@ -169,7 +169,7 @@ void main() {
           DecisionsPage.p10Question,
           DecisionsPage.p3Question,
         ]),
-        [DecisionsPage.p3Question, DecisionsPage.p10Question],
+        [DecisionsPage.p10Question, DecisionsPage.p3Question],
       );
     },
   );

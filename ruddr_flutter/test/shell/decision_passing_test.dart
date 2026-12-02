@@ -377,7 +377,7 @@ void main() {
 
       testWidgets(
         'when you answer A, '
-        'then a band over P10 says what you answered and that it is the oldest of the 2 left here.',
+        'then a band over P17 says what you answered and that it is the newest of the 2 left here.',
         (tester) async {
           await showInChatAndPanel(tester, backend, DecisionsPage.p8);
 
@@ -387,22 +387,40 @@ void main() {
             inPanel(
               find.text(
                 'P8 answered with A, and it waits on Design pages. Next, the '
-                'oldest of the 2 left here.',
+                'newest of the 2 left here.',
               ),
             ),
             findsOneWidget,
           );
+          expect(paneOf(DecisionsPage.p17.id), findsOneWidget);
         },
       );
 
-      testWidgets("when you answer A, and then P10's A, "
-          'then the panel shows P17.', (tester) async {
+      testWidgets("when you answer A, and then P17's A, "
+          'then the panel shows P10, opened after P8.', (tester) async {
         await showInChatAndPanel(tester, backend, DecisionsPage.p8);
         await answerWith(tester, title: p8A, option: 'A');
 
+        await answerWith(tester, title: p17A, option: 'A');
+
+        expect(paneOf(DecisionsPage.p10.id), findsOneWidget);
+      });
+
+      testWidgets("when you answer A, then P17's A and then P10's A, "
+          'then the panel closes, Design pages showing.', (tester) async {
+        await showInChatAndPanel(tester, backend, DecisionsPage.p8);
+        await answerWith(tester, title: p8A, option: 'A');
+        await answerWith(tester, title: p17A, option: 'A');
+
         await answerWith(tester, title: p10A, option: 'A');
 
-        expect(paneOf(DecisionsPage.p17.id), findsOneWidget);
+        expect(
+          (
+            panel: find.byType(SidePanelView).evaluate().length,
+            chat: openChatOf(tester),
+          ),
+          (panel: 0, chat: DecisionsPage.designPages.id),
+        );
       });
     },
   );
@@ -557,6 +575,24 @@ void main() {
         expect(find.byType(ProjectDecisions), findsOneWidget);
         expect(paneOf(DecisionsPage.p8.id), findsOneWidget);
       });
+    },
+  );
+
+  testWidgets(
+    "Given P8 in herdr's Decisions view's side panel, P3 from 10:24 in Brief and P10 from 14:31 in Design pages waiting on you in herdr, "
+    'when you answer A, '
+    "then P10, the newest left, shows beside herdr's Decisions view.",
+    (tester) async {
+      await showInDecisionsView(
+        tester,
+        backendWaiting([DecisionsPage.p3, DecisionsPage.p10, DecisionsPage.p8]),
+        DecisionsPage.p8,
+      );
+
+      await answerWith(tester, title: p8A, option: 'A');
+
+      expect(find.byType(ProjectDecisions), findsOneWidget);
+      expect(paneOf(DecisionsPage.p10.id), findsOneWidget);
     },
   );
 

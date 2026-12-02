@@ -95,7 +95,7 @@ void main() {
     );
 
     testWidgets('when its Decisions is taken down to its foot, '
-        'then the newest, 310, shows last.', (tester) async {
+        'then the oldest, 1, shows last.', (tester) async {
       await showDecisionsView(tester, backend, ManyDecisions.project);
 
       await eachScreenDown(tester, decisionsView, () {});
@@ -107,7 +107,7 @@ void main() {
       final last = tester.widget<Text>(shown.last);
       expect(
         last.data ?? last.textSpan?.toPlainText(),
-        ManyDecisions.questionOf(310),
+        ManyDecisions.questionOf(1),
       );
     });
   });

@@ -469,17 +469,17 @@ void main() {
 
       testWidgets(
         'when it shows, '
-        "then Waiting on you lists P3, the decisions page's row, P10 and P9 under it in page order, and then P8.",
+        "then Waiting on you lists P8, the decisions page's row, P10 and P9 under it in page order, and then P3.",
         (tester) async {
           await showView(tester);
 
           final tops = [
             for (final row in [
-              rowOf(DecisionsPage.p3),
+              rowOf(DecisionsPage.p8),
               inView(find.text('${PagesPage.file} · 2 wait on you')),
               rowOf(PagesPage.p10),
               rowOf(PagesPage.p9),
-              rowOf(DecisionsPage.p8),
+              rowOf(DecisionsPage.p3),
             ])
               tester.getTopLeft(row).dy,
           ];

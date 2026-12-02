@@ -50,7 +50,7 @@ void main() {
 
       testWidgets(
         "when you type 'brief' in herdr's Find, "
-        "then the list holds Brief's two first, the oldest first, then Prototypes' P1.",
+        "then the list holds Brief's two first, the newest first, then Prototypes' P1.",
         (tester) async {
           await showDecisionsView(tester, backend, Projects.herdr.id);
 
@@ -61,8 +61,8 @@ void main() {
               for (final decision in DecisionsView.herdr) decision.question,
             ]),
             [
-              'Does the review screen edit code?',
               "Where does the first design's analysis run?",
+              'Does the review screen edit code?',
               'Which kinds does Larch prototype with?',
             ],
           );

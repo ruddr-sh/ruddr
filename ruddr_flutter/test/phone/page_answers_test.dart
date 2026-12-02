@@ -136,7 +136,7 @@ Finder get editSend => find.descendant(
 
 void main() {
   group(
-    'Given the decisions page going together on the phone, n4 and your write in it, n5, waiting, and P9 open on it waiting on you,',
+    'Given the decisions page going together on the phone, n4 and your write in it, n5, waiting, and P9 open on it waiting on you, the newest in Design pages,',
     () {
       late FakeBackend backend;
 
@@ -144,7 +144,9 @@ void main() {
         () => backend = PagesPage.backend(
           row: PagesPage.together,
           view: PagesPage.v1Waiting,
-          questions: [PagesPage.p9],
+          questions: [
+            PagesPage.p9.copyWith(openedAt: DateTime(2026, 11, 6, 14, 40)),
+          ],
         ),
       );
 

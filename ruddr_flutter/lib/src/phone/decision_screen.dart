@@ -240,6 +240,7 @@ void _passOn(
     return;
   }
   final place = placeOf(container.read, answered);
+  final from = passesFrom(container.read, answered);
   final next = nextOnYou(place, answered);
   if (next == null) {
     navigator.pop();
@@ -252,6 +253,7 @@ void _passOn(
     answered: answered,
     answer: answer,
     to: next.id,
+    from: from,
     left: leftOnYou(place, answered, pages),
     withNotes: answersWithNotes(pages ?? const [], answered),
   );
@@ -261,7 +263,7 @@ void _passOn(
 /// them, muted, the chat that lists its agent's and where it stands, which
 /// cross-fades as that changes (motion.md, a small change of state). One
 /// waiting on you says where it comes of those waiting on you in its chat,
-/// oldest first, a page's questions counted once; one you answered, whom
+/// newest first (L280), a page's questions counted once; one you answered, whom
 /// it waits on (design page 2's round 2, the phone's You answer).
 class _Title extends ConsumerWidget {
   const _Title({required this.decision, required this.chat});

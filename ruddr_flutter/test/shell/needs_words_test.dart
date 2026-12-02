@@ -10,7 +10,7 @@ import '../support/fixtures.dart';
 import '../support/page_fixtures.dart';
 
 // What a chat's row says under its name while something needs you there
-// (needs-you/p2 E): the oldest of it, a page counted once; and in Focus's
+// (needs-you/p2 E): the newest of it (L280), a page counted once; and in Focus's
 // Not blocking, what its agent goes on with (round 2 of design page 2,
 // rlist 3; A67b's answer 4).
 
@@ -43,7 +43,7 @@ ChatWaits waitsOf(List<ListedDecision> decisions, [List<AgentPage>? pages]) =>
       pages,
     )[DecisionsPage.designPages.id]!;
 
-/// What Design pages' row says of the oldest of [decisions] that needs you,
+/// What Design pages' row says of the newest of [decisions] that needs you,
 /// with [pages].
 String lineOf(List<ListedDecision> decisions, [List<AgentPage>? pages]) =>
     entryWords(waitsOf(decisions, pages).lead! as NeedEntry);
@@ -86,7 +86,7 @@ void main() {
   test(
     'Given P1, opened at 14:00, and P2, at 14:10, waiting on you in Design pages, '
     'when its row is worded, '
-    "then it says Decision and P1's question, the oldest's.",
+    "then it says Decision and P2's question, the newest's.",
     () {
       final line = lineOf([
         ListedDecision(
@@ -99,7 +99,7 @@ void main() {
         ),
       ]);
 
-      expect(line, 'Decision · Which bar?');
+      expect(line, 'Decision · Which tab?');
     },
   );
 
@@ -138,14 +138,14 @@ void main() {
   );
 
   test(
-    'Given P9 and P10 on the decisions page, from 14:20, and P1, from 14:30, waiting on you in Design pages, '
+    'Given P9 and P10 on the decisions page, from 14:20, and P1, from 14:10, waiting on you in Design pages, '
     'when its row is worded, '
-    'then it says Page, the page, the oldest, and how many of its questions wait.',
+    'then it says Page, the page, the newest, and how many of its questions wait.',
     () {
       final line = lineOf(
         [
           ListedDecision(
-            designPages(1, openedAt: DateTime(2026, 11, 6, 14, 30)),
+            designPages(1, openedAt: DateTime(2026, 11, 6, 14, 10)),
             'Which bar?',
           ),
           ListedDecision(PagesPage.p9, PagesPage.p9Question),
@@ -159,14 +159,14 @@ void main() {
   );
 
   test(
-    'Given P1, from 14:00, and P9 and P10 on the decisions page, from 14:20, waiting on you in Design pages, '
+    'Given P1, from 14:30, and P9 and P10 on the decisions page, from 14:20, waiting on you in Design pages, '
     'when its row is worded, '
-    "then it says Decision and P1's question, the oldest's.",
+    "then it says Decision and P1's question, the newest's.",
     () {
       final line = lineOf(
         [
           ListedDecision(
-            designPages(1, openedAt: DateTime(2026, 11, 6, 14)),
+            designPages(1, openedAt: DateTime(2026, 11, 6, 14, 30)),
             'Which bar?',
           ),
           ListedDecision(PagesPage.p9, PagesPage.p9Question),

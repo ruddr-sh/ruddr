@@ -643,8 +643,9 @@ const _firstRows = 3;
 
 /// [listed], newest first, in the three groups, each under its heading
 /// while it holds any (navigation.md, *Every list in three groups*): what
-/// waits on you the oldest first, then what you answered, waiting on its
-/// agent, each page's questions in either under their page ([_byPage]); and
+/// waits on you, then what you answered, waiting on its agent, each newest
+/// first (L280), each page's questions in either under their page
+/// ([_byPage]); and
 /// Settled as [settled] lays it out. Those [first] takes lead each group, in
 /// its order, as a find's topic does (L164).
 List<Widget> _grouped(
@@ -662,7 +663,7 @@ List<Widget> _grouped(
     for (final decision in listed)
       if (standingOf(decision) == standing) decision,
   ];
-  final waiting = leading(under(Standing.waiting).reversed.toList());
+  final waiting = leading(under(Standing.waiting));
   final answered = leading(under(Standing.answered));
   final done = leading(under(Standing.settled));
   return [

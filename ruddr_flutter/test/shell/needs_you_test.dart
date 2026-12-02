@@ -13,12 +13,12 @@ import '../support/focus.dart';
 import '../support/motion.dart';
 
 /// The chat's row with a line that reads [line]: its name and project, or
-/// what it says under them, as the oldest thing that needs you there.
+/// what it says under them, as the newest thing that needs you there.
 Finder needOf(String line) =>
     find.ancestor(of: find.text(line), matching: find.byType(ChatRow));
 
 /// What each row of Focus's Needs you says, top to bottom: its chat's name,
-/// how long it has waited, and the oldest thing that needs you there
+/// how long it has waited, and the newest thing that needs you there
 /// (needs-you/p2 E).
 List<String> needsShown(WidgetTester tester) {
   final lines = focusLines(tester);

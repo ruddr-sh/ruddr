@@ -1147,7 +1147,7 @@ class ChatRow extends HookConsumerWidget {
                                         overflow: TextOverflow.ellipsis,
                                         style: lineStyle,
                                       ),
-                                    // The oldest thing that needs you.
+                                    // The newest thing that needs you.
                                     (_, final Need need) => Text(
                                       askWords(
                                         need,

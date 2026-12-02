@@ -31,8 +31,9 @@ import 'pages_test.dart' show drawPage, thirdRule;
 /// When you answer, as the round's drawing has it.
 final answeredAt = DateTime(2026, 11, 6, 14, 41);
 
-/// P10 as the round draws it, asked at 09:40: the oldest waiting on you in
-/// Design pages, before Rail page's questions, from 12:40.
+/// P10 as the round draws it, asked at 09:40: the newest waiting on you in
+/// Design pages after P8, Rail page's questions asked before it
+/// ([railQuestions]).
 final p10 = Decision(
   id: DecisionsPage.p10.id,
   project: DecisionsPage.p10.project,
@@ -45,10 +46,18 @@ final p10 = Decision(
   openedAt: DateTime(2026, 11, 6, 9, 40),
 );
 
-/// P8 as the round draws it, asked at 09:30, before P10 and Rail page's
-/// questions, so that answering it passes on to them: an answer in a chat
-/// passes on only to what the chat opened after it (L151).
+/// P8 as the round draws it, asked at 09:30, before P10 and after Rail
+/// page's questions, so that answering it passes on to P10 alone: an answer
+/// in a chat passes on only to what the chat opened after it (L151), the
+/// newest first (L280).
 final p8 = DecisionsPage.p8.copyWith(openedAt: DateTime(2026, 11, 6, 9, 30));
+
+/// Rail page's questions as the round's next state has them: asked at 09:20,
+/// before P8, so that answering P8 passes on to P10, as the round draws it.
+final railQuestions = [
+  for (final question in RailPage.questions)
+    question.copyWith(openedAt: DateTime(2026, 11, 6, 9, 20)),
+];
 
 /// Design pages with Rail page's card and P8's, P8, P10 and Rail page's
 /// three questions waiting on you there, and P3 in Brief, the server
@@ -60,7 +69,7 @@ FakeBackend round2() => DecisionsPage.backend(
     DecisionsPage.p3,
     p8,
     p10,
-    ...RailPage.questions,
+    ...railQuestions,
   ],
   threads: {
     DecisionsPage.designPages.id: [
@@ -146,7 +155,7 @@ Future<FakeBackend> drawBack(WidgetTester tester, Brightness brightness) async {
 }
 
 /// herdr's Decisions view as the round draws it: what waits on you, the
-/// oldest first, Rail page's questions under it, then P8, answered A, then
+/// newest first (L280), Rail page's questions under it, then P8, answered A, then
 /// Not blocking and Settled.
 Future<void> drawView(WidgetTester tester, Brightness brightness) async {
   setDesktopDrawingSize(tester);
@@ -201,9 +210,10 @@ Future<void> drawPageNext(WidgetTester tester, Brightness brightness) async {
   await letPageSettle(tester);
 }
 
-/// P13, and P8 and P10 opened after it at 14:40, waiting on you in Design
-/// pages, P13 answered A on the phone, and its screen passed on to P8's: an
-/// answer in a chat passes on only to what the chat opened after it (L151).
+/// P13, and P10 at 14:40 and P8 at 14:45 opened after it, waiting on you in
+/// Design pages, P13 answered A on the phone, and its screen passed on to
+/// P8's, the newest: an answer in a chat passes on only to what the chat
+/// opened after it (L151), the newest first (L280).
 Future<void> drawPhoneNext(WidgetTester tester, Brightness brightness) async {
   setSystemBrightness(tester, brightness);
   await showPhoneDecision(
@@ -211,7 +221,7 @@ Future<void> drawPhoneNext(WidgetTester tester, Brightness brightness) async {
     PhoneDecisionPage.backend(
       decisions: [
         ...PhoneDecisionPage.p13Alone,
-        DecisionsPage.p8.copyWith(openedAt: DateTime(2026, 11, 6, 14, 40)),
+        DecisionsPage.p8.copyWith(openedAt: DateTime(2026, 11, 6, 14, 45)),
         DecisionsPage.p10.copyWith(openedAt: DateTime(2026, 11, 6, 14, 40)),
       ],
       views: {DecisionsPage.p8.id: DecisionsPage.p8View},

@@ -980,6 +980,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       answered: answered,
       answer: answer,
       to: next.id,
+      from: answered,
       left: left.length,
       onPage: true,
     );
@@ -1009,6 +1010,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     }
     final passed = ref.read(passedOnProvider.notifier);
     final place = placeOf(ref.read, answered);
+    final from = passesFrom(ref.read, answered);
     final next = nextOnYou(place, answered);
     if (next == null) return leave();
     // It goes back where the one you answered would have (L175).
@@ -1019,6 +1021,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       answered: answered,
       answer: answer,
       to: next.id,
+      from: from,
       left: leftOnYou(place, answered, pages),
       withNotes: answersWithNotes(pages ?? const [], answered),
     );
@@ -2627,7 +2630,8 @@ String? waitsWords(Decision decision, String agent, {bool replied = false}) =>
 
 /// What the side panel passed on from as you answered (design page 2's
 /// round 2, p2): the decision you [answered], with what, [answer], as `A`;
-/// the one it passed [to]; and how many were on you there as it did,
+/// the one it passed [to]; the one the passes that brought you to [to]
+/// began from, [from] ([passesFrom]); and how many were on you there as it did,
 /// [left], where you answered it, a page's questions counted once, or on
 /// its page, [onPage]; and whether your answer waits with its page's notes
 /// for Send notes, [withNotes] (S136). Its band stands over [to] while it
@@ -2638,6 +2642,7 @@ class PassedOn {
     required this.answered,
     required this.answer,
     required this.to,
+    required this.from,
     required this.left,
     this.onPage = false,
     this.withNotes = false,
@@ -2646,6 +2651,7 @@ class PassedOn {
   final Decision answered;
   final String answer;
   final DecisionId to;
+  final Decision from;
   final int left;
   final bool onPage;
   final bool withNotes;
@@ -2687,27 +2693,36 @@ class PassedOnNotifier extends Notifier<PassedOn?> {
   }
 }
 
-/// What of [decisions] waits on you, the oldest first, as Needs you lists
-/// it ([_oldestFirst]).
-List<Decision> waitingOnYou(Iterable<Decision> decisions) => _oldestFirst([
+/// What of [decisions] waits on you, the newest first, as Needs you lists
+/// it ([_newestFirst]).
+List<Decision> waitingOnYou(Iterable<Decision> decisions) => _newestFirst([
   for (final decision in decisions)
     if (decision.needsYou) decision,
 ]);
 
-/// What of [decisions] is on you, the oldest first ([_oldestFirst]), as a
+/// What of [decisions] is on you, the newest first ([_newestFirst]), as a
 /// list's Waiting on you holds it (navigation.md, *Every list in three
-/// groups*): what waits on you, and what its agent goes on without meanwhile,
-/// Not blocking, among them.
-List<Decision> onYouOldestFirst(Iterable<Decision> decisions) => _oldestFirst([
+/// groups*; L280): what waits on you, and what its agent goes on without
+/// meanwhile, Not blocking, among them.
+List<Decision> onYouNewestFirst(Iterable<Decision> decisions) => _newestFirst([
   for (final decision in decisions)
     if (decision.onYou) decision,
 ]);
 
-/// [decisions], the oldest first: by when each opened, one whose time isn't
-/// known after those whose is, and of two at once by id, the order the
-/// server opens them in.
-List<Decision> _oldestFirst(List<Decision> decisions) =>
-    decisions..sort(_byOpening);
+/// [decisions], the newest first (the owner, 2026-11-30: "Recent ones can
+/// be blocking current work"; L280): by when each opened, the later first,
+/// one whose time isn't known after those whose is, and of two at once the
+/// one the server opened later, by id.
+List<Decision> _newestFirst(List<Decision> decisions) =>
+    decisions..sort((a, b) {
+      final opened = switch ((a.openedAt, b.openedAt)) {
+        (final a?, final b?) => b.compareTo(a),
+        (null, null) => 0,
+        (null, _) => 1,
+        (_, null) => -1,
+      };
+      return opened != 0 ? opened : b.id.value.compareTo(a.id.value);
+    });
 
 /// Whether [a] opened before [b] (below 0), after it (above 0), or is it:
 /// by when each opened, one whose time isn't known after those whose is,
@@ -2725,18 +2740,20 @@ int _byOpening(Decision a, Decision b) {
 /// The decisions of the place you answered [answered] in, which your answer
 /// passes on within (navigation.md, *Your answer passes on where you opened
 /// it*), as [read] reads what the chat area shows ([panelOwnerProvider]): a
-/// project's view, its project's, older ones included; a chat, [answered]
-/// and those the chat opened after it, as its Decisions lists them
-/// ([chatDecisionsProvider]); and elsewhere, as a notification's screen on
-/// the phone, or where [answered] isn't among them, its own chat's, from
-/// it on too (the owner, 2026-11-16, L151).
+/// project's view, its project's, older ones included; a chat, the one
+/// its passes began from ([passesFrom]) and those the chat opened after
+/// it, as its Decisions lists them ([chatDecisionsProvider]); and
+/// elsewhere, as a notification's screen on the phone, or where [answered]
+/// isn't among them, its own chat's, from that one on too (the owner,
+/// 2026-11-16, L151).
 List<Decision> placeOf(
   T Function<T>(ProviderListenable<T> provider) read,
   Decision answered,
 ) {
+  final from = passesFrom(read, answered);
   List<Decision> fromItOn(List<Decision> decisions) => [
     for (final decision in decisions)
-      if (_byOpening(decision, answered) >= 0) decision,
+      if (_byOpening(decision, from) >= 0) decision,
   ];
   switch (read(panelOwnerProvider)) {
     case (final ProjectId project, ProjectPage _)
@@ -2755,11 +2772,27 @@ List<Decision> placeOf(
   return fromItOn(read(chatDecisionsProvider(answered.chat)));
 }
 
+/// The decision the passes that brought you to [answered] began from, the
+/// one you opened from the chat, which a chat passes on from (the owner,
+/// 2026-11-16: "Only move automatically to pending decisions from after the
+/// one that was opened from the chat, not prior"; L151, L280): while
+/// [answered] shows as passed to ([passedOnProvider]), where that pass
+/// began; else [answered] itself. The newest first, a pass from it to the
+/// newest after it still reaches those it opened between, once that one is
+/// answered.
+Decision passesFrom(
+  T Function<T>(ProviderListenable<T> provider) read,
+  Decision answered,
+) => switch (read(passedOnProvider)) {
+  PassedOn(:final to, :final from) when to == answered.id => from,
+  _ => answered,
+};
+
 /// Where answering [answered] passes on to, of [place], the decisions of
-/// where you answered it ([placeOf]): the oldest one there that is on you,
-/// Not blocking ones included; null with none left.
+/// where you answered it ([placeOf]): the newest one there that is on you,
+/// Not blocking ones included (L280); null with none left.
 Decision? nextOnYou(Iterable<Decision> place, Decision answered) =>
-    onYouOldestFirst([
+    onYouNewestFirst([
       for (final decision in place)
         if (decision.id != answered.id) decision,
     ]).firstOrNull;
@@ -2773,11 +2806,11 @@ int leftOnYou(
   Decision answered,
   List<AgentPage>? pages,
 ) => {
-  for (final decision in onYouOldestFirst(place))
+  for (final decision in onYouNewestFirst(place))
     if (decision.id != answered.id) entryOf(decision, pages),
 }.length;
 
-/// What of [decisions] waits on you in chat [chat], the oldest first, as
+/// What of [decisions] waits on you in chat [chat], the newest first, as
 /// its entries in Needs you: a decision by its id, and with [pages], a
 /// page's questions as one, by their page's.
 List<Object> waitingIn(
