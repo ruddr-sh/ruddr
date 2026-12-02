@@ -328,6 +328,44 @@ void main() {
 
       expect([for (final row in rows) row.key], ['chat:31']);
     });
+
+    test(
+      'when its snapshot holds a local branch\'s review, '
+      'then the app has it as a chat\'s work, its repository\'s folder and its branch.',
+      () async {
+        api.workStreams[herdr]!.last.add(
+          wire.WorkEvent(
+            kind: wire.WorkEventKind.snapshot,
+            rows: [
+              wire.WorkRow(
+                key: 'branch:44',
+                kind: wire.WorkRowKind.branch,
+                chatId: 31,
+                pageId: 44,
+                faces: [31],
+                folders: [
+                  wire.WorkFolder(
+                    name: 'serverpod',
+                    branch: 'pebble-sync',
+                    uncommitted: false,
+                  ),
+                ],
+                units: [],
+                files: 3,
+                added: 120,
+                removed: 8,
+                group: wire.ReviewGroup.toReview,
+              ),
+            ],
+          ),
+        );
+        final rows = (await work.next).rows;
+
+        expect(rowsOf(rows), [
+          'branch:44, chat, chat 31, page 44, faces 31, serverpod pebble-sync, 3 +120 -8, toReview',
+        ]);
+      },
+    );
   });
 
   test(

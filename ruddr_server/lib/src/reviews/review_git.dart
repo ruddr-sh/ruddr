@@ -394,17 +394,23 @@ final class ReviewGit {
     );
   }
 
-  /// The branch [folder] has checked out; null for a detached HEAD.
+  /// The branch [folder] has checked out, by its name under `refs/heads/`;
+  /// null for a detached HEAD, or one on a ref of another kind. Read from
+  /// its full ref, as git's short name of a branch a tag shares its name
+  /// with is `heads/<name>` (S283).
   Future<String?> branchOf(String folder) async {
-    final result = await _run(folder, [
-      'symbolic-ref',
-      '-q',
-      '--short',
-      'HEAD',
-    ]);
-    final branch = '${result.stdout}'.trim();
-    return result.exitCode == 0 && branch.isNotEmpty ? branch : null;
+    final result = await _run(folder, ['symbolic-ref', '-q', 'HEAD']);
+    final ref = '${result.stdout}'.trim();
+    return result.exitCode == 0 && ref.startsWith('refs/heads/')
+        ? ref.substring('refs/heads/'.length)
+        : null;
   }
+
+  /// The object format of [folder]'s repository, as `sha1` or `sha256`.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<String> objectFormatOf(String folder) async =>
+      (await _out(folder, ['rev-parse', '--show-object-format'])).trim();
 
   /// The commit [rev] names in [folder]'s repository; null for none. One
   /// from a commit's id, as `<id>^`, is read by its batch when a review
@@ -1460,11 +1466,32 @@ final class ReviewGit {
   }
 
   /// Makes [folder] an empty repository of its own, with nothing checked
-  /// out, when it isn't one.
-  Future<void> init(String folder) async {
+  /// out, when it isn't one, its objects named in [objectFormat] when
+  /// given, as `sha256`, else git's default. With [borrows], another
+  /// repository's object folder, of that format, it reads that one's
+  /// objects as its own (git's alternates), so a commit there needs no
+  /// fetch, and nothing is written there (S283).
+  Future<void> init(
+    String folder, {
+    String? borrows,
+    String? objectFormat,
+  }) async {
     await Directory(folder).create(recursive: true);
-    if (await File('$folder/.git/HEAD').exists()) return;
-    await _out(folder, ['init', '-q']);
+    if (!await File('$folder/.git/HEAD').exists()) {
+      await _out(folder, [
+        'init',
+        '-q',
+        if (objectFormat != null) '--object-format=$objectFormat',
+      ]);
+    }
+    if (borrows == null) return;
+    final alternates = File('$folder/.git/objects/info/alternates');
+    if (await alternates.exists() &&
+        (await alternates.readAsLines()).contains(borrows)) {
+      return;
+    }
+    await alternates.parent.create(recursive: true);
+    await alternates.writeAsString('$borrows\n');
   }
 
   /// Fetches [refspecs] from [url] into [folder]'s repository, asking
@@ -1574,20 +1601,28 @@ final class ReviewGit {
         // unseen (racy git); a copy written now would take it as it was.
         await copy.setLastModified(await File(index).lastModified());
       } else {
-        await _out(folder, ['read-tree', head], adding: writing);
+        await _out(folder, [..._whole, 'read-tree', head], adding: writing);
       }
       final added = await _run(folder, [
+        ..._whole,
         'add',
         '-A',
         '--',
         ':/',
       ], adding: writing);
       if (added.exitCode != 0) {
-        // An index git can't take as a copy, as a split one: the head's.
-        await _out(folder, ['read-tree', head], adding: writing);
-        await _out(folder, ['add', '-A', '--', ':/'], adding: writing);
+        // An index git can't take as a copy: the head's.
+        await _out(folder, [..._whole, 'read-tree', head], adding: writing);
+        await _out(folder, [
+          ..._whole,
+          'add',
+          '-A',
+          '--',
+          ':/',
+        ], adding: writing);
       }
       final tree = (await _out(folder, [
+        ..._whole,
         'write-tree',
       ], adding: writing)).trim();
       final headTree = await _byBatch(
@@ -1683,11 +1718,12 @@ final class ReviewGit {
         'GIT_OBJECT_DIRECTORY': store,
         'GIT_ALTERNATE_OBJECT_DIRECTORIES': objects,
       };
-      await _out(folder, ['read-tree', at], adding: writing);
+      await _out(folder, [..._whole, 'read-tree', at], adding: writing);
       for (final patch in patches) {
         try {
+          // Each of its writes with the copy whole, as the rest (S283).
           await applyPatch(
-            (args) => _run(folder, args, adding: writing),
+            (args) => _run(folder, [..._whole, ...args], adding: writing),
             patch,
             cached: true,
           );
@@ -1696,6 +1732,7 @@ final class ReviewGit {
         }
       }
       final tree = (await _out(folder, [
+        ..._whole,
         'write-tree',
       ], adding: writing)).trim();
       return (await _out(
@@ -1716,6 +1753,11 @@ final class ReviewGit {
 
   /// The index copies [notCommitted] and [patched] made, numbered.
   static var _copies = 0;
+
+  /// What a write of one of those copies runs with: the copy whole, as a
+  /// split index writes its shared part in the repository's git folder,
+  /// where nothing is written (S283).
+  static const _whole = ['-c', 'core.splitIndex=false'];
 
   /// Each file the diff from [from] to [to] changes, renames found, with
   /// its lines added and removed, a binary one's none: by its path at

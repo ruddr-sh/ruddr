@@ -9,4 +9,6 @@ values:
   - team
   ### A PR's review a chat holds.
   - pr
+  ### A local branch's review a chat holds (S283).
+  - branch
   - unknown

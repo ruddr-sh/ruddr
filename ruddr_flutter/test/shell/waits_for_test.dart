@@ -4,6 +4,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/review.dart' show ReviewGroup;
+import 'package:ruddr_flutter/src/model/work.dart';
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show ChatAvatar;
 import 'package:ruddr_flutter/src/shell/chat_pages.dart'
     show ChatPagesList, pagesStyleProvider;
@@ -334,6 +336,48 @@ void main() {
           again: find.byTooltip('Try again').evaluate().length,
         ),
         (why: 1, again: 0),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Projects open on herdr's Overview on the desktop, herdr a folder in no git repository, "
+    "and its work Optimizer's review of the branch pebble-sync of serverpod, another repository, "
+    'when Code is clicked, '
+    'then its Work shows that row, and says nothing of having no changes to show (S283).',
+    (tester) async {
+      final backend = CodeWork.backend(
+        work: [
+          WorkRow(
+            key: 'branch:44',
+            kind: WorkKind.chat,
+            chat: CodeWork.optimizer.id,
+            page: const PageId(44),
+            faces: [CodeWork.optimizer.id],
+            folders: const [
+              WorkFolder(name: 'serverpod', branch: 'pebble-sync'),
+            ],
+            files: 3,
+            added: 120,
+            removed: 8,
+            at: DateTime(2026, 11, 19, 15, 30),
+            group: ReviewGroup.toReview,
+          ),
+        ],
+        projects: Projects.allHerdrInNoRepository,
+      );
+      await startOnHerdr(tester, backend);
+
+      await clickCode(tester, motionLimit);
+
+      expect(
+        (
+          row: find.text('serverpod · pebble-sync').evaluate().length,
+          why: faceSays(
+            "herdr isn't a git repository, so Work has no changes to show",
+          ).evaluate().length,
+        ),
+        (row: 1, why: 0),
       );
     },
   );

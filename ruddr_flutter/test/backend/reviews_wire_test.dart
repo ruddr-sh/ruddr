@@ -175,6 +175,20 @@ void main() {
       },
     );
 
+    test("when its snapshot comes, a local branch's review (S283), "
+        "then the app has it as a chat's work's.", () async {
+      api.reviewStreams[reviewPage]!.last.add(
+        wire.ReviewEvent(
+          kind: wire.ReviewEventKind.snapshot,
+          view: viewAt(first).copyWith(source: wire.ReviewSource.local),
+          state: stateAt(first),
+        ),
+      );
+      final review = await reviews.next;
+
+      expect(review.source, ReviewSource.branch);
+    });
+
     test(
       "when its snapshot comes, read in herdr's folder through WSL's Ubuntu, "
       'then the app has where its code lives, that folder through that distro (S184).',

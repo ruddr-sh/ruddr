@@ -1,13 +1,16 @@
 @Timeout(Duration(minutes: 3))
 library;
 
+import 'dart:io';
+
 import 'package:test/test.dart';
 
 import 'support/cli_harness.dart';
 import 'support/help_goldens.dart';
 
 // `ruddr review open` (S115): its request and printed line, against a fake
-// server. All data is synthetic.
+// server; with --branch, --repo and --base, a local branch's (S283), the
+// folder it runs in sent. All data is synthetic.
 void main() {
   late CliHarness cli;
   final help = HelpGoldens();
@@ -40,6 +43,10 @@ void main() {
             "body": {
               "token": "test-token",
               "url": "https://github.com/acme/rocket-sled/pull/7",
+              "cwd": Directory.current.path,
+              "branch": null,
+              "repo": null,
+              "base": null,
             },
           },
         ],
@@ -64,9 +71,105 @@ void main() {
         "requests": [
           {
             "path": "/reviews/openFor",
-            "body": {"token": "test-token", "url": null},
+            "body": {
+              "token": "test-token",
+              "url": null,
+              "cwd": Directory.current.path,
+              "branch": null,
+              "repo": null,
+              "base": null,
+            },
           },
         ],
+      });
+    },
+  );
+
+  test(
+    "Given a folder it runs in, "
+    "when review open is called with --branch pebble-sync, --repo ../serverpod and --base upstream/main, "
+    "then its request carries them, the path in full, with the folder, and the server's line is printed.",
+    () async {
+      final folder = await Directory(
+        '${cli.folder.path}/app',
+      ).create(recursive: true);
+      final here = folder.resolveSymbolicLinksSync();
+
+      final result = await cli.run(
+        [
+          "review",
+          "open",
+          "--branch",
+          "pebble-sync",
+          "--repo",
+          "../serverpod",
+          "--base",
+          "upstream/main",
+        ],
+        replies: ["review-pebble-sync · review"],
+        workingDirectory: here,
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "review-pebble-sync · review\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/reviews/openFor",
+            "body": {
+              "token": "test-token",
+              "url": null,
+              "cwd": here,
+              "branch": "pebble-sync",
+              "repo": "$here/../serverpod",
+              "base": "upstream/main",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a PR's URL, "
+    "when review open is called with it and --branch, "
+    "then the help of review open is printed with exit code 2 and nothing is sent.",
+    () async {
+      final result = await cli.run([
+        "review",
+        "open",
+        "https://github.com/acme/rocket-sled/pull/7",
+        "--branch",
+        "pebble-sync",
+      ], replies: []);
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("review", "open"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
+    "Given no branch and no path, "
+    "when review open is called with --base upstream/main alone, "
+    "then the help of review open is printed with exit code 2 and nothing is sent.",
+    () async {
+      final result = await cli.run([
+        "review",
+        "open",
+        "--base",
+        "upstream/main",
+      ], replies: []);
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("review", "open"),
+        "requests": [],
       });
     },
   );

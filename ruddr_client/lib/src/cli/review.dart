@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'arguments.dart';
 import 'command.dart';
 
@@ -5,15 +7,41 @@ import 'command.dart';
 /// review.md, Built in Ruddr).
 final class ReviewCommand extends RuddrFamily {
   ReviewCommand(super.context) {
+    // --branch and --repo review a local branch of any repository (S283):
+    // the folder the CLI runs in is sent, which `--branch` alone reads,
+    // and `--repo` goes as a full path, as `page open` sends its file.
     action(
       'open',
       ArgumentShape(
         rest: 'url',
-        validate: (raw, args) => requireArguments(raw.length <= 1),
+        options: const {
+          'branch': CliOption.value,
+          'repo': CliOption.value,
+          'base': CliOption.value,
+        },
+        intermixed: true,
+        validate: (raw, args) {
+          final local =
+              args.value('branch') != null || args.value('repo') != null;
+          final urls = args.tail(0);
+          requireArguments(
+            urls.length <= 1 &&
+                (urls.isEmpty || (!local && args.value('base') == null)) &&
+                (local || args.value('base') == null),
+          );
+        },
       ),
       (client, token, args) {
         final url = args.tail(0);
-        return client.reviews.openFor(token, url.isEmpty ? null : url.first);
+        final repo = args.value('repo');
+        return client.reviews.openFor(
+          token,
+          url.isEmpty ? null : url.first,
+          cwd: Directory.current.path,
+          branch: args.value('branch'),
+          repo: repo == null ? null : Directory(repo).absolute.path,
+          base: args.value('base'),
+        );
       },
     );
   }

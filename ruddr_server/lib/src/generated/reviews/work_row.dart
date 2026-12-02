@@ -92,13 +92,13 @@ abstract class WorkRow
   }
 
   /// What keys it in the stream: `chat:<id>`, `team:<coordinator's
-  /// chat>` or `pr:<page>`.
+  /// chat>`, `pr:<page>` or, a local branch's (S283), `branch:<page>`.
   String key;
 
   _ir59cfv2.WorkRowKind kind;
 
   /// The chat whose work it is: the chat's, the team's coordinator's, or
-  /// the one holding the PR's review.
+  /// the one holding the PR's or the local branch's review.
   int chatId;
 
   /// Its review's page, once one is open.
@@ -109,7 +109,8 @@ abstract class WorkRow
   List<int> faces;
 
   /// The folders it wrote in, the one it started in first; a PR's, its
-  /// head branch alone.
+  /// head branch alone; a local branch's, its repository's folder by its
+  /// name and the branch.
   List<_il8ungrm.WorkFolder> folders;
 
   /// A team's units (S131), by code; none until then.

@@ -6074,8 +6074,12 @@ class _ReviewsEndpoint {
   _ida.Future<String> openFor(
     _ist.TestSessionBuilder sessionBuilder,
     String token,
-    String? url,
-  ) async {
+    String? url, {
+    String? cwd,
+    String? branch,
+    String? repo,
+    String? base,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -6090,6 +6094,10 @@ class _ReviewsEndpoint {
           parameters: _ist.testObjectToJson({
             'token': token,
             'url': url,
+            'cwd': cwd,
+            'branch': branch,
+            'repo': repo,
+            'base': base,
           }),
           serializationManager: _serializationManager,
         );

@@ -4292,6 +4292,26 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'cwd': _is.ParameterDescription(
+              name: 'cwd',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'branch': _is.ParameterDescription(
+              name: 'branch',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'repo': _is.ParameterDescription(
+              name: 'repo',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'base': _is.ParameterDescription(
+              name: 'base',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4302,6 +4322,10 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['token'],
                     params['url'],
+                    cwd: params['cwd'],
+                    branch: params['branch'],
+                    repo: params['repo'],
+                    base: params['base'],
                   ),
         ),
         'mark': _is.MethodConnector(

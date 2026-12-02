@@ -2849,17 +2849,28 @@ class EndpointReviews extends _isc.EndpointRef {
 
   /// `ruddr review open [<PR URL>]`: opens the review of the PR at [url],
   /// or with none of the caller's work, on the caller's chat, and asks you
-  /// to look at it (S130). Returns the CLI's line, as
-  /// `review-picker · review`.
+  /// to look at it (S130). With [branch] or [repo], `--branch <name>`,
+  /// `--repo <path>`, of that local branch instead (S283), of the
+  /// repository the CLI runs in, at [cwd], or of the one at [repo], or of
+  /// the branch checked out there, against [base], `--base <ref>`, when
+  /// given. Returns the CLI's line, as `review-picker · review`.
   _ida.Future<String> openFor(
     String token,
-    String? url,
-  ) => caller.callServerEndpoint<String>(
+    String? url, {
+    String? cwd,
+    String? branch,
+    String? repo,
+    String? base,
+  }) => caller.callServerEndpoint<String>(
     'reviews',
     'openFor',
     {
       'token': token,
       'url': url,
+      'cwd': cwd,
+      'branch': branch,
+      'repo': repo,
+      'base': base,
     },
   );
 

@@ -734,9 +734,11 @@ const commandHelps = [
   CommandHelp(
     'review',
     'open',
-    'Opens a review of your branch or a PR on your chat.',
+    'Opens a review of a branch or a PR on your chat.',
     '''
   $cliName review open [<PR URL>]
+  $cliName review open --branch <name> [--repo <path>] [--base <ref>]
+  $cliName review open --repo <path> [--base <ref>]
       Opens a review on your chat, a page of it: of the PR at the URL, or
       with none of your branch against your repository's default branch,
       once it has a commit beyond it. Prints `<topic> · review`, as
@@ -748,7 +750,14 @@ const commandHelps = [
       them: `review-picker page note n4 on the review · “…”`.
       Answer them with `note reply review-picker/n3`; a review has no
       versions to publish. Each commit that lands on its branch comes into
-      your chat as a line of its own.''',
+      your chat as a line of its own. --branch reviews that local branch of
+      the repository you run in, or of the one --repo names, checked out or
+      not; --repo alone, the branch checked out at that path, a worktree's
+      too. Where the branch is checked out, what isn't committed there is in
+      it. --base names where its changes start, as upstream/main; with none,
+      your repository's default branch, as for your own branch. The same
+      call brings it back, from another chat too; a --base replaces the one
+      it had. Nothing is pushed, and nothing is written in that repository.''',
   ),
   CommandHelp('thread', 'open', 'Starts a thread in your chat on a topic.', '''
   $cliName thread open --topic <topic> <<'MD'

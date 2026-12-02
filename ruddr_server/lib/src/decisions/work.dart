@@ -1,10 +1,10 @@
 part of 'decision_service.dart';
 
 /// A project's work, as Code's Work lists it (S130; review.md, Round 3): a
-/// row for each chat's work, each coordinator's team's and each PR's
-/// review a chat holds, each with its faces, its folders or units, what
-/// changed, its time and its group, streamed as the rows change
-/// (`reviews.work`), one stream's reads per project.
+/// row for each chat's work, each coordinator's team's, and each PR's or
+/// local branch's (S283) review a chat holds, each with its faces, its
+/// folders or units, what changed, its time and its group, streamed as the
+/// rows change (`reviews.work`), one stream's reads per project.
 ///
 /// A chat's row is its review's, once one is open: its files, its marks,
 /// its agent's ask and your notes' answers. Before that, it's read from
@@ -258,6 +258,10 @@ final class _WorkRows {
       _queue(projectId, 'pr:$pageId');
       return;
     }
+    if (row.source == ReviewSource.local) {
+      _queue(projectId, 'branch:$pageId');
+      return;
+    }
     final chat = _decisions.agents?.chat(page.chatId);
     _queue(
       projectId,
@@ -462,7 +466,8 @@ final class _WorkRows {
   }
 
   /// The keys of project [projectId]'s rows as its chats and reviews are
-  /// now: a chat's or its team's, and a PR's review's.
+  /// now: a chat's or its team's, a PR's review's, and a local branch's
+  /// (S283).
   Set<String> _keysOf(int projectId) => {
     for (final chat in _decisions.agents?.chats.values ?? const <Chat>[])
       if (chat.projectId == projectId &&
@@ -470,10 +475,13 @@ final class _WorkRows {
           chat.deletedAt == null)
         ?_keyOfChat(chat),
     for (final MapEntry(key: pageId, value: review) in _reviews._rows.entries)
-      if (review.source == ReviewSource.pr &&
-          _reviews._pages._rows[pageId]?.projectId == projectId &&
+      if (_reviews._pages._rows[pageId]?.projectId == projectId &&
           _reviews._pages._rows[pageId]?.droppedAt == null)
-        'pr:$pageId',
+        ?switch (review.source) {
+          ReviewSource.pr => 'pr:$pageId',
+          ReviewSource.local => 'branch:$pageId',
+          _ => null,
+        },
   };
 
   /// Stops following the folders of project [projectId]'s chats, those
@@ -509,6 +517,9 @@ final class _WorkRows {
     if (id == null) return (row: null, held: null);
     if (key.startsWith('pr:')) {
       return (row: await _pullRow(projectId, id), held: null);
+    }
+    if (key.startsWith('branch:')) {
+      return (row: await _localRow(projectId, id), held: null);
     }
     final chat = _decisions.agents?.chat(id);
     final own =
@@ -556,6 +567,37 @@ final class _WorkRows {
         ),
       ],
       title: review.title,
+      count: await _reviews._workCountOf(pageId),
+      at: review.askedAt,
+    );
+  }
+
+  /// The row of a local branch's review [pageId] (S283), as a chat's work's
+  /// is drawn: its chat's face, its repository's folder by its name and
+  /// the branch, or that what it holds isn't committed yet; null for one
+  /// dropped, or not project [projectId]'s.
+  Future<WorkRow?> _localRow(int projectId, int pageId) async {
+    final page = _reviews._pages._rows[pageId];
+    final review = _reviews._rows[pageId];
+    if (page == null ||
+        review == null ||
+        page.projectId != projectId ||
+        page.droppedAt != null) {
+      return null;
+    }
+    return _rowOf(
+      key: 'branch:$pageId',
+      kind: WorkRowKind.branch,
+      chatId: page.chatId,
+      pageId: pageId,
+      faces: [page.chatId],
+      folders: [
+        WorkFolder(
+          name: ReviewService._repositoryNameOf(review.repository!),
+          branch: review.branch,
+          uncommitted: review.uncommitted != null,
+        ),
+      ],
       count: await _reviews._workCountOf(pageId),
       at: review.askedAt,
     );

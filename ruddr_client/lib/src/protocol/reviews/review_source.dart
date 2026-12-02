@@ -27,6 +27,12 @@ enum ReviewSource implements _isc.SerializableModel {
   /// patch, its latest round applied at its base, and what landed on the
   /// coordinator's branch beyond its default branch.
   team,
+
+  /// A local branch a chat named (S283; review.md, Any branch opens as a
+  /// review, from any chat): of any repository, by its name, or the one
+  /// checked out where `--repo` points; its commits beyond its base, and
+  /// what isn't committed where it's checked out.
+  local,
   unknown;
 
   static ReviewSource fromJson(String name) {
@@ -37,6 +43,8 @@ enum ReviewSource implements _isc.SerializableModel {
         return ReviewSource.pr;
       case 'team':
         return ReviewSource.team;
+      case 'local':
+        return ReviewSource.local;
       case 'unknown':
         return ReviewSource.unknown;
       default:

@@ -22,6 +22,9 @@ enum WorkRowKind implements _isc.SerializableModel {
 
   /// A PR's review a chat holds.
   pr,
+
+  /// A local branch's review a chat holds (S283).
+  branch,
   unknown;
 
   static WorkRowKind fromJson(String name) {
@@ -32,6 +35,8 @@ enum WorkRowKind implements _isc.SerializableModel {
         return WorkRowKind.team;
       case 'pr':
         return WorkRowKind.pr;
+      case 'branch':
+        return WorkRowKind.branch;
       case 'unknown':
         return WorkRowKind.unknown;
       default:

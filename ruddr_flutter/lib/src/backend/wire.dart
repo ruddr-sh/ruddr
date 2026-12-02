@@ -863,6 +863,8 @@ Review reviewOf(wire.ReviewView view, wire.ReviewState state) => Review(
   source: switch (view.source) {
     wire.ReviewSource.pr => ReviewSource.pr,
     wire.ReviewSource.team => ReviewSource.team,
+    // A local branch's (S283) reads as a chat's work's.
+    wire.ReviewSource.local => ReviewSource.branch,
     _ => ReviewSource.branch,
   },
   url: view.url,
@@ -1375,6 +1377,9 @@ WorkRow? workRowOf(wire.WorkRow row) {
     wire.WorkRowKind.chat => WorkKind.chat,
     wire.WorkRowKind.team => WorkKind.team,
     wire.WorkRowKind.pr => WorkKind.pr,
+    // A local branch's review (S283) draws as a chat's work: its chat's
+    // face, and its repository's folder and branch.
+    wire.WorkRowKind.branch => WorkKind.chat,
     _ => null,
   };
   if (kind == null) return null;
@@ -2698,6 +2703,8 @@ ChatPageState? chatPageStateOf(wire.ChatPageState held) {
         source: switch (review.source) {
           wire.ReviewSource.pr => ReviewSource.pr,
           wire.ReviewSource.team => ReviewSource.team,
+          // A local branch's (S283) reads as a chat's work's.
+          wire.ReviewSource.local => ReviewSource.branch,
           _ => ReviewSource.branch,
         },
         title: review.title,

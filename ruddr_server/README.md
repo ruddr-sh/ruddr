@@ -1413,6 +1413,24 @@ base and commits; its code is fetched from its repository's clone URL,
 repository, gh giving git its credentials, with a worktree per review at
 its head in the clone's `.ruddr/` (`ReviewWorktrees.prepareAt`).
 
+Any local branch opens as a review too, from any chat, with nothing pushed
+(S283; review.md, Any branch opens as a review, from any chat): `ruddr
+review open --branch <name>` of the repository the CLI runs in, the folder
+it sends, or of `--repo <path>`'s; `--repo` alone takes the branch checked
+out at that path, a worktree's included. Its row is of the `local` source,
+kept by its repository's common git folder and the branch, so the same call
+brings it back, and moves it from another chat, as a PR's review moves.
+Where the branch is checked out, it's read in that worktree, what isn't
+committed there written in the server's store, as a chat's folder's is;
+where it isn't, in the server's clone, `reviews/local/<key>/<repository>`,
+which borrows the repository's objects through git's alternates, with a
+worktree at its head in the clone's `.ruddr/`. Its base is where it leaves
+`--base <ref>`, read again at each read, or its default branch, as a chat's
+work's (L240); a call's `--base` replaces the one it had, and none keeps
+it. Its branch's ref and its base's are followed, and its worktree's index
+where it's checked out; nothing is written in the repository. Code's Work
+lists it as `branch:<page>`, drawn as a chat's work.
+
 `reviews.get(pageId)` streams the review: its files in git's order, each
 with its status and its changes, a hunk each with three lines around it
 and both ends' numbers on every line, generated code marked

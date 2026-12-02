@@ -29,6 +29,9 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required this.folder,
     required this.branch,
     required this.baseBranch,
+    this.repository,
+    this.baseRef,
+    this.uncommitted,
     this.url,
     this.title,
     this.worktree,
@@ -47,6 +50,9 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required String folder,
     required String branch,
     required String baseBranch,
+    String? repository,
+    String? baseRef,
+    String? uncommitted,
     String? url,
     String? title,
     String? worktree,
@@ -68,6 +74,9 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
       folder: jsonSerialization['folder'] as String,
       branch: jsonSerialization['branch'] as String,
       baseBranch: jsonSerialization['baseBranch'] as String,
+      repository: jsonSerialization['repository'] as String?,
+      baseRef: jsonSerialization['baseRef'] as String?,
+      uncommitted: jsonSerialization['uncommitted'] as String?,
       url: jsonSerialization['url'] as String?,
       title: jsonSerialization['title'] as String?,
       worktree: jsonSerialization['worktree'] as String?,
@@ -102,15 +111,33 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// of the folder the chat started in, which its folders' paths run
   /// from (S130), where nothing is written; for a PR, the server's
   /// clone of its repository, `reviews/<host>/<owner>/<repository>` in
-  /// the data directory.
+  /// the data directory; for a local branch (S283), the worktree it's
+  /// checked out in, else the server's clone of its repository,
+  /// `reviews/local/<key>/<repository>`, which borrows its objects.
   String folder;
 
-  /// The branch it follows: the chat's, or the PR's head branch.
+  /// The branch it follows: the chat's, the PR's head branch, or the
+  /// local one named.
   String branch;
 
   /// The branch it's against: the repository's default branch, or the
-  /// PR's base branch.
+  /// PR's base branch; a local branch's `--base`, as given.
   String baseBranch;
+
+  /// A local branch's repository (S283): its common git folder, which
+  /// every worktree of it shares, and which keys it with [branch].
+  String? repository;
+
+  /// A local branch's base as `--base` named it, as `upstream/main`,
+  /// read again at each read; null for its repository's default
+  /// branch, as a chat's work's base is found (L240).
+  String? baseRef;
+
+  /// What isn't committed where a local branch is checked out, one
+  /// commit over [head] in the server's own store, as a chat's folder's
+  /// ([ReviewFolder.uncommitted]); null for nothing, or a branch checked
+  /// out nowhere.
+  String? uncommitted;
 
   /// A PR's URL, as `https://github.com/acme/rocket-sled/pull/7`.
   String? url;
@@ -118,7 +145,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// A PR's title, as GitHub gives it; a team's, The team's work (S131).
   String? title;
 
-  /// A PR's worktree at its head, in the server's clone's `.ruddr/`.
+  /// A PR's worktree at its head, in the server's clone's `.ruddr/`;
+  /// a local branch's there, while it's checked out nowhere (S283).
   String? worktree;
 
   /// Where its changes start: the commit where its branch left the one
@@ -158,6 +186,9 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? folder,
     String? branch,
     String? baseBranch,
+    String? repository,
+    String? baseRef,
+    String? uncommitted,
     String? url,
     String? title,
     String? worktree,
@@ -178,6 +209,9 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'folder': folder,
       'branch': branch,
       'baseBranch': baseBranch,
+      if (repository != null) 'repository': repository,
+      if (baseRef != null) 'baseRef': baseRef,
+      if (uncommitted != null) 'uncommitted': uncommitted,
       if (url != null) 'url': url,
       if (title != null) 'title': title,
       if (worktree != null) 'worktree': worktree,
@@ -233,6 +267,9 @@ class _ReviewImpl extends Review {
     required String folder,
     required String branch,
     required String baseBranch,
+    String? repository,
+    String? baseRef,
+    String? uncommitted,
     String? url,
     String? title,
     String? worktree,
@@ -249,6 +286,9 @@ class _ReviewImpl extends Review {
          folder: folder,
          branch: branch,
          baseBranch: baseBranch,
+         repository: repository,
+         baseRef: baseRef,
+         uncommitted: uncommitted,
          url: url,
          title: title,
          worktree: worktree,
@@ -271,6 +311,9 @@ class _ReviewImpl extends Review {
     String? folder,
     String? branch,
     String? baseBranch,
+    Object? repository = _Undefined,
+    Object? baseRef = _Undefined,
+    Object? uncommitted = _Undefined,
     Object? url = _Undefined,
     Object? title = _Undefined,
     Object? worktree = _Undefined,
@@ -288,6 +331,9 @@ class _ReviewImpl extends Review {
       folder: folder ?? this.folder,
       branch: branch ?? this.branch,
       baseBranch: baseBranch ?? this.baseBranch,
+      repository: repository is String? ? repository : this.repository,
+      baseRef: baseRef is String? ? baseRef : this.baseRef,
+      uncommitted: uncommitted is String? ? uncommitted : this.uncommitted,
       url: url is String? ? url : this.url,
       title: title is String? ? title : this.title,
       worktree: worktree is String? ? worktree : this.worktree,
@@ -328,6 +374,21 @@ class ReviewUpdateTable extends _is.UpdateTable<ReviewTable> {
 
   _is.ColumnValue<String, String> baseBranch(String value) => _is.ColumnValue(
     table.baseBranch,
+    value,
+  );
+
+  _is.ColumnValue<String, String> repository(String? value) => _is.ColumnValue(
+    table.repository,
+    value,
+  );
+
+  _is.ColumnValue<String, String> baseRef(String? value) => _is.ColumnValue(
+    table.baseRef,
+    value,
+  );
+
+  _is.ColumnValue<String, String> uncommitted(String? value) => _is.ColumnValue(
+    table.uncommitted,
     value,
   );
 
@@ -404,6 +465,18 @@ class ReviewTable extends _is.Table<int?> {
       'baseBranch',
       this,
     );
+    repository = _is.ColumnString(
+      'repository',
+      this,
+    );
+    baseRef = _is.ColumnString(
+      'baseRef',
+      this,
+    );
+    uncommitted = _is.ColumnString(
+      'uncommitted',
+      this,
+    );
     url = _is.ColumnString(
       'url',
       this,
@@ -453,15 +526,33 @@ class ReviewTable extends _is.Table<int?> {
   /// of the folder the chat started in, which its folders' paths run
   /// from (S130), where nothing is written; for a PR, the server's
   /// clone of its repository, `reviews/<host>/<owner>/<repository>` in
-  /// the data directory.
+  /// the data directory; for a local branch (S283), the worktree it's
+  /// checked out in, else the server's clone of its repository,
+  /// `reviews/local/<key>/<repository>`, which borrows its objects.
   late final _is.ColumnString folder;
 
-  /// The branch it follows: the chat's, or the PR's head branch.
+  /// The branch it follows: the chat's, the PR's head branch, or the
+  /// local one named.
   late final _is.ColumnString branch;
 
   /// The branch it's against: the repository's default branch, or the
-  /// PR's base branch.
+  /// PR's base branch; a local branch's `--base`, as given.
   late final _is.ColumnString baseBranch;
+
+  /// A local branch's repository (S283): its common git folder, which
+  /// every worktree of it shares, and which keys it with [branch].
+  late final _is.ColumnString repository;
+
+  /// A local branch's base as `--base` named it, as `upstream/main`,
+  /// read again at each read; null for its repository's default
+  /// branch, as a chat's work's base is found (L240).
+  late final _is.ColumnString baseRef;
+
+  /// What isn't committed where a local branch is checked out, one
+  /// commit over [head] in the server's own store, as a chat's folder's
+  /// ([ReviewFolder.uncommitted]); null for nothing, or a branch checked
+  /// out nowhere.
+  late final _is.ColumnString uncommitted;
 
   /// A PR's URL, as `https://github.com/acme/rocket-sled/pull/7`.
   late final _is.ColumnString url;
@@ -469,7 +560,8 @@ class ReviewTable extends _is.Table<int?> {
   /// A PR's title, as GitHub gives it; a team's, The team's work (S131).
   late final _is.ColumnString title;
 
-  /// A PR's worktree at its head, in the server's clone's `.ruddr/`.
+  /// A PR's worktree at its head, in the server's clone's `.ruddr/`;
+  /// a local branch's there, while it's checked out nowhere (S283).
   late final _is.ColumnString worktree;
 
   /// Where its changes start: the commit where its branch left the one
@@ -504,6 +596,9 @@ class ReviewTable extends _is.Table<int?> {
     folder,
     branch,
     baseBranch,
+    repository,
+    baseRef,
+    uncommitted,
     url,
     title,
     worktree,

@@ -22,10 +22,27 @@ class ReviewsEndpoint extends Endpoint {
 
   /// `ruddr review open [<PR URL>]`: opens the review of the PR at [url],
   /// or with none of the caller's work, on the caller's chat, and asks you
-  /// to look at it (S130). Returns the CLI's line, as
-  /// `review-picker · review`.
-  Future<String> openFor(Session session, String token, String? url) =>
-      RuddrServices.reviews.openFor(token, url);
+  /// to look at it (S130). With [branch] or [repo], `--branch <name>`,
+  /// `--repo <path>`, of that local branch instead (S283), of the
+  /// repository the CLI runs in, at [cwd], or of the one at [repo], or of
+  /// the branch checked out there, against [base], `--base <ref>`, when
+  /// given. Returns the CLI's line, as `review-picker · review`.
+  Future<String> openFor(
+    Session session,
+    String token,
+    String? url, {
+    String? cwd,
+    String? branch,
+    String? repo,
+    String? base,
+  }) => RuddrServices.reviews.openFor(
+    token,
+    url,
+    cwd: cwd,
+    branch: branch,
+    repo: repo,
+    base: base,
+  );
 
   /// Project [projectId]'s work, as Code's Work lists it (S130): a
   /// snapshot of its rows, a chat's work, a team's or a PR's review each,

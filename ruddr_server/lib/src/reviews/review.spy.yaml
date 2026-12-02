@@ -16,18 +16,34 @@ fields:
   ### of the folder the chat started in, which its folders' paths run
   ### from (S130), where nothing is written; for a PR, the server's
   ### clone of its repository, `reviews/<host>/<owner>/<repository>` in
-  ### the data directory.
+  ### the data directory; for a local branch (S283), the worktree it's
+  ### checked out in, else the server's clone of its repository,
+  ### `reviews/local/<key>/<repository>`, which borrows its objects.
   folder: String
-  ### The branch it follows: the chat's, or the PR's head branch.
+  ### The branch it follows: the chat's, the PR's head branch, or the
+  ### local one named.
   branch: String
   ### The branch it's against: the repository's default branch, or the
-  ### PR's base branch.
+  ### PR's base branch; a local branch's `--base`, as given.
   baseBranch: String
+  ### A local branch's repository (S283): its common git folder, which
+  ### every worktree of it shares, and which keys it with [branch].
+  repository: String?
+  ### A local branch's base as `--base` named it, as `upstream/main`,
+  ### read again at each read; null for its repository's default
+  ### branch, as a chat's work's base is found (L240).
+  baseRef: String?
+  ### What isn't committed where a local branch is checked out, one
+  ### commit over [head] in the server's own store, as a chat's folder's
+  ### ([ReviewFolder.uncommitted]); null for nothing, or a branch checked
+  ### out nowhere.
+  uncommitted: String?
   ### A PR's URL, as `https://github.com/acme/rocket-sled/pull/7`.
   url: String?
   ### A PR's title, as GitHub gives it; a team's, The team's work (S131).
   title: String?
-  ### A PR's worktree at its head, in the server's clone's `.ruddr/`.
+  ### A PR's worktree at its head, in the server's clone's `.ruddr/`;
+  ### a local branch's there, while it's checked out nowhere (S283).
   worktree: String?
   ### Where its changes start: the commit where its branch left the one
   ### it's against (their merge base), as GitHub diffs a PR.
