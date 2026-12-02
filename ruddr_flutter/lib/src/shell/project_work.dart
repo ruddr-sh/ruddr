@@ -118,6 +118,15 @@ class CodeSwitch extends ConsumerWidget {
   );
 }
 
+/// Why a row of the work waits on you, as its line says it
+/// ([workWhatOf]), and a chat's row's card its review (A188): its agent
+/// asks you to check its work, or answered your note; on the [phone],
+/// shorter.
+String workWaitsWords(WorkWaits waits, {bool phone = false}) => switch (waits) {
+  WorkWaits.ask => phone ? 'asks you to check' : 'asks you to check its work',
+  WorkWaits.answer => 'answered your note',
+};
+
 /// What a row of the work says after its name (round 3 of design page 4,
 /// `.wr .l1`): a chat's its agent, [agent] by its name, as Claude; a
 /// team's that it is one, with
@@ -128,8 +137,7 @@ class CodeSwitch extends ConsumerWidget {
 /// the [phone], a row that waits says why alone, and shorter.
 String workWhatOf(WorkRow row, Chat chat, String agent, {bool phone = false}) {
   final waits = switch (row.waits) {
-    WorkWaits.ask => phone ? 'asks you to check' : 'asks you to check its work',
-    WorkWaits.answer => 'answered your note',
+    final waits? => workWaitsWords(waits, phone: phone),
     null => null,
   };
   if (phone && waits != null) return waits;

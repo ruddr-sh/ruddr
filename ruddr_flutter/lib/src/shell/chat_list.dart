@@ -1134,13 +1134,19 @@ class ChatRow extends HookConsumerWidget {
                                   fontSize: sizes.rowText,
                                   child: switch ((reads, waits.lead)) {
                                     // What it goes on with, in Focus's Not
-                                    // blocking.
-                                    (RowReads.notBlocking, _) => Text(
-                                      goesOnWordsOf(waits.notBlocking),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: lineStyle,
-                                    ),
+                                    // blocking; a review that waits adds
+                                    // no words, the line staying as it is
+                                    // (the owner, 2026-12-01; A188).
+                                    (RowReads.notBlocking, _)
+                                        when waits.notBlocking.any(
+                                          (entry) => entry.review == null,
+                                        ) =>
+                                      Text(
+                                        goesOnWordsOf(waits.notBlocking),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: lineStyle,
+                                      ),
                                     // The oldest thing that needs you.
                                     (_, final Need need) => Text(
                                       askWords(

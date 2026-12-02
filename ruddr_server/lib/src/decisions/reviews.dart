@@ -299,8 +299,44 @@ final class ReviewService {
   Stream<WorkEvent> work(int projectId) => _work.watch(projectId);
 
   /// Review [pageId] moved: its row of its project's work is read again
-  /// (S130).
-  void _workMoved(int pageId) => _work.moved(pageId);
+  /// (S130), and its page is told again once why it waits on you moved
+  /// ([_waitsMoved]).
+  void _workMoved(int pageId) {
+    _work.moved(pageId);
+    _waitsMoved(pageId);
+  }
+
+  /// Each review's page's tell of why it waits on you, under way, by its
+  /// page: one after another, so the last tells it as it stands.
+  final _waitsTold = <int, Future<void>>{};
+
+  /// Tells review [pageId]'s page again, to every app following the pages,
+  /// once why it waits on you, or since when, moved ([_waitsOf]; A188), as
+  /// its row in Code's Work moves with it.
+  void _waitsMoved(int pageId) {
+    if (_closed) return;
+    final told = (_waitsTold[pageId] ?? Future<void>.value())
+        .then((_) async {
+          final page = _pages._rows[pageId];
+          if (_closed || page == null) return;
+          final waits = await _pageWaitsOf(page);
+          if (waits?.why == page.waits && waits?.since == page.waitsSince) {
+            return;
+          }
+          await _decisions._write(() async {
+            if (_pages._rows[pageId] case final page?) await _pages._told(page);
+          });
+        })
+        .catchError((Object error) {
+          _decisions._log('could not tell review $pageId\'s page: $error');
+        });
+    _waitsTold[pageId] = told;
+    unawaited(
+      told.whenComplete(() {
+        if (_waitsTold[pageId] == told) _waitsTold.remove(pageId);
+      }),
+    );
+  }
 
   /// How many files' blames run at once.
   static const _blamesAtOnce = 4;
@@ -371,7 +407,13 @@ final class ReviewService {
       }
       _chatMoves = agents.chatChanges.listen(_chatMoved);
       _turns = agents.watchFleet().listen(_turned);
+      // The decisions start before the agents read their chats, as the
+      // server starts: each review's page is summed again once they are.
+      if (!agents.isLoaded) {
+        unawaited(agents.loaded.then((_) => _waitsLoaded(), onError: (_) {}));
+      }
     }
+    _waitsLoaded();
     _unitMoves = _decisions.teamUnits?.changes.listen(_unitMoved);
   }
 
@@ -387,6 +429,7 @@ final class ReviewService {
       await follow.stop();
     }
     await _servers.close();
+    await Future.wait([..._waitsTold.values]);
     await _work.close();
     await _github.close();
     await _views.close();
@@ -5021,6 +5064,7 @@ final class ReviewService {
   void _chatMoved(ChatChange change) {
     final chat = change.chat;
     final chatId = chat.id!;
+    _waitsRecounted(chat);
     // A deleted chat's servers go as a paused one's do (S161).
     final rests = change.gone || _rests(chat);
     final rested = _resting[chatId] ?? false;
@@ -5033,6 +5077,49 @@ final class ReviewService {
         );
       }),
     );
+  }
+
+  /// The row of Work each review's page was last summed with
+  /// ([_pageWaitsOf]), by its page: none for one Work lists no row of, as
+  /// a member's, or every one while the chats aren't read yet.
+  final _waitsCounted = <int, String?>{};
+
+  /// Whether each review's page was summed with the chats read
+  /// ([_waitsLoaded]).
+  var _summedLoaded = false;
+
+  /// Whether each review's page is told as Work lists its row: summed with
+  /// the chats read, and none being told again ([_waitsTold]).
+  bool get _waitsSettled => _summedLoaded && _waitsTold.isEmpty;
+
+  /// Once the chats are read, sums each review's page again, once: the
+  /// decisions start before the agents read their chats, as the server
+  /// starts, and Work lists no row of a review until they are
+  /// ([_WorkRows._keyOfReview]). Whichever comes first does it: the chats
+  /// read, or the pages taken for an app ([PageService.watch]).
+  void _waitsLoaded() {
+    if (_summedLoaded || _closed) return;
+    if (!(_decisions.agents?.isLoaded ?? true)) return;
+    _summedLoaded = true;
+    _waitsRecounted();
+  }
+
+  /// Tells again the page of each review of [chat]'s, or of its project,
+  /// whose row in Work isn't the one it was summed with ([_waitsCounted];
+  /// A188), as a chat's team, project, archive or delete moves it; every
+  /// review's for no [chat] ([_waitsLoaded]).
+  void _waitsRecounted([Chat? chat]) {
+    for (final MapEntry(key: pageId, value: page) in _pages._rows.entries) {
+      if (page.kind != PageKind.review) continue;
+      if (chat != null &&
+          page.chatId != chat.id &&
+          page.projectId != chat.projectId) {
+        continue;
+      }
+      if (_work._keyOfReview(pageId) != _waitsCounted[pageId]) {
+        _waitsMoved(pageId);
+      }
+    }
   }
 
   /// Who chat [chatId]'s reviews are among their language servers'
@@ -5799,13 +5886,13 @@ final class ReviewService {
   /// generated code's left out (S160), and the lines they add and remove,
   /// a folded change's as numstat counts them (S202);
   /// whether a change of theirs is left to mark, or a commit came since
-  /// your review; and whether a note's answer waits unread. From the review
+  /// your review; and why it waits on you ([_waitsOf]). From the review
   /// as it was last read; else from its diffs and your marks, never blamed,
   /// as blame stays for the review's own reading, and kept nowhere.
   ///
   /// Throws [AgentException] `invalid` when git can't read it.
   Future<_WorkCount> _workCountOf(int pageId) => _inReview(pageId, () async {
-    final unread = await _answerUnread(pageId);
+    final waits = await _waitsOf(_pages._rows[pageId]!);
     var files = 0;
     var added = 0;
     var removed = 0;
@@ -5844,7 +5931,7 @@ final class ReviewService {
         left:
             state.since.isNotEmpty ||
             state.files.any((file) => file.group == ReviewGroup.toReview),
-        unread: unread,
+        waits: waits,
       );
     }
     final row = _rows[pageId]!;
@@ -5917,7 +6004,7 @@ final class ReviewService {
       added: added,
       removed: removed,
       left: left,
-      unread: unread,
+      waits: waits,
     );
   });
 
@@ -6535,18 +6622,63 @@ final class ReviewService {
     }
   });
 
-  /// Whether a note of review [pageId]'s holds its agent's answer you
-  /// haven't read (S130), its lines in the review now or not, or one on
-  /// the review itself (S206): its row in Code's Work waits on you while
-  /// one does.
-  Future<bool> _answerUnread(int pageId) async {
-    final page = _pages._rows[pageId]!;
+  /// Why the review of [page] waits on you, and since when, as its row in
+  /// Code's Work and its page both say it (S130; A188): its agent asked
+  /// you to look (`ruddr review open`) later than you last opened it, from
+  /// its ask; else a note holds its agent's answer you haven't read, its
+  /// lines in the review now or not, or one on the review itself (S206),
+  /// from the oldest such answer. Null while nothing waits, and for a page
+  /// with no review.
+  Future<_Waits?> _waitsOf(Page page) async {
+    final review = _rows[page.id];
+    if (review == null) return null;
+    if (review.askedAt case final asked?
+        when review.openedAt == null || asked.isAfter(review.openedAt!)) {
+      return (why: WorkWaits.ask, since: asked);
+    }
     final thread = await _pages._threadOf(page);
     final unread = PageService._unreadIn(thread, page).toSet();
-    return [
+    DateTime? since;
+    for (final note in [
       for (final note in _notesIn(thread)) note.id,
       ..._notesOnItselfIn(thread),
-    ].any((note) => unread.contains(note) && _agentSaidLast(thread, note));
+    ]) {
+      if (!unread.contains(note) || !_agentSaidLast(thread, note)) continue;
+      if (_answeredAt(thread, note) case final at?
+          when since == null || at.isBefore(since)) {
+        since = at;
+      }
+    }
+    return since == null ? null : (why: WorkWaits.answer, since: since);
+  }
+
+  /// Why the review of [page] waits on you, as its page says it
+  /// ([_waitsOf]; A188), while Work lists a row of it
+  /// ([_WorkRows._keyOfReview]): a member's review, or a dropped one, waits
+  /// on no one, as Work and a chat's Code door count none.
+  Future<_Waits?> _pageWaitsOf(Page page) async {
+    final key = _work._keyOfReview(page.id!);
+    _waitsCounted[page.id!] = key;
+    return key == null ? null : await _waitsOf(page);
+  }
+
+  /// When its agent last said its word in [note]'s thread, as [thread]
+  /// holds it: its reply, or its draft for GitHub (S258); null for none.
+  static DateTime? _answeredAt(
+    List<Map<String, Object?>> thread,
+    String note,
+  ) {
+    final gone = PageService._deletedIn(thread);
+    DateTime? at;
+    for (final entry in thread) {
+      if (gone.contains(entry['id']) ||
+          entry['note'] != note ||
+          !PageService._agentSaid(entry)) {
+        continue;
+      }
+      if (entry['at'] case final String said) at = DateTime.parse(said);
+    }
+    return at;
   }
 
   /// The ids of the notes on the review itself of a review's [thread]
@@ -7266,14 +7398,18 @@ typedef _Blamed = ({Map<int, String> added, Map<int, String> removed});
 /// What Code's Work counts of a review (S159; [ReviewService._workCountOf]):
 /// its files and their lines added and removed, generated code's left out;
 /// whether a change is left to mark or a commit came since your review;
-/// and whether a note's answer waits unread.
+/// and why it waits on you ([ReviewService._waitsOf]).
 typedef _WorkCount = ({
   int files,
   int added,
   int removed,
   bool left,
-  bool unread,
+  _Waits? waits,
 });
+
+/// Why a review waits on you, and since when (A188;
+/// [ReviewService._waitsOf]).
+typedef _Waits = ({WorkWaits why, DateTime since});
 
 /// A note on a review's lines, as its thread keeps it.
 typedef _LinesNote = ({

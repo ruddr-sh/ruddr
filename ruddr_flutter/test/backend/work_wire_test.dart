@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/model/project.dart';
+import 'package:ruddr_flutter/src/model/review.dart' show ReviewGroup;
 import 'package:ruddr_flutter/src/model/work.dart';
 
 import '../support/fake_api.dart';
@@ -103,6 +104,40 @@ void main() {
         'team:3, team, chat 3, page null, faces 3 32, herdr projects, A110, S125, 61 +3100 -240, toReview',
       ]);
     });
+
+    test(
+      "when its snapshot comes with Optimizer's row waiting on you for its agent's answer to your note, "
+      'then the app has the row waiting on you for that answer.',
+      () async {
+        api.workStreams[herdr]!.last.add(
+          wire.WorkEvent(
+            kind: wire.WorkEventKind.snapshot,
+            rows: [
+              wire.WorkRow(
+                key: 'chat:31',
+                kind: wire.WorkRowKind.chat,
+                chatId: 31,
+                pageId: 41,
+                faces: [31],
+                folders: [],
+                units: [],
+                files: 4,
+                added: 219,
+                removed: 1,
+                group: wire.ReviewGroup.waitingOnYou,
+                waits: wire.WorkWaits.answer,
+              ),
+            ],
+          ),
+        );
+        final row = (await work.next).rows.single;
+
+        expect(
+          (row.group, row.waits),
+          (ReviewGroup.waitingOnYou, WorkWaits.answer),
+        );
+      },
+    );
 
     test('when its snapshot comes, empty, '
         'then the app has no row, not read yet.', () async {

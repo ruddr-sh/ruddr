@@ -7,6 +7,7 @@ import 'chat.dart';
 import 'decision.dart' show topicLabelOf;
 import 'project.dart';
 import 'shortcuts.dart';
+import 'work.dart' show WorkWaits;
 
 /// A page's id: its row's on the server.
 extension type const PageId(int value) {}
@@ -75,6 +76,8 @@ class AgentPage {
     this.sentUpTo = 0,
     this.watchedUpTo = 0,
     this.droppedAt,
+    this.waitsOnYou,
+    this.waitsOnYouSince,
   });
 
   final PageId id;
@@ -147,6 +150,15 @@ class AgentPage {
   /// Whether its agent dropped it ([droppedAt]).
   bool get dropped => droppedAt != null;
 
+  /// A review's: why it waits on you, as its row in Code's Work says it
+  /// (A188): its agent asks you to check its work, or answered your note.
+  /// Null while nothing waits, and for a file's page.
+  final WorkWaits? waitsOnYou;
+
+  /// Since when a review has waited on you ([waitsOnYou]): its agent's
+  /// ask, or the oldest answer you haven't read.
+  final DateTime? waitsOnYouSince;
+
   /// Whether your note or write numbered [number] on it waits to be sent,
   /// as the server holds it (S81's `_waits`): its notes go together, it came
   /// after the last Send notes, and its agent wasn't given it.
@@ -179,6 +191,8 @@ class AgentPage {
     int? sentUpTo,
     int? watchedUpTo,
     ValueGetter<DateTime?>? droppedAt,
+    ValueGetter<WorkWaits?>? waitsOnYou,
+    ValueGetter<DateTime?>? waitsOnYouSince,
   }) => AgentPage(
     id: id,
     project: project,
@@ -195,6 +209,10 @@ class AgentPage {
     sentUpTo: sentUpTo ?? this.sentUpTo,
     watchedUpTo: watchedUpTo ?? this.watchedUpTo,
     droppedAt: droppedAt == null ? this.droppedAt : droppedAt(),
+    waitsOnYou: waitsOnYou == null ? this.waitsOnYou : waitsOnYou(),
+    waitsOnYouSince: waitsOnYouSince == null
+        ? this.waitsOnYouSince
+        : waitsOnYouSince(),
   );
 
   @override
@@ -214,7 +232,9 @@ class AgentPage {
       other.notes == notes &&
       other.sentUpTo == sentUpTo &&
       other.watchedUpTo == watchedUpTo &&
-      other.droppedAt == droppedAt;
+      other.droppedAt == droppedAt &&
+      other.waitsOnYou == waitsOnYou &&
+      other.waitsOnYouSince == waitsOnYouSince;
 
   @override
   int get hashCode => Object.hash(
@@ -233,6 +253,8 @@ class AgentPage {
     sentUpTo,
     watchedUpTo,
     droppedAt,
+    waitsOnYou,
+    waitsOnYouSince,
   );
 
   @override

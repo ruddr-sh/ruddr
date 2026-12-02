@@ -267,6 +267,33 @@ final class _WorkRows {
     );
   }
 
+  /// The key of the row of its project's work that review [pageId] is,
+  /// as [_keysOf] lists them and [_chatRow] reads them (A188): a PR's
+  /// review's own; a chat's work's ([ReviewService._workOf]), its chat's;
+  /// a team's ([ReviewService._teamOf]), its team's. Null for one Work
+  /// lists no row of: one dropped, a member's, an archived or deleted
+  /// chat's, or one its chat's row doesn't read.
+  String? _keyOfReview(int pageId) {
+    final page = _reviews._pages._rows[pageId];
+    final review = _reviews._rows[pageId];
+    if (page == null || review == null || page.droppedAt != null) return null;
+    if (review.source == ReviewSource.pr) return 'pr:$pageId';
+    final agents = _decisions.agents;
+    final chat = agents?.chat(page.chatId);
+    if (agents == null ||
+        chat == null ||
+        chat.projectId != page.projectId ||
+        chat.deletedAt != null ||
+        agents.rowOf(page.chatId)?.archivedAt != null) {
+      return null;
+    }
+    final key = _keyOfChat(chat);
+    final read = key == 'team:${page.chatId}'
+        ? _reviews._teamOf(page.chatId)
+        : _reviews._workOf(page.chatId);
+    return key != null && read == pageId ? key : null;
+  }
+
   /// The key of [chat]'s row: its team's when it coordinates members,
   /// its own else; null for a member's, which has none.
   String? _keyOfChat(Chat chat) {
@@ -529,7 +556,6 @@ final class _WorkRows {
         ),
       ],
       title: review.title,
-      review: review,
       count: await _reviews._workCountOf(pageId),
       at: review.askedAt,
     );
@@ -565,7 +591,6 @@ final class _WorkRows {
               uncommitted: folder.uncommitted != null,
             ),
         ],
-        review: review,
         count: count,
         at: _latest([
           review.askedAt,
@@ -684,7 +709,6 @@ final class _WorkRows {
               in _reviews._unitViews(pageId) ?? const <ReviewUnitView>[])
             unit.name,
         ],
-        review: review,
         count: count,
         at: _latest([review.askedAt, done]),
       );
@@ -801,10 +825,9 @@ final class _WorkRows {
 
   /// A row read from its review, as Code's Work counts it ([count]; S159):
   /// its files and their lines, generated code's left out, and its group.
-  /// Waiting on you, its agent's ask later than your last open, or a note's
-  /// answer you haven't read, its lines in the review or not; To review, a
-  /// change you haven't marked, or a commit since your review; Reviewed,
-  /// else.
+  /// Waiting on you, as its review's page says it too
+  /// ([ReviewService._waitsOf]); To review, a change you haven't marked, or
+  /// a commit since your review; Reviewed, else.
   WorkRow _rowOf({
     required String key,
     required WorkRowKind kind,
@@ -814,19 +837,10 @@ final class _WorkRows {
     required List<WorkFolder> folders,
     List<String> units = const [],
     String? title,
-    required Review review,
     required _WorkCount count,
     required DateTime? at,
   }) {
-    final asked =
-        review.askedAt != null &&
-        (review.openedAt == null || review.askedAt!.isAfter(review.openedAt!));
-    // Why it waits on you (A115): its ask first.
-    final waits = asked
-        ? WorkWaits.ask
-        : count.unread
-        ? WorkWaits.answer
-        : null;
+    final waits = count.waits?.why;
     final group = waits != null
         ? ReviewGroup.waitingOnYou
         : count.left

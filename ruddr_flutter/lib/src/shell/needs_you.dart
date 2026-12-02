@@ -21,12 +21,14 @@ import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'chat_avatar.dart';
 import 'chat_list.dart';
+import 'chat_menu.dart' show chatActionsProvider;
 import 'decisions_state.dart';
 import 'message_text.dart';
 import 'open_chat.dart';
 import 'open_item.dart';
 import 'page_card.dart' show openPageAt;
 import 'pages_state.dart';
+import 'project_work.dart' show workWaitsWords;
 import 'rail_choices.dart';
 import 'team.dart';
 import 'time.dart';
@@ -107,19 +109,31 @@ class Need {
       Object.hash(chat.id, approval?.id, notBlocking, Object.hashAll(entries));
 }
 
-/// One of a chat's rows' entries: a decision, or a page with its
+/// One of a chat's rows' entries: a decision, a page with its
 /// [questions], however many, as one (decisions.md, *Questions as decisions
-/// on the page*).
+/// on the page*), or a review that waits on you, which goes on without you
+/// (review.md, *A review that waits on you*; A188).
 @immutable
 class NeedEntry {
   const NeedEntry.decision(ListedDecision this.decision)
     : page = null,
+      review = null,
       questions = const [];
 
-  const NeedEntry.page(AgentPage this.page, this.questions) : decision = null;
+  const NeedEntry.page(AgentPage this.page, this.questions)
+    : decision = null,
+      review = null;
+
+  const NeedEntry.review(AgentPage this.review)
+    : decision = null,
+      page = null,
+      questions = const [];
 
   final ListedDecision? decision;
   final AgentPage? page;
+
+  /// The review's page, whose [AgentPage.waitsOnYou] says why it waits.
+  final AgentPage? review;
 
   /// The page's questions it stands for, in the order they were opened.
   final List<ListedDecision> questions;
@@ -130,26 +144,50 @@ class NeedEntry {
     null => [for (final listed in questions) listed.decision],
   };
 
-  /// When it was asked, when that is known: a page's, its first question.
-  DateTime? get since => decisions
-      .map((decision) => decision.openedAt)
-      .nonNulls
-      .fold(
-        null,
-        (DateTime? first, at) =>
-            first == null || at.isBefore(first) ? at : first,
-      );
+  /// When it was asked, when that is known: a page's, its first question;
+  /// a review's, since when it has waited on you.
+  DateTime? get since => switch (review) {
+    final review? => review.waitsOnYouSince,
+    null =>
+      decisions
+          .map((decision) => decision.openedAt)
+          .nonNulls
+          .fold(
+            null,
+            (DateTime? first, at) =>
+                first == null || at.isBefore(first) ? at : first,
+          ),
+  };
+
+  /// What a row and its card show of [review]: which review it is, its
+  /// chat, its title, and why and since when it waits; a change of
+  /// anything else of its page changes no row.
+  static Object? _shownOf(AgentPage? review) => switch (review) {
+    final review? => (
+      review.id,
+      review.chat,
+      review.titleLabel,
+      review.waitsOnYou,
+      review.waitsOnYouSince,
+    ),
+    null => null,
+  };
 
   @override
   bool operator ==(Object other) =>
       other is NeedEntry &&
       other.decision == decision &&
       other.page?.id == page?.id &&
+      _shownOf(other.review) == _shownOf(review) &&
       listEquals(other.questions, questions);
 
   @override
-  int get hashCode =>
-      Object.hash(decision, page?.id, Object.hashAll(questions));
+  int get hashCode => Object.hash(
+    decision,
+    page?.id,
+    _shownOf(review),
+    Object.hashAll(questions),
+  );
 }
 
 /// What Needs you lists (shell.md, *Needs you is what blocks*; round 2 of
@@ -184,7 +222,8 @@ List<Need> needsOf(
 /// rlist 3): a row for each chat with decisions and checks its agent goes
 /// on without, the chat with the newest first; with [pages], a page's
 /// questions count once, as the page, those asked in its topic among them
-/// ([pageOfTopic]).
+/// ([pageOfTopic]), and each review that waits on you counts once on its
+/// chat's row (review.md, *A review that waits on you*; A188).
 List<Need> notBlockingOf(
   List<Chat> chats,
   List<ListedDecision> decisions, [
@@ -199,7 +238,8 @@ List<Need> notBlockingOf(
 /// those of a page's topic as one entry, the page's (needs-you/p2 E, n17:
 /// a page is its topic's). One you answered, or
 /// wrote to, waits on its agent, out of both lists, until it replies
-/// (design page 2's round 2).
+/// (design page 2's round 2). Not blocking's rows hold [pages]' reviews
+/// that wait on you too, each one entry ([reviewsWaitingIn]).
 List<Need> _chatNeeds(
   List<Chat> chats,
   List<ListedDecision> decisions,
@@ -214,6 +254,16 @@ List<Need> _chatNeeds(
     if (own == null) continue;
     final chat = listedChatOf(own, chats);
     rows.putIfAbsent(chat.id, () => (chat, [])).$2.add(listed);
+  }
+  final reviews = <ChatId, List<NeedEntry>>{};
+  if (state == DecisionState.notBlocking) {
+    for (final review in reviewsWaitingIn(pages ?? const [])) {
+      final own = byId[review.chat];
+      if (own == null) continue;
+      final chat = listedChatOf(own, chats);
+      rows.putIfAbsent(chat.id, () => (chat, []));
+      (reviews[chat.id] ??= []).add(NeedEntry.review(review));
+    }
   }
   int oldestFirst(NeedEntry a, NeedEntry b) => switch ((a.since, b.since)) {
     (final a?, final b?) => a.compareTo(b),
@@ -235,11 +285,20 @@ List<Need> _chatNeeds(
             page == null
                 ? NeedEntry.decision(questions.single)
                 : NeedEntry.page(page, questions),
+          ...?reviews[chat.id],
         ], oldestFirst),
         notBlocking: state == DecisionState.notBlocking,
       ),
   ];
 }
+
+/// The reviews of [pages] that wait on you (review.md, *A review that
+/// waits on you*; A188): those whose answers or ask wait for you, as the
+/// server says ([AgentPage.waitsOnYou]), but one its agent dropped.
+List<AgentPage> reviewsWaitingIn(List<AgentPage> pages) => [
+  for (final page in pages)
+    if (page.review && !page.dropped && page.waitsOnYou != null) page,
+];
 
 /// A chat's [entries] the newest first, as its card lists them, one whose
 /// time isn't known after those whose is (the owner, 2026-11-14: "Sort
@@ -359,6 +418,14 @@ String goesOnWordsOf(List<NeedEntry> entries) {
     (final goes?, _) => '$goes, and $checked',
   };
 }
+
+/// Why [review] waits on you, as its row in Code's Work says it
+/// ([workWaitsWords]): its agent asks you to check its work, or answered
+/// your note.
+String reviewWaitsWords(AgentPage review) => switch (review.waitsOnYou) {
+  final waits? => workWaitsWords(waits),
+  null => '',
+};
 
 /// What waits on you on one chat's row (shell.md, *What waits rides on its
 /// chat's row, and Focus gathers it*; needs-you/p2 E): what needs you, as
@@ -787,7 +854,12 @@ class NeedCard extends HookConsumerWidget {
                 ),
               ),
             ),
-        ] else if (entry.decision ?? entry.questions.single case final listed)
+        ] else if (entry.review case final review?)
+          _CardReview(
+            review: review,
+            onOpen: () => opened(() => openReviewWaiting(ref, review)),
+          )
+        else if (entry.decision ?? entry.questions.single case final listed)
           _CardQuestion(
             decision: listed,
             onOpen: () => opened(
@@ -1064,6 +1136,49 @@ class _CardQuestion extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A review that waits on you in a chat's card, under Not blocking, as a
+/// question stands there (review.md, *A review that waits on you*; A188):
+/// why it waits, as Code's Work says it, and since when, then that it is a
+/// review and its title, as `Review · measure-tokens`.
+class _CardReview extends StatelessWidget {
+  const _CardReview({required this.review, required this.onOpen});
+
+  final AgentPage review;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final what = reviewWaitsWords(review);
+    return _CardRow(
+      onOpen: onOpen,
+      child: _CardLines(
+        since: review.waitsOnYouSince,
+        what: Text(
+          what.isEmpty ? what : what[0].toUpperCase() + what.substring(1),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontWeight: FontWeight.w500),
+        ),
+        under: Text(
+          'Review · ${review.titleLabel}',
+          style: const TextStyle(fontSize: FontSizes.s),
+        ),
+      ),
+    );
+  }
+}
+
+/// Opens [review], which waits on you, where its chat's Code door holds it
+/// (A156; review.md, *A review that waits on you*): its chat, a member's in
+/// place, then the review beside it, as Review its work in the chat's menu
+/// opens it.
+void openReviewWaiting(WidgetRef ref, AgentPage review) {
+  ref.read(openChatIdProvider.notifier).open(review.chat, fromRail: true);
+  ref
+      .read(chatActionsProvider)
+      .reviewWork(review.chat, page: review.id, expand: false);
 }
 
 /// A stop or an Allow? in a chat's card, before its questions: why it

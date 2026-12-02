@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/work.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart';
 
@@ -47,9 +48,26 @@ ChatWaits waitsOf(List<ListedDecision> decisions, [List<AgentPage>? pages]) =>
 String lineOf(List<ListedDecision> decisions, [List<AgentPage>? pages]) =>
     entryWords(waitsOf(decisions, pages).lead! as NeedEntry);
 
-/// Design pages' one row of Not blocking, of [decisions].
-Need goingOnOf(List<ListedDecision> decisions) =>
-    notBlockingOf([DecisionsPage.designPages], decisions).single;
+/// Design pages' one row of Not blocking, of [decisions], with [pages].
+Need goingOnOf(List<ListedDecision> decisions, [List<AgentPage>? pages]) =>
+    notBlockingOf([DecisionsPage.designPages], decisions, pages).single;
+
+/// Design pages' review of its branch "shell", waiting on you for [waits]
+/// since 14:30 (A188), dropped by its agent at [droppedAt] when given.
+AgentPage designPagesReview(WorkWaits? waits, {DateTime? droppedAt}) =>
+    AgentPage(
+      id: const PageId(90),
+      project: Projects.herdr.id,
+      topic: 'review-shell',
+      chat: DecisionsPage.designPages.id,
+      file: '',
+      latestVersion: 0,
+      kind: PageKind.review,
+      title: 'shell',
+      waitsOnYou: waits,
+      waitsOnYouSince: DateTime(2026, 11, 6, 14, 30),
+      droppedAt: droppedAt,
+    );
 
 void main() {
   test('Given P1 alone waiting on you in Design pages, '
@@ -377,4 +395,62 @@ void main() {
 
     expect(goesOnWordsOf(need.entries), '2 checks');
   });
+
+  test(
+    "Given P1 going on with A without you, and Design pages' review waiting on you, "
+    'when its row of Not blocking is worded, '
+    'then it says it goes on with A, the review adding no words.',
+    () {
+      final need = goingOnOf(
+        [
+          ListedDecision(
+            designPages(
+              1,
+              openedAt: DateTime(2026, 11, 6, 14),
+              state: DecisionState.notBlocking,
+              goesOnWith: 'A',
+            ),
+            'Which bar?',
+          ),
+        ],
+        [designPagesReview(WorkWaits.answer)],
+      );
+
+      expect(goesOnWordsOf(need.entries), 'Goes on with A');
+    },
+  );
+
+  test(
+    "Given Design pages' review waiting on you, its agent having answered your note, and dropped by its agent since, "
+    'when the rows of Not blocking are listed, '
+    'then Design pages has none.',
+    () {
+      final rows = notBlockingOf(
+        [DecisionsPage.designPages],
+        const [],
+        [
+          designPagesReview(
+            WorkWaits.answer,
+            droppedAt: DateTime(2026, 11, 6, 14, 40),
+          ),
+        ],
+      );
+
+      expect(rows, isEmpty);
+    },
+  );
+
+  test(
+    "Given Design pages' review waiting on you, its agent having answered your note, "
+    'when your notes on it are given to its agent, its page changing nothing a row shows, '
+    "then what waits on Design pages' row stays the same.",
+    () {
+      final review = designPagesReview(WorkWaits.answer);
+
+      expect(
+        waitsOf(const [], [review.copyWith(watchedUpTo: 2)]),
+        waitsOf(const [], [review]),
+      );
+    },
+  );
 }

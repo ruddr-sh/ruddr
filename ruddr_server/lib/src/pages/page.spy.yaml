@@ -66,6 +66,15 @@ fields:
   ### Its latest version's `<title>`, read from its folder each time the
   ### row is sent, never kept in its table: null for none.
   title: String?, !persist
+  ### A review's (S115): why it waits on you, as its row in Code's Work
+  ### says it, worked out each time the row is sent, never kept in its
+  ### table (A188): its agent asked you to look since you last opened
+  ### it, or a note's answer is one you haven't read. Null while nothing
+  ### waits, and for a file's page.
+  waits: WorkWaits?, !persist
+  ### Since when a review has waited on you ([waits]): its agent's ask, or
+  ### the oldest answer you haven't read. Null while nothing waits.
+  waitsSince: DateTime?, !persist
 indexes:
   page_topic_idx:
     fields: projectId, topic

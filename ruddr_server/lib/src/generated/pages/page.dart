@@ -14,6 +14,7 @@ import 'dart:async' as _ida;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../pages/page_kind.dart' as _intqx8ga;
 import '../pages/page_notes.dart' as _ia2yxasw;
+import '../reviews/work_waits.dart' as _i1bp5t7n;
 
 /// A page's pointer row (SPEC §6, §25; decisions.md, A page in the app):
 /// the agent's own file in its project's repository, put on its chat by
@@ -40,6 +41,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? sentUpTo,
     this.droppedAt,
     this.title,
+    this.waits,
+    this.waitsSince,
   }) : kind = kind ?? _intqx8ga.PageKind.file,
        seenVersion = seenVersion ?? 0,
        replyUnseen = replyUnseen ?? false,
@@ -66,6 +69,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? sentUpTo,
     DateTime? droppedAt,
     String? title,
+    _i1bp5t7n.WorkWaits? waits,
+    DateTime? waitsSince,
   }) = _PageImpl;
 
   factory Page.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -102,6 +107,14 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['droppedAt']),
       title: jsonSerialization['title'] as String?,
+      waits: jsonSerialization['waits'] == null
+          ? null
+          : _i1bp5t7n.WorkWaits.fromJson(
+              (jsonSerialization['waits'] as String),
+            ),
+      waitsSince: jsonSerialization['waitsSince'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['waitsSince']),
     );
   }
 
@@ -189,6 +202,17 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// row is sent, never kept in its table: null for none.
   String? title;
 
+  /// A review's (S115): why it waits on you, as its row in Code's Work
+  /// says it, worked out each time the row is sent, never kept in its
+  /// table (A188): its agent asked you to look since you last opened
+  /// it, or a note's answer is one you haven't read. Null while nothing
+  /// waits, and for a file's page.
+  _i1bp5t7n.WorkWaits? waits;
+
+  /// Since when a review has waited on you ([waits]): its agent's ask, or
+  /// the oldest answer you haven't read. Null while nothing waits.
+  DateTime? waitsSince;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -214,6 +238,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     int? sentUpTo,
     DateTime? droppedAt = const _is.$UndefinedDateTime(),
     String? title,
+    _i1bp5t7n.WorkWaits? waits,
+    DateTime? waitsSince = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -237,6 +263,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'sentUpTo': sentUpTo,
       if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
       if (title != null) 'title': title,
+      if (waits != null) 'waits': waits?.toJson(),
+      if (waitsSince != null) 'waitsSince': waitsSince?.toJson(),
     };
   }
 
@@ -261,6 +289,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'sentUpTo': sentUpTo,
       if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
       if (title != null) 'title': title,
+      if (waits != null) 'waits': waits?.toJson(),
+      if (waitsSince != null) 'waitsSince': waitsSince?.toJson(),
     };
   }
 
@@ -314,6 +344,8 @@ class _PageImpl extends Page {
     int? sentUpTo,
     DateTime? droppedAt,
     String? title,
+    _i1bp5t7n.WorkWaits? waits,
+    DateTime? waitsSince,
   }) : super._(
          id: id,
          projectId: projectId,
@@ -333,6 +365,8 @@ class _PageImpl extends Page {
          sentUpTo: sentUpTo,
          droppedAt: droppedAt,
          title: title,
+         waits: waits,
+         waitsSince: waitsSince,
        );
 
   /// Returns a shallow copy of this [Page]
@@ -358,6 +392,8 @@ class _PageImpl extends Page {
     int? sentUpTo,
     DateTime? droppedAt = const _is.$UndefinedDateTime(),
     Object? title = _Undefined,
+    Object? waits = _Undefined,
+    DateTime? waitsSince = const _is.$UndefinedDateTime(),
   }) {
     return Page(
       id: id is int? ? id : this.id,
@@ -380,6 +416,10 @@ class _PageImpl extends Page {
           ? this.droppedAt
           : droppedAt,
       title: title is String? ? title : this.title,
+      waits: waits is _i1bp5t7n.WorkWaits? ? waits : this.waits,
+      waitsSince: waitsSince is _is.UndefinedSentinel
+          ? this.waitsSince
+          : waitsSince,
     );
   }
 }

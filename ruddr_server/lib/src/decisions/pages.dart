@@ -89,7 +89,7 @@ final class PageService {
   /// thread's latest entry as [Page.notesReadUpTo], so the replies it holds
   /// read as read. A row behind the latest send its thread holds takes that
   /// send's mark, as a stop between a send's entry and its row's write
-  /// leaves it (S81).
+  /// leaves it (S81). Each is summed ([_summed]) once all are held.
   Future<void> _start(List<Page> rows) async {
     _rows.clear();
     _left.clear();
@@ -120,8 +120,13 @@ final class PageService {
                 columns: (t) => [t.notesReadUpTo, t.sentUpTo, t.droppedAt],
               ),
             );
-      _rows[row.id!] = await _summed(kept);
+      _rows[row.id!] = kept;
       _lastYours[row.id!] = _lastYoursIn(thread);
+    }
+    // Summed once every row is held: whether a review waits on you reads
+    // which of its chat's reviews Work lists (A188).
+    for (final MapEntry(key: id, value: row) in [..._rows.entries]) {
+      _rows[id] = await _summed(row);
     }
     _isRead = true;
   }
@@ -926,7 +931,12 @@ final class PageService {
 
     controller = StreamController<PageEvent>(
       onListen: () async {
-        if (_isRead) return follow();
+        // A review's page waits on you only while Work lists its row, read
+        // from the chats (A188): the pages are taken once each review's
+        // page is summed with the chats read, if they are, and told again
+        // meanwhile, its row and its change never apart.
+        final reviews = _decisions.reviews;
+        if (_isRead && reviews._waitsSettled) return follow();
         try {
           await _decisions._read.future;
         } on Object catch (error, stack) {
@@ -934,6 +944,8 @@ final class PageService {
           await controller.close();
           return;
         }
+        reviews._waitsLoaded();
+        await Future.wait([...reviews._waitsTold.values]);
         if (!cancelled) follow();
       },
       onCancel: () {
@@ -2321,11 +2333,18 @@ final class PageService {
   }
 
   /// [row] with its latest version's `<title>`, read from its folder; a
-  /// review's (S115) its PR's title, else the branch it follows.
+  /// review's (S115) its PR's title, else the branch it follows, and why
+  /// it waits on you, and since when (A188; [ReviewService._waitsOf]).
   Future<Page> _summed(Page row) async {
     if (row.kind == PageKind.review) {
-      final review = _decisions.reviews._rows[row.id];
-      return row.copyWith(title: review?.title ?? review?.branch);
+      final reviews = _decisions.reviews;
+      final review = reviews._rows[row.id];
+      final waits = await reviews._pageWaitsOf(row);
+      return row.copyWith(
+        title: review?.title ?? review?.branch,
+        waits: waits?.why,
+        waitsSince: waits?.since,
+      );
     }
     final file = File(
       '$_directory/${row.folder}/v${row.latestVersion}/files/'

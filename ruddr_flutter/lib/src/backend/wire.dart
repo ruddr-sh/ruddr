@@ -660,8 +660,18 @@ AgentPage? agentPageOf(wire.Page row) => switch (row.id) {
     sentUpTo: row.sentUpTo,
     watchedUpTo: row.watchedUpTo,
     droppedAt: row.droppedAt,
+    waitsOnYou: workWaitsOf(row.waits),
+    waitsOnYouSince: row.waits == null ? null : row.waitsSince,
   ),
   null => null,
+};
+
+/// Why a review waits on you, as the server says it (S131, A188): null
+/// while nothing waits, and for a reason the app doesn't know yet.
+WorkWaits? workWaitsOf(wire.WorkWaits? waits) => switch (waits) {
+  wire.WorkWaits.ask => WorkWaits.ask,
+  wire.WorkWaits.answer => WorkWaits.answer,
+  wire.WorkWaits.unknown || null => null,
 };
 
 /// [version] as the page's panel shows it, with [thread], the page's
@@ -1357,8 +1367,9 @@ ReviewState reviewStateOf(wire.ReviewState state) {
 
 /// [row] of a project's work as its Code lists it (S130): null for a kind
 /// the app doesn't know yet; one of a group it doesn't know stands to
-/// review. Why it waits and whether a team's units have landed come with
-/// S131, which adds them to the row; none until then.
+/// review. Why it waits comes with S131, as a review's page says it too
+/// ([workWaitsOf]; A188); whether a team's units have landed isn't read
+/// yet.
 WorkRow? workRowOf(wire.WorkRow row) {
   final kind = switch (row.kind) {
     wire.WorkRowKind.chat => WorkKind.chat,
@@ -1395,6 +1406,7 @@ WorkRow? workRowOf(wire.WorkRow row) {
       wire.ReviewGroup.reviewed => ReviewGroup.reviewed,
       _ => ReviewGroup.toReview,
     },
+    waits: workWaitsOf(row.waits),
   );
 }
 

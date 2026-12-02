@@ -247,10 +247,12 @@ abstract final class CodeWork {
   ];
 
   /// The backend with herdr's [work] and the chats it names, Design pages'
-  /// review listed, and Brief's opening; herdr's [worktrees] and their
-  /// [files] for Files; the [projects], as the server tells them.
+  /// review listed, and Brief's opening, with any other [pages] listed;
+  /// herdr's [worktrees] and their [files] for Files; the [projects], as
+  /// the server tells them.
   static FakeBackend backend({
     List<WorkRow>? work,
+    List<AgentPage> pages = const [],
     List<FilesWorktree> worktrees = const [],
     List<FilesFile> files = const [],
     List<Project> projects = Projects.all,
@@ -259,7 +261,7 @@ abstract final class CodeWork {
     return FakeBackend(
       chats: chats,
       projects: projects,
-      pages: [ReviewPage.row],
+      pages: [ReviewPage.row, ...pages],
       pageViews: {ReviewPage.id: ReviewPage.viewOf()},
       reviews: {
         ReviewPage.id: review,

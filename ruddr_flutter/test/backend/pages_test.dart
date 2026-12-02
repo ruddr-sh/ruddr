@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/model/work.dart';
 
 import '../support/fake_api.dart';
 import '../support/heard.dart';
@@ -210,6 +211,43 @@ void main() {
               ('decisions-page', DateTime.utc(2026, 11, 6, 14, 40)),
               ('shell', null),
             ],
+          );
+        },
+      );
+
+      test(
+        'when the review of the branch "picker" comes after their snapshot, waiting on you for its answers since 14:05 UTC, '
+        'then the app lists it waiting on you for its answers, since 14:05 UTC.',
+        () async {
+          api.pageLists.last.add(pagesOf([decisionsPageRow(), shellPageRow()]));
+          await lists.next;
+          api.pageLists.last.add(
+            pageChangedTo(
+              wire.Page(
+                id: 4,
+                projectId: 3,
+                topic: 'review-picker',
+                chatId: 3,
+                kind: wire.PageKind.review,
+                file: '',
+                folder: 'pages/3/review-picker',
+                latestVersion: 0,
+                openedAt: DateTime.utc(2026, 11, 6, 13, 50),
+                heldSince: DateTime.utc(2026, 11, 6, 13, 50),
+                title: 'picker',
+                waits: wire.WorkWaits.answer,
+                waitsSince: DateTime.utc(2026, 11, 6, 14, 5),
+              ),
+            ),
+          );
+          final listed = await lists.next;
+
+          expect(
+            [
+              for (final page in listed)
+                if (page.review) (page.waitsOnYou, page.waitsOnYouSince),
+            ],
+            [(WorkWaits.answer, DateTime.utc(2026, 11, 6, 14, 5))],
           );
         },
       );
