@@ -6,39 +6,65 @@
 # server at its start, and on your click at the foot.
 #
 #   start-core.sh [--without-unit] <hc> [<login shell>] [<session>]
+#   start-core.sh --where [<login shell>] [<session>]
 #
 # <hc> is the hc to run, by its full path; <login shell> yours, sh when it's
 # empty; <session> the HC_SESSION its core is named by, none for hc's
 # default, the official one your hc and herdr use. Your home, your name, a
-# bare PATH, the runtime folder hc keeps its socket in, and the session when
-# one is named go in, and your profile adds the rest: nothing of the
+# bare PATH, the folders hc keeps its socket in, the runtime folder and,
+# where none is set, as on macOS, the state folder, and the session when
+# one is named go in, and your profile adds the rest: nothing else of the
 # caller's, which may be the server's or an agent's, reaches the core, whose
 # agents would inherit it (SPEC §15). On a core that runs, hc's start leaves
 # it as it is.
 #
-# hc gives its core a unit of its own where your systemd user manager
-# answers, so it outlives whatever started it. Where none answers, the core
-# would end with its starter: started by the server, the server's next
-# restart, which every install makes, would end every agent. So with none it
-# starts nothing, says why and exits 3. --without-unit starts it anyway, for
-# a test's scratch core, which no user manager serves: the server and the
-# install never pass it.
+# On Linux, hc gives its core a unit of its own where your systemd user
+# manager answers, so it outlives whatever started it. Where none answers,
+# the core would end with its starter: started by the server, the server's
+# next restart, which every install makes, would end every agent. So with
+# none it starts nothing, says why and exits 3. --without-unit starts it
+# anyway, for a test's scratch core, which no user manager serves: the
+# server and the install never pass it. On macOS, as uname names it, hc
+# gives its core a launchd job of its own (S277), with no manager to ask.
+#
+# --where starts nothing: it prints where hc's start would put the core's
+# socket, the variables hc reads it by as your login shell leaves them,
+# one `ruddr-hc:<name>=<value>` line each, empty for one unset. Your profile
+# may name those folders itself, so the server and the install's check ask
+# here for the socket they reach the core on (S277).
 set -eu
 
 anyway=""
-if [ "${1:-}" = --without-unit ]; then
-  anyway=1
+where=""
+while :; do
+  case ${1:-} in
+    --without-unit) anyway=1 ;;
+    --where) where=1 ;;
+    *) break ;;
+  esac
   shift
-fi
-if [ $# -lt 1 ] || [ $# -gt 3 ] || [ -z "$1" ]; then
-  printf '%s\n' "usage: start-core.sh [--without-unit] <hc> [<login shell>] [<session>]" >&2
+done
+usage() {
+  printf '%s\n' "usage: start-core.sh [--without-unit] <hc> [<login shell>] [<session>]" \
+    "       start-core.sh --where [<login shell>] [<session>]" >&2
   exit 2
+}
+if [ -n "$where" ]; then
+  [ $# -le 2 ] || usage
+  hc=""
+  login_shell=${1:-}
+  session=${2:-}
+else
+  if [ $# -lt 1 ] || [ $# -gt 3 ] || [ -z "$1" ]; then usage; fi
+  hc=$1
+  login_shell=${2:-}
+  session=${3:-}
 fi
-hc=$1
-login_shell=${2:-}
-session=${3:-}
 [ -n "$login_shell" ] || login_shell=/bin/sh
 user=$(id -un)
+# The state folder decides hc's socket only where no runtime folder is set.
+state=""
+[ -n "${XDG_RUNTIME_DIR:-}" ] || state=${XDG_STATE_HOME:-}
 
 # Runs "$@" in your login shell with a clean environment, as hc's start runs
 # below: what your profile sets is what it sees, and nothing else. With
@@ -55,6 +81,7 @@ in_your_shell() {
   esac
   $run env -i HOME="$HOME" USER="$user" LOGNAME="$user" PATH=/usr/bin:/bin \
     ${XDG_RUNTIME_DIR:+"XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR"} \
+    ${state:+"XDG_STATE_HOME=$state"} \
     ${session:+"HC_SESSION=$session"} \
     "$login_shell" "$@"
 }
@@ -68,7 +95,15 @@ manager_answers() {
     org.freedesktop.systemd1.Manager Version > /dev/null 2>&1
 }
 
-if [ -z "$anyway" ] && ! manager_answers; then
+if [ -n "$where" ]; then
+  in_your_shell --exec /bin/sh -c '
+    printf "ruddr-hc:HC_SOCKET=%s\n" "${HC_SOCKET:-}"
+    printf "ruddr-hc:HC_SESSION=%s\n" "${HC_SESSION:-}"
+    printf "ruddr-hc:XDG_RUNTIME_DIR=%s\n" "${XDG_RUNTIME_DIR:-}"
+    printf "ruddr-hc:XDG_STATE_HOME=%s\n" "${XDG_STATE_HOME:-}"'
+fi
+
+if [ -z "$anyway" ] && [ "$(uname -s)" != Darwin ] && ! manager_answers; then
   printf '%s\n' "start-core.sh: no systemd user manager answers here, so hc can't give its core a unit of its own, and the core would end with whatever started it: nothing started" >&2
   exit 3
 fi

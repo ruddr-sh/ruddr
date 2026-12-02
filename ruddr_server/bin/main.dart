@@ -12,6 +12,8 @@ import 'package:ruddr_server/src/units/land_runner.dart';
 Future<void> main(List<String> args) async {
   if (args.firstOrNull == landRunArgument) exit(await runLand(args.sublist(1)));
   if (args.contains(checkArgument)) {
+    // Its server folder is where it runs, as the server's is: install.sh
+    // enters the bundle's to run it.
     final lines = await machineCheck(
       environment: Platform.environment,
       serverFolder: Directory.current.absolute.path,

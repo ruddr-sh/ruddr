@@ -80,6 +80,9 @@
 # file of answers to the offers, a line each, and INSTALL_ROOT the folder
 # the system's own files (/proc, /run, /etc) are read under.
 set -eu
+# A cd here goes to the folder its path names, never to one your CDPATH
+# finds by the same name.
+unset CDPATH
 
 here=$(cd "$(dirname "$0")" && pwd)
 recover_only=""
@@ -301,11 +304,13 @@ done
 
 # What this machine lacks, as the bundle's server finds it at each start:
 # its check's lines (lib/src/machine/machine_check.dart), fields split by
-# tabs. A check that fails knows nothing missing, and says so. Its CLI is
-# the bundle's, which goes in $bin_home as the new server goes in (S267).
+# tabs, run in the bundle's folder, its server folder, as the service runs
+# in its own: it finds its hooks there. Its CLI is the bundle's, which goes
+# in $bin_home as the new server goes in (S267), named from that folder. A
+# check that fails knows nothing missing, and says so.
 report=""
 check() {
-  report=$(RUDDR_CLI="$bundle/$cli" "$bundle/bundle/bin/main" --check 2> /dev/null) || {
+  report=$(cd "$bundle" && RUDDR_CLI="$PWD/$cli" ./bundle/bin/main --check 2> /dev/null) || {
     report=""
     printf '%s\n' "install.sh: the server's check of this machine failed, so what it lacks isn't known; the install goes on." >&2
   }

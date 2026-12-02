@@ -58,6 +58,7 @@ import 'src/machine/disk_service.dart';
 import 'src/machine/machine_holders.dart';
 import 'src/machine/machine_service.dart';
 import 'src/machine/memory_log.dart';
+import 'src/machine/server_log.dart';
 import 'src/machine/provider_accounts.dart';
 import 'src/machine/subscription_limits.dart';
 import 'src/machine/plan_questions.dart';
@@ -96,6 +97,8 @@ import 'src/units/wakes.dart';
 
 /// Builds the server and starts it on the loopback only, then follows hc.
 ///
+/// Builds the server and starts it on the loopback only, then follows hc.
+///
 /// This machine is found first (S137; ThisMachine): its data folder, the
 /// server's own for a development run, the port, your login shell and each
 /// tool, which every part below asks. The port it serves on is written in
@@ -111,6 +114,12 @@ import 'src/units/wakes.dart';
 /// Returns the started [Serverpod], whose API port is `pod.server.port`.
 Future<Serverpod> run(List<String> args) async {
   final environment = Platform.environment;
+  // On macOS, the log launchd writes the server's output to, rolled at
+  // 20 MB at this start and at each day's turn (S277; ServerLog).
+  ServerLog.of(
+    environment,
+    log: (message) => stderr.writeln('log: $message'),
+  )?.start();
   final installed = _runModeOf(args, environment) == 'production';
   // First, so every buffer after it follows it: the installed server's
   // glibc gives back the large buffers it frees (S196), and what it holds
@@ -163,20 +172,30 @@ Future<Serverpod> run(List<String> args) async {
       'the rename, is now "${Protocol().getModuleName()}"',
     );
   }
+  // hc's core, the one the gateway connects to, started when none answers
+  // (S232; startup.md): by the script beside the hooks, which the install
+  // runs too, in your login shell with a clean environment. Its socket is
+  // where hc's start puts it, in the folders your profile names, if any
+  // (S277).
+  final startCore = '${pod.serverDirectory.path}/hooks/start-core.sh';
+  final hcEnvironment = await CoreStart.environmentFor(
+    script: startCore,
+    shell: thisMachine.shell,
+    environment: environment,
+    log: (message) => stderr.writeln('hc: $message'),
+  );
   final gateway = HcGateway(
-    socketPath: hcSocketPath(Platform.environment),
+    socketPath: hcSocketPath(hcEnvironment),
     filter: ServerHc.filter,
     requiredFeatures: ServerHc.requiredFeatures,
     log: (message) => stderr.writeln('hc: $message'),
   );
-  // hc's core, the one the gateway connects to, started when none answers
-  // (S232; startup.md): by the script beside the hooks, which the install
-  // runs too, in your login shell with a clean environment.
   final core = RuddrServices.core = CoreStart(
-    script: '${pod.serverDirectory.path}/hooks/start-core.sh',
+    script: startCore,
     hc: thisMachine[Tool.hc],
     shell: thisMachine.shell,
     environment: environment,
+    asHcHasIt: hcEnvironment,
     log: (message) => stderr.writeln('hc: $message'),
   );
   // Its time counts as the call's database time (S155).

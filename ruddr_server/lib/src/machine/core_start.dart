@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
 
+import 'programs.dart';
+
 /// Whether an hc core shakes hands at [socket] within [wait]. A core that
 /// answers in another protocol still answers: another one would find it
 /// there. The installer's check asks so (machine_check.dart), and so does
@@ -40,21 +42,24 @@ final class CoreStartException implements Exception {
 /// `hooks/start-core.sh`, which the install runs too, runs hc's own
 /// `hc server start` in your login shell with a clean environment, for the
 /// session the server's environment names: none for hc's default core, the
-/// official one your hc and herdr use, never one of the server's own. It
-/// starts nothing where your systemd user manager doesn't answer, as hc
-/// would then put the core in the server's own unit, which its next restart
-/// ends. A core that answers is left as it is. One start runs at a time: a
-/// start asked while one runs ends with it.
+/// official one your hc and herdr use, never one of the server's own. On
+/// Linux, it starts nothing where your systemd user manager doesn't answer,
+/// as hc would then put the core in the server's own unit, which its next
+/// restart ends; on macOS, hc gives the core a launchd job of its own
+/// (S277). A core that answers is left as it is. One start runs at a time:
+/// a start asked while one runs ends with it.
 final class CoreStart {
   CoreStart({
     required this.script,
     required this.hc,
     required this.shell,
     required this.environment,
+    Map<String, String>? asHcHasIt,
     this.limit = const Duration(seconds: 15),
     this.wait = const Duration(seconds: 5),
     void Function(String message)? log,
-  }) : _log = log ?? ((_) {});
+  }) : asHcHasIt = asHcHasIt ?? environment,
+       _log = log ?? ((_) {});
 
   /// The start's script, `start-core.sh` beside the hooks.
   final String script;
@@ -75,42 +80,117 @@ final class CoreStart {
   final Duration wait;
 
   /// The server's environment: the script's whole environment, which it
-  /// cleans before hc runs, and where the socket and the session are read.
+  /// cleans before hc runs, and where the session it's given is read.
   final Map<String, String> environment;
+
+  /// [environment] as your login shell leaves it for hc's start
+  /// ([environmentFor]), where the socket is read: [environment] itself
+  /// when not given. The script gets [environment], never this, so a
+  /// profile that derives hc's folders from what it's given derives them
+  /// once.
+  final Map<String, String> asHcHasIt;
 
   final void Function(String message) _log;
 
   Future<void>? _running;
 
-  /// The session the core is named by: the environment's `HC_SESSION`;
-  /// null for hc's default.
+  /// The line `--where` prints each variable on, after anything your
+  /// profile prints.
+  static const _whereMark = 'ruddr-hc:';
+
+  /// [environment] with the variables hc reads its socket by as your login
+  /// shell, [shell], gives them to hc's start (S277): [script]'s `--where`,
+  /// run for the session [environment] names, as [start] runs the script.
+  /// Your profile may name hc's folders itself, and hc puts the core's
+  /// socket where it says, so the gateway and the installer's check ask
+  /// there. An [environment] that names `HC_SOCKET` stands as it is, as no
+  /// start of hc's makes that socket. So does one the script can't answer
+  /// for within [wait], [log] saying why: hc's start goes through the same
+  /// shell, and can't run either.
+  static Future<Map<String, String>> environmentFor({
+    required String script,
+    required String? shell,
+    required Map<String, String> environment,
+    Duration wait = const Duration(seconds: 10),
+    void Function(String message)? log,
+  }) async {
+    if (environment['HC_SOCKET']?.isNotEmpty ?? false) return environment;
+    final session = switch (environment['HC_SESSION']) {
+      final named? when named.isNotEmpty => named,
+      _ => null,
+    };
+    Map<String, String> asItIs(String why) {
+      log?.call(
+        '$why: hc\'s socket is asked as the server\'s environment has it',
+      );
+      return environment;
+    }
+
+    final ProgramRun? ran;
+    try {
+      ran = await runWithin(
+        script,
+        ['--where', shell ?? '', ?session],
+        timeout: wait,
+        environment: environment,
+        includeParentEnvironment: false,
+      );
+    } on ProcessException catch (error) {
+      return asItIs('$script didn\'t run: ${error.message}');
+    }
+    if (ran == null) {
+      return asItIs('$script --where didn\'t answer in ${wait.inSeconds} s');
+    }
+    final read = <String, String>{
+      for (final line in ran.out.split('\n'))
+        if (line.startsWith(_whereMark))
+          if (line.substring(_whereMark.length).split('=') case [
+            final name,
+            ...final value,
+          ] when name.isNotEmpty)
+            name: value.join('='),
+    };
+    if (ran.code != 0 || read.isEmpty) {
+      return asItIs(
+        '$script --where failed with exit ${ran.code}: ${ran.err.trim()}',
+      );
+    }
+    return {
+      for (final MapEntry(:key, :value) in environment.entries)
+        if (!read.containsKey(key)) key: value,
+      for (final MapEntry(:key, :value) in read.entries)
+        if (value.isNotEmpty) key: value,
+    };
+  }
+
+  /// The session the script is given, which names the core: [environment]'s
+  /// `HC_SESSION`; null for hc's default.
   String? get session => switch (environment['HC_SESSION']) {
     final session? when session.isNotEmpty => session,
     _ => null,
   };
 
-  /// The socket asked, the one hc names for [session] in the
-  /// environment's runtime folder, where the gateway connects; null where
-  /// `HC_SOCKET` names another, which no start of hc's makes, or where no
-  /// runtime folder is known.
+  /// The socket asked, the one hc names for the session in [asHcHasIt]'s
+  /// folders, where the gateway connects: its runtime folder, else, as on
+  /// macOS, which sets none, its state folder, `XDG_STATE_HOME` or the
+  /// home's `.local/state` ([hcSocketPath]); null where `HC_SOCKET` names
+  /// another, which no start of hc's makes.
   String? get socket {
-    if (environment['HC_SOCKET']?.isNotEmpty ?? false) return null;
-    try {
-      return hcSocketPath({
-        'XDG_RUNTIME_DIR': ?environment['XDG_RUNTIME_DIR'],
-        'HC_SESSION': ?session,
-      });
-    } on StateError {
-      return null;
-    }
+    if (asHcHasIt['HC_SOCKET']?.isNotEmpty ?? false) return null;
+    return hcSocketPath({
+      'XDG_RUNTIME_DIR': ?asHcHasIt['XDG_RUNTIME_DIR'],
+      'XDG_STATE_HOME': ?asHcHasIt['XDG_STATE_HOME'],
+      'HOME': ?asHcHasIt['HOME'],
+      'HC_SESSION': ?asHcHasIt['HC_SESSION'],
+    });
   }
 
   /// Starts hc's core when none answers on [socket], and returns once one
   /// does: at once when one answers already.
   ///
   /// Throws [CoreStartException] in words where it can't: a socket
-  /// `HC_SOCKET` names or no runtime folder, no hc, no user manager, a
-  /// start that fails or runs past [limit], or no core answering after it.
+  /// `HC_SOCKET` names, no hc, no user manager, a start that fails or runs
+  /// past [limit], or no core answering after it.
   Future<void> start() =>
       _running ??= _start().whenComplete(() => _running = null);
 
@@ -118,12 +198,8 @@ final class CoreStart {
     final socket = this.socket;
     if (socket == null) {
       throw CoreStartException(
-        switch (environment['HC_SOCKET']) {
-          final named? when named.isNotEmpty =>
-            'HC_SOCKET names its socket, $named, which no start of hc\'s '
-                'makes',
-          _ => 'XDG_RUNTIME_DIR isn\'t set, so hc\'s socket isn\'t known',
-        },
+        'HC_SOCKET names its socket, ${asHcHasIt['HC_SOCKET']}, which no '
+        'start of hc\'s makes',
       );
     }
     if (await coreAnswers(socket, wait: wait)) return;

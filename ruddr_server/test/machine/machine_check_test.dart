@@ -5,6 +5,7 @@ import 'package:ruddr_server/src/machine/machine_check.dart';
 import 'package:ruddr_server/src/machine/this_machine.dart';
 import 'package:test/test.dart';
 
+import 'support/core_starts.dart';
 import 'support/scratch_machine.dart';
 
 /// The installer's check, the server's binary run with `--check` at install
@@ -130,9 +131,12 @@ void main() {
       late String folder;
       late String configured;
       late String system;
+      late String runtime;
 
       setUp(() async {
         folder = await machineScratch();
+        // A runtime folder of its own, so the check asks no core of yours.
+        runtime = await runtimeScratch();
         configured = await stubLoginShell(
           '$folder/configured-shell',
           path: ['$folder/shell-bin'],
@@ -158,6 +162,7 @@ void main() {
             environment: {
               'HOME': '$folder/home',
               'PATH': '$folder/server-bin',
+              'XDG_RUNTIME_DIR': runtime,
             },
             serverFolder: folder,
             os: MachineOs.linux,
@@ -214,35 +219,144 @@ void main() {
     },
   );
 
-  group('Given an installed server\'s Linux, and no runtime folder named,', () {
-    late String folder;
-    late String shell;
+  group(
+    'Given an installed server\'s Linux, your login profile naming a runtime folder of its own, hc\'s core answering on the default session\'s socket there, and the check\'s environment naming another runtime folder,',
+    () {
+      late String folder;
+      late String other;
+      late String socket;
 
-    setUp(() async {
-      folder = await machineScratch();
-      shell = await stubLoginShell(
-        '$folder/shell',
-        path: ['$folder/shell-bin'],
+      setUpAll(() async {
+        folder = await machineScratch();
+        await Link(
+          '$folder/hooks/start-core.sh',
+        ).create(shippedStart, recursive: true);
+        final profiled = await runtimeScratch();
+        await File('$folder/home/.profile')
+            .create(recursive: true)
+            .then(
+              (file) =>
+                  file.writeAsString('export XDG_RUNTIME_DIR="$profiled"\n'),
+            );
+        other = await runtimeScratch();
+        final core = await FakeHcCore.start();
+        addTearDown(core.stop);
+        socket = '$profiled/herdr-core/default.sock';
+        await Link(socket).create(core.socketPath, recursive: true);
+      });
+
+      test(
+        'when the check runs, '
+        'then it says hc\'s core answers on the socket in the profile\'s runtime folder, where hc\'s start puts it.',
+        () async {
+          final lines = await machineCheck(
+            environment: {
+              'HOME': '$folder/home',
+              // The system's own, which hc's start runs on.
+              'PATH': '$folder/server-bin:/usr/bin:/bin',
+              'RUDDR_SHELL': '/bin/sh',
+              'XDG_RUNTIME_DIR': other,
+            },
+            serverFolder: folder,
+            os: MachineOs.linux,
+            root: folder,
+          );
+
+          expect(lines.last, 'core\tanswers\t$socket');
+        },
       );
-    });
+    },
+  );
 
-    test(
-      'when the check runs, '
-      'then it says hc\'s core is silent, on no socket it knows.',
-      () async {
-        final lines = await machineCheck(
-          environment: {
-            'HOME': '$folder/home',
-            'PATH': '$folder/server-bin',
-            'RUDDR_SHELL': shell,
-          },
-          serverFolder: folder,
-          os: MachineOs.linux,
-          root: folder,
+  group(
+    'Given an installed server\'s Linux, your login profile naming hc\'s socket, a core answering there, and the check\'s environment naming a runtime folder of its own,',
+    () {
+      late String folder;
+      late String runtime;
+      late String socket;
+
+      setUpAll(() async {
+        folder = await machineScratch();
+        await Link(
+          '$folder/hooks/start-core.sh',
+        ).create(shippedStart, recursive: true);
+        final core = await FakeHcCore.start();
+        addTearDown(core.stop);
+        socket = core.socketPath;
+        await File('$folder/home/.profile')
+            .create(recursive: true)
+            .then(
+              (file) => file.writeAsString('export HC_SOCKET="$socket"\n'),
+            );
+        runtime = await runtimeScratch();
+      });
+
+      test(
+        'when the check runs, '
+        'then it says hc\'s core answers on the profile\'s socket, as the server asks it.',
+        () async {
+          final lines = await machineCheck(
+            environment: {
+              'HOME': '$folder/home',
+              // The system's own, which hc's start runs on.
+              'PATH': '$folder/server-bin:/usr/bin:/bin',
+              'RUDDR_SHELL': '/bin/sh',
+              'XDG_RUNTIME_DIR': runtime,
+            },
+            serverFolder: folder,
+            os: MachineOs.linux,
+            root: folder,
+          );
+
+          expect(lines.last, 'core\tanswers\t$socket');
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an installed server\'s Mac, whose LaunchAgent names its home and no runtime folder, and hc\'s core answering on the default session\'s socket in the home\'s state folder,',
+    () {
+      late String folder;
+      late String home;
+      late String shell;
+      late String socket;
+
+      setUpAll(() async {
+        folder = await machineScratch();
+        // Short, for the socket's path in it.
+        home = await runtimeScratch();
+        shell = await stubLoginShell(
+          '$folder/shell',
+          path: ['$folder/shell-bin'],
         );
+        final core = await FakeHcCore.start();
+        addTearDown(core.stop);
+        socket = '$home/.local/state/herdr-core/default/default.sock';
+        await Link(socket).create(core.socketPath, recursive: true);
+      });
 
-        expect(lines.last, 'core\tsilent\t');
-      },
-    );
-  });
+      test(
+        'when the check runs, '
+        'then it says hc\'s core answers on that socket.',
+        () async {
+          final lines = await machineCheck(
+            environment: {
+              'HOME': home,
+              'PATH': '$folder/server-bin',
+              'RUDDR_SHELL': shell,
+            },
+            serverFolder: folder,
+            os: MachineOs.macOS,
+            root: folder,
+          );
+
+          expect(lines.last, 'core\tanswers\t$socket');
+        },
+      );
+    },
+    // Linux's hc looks in /run/user/<uid> first where no runtime folder is
+    // named, so a Mac's environment is a Mac's only on a Mac.
+    testOn: 'mac-os',
+  );
 }

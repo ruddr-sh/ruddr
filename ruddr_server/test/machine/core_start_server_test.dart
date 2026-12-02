@@ -14,8 +14,10 @@ import 'support/scratch_session.dart';
 /// server starts hc's default core): at its start, before its gateway
 /// connects, for the session its environment names, through the script
 /// beside its hooks, in a clean login shell, and only where hc gives the
-/// core a unit of its own; a core that answers is left as it is. Each runs
-/// the compiled server on a scratch session of its own, never your core.
+/// core a unit of its own; a core that answers is left as it is. Its socket
+/// is where hc's start puts it, as your login profile names its folders
+/// (S277). Each runs the compiled server on a scratch session of its own,
+/// never your core.
 void main() {
   group(
     'Given hc\'s core silent for the server\'s session, its start told to start one without a unit of its own, and S232_SERVER_ONLY set for the server alone,',
@@ -75,6 +77,112 @@ void main() {
                 coreVariables.containsKey('S232_SERVER_ONLY'),
               ],
               [ScratchSession.session, isFalse],
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given hc\'s core silent for the server\'s session, your login profile naming the session\'s runtime folder, the server\'s environment naming another, and its start told to start one without a unit of its own,',
+    () {
+      late ScratchSession session;
+      late String start;
+      late String other;
+
+      setUpAll(() async {
+        session = await ScratchSession.make();
+        addTearDown(session.stop);
+        await File('${session.root}/home/.profile').writeAsString(
+          'export XDG_RUNTIME_DIR="${session.runtime}"\n',
+          mode: FileMode.append,
+        );
+        other = (await Directory('${session.root}/other-run').create()).path;
+        final folder = await Directory.systemTemp.createTemp('s277.');
+        addTearDown(() => folder.delete(recursive: true));
+        start = await startWithoutUnit('${folder.path}/start-core.sh');
+      });
+
+      group('when the server starts,', () {
+        late StartedServer server;
+        late bool? read;
+
+        setUpAll(() async {
+          server = await serverFor(
+            session,
+            start: start,
+            environment: {'XDG_RUNTIME_DIR': other},
+          );
+          addTearDown(server.stop);
+          read = await appReadsCoreAnswers(server, wanted: true);
+        });
+
+        test('then the app reads that hc\'s core answers.', () {
+          expect(read, isTrue);
+        });
+
+        test(
+          'then its log says it started hc\'s core on the socket in the profile\'s runtime folder.',
+          () {
+            expect(
+              server.output,
+              contains(
+                'hc: no core answered on ${session.socketPath}: started hc\'s '
+                'core for session ${ScratchSession.session} in ',
+              ),
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given hc\'s core silent for the server\'s session, your login profile making its runtime folder `run` inside the one it\'s given, the server\'s environment giving the session\'s folder, and its start told to start one without a unit of its own,',
+    () {
+      late ScratchSession session;
+      late String start;
+
+      setUpAll(() async {
+        session = await ScratchSession.make();
+        addTearDown(session.stop);
+        await File('${session.root}/home/.profile').writeAsString(
+          'export XDG_RUNTIME_DIR="\$XDG_RUNTIME_DIR/run"\n',
+          mode: FileMode.append,
+        );
+        final folder = await Directory.systemTemp.createTemp('s277.');
+        addTearDown(() => folder.delete(recursive: true));
+        start = await startWithoutUnit('${folder.path}/start-core.sh');
+      });
+
+      group('when the server starts,', () {
+        late StartedServer server;
+        late bool? read;
+
+        setUpAll(() async {
+          server = await serverFor(
+            session,
+            start: start,
+            environment: {'XDG_RUNTIME_DIR': session.root},
+          );
+          addTearDown(server.stop);
+          read = await appReadsCoreAnswers(server, wanted: true);
+        });
+
+        test('then the app reads that hc\'s core answers.', () {
+          expect(read, isTrue);
+        });
+
+        test(
+          'then its log says it started hc\'s core on the socket in `run`, made once.',
+          () {
+            expect(
+              server.output,
+              contains(
+                'hc: no core answered on ${session.socketPath}: started hc\'s '
+                'core for session ${ScratchSession.session} in ',
+              ),
             );
           },
         );

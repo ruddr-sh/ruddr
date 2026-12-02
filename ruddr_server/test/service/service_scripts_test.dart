@@ -3367,7 +3367,71 @@ Around it, for your agents:
         );
       },
     );
+
+    test(
+      'when it\'s installed from a shell in another folder, '
+      'then the bundle\'s check runs in the bundle\'s folder, where its hooks are, as the service runs in its own.',
+      () async {
+        final elsewhere = await Directory('${scripts.root}/elsewhere').create();
+
+        await scripts.install(bundle, from: elsewhere.path);
+
+        expect(
+          File('${scripts.root}/check-ran-in').readAsStringSync(),
+          '$bundle\n',
+        );
+      },
+    );
+
+    test(
+      'when it\'s installed by its folder\'s name, from the folder that holds it, '
+      'then the service runs with nothing left lacking, as the check, run in the bundle\'s folder, finds the bundle\'s own CLI.',
+      () async {
+        final installed = await scripts.install('bundle', from: scripts.root);
+
+        expect(
+          [installed.exitCode, _Scripts.lacks(installed.stdout as String)],
+          [0, <String>[]],
+        );
+      },
+    );
   });
+
+  group(
+    'Given hc there, its core answering, a bundle named ruddr in a shell\'s folder, and another named ruddr in a folder the shell\'s CDPATH names,',
+    () {
+      late _Scripts scripts;
+      late String shell;
+      late String other;
+
+      setUp(() async {
+        scripts = await _Scripts.create(root, 'cdpath ${made++}');
+        await scripts.standInMachine({'hc': Tool.hc.off}, coreRuns: true);
+        await scripts.has('hc');
+        shell = (await Directory('${scripts.root}/shell').create()).path;
+        other = (await Directory('${scripts.root}/archive').create()).path;
+        await scripts.buildBundle('$shell/ruddr');
+        await scripts.buildBundle('$other/ruddr');
+      });
+
+      test(
+        'when it\'s installed as ruddr from that folder, '
+        'then the check runs in the folder\'s own bundle, the one it installs.',
+        () async {
+          await scripts.install(
+            'ruddr',
+            from: shell,
+            environment: {'CDPATH': other},
+          );
+
+          expect(
+            File('${scripts.root}/check-ran-in').readAsStringSync(),
+            '$shell/ruddr\n',
+          );
+        },
+      );
+    },
+  );
 
   group(
     'Given claude and git missing on Debian, hc there with its core answering, and a bundle,',
@@ -3781,12 +3845,13 @@ esac
 
   /// Installs the bundle at [bundle], a folder or a `.tar.gz`, with the
   /// checkout's tool/install.sh, from a shell with no Dart, as on a machine
-  /// that has only the bundle, and [environment] besides. Its offers are
-  /// answered with [answers], in turn; with none, there's no terminal to
-  /// ask in.
+  /// that has only the bundle, in [from] when given, and [environment]
+  /// besides. Its offers are answered with [answers], in turn; with none,
+  /// there's no terminal to ask in.
   Future<ProcessResult> install(
     String bundle, {
     List<String>? answers,
+    String? from,
     Map<String, String> environment = const {},
   }) async {
     if (answers != null) {
@@ -3796,6 +3861,7 @@ esac
       '$source/tool/install.sh',
       arguments: [bundle],
       withDart: false,
+      workingDirectory: from,
       environment: {
         if (answers != null) 'ANSWERS': '$root/answers',
         ...environment,
@@ -3949,7 +4015,8 @@ esac
   /// the home's `.local/bin`, and missing when that's no program (S267),
   /// your login shell is the stand-in's, or the one
   /// [checkFindsShell] names, and hc's core answers once its `server start`
-  /// has run, or from the start when [coreRuns].
+  /// has run, or from the start when [coreRuns]. The check logs the folder
+  /// it runs in to `check-ran-in`.
   ///
   /// On PATH, first, each logging its calls: `curl`, which hands out the
   /// installers of hc, Claude and Codex, each putting its program in
@@ -3971,6 +4038,7 @@ esac
     await File('$root/build-version').writeAsString(r'''
 #!/bin/sh
 [ "$1" = --check ] || exit 0
+pwd > "$LOGS/check-ran-in"
 tab=$(printf '\t')
 while IFS="$tab" read -r name off; do
   if [ -x "$HOME/.local/bin/$name" ]; then

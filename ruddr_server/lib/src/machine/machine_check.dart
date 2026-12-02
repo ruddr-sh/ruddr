@@ -22,13 +22,22 @@ const checkArgument = '--check';
 ///   empty when none is known: `RUDDR_SHELL`, the settings file's or the
 ///   system's, as [ThisMachine.shell] has it, for the install to start hc's
 ///   core through;
-/// - `core`, then `answers` or `silent`, and the socket asked, empty when
-///   none is known.
+/// - `core`, then `answers` or `silent`, and the socket asked.
 ///
-/// The service runs with systemd's environment, which names no hc session,
-/// so the socket asked is the default session's in `XDG_RUNTIME_DIR` (SPEC
-/// §7.1), whatever session [environment] names, asked as the server's
-/// start of the core asks it ([coreAnswers]).
+/// The service runs with systemd's environment on Linux, and on macOS
+/// with its LaunchAgent's, which names `HOME` and `XDG_STATE_HOME` as the
+/// install's shell has them (tool/launch_agent.sh; S277). Neither names an
+/// hc session or socket, so those [environment] names, an agent's, are
+/// left out. The socket asked is the one hc names in what your login shell
+/// gives hc's start (`hooks/start-core.sh --where` in [serverFolder];
+/// [CoreStart.environmentFor]), as the server asks it at its start: your
+/// profile's `HC_SOCKET` or session if it names them, else the default
+/// session's, in `XDG_RUNTIME_DIR`, else in the state folder (SPEC §7.1);
+/// asked as the server's start of the core asks it ([coreAnswers]).
+///
+/// [serverFolder] is the one its bundle, hooks and config are in, where it
+/// runs, as the service runs in its own: install.sh enters it to run the
+/// check.
 Future<List<String>> machineCheck({
   required Map<String, String> environment,
   required String serverFolder,
@@ -46,17 +55,15 @@ Future<List<String>> machineCheck({
     root: root,
     systemShell: systemShell,
   );
-  final String? socket;
-  try {
-    socket = hcSocketPath({
-      'XDG_RUNTIME_DIR': ?environment['XDG_RUNTIME_DIR'],
-    });
-  } on StateError {
-    return [
-      ..._linesOf(machine),
-      _line(['core', 'silent', '']),
-    ];
-  }
+  final hc = await CoreStart.environmentFor(
+    script: '$serverFolder/hooks/start-core.sh',
+    shell: machine.shell,
+    environment: {
+      for (final MapEntry(:key, :value) in environment.entries)
+        if (key != 'HC_SESSION' && key != 'HC_SOCKET') key: value,
+    },
+  );
+  final socket = hcSocketPath(hc);
   return [
     ..._linesOf(machine),
     _line([

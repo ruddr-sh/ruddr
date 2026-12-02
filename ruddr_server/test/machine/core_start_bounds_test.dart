@@ -69,6 +69,58 @@ void main() {
       });
     },
     tags: ['hc'],
+    // A scratch session's folders are in Linux's /dev/shm, and a Mac's start
+    // is core_start_mac_test's.
+    testOn: 'linux',
+    skip: ScratchSession.hc == null ? 'no hc here' : false,
+  );
+
+  group(
+    'Given hc\'s core silent for a scratch session, no systemd user manager answering for it, '
+    'and macOS as the system, as a uname first on the server\'s PATH names it,',
+    () {
+      late ScratchSession session;
+      late CoreStart start;
+
+      setUpAll(() async {
+        session = await ScratchSession.make();
+        addTearDown(session.stop);
+        final ours = await Directory('${session.root}/server-path').create();
+        await File(
+          '${ours.path}/uname',
+        ).writeAsString('#!/bin/sh\necho Darwin\n');
+        await Process.run('chmod', ['755', '${ours.path}/uname']);
+        start = CoreStart(
+          script: shippedStart,
+          hc: ScratchSession.hc,
+          shell: '/bin/sh',
+          environment: {
+            ...session.environment,
+            'PATH': '${ours.path}:/usr/bin:/bin',
+          },
+        );
+      });
+
+      group('when the shipped start is asked to start hc\'s core,', () {
+        late int? core;
+
+        setUpAll(() async {
+          await start.start();
+          core = await session.corePid();
+        });
+
+        test(
+          'then a core answers on the session\'s socket, with no manager asked.',
+          () {
+            expect(core, isNotNull);
+          },
+        );
+      });
+    },
+    tags: ['hc'],
+    // A scratch session's folders are in Linux's /dev/shm, and a Mac's start
+    // is core_start_mac_test's.
+    testOn: 'linux',
     skip: ScratchSession.hc == null ? 'no hc here' : false,
   );
 
