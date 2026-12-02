@@ -4,12 +4,18 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/held_messages.dart';
+import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show teamRoles, tokenOf;
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart'
-    show claudePrompt, claudeReply, claudeTurnEnd;
+    show
+        claudePrompt,
+        claudeReply,
+        claudeTurnEnd,
+        codexPrompt,
+        codexSessionMeta;
 import 'support/pause_world.dart';
 
 void main() {
@@ -357,6 +363,65 @@ void main() {
               'then it is gone from disk, and its chat\'s watchers are told it went, once.',
               () {
                 expect(removed, [id]);
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given an idle Codex chat reporting session "h-note", whose settle of what went in comes an hour on, and the server\'s note "Keep the plan." kept first for it, typed in while hc\'s answer to it was lost,',
+        () {
+          const note = '<ruddr-watch>\nKeep the plan.\n</ruddr-watch>';
+          late PauseWorld world;
+          late AgentView agent;
+          late String path;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(
+              builder,
+              settleAfter: const Duration(hours: 1),
+            );
+            agent = await world.launch(kind: AgentKind.codex);
+            path = '${(await scratchFolder()).path}/chat.jsonl';
+            await writeLines(path, [
+              codexSessionMeta('h-note', DateTime.now().toUtc()),
+            ]);
+            await world.labelSession(
+              agent.id,
+              sessionId: 'h-note',
+              path: path,
+            );
+            await world.untilTailReads(agent.chatId, path);
+            await world.status(agent.id, 'idle');
+            final answer = world.core.onCall;
+            world.core.onCall = (method, params) =>
+                method == 'terminal.send' && params['text'] == note
+                ? FakeHcCore.noReply
+                : answer(method, params);
+            addTearDown(() => world.core.onCall = answer);
+            await world.agents.keepFirstWith(agent.chatId, [
+              note,
+            ], (_, _) async {});
+            await until(() => world.typedInto(agent.id).contains(note));
+            await untilHeld(builder, agent.chatId, [(note, HeldState.going)]);
+          });
+
+          group('when its transcript records the note, which draws nothing,', () {
+            late List<(String, HeldState)> held;
+
+            setUpAll(() async {
+              await appendLines(path, [
+                codexPrompt('note', note, DateTime.now().toUtc()),
+              ]);
+              await untilHeld(builder, agent.chatId, []);
+              held = await heldOnDisk(builder, agent.chatId);
+            });
+
+            test(
+              'then it is gone from disk, its line read live letting it go before any settle (S296).',
+              () {
+                expect(held, isEmpty);
               },
             );
           });

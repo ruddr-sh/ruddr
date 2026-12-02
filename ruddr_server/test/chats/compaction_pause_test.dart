@@ -1,20 +1,36 @@
 import 'dart:async';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../agents/support/held_messages.dart';
+import '../agents/support/timer_gate.dart';
+import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart'
-    show claudeCompaction, claudeReply, claudeTurnEnd;
+    show
+        claudeCompaction,
+        claudePrompt,
+        claudeReply,
+        claudeTurnEnd,
+        codexCompaction,
+        codexPrompt,
+        codexReply,
+        codexSessionMeta,
+        codexTokenCount,
+        codexTurnEnd;
 import 'support/pause_world.dart';
 
 /// A compaction across a pause (S190; compaction.md, Each compactor): an ask
 /// the pause meets is kept, its focus with it (compaction-path/p4 A); over
 /// the threshold the pause's own `/compact` takes it, else it goes first
 /// once the agent is back. The switch off stops the pause's own
-/// (compaction-path/p3 A).
+/// (compaction-path/p3 A). A pause after a Codex compaction marks once the
+/// note of its focus, proven by its own line, has had its turn, and a
+/// restart's settle reads that line too, typing the note once (S296).
 void main() {
   withServerpod('A compaction across a pause', (builder, _) {
     /// Launches Claude in [world], reporting [session], at a transcript of
@@ -72,7 +88,7 @@ void main() {
     }
 
     group(
-      'Given a working Claude chat at 120,000 tokens reporting session "s190-under", its coordinator\'s ask with the focus "Keep the plan." owed, another agent\'s "Mail." held behind it,',
+      'Given a working Claude chat at 120,000 tokens reporting session "s190-under", its coordinator\'s ask with the focus "Keep the plan." owed, another agent\'s "Mail." gone in meanwhile, its line in its transcript,',
       () {
         late PauseWorld world;
         late AgentView agent;
@@ -96,13 +112,15 @@ void main() {
             'Mail.',
             caller: other.id,
           );
-          await until(() => world.agents.recordOf(agent.chatId)?.held == 1);
+          await until(() => world.typedInto(agent.id).contains('Mail.'));
+          await appendLines(path, [
+            claudePrompt('mail', 'Mail.', DateTime.now().toUtc()),
+          ]);
         });
 
         group('when you pause it at its turn\'s end, and then resume it,', () {
           late List<String> typedAsItPaused;
           late List<String> typed;
-          late int? held;
 
           setUpAll(() async {
             await await pausedAtItsTurnEnd(
@@ -116,23 +134,16 @@ void main() {
             final back = await world.readyResumed(agent);
             await until(() => world.typedInto(back.id).isNotEmpty);
             typed = world.typedInto(back.id);
-            held = world.agents.recordOf(agent.chatId)?.held;
           });
 
-          test('then nothing was typed as it paused.', () {
-            expect(typedAsItPaused, isEmpty);
+          test('then only the mail was typed before it paused.', () {
+            expect(typedAsItPaused, ['Mail.']);
           });
 
           test(
-            'then on its resume its /compact, with its focus, goes in first, the mail held behind it.',
+            'then on its resume its /compact, with its focus, goes in first.',
             () {
-              expect(
-                [typed, held],
-                [
-                  ['/compact Keep the plan.'],
-                  1,
-                ],
-              );
+              expect(typed, ['/compact Keep the plan.']);
             },
           );
         });
@@ -234,6 +245,166 @@ void main() {
             expect([outcome, typed], [isNull, isEmpty]);
           });
         });
+      },
+    );
+    group(
+      'Given an idle Codex chat reporting session "s296-note", its coordinator\'s /compact with the focus "Keep the plan." gone in, its compaction line come, and its focus\'s note gone in once it compacted,',
+      () {
+        const note =
+            '<ruddr-watch>\n'
+            'compacted as asked, to carry on from this focus:\n'
+            'Keep the plan.\n'
+            '</ruddr-watch>';
+        late PauseWorld world;
+        late AgentView agent;
+        late String path;
+
+        setUpAll(() async {
+          world = await PauseWorld.start(builder);
+          agent = await world.launch(kind: AgentKind.codex);
+          final at = DateTime.now().toUtc().subtract(
+            const Duration(seconds: 5),
+          );
+          path = '${(await scratchFolder()).path}/chat.jsonl';
+          await writeLines(path, [
+            codexSessionMeta('s296-note', at),
+            codexPrompt('prompt', 'Write it.', at),
+            codexReply('reply', 'Written.', at),
+            codexTokenCount(40000, at),
+            codexTurnEnd(at),
+          ]);
+          await world.labelSession(
+            agent.id,
+            sessionId: 's296-note',
+            path: path,
+          );
+          await rowRead(
+            world.list,
+            agent.chatId,
+            (row) => row.lastTurnEndedAt == at,
+          );
+          await world.status(agent.id, 'idle');
+          await world.compactor.compactMember(
+            agent.chatId,
+            focus: 'Keep the plan.',
+          );
+          await until(() => world.typedInto(agent.id).contains('/compact'));
+          await world.status(agent.id, 'working');
+          final compacted = DateTime.now().toUtc();
+          await appendLines(path, [
+            codexCompaction('compaction', compacted),
+            codexTokenCount(8000, compacted),
+          ]);
+          await world.status(agent.id, 'idle');
+          await until(() => world.typedInto(agent.id).contains(note));
+        });
+
+        group(
+          'when you pause it, and its transcript then shows the note taken and its turn ended,',
+          () {
+            late m.AgentPhase? phase;
+
+            setUpAll(() async {
+              final pausing = outcomeOf(world.pauses.pause(agent.chatId));
+              final at = DateTime.now().toUtc();
+              await appendLines(path, [
+                codexPrompt('note', note, at),
+                codexReply('carried', 'Carrying on.', at),
+                codexTokenCount(9000, at),
+                codexTurnEnd(at.add(const Duration(milliseconds: 1))),
+              ]);
+              await pausing;
+              final record = await world.agents.until(
+                agent.chatId,
+                (record) => record.phase == m.AgentPhase.paused,
+                timeout: hangAfter,
+              );
+              phase = record?.phase;
+            });
+
+            test(
+              'then it pauses: its wait for its turn\'s end ends, the note\'s line proving its ask (S296, R1).',
+              () {
+                expect(phase, m.AgentPhase.paused);
+              },
+            );
+          },
+        );
+      },
+    );
+    group(
+      'Given an idle Codex chat reporting session "s296-focus", its compaction\'s focus "Keep the plan." kept first for it as the server\'s note, typed in while hc\'s answer to it was lost,',
+      () {
+        const note = '<ruddr-watch>\nKeep the plan.\n</ruddr-watch>';
+        late PauseWorld world;
+        late AgentView agent;
+        late String path;
+
+        setUpAll(() async {
+          world = await PauseWorld.start(builder);
+          agent = await world.launch(kind: AgentKind.codex);
+          path = '${(await scratchFolder()).path}/chat.jsonl';
+          await writeLines(path, [
+            codexSessionMeta('s296-focus', DateTime.now().toUtc()),
+          ]);
+          await world.labelSession(
+            agent.id,
+            sessionId: 's296-focus',
+            path: path,
+          );
+          await world.untilTailReads(agent.chatId, path);
+          await world.status(agent.id, 'idle');
+          final answer = world.core.onCall;
+          world.core.onCall = (method, params) =>
+              method == 'terminal.send' && params['text'] == note
+              ? FakeHcCore.noReply
+              : answer(method, params);
+          addTearDown(() => world.core.onCall = answer);
+          await world.agents.keepFirstWith(agent.chatId, [
+            note,
+          ], (_, _) async {});
+          await until(() => world.typedInto(agent.id).contains(note));
+          await untilHeld(builder, agent.chatId, [(note, HeldState.going)]);
+        });
+
+        group(
+          'when the server stops, Codex\'s transcript shows the note taken and its turn ended meanwhile, and the server starts again and settles what went in,',
+          () {
+            late List<String> typed;
+
+            setUpAll(() async {
+              final answer = world.core.onCall;
+              await world.close();
+              final took = DateTime.now().toUtc();
+              await appendLines(path, [
+                codexPrompt('focus', note, took),
+                codexTurnEnd(took.add(const Duration(milliseconds: 1))),
+              ]);
+              world.core.onCall = answer;
+              final settle = TimerGate(const Duration(hours: 1));
+              final now = DateTime.now();
+              final again = await settle.run(
+                () => PauseWorld.start(
+                  builder,
+                  core: world.core,
+                  terminals: world.terminals,
+                  now: () => now,
+                  settleAfter: settle.delay,
+                ),
+              );
+              if (settle.pending) settle.fire();
+              await untilHeld(builder, agent.chatId, []);
+              typed = again.typedInto(agent.id);
+            });
+
+            test(
+              'then the note went in once: its line, which draws nothing, settles it (S296).',
+              () {
+                expect(typed, [note]);
+              },
+            );
+          },
+        );
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);

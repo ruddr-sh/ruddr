@@ -537,9 +537,10 @@ abstract final class _Rules {
                 // An agent whose `/compact` takes its foci as its
                 // instructions, as Claude's, typed them; Codex's takes none.
                 typedFoci: _takesFoci(s.record.kind) ? it.foci.length : 0,
-                // Its /compact went in: no role's skip waits for it.
+                // Its /compact went in: no role's skip waits for it. One a
+                // pause or a relaunch met stays so: what was held behind it
+                // waits for its end (S296, R2; [CompactionRec.holds]).
                 deadline: null,
-                back: false,
               ),
             );
           }
@@ -738,7 +739,8 @@ abstract final class _Rules {
 
   /// What's held for [record]'s agent that its pause waits to go in first:
   /// none of what an owed compaction holds, which waits through the pause
-  /// behind it (compaction-path/p4 A).
+  /// behind it (compaction-path/p4 A): a role's, as its coordinator's holds
+  /// nothing while owed (S296, R2).
   static int _heldThrough(AgentRecord record) =>
       record.holdingCompaction?.phase == CompactionPhase.owed ? 0 : record.held;
 
@@ -890,9 +892,10 @@ abstract final class _Rules {
     // A pick due goes in first ([_pending]).
     if (record.choices.pick != null && !record.pickWaits) return;
     // A compaction waits for what's held to go in first, as your message
-    // does, but one its coordinator or its role asked, which holds it, and
-    // one a pause or a relaunch met, which goes in first once the agent is
-    // back (compaction-path/p4 A).
+    // does, but one its role asked, or its coordinator once its `/compact`
+    // went to hc (S296, R2), which holds it, and one a pause or a relaunch
+    // met, which goes in first once the agent is back (compaction-path/p4
+    // A).
     if (record.compactions.any(
       (it) =>
           it.open &&

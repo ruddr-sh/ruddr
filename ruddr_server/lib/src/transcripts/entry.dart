@@ -13,16 +13,38 @@ sealed class TranscriptEntry {
 /// [typedAt]: a message that went in, which starts its agent's turn
 /// ([turnStartOf]).
 final class Skipped extends TranscriptEntry {
-  const Skipped({this.typedAt, this.sentAs});
+  const Skipped({this.typedAt, this.sentAs, this.takenIn});
 
   /// When the server's typed note it is went in (S211), a watch line, a
   /// mail's or a unit's step; null for any other line.
   final DateTime? typedAt;
 
-  /// The message it is, as its agent's own queue recorded it, when it is
-  /// one that went in (S220): the server's typed note.
+  /// The message it is, as its agent recorded it, when it is one that went
+  /// in (S220): the server's typed note, for every agent (S296), which
+  /// proves the turn ask that typed it ([noteLineOf]).
   final SentAs? sentAs;
+
+  /// The server's typed note it is, taken into the turn under way, as
+  /// Claude's queued command's line records it (S296): its text as sent,
+  /// and when the line was written. It starts no turn ([typedAt]), and
+  /// takes nothing out of the queue ([sentAs]), which its `remove` did: it
+  /// proves the turn ask that typed it ([noteLineOf]).
+  final ({String text, DateTime at})? takenIn;
 }
+
+/// The server's typed note [entry]'s line holds, which draws nothing
+/// (S296): its text as its agent recorded it, and when it went in or was
+/// taken into the turn under way. What proves the turn ask that typed it,
+/// as a drawn message's line proves one; null for any other line.
+({String text, DateTime at})? noteLineOf(TranscriptEntry entry) =>
+    switch (entry) {
+      Skipped(:final typedAt?, :final sentAs?) => (
+        text: sentAs.text,
+        at: typedAt,
+      ),
+      Skipped(:final takenIn?) => takenIn,
+      _ => null,
+    };
 
 /// What a message's line is in its agent's own queue (S220): the text its
 /// `enqueue` recorded, as its adapter finds it in the line, such as

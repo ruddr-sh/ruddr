@@ -1,16 +1,21 @@
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show teamRoles;
+import '../transcripts/support/fixtures.dart';
+import 'support/compaction_world.dart'
+    show claudeCompaction, claudeReply, claudeTurnEnd;
 import 'support/pause_chats.dart';
 import 'support/pause_world.dart';
 
 /// An @ is yours only (SPEC §21): every paused member it names resumes, the
 /// message waiting for the first of them only; and a member that ends is
 /// waited for no more. A file you picked names no member, though Claude
-/// takes it after an @ (S230).
+/// takes it after an @ (S230). What an @ held goes in as its record types
+/// what's held, never past a compaction that holds it (S296).
 void main() {
   withServerpod('Members an @ names', (builder, _) {
     group(
@@ -170,6 +175,114 @@ void main() {
 
             test('then the reviewer stays paused.', () {
               expect(reviewerRuns, 1);
+            });
+          },
+        );
+      },
+    );
+    group(
+      'Given a Claude coordinator at 40,000 tokens reporting session "s296-mention", its member "reviewer" paused to resume session "m-compact", and the coordinator\'s compaction with the focus "Keep the plan." gone in, its /compact typed and at work,',
+      () {
+        const message = 'Ask @reviewer for a second pass';
+        late PauseWorld world;
+        late AgentView coordinator;
+        late Chat reviewer;
+        late String path;
+
+        setUpAll(() async {
+          world = await PauseWorld.start(builder, roles: await teamRoles());
+          coordinator = await world.launch(kind: AgentKind.claude);
+          final at = DateTime.now().toUtc().subtract(
+            const Duration(seconds: 5),
+          );
+          path = '${(await scratchFolder()).path}/chat.jsonl';
+          await writeLines(path, [
+            claudeReply('reply', 'Ready.', at, tokens: 40000),
+            claudeTurnEnd('end', at),
+          ]);
+          await world.labelSession(
+            coordinator.id,
+            sessionId: 's296-mention',
+            path: path,
+          );
+          await rowRead(
+            world.list,
+            coordinator.chatId,
+            (row) => row.lastTurnEndedAt == at,
+          );
+          await world.status(coordinator.id, 'idle');
+          reviewer = await pausedMember(
+            world,
+            coordinator,
+            'reviewer',
+            'm-compact',
+          );
+          await world.compactor.compactMember(
+            coordinator.chatId,
+            focus: 'Keep the plan.',
+          );
+          await until(
+            () => world
+                .typedInto(
+                  coordinator.id,
+                )
+                .contains('/compact Keep the plan.'),
+          );
+          await world.status(coordinator.id, 'working');
+        });
+
+        group(
+          'when you send "Ask @reviewer for a second pass" to the coordinator, the reviewer\'s resumed agent ends, and then the coordinator\'s compaction line comes and it rests,',
+          () {
+            late List<String> whileItCompacts;
+            late List<String> typed;
+
+            setUpAll(() async {
+              await world.agents.sendToChat(coordinator.chatId, message);
+              await until(() => world.agentOf(reviewer.id!)?.live ?? false);
+              int newest(m.AgentRecord record) => [
+                0,
+                for (final batch in record.batches)
+                  if (batch.open) batch.id,
+              ].reduce((a, b) => a > b ? a : b);
+              final before = newest(
+                world.agents.recordOf(coordinator.chatId)!,
+              );
+              await world.agents.gateway.kill(world.agentOf(reviewer.id!)!.id);
+              // What waited for it is held again, for its record's next
+              // held typing.
+              await world.agents.until(
+                coordinator.chatId,
+                (record) => newest(record) > before,
+                timeout: hangAfter,
+              );
+              await world.agents.gateway.get(coordinator.id);
+              whileItCompacts = world.typedInto(coordinator.id);
+              await appendLines(path, [
+                claudeCompaction(
+                  'compacted',
+                  DateTime.now().toUtc(),
+                  trigger: 'manual',
+                  before: 40000,
+                  after: 8000,
+                ),
+              ]);
+              await world.status(coordinator.id, 'idle');
+              await until(
+                () => world.typedInto(coordinator.id).contains(message),
+              );
+              typed = world.typedInto(coordinator.id);
+            });
+
+            test(
+              'then the message waits while the coordinator compacts: what an @ held goes in as its record types it, never past a compaction that holds it (S296, R2).',
+              () {
+                expect(whileItCompacts, ['/compact Keep the plan.']);
+              },
+            );
+
+            test('then it goes in once the coordinator compacted.', () {
+              expect(typed, ['/compact Keep the plan.', message]);
             });
           },
         );

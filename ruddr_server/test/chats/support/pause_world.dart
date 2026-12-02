@@ -192,6 +192,7 @@ final class PauseWorld {
       typedByRuddr: agents.typedQueued,
     );
     agents.readTranscript = transcripts.page;
+    agents.readNotes = transcripts.notesSince;
     agents.launchInTranscript = switch (launchReadWait) {
       null => transcripts.launchIn,
       final wait => (chatId) async {

@@ -175,6 +175,26 @@ final class TailTurnBegan extends TailEvent {
   final DateTime at;
 }
 
+/// The server's typed note, which draws no line, went into its agent, was
+/// taken into the turn under way, or, [queued], waits in Claude's own
+/// queue (S296): its [text] as its agent recorded it, and when its line
+/// was written ([at]). What proves the turn ask that typed it, as a drawn
+/// message's line proves one, known by its line's place [line], which a
+/// proof spends once (S207).
+final class TailNoteIn extends TailEvent {
+  const TailNoteIn({
+    required this.text,
+    required this.at,
+    required this.line,
+    this.queued = false,
+  });
+
+  final String text;
+  final DateTime at;
+  final String line;
+  final bool queued;
+}
+
 /// Codex's interrupt stopped its turn, with no turn's end of its own
 /// ([TurnAborted]): it ends there, as Claude's interrupt line ends its own
 /// (compaction.md, At rest).
@@ -925,6 +945,19 @@ final class ChatTail {
         case final Enqueued enqueued:
           final message = _queue(enqueued);
           if (message.item case final item?) items.add(item);
+          // The server's typed note waits in Claude's queue: what proves
+          // the turn ask that typed it, as your queued item does (S296).
+          if (enqueued.typedNote) {
+            flush();
+            _tell(
+              TailNoteIn(
+                text: enqueued.text,
+                at: enqueued.at,
+                line: '$_key@${line.offset}',
+                queued: true,
+              ),
+            );
+          }
         case TurnFinished(:final at, :final duration, :final failure):
           flush();
           turnEnded(line);
@@ -950,6 +983,19 @@ final class ChatTail {
         case RunsOnEntry(:final model, :final effort):
           flush();
           _tell(TailRunsOn(model: model, effort: effort));
+        // The server's typed note, which draws nothing, went in or was
+        // taken into the turn under way: what proves the turn ask that
+        // typed it, after what the lines before it drew (S296).
+        case Skipped() when noteLineOf(entry) != null:
+          final note = noteLineOf(entry)!;
+          flush();
+          _tell(
+            TailNoteIn(
+              text: note.text,
+              at: note.at,
+              line: '$_key@${line.offset}',
+            ),
+          );
         // Where a message's images came from (S72): the transcript
         // service's reader takes it in. What a queue's line took, it took
         // above.

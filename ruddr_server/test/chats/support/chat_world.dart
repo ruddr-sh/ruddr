@@ -227,6 +227,7 @@ final class ChatWorld {
     // transcript (§21, S207), as the server has it.
     agents.letQueueGo = transcripts.letQueueGo;
     agents.readTranscript = transcripts.page;
+    agents.readNotes = transcripts.notesSince;
     final world = ChatWorld._(
       hc,
       fakes,

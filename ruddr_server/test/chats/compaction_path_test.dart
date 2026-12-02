@@ -584,7 +584,7 @@ void main() {
     });
 
     group(
-      'Given a working Claude chat whose coordinator\'s compaction is owed, another agent\'s "Mail." held behind it,',
+      'Given a working Claude chat whose coordinator\'s compaction is owed, another agent\'s "Mail." gone in meanwhile,',
       () {
         late CompactionWorld world;
         late AgentView agent;
@@ -605,7 +605,7 @@ void main() {
             'Mail.',
             caller: other.id,
           );
-          await until(() => world.agents.recordOf(agent.chatId)?.held == 1);
+          await until(() => world.typedInto(agent.id).contains('Mail.'));
         });
 
         group('when its agent is stopped for good,', () {
@@ -624,10 +624,13 @@ void main() {
             typed = world.typedInto(agent.id);
           });
 
-          test('then its compaction closes, never typed.', () {
+          test('then its compaction closes, its /compact never typed.', () {
             expect(
               [phase, typed],
-              [m.CompactionPhase.refused, isEmpty],
+              [
+                m.CompactionPhase.refused,
+                ['Mail.'],
+              ],
             );
           });
 

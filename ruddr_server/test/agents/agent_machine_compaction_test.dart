@@ -336,29 +336,82 @@ void main() {
   );
 
   group(
-    'Given an agent working on "t1" whose coordinator compacts it with the focus "Keep the plan.", another agent\'s message held behind it,',
+    'Given an agent resting on "t1" whose coordinator compacts it with the focus "Keep the plan.", its /compact asked of hc\'s lane and not yet handed to hc, as behind a pull of its queue,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.restingOn('t1')
+          ..ask(const CompactNow(focus: 'Keep the plan.', by: Asker.agent));
+      });
+
+      test(
+        'when another agent\'s message comes, '
+        'then it goes in, held by nothing: a compaction holds once its /compact went to hc (S296, R2).',
+        () {
+          final mark = run.effects.length;
+          run.ask(const TheirMessage());
+
+          expect(
+            [run.effects.sublist(mark).whereType<Hold>(), run.record.held],
+            [isEmpty, 0],
+          );
+        },
+      );
+
+      test(
+        'when its /compact is handed to hc, and another agent\'s message comes, '
+        'then the message is held behind it.',
+        () {
+          run.ask(Handed('t1', ask: run.lastAsk, at: run.now));
+          run.ask(const TheirMessage());
+
+          expect(run.record.held, 1);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an agent working on "t1" whose coordinator compacts it with the focus "Keep the plan.", its compaction owed,',
     () {
       late AgentRun run;
 
       setUp(() {
         run = AgentRun.workingOn('t1')
-          ..askAll([
-            const CompactNow(focus: 'Keep the plan.', by: Asker.agent),
-            const TheirMessage(),
-          ]);
+          ..ask(const CompactNow(focus: 'Keep the plan.', by: Asker.agent));
       });
 
+      test(
+        'when another agent\'s message comes 10 minutes on, the agent still at work, '
+        'then it goes in at once, the compaction owed still: one waiting for rest holds nothing (S296, R2).',
+        () {
+          run.pass(const Duration(minutes: 10));
+          final mark = run.effects.length;
+          run.ask(const TheirMessage());
+
+          expect(
+            [
+              run.effects.sublist(mark),
+              run.record.held,
+              run.record.compactions.single.phase,
+            ],
+            [
+              [TypeIn('t1', Typing.message, ask: run.lastAsk)],
+              0,
+              CompactionPhase.owed,
+            ],
+          );
+        },
+      );
+
       test('when its terminal ends for good, its process exiting with code 0, '
-          'then its compaction closes, and nothing holds the message.', () {
+          'then its compaction closes.', () {
         run.ask(const ProcessEnded('t1', exitCode: 0));
 
         expect(
-          [
-            run.record.stand,
-            run.record.compactions.single.phase,
-            run.record.holdingCompaction,
-          ],
-          [const Ended(), CompactionPhase.refused, isNull],
+          [run.record.stand, run.record.compactions.single.phase],
+          [const Ended(), CompactionPhase.refused],
         );
       });
 
@@ -421,7 +474,7 @@ void main() {
   );
 
   group(
-    'Given an agent whose coordinator\'s ask with the focus "Keep the plan." was kept through its pause, a message held for it,',
+    'Given an agent whose coordinator\'s ask with the focus "Keep the plan." was kept through its pause, another agent\'s message held for it once its pause marked,',
     () {
       late AgentRun run;
 
@@ -429,13 +482,13 @@ void main() {
         run = AgentRun.workingOn('t1')
           ..askAll([
             const CompactNow(focus: 'Keep the plan.', by: Asker.agent),
-            const TheirMessage(),
             const Pause(),
             const TurnEnded('t1'),
             const Reported('t1', AgentState.idle),
           ]);
         run.askAll([
           PauseCompacts(run.attempt, compacts: false),
+          const TheirMessage(),
           const ProcessEnded('t1'),
         ]);
       });

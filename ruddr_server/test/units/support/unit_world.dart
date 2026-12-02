@@ -710,9 +710,10 @@ final class UnitWorld {
       chats.agents.agentOf(teammate.chatId)?.kind == AgentKind.codex;
 
   /// Ends [teammate]'s turn as Claude or Codex does, its transcript marking
-  /// the turn's end after all it was typed, each message's line first, with
-  /// a context of [tokens]; waits for its row to read it, and returns when
-  /// it ended.
+  /// the turn's end after all it was typed, each message's line first, but
+  /// a command's, as `/compact`, which no message line records, with a
+  /// context of [tokens]; waits for its row to read it, and returns when it
+  /// ended.
   Future<DateTime> endTurn(Teammate teammate, {int tokens = 20000}) async {
     final at = await turnEnds(teammate, tokens: tokens);
     await rowRead(
@@ -723,30 +724,47 @@ final class UnitWorld {
     return at;
   }
 
+  /// Writes the takes for what [teammate] was typed, leaving its turn open.
+  Future<void> takeTyped(Teammate teammate) => appendLines(
+    _transcripts[teammate.chatId]!,
+    _typedLines(teammate, ++_turns, DateTime.now().toUtc()),
+  );
+
   /// Writes [teammate]'s turn's end in its transcript as [endTurn] does,
   /// reading nothing, as while the server is down; returns when it ended.
   Future<DateTime> turnEnds(Teammate teammate, {int tokens = 20000}) async {
     final took = DateTime.now().toUtc();
     final at = took.add(const Duration(milliseconds: 1));
     final n = ++_turns;
-    final typed = typedInto(teammate);
-    final from = _taken[teammate.chatId] ?? 0;
-    _taken[teammate.chatId] = typed.length;
     await appendLines(_transcripts[teammate.chatId]!, [
+      ..._typedLines(teammate, n, took),
       if (_codex(teammate)) ...[
-        for (final (index, text) in typed.skip(from).indexed)
-          codexPrompt('prompt-$n-$index', text, took),
         codexReply('reply-$n', 'Done.', took),
         codexTokenCount(tokens, took),
         codexTurnEnd(at),
       ] else ...[
-        for (final (index, text) in typed.skip(from).indexed)
-          claudePrompt('prompt-$n-$index', text, took),
         claudeReply('reply-$n', 'Done.', took, tokens: tokens),
         claudeTurnEnd('end-$n', at),
       ],
     ]);
     return at;
+  }
+
+  List<String> _typedLines(Teammate teammate, int turn, DateTime took) {
+    final typed = typedInto(teammate);
+    final from = _taken[teammate.chatId] ?? 0;
+    _taken[teammate.chatId] = typed.length;
+    final messages = [
+      for (final text in typed.skip(from))
+        if (text != '/compact' && !text.startsWith('/compact ')) text,
+    ];
+    return [
+      for (final (index, text) in messages.indexed)
+        if (_codex(teammate))
+          codexPrompt('prompt-$turn-$index', text, took)
+        else
+          claudePrompt('prompt-$turn-$index', text, took),
+    ];
   }
 
   /// Writes in [teammate]'s transcript, as Claude does, a Bash call that

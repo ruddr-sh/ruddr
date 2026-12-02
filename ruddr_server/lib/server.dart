@@ -637,6 +637,7 @@ Future<Serverpod> run(List<String> args) async {
   decisions.chatWork = transcripts.work;
   // What was left going or typed settles against the transcript (§21).
   agents.readTranscript = transcripts.page;
+  agents.readNotes = transcripts.notesSince;
   // What a chat's agent last ran with, read at each handover (S48), and for
   // a chat paused before it kept its launch's: its resume passes it.
   agents.launchInTranscript = transcripts.launchIn;

@@ -583,7 +583,8 @@ final class ChatStreams {
                 // row's interruption (S146); an interrupt, its own line; a
                 // turn nothing typed, its notice's line and the row's work; its
                 // agent's version, its record's (S147); its words for what it
-                // does now, its row's status (S255).
+                // does now, its row's status (S255); the server's typed note,
+                // its record's proof (S296).
                 TailTurnStarted() ||
                 TailWords() ||
                 TailTurnBegan() ||
@@ -595,6 +596,7 @@ final class ChatStreams {
                 TailWrote() ||
                 TailContext() ||
                 TailDequeued() ||
+                TailNoteIn() ||
                 TailThreadSpan() => null,
               };
               if (out != null) send(() => out);

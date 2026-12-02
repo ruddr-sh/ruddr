@@ -888,21 +888,30 @@ final class ChatList {
 
   /// Proves chat [chatId]'s record's open asks against its transcript's
   /// lines dated [since] or later that came before [tail] started (S207):
-  /// the messages its agent took or queued, and those pulled back, told as
-  /// the tail tells them ([_tellRecord]), and the turns that began and
-  /// ended among them, each end as read with its history, so a message
-  /// that left Claude's queue with no line of its own is proven by the
-  /// turn begun after it (S220). Its newest turn's end, or the failure that
-  /// ends it, its summary tells ([_summarize]).
+  /// the messages its agent took or queued, the server's typed notes among
+  /// them (S296), and those pulled back, told as the tail tells them
+  /// ([_tellRecord]), and the turns that began and ended among them, each
+  /// end as read with its history, so a message that left Claude's queue
+  /// with no line of its own is proven by the turn begun after it (S220).
+  /// Its newest turn's end, or the failure that ends it, its summary tells
+  /// ([_summarize]).
+  ///
+  /// Read so, its newest turn's end among them tells its record which of
+  /// its open asks none of these lines can prove any more: those asked by
+  /// then, which it carries forward no more (S296, R4; [m.AsksRead]).
   Future<void> _proveBack(int chatId, ChatTail tail, DateTime since) async {
     try {
       final events = await transcripts.replay(chatId, tail, since: since);
+      // The newest turn's end read.
+      DateTime? endedAt;
       for (final event in events) {
         switch (event) {
           case TailItems(:final items):
             agents.transcriptTakes(chatId, items);
           case TailDequeued(pulled: true, :final message, :final line):
             agents.transcriptPulls(chatId, message, line: line);
+          case TailNoteIn(:final text, :final at, :final line, :final queued):
+            agents.noteTaken(chatId, text, at: at, line: line, queued: queued);
           case TailTurnBegan(:final at):
             agents.tellTurn(
               chatId,
@@ -915,8 +924,12 @@ final class ChatList {
             );
           default:
         }
-        if (_turnEndOf(event) case final at?) agents.logUntakenBy(chatId, at);
+        if (_turnEndOf(event) case final at?) {
+          agents.logUntakenBy(chatId, at);
+          endedAt = at;
+        }
       }
+      if (endedAt != null) agents.asksRead(chatId, endedAt: endedAt);
     } on Object catch (error) {
       _log('could not read chat $chatId\'s transcript for its asks: $error');
     }
@@ -1091,9 +1104,11 @@ final class ChatList {
       // The queue's moves come as items; the threads keep their lines
       // (S94; ThreadService); a turn that ended short is AutoResume's
       // (S146), which writes its chat's interruption; an interrupt's end,
-      // a turn nothing typed, a line that starts a turn (S211), and its
-      // program's version (S147), are its record's ([_tellRecord]).
+      // a turn nothing typed, a line that starts a turn (S211), the
+      // server's typed note (S296), and its program's version (S147), are
+      // its record's ([_tellRecord]).
       case TailDequeued() ||
+          TailNoteIn() ||
           TailThreadSpan() ||
           TailTurnFailed() ||
           TailTurnInterrupted() ||
@@ -1105,7 +1120,8 @@ final class ChatList {
 
   /// Tells chat [chatId]'s record what [event], its transcript's, says of
   /// its turn (S156, Resting means settled): the messages its agent took,
-  /// queued or had pulled back (S207), its compaction's line, a turn
+  /// queued or had pulled back (S207), the server's typed notes among them
+  /// (S296), its compaction's line, a turn
   /// nothing typed, as a background task's notice begins, its turn's end,
   /// or an interrupt's, which ends it as well (compaction.md, At rest), a
   /// failed one's AutoResume's, and its queue as Claude's transcript has
@@ -1150,6 +1166,12 @@ final class ChatList {
       // Pulled back by Up, untaken: no turn of it will come (S207).
       case TailDequeued(pulled: true, :final message, :final line):
         agents.transcriptPulls(chatId, message, line: line);
+      // The server's typed note, taken or queued, is in, what it held for
+      // it let go as a drawn message's line lets it go ([_onTail]), and
+      // proves its ask (S296).
+      case TailNoteIn(:final text, :final at, :final line, :final queued):
+        agents.noteHolds(chatId, text, at: at);
+        agents.noteTaken(chatId, text, at: at, line: line, queued: queued);
       // The version its program's newest line names (S147).
       case TailVersion(:final named):
         agents.tellVersion(chatId, named.version, at: named.at);

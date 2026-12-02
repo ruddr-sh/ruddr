@@ -483,11 +483,11 @@ final class TeamService {
 
   /// `ruddr agent compact`: compacts the caller's member [name] at its
   /// turn's end, keeping [focus] (S165; Compactor.compactMember): what
-  /// comes for it from now goes in after its `/compact`. No agent compacts
-  /// itself (S175; rollback/p1 A): its coordinator judges when, knowing
-  /// what comes next for it, so a call naming none, as the caller's own
-  /// was, is refused with the form to use. Returns the CLI's line, as
-  /// `review compacts at its turn's end, chat 18`.
+  /// comes for it once its `/compact` is typed goes in after it (S296). No
+  /// agent compacts itself (S175; rollback/p1 A): its coordinator judges
+  /// when, knowing what comes next for it, so a call naming none, as the
+  /// caller's own was, is refused with the form to use. Returns the CLI's
+  /// line, as `review compacts at its turn's end, chat 18`.
   ///
   /// Throws [AgentException]: `unauthorized` as [start]; `invalid` for a
   /// member as caller, or no [name]; `notFound` for no member [name];

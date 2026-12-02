@@ -3959,10 +3959,11 @@ class EndpointTeam extends _isc.EndpointRef {
   );
 
   /// `ruddr agent compact`: compacts the caller's member [name] at its
-  /// turn's end, keeping [focus] (S165), what comes for it meanwhile going
-  /// in after; no agent compacts itself (S175), so a member's call, or one
-  /// with no [name], is refused. Returns the CLI's line, as `review
-  /// compacts at its turn's end, chat 18` (TeamService.compact).
+  /// turn's end, keeping [focus] (S165), what comes for it once its
+  /// `/compact` is typed going in after (S296); no agent compacts itself
+  /// (S175), so a member's call, or one with no [name], is refused.
+  /// Returns the CLI's line, as `review compacts at its turn's end, chat
+  /// 18` (TeamService.compact).
   _ida.Future<String> compact(
     String token,
     String? name,

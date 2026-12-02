@@ -116,8 +116,9 @@ final class Running extends AgentStand {
 }
 
 /// Why it compacts: its first ask's cause (compaction.md, One path). Its
-/// coordinator's ([member]) and its role's hold what comes meanwhile behind
-/// it ([Compacting.holds]).
+/// role's holds what comes meanwhile behind it, and its coordinator's
+/// ([member]) what comes once its `/compact` is typed ([Compacting.holds];
+/// S296, R2).
 enum CompactCause { you, idle, role, member, unit, pick }
 
 /// A `/compact` the server types, or waits to type.
@@ -141,7 +142,8 @@ final class Compacting extends AgentStand {
   final bool worked;
 
   /// Whether what comes for the agent waits behind it until it ends: one
-  /// of its asks is its coordinator's or its role's, whichever came first.
+  /// of its asks is its role's, or its coordinator's once its `/compact`
+  /// is typed (S296, R2), whichever came first.
   final bool holds;
 
   Compacting copyWith({DateTime? typedAt, bool? worked}) => Compacting(

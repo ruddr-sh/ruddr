@@ -176,8 +176,9 @@ final class Compactor {
 
   /// Compacts member chat [chatId]'s agent at its coordinator's ask, by its
   /// name (S165, rollback/p1 A; `ruddr agent compact`), keeping [focus]: at
-  /// its rest, what comes for it meanwhile held behind it, in order after
-  /// it. Claude takes its foci as `/compact`'s instructions, on one line;
+  /// its rest, what comes for it until then going in first, and what comes
+  /// once its `/compact` is typed held behind it, in order after it (S296,
+  /// R2). Claude takes its foci as `/compact`'s instructions, on one line;
   /// Codex, whose `/compact` takes no text (0.169), takes a bare
   /// `/compact`, then the foci as a note once it compacted, ahead of what
   /// waited. An ask while one is open joins it, its focus added.

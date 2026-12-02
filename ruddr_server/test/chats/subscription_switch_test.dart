@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/chats/auto_resume.dart' show usageResetOf;
 import 'package:ruddr_server/src/chats/chat_images.dart';
@@ -16,7 +17,13 @@ import '../machine/support/machine_world.dart';
 import '../machine/support/subscriptions.dart';
 import '../transcripts/image_paths_test.dart' show enqueueLine, png;
 import '../transcripts/support/fixtures.dart' show scratchFolder;
-import 'support/compaction_world.dart' show claudeEnqueue;
+import 'support/compaction_world.dart'
+    show
+        claudeEnqueue,
+        claudePrompt,
+        claudeRemove,
+        claudeTakenMidTurn,
+        claudeTurnEnd;
 import 'support/fake_clock.dart';
 import 'support/limit_screens.dart';
 import 'support/resume_world.dart';
@@ -605,6 +612,136 @@ void main() {
                     world.chats.transcripts.queuedOf(agent.chatId),
                     isEmpty,
                   );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second kept, and a Claude chat on Main at work, whose account reads its week all used until Nov 27 at 09:00, with the server\'s watch "unit S296 is yours" in Claude\'s own queue,',
+        () {
+          const watch = '<ruddr-watch>\nunit S296 is yours\n</ruddr-watch>';
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            final clock = FakeClock(
+              limitAt.subtract(const Duration(minutes: 2)),
+            );
+            (:world, second: _, :agent) = await onMain(
+              's296-watch',
+              main: [weekWindow(used: 100, resetsAt: mainReset)],
+              clock: clock,
+            );
+            await world.status(agent.agentId, 'working');
+            await world.writes(agent.path, [
+              claudeEnqueue(
+                watch,
+                limitAt.subtract(const Duration(minutes: 1)),
+              ),
+            ]);
+            await world.chats.agents.until(
+              agent.chatId,
+              (record) => record.liveTerminal?.queued ?? false,
+            );
+            clock.moveTo(limitAt);
+          });
+
+          group(
+            'when Claude\'s limit question holds its queue as its turn stops at 17:00 on Main\'s usage limit, its new process reports in on its session and goes to work, and its transcript then shows its resume taken, the watch queued again and taken mid-turn, and that turn ended,',
+            () {
+              late String back;
+              late bool waited;
+              late m.AgentRecord? record;
+
+              setUpAll(() async {
+                world.chats.terminals.status(
+                  agent.agentId,
+                  'blocked',
+                  kind: 'question',
+                );
+                await world.chats.agents.until(
+                  agent.chatId,
+                  (record) => record.liveTerminal?.status == AgentState.blocked,
+                );
+                await world.writes(agent.path, [
+                  usageLimit('limit', limitAt, mainReset),
+                ]);
+                await until(
+                  () => runsFor(world, agent.chatId).length == 2,
+                  what: 'the restart\'s run',
+                );
+                back = latestTerminalOf(world, agent.chatId);
+                await world.chats.labelSession(
+                  back,
+                  sessionId: 's296-watch',
+                  path: agent.path,
+                  source: 'resume',
+                );
+                await until(
+                  () => world.chats.list.follows(agent.chatId),
+                  what: 'its tail on its new process',
+                );
+                await world.status(back, 'idle');
+                await until(
+                  () => world.typedInto(back).contains(resumeNote),
+                  what: 'the resume note on its new process',
+                );
+                await world.status(back, 'working');
+                await until(
+                  () => world.typedInto(back).contains(watch),
+                  what: 'the watch on its new process',
+                );
+                final at = limitAt.add(const Duration(seconds: 1));
+                await world.writes(agent.path, [
+                  claudePrompt('resume', resumeNote, at),
+                  claudeEnqueue(watch, at.add(const Duration(seconds: 1))),
+                ]);
+                final queued = await world.chats.agents.until(
+                  agent.chatId,
+                  (record) => record.liveAsks.any(
+                    (it) => it.what == m.Typing.held && it.waiting,
+                  ),
+                  timeout: hangAfter,
+                );
+                waited = queued != null;
+                await world.writes(agent.path, [
+                  claudeRemove(watch, at.add(const Duration(seconds: 2))),
+                  claudeTakenMidTurn(
+                    'watch',
+                    watch,
+                    at.add(const Duration(seconds: 2)),
+                  ),
+                  claudeTurnEnd('end', at.add(const Duration(seconds: 3))),
+                ]);
+                await world.status(back, 'idle');
+                record = await world.chats.agents.until(
+                  agent.chatId,
+                  (record) => record.phase == m.AgentPhase.resting,
+                  timeout: hangAfter,
+                );
+              });
+
+              test(
+                'then the watch goes into its new process once, after "Continue where you stopped.".',
+                () {
+                  expect(world.typedInto(back), [resumeNote, watch]);
+                },
+              );
+
+              test(
+                'then the watch\'s ask reads as waiting in Claude\'s queue once its enqueue is read, as yours does.',
+                () {
+                  expect(waited, isTrue);
+                },
+              );
+
+              test(
+                'then it rests: the watch\'s take mid-turn proves its own ask (S296, R1).',
+                () {
+                  expect(record?.phase, m.AgentPhase.resting);
                 },
               );
             },

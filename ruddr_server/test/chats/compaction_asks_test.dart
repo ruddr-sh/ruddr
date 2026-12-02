@@ -11,10 +11,10 @@ import 'support/compaction_world.dart';
 
 /// An agent's own compaction (S165; `ruddr agent compact`): its `/compact`
 /// goes in once its turn ends, with the focus it keeps, recorded first as
-/// the agent's ask, and what comes for it after the ask goes in once that
-/// compaction completed. A compaction's phase alone says whether it ended:
-/// one ask joins it until it completed, and hc's answer settles its send
-/// only.
+/// the agent's ask, and what comes for it once that `/compact` is typed
+/// goes in once that compaction completed (S296, R2). A compaction's phase
+/// alone says whether it ended: one ask joins it until it completed, and
+/// hc's answer settles its send only.
 void main() {
   withServerpod('An agent compacting itself', (sessionBuilder, endpoints) {
     /// Launches [kind] in [world] and labels its transcript, a scratch file
@@ -180,24 +180,22 @@ void main() {
       );
 
       group(
-        'when its coordinator compacts it, another agent then sends it "Mail.", its turn then ends, and its compaction line then comes, from 40,000 tokens to 8,000,',
+        'when its coordinator compacts it, its turn then ends, its /compact going in, another agent then sends it "Mail.", and its compaction line then comes, from 40,000 tokens to 8,000,',
         () {
-          late List<String> beforeItsEnd;
           late List<String> beforeItsLine;
           late List<String> typed;
 
           setUp(() async {
             final other = await world.launch();
             await world.compactor.compactMember(agent.chatId);
+            await endTurnOf(world, agent, path);
+            await until(() => world.typedInto(agent.id).isNotEmpty);
+            await until(() => world.agents.unansweredIn(agent.id) == 0);
             await world.agents.sendToChat(
               agent.chatId,
               'Mail.',
               caller: other.id,
             );
-            beforeItsEnd = world.typedInto(agent.id);
-            await endTurnOf(world, agent, path);
-            await until(() => world.typedInto(agent.id).isNotEmpty);
-            await until(() => world.agents.unansweredIn(agent.id) == 0);
             beforeItsLine = world.typedInto(agent.id);
             await compactionLineOf(
               world,
@@ -208,10 +206,6 @@ void main() {
             );
             await until(() => world.typedInto(agent.id).length > 1);
             typed = world.typedInto(agent.id);
-          });
-
-          test('then the mail waits while its turn runs.', () {
-            expect(beforeItsEnd, isEmpty);
           });
 
           test('then the mail waits while its compaction runs.', () {
@@ -294,7 +288,7 @@ void main() {
       });
 
       group(
-        'when its coordinator compacts it with the focus "S165 in hand." and "Next: compactions.dart." on two lines, another agent then sends it "Mail.", it then rests, and its compaction line then comes,',
+        'when its coordinator compacts it with the focus "S165 in hand." and "Next: compactions.dart." on two lines, it then rests, its /compact going in, another agent then sends it "Mail.", and its compaction line then comes,',
         () {
           late List<String> typed;
 
@@ -304,13 +298,13 @@ void main() {
               agent.chatId,
               focus: 'S165 in hand.\nNext: compactions.dart.',
             );
+            await world.status(agent.id, 'idle');
+            await until(() => world.typedInto(agent.id).isNotEmpty);
             await world.agents.sendToChat(
               agent.chatId,
               'Mail.',
               caller: other.id,
             );
-            await world.status(agent.id, 'idle');
-            await until(() => world.typedInto(agent.id).isNotEmpty);
             await codexLineAt(path);
             await until(() => world.typedInto(agent.id).length > 2);
             typed = world.typedInto(agent.id);
@@ -370,7 +364,7 @@ void main() {
         });
 
         group(
-          'when its coordinator compacts it with the focus "Keep the pending review.", another agent then sends it "Mail.", it then rests, and its compaction line then comes,',
+          'when its coordinator compacts it with the focus "Keep the pending review.", it then rests, its /compact going in, another agent then sends it "Mail.", and its compaction line then comes,',
           () {
             setUp(() async {
               final other = await world.launch();
@@ -378,13 +372,13 @@ void main() {
                 agent.chatId,
                 focus: 'Keep the pending review.',
               );
+              await world.status(agent.id, 'idle');
+              await until(() => taken.isNotEmpty);
               await world.agents.sendToChat(
                 agent.chatId,
                 'Mail.',
                 caller: other.id,
               );
-              await world.status(agent.id, 'idle');
-              await until(() => taken.isNotEmpty);
               await codexLineAt(path);
               await until(() => taken.contains('Mail.'));
             });
@@ -937,17 +931,17 @@ void main() {
               typed = world.typedInto(agent.id);
             });
 
-            test('then the mail still waits behind its compaction.', () {
-              expect(heldAsItSettles, isTrue);
-            });
+            test(
+              'then nothing waits behind its compaction once it waits for rest again: one owed holds nothing (S296, R2).',
+              () {
+                expect(heldAsItSettles, isFalse);
+              },
+            );
 
             test(
-              'then its /compact goes in again, with its focus, ahead of the mail.',
+              'then the mail goes in after its first /compact, its /compact waiting for the rest after it.',
               () {
-                expect(typed, [
-                  '/compact Keep the review.',
-                  '/compact Keep the review.',
-                ]);
+                expect(typed, ['/compact Keep the review.', 'Mail.']);
               },
             );
           },

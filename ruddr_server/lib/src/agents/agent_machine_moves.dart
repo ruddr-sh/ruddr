@@ -403,6 +403,27 @@ final class TurnsRead extends TerminalMove {
   String get name => 'turnsRead';
 }
 
+/// Its transcript, read at a start from its oldest open turn ask on, up to
+/// where its tail began, ended a turn at [endedAt], its newest end there
+/// (S296, R4): what that read proved is told, and each open turn ask asked
+/// by then that it didn't prove, and that no queue holds, can be proven no
+/// more, its line due by that end. It closes unproven once it rests as
+/// `/compact` takes it, hc saying idle or working beside its turn's
+/// shells, its queue empty: at once, or at that rest, by hc's word or its
+/// queue's, however many turns run before it ([TerminalRec.readTo]). It is never carried forward to keep its agent
+/// at work.
+final class AsksRead extends TerminalMove {
+  const AsksRead(super.terminal, {required this.endedAt});
+
+  final DateTime endedAt;
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'asks read at its start');
+
+  @override
+  String get name => 'asksRead';
+}
+
 /// The `/compact` its record asked as [ask] is handed to hc now, past its
 /// second look (S165): its compaction is dated from here, as its line and
 /// its row read it.
@@ -1254,7 +1275,8 @@ final class CompactNow extends AgentMove {
   const CompactNow({this.focus = '', this.by = Asker.you});
 
   /// What its coordinator asks it to carry on from (S165): what comes for
-  /// it meanwhile waits behind it. None for yours.
+  /// it once its `/compact` is typed waits behind it (S296, R2). None for
+  /// yours.
   final String focus;
 
   /// You, or its coordinator's agent, by its name (rollback/p1 A).

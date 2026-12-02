@@ -192,9 +192,18 @@ final class TerminalRec extends AgentRec {
     this.blockLooked = false,
     this.inTurn = false,
     this.waitedOnYou = false,
+    this.readTo,
   });
 
   final String address;
+
+  /// A turn's end its transcript, read at a start, marked after an open
+  /// turn ask on it that none of the lines read proved (S296, R4;
+  /// [AsksRead]), while it didn't rest: each such ask asked by then
+  /// closes unproven once it rests as `/compact` takes it, hc saying idle
+  /// or working beside its turn's shells, no Allow? waiting and its queue
+  /// empty, by whichever word comes last. Null once it did, or for none.
+  final DateTime? readTo;
 
   /// Whether its turn was open ([turnOpen]) as hc's word and its transcript
   /// last told it, kept with its record (S233): a restart that finds it
@@ -370,10 +379,12 @@ final class TerminalRec extends AgentRec {
     bool? blockLooked,
     bool? inTurn,
     bool? waitedOnYou,
+    Object? readTo = _keep,
   }) => TerminalRec(
     id,
     inTurn: inTurn ?? this.inTurn,
     waitedOnYou: waitedOnYou ?? this.waitedOnYou,
+    readTo: identical(readTo, _keep) ? this.readTo : readTo as DateTime?,
     errorRead: errorRead ?? this.errorRead,
     blockLooked: blockLooked ?? this.blockLooked,
     address: address,
@@ -442,6 +453,7 @@ final class TerminalRec extends AgentRec {
     if (endAsked) 'endAsked': true,
     if (inTurn) 'inTurn': true,
     if (waitedOnYou) 'waitedOnYou': true,
+    'readTo': ?readTo?.toUtc().toIso8601String(),
   };
 
   /// With hc's word too.
@@ -486,6 +498,7 @@ final class TerminalRec extends AgentRec {
     exitCode: json['exitCode'] as int?,
     ownEnd: json['ownEnd'] as bool?,
     endAsked: json['endAsked'] == true,
+    readTo: _time(json['readTo']),
   );
 }
 
@@ -551,9 +564,19 @@ final class TurnRec extends AgentRec {
 
 /// An ask's phases: open while asked or typed; closed once answered,
 /// refused, lost with its terminal, or, a turn ask, superseded by a later
-/// one of its lane proven taken, or pulled back out of Claude's queue
-/// before the agent took it (S207).
-enum AskPhase { asked, typed, answered, refused, lost, superseded, pulled }
+/// one of its lane proven taken, pulled back out of Claude's queue before
+/// the agent took it (S207), or unproven: a start read its transcript at
+/// rest after it, with no line of it (S296, R4).
+enum AskPhase {
+  asked,
+  typed,
+  answered,
+  refused,
+  lost,
+  superseded,
+  pulled,
+  unproven,
+}
 
 /// A typing asked of the lane (A1), by its id: asked, typed once the lane
 /// told it went in, closed by its final report or with its terminal. A turn
@@ -773,9 +796,9 @@ enum CompactionPhase {
 
 /// Who asked a compaction (compaction.md, Each compactor): you (Compact
 /// now), the idle rule, a Codex role, a pause, its coordinator ([member],
-/// by its name, with its focus, what comes for it meanwhile held behind
-/// it: S165, rollback/p1 A), a unit before it's handed, or a pick before
-/// its commands.
+/// by its name, with its focus, what comes for it once its `/compact` is
+/// typed held behind it: S165, rollback/p1 A, S296), a unit before it's
+/// handed, or a pick before its commands.
 enum CompactionFor { you, idle, role, pause, member, unit, pick }
 
 /// One ask a compaction answers, as asked: its [cause], its [focus], and,
@@ -849,7 +872,8 @@ final class CompactionRec extends AgentRec {
 
   /// Whether a pause or a relaunch met it before its `/compact` went in
   /// (compaction-path/p4 A): it waits through them, its [terminal] the
-  /// next one to join, and goes in first once the agent is back.
+  /// next one to join, and goes in first once the agent is back, what was
+  /// held behind it waiting for its end ([holds]).
   final bool back;
 
   /// Owed again once hc refused its `/compact`: it goes in after this many
@@ -900,8 +924,20 @@ final class CompactionRec extends AgentRec {
   bool asked(CompactionFor cause) => asks.any((it) => it.cause == cause);
 
   /// Whether what comes for its agent waits behind it until it ends: its
-  /// coordinator or its role asked it (S133, S165).
-  bool get holds => asked(CompactionFor.member) || asked(CompactionFor.role);
+  /// role asked it (S133), which its skip ends within
+  /// [AgentMachine.roleCompactWithin] while it's owed, or its coordinator
+  /// did (S165) and its `/compact` went to hc ([wentIn]; S296, R2), which
+  /// its proof or its limit ends within [AgentMachine.notSeenWithin] of
+  /// that handoff, or went ahead of what was held behind it, a pause or a
+  /// relaunch having met it ([back]; compaction-path/p4 A). Its
+  /// coordinator's holds nothing before: owed, waiting for its agent's
+  /// rest, or asked and still in the lane, as behind a pull of its queue,
+  /// what comes meanwhile goes in, and it goes in after.
+  bool get holds =>
+      asked(CompactionFor.role) ||
+      (asked(CompactionFor.member) &&
+          (wentIn || back) &&
+          (phase == CompactionPhase.asked || phase == CompactionPhase.typed));
 
   /// Whether it goes in ahead of what's held for its agent: it holds it, a
   /// pause or a relaunch met it ([back]), or a pick asked it, whose

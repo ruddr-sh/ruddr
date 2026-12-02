@@ -22,7 +22,12 @@ import 'support/resume_world.dart';
 /// transcript, typing nothing again, its pulls and failures too, and a
 /// line proves one ask only; an ask a server before S207 left open closes
 /// on the first line after it, or once a later one is proven; its form is
-/// stored before hc types it; and hc's answer lost keeps it typed.
+/// stored before hc types it; and hc's answer lost keeps it typed. The
+/// server's typed note, which draws nothing, is proven by its line too, at
+/// a restart as live (S296, R1), and a restart whose transcript ended a
+/// turn after an ask with no line of it carries that ask forward no more,
+/// at once or at its next rest, whichever word brings it last: hc's, or
+/// its queue's drain (S296, R4).
 void main() {
   withServerpod(
     'An agent rests once its own turn has ended',
@@ -1280,6 +1285,256 @@ void main() {
               final record = await rested(world, agent.chatId);
 
               expect(record?.phase, m.AgentPhase.resting);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a resting Codex agent the server\'s note "unit S296 is yours" went into at 17:00, kept first for it, as a compaction\'s focus is,',
+        () {
+          const note = '<ruddr-watch>\nunit S296 is yours\n</ruddr-watch>';
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUp(() async {
+            world = await ResumeWorld.start(builder, clock: FakeClock(sentAt));
+            agent = await world.idleAgent('s296-note', kind: AgentKind.codex);
+            await world.chats.agents.keepFirstWith(
+              agent.chatId,
+              [note],
+              (_, _) async {},
+            );
+            // In: its ask typed, and what held it gone.
+            await world.chats.agents.until(
+              agent.chatId,
+              (record) =>
+                  record.held == 0 &&
+                  record.liveAsks.any(
+                    (it) =>
+                        it.what == m.Typing.held &&
+                        it.phase == m.AskPhase.typed,
+                  ),
+            );
+          });
+
+          group(
+            'when the server stops, its transcript shows the note taken at 17:00:01 and its turn ended at 17:00:05 meanwhile, and the server starts again,',
+            () {
+              late ResumeWorld again;
+              late m.AgentRecord? record;
+
+              setUp(() async {
+                await world.close();
+                await world.writes(agent.path, [
+                  codexPrompt('prompt-1', note, tookAt),
+                  codexTurnEnd(endedAt),
+                ]);
+                again = await startAgain(world);
+                record = await rested(again, agent.chatId);
+              });
+
+              test(
+                'then it rests, the note\'s ask proven by its line, which draws nothing (S296, R1).',
+                () {
+                  expect(
+                    [
+                      record?.phase,
+                      [
+                        for (final it in record!.asks)
+                          if (it.what == m.Typing.held) it.phase,
+                      ],
+                    ],
+                    [
+                      m.AgentPhase.resting,
+                      [m.AskPhase.answered],
+                    ],
+                  );
+                },
+              );
+
+              test('then nothing is typed into it again.', () {
+                expect(again.typedInto(agent.agentId), [note]);
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a resting Claude agent your message "Fix the parser" went into at 17:00, hc answering, and no line of it ever written,',
+        () {
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUp(() async {
+            world = await ResumeWorld.start(builder, clock: FakeClock(sentAt));
+            agent = await world.idleAgent('s296-unproven');
+            await world.chats.agents.sendToChat(agent.chatId, yours);
+            await until(
+              () => world.chats.agents.unansweredIn(agent.agentId) == 0,
+            );
+          });
+
+          group(
+            'when the server stops, its transcript shows a background task\'s notice taken at 17:00:01 and that turn ended at 17:00:05 meanwhile, and the server starts again,',
+            () {
+              late ResumeWorld again;
+              late m.AgentRecord? record;
+
+              setUp(() async {
+                await world.close();
+                await world.writes(agent.path, [
+                  claudeTaskNotice('task-1', 'Sleep completed', tookAt),
+                  claudeTurnEnd('end-1', endedAt),
+                ]);
+                again = await startAgain(world);
+                record = await rested(again, agent.chatId);
+              });
+
+              test(
+                'then it rests, its ask closed unproven: its transcript, at rest after it, can prove it no more (S296, R4).',
+                () {
+                  expect(
+                    [
+                      record?.phase,
+                      [for (final it in record!.asks) it.phase],
+                    ],
+                    [
+                      m.AgentPhase.resting,
+                      [m.AskPhase.unproven],
+                    ],
+                  );
+                },
+              );
+
+              test('then nothing is typed into it again.', () {
+                expect(again.typedInto(agent.agentId), [yours]);
+              });
+            },
+          );
+
+          group(
+            'when the server stops, its transcript shows a background task\'s notice taken at 17:00:01, that turn ended at 17:00:05 and another task\'s notice taken at 17:00:09 meanwhile, hc saying working, the server starts again, and that last turn then ends at 17:00:12, hc saying idle,',
+            () {
+              late m.AgentPhase? whileItWorks;
+              late m.AgentRecord? record;
+
+              setUp(() async {
+                await world.close();
+                await world.writes(agent.path, [
+                  claudeTaskNotice('task-1', 'Sleep completed', tookAt),
+                  claudeTurnEnd('end-1', endedAt),
+                  claudeTaskNotice(
+                    'task-2',
+                    'Sleep completed',
+                    DateTime.utc(2026, 11, 26, 17, 0, 9),
+                  ),
+                ]);
+                world.chats.terminals.status(agent.agentId, 'working');
+                final again = await startAgain(world);
+                // Its start's read: the turn begun at 17:00:09 is its own.
+                await again.chats.agents.until(
+                  agent.chatId,
+                  (record) =>
+                      record.liveTerminal?.begunAt ==
+                      DateTime.utc(2026, 11, 26, 17, 0, 9),
+                  timeout: hangAfter,
+                );
+                whileItWorks = again.chats.agents.recordOf(agent.chatId)?.phase;
+                final lastEnd = DateTime.utc(2026, 11, 26, 17, 0, 12);
+                await again.writes(agent.path, [
+                  claudeTurnEnd('end-2', lastEnd),
+                ]);
+                await again.chats.agents.until(
+                  agent.chatId,
+                  (record) => record.liveTerminal?.endedAt == lastEnd,
+                  timeout: hangAfter,
+                );
+                await again.status(agent.agentId, 'idle');
+                record = await rested(again, agent.chatId);
+              });
+
+              test('then it works while hc says it does.', () {
+                expect(whileItWorks, m.AgentPhase.working);
+              });
+
+              test(
+                'then it rests once hc says it does, its ask closed unproven: the turn that ended at 17:00:05 had no line of it (S296, R4).',
+                () {
+                  expect(
+                    [
+                      record?.phase,
+                      [for (final it in record!.asks) it.phase],
+                    ],
+                    [
+                      m.AgentPhase.resting,
+                      [m.AskPhase.unproven],
+                    ],
+                  );
+                },
+              );
+            },
+          );
+
+          group(
+            'when the server stops, its transcript shows a background task\'s notice taken at 17:00:01, that turn ended at 17:00:05 and another task\'s notice queued at 17:00:08 meanwhile, hc saying working, the server starts again, hc then says idle, and the queue then empties as that notice\'s turn ends at 17:00:12,',
+            () {
+              late m.AgentRecord? record;
+
+              setUp(() async {
+                await world.close();
+                await world.writes(agent.path, [
+                  claudeTaskNotice('task-1', 'Sleep completed', tookAt),
+                  claudeTurnEnd('end-1', endedAt),
+                  claudeEnqueue(
+                    '<task-notification>\n<task-id>task-2</task-id>\n'
+                    '<status>completed</status>\n'
+                    '<summary>Sleep completed</summary>\n'
+                    '</task-notification>',
+                    DateTime.utc(2026, 11, 26, 17, 0, 8),
+                  ),
+                ]);
+                world.chats.terminals.status(agent.agentId, 'working');
+                final again = await startAgain(world);
+                // Its start's read, kept for its rest, with the notice
+                // still in Claude's queue: hc's word comes first.
+                await again.chats.agents.until(
+                  agent.chatId,
+                  (record) =>
+                      record.liveTerminal?.readTo == endedAt &&
+                      (record.liveTerminal?.queued ?? false),
+                  timeout: hangAfter,
+                );
+                await again.status(agent.agentId, 'idle');
+                final lastEnd = DateTime.utc(2026, 11, 26, 17, 0, 12);
+                await again.writes(agent.path, [
+                  claudeDequeue(DateTime.utc(2026, 11, 26, 17, 0, 9)),
+                  claudeTaskNotice(
+                    'task-2',
+                    'Sleep completed',
+                    DateTime.utc(2026, 11, 26, 17, 0, 9),
+                  ),
+                  claudeTurnEnd('end-2', lastEnd),
+                ]);
+                record = await rested(again, agent.chatId);
+              });
+
+              test(
+                'then it rests once its queue\'s drain is read, its ask closed unproven: hc\'s word was at rest already (S296, R4).',
+                () {
+                  expect(
+                    [
+                      record?.phase,
+                      [for (final it in record!.asks) it.phase],
+                    ],
+                    [
+                      m.AgentPhase.resting,
+                      [m.AskPhase.unproven],
+                    ],
+                  );
+                },
+              );
             },
           );
         },

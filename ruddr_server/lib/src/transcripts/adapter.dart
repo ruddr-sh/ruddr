@@ -382,8 +382,9 @@ bool isQuietEnd(String text) => text.trim() == '\u00b7';
 
 /// The entry of a message that went into the agent, [text] as it was sent:
 /// none for the server's typed note, which draws no bubble of yours, since
-/// the decision's lines in the chat stand for it ([isTypedNote]); else its
-/// item ([messageItem]).
+/// the decision's lines in the chat stand for it ([isTypedNote]), but its
+/// text, which proves the turn ask that typed it, for every agent (S296;
+/// [Skipped.sentAs]); else its item ([messageItem]).
 ///
 /// With [joins], for Claude, whose box joins what's typed into it while it
 /// holds a message whose Enter it lost, your words joined to another
@@ -398,7 +399,7 @@ TranscriptEntry messageEntry({
 }) {
   if (!joins) {
     return isTypedNote(text)
-        ? Skipped(typedAt: at)
+        ? Skipped(typedAt: at, sentAs: SentAs(text))
         : ItemEntry(messageItem(id: id, at: at, text: text), typedIn: true);
   }
   if (joinedNote(text) case (:final words, :final note)) {
@@ -409,7 +410,7 @@ TranscriptEntry messageEntry({
     );
   }
   return isTypedNote(text)
-      ? Skipped(typedAt: at)
+      ? Skipped(typedAt: at, sentAs: SentAs(text))
       : ItemEntry(messageItem(id: id, at: at, text: text), typedIn: true);
 }
 

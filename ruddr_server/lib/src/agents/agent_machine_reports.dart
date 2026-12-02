@@ -220,6 +220,7 @@ abstract final class _Reports {
       ),
       NotTyped(:final ask, :final waits) => _notTyped(record, t, ask, waits),
       TurnsRead() => _Own.none,
+      AsksRead(:final endedAt) => _asksRead(record, t, endedAt),
       Handed(:final ask, :final at) => _maybe(
         record.compactions
             .where(
@@ -231,7 +232,7 @@ abstract final class _Reports {
             .firstOrNull,
         (it, _) => it.copyWith(typedAt: at, handed: true, reportsAt: t.reports),
       ),
-      Queued(:final queued) => _Own([t], (_) => [_Handle.queued(t, queued)]),
+      Queued(:final queued) => _queued(record, t, queued),
       // Its transcript read up to hc's error, no resumed failure in it
       // (S219): the error stands as a stop.
       ErrorRead() => _Own([
@@ -307,11 +308,19 @@ abstract final class _Reports {
         record.compactions.any(
           (it) => it.open && it.wentIn && it.terminal == t.address,
         );
+    // What a start's read kept for its rest (S296, R4; [_asksRead]).
+    final readTo =
+        _restsEmpty(status, shells: shells, asks: asks, queued: t.queued)
+        ? t.readTo
+        : null;
+    final stuck = readTo == null
+        ? const <AskRec>[]
+        : _unprovenBy(record, t, readTo);
     return _Own(
-      [t],
+      [t, ...stuck],
       (o) => [
         _Handle.reported(
-          t,
+          readTo == null ? t : t.copyWith(readTo: null),
           status,
           asks: asks,
           shells: shells,
@@ -320,6 +329,7 @@ abstract final class _Reports {
           belongs: belongs,
           opens: o,
         ),
+        for (final it in stuck) _Handle.unproven(it),
       ],
     );
   }
@@ -639,6 +649,88 @@ abstract final class _Reports {
     final typed = compaction?.typedAt;
     return at != null && typed != null && at.isBefore(typed);
   }
+
+  /// Its transcript, read at a start, ended a turn at [at], its newest end
+  /// (S296, R4; [AsksRead]): each open turn ask on [t] asked by then that
+  /// no line took, and that waits in no queue, closes unproven, at once
+  /// while hc says [t] rests and Claude's queue is empty, else once it
+  /// does ([TerminalRec.readTo], [_reported]). One asked after that end
+  /// may still come, and stays open.
+  static _Found _asksRead(AgentRecord record, TerminalRec t, DateTime at) {
+    if (_restsEmpty(
+      t.status,
+      shells: t.shells,
+      asks: t.asks,
+      queued: t.queued,
+    )) {
+      final stuck = _unprovenBy(record, t, at);
+      return _Own(stuck, (_) => [for (final it in stuck) _Handle.unproven(it)]);
+    }
+    final kept = t.readTo;
+    return _Own(
+      [
+        t,
+      ],
+      (_) => [t.copyWith(readTo: kept != null && kept.isAfter(at) ? kept : at)],
+    );
+  }
+
+  /// Whether a terminal rests as `/compact` takes it ([AgentRecord.restsFor];
+  /// compaction-path/p1 A): hc says [status] idle or done, or working
+  /// beside its turn's background [shells], with no Allow? waiting
+  /// ([asks]) and Claude's queue empty ([queued]). What a start's read of
+  /// its asks waits for (S296, R4), told by whichever report brings it
+  /// last: hc's word ([_reported]) or its queue's ([_queued]).
+  static bool _restsEmpty(
+    AgentState status, {
+    required bool shells,
+    required bool asks,
+    required bool queued,
+  }) =>
+      (status == AgentState.idle ||
+          status == AgentState.done ||
+          (status == AgentState.working && shells)) &&
+      !asks &&
+      !queued;
+
+  /// Claude's queue on [t] is [queued] or empty, as its transcript reads
+  /// it (S220): with it empty and hc's word at rest, a start's read kept
+  /// for that rest closes what it proved never went in (S296, R4;
+  /// [TerminalRec.readTo]).
+  static _Found _queued(AgentRecord record, TerminalRec t, bool queued) {
+    final readTo =
+        _restsEmpty(t.status, shells: t.shells, asks: t.asks, queued: queued)
+        ? t.readTo
+        : null;
+    final stuck = readTo == null
+        ? const <AskRec>[]
+        : _unprovenBy(record, t, readTo);
+    return _Own(
+      [t, ...stuck],
+      (_) => [
+        _Handle.queued(readTo == null ? t : t.copyWith(readTo: null), queued),
+        for (final it in stuck) _Handle.unproven(it),
+      ],
+    );
+  }
+
+  /// The open turn asks on [t] that a start's read, its newest turn's end
+  /// at [at], proves never went in (S296, R4): each asked by then that no
+  /// line took, and that waits in no queue.
+  static List<AskRec> _unprovenBy(
+    AgentRecord record,
+    TerminalRec t,
+    DateTime at,
+  ) => [
+    for (final it in record.liveAsks)
+      if (it.terminal == t.address &&
+          it.isTurn &&
+          it.takenAt == null &&
+          !it.waiting &&
+          it.at != null &&
+          !_msBefore(at, it.at!))
+        it,
+  ];
 
   /// Its ask [id] on [t] didn't go in, and the compaction it typed, if
   /// still asked, goes back to what waits ([_Handle.compactBack]). One a
@@ -1057,6 +1149,10 @@ abstract final class _Handle {
 
   /// Its message was pulled back out of Claude's queue untaken (S207).
   static AskRec pulled(AskRec ask) => ask.copyWith(phase: AskPhase.pulled);
+
+  /// A start read its transcript at rest after it, with no line of it
+  /// (S296, R4).
+  static AskRec unproven(AskRec ask) => ask.copyWith(phase: AskPhase.unproven);
 
   /// [line], written [at], took, queued or pulled an ask on [t] (S207),
   /// dated by its enqueue for a pull: kept as

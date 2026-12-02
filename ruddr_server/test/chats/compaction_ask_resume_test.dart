@@ -9,8 +9,8 @@ import 'support/resume_world.dart';
 /// An agent's own compaction (S165) waits for its turn's end, and a turn
 /// that fails on a lost connection is taken up by its automatic resume
 /// (docs/features/agents.md, Auto resume): the resume goes ahead of the
-/// compaction and of what waits behind it, and the compaction then waits
-/// for the resumed turn's end.
+/// compaction, which holds nothing while it waits (S296, R2), and the
+/// compaction then waits for the resumed turn's end.
 void main() {
   withServerpod(
     'An agent compacting itself as its turn fails',
@@ -80,44 +80,6 @@ void main() {
 
             test(
               'then its automatic resume goes in, and the compaction waits for that turn.',
-              () {
-                expect(typed, [resumeNote]);
-              },
-            );
-          },
-        );
-
-        group(
-          'when its coordinator compacts it, another agent then sends it "Mail.", its turn fails at 17:00 on a lost connection, its retry is timed for 17:01, and the clock reaches 17:01,',
-          () {
-            late List<String> typed;
-
-            setUp(() async {
-              final other = await world.idleAgent('s165-other');
-              await world.resume.compactor.compactMember(agent.chatId);
-              await world.chats.agents.sendToChat(
-                agent.chatId,
-                'Mail.',
-                caller: other.agentId,
-              );
-              await failsAt(
-                world,
-                agent,
-                DateTime.utc(2026, 11, 20, 17),
-                apiError: 'connection_failed',
-              );
-              await until(
-                () =>
-                    world.interruptionOf(agent.chatId)?.nextTryAt ==
-                    DateTime.utc(2026, 11, 20, 17, 1),
-              );
-              world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1));
-              await world.resume.close();
-              typed = world.typedInto(agent.agentId);
-            });
-
-            test(
-              'then its automatic resume goes in ahead of the mail, which waits behind the compaction.',
               () {
                 expect(typed, [resumeNote]);
               },

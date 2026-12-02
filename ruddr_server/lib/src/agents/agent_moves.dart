@@ -200,8 +200,8 @@ final class AgentMoves {
 
   /// Whether [moved] is stored: what's stored of it changed, and it's no
   /// turn's move that leaves its state, its last turn, its background
-  /// tasks, its row, its compactions and the proof of its asks as they
-  /// were.
+  /// tasks, what it holds, its row, its compactions and the proof of its
+  /// asks as they were.
   static bool _stores(AgentRecord before, AgentMove move, Moved moved) {
     if (!moved.stores) return false;
     if (!move.turn) return true;
@@ -215,8 +215,11 @@ final class AgentMoves {
     // So is each change to its background tasks (S239): a restart starts
     // from the tasks its last read showed. So is one that opens or closes
     // its live terminal's turn, or has it wait on you or no more, which a
-    // restart that finds it lost goes on with (S233).
+    // restart that finds it lost goes on with (S233). So is each change to
+    // what it holds (S296): a restart that read a batch open whose
+    // messages went in kept its agent at work for good.
     return before.phase != moved.record.phase ||
+        before.held != moved.record.held ||
         before.lastTurn != moved.record.lastTurn ||
         before.liveTerminal?.inTurn != moved.record.liveTerminal?.inTurn ||
         before.liveTerminal?.waitedOnYou !=

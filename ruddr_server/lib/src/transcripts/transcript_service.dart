@@ -2798,6 +2798,40 @@ final class TranscriptService {
     );
   }
 
+  /// The server's typed notes chat [chatId]'s current transcript holds,
+  /// written [since] or later, each as its agent recorded it and when
+  /// (S296): what a settle of what went into its agent reads besides its
+  /// pages, on which such a note draws nothing (AgentService.readNotes),
+  /// read back from the transcript's end as [replay] reads. None for a
+  /// chat with no live agent, or none on a transcript yet.
+  Future<List<({String text, DateTime at})>> notesSince(
+    int chatId, {
+    required DateTime since,
+  }) async {
+    final chat = chatOf(chatId);
+    final terminal = _terminalOf(chatId, gateway.terminals);
+    final path = terminal?.labels['ruddr.transcript'];
+    if (chat == null || terminal == null || path == null) return const [];
+    final file = File(path);
+    if (!await file.exists()) return const [];
+    final reader = _readerOf(chat);
+    final events = await ChatTail.replay(
+      adapter: reader.adapter,
+      queuedImages: reader.queuedImages,
+      threadIdOf: (number) => _threadIdOf(chatId, number),
+      typedByRuddr: _typedIn(chatId),
+      key: terminal.labels['ruddr.session'] ?? path,
+      path: path,
+      since: since,
+      to: await file.length(),
+      budget: ReadBudget(summaryScan),
+    );
+    return [
+      for (final event in events)
+        if (event case TailNoteIn(:final text, :final at)) (text: text, at: at),
+    ];
+  }
+
   /// The live tail of [chatId]'s current transcript, which moves with each
   /// new one and closes when the agent's terminal goes. Null when the chat
   /// has no live agent. Close it when done.

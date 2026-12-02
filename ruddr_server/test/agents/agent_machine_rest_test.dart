@@ -8,9 +8,12 @@ import 'support/agent_run.dart';
 /// ask closes when its transcript proves the agent took it into a turn and
 /// that turn ended or failed; an earlier ask of its lane closes, as
 /// superseded, once a later one is proven taken; one pulled back out of
-/// Claude's queue untaken closes as pulled. hc and the transcript are
-/// told as the service tells them: the lane's form of what it types first,
-/// hc's answer, each message's line, each turn's end.
+/// Claude's queue untaken closes as pulled; one a start's read of its
+/// transcript finds at rest after it, with no line of it, closes as
+/// unproven, at once or once it rests as `/compact` takes it, its shells
+/// running or not, whichever word brings that rest (S296, R4). hc and the transcript are told as the service
+/// tells them: the lane's form of what it types first, hc's answer, each
+/// message's line, each turn's end.
 void main() {
   const second = Duration(seconds: 1);
 
@@ -664,6 +667,174 @@ void main() {
           ]);
 
           expect(run.phase, AgentPhase.resting);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an agent on "t1" your message was typed into, hc answering it, no line of it read, and the server restarted with hc saying "t1" is idle,',
+    () {
+      late AgentRun run;
+      late DateTime asked;
+
+      setUp(() {
+        run = AgentRun.restingOn('t1')..ask(const YourMessage());
+        final yours = run.lastAsk;
+        asked = run.now;
+        run.askAll([
+          Sending('t1', ask: yours, form: 'your message'),
+          LaneAnswered('t1', ask: yours),
+        ]);
+        run.pass(second);
+        run.restart([
+          HcTerminal('t1', createdAt: run.now, status: AgentState.idle),
+        ]);
+      });
+
+      test(
+        'when its start reads its transcript at rest after a turn\'s end a second after it, '
+        'then it is Resting, its ask closed unproven: it is carried forward no more (S296, R4).',
+        () {
+          run.ask(AsksRead('t1', endedAt: asked.add(second)));
+
+          expect(
+            [run.phase, run.record.asks.single.phase],
+            [AgentPhase.resting, AskPhase.unproven],
+          );
+        },
+      );
+
+      test(
+        'when its start reads its transcript at rest after a turn\'s end a second before it, '
+        'then it is still Working: its line may still come.',
+        () {
+          run.ask(AsksRead('t1', endedAt: asked.subtract(second)));
+
+          expect(
+            [run.phase, run.record.asks.single.phase],
+            [AgentPhase.working, AskPhase.typed],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an agent on "t1" your message was typed into, hc answering it, no line of it read, and the server restarted with hc saying "t1" is working,',
+    () {
+      late AgentRun run;
+      late DateTime asked;
+
+      setUp(() {
+        run = AgentRun.restingOn('t1')..ask(const YourMessage());
+        final yours = run.lastAsk;
+        asked = run.now;
+        run.askAll([
+          Sending('t1', ask: yours, form: 'your message'),
+          LaneAnswered('t1', ask: yours),
+        ]);
+        run.pass(second);
+        run.restart([
+          HcTerminal('t1', createdAt: run.now, status: AgentState.working),
+        ]);
+      });
+
+      test(
+        'when its start reads its transcript at rest after a turn\'s end a second after it, '
+        'then its ask stays open: hc says it works on.',
+        () {
+          run.ask(AsksRead('t1', endedAt: asked.add(second)));
+
+          expect(run.record.asks.single.phase, AskPhase.typed);
+        },
+      );
+
+      test(
+        'when its start reads its transcript at rest after a turn\'s end a second after it, and hc then says it works beside its turn\'s background shells, '
+        'then its ask closes unproven: it rests as /compact takes it (S296, R4).',
+        () {
+          run.askAll([
+            AsksRead('t1', endedAt: asked.add(second)),
+            const Reported('t1', AgentState.working, shells: true),
+          ]);
+
+          expect(run.record.asks.single.phase, AskPhase.unproven);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an agent on "t1" your message was typed into, hc answering it, no line of it read, and the server restarted with hc saying "t1" is idle and a task\'s notice in Claude\'s queue,',
+    () {
+      late AgentRun run;
+      late DateTime asked;
+
+      setUp(() {
+        run = AgentRun.restingOn('t1')..ask(const YourMessage());
+        final yours = run.lastAsk;
+        asked = run.now;
+        run.askAll([
+          Sending('t1', ask: yours, form: 'your message'),
+          LaneAnswered('t1', ask: yours),
+        ]);
+        run.pass(second);
+        run.restart([
+          HcTerminal('t1', createdAt: run.now, status: AgentState.idle),
+        ]);
+        run.ask(const Queued('t1', queued: true));
+      });
+
+      test(
+        'when its start reads its transcript after a turn\'s end a second after it, and its queue then empties with no word from hc, '
+        'then its ask closes unproven: hc\'s word was at rest already (S296, R4).',
+        () {
+          run.askAll([
+            AsksRead('t1', endedAt: asked.add(second)),
+            const Queued('t1', queued: false),
+          ]);
+
+          expect(run.record.asks.single.phase, AskPhase.unproven);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given an agent on "t1" your message was typed into, hc answering it, its transcript showing it in Claude\'s queue, and the server restarted with hc saying "t1" is idle,',
+    () {
+      late AgentRun run;
+      late DateTime asked;
+
+      setUp(() {
+        run = AgentRun.workingOn('t1')..ask(const YourMessage());
+        final yours = run.lastAsk;
+        asked = run.now;
+        run.askAll([
+          Sending('t1', ask: yours, form: 'your message'),
+          LaneAnswered('t1', ask: yours),
+          Took('t1', form: 'your message', at: run.now, queued: true),
+        ]);
+        run.pass(second);
+        run.restart([
+          HcTerminal('t1', createdAt: run.now, status: AgentState.idle),
+        ]);
+      });
+
+      test(
+        'when its start reads its transcript at rest after a turn\'s end a second after it, '
+        'then its ask stays open: a turn begun after it is queued takes it (S220).',
+        () {
+          run.ask(AsksRead('t1', endedAt: asked.add(second)));
+
+          expect(
+            [
+              for (final it in run.record.asks)
+                if (it.waiting) it.phase,
+            ],
+            [AskPhase.typed],
+          );
         },
       );
     },

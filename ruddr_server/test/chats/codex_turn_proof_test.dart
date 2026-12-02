@@ -23,7 +23,8 @@ import 'support/resume_world.dart';
 /// their line, and their turn's end closes them. A turn that ends with one
 /// still typed, no line of it read, is logged, its chat, ask and form
 /// named, so a proof that doesn't match shows in the server's log: nothing
-/// closes it.
+/// closes it live, and a restart's read back closes it unproven once hc
+/// rests (S296, R4).
 void main() {
   withServerpod(
     'A Codex agent\'s turn asks proven by its lines',
@@ -274,7 +275,7 @@ void main() {
           test(
             'when the server starts again, '
             'then its read back logs both turns\' ends with your message\'s ask typed still, the failed one first, naming the chat, the ask and its form, '
-            'and the ask stays typed, untaken.',
+            'and the ask, untaken, closes unproven once hc says it rests: those turns ended after it with no line of it (S296, R4).',
             () async {
               final logs = <String>[];
               final after = await ChatWorld.start(
@@ -289,9 +290,14 @@ void main() {
                 ).any((line) => line.contains(ended.toIso8601String())),
                 what: 'its log of the later turn',
               );
-              final ask = after.agents
-                  .recordOf(agent.chatId)!
-                  .asks
+              final record = await after.agents.until(
+                agent.chatId,
+                (record) => record.asks.any(
+                  (it) => it.form == form && it.phase != m.AskPhase.typed,
+                ),
+                timeout: hangAfter,
+              );
+              final ask = (record ?? after.agents.recordOf(agent.chatId)!).asks
                   .singleWhere((it) => it.form == form);
               String endedWith(DateTime at) =>
                   'chat ${agent.chatId}\'s turn ended at '
@@ -302,7 +308,7 @@ void main() {
                 [untaken(logs), ask.phase, ask.takenAt],
                 [
                   [endedWith(failed), endedWith(ended)],
-                  m.AskPhase.typed,
+                  m.AskPhase.unproven,
                   null,
                 ],
               );

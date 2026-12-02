@@ -1,7 +1,8 @@
 import 'dart:convert';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/transcripts/adapter.dart' show typedNote;
+import 'package:ruddr_server/src/transcripts/adapter.dart'
+    show turnStartOf, typedNote;
 import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:ruddr_server/src/codex/codex_adapter.dart';
 import 'package:ruddr_server/src/transcripts/entry.dart';
@@ -14,7 +15,8 @@ import '../chats/support/compaction_world.dart'
 /// waits for them as one message, `<ruddr-watch>`, the lines a watch
 /// prints, then `</ruddr-watch>` (SPEC §25; decisions.md): a message that
 /// is one whole such block draws no bubble of yours and no item, since the
-/// decision's lines in the chat stand for it. Text that only quotes one
+/// decision's lines in the chat stand for it, but its line holds it, which
+/// proves the turn ask that typed it (S296). Text that only quotes one
 /// stays yours.
 void main() {
   const claude = ClaudeAdapter();
@@ -154,6 +156,44 @@ void main() {
       final entry = codex.parse(codexLine(typed));
 
       expect(entry, isA<Skipped>());
+    },
+  );
+
+  test(
+    'Given the server\'s typed note in a Codex chat, '
+    'when Codex\'s line for the message is read, '
+    'then its line holds the note as sent, and when it went in: what proves the turn ask that typed it (S296).',
+    () {
+      final entry = codex.parse(codexLine(typed));
+
+      expect(noteLineOf(entry), (text: typed, at: at));
+    },
+  );
+
+  test(
+    'Given the server\'s typed note, '
+    'when Claude\'s user line for it is read, '
+    'then its line holds the note as sent, and when it went in: what proves the turn ask that typed it (S296).',
+    () {
+      final entry = claude.parse(claudePrompt(lineId, typed, at));
+
+      expect(noteLineOf(entry), (text: typed, at: at));
+    },
+  );
+
+  test(
+    'Given the server\'s typed note that the agent read mid-turn, '
+    'when the queued command where it read it is read, '
+    'then its line holds the note as sent, and when, but starts no turn and takes nothing out of the queue, which its `remove` did (S296).',
+    () {
+      final entry = claude.parse(
+        queuedPrompt('6c1f0a52-0000-4000-8000-000000000024', typed),
+      );
+
+      expect(
+        (noteLineOf(entry), turnStartOf(entry), sentAsOf(entry)),
+        ((text: typed, at: at), null, null),
+      );
     },
   );
 
