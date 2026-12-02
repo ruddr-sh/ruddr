@@ -12,7 +12,9 @@ import '../transcripts/pager.dart';
 /// a message of yours among them, as the agent took it or as its queue took
 /// it while it worked, makes it yours. Another agent's message, hc's notes,
 /// a job's notification and your notes the server typed in aren't yours;
-/// Ruddr's resume starts a turn of its own, Ruddr's.
+/// Ruddr's resume goes on with the turn it cut short, whoever's it was
+/// (team/p29 A), so the lines before it are that turn's too, back past the
+/// end a failure gave it, as Codex's failed task does.
 /// A queued one is yours only as the line it went in as says a person typed
 /// it (S220), as the chat's tail reads it: its enqueue names no origin, so
 /// Claude's own, as its `/rate-limit-options`, never is.
@@ -27,6 +29,8 @@ Future<bool> yourTurnEndingAt(
 }) async {
   final budget = ReadBudget(maxScan);
   var inTurn = false;
+  // Whether Ruddr's resume came in the turn, since its last end.
+  var resumed = false;
   // The lines of messages a person typed, read so far, from the newest: what
   // each went in as in the agent's queue.
   final typed = <SentAs>[];
@@ -42,14 +46,15 @@ Future<bool> yourTurnEndingAt(
         if (text == null) continue;
         final entry = adapter.parse(text);
         switch (entry) {
+          // A failure's end before Ruddr's resume ends no turn.
+          case TurnFinished(failure: _?) when inTurn && resumed:
+            resumed = false;
           // The end before it starts it; one after it is a newer turn's.
           case TurnFinished(:final at):
             if (inTurn) return false;
             if (!at.isAfter(end)) inTurn = true;
-          // Ruddr's resume starts a turn of Ruddr's (A165): read back to
-          // it, the turn is yours only for a message of yours after it.
           case ItemEntry(:final item) when item.ruddrResume == true:
-            if (inTurn) return false;
+            resumed = inTurn;
           case ItemEntry(:final item)
               when item.kind == ChatItemKind.userText && !item.queued:
             if (inTurn) return true;

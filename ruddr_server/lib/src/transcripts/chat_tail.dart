@@ -623,6 +623,11 @@ final class ChatTail {
     final raf = await File(path).open();
     final operations = <TranscriptEntry>[];
     final answers = <({int offset, TranscriptEntry entry})>[];
+    // A failure's end, as Codex gives a turn its lost connection, is read
+    // back past: Ruddr's resume, come or still to come, goes on with the
+    // turn it cut short (team/p29 A), whose start tells whose it is. The
+    // queue's operations stay as that end leaves them.
+    var cut = false;
     try {
       await for (final line in linesBefore(raf, start)) {
         final text = line.text;
@@ -631,8 +636,16 @@ final class ChatTail {
           continue;
         }
         final entry = adapter.parse(text);
-        if (entry is TurnFinished) break;
-        if (entry is Enqueued || entry is Dequeued || sentAsOf(entry) != null) {
+        if (entry is TurnFinished) {
+          if (entry.failure == null) break;
+          cut = true;
+          answers.add((offset: line.offset, entry: entry));
+          continue;
+        }
+        if (!cut &&
+            (entry is Enqueued ||
+                entry is Dequeued ||
+                sentAsOf(entry) != null)) {
           operations.add(entry);
         }
         if (entry is ItemEntry ||
@@ -659,7 +672,7 @@ final class ChatTail {
       switch (entry) {
         case ItemEntry(:final item):
           _routing.take(item, offset);
-        case TurnAborted():
+        case TurnAborted() || TurnFinished():
           _routing.endTurn();
         default:
       }
@@ -920,7 +933,7 @@ final class ChatTail {
             TailTurnFinished(
               at: at,
               duration: duration,
-              answered: _turn.end(),
+              answered: _turn.end(failed: failure != null),
               failed: failure != null,
             ),
           );

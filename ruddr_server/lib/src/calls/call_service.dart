@@ -154,6 +154,17 @@ final class CallService {
   /// sent through the server, and, outside a team's members, your lines as
   /// their tail reads them. A member's first task, the launch's, is none.
   final _yours = <int>{};
+
+  /// Each chat's turn end its tail told last, and whether a failure gave
+  /// it (S146).
+  final _told = <int, ({DateTime at, bool failed})>{};
+
+  /// The chats whose last end seen may not end their turn under way: one a
+  /// failure gave it, which Ruddr's resume goes on from, whoever's the turn
+  /// was (team/p29 A), or one a start read and its tail didn't tell, which
+  /// may be such a one. Whose the next end's turn is is read back from the
+  /// transcript, past it, as a start's first end's is.
+  final _unsure = <int>{};
   final _watchers = <_Watcher>{};
   final _subscriptions = <StreamSubscription<Object?>>[];
   var _checking = Future<void>.value();
@@ -315,8 +326,14 @@ final class CallService {
       final end = row.lastTurnEndedAt;
       if (end == null || _seenEnd[chatId] == end) continue;
       final first = !_seenEnd.containsKey(chatId);
+      final readBack = first || _unsure.remove(chatId);
       _seenEnd[chatId] = end;
-      final yours = _yours.remove(chatId);
+      final told = _told.remove(chatId);
+      final live = told?.at.isAtSameMomentAs(end) ?? false;
+      final cut = live && told!.failed;
+      if (cut || (first && !live)) _unsure.add(chatId);
+      // A failure's end leaves your words to the turn it cut short.
+      final yours = cut ? _yours.contains(chatId) : _yours.remove(chatId);
       // Read with its end, in the same change of the row (S82).
       final answered = row.answeredAt?.isAtSameMomentAs(end) ?? false;
       _queue(
@@ -324,7 +341,7 @@ final class CallService {
           chatId,
           end,
           yours: yours,
-          first: first,
+          readBack: readBack,
           answered: answered,
         ),
       );
@@ -332,12 +349,16 @@ final class CallService {
   }
 
   /// Keeps that your words came into chat [chatId], from its tail's
-  /// [event]; a member's are known from what you send it alone.
+  /// [event], and where a failure ended its turn; a member's words are
+  /// known from what you send it alone.
   void _onTail(({int chatId, TailEvent event}) told) {
     if (told.event case TailItems(:final items)
         when agents.chat(told.chatId)?.coordinatorChatId == null &&
             items.any((item) => item.kind == ChatItemKind.userText)) {
       _yours.add(told.chatId);
+    }
+    if (told.event case TailTurnFinished(:final at, :final failed)) {
+      _told[told.chatId] = (at: at, failed: failed);
     }
   }
 
@@ -611,7 +632,7 @@ final class CallService {
     int chatId,
     DateTime end, {
     required bool yours,
-    required bool first,
+    required bool readBack,
     required bool answered,
   }) async {
     final row = list.rowOf(chatId);
@@ -627,7 +648,7 @@ final class CallService {
         if (agents.atWorkOf(member.chatId)) member,
     ];
     if (working.isNotEmpty) return;
-    if (!yours && !(first && await _readYoursBack(row, end))) return;
+    if (!yours && !(readBack && await _readYoursBack(row, end))) return;
     await _call((
       type: CallType.finished,
       item: item,
@@ -641,7 +662,8 @@ final class CallService {
 
   /// Whether the turn that ended at [end] in [row]'s chat was yours, read
   /// back from its transcript's end: for the first end a start sees, whose
-  /// words came before it. Never a member's, whose launch's task reads as
+  /// words came before it, and for the end after one that may not end its
+  /// turn ([_unsure]). Never a member's, whose launch's task reads as
   /// yours.
   Future<bool> _readYoursBack(ChatListRow row, DateTime end) async {
     if (row.coordinatorChatId != null) return false;

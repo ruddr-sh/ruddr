@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:ruddr_server/src/threads/thread_service.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeNote;
 import 'package:ruddr_server/src/transcripts/chat_map.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
@@ -1248,6 +1249,82 @@ void main() {
             test('then it is the map read before the restart.', () {
               expect(again.toJson(), first.toJson());
             });
+          });
+        },
+      );
+
+      group(
+        "Given a Claude chat whose session holds your message, Ruddr's resume and the agent's reply, on a server that keeps maps in a folder, its map kept as the fold before team/p29 A left it: the reply in the resume's run, one bubble,",
+        () {
+          late ChatWorld before;
+          late AgentView agent;
+          late Directory folder;
+
+          setUpAll(() async {
+            folder = await Directory.systemTemp.createTemp('maps.');
+            addTearDown(() => folder.delete(recursive: true));
+            before = await worldOf(maps: MapKeeper(directory: folder.path));
+            (agent, _) = await chatOf(before, [
+              (
+                's-1',
+                [
+                  claudePrompt(
+                    'ask',
+                    'Did the parser pass?',
+                    DateTime.utc(2026, 11, 14, 12),
+                  ),
+                  claudePrompt(
+                    'resume',
+                    resumeNote,
+                    DateTime.utc(2026, 11, 14, 14),
+                  ),
+                  claudeReply(
+                    'reply',
+                    'Yes, the parser passed.',
+                    DateTime.utc(2026, 11, 14, 14, 1),
+                    tokens: 3000,
+                  ),
+                ],
+              ),
+            ]);
+            await before.streams.map(agent.chatId);
+            await before.close();
+            // As a server before it kept it: with no rules named, its
+            // stretch counting the reply in the resume's run.
+            final kept = File('${folder.path}/${agent.chatId}.json');
+            final map = jsonDecode(await kept.readAsString()) as Map;
+            map.remove('foldRules');
+            ((map['stretches'] as List).last as Map)['messages'] = 1;
+            (map['fold'] as Map)
+              ..['yours'] = false
+              ..['inRun'] = true
+              ..['joins'] = null;
+            await kept.writeAsString(jsonEncode(map));
+          });
+
+          group('when the server restarts and the map is read again,', () {
+            late ChatMap again;
+
+            setUpAll(() async {
+              final after = await worldOf(
+                before: before,
+                maps: MapKeeper(directory: folder.path),
+              );
+              await until(() => after.agents.chat(agent.chatId) != null);
+              again = await after.streams.map(agent.chatId);
+            });
+
+            test(
+              'then its stretch counts two bubbles, your message and the reply.',
+              () {
+                expect(
+                  [
+                    for (final stretch in again.stretches) stretch.messages,
+                  ],
+                  [2],
+                );
+              },
+            );
           });
         },
       );

@@ -1,6 +1,7 @@
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
+import 'package:ruddr_flutter/src/model/machine.dart' show UsageWindowKind;
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -670,6 +671,102 @@ void main() {
       final entries = entriesOf(items);
 
       expect(entries.map(shapeOf), ['agent: reply', 'run: job words']);
+    },
+  );
+
+  test(
+    "Given your message, Second's week running out before any answer, the chat back on Main, Ruddr's resume and the agent's reply ending its turn, "
+    'when the thread is drawn, '
+    "then the resume is a run of its own and the reply the agent's bubble, in your turn.",
+    () {
+      final at = DateTime(2026, 12, 1, 9, 23);
+
+      final items = [
+        YourMessage(id: 'ask', at: at, text: 'Is the parser merged?'),
+        SubscriptionChange(
+          id: 'limit',
+          at: at,
+          ranOut: true,
+          subscription: 'Second',
+          window: UsageWindowKind.week,
+        ),
+        SubscriptionChange(
+          id: 'main',
+          at: at,
+          ranOut: false,
+          subscription: 'Main',
+        ),
+        Notice(
+          id: 'resume',
+          at: at,
+          text: 'Continue where you stopped.',
+          resume: true,
+        ),
+        AgentMessage(id: 'reply', at: at, text: 'Yes, at 2ab2ed0.'),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), [
+        'yours: ask',
+        'switch: limit',
+        'switch: main',
+        'run: resume',
+        'agent: reply',
+      ]);
+    },
+  );
+
+  test(
+    "Given the agent's reply to you, then a member's mail, a call cut short by Second's 5 hours, the chat back on Main, Ruddr's resume and the agent's words ending its turn, "
+    'when the thread is drawn, '
+    "then the words are a line of the resume's run, in the mail's turn.",
+    () {
+      final at = DateTime(2026, 12, 1, 9, 23);
+
+      final items = [
+        YourMessage(id: 'ask', at: at, text: 'Land S24 first, then S25.'),
+        AgentMessage(id: 'answer', at: at, text: 'Will do.'),
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'approved: A24 at 2ab2ed0300c8',
+          terminal: 't5',
+          name: 'app-reviewer',
+        ),
+        ToolCall(id: 'cut', at: at, name: 'Bash', summary: 'ruddr unit land'),
+        SubscriptionChange(
+          id: 'limit',
+          at: at,
+          ranOut: true,
+          subscription: 'Second',
+          window: UsageWindowKind.fiveHours,
+        ),
+        SubscriptionChange(
+          id: 'main',
+          at: at,
+          ranOut: false,
+          subscription: 'Main',
+        ),
+        Notice(
+          id: 'resume',
+          at: at,
+          text: 'Continue where you stopped.',
+          resume: true,
+        ),
+        AgentMessage(id: 'words', at: at, text: 'A24 lands with S24.'),
+      ];
+
+      final entries = entriesOf(items);
+
+      expect(entries.map(shapeOf), [
+        'yours: ask',
+        'agent: answer',
+        'run: mail cut',
+        'switch: limit',
+        'switch: main',
+        'run: resume words',
+      ]);
     },
   );
 

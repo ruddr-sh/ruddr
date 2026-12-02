@@ -525,8 +525,9 @@ final class Notice extends ThreadItem {
   final String text;
 
   /// Whether it is Ruddr's resume, "Continue where you stopped.", as the
-  /// server labels it (S146; A165): the first line of the work it starts,
-  /// with its own icon, never news.
+  /// server labels it (S146; A165): the first line of the work it goes on
+  /// with, in the turn it cut short (team/p29 A), with its own icon, itself
+  /// never news.
   final bool resume;
 
   /// Whether only the live tail brings it, as it brings the server's lines
@@ -1569,14 +1570,14 @@ List<ThreadEntry> entriesOf(
       // the discussion/page/thread, so there is no need to highlight it back
       // here").
       //
-      // Ruddr's resume, "Continue where you stopped.", starts a turn of
-      // Ruddr's, never yours, whatever the turn it cut short, and a run of
-      // its own: it's the first line of the work it goes on with, which
-      // folds into it to its report, never a line of the run before it, as
-      // the answer to a limit's question (A165; the limits page's `#desk`,
-      // pin 8; quiet.md: a turn is whoever wrote its first user line).
+      // Ruddr's resume, "Continue where you stopped.", goes on with the
+      // turn it cut short, whoever's it was: a turn of yours stays yours,
+      // its reply your bubble (team/p29 A; quiet.md, *Whose turn it is*).
+      // It starts a run of its own: it's the first line of the work it
+      // goes on with, which folds into it, never a line of the run before
+      // it, as the answer to a limit's question (A165; the limits page's
+      // `#desk`, pin 8).
       case Notice(live: false, resume: true):
-        yours = false;
         turnEnded = false;
         entries.add(Run([item]));
       case FromAgent() ||

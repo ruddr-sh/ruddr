@@ -72,6 +72,48 @@ void main() {
       }
     },
   );
+
+  group(
+    "Given your message and a call its limit cut short, then Ruddr's resume, and a page beginning with the agent's report after it,",
+    () {
+      final items = [
+        _item(ChatItemKind.userText, 'ask', 0),
+        _item(ChatItemKind.toolCall, 'cut', 1).copyWith(toolCallId: 'cut'),
+        _item(ChatItemKind.notice, 'resume', 2).copyWith(ruddrResume: true),
+        _item(ChatItemKind.assistantText, 'report', 3),
+      ];
+      final page = items.sublist(3);
+
+      test(
+        "when the page's lead is read back from before it, "
+        'then the turn is yours and goes on.',
+        () {
+          final lead = _leadBefore(items, 3, page, null);
+
+          expect(_named(lead), {
+            'yours': true,
+            'turnEnded': false,
+            'yourCalls': <String>{},
+          });
+        },
+      );
+
+      test(
+        'when the page is folded from its lead, '
+        'then the report is a bubble, as when the chat is folded from its start.',
+        () {
+          final lead = _leadBefore(items, 3, page, null);
+
+          final fromLead = (ThreadFold.at(lead)..takeAll(page)).cut();
+          final fromStart = ThreadFold()..takeAll(items.sublist(0, 3));
+          fromStart.cut();
+          final whole = (fromStart..takeAll(page)).cut();
+
+          expect([fromLead.messages, whole.messages], [1, 1]);
+        },
+      );
+    },
+  );
 }
 
 /// The lead of [page], which begins at [split] in [items], read back from
@@ -124,10 +166,10 @@ final class _Thread {
         turnEnded = false;
       case ChatItemKind.assistantText:
         turnEnded = true;
-      // Ruddr's resume starts a turn of Ruddr's, never yours (A165).
+      // Ruddr's resume goes on with the turn it cut short, whoever's it
+      // was (team/p29 A).
       case ChatItemKind.notice
           when item.ruddrResume == true && !item.id.startsWith('live:'):
-        yours = false;
         turnEnded = false;
       case ChatItemKind.fromAgent:
       case ChatItemKind.notice when !item.id.startsWith('live:'):
@@ -165,6 +207,16 @@ final class _Thread {
 
 /// [minute] minutes past 10:00.
 DateTime _at(int minute) => DateTime.utc(2026, 11, 11, 10, minute);
+
+/// [kind]'s item [id] at [minute] past 10:00.
+ChatItem _item(ChatItemKind kind, String id, int minute) => ChatItem(
+  id: id,
+  kind: kind,
+  truncated: false,
+  running: false,
+  queued: false,
+  at: _at(minute),
+);
 
 /// A made-up history of up to 30 items, a minute apart: words, calls,
 /// messages of yours and of other agents, notices of jobs that name earlier

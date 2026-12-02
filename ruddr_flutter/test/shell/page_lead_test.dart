@@ -248,12 +248,12 @@ Future<void> bring(WidgetTester tester, FakeApi api, wire.ChatItem item) async {
   await deliver(tester);
 }
 
-/// The agent's report in the turn Ruddr's resume started.
+/// The agent's report in the turn of yours Ruddr's resume went on with.
 const projectsPass = 'The Projects view passes.';
 
 void main() {
   group(
-    "Given Retry fix open, its newest page on its way inside a turn Ruddr's resume started on the page before it, as the newest page's lead says: two calls and the report, and the page before it held: your message, a call its limit cut short, Ruddr's resume and a call,",
+    "Given Retry fix open, its newest page on its way inside a turn of yours Ruddr's resume went on with on the page before it, as the newest page's lead says: two calls and the report, and the page before it held: your message, a call its limit cut short, Ruddr's resume and a call,",
     () {
       late FakeApi api;
 
@@ -282,7 +282,7 @@ void main() {
             ],
             before: 'older',
             lead: wire.ChatPageLead(
-              yours: false,
+              yours: true,
               turnEnded: false,
               yourCalls: [],
             ),
@@ -314,17 +314,17 @@ void main() {
       });
 
       testWidgets('when the newest page comes, '
-          'then the report is the line its run rests on.', (tester) async {
+          "then the report is the agent's bubble.", (tester) async {
         await ended.openRetryFix(tester, api);
 
         await letCome(tester, api, before: null);
 
-        expect(lineOf(projectsPass), findsOneWidget);
+        expect(bubbleOf(projectsPass), findsOneWidget);
       });
 
       testWidgets(
         'when the newest page comes and you scroll up to its top, which reads the page before it, '
-        "then the report's run begins with Ruddr's resume, the three calls after it and the report in it.",
+        "then Ruddr's resume begins a run of the three calls after it, and the report stays the agent's bubble.",
         (tester) async {
           await ended.openRetryFix(tester, api);
           await letCome(tester, api, before: null);
@@ -336,14 +336,20 @@ void main() {
           await settle(tester);
 
           final run = tester.widget<InfoRun>(
-            find.ancestor(
-              of: lineOf(projectsPass),
-              matching: find.byType(InfoRun),
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is InfoRun && widget.run.lines.first.id == 'resume',
             ),
           );
           expect(
-            [for (final line in run.run.lines) line.id],
-            ['resume', 'check-1', 'check-2', 'check-3', 'passes'],
+            [
+              [for (final line in run.run.lines) line.id],
+              bubbleOf(projectsPass).evaluate().length,
+            ],
+            [
+              ['resume', 'check-1', 'check-2', 'check-3'],
+              1,
+            ],
           );
         },
       );

@@ -125,16 +125,16 @@ final class LeadReader {
 /// Reads whose turn an item is in from it and the items before it, taken
 /// newest first, as the app reads turns (S74; thread.dart, entriesOf).
 ///
-/// Your message starts a turn of yours, and Ruddr's resume one of Ruddr's,
-/// never yours, wherever it comes (A165; quiet.md: a turn is whoever wrote
-/// its first user line). Another agent's mail, a notice of
-/// the transcript's, or your note or answer on a decision or your note or
-/// write on a page starts one when the agent's words come right before it,
-/// past what changes nothing: one you didn't start, unless it came before
-/// the chat was made ([createdAt]), which makes it yours, or it is a
-/// finished job's notice whose call, the one that left the job running,
-/// was made in a turn of yours. Before the chat's first turn, the turn is
-/// yours.
+/// Your message starts a turn of yours (quiet.md: a turn is whoever wrote
+/// its first user line). Ruddr's resume starts none: it goes on with the
+/// turn it cut short, whoever started it (team/p29 A). Another agent's
+/// mail, a notice of the transcript's, or your note or answer on a decision
+/// or your note or write on a page starts one when the agent's words come
+/// right before it, past what changes nothing: one you didn't start, unless
+/// it came before the chat was made ([createdAt]), which makes it yours, or
+/// it is a finished job's notice whose call, the one that left the job
+/// running, was made in a turn of yours. Before the chat's first turn, the
+/// turn is yours.
 final class TurnReader {
   TurnReader({this.createdAt});
 
@@ -167,14 +167,12 @@ final class TurnReader {
       case _Step.yours:
         _turnStart ??= item;
         return true;
-      case _Step.ruddrs:
-        _turnStart ??= item;
-        return false;
       case _Step.words:
         if (_start case final start?) return _ownerOf(start);
       case _Step.mayStart:
         _start = item;
-      case _Step.goesOn:
+      // Ruddr's resume goes on with the turn it cut short, as a call does.
+      case _Step.goesOn || _Step.ruddrs:
         _start = null;
       case _Step.none:
     }
@@ -210,8 +208,10 @@ enum _Step {
   /// Starts a turn of yours.
   yours,
 
-  /// Starts a turn of Ruddr's, never yours: its resume, by its label
-  /// ([ChatItem.ruddrResume]), the first line of the work it goes on with.
+  /// Ruddr's resume, by its label ([ChatItem.ruddrResume]): the first line
+  /// of a run of its own, the work it goes on with, in the turn it cut
+  /// short, whoever's it was (team/p29 A). It keeps that turn going, as
+  /// [goesOn] does.
   ruddrs,
 
   /// Starts a turn when the agent's words come right before it, and keeps
@@ -305,6 +305,11 @@ typedef FoldDay = ({String day, String itemId, DateTime at});
 /// map.
 final class ThreadFold {
   ThreadFold({this.createdAt});
+
+  /// Which rules of whose turn it is it folds by, which what was folded by
+  /// others can't go on from: 2 since Ruddr's resume goes on with the turn
+  /// it cut short (team/p29 A), where the turn was Ruddr's before (A165).
+  static const rules = 2;
 
   /// A fold that begins where [lead] says the turns stand, as entriesOf
   /// begins a page's items (A170): at the chat's start when [fromStart];
@@ -488,12 +493,11 @@ final class ThreadFold {
             if (item.kind == ChatItemKind.toolCall && _yours) {
               if (item.toolCallId case final call?) _called(call);
             }
-          // Ruddr's resume starts Ruddr's turn, in a run of its own, as the
-          // app folds it (thread.dart, entriesOf).
+          // Ruddr's resume starts a run of its own, in the turn it cut
+          // short, whoever's it was and whatever started it (team/p29 A),
+          // as the app folds it (thread.dart, entriesOf).
           case _Step.ruddrs:
-            _yours = false;
             _turnEnded = false;
-            _turnStart = item.id;
             _inRun = false;
             _joins = null;
           case _Step.yours || _Step.words || _Step.none:

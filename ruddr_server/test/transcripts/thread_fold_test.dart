@@ -126,7 +126,7 @@ void main() {
   test(
     'Given your message and a call its limit cut short, then Ruddr\'s resume, a call and the agent\'s report, '
     'when they are folded, '
-    'then the resume starts a run of its own, Ruddr\'s, with the call and the report in it: one bubble and two runs.',
+    'then the resume starts a run of its own with the call, and the report is a bubble in your turn: two bubbles and two runs.',
     () {
       final counts = countsOf([
         item(ChatItemKind.userText, 'p1', 0),
@@ -136,7 +136,42 @@ void main() {
         item(ChatItemKind.assistantText, 'r1', 4, messageId: 'msg_1'),
       ]);
 
-      expect(counts, (1, 2, 0));
+      expect(counts, (2, 2, 0));
+    },
+  );
+
+  test(
+    'Given your message and the agent\'s answer, then a member\'s mail and a call its limit cut short, then Ruddr\'s resume and the agent\'s words, '
+    'when they are folded, '
+    'then the words are a line of the resume\'s run, in the mail\'s turn: two bubbles and two runs.',
+    () {
+      final counts = countsOf([
+        item(ChatItemKind.userText, 'p1', 0),
+        item(ChatItemKind.assistantText, 'r1', 1, messageId: 'msg_1'),
+        item(ChatItemKind.fromAgent, 'mail', 2),
+        item(ChatItemKind.toolCall, 'c1', 3, toolCallId: 'failed'),
+        item(ChatItemKind.notice, 'resume', 4).copyWith(ruddrResume: true),
+        item(ChatItemKind.assistantText, 'r2', 5, messageId: 'msg_2'),
+      ]);
+
+      expect(counts, (2, 2, 0));
+    },
+  );
+
+  test(
+    'Given your message and a call its limit cut short, then Ruddr\'s resume and a call, '
+    'when they are folded, '
+    'then the turn they leave is yours and started by your message, as a page\'s cursor names it.',
+    () {
+      final fold = ThreadFold()
+        ..takeAll([
+          item(ChatItemKind.userText, 'p1', 0),
+          item(ChatItemKind.toolCall, 'c1', 1, toolCallId: 'failed'),
+          item(ChatItemKind.notice, 'resume', 2).copyWith(ruddrResume: true),
+          item(ChatItemKind.toolCall, 'c2', 3, toolCallId: 'check'),
+        ]);
+
+      expect((fold.yours, fold.turnStart), (true, 'p1'));
     },
   );
 

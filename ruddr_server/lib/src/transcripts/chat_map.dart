@@ -191,19 +191,23 @@ final class KeptMap {
     },
     'fold': fold.toJson(),
     'run': [run.at, ?run.id],
+    'foldRules': ThreadFold.rules,
     'recorded': [...recorded],
     'leftOut': leftOut,
     'runs': runs,
   };
 
   /// [json]'s map, as [toJson] wrote it, for a chat made at [createdAt];
-  /// null for what it didn't write.
+  /// null for what it didn't write, and for one folded by other rules of
+  /// whose turn it is ([ThreadFold.rules]), whose stretches count otherwise,
+  /// as one kept before they were named.
   static KeptMap? fromJson(Object? json, {DateTime? createdAt}) {
     if (json case {
       'stretches': final List<Object?> stretches,
       'days': final List<Object?> days,
       'cutTo': final Map<String, Object?> cutTo,
       'fold': final Object? fold,
+      'foldRules': ThreadFold.rules,
       'recorded': final List<Object?> recorded,
       'leftOut': final String leftOut,
     }) {

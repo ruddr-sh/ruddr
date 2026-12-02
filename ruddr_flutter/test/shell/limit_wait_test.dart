@@ -558,7 +558,7 @@ void main() {
   test(
     "Given your message, its agent's call cut short by Second's 5 hours, Ruddr's answer to its limit's question, then Ruddr's resume, its agent's next call and its report, "
     'when the thread lays them out, '
-    "then Ruddr's resume, the next call and the report are one run, a turn of Ruddr's.",
+    "then Ruddr's resume and the next call are one run, and the report the agent's bubble after it, in your turn.",
     () {
       final entries = entriesOf([
         YourMessage(id: 'ask', at: at(14, 10), text: 'Draw the Projects view.'),
@@ -594,14 +594,17 @@ void main() {
 
       expect(
         [
-          for (final line
-              in entries
-                  .whereType<Run>()
-                  .singleWhere((run) => run.lines.first.id == 'resume')
-                  .lines)
-            line.id,
+          for (final entry in entries.skipWhile(
+            (entry) => !(entry is Run && entry.lines.first.id == 'resume'),
+          ))
+            switch (entry) {
+              Run(:final lines) => 'run: ${lines.map((line) => line.id)}',
+              Bubble(yours: false, :final blocks) =>
+                'agent: ${blocks.map((block) => block.id)}',
+              _ => '$entry',
+            },
         ],
-        ['resume', 'call', 'report'],
+        ['run: (resume, call)', 'agent: (report)'],
       );
     },
   );

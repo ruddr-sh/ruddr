@@ -2,49 +2,76 @@ import '../generated/protocol.dart';
 import 'adapter.dart';
 import 'entry.dart';
 
+/// Whether [item] is the agent's words to whoever's turn it is: its text,
+/// but an error's line that a cause marks ([ChatItem.failureCause]), which
+/// the thread never draws as its words (S204, S244): a usage limit's line
+/// stands in its place, and a lost connection's or capacity's run's line
+/// for it.
+bool isAgentWords(ChatItem item) =>
+    item.kind == ChatItemKind.assistantText && item.failureCause == null;
+
 /// Whether a turn answered you (S82; ChatListRow.answeredAt), read forward
 /// from its start, the transcript's turn end before it: it holds a message
-/// of yours with the agent's words after it. A message of yours is one you
-/// typed, as the agent took it at rest or while it worked; another agent's
-/// mail, a notice (a job's end, hc's own) and the server's typed note,
-/// which draws no item, never are. An interrupt ends the turn it stops
-/// unanswered, with no turn end of its own, Claude's line ([isInterrupt])
-/// or Codex's [TurnAborted]: what comes after it is the next turn's. So
-/// does Ruddr's resume ([ChatItem.ruddrResume]; team/p22 B): the turn it
-/// starts is Ruddr's, which answers no one but a message of yours that
-/// comes in it.
+/// of yours with the agent's words after it ([isAgentWords]). A message of
+/// yours is one you typed, as the agent took it at rest or while it worked;
+/// another agent's mail, a notice (a job's end, hc's own) and the server's
+/// typed note, which draws no item, never are. An interrupt ends the turn
+/// it stops unanswered, with no turn end of its own, Claude's line
+/// ([isInterrupt]) or Codex's [TurnAborted]: what comes after it is the
+/// next turn's.
+///
+/// Ruddr's resume ([ChatItem.ruddrResume]) goes on with the turn it cut
+/// short, whoever started it (team/p29 A): your message before it, and the
+/// agent's words after it, are one turn that answered you. A failure that
+/// ended that turn with an end of its own, as Codex's failed task does,
+/// ends it for what it answered, and leaves whose it was to the resume.
 final class TurnAnswers {
   var _yours = false;
   var _answered = false;
 
+  /// Whether a turn of yours a failure ended comes just before, which
+  /// Ruddr's resume goes on with.
+  var _cut = false;
+
   /// Takes [item], the turn's next.
   void take(ChatItem item) {
     if (item.queued) return;
-    if (isInterrupt(item) || item.ruddrResume == true) return reset();
+    final cut = _cut;
+    _cut = false;
+    if (isInterrupt(item)) return reset();
+    if (item.ruddrResume == true) {
+      _yours = _yours || cut;
+      return;
+    }
     switch (item.kind) {
       case ChatItemKind.userText:
         _yours = true;
-      case ChatItemKind.assistantText when _yours:
+      case ChatItemKind.assistantText when _yours && isAgentWords(item):
         _answered = true;
       default:
     }
   }
 
-  /// Takes [entry], the turn's next line: its item, or Codex's interrupt.
+  /// Takes [entry], the turn's next line: its item, Codex's interrupt, or
+  /// a failed turn's end, as a turn's read back takes them.
   void takeEntry(TranscriptEntry entry) {
     switch (entry) {
       case ItemEntry(:final item):
         take(item);
       case TurnAborted():
         reset();
+      case TurnFinished(:final failure):
+        end(failed: failure != null);
       default:
     }
   }
 
-  /// Whether the turn that ends now answered you; the next starts afresh.
-  bool end() {
-    final answered = _answered;
+  /// Whether the turn that ends now answered you, [failed] or not; the next
+  /// starts afresh, but for Ruddr's resume of a failed one.
+  bool end({bool failed = false}) {
+    final (answered, yours) = (_answered, _yours);
     reset();
+    _cut = failed && yours;
     return answered;
   }
 
@@ -53,16 +80,19 @@ final class TurnAnswers {
   void reset() {
     _yours = false;
     _answered = false;
+    _cut = false;
   }
 }
 
 /// When the agent last answered you (S82), read backwards: the end of the
 /// latest turn that answered you, as [TurnAnswers] reads one, from a
 /// chat's transcript entries taken newest first. A turn not yet ended, or
-/// ended by an interrupt, answers nothing, nor does the turn Ruddr's resume
-/// starts, but for a message of yours in it, and the one it cut short. With [readTo], the end of the
-/// latest turn read before, as a chat's row keeps it, it reads only the
-/// turns that ended after it.
+/// ended by an interrupt, answers nothing; Ruddr's resume goes on with the
+/// turn it cut short, as [TurnAnswers] reads it, across the failed end
+/// before it: what the turn answered before that end answered you there,
+/// and what it answered after it, at the turn's own end. With [readTo], the
+/// end of the latest turn read before, as a chat's row keeps it, it reads
+/// only the turns that ended after it.
 final class AnsweredReader {
   AnsweredReader({this.readTo});
 
@@ -75,6 +105,15 @@ final class AnsweredReader {
 
   /// Whether the agent's words come in that turn after the entries taken.
   var _replied = false;
+
+  /// Whether Ruddr's resume came in that turn after the entries taken, and
+  /// since its last end: a failed end before it ends no turn.
+  var _resumed = false;
+
+  /// The end of that turn after a failed end the entries taken passed,
+  /// when the agent's words came after it: the turn answered you there,
+  /// once it is yours.
+  DateTime? _carried;
 
   /// The end of the latest turn that answered you, once found.
   DateTime? get answeredAt => _answeredAt;
@@ -95,7 +134,23 @@ final class AnsweredReader {
   void take(TranscriptEntry entry) {
     if (done) return;
     switch (entry) {
+      // The end a failure gave the turn Ruddr's resume goes on with: the
+      // turn goes on before it, what it answered before it answering you
+      // here, as the live tail tells it.
+      case TurnFinished(failure: _?, :final at) when _resumed:
+        _resumed = false;
+        if (_replied) _carried = _end;
+        if (_carried == null) {
+          if (readTo case final read? when !at.isAfter(read)) {
+            _reached = true;
+            return;
+          }
+        }
+        _end = at;
+        _replied = false;
       case TurnFinished(:final at):
+        _resumed = false;
+        _carried = null;
         if (readTo case final read? when !at.isAfter(read)) {
           _reached = true;
           return;
@@ -106,19 +161,26 @@ final class AnsweredReader {
       case TurnAborted():
         _end = null;
         _replied = false;
+        _resumed = false;
+        _carried = null;
       case ItemEntry(:final item) when !item.queued:
-        // What comes before it is a turn it ended, unanswered: an
-        // interrupt's, or the one Ruddr's resume goes on from (team/p22 B).
-        if (isInterrupt(item) || item.ruddrResume == true) {
+        // What comes before it is a turn it ended, unanswered.
+        if (isInterrupt(item)) {
           _end = null;
           _replied = false;
+          _resumed = false;
+          _carried = null;
+          return;
+        }
+        if (item.ruddrResume == true) {
+          _resumed = true;
           return;
         }
         switch (item.kind) {
-          case ChatItemKind.assistantText:
+          case ChatItemKind.assistantText when isAgentWords(item):
             _replied = true;
-          case ChatItemKind.userText when _replied:
-            _answeredAt = _end;
+          case ChatItemKind.userText when _replied || _carried != null:
+            _answeredAt = _carried ?? _end;
           default:
         }
       default:
@@ -131,5 +193,7 @@ final class AnsweredReader {
   void transcriptStart() {
     _end = null;
     _replied = false;
+    _resumed = false;
+    _carried = null;
   }
 }

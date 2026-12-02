@@ -18,8 +18,9 @@ import '../chats/support/compaction_world.dart' show claudePrompt, claudeReply;
 /// `<ruddr-resume>` note (S146), reads as Ruddr's information line, which
 /// carries its label to the app (A165): the app knows it by that label,
 /// never by its words, so that your own message with those words stays
-/// yours. The turn it starts is Ruddr's, wherever a turn's owner is read:
-/// a page's lead too, when the resume is on a page before it.
+/// yours. It goes on with the turn it cut short, whoever's it was
+/// (team/p29 A), wherever a turn's owner is read: a page's lead too, when
+/// the resume is on a page before it.
 void main() {
   const claude = ClaudeAdapter();
   const codex = CodexAdapter();
@@ -94,7 +95,7 @@ void main() {
   test(
     'Given your Check the Projects view. at 10:00, its turn cut short at its first call, then at 15:00 Ruddr\'s resume and 128 calls whose output fills pages, then Claude\'s report The Projects view passes., '
     'when the newest page of the transcript and its lead are read, '
-    "then the report is on it, in a turn that isn't yours.",
+    'then the report is on it, in your turn.',
     () async {
       final scratch = await Directory.systemTemp.createTemp('resume-page-');
       addTearDown(() => scratch.delete(recursive: true));
@@ -154,7 +155,7 @@ void main() {
               .text,
           lead?.yours,
         ),
-        ('The Projects view passes.', false),
+        ('The Projects view passes.', true),
       );
     },
   );
