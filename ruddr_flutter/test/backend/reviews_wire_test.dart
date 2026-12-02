@@ -98,10 +98,12 @@ wire.ReviewState stateAt(
   String head, {
   List<String> marked = const [],
   List<String>? resolvedBases,
+  List<wire.ReviewNoteLines>? lines,
 }) => wire.ReviewState(
   pageId: reviewPage,
   head: head,
   resolvedBases: resolvedBases,
+  lines: lines,
   seenHead: first,
   marked: marked,
   since: [],
@@ -323,6 +325,38 @@ void main() {
           [for (final review in reviews.said) review.state.marked.length],
           [0],
         );
+      },
+    );
+
+    test(
+      'when its state moves with where the server places your notes now, n1 carried to lines 42 to 43 and n2 outdated, '
+      'then the app has n1 at the head on lines 42 to 43, and n2 on none.',
+      () async {
+        api.reviewStreams[reviewPage]!.last
+          ..add(snapshotAt(first))
+          ..add(
+            wire.ReviewEvent(
+              kind: wire.ReviewEventKind.state,
+              state: stateAt(
+                first,
+                lines: [
+                  wire.ReviewNoteLines(
+                    note: 'n1',
+                    path: '$picker:42-43',
+                    side: wire.ReviewSide.head,
+                  ),
+                  wire.ReviewNoteLines(note: 'n2', side: wire.ReviewSide.head),
+                ],
+              ),
+            ),
+          );
+        await reviews.next;
+        final review = await reviews.next;
+
+        expect(review.state.places, {
+          'n1': (path: '$picker:42-43', side: CodeSide.head),
+          'n2': (path: null, side: CodeSide.head),
+        });
       },
     );
 

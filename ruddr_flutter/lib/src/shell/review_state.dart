@@ -49,6 +49,27 @@ final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>((
   ref.onDispose(read.close);
   var reading = Future<void>.value();
   Review? latest;
+  // While you're in one of its threads, a reading of a new version, a
+  // commit in any of its folders, waits, and goes in once you leave it
+  // (review/p5 D; [reviewHoldProvider]); one of the version shown, as its
+  // places or its lines read, goes in.
+  final hold = ref.read(reviewHoldProvider(page).notifier);
+  String? shownVersion;
+  var shown = false;
+  void show(Review value) {
+    if (read.isClosed) return;
+    if (hold._holds && shown && value.version != shownVersion) {
+      return hold._waits(value);
+    }
+    shown = true;
+    shownVersion = value.version;
+    read.add(value);
+  }
+
+  hold._show = show;
+  ref.onDispose(() {
+    if (identical(hold._show, show)) hold._show = null;
+  });
   ref.listen(reviewSentProvider(page), (_, sent) {
     switch (sent) {
       case AsyncData(:final value):
@@ -61,13 +82,13 @@ final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>((
           ];
           if (grammar.readsNow(files)) {
             await grammar.readFiles(files);
-            if (identical(latest, value) && !read.isClosed) read.add(value);
+            if (identical(latest, value)) show(value);
             return;
           }
           // Its lines bare first, as Files shows a long text (A134), and
           // the versions after it as they come, while their colours are
           // read.
-          if (!read.isClosed) read.add(value);
+          show(value);
           unawaited(
             grammar.readFiles(files).then((_) {
               if (ref.mounted) {
@@ -88,6 +109,64 @@ final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>((
   }, fireImmediately: true);
   return read.stream;
 }, retry: (_, _) => null);
+
+/// What of review [PageId]'s readings waits (A196; review/p5 D, "The
+/// thread you're in holds still until you leave it"): while you're in one
+/// of its threads, from your click on its row or its lines until you fold
+/// it, click outside its card or leave its file, a reading of a new
+/// version, a commit in any of its folders ([Review.version]), waits,
+/// nothing on screen moving; the latest goes in once you leave it
+/// ([reviewProvider]). It holds the version of the one that waits, none
+/// while none does, for the review's head to say a commit waits; kept
+/// while the window runs, as where you stand is.
+final reviewHoldProvider = NotifierProvider.family<ReviewHold, String?, PageId>(
+  ReviewHold.new,
+);
+
+/// Holds what comes of review [page] while you're in one of its threads,
+/// and lets it go in as you leave it ([reviewHoldProvider]). Holding and
+/// letting go change nothing drawn at once, so that a thread's opening or
+/// folding, in a widget's life, can call them; what waits goes in on the
+/// review's own stream, and the head it held clears a moment later.
+class ReviewHold extends Notifier<String?> {
+  ReviewHold(this.page);
+
+  final PageId page;
+
+  /// Whether what comes waits now.
+  bool _holds = false;
+
+  /// The latest reading that came while it held, the one to go in.
+  Review? _waiting;
+
+  /// How the review open now shows a reading, once it goes in.
+  void Function(Review review)? _show;
+
+  @override
+  String? build() => null;
+
+  /// Holds what comes from now on.
+  void hold() => _holds = true;
+
+  /// Lets what waits go in, and what comes after it.
+  void release() {
+    _holds = false;
+    final waiting = _waiting;
+    _waiting = null;
+    if (waiting != null) _show?.call(waiting);
+    Future.microtask(() {
+      if (ref.mounted && state != _waiting?.version) {
+        state = _waiting?.version;
+      }
+    });
+  }
+
+  /// [review] waits, in place of what waited before it.
+  void _waits(Review review) {
+    _waiting = review;
+    state = review.version;
+  }
+}
 
 /// What a review's code reads of its files' changes with their grammars
 /// (A129), as [CodeLanguage.grammar] holds it: each file's lines at each

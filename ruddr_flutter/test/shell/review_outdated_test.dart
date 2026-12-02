@@ -1,0 +1,1060 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/widgets.dart' show Scrollable, ScrollableState, Size;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/review.dart'
+    show CodeSide, Review, ReviewFolder, ReviewSource;
+import 'package:ruddr_flutter/src/shell/code_layout.dart' show CodeThreadBox;
+import 'package:ruddr_flutter/src/shell/decision_thread.dart' show CardOn;
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard, NoteFold;
+import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewPeekLine;
+
+import '../support/app.dart' show composerField;
+import '../support/go_to.dart';
+import '../support/keys.dart' show pressKey;
+import '../support/motion.dart' show midMotion, motionLimit, settle;
+import '../support/pages.dart';
+import '../support/pull_review_fixtures.dart';
+import '../support/review_fixtures.dart';
+import '../support/reviews.dart';
+import 'review_notes_test.dart' show standsBetween;
+
+// A review's threads on lines a later commit moved past (A196; review.md,
+// *A GitHub thread*: "A file's outdated threads pile at the margin's
+// foot"; round 2's pin 5): one whose lines moved stands under them where
+// they are now, as the server carries it (S284); one whose lines changed
+// piles at its file's foot, quoting them as they were; one whose file
+// left the head, or whose lines left the review, opens under its row in
+// Threads, quoting them too.
+
+/// The picker's lines 41, 42 and 44 at the review's head, and its last,
+/// 45.
+const line41 = '  void pick(Model model) {';
+const line42 = '    if (model == state) return;';
+const line44 = '    _keep(model);';
+Finder get line45 => codeLine('  }').last;
+
+/// Takes the review's code to its top, and waits out what that moves.
+Future<void> takeCodeToTop(WidgetTester tester) async {
+  codeScrollOf(tester).jumpTo(0);
+  await tester.pump();
+  await letPageSettle(tester);
+}
+
+/// A window 480 tall, too short to show the picker's top and its foot at
+/// once.
+const short = Size(1280, 480);
+
+/// Your note's thread in the code, folded and open, and the pile of the
+/// picker's outdated threads at its foot.
+Finder get folded => inReviewCode(find.byType(NoteFold));
+Finder get card => inReviewCode(find.byType(NoteCard));
+Finder get pile =>
+    inReviewCode(find.text('1 outdated, its lines since changed'));
+
+/// The lines [card] quotes, each its number and its text, one a line.
+String quotedIn(WidgetTester tester, Finder card) => [
+  for (final line in tester.widgetList<ReviewPeekLine>(
+    find.descendant(of: card, matching: find.byType(ReviewPeekLine)),
+  ))
+    '${line.number} ${line.text}',
+].join('\n');
+
+/// Clicks Threads in the review's list, and waits out what it moves.
+Future<void> showThreads(WidgetTester tester) async {
+  await tester.tap(threadsKey);
+  await letPageSettle(tester);
+}
+
+/// Clicks Threads in the review's list, then the row whose lines and file
+/// read [named], and waits out what each moves.
+Future<void> clickRowInThreads(WidgetTester tester, String named) async {
+  await showThreads(tester);
+  await tester.tap(inReviewList(find.text(named)));
+  await letPageSettle(tester);
+  // The code goes on to its thread once it stands open.
+  await settle(tester);
+}
+
+/// Takes the review's list, [list], to its foot, past the rows it builds
+/// as it goes, and waits out what that moves.
+Future<void> takeListToItsFoot(WidgetTester tester, Finder list) async {
+  final position = tester.state<ScrollableState>(list).position;
+  for (var n = 0; n < 4; n++) {
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pump();
+  }
+  await settle(tester);
+}
+
+/// Whether the card open in the review's list stands under the row whose
+/// lines and file read [named], and the lines it quotes ([quotedIn]).
+({bool under, String quoted}) cardUnderRow(WidgetTester tester, String named) {
+  final inList = inReviewList(find.byType(NoteCard));
+  return (
+    under:
+        tester.getTopLeft(inList).dy >=
+        tester.getRect(inReviewList(find.text(named))).bottom,
+    quoted: quotedIn(tester, inList),
+  );
+}
+
+void main() {
+  group(
+    "Given the review given the window, a file of sixty lines before the picker, and your note on the picker's line 40 as its first commit left it, which the second pushed down to 41,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.placedBackend(
+          ReviewPage.movedNote,
+          path: '${ReviewPage.picker}:41',
+          files: [ReviewPage.helpersFile, ...ReviewPage.reviewOf().files],
+        ),
+      );
+
+      testWidgets('when Threads is clicked in its list, '
+          'then its row names line 41 of picker.dart.', (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await showThreads(tester);
+
+        expect(inReviewList(find.text('Line 41  picker.dart')), findsOneWidget);
+      });
+
+      testWidgets(
+        'when Threads and its row are clicked in its list, '
+        "then its card opens between line 41 and line 42, in the code's view.",
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+
+          await clickRowInThreads(tester, 'Line 41  picker.dart');
+
+          expect(
+            (
+              between: standsBetween(
+                tester,
+                card,
+                above: line41,
+                below: line42,
+              ),
+              inView: tester.getRect(reviewCode).overlaps(tester.getRect(card)),
+            ),
+            (between: true, inView: true),
+          );
+        },
+      );
+    },
+  );
+
+  // The thread you're in holds still until you leave it (review/p5 D):
+  // each opens its thread from its row in Threads in a short window, then
+  // tells an agent's third commit, which waits while it's in it, and goes
+  // in once a click, a fold or another file takes it out.
+  group(
+    "Given the review given a window 480 tall, your note on the picker's line 40 as its first commit left it, which the second pushed down to 41, and its thread open from its row in Threads,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.placedBackend(
+          ReviewPage.movedNote,
+          path: '${ReviewPage.picker}:41',
+          files: [ReviewPage.helpersFile, ...ReviewPage.reviewOf().files],
+        ),
+      );
+
+      /// The third commit, which pushes your note's lines down to 44.
+      Review pushedTo44() => ReviewPage.atThird(
+        files: [ReviewPage.helpersFile, ...ReviewPage.reviewOf().files],
+        places: {'n1': (path: '${ReviewPage.picker}:44', side: CodeSide.head)},
+      );
+
+      testWidgets(
+        "when an agent's third commit pushes its lines down to 44, "
+        'then nothing moves: its card stands between line 41 and line 42, the code where it stood.',
+        (tester) async {
+          await startWithReview(tester, backend, size: short);
+          await openReviewExpanded(tester);
+          await clickRowInThreads(tester, 'Line 41  picker.dart');
+          final stood = codeScrollOf(tester).pixels;
+
+          backend.tellReview(pushedTo44());
+          await settle(tester);
+
+          expect(
+            (
+              between: standsBetween(
+                tester,
+                card,
+                above: line41,
+                below: line42,
+              ),
+              code: codeScrollOf(tester).pixels,
+            ),
+            (between: true, code: stood),
+          );
+        },
+      );
+
+      testWidgets("when an agent's third commit pushes its lines down to 44, "
+          "then the review's head says a commit waits.", (tester) async {
+        await startWithReview(tester, backend, size: short);
+        await openReviewExpanded(tester);
+        await clickRowInThreads(tester, 'Line 41  picker.dart');
+
+        backend.tellReview(pushedTo44());
+        await settle(tester);
+
+        expect(find.textContaining('a commit waits'), findsOneWidget);
+      });
+
+      testWidgets(
+        "when an agent's third commit pushes its lines down to 44, and Threads is then clicked in its list, outside its card, "
+        'then its card stands under line 44, the code where it stood.',
+        (tester) async {
+          await startWithReview(tester, backend, size: short);
+          await openReviewExpanded(tester);
+          await clickRowInThreads(tester, 'Line 41  picker.dart');
+          backend.tellReview(pushedTo44());
+          await settle(tester);
+          final stood = codeScrollOf(tester).pixels;
+
+          await tester.tap(threadsKey);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              under:
+                  tester.getRect(codeLine(line44)).bottom <=
+                      tester.getTopLeft(card).dy &&
+                  tester.getTopLeft(card).dy <
+                      tester.getRect(codeLine(line44)).bottom +
+                          tester.getRect(codeLine(line44)).height,
+              code: codeScrollOf(tester).pixels,
+            ),
+            (under: true, code: stood),
+          );
+        },
+      );
+
+      testWidgets(
+        "when an agent's third commit pushes its lines down to 44, and its card's head is then clicked, folding it, "
+        'then its folded line stands between line 44 and line 45.',
+        (tester) async {
+          await startWithReview(tester, backend, size: short);
+          await openReviewExpanded(tester);
+          await clickRowInThreads(tester, 'Line 41  picker.dart');
+          backend.tellReview(pushedTo44());
+          await settle(tester);
+
+          await tester.tap(
+            find.descendant(of: card, matching: find.byType(CardOn)),
+          );
+          await letPageSettle(tester);
+
+          expect(
+            tester.getRect(codeLine(line44)).bottom <=
+                    tester.getTopLeft(folded).dy &&
+                tester.getBottomLeft(folded).dy <= tester.getTopLeft(line45).dy,
+            isTrue,
+          );
+        },
+      );
+
+      testWidgets(
+        "when its card's head is clicked, folding it, and an agent's third commit then pushes its lines down to 44, "
+        'then its thread stands folded under line 44, no card drawn.',
+        (tester) async {
+          await startWithReview(tester, backend, size: short);
+          await openReviewExpanded(tester);
+          await clickRowInThreads(tester, 'Line 41  picker.dart');
+          await tester.tap(
+            find.descendant(of: card, matching: find.byType(CardOn)),
+          );
+          await letPageSettle(tester);
+
+          backend.tellReview(pushedTo44());
+          await settle(tester);
+
+          expect(
+            (
+              cards: card.evaluate().length,
+              under:
+                  tester.getRect(codeLine(line44)).bottom <=
+                  tester.getTopLeft(folded).dy,
+            ),
+            (cards: 0, under: true),
+          );
+        },
+      );
+
+      testWidgets(
+        "when an agent's third commit pushes its lines down to 44, and helpers.dart is then gone to with the keys alone, Ctrl K, helpers and Enter, "
+        "then the review's head no longer says a commit waits.",
+        (tester) async {
+          await startWithReview(tester, backend, size: short);
+          await openReviewExpanded(tester);
+          await clickRowInThreads(tester, 'Line 41  picker.dart');
+          backend.tellReview(pushedTo44());
+          await settle(tester);
+
+          await pressCtrlK(tester);
+          await typeInGoTo(tester, 'helpers');
+          await pressKey(tester, LogicalKeyboardKey.enter);
+          await letPageSettle(tester);
+
+          expect(find.textContaining('a commit waits'), findsNothing);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the picker's work in two folders, the one its chat started in and picker-tests, your note on the picker's line 41, and its thread open from its row in Threads, "
+    'when an agent commits in picker-tests alone, '
+    "then the review's head says a commit waits.",
+    (tester) async {
+      ReviewFolder folder(String key, String name, String head) => ReviewFolder(
+        key: key,
+        name: name,
+        branch: name,
+        base: ReviewPage.base,
+        head: head,
+        started: key.isEmpty,
+      );
+      final backend = ReviewPage.placedBackend(
+        ReviewPage.movedNote,
+        path: '${ReviewPage.picker}:41',
+        folders: [
+          folder('', 'picker', ReviewPage.second),
+          folder('../picker-tests', 'picker-tests', ReviewPage.second),
+        ],
+      );
+      await startWithReview(tester, backend, size: short);
+      await openReviewExpanded(tester);
+      await clickRowInThreads(tester, 'Line 41  picker.dart');
+
+      backend.tellReview(
+        ReviewPage.reviewOf(
+          folders: [
+            folder('', 'picker', ReviewPage.second),
+            folder('../picker-tests', 'picker-tests', ReviewPage.third),
+          ],
+          state: ReviewPage.stateOf(
+            places: {
+              'n1': (path: '${ReviewPage.picker}:41', side: CodeSide.head),
+            },
+          ),
+        ),
+      );
+      await settle(tester);
+
+      expect(find.textContaining('a commit waits'), findsOneWidget);
+    },
+  );
+
+  group(
+    "Given the review docked beside Design pages, your note on the picker's line 41, and its thread open from its row in Threads,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.placedBackend(
+          ReviewPage.movedNote,
+          path: '${ReviewPage.picker}:41',
+        ),
+      );
+
+      /// Your thread's card naming its lines on the picker's [line].
+      Finder cardOn(int line) => find.descendant(
+        of: card,
+        matching: find.textContaining(
+          'On “picker.dart $line”',
+          findRichText: true,
+        ),
+      );
+
+      testWidgets("when an agent's third commit pushes its lines down to 44, "
+          "then the review's bar says a commit waits.", (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewDocked(tester);
+        await showReviewList(tester);
+        await clickRowInThreads(tester, 'Line 41  picker.dart');
+
+        backend.tellReview(
+          ReviewPage.atThird(
+            places: {
+              'n1': (path: '${ReviewPage.picker}:44', side: CodeSide.head),
+            },
+          ),
+        );
+        await settle(tester);
+
+        expect(find.text('A commit waits'), findsOneWidget);
+      });
+
+      testWidgets(
+        "when an agent's third commit pushes its lines down to 44, and the chat's composer is then clicked, "
+        'then its card names its lines on picker.dart 44.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewDocked(tester);
+          await showReviewList(tester);
+          await clickRowInThreads(tester, 'Line 41  picker.dart');
+          backend.tellReview(
+            ReviewPage.atThird(
+              places: {
+                'n1': (path: '${ReviewPage.picker}:44', side: CodeSide.head),
+              },
+            ),
+          );
+          await settle(tester);
+
+          await tester.tap(composerField.hitTestable());
+          await letPageSettle(tester);
+
+          expect(cardOn(44), findsOneWidget);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the review given a window 480 tall, your note on the picker's line 40 as its first commit left it, its place not read yet, and its thread open from its row in Threads, "
+    "when the server's read of its place lands, at the same head, on line 41, "
+    'then its card stands between line 41 and line 42.',
+    (tester) async {
+      final files = ReviewPage.reviewOf().files;
+      final backend = ReviewPage.backend(
+        view: ReviewPage.viewOf([ReviewPage.movedNote]),
+        review: ReviewPage.reviewOf(files: files),
+      );
+      await startWithReview(tester, backend, size: short);
+      await openReviewExpanded(tester);
+      await clickRowInThreads(tester, 'Line 40  picker.dart');
+
+      backend.tellReview(
+        ReviewPage.reviewOf(
+          files: files,
+          state: ReviewPage.stateOf(
+            places: {
+              'n1': (path: '${ReviewPage.picker}:41', side: CodeSide.head),
+            },
+          ),
+        ),
+      );
+      await settle(tester);
+
+      expect(standsBetween(tester, card, above: line41, below: line42), isTrue);
+    },
+  );
+
+  group(
+    "Given the review given a window 480 tall, your note on the picker's line 12 as its first commit wrote it, which the second changed since, and its thread open from its row in Threads,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.placedBackend(
+          ReviewPage.changedNote,
+          files: ReviewPage.reviewOf().files,
+        ),
+      );
+
+      testWidgets(
+        "when its pile is clicked, folding it, and an agent's third commit then adds a comment to the picker's test, "
+        'then its pile stays folded, none of its threads drawn.',
+        (tester) async {
+          await startWithReview(tester, backend, size: short);
+          await openReviewExpanded(tester);
+          await clickRowInThreads(tester, 'Line 12  picker.dart');
+          await tester.tap(pile);
+          await letPageSettle(tester);
+
+          backend.tellReview(
+            ReviewPage.atThird(
+              files: [
+                ReviewPage.reviewOf().files.first,
+                ReviewPage.testsCommented,
+              ],
+              places: {'n1': (path: null, side: CodeSide.head)},
+            ),
+          );
+          await settle(tester);
+
+          expect(
+            (
+              pile: pile.evaluate().length,
+              threads: folded.evaluate().length + card.evaluate().length,
+            ),
+            (pile: 1, threads: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when an agent's third commit renames the picker to the settings' picker, and Threads is then clicked in its list, outside its card, "
+        "then its card stands open under the settings' picker's pile.",
+        (tester) async {
+          await startWithReview(tester, backend, size: short);
+          await openReviewExpanded(tester);
+          await clickRowInThreads(tester, 'Line 12  picker.dart');
+          backend.tellReview(
+            ReviewPage.atThird(
+              files: [
+                ReviewPage.pickerRenamed,
+                ...ReviewPage.reviewOf().files.skip(1),
+              ],
+              places: {'n1': (path: null, side: CodeSide.head)},
+            ),
+          );
+          await settle(tester);
+
+          await tester.tap(threadsKey);
+          await letPageSettle(tester);
+
+          expect(
+            tester.getTopLeft(card).dy >= tester.getRect(pile).bottom,
+            isTrue,
+          );
+        },
+      );
+
+      testWidgets(
+        "when Files is clicked in its list, outside its card, and an agent's third commit then removes the picker, "
+        'then its list stays on Files.',
+        (tester) async {
+          await startWithReview(tester, backend, size: short);
+          await openReviewExpanded(tester);
+          await clickRowInThreads(tester, 'Line 12  picker.dart');
+          await tester.tap(inReviewList(find.text('Files')));
+          await letPageSettle(tester);
+
+          backend.tellReview(
+            ReviewPage.atThird(
+              files: [
+                ReviewPage.pickerRemoved,
+                ...ReviewPage.reviewOf().files.skip(1),
+              ],
+              places: {'n1': (path: null, side: CodeSide.head)},
+            ),
+          );
+          await settle(tester);
+
+          expect(inReviewList(find.text('Line 12  picker.dart')), findsNothing);
+        },
+      );
+
+      testWidgets(
+        "when Files is clicked in its list, outside its card, an agent's third commit then removes the picker, and Threads is clicked, "
+        'then its card stands open under its row in Threads, quoting its line 12 as the first commit wrote it.',
+        (tester) async {
+          await startWithReview(tester, backend, size: short);
+          await openReviewExpanded(tester);
+          await clickRowInThreads(tester, 'Line 12  picker.dart');
+          await tester.tap(inReviewList(find.text('Files')));
+          await letPageSettle(tester);
+          backend.tellReview(
+            ReviewPage.atThird(
+              files: [
+                ReviewPage.pickerRemoved,
+                ...ReviewPage.reviewOf().files.skip(1),
+              ],
+              places: {'n1': (path: null, side: CodeSide.head)},
+            ),
+          );
+          await settle(tester);
+
+          await showThreads(tester);
+
+          expect(cardUnderRow(tester, 'Line 12  picker.dart'), (
+            under: true,
+            quoted: '12     final chosen = ref.watch(chosenProvider);',
+          ));
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the review given a window 480 tall, twelve threads on the picker's test before your note on the picker's line 12 as its first commit wrote it, which the second changed since, and its thread open from its row in Threads, "
+    "when Files is clicked in its list, an agent's third commit then removes the picker, Threads is clicked, and the list taken to show half its card under its row and its row clicked, "
+    'then its card stands whole in the list, under its row.',
+    (tester) async {
+      final note = ReviewPage.changedNote;
+      final backend = ReviewPage.backend(
+        view: ReviewPage.viewOf([
+          for (var number = 1; number <= 12; number++)
+            PageEntry(
+              kind: PageEntryKind.note,
+              at: note.at.add(Duration(minutes: number - 13)),
+              id: 'n${number + 1}',
+              note: 'n${number + 1}',
+              words: 'Check test case $number',
+              path: '${ReviewPage.pickerTest}:8',
+              text: '    final picker = createPicker();',
+              address: ReviewPage.second,
+            ),
+          note,
+        ]),
+        review: ReviewPage.reviewOf(
+          state: ReviewPage.stateOf(
+            places: {'n1': (path: null, side: CodeSide.head)},
+          ),
+        ),
+      );
+      final row = inReviewList(find.text('Line 12  picker.dart'));
+      final listScroll = inReviewList(find.byType(Scrollable)).first;
+      await startWithReview(tester, backend, size: short);
+      await openReviewExpanded(tester);
+      await showThreads(tester);
+      await takeListToItsFoot(tester, listScroll);
+      await tester.tap(row);
+      await letPageSettle(tester);
+      tester.state<ScrollableState>(listScroll).position.jumpTo(0);
+      await tester.pump();
+      await tester.tap(inReviewList(find.text('Files')));
+      await letPageSettle(tester);
+      backend.tellReview(
+        ReviewPage.atThird(
+          files: [
+            ReviewPage.pickerRemoved,
+            ...ReviewPage.reviewOf().files.skip(1),
+          ],
+          places: {'n1': (path: null, side: CodeSide.head)},
+        ),
+      );
+      await settle(tester);
+
+      await showThreads(tester);
+      await takeListToItsFoot(tester, listScroll);
+      final position = tester.state<ScrollableState>(listScroll).position;
+      position.jumpTo(
+        position.pixels -
+            tester.getSize(inReviewList(find.byType(NoteCard))).height / 2,
+      );
+      await tester.pump();
+      await tester.tap(row);
+      await letPageSettle(tester);
+
+      final inList = inReviewList(find.byType(NoteCard));
+      expect(
+        (
+          whole:
+              tester.getRect(reviewList).top <= tester.getTopLeft(inList).dy &&
+              tester.getBottomLeft(inList).dy <=
+                  tester.getRect(reviewList).bottom,
+          under: tester.getTopLeft(inList).dy >= tester.getRect(row).bottom,
+        ),
+        (whole: true, under: true),
+      );
+    },
+  );
+
+  group(
+    "Given the review given the window, and your note on the picker's line 12 as its first commit wrote it, which the second changed since,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = ReviewPage.placedBackend(ReviewPage.changedNote));
+
+      testWidgets(
+        'when it opens, '
+        "then the picker's foot holds its pile under line 45, folded, with no thread drawn.",
+        (tester) async {
+          await startWithReview(tester, backend);
+
+          await openReviewExpanded(tester);
+
+          expect(
+            (
+              under:
+                  tester.getTopLeft(pile).dy >= tester.getRect(line45).bottom,
+              threads: folded.evaluate().length + card.evaluate().length,
+            ),
+            (under: true, threads: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when Threads is clicked in its list, '
+        'then its row names line 12 of picker.dart, then outdated, whole within the list.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+
+          await showThreads(tester);
+
+          final marker = inReviewList(find.text(' · outdated'));
+          expect(
+            (
+              named: inReviewList(
+                find.text('Line 12  picker.dart'),
+              ).evaluate().length,
+              after:
+                  tester.getTopLeft(marker).dx >=
+                  tester
+                      .getTopRight(
+                        inReviewList(find.text('Line 12  picker.dart')),
+                      )
+                      .dx,
+              whole:
+                  tester.getTopRight(marker).dx <=
+                  tester.getTopRight(reviewList).dx,
+            ),
+            (named: 1, after: true, whole: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when Threads and its row are clicked in its list, '
+        'then its card opens under the pile, quoting its line 12 as the first commit wrote it.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+
+          await clickRowInThreads(tester, 'Line 12  picker.dart');
+
+          expect(
+            (
+              under: tester.getTopLeft(card).dy >= tester.getRect(pile).bottom,
+              quoted: quotedIn(tester, card),
+            ),
+            (
+              under: true,
+              quoted: '12     final chosen = ref.watch(chosenProvider);',
+            ),
+          );
+        },
+      );
+
+      testWidgets('when its pile is clicked, '
+          'then its thread stands folded under it.', (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        await tester.tap(pile);
+        await letPageSettle(tester);
+
+        expect(
+          (
+            folded: folded.evaluate().length,
+            under: tester.getTopLeft(folded).dy >= tester.getRect(pile).bottom,
+          ),
+          (folded: 1, under: true),
+        );
+      });
+
+      testWidgets('when a screen reader taps its pile, '
+          'then its thread stands folded under it.', (tester) async {
+        final semantics = tester.ensureSemantics();
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+
+        tester.semantics.tap(
+          find.semantics.byLabel('1 outdated, its lines since changed'),
+        );
+        await letPageSettle(tester);
+        semantics.dispose();
+
+        expect(folded, findsOneWidget);
+      });
+
+      testWidgets(
+        'when its pile is clicked and half a change of state passes, '
+        'then its folded thread stands partly grown under it, the code below gliding down.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          double grown() => tester
+              .getSize(
+                find.ancestor(of: folded, matching: find.byType(CodeThreadBox)),
+              )
+              .height;
+
+          await tester.tap(pile);
+          await tester.pump();
+          await tester.pump(midMotion);
+          final growing = grown();
+          await tester.pump(motionLimit);
+
+          expect(growing, inExclusiveRange(0, grown()));
+        },
+      );
+
+      testWidgets(
+        "when Threads and its row are clicked in its list, its pile clicked, and the picker's test marked reviewed, "
+        'then its pile stays folded, none of its threads drawn.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await clickRowInThreads(tester, 'Line 12  picker.dart');
+          await tester.tap(pile);
+          await letPageSettle(tester);
+
+          await backend.markReview(ReviewPage.id, ['c3'], true);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              pile: pile.evaluate().length,
+              threads: folded.evaluate().length + card.evaluate().length,
+            ),
+            (pile: 1, threads: 0),
+          );
+        },
+      );
+
+      testWidgets('when its pile is clicked twice, '
+          'then its thread folds back into it, none drawn.', (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        await tester.tap(pile);
+        await letPageSettle(tester);
+
+        await tester.tap(pile);
+        await letPageSettle(tester);
+
+        expect(folded, findsNothing);
+      });
+
+      testWidgets(
+        'when line 41 is clicked, Ctrl K pressed and picker typed, '
+        'then Go to lists your note under Threads by line 12 of picker.dart, outdated.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await tester.tap(codeLine(line41));
+          await letPageSettle(tester);
+
+          await pressCtrlK(tester);
+          await typeInGoTo(tester, 'picker');
+
+          expect(
+            goToShown(tester),
+            contains(
+              'Line 12 · [picker].dart · outdated | Why chosen and not picked?',
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given the review given the window, the long list after the picker, the server holding the long list's lines, and your note on its line 40 as the first commit wrote it, which the second changed since,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.backend(
+          view: ReviewPage.viewOf([LongReview.changedNote]),
+          review: ReviewPage.reviewOf(
+            files: [...ReviewPage.reviewOf().files, LongReview.listFile],
+            state: ReviewPage.stateOf(
+              places: {'n1': (path: null, side: CodeSide.head)},
+            ),
+          ),
+        )..sendsStaged = true,
+      );
+
+      testWidgets(
+        'when Threads and its row are clicked in its list, and the server sends the lines, '
+        "then the code stands on its card, open under the long list's pile.",
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          // Made in the test's own time, so that its sending runs in it.
+          final held = Completer<void>();
+          addTearDown(() {
+            if (!held.isCompleted) held.complete();
+          });
+          backend.reviewChangesWait.add(held.future);
+          await clickRowInThreads(tester, 'Line 40  long_list.dart');
+
+          held.complete();
+          await settle(tester);
+
+          expect(
+            (
+              inView: tester.getRect(reviewCode).overlaps(tester.getRect(card)),
+              under: tester.getTopLeft(card).dy >= tester.getRect(pile).bottom,
+            ),
+            (inView: true, under: true),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given the review given the window, and your note on lines 5 to 6 of the model list, a file the first commit added and the second took out of the review,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = ReviewPage.placedBackend(ReviewPage.goneNote));
+
+      testWidgets(
+        'when Threads and its row are clicked in its list, '
+        'then its card opens under its row in the list, quoting its lines 5 and 6 as the first commit wrote them.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+
+          await clickRowInThreads(tester, 'Lines 5–6  model_list.dart');
+
+          expect(cardUnderRow(tester, 'Lines 5–6  model_list.dart'), (
+            under: true,
+            quoted:
+                '5   final List<Model> models;\n'
+                '6   final Model? picked;',
+          ));
+        },
+      );
+    },
+  );
+
+  group(
+    "Given PR #212's review given the window, and your note on lines 5 to 6 of the model list, a file the first commit added and the second took out of the review,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.backend(
+          view: ReviewPage.viewOf([ReviewPage.goneNote]),
+          review: ReviewPage.reviewOf(
+            source: ReviewSource.pr,
+            url: PullReview.url,
+            title: PullReview.title,
+            github: PullReview.githubOf(),
+            state: ReviewPage.stateOf(
+              places: {'n1': (path: null, side: CodeSide.head)},
+            ),
+          ),
+        ),
+      );
+
+      testWidgets(
+        'when Threads and its row are clicked in its list, '
+        'then its card opens under its row in the list, quoting its lines 5 and 6 as the first commit wrote them.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+
+          await clickRowInThreads(tester, 'Lines 5–6  model_list.dart');
+
+          expect(cardUnderRow(tester, 'Lines 5–6  model_list.dart'), (
+            under: true,
+            quoted:
+                '5   final List<Model> models;\n'
+                '6   final Model? picked;',
+          ));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the review given the window, and your note on lines 5 to 6 of the model list, a file the first commit added and the second removed, the review listing its removal,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.placedBackend(
+          ReviewPage.goneNote,
+          files: [...ReviewPage.reviewOf().files, ReviewPage.modelListRemoved],
+        ),
+      );
+
+      testWidgets(
+        'when Threads and its row are clicked in its list, '
+        'then its card opens under its row in the list, quoting its lines 5 and 6 as the first commit wrote them.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+
+          await clickRowInThreads(tester, 'Lines 5–6  model_list.dart');
+
+          expect(cardUnderRow(tester, 'Lines 5–6  model_list.dart'), (
+            under: true,
+            quoted:
+                '5   final List<Model> models;\n'
+                '6   final Model? picked;',
+          ));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the review given the window, and your note on lines 5 to 6 of the model list, a file the first commit added and the second made binary,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.placedBackend(
+          ReviewPage.goneNote,
+          files: [...ReviewPage.reviewOf().files, ReviewPage.modelListBinary],
+        ),
+      );
+
+      testWidgets(
+        'when Threads and its row are clicked in its list, '
+        'then its card opens under its row in the list, quoting its lines 5 and 6 as the first commit wrote them.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+
+          await clickRowInThreads(tester, 'Lines 5–6  model_list.dart');
+
+          expect(cardUnderRow(tester, 'Lines 5–6  model_list.dart'), (
+            under: true,
+            quoted:
+                '5   final List<Model> models;\n'
+                '6   final Model? picked;',
+          ));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the review given the window, and your note on lines 5 to 6 of the model list, which the server places there at the head, its file the second commit took back out of the review,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.placedBackend(
+          ReviewPage.goneNote,
+          path: '${ReviewPage.modelList}:5-6',
+        ),
+      );
+
+      testWidgets(
+        'when Threads and its row are clicked in its list, '
+        'then its card opens under its row in the list, quoting its lines 5 and 6 as the first commit wrote them.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+
+          await clickRowInThreads(tester, 'Lines 5–6  model_list.dart');
+
+          expect(cardUnderRow(tester, 'Lines 5–6  model_list.dart'), (
+            under: true,
+            quoted:
+                '5   final List<Model> models;\n'
+                '6   final Model? picked;',
+          ));
+        },
+      );
+    },
+  );
+}

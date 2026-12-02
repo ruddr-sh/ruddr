@@ -42,6 +42,7 @@ import 'code_peek.dart';
 import 'code_texts.dart';
 import 'code_wrap.dart';
 import 'decision_view.dart' show ChoiceMark;
+import 'list_groups.dart' show ListButton;
 import 'message_text.dart';
 import 'on_its_way.dart' show OnItsWayLine, ViewFailed, useOnItsWay;
 import 'review_state.dart';
@@ -524,6 +525,7 @@ final class CodeThread extends CodeRow {
     required this.lines,
     required this.under,
     required this.growth,
+    this.shown = kAlwaysCompleteAnimation,
   });
 
   /// Its note's number on the page, as `n3`; none for a new note's box.
@@ -532,21 +534,30 @@ final class CodeThread extends CodeRow {
   final Object under;
   final Animation<double> growth;
 
+  /// How far it stands shown: one outdated, in its file's pile
+  /// ([CodePile]), as far as the pile has opened, growing from nothing
+  /// under it as the code below glides down, and folding back up into it;
+  /// one under its lines, all of it.
+  final Animation<double> shown;
+
   /// How tall it stands folded: its line with the room around it, or
   /// nothing, a new note's.
   double get folded => note == null ? 0 : threadFoldHeight;
 
   /// How tall it stands as far as it has grown, [whole] tall open; folded
-  /// until its card is measured.
+  /// until its card is measured; as far as it's [shown] of that.
   double heightIn(double? whole) =>
-      folded + ((whole ?? folded) - folded) * growth.value;
+      (folded + ((whole ?? folded) - folded) * growth.value) * shown.value;
 
   /// Its height folded: its pane's layout measures it open.
   @override
   double get height => heightIn(null);
 
   @override
-  Iterable<Animation<double>> get motions => [growth];
+  Iterable<Animation<double>> get motions => [
+    growth,
+    if (!identical(shown, kAlwaysCompleteAnimation)) shown,
+  ];
 
   @override
   Object get id => ('thread', note);
@@ -592,6 +603,114 @@ List<CodeRow> withThreads(List<CodeRow> rows, List<CodeThreadAt> threads) {
         ),
     ],
   ];
+}
+
+/// A file's outdated threads, piled at its foot (S284; review.md, *A
+/// GitHub thread*: "A file's outdated threads pile at the margin's foot";
+/// round 2's `.more`, pin 5): a line saying how many, [count], whose click
+/// opens them, each standing under it as a thread inline does
+/// ([CodeThread]), and folds them again; [open] while it does.
+final class CodePile extends CodeRow {
+  const CodePile(super.file, {required this.count, required this.open});
+
+  final int count;
+  final bool open;
+
+  @override
+  double get height => threadFoldHeight;
+
+  @override
+  Object get id => pileIdOf(file.path);
+}
+
+/// What names the pile at the foot of the file at [path] among the code's
+/// rows ([CodePile]).
+Object pileIdOf(String path) => ('pile', path);
+
+/// What [withPiles] places: the outdated threads of the review's file at
+/// [file], by its path, piled at its foot, [open] or not, [shown] as far
+/// as it has opened, each grown as far as its own growth goes.
+typedef CodePileAt = ({
+  String file,
+  List<CodeThreadAt> threads,
+  bool open,
+  Animation<double> shown,
+});
+
+/// [rows] with each of [piles] under its file's last row, past the
+/// threads under it ([CodePile]), and its threads under it while it stands
+/// open, or opens or folds; one whose file none of them shows, nowhere.
+List<CodeRow> withPiles(List<CodeRow> rows, List<CodePileAt> piles) {
+  if (piles.isEmpty) return rows;
+  final under = <int, CodePileAt>{};
+  for (final pile in piles) {
+    final at = rows.lastIndexWhere((row) => row.file.path == pile.file);
+    if (at >= 0) under[at] = pile;
+  }
+  return [
+    for (final (at, row) in rows.indexed) ...[
+      row,
+      if (under[at] case final pile?) ...[
+        CodePile(row.file, count: pile.threads.length, open: pile.open),
+        if (!pile.shown.isDismissed)
+          for (final thread in pile.threads)
+            CodeThread(
+              row.file,
+              note: thread.note,
+              lines: thread.lines,
+              under: pileIdOf(pile.file),
+              growth: thread.growth,
+              shown: pile.shown,
+            ),
+      ],
+    ],
+  ];
+}
+
+/// A file's pile of outdated threads at its foot ([CodePile]; round 2's
+/// `.more`): its chevron, turning as it opens, and how many it holds, as
+/// their lines since changed, a click opening it or folding it, [onTap].
+class ReviewPileRow extends HookWidget {
+  const ReviewPileRow({super.key, required this.pile, required this.onTap});
+
+  final CodePile pile;
+  final VoidCallback onTap;
+
+  /// What it says of [count] outdated threads.
+  static String labelOf(int count) => count == 1
+      ? '1 outdated, its lines since changed'
+      : '$count outdated, their lines since changed';
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final label = labelOf(pile.count);
+    return ListButton(
+      hovered: useState(false),
+      label: label,
+      expanded: pile.open,
+      onTap: onTap,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 5,
+          children: [
+            AnimatedRotation(
+              turns: pile.open ? .5 : 0,
+              duration: Motion.of(context).medium,
+              curve: Motion.curve,
+              child: Glyph(Glyphs.chevronDown, size: 11, color: palette.ink3),
+            ),
+            Text(
+              label,
+              style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// A thread inline as far as it has grown ([CodeThread]): folded, at rest,
@@ -871,8 +990,9 @@ const _endsRoomed = AlwaysStoppedAnimation<double>(1);
 ///
 /// A fold whose lines [reading] names, by its key, says it reads them; one
 /// [failed] holds, why their reading failed. Each of [threads] stands
-/// inline under its lines ([withThreads]), a definition's [peek] right
-/// under the line it was asked on.
+/// inline under its lines ([withThreads]), each of [piles] at its file's
+/// foot ([withPiles]), a definition's [peek] right under the line it was
+/// asked on.
 List<CodeRow> codeRowsOf(
   List<ReviewSection> sections, {
   required bool heads,
@@ -884,6 +1004,7 @@ List<CodeRow> codeRowsOf(
   (String, Animation<double>)? growing,
   CodePeekDrawn? peek,
   List<CodeThreadAt> threads = const [],
+  List<CodePileAt> piles = const [],
   Set<String> reading = const {},
   Map<String, ViewFailed> failed = const {},
   Map<String, int> same = const {},
@@ -1161,7 +1282,7 @@ List<CodeRow> codeRowsOf(
       before = change;
     }
   }
-  return withPeek(withThreads(rows, threads), peek);
+  return withPeek(withPiles(withThreads(rows, threads), piles), peek);
 }
 
 /// [rows] with a definition's [peek] under the line that names it, while
@@ -1423,13 +1544,29 @@ CodeSide sideOf(ReviewLine line) =>
 String pathAt(ReviewFile file, CodeSide side) =>
     side == CodeSide.base ? file.from ?? file.path : file.path;
 
-/// The lines [note] is on, at the end of [review] its commit is: the
-/// base's for a note written on its file's base, its folder's in a chat's
-/// work ([Review.endsOf]), the head's else, as the server reads a note's
-/// lines at its commit (SPEC §27); none for a note on no lines.
+/// The lines [note] is on now, at an end of [review]: where the server
+/// placed it (S284), carried to its folder's head or base from an older
+/// commit, their numbers and their file as they stand there; none once
+/// it's outdated, its lines changed or its file gone ([Review.state]'s
+/// [ReviewState.outdated]). One not placed yet stands on its lines as
+/// written: the base's for a note written on its file's base, its
+/// folder's in a chat's work ([Review.endsOf]), the head's else, as the
+/// server reads a note's lines at its commit (SPEC §27). None for a note
+/// on no lines.
 CodeLines? codeLinesOf(PageNote note, Review? review) {
   final lines = reviewLinesOf(note.path);
   if (lines == null) return null;
+  if (review?.state.places[note.id] case (:final path, :final side)) {
+    return switch (reviewLinesOf(path ?? '')) {
+      (:final file, :final first, :final last) => (
+        file: file,
+        first: first,
+        last: last,
+        side: side,
+      ),
+      null => null,
+    };
+  }
   final base =
       review != null &&
       note.address.isNotEmpty &&
@@ -1441,6 +1578,54 @@ CodeLines? codeLinesOf(PageNote note, Review? review) {
     side: base ? CodeSide.base : CodeSide.head,
   );
 }
+
+/// The file of [review] whose foot [note] piles at, outdated (S284;
+/// review.md, *A GitHub thread*: "A file's outdated threads pile at the
+/// margin's foot"): the one its lines were in as it was written, by what
+/// the file is called at either end, while the head holds its text; none
+/// for a note that isn't outdated, or whose file left the head, removed or
+/// binary there, or left the review, which opens under its row in Threads.
+ReviewFile? outdatedFileOf(PageNote note, Review? review) {
+  if (review == null || !review.state.outdated(note.id)) return null;
+  final file = reviewLinesOf(note.path)?.file;
+  if (file == null) return null;
+  return review.files
+      .where(
+        (each) =>
+            (each.path == file || each.from == file) &&
+            each.status != ReviewFileStatus.removed &&
+            !each.binary,
+      )
+      .firstOrNull;
+}
+
+/// Whether [note]'s thread opens under its row in Threads (A196): one on
+/// the review itself (S206), but a PR's, which opens at Conversation's top
+/// (S258; review.md, *Note*); one outdated with no file to pile at
+/// ([outdatedFileOf]); or one whose lines are in no file of the review, as
+/// once a later commit took its file's changes back out of it.
+bool opensUnderItsRow(PageNote note, Review? review) {
+  if (onReviewItself(note.path)) return !(review?.ofPull ?? false);
+  if (review == null) return false;
+  if (review.state.outdated(note.id)) {
+    return outdatedFileOf(note, review) == null;
+  }
+  return switch (codeLinesOf(note, review)) {
+    (:final file, :final side, first: _, last: _) => !review.files.any(
+      (each) => pathAt(each, side) == file,
+    ),
+    null => false,
+  };
+}
+
+/// Whether [note]'s card quotes its lines as they were written (A196): one
+/// outdated, or one whose lines no file of the review holds, which opens
+/// under its row, as no line of the code is them; never one on the review
+/// itself, on no lines.
+bool quotesItsLines(PageNote note, Review? review) =>
+    review != null &&
+    !onReviewItself(note.path) &&
+    (review.state.outdated(note.id) || opensUnderItsRow(note, review));
 
 /// Whether a lens that keeps [bright] bright fades [row]'s line: one
 /// another commit wrote, by its key in its file's folder
@@ -1583,6 +1768,7 @@ class ReviewCode extends StatefulWidget {
     this.ringed = const [],
     this.taken,
     this.threadOf,
+    this.onPile,
     this.onRinged,
     this.onShown,
     this.language = CodeLanguage.none,
@@ -1712,6 +1898,10 @@ class ReviewCode extends StatefulWidget {
 
   /// What a thread inline shows, folded and open ([CodeThread]).
   final Widget Function(CodeThread thread)? threadOf;
+
+  /// A click on a file's pile of outdated threads, by the file's path,
+  /// which opens it or folds it ([CodePile]).
+  final ValueChanged<String>? onPile;
   final void Function(ReviewChange change, bool marked) onMark;
   final void Function(CodeLines lines) onNote;
   final void Function(ReviewChange change) onStand;
@@ -3294,6 +3484,14 @@ class _ReviewCodeState extends State<ReviewCode>
     Palette palette,
   ) => switch (row) {
     CodeThread() => const SizedBox.shrink(),
+    // At a thread's indent, as tall as a folded thread's line.
+    final CodePile pile => Padding(
+      padding: const EdgeInsets.only(left: _gutterEnd, right: 28),
+      child: ReviewPileRow(
+        pile: pile,
+        onTap: () => widget.onPile?.call(pile.file.path),
+      ),
+    ),
     // A change's removed lines too thin to read as they fold, past
     // those the view can show, drawn as their ground (A163).
     final CodeFolding folding => CodeRealSize(
@@ -6400,7 +6598,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
     final language = widget.language;
     return switch (row) {
       // The phone's threads stand in its sheet (A103).
-      CodePeek() || CodeThread() => const SizedBox.shrink(),
+      CodePeek() || CodeThread() || CodePile() => const SizedBox.shrink(),
       // A change's removed lines too thin to read as they fold, past those
       // the view can show, drawn as their ground, as the desktop's (A163).
       final CodeFolding folding => ReviewFoldingGround(

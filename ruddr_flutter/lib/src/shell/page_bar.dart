@@ -223,25 +223,9 @@ class PageBar extends StatelessWidget {
               else if (canSee && changes > 0)
                 LayoutId(
                   id: _BarPart.changes,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 6,
-                    children: [
-                      WholePixelBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: palette.accent,
-                        ),
-                        child: const SizedBox.square(dimension: 7),
-                      ),
-                      Flexible(
-                        child: Text(
-                          '$changes ${changes == 1 ? 'change' : 'changes'} '
-                          'since you looked',
-                          style: TextStyle(color: palette.ink2),
-                        ),
-                      ),
-                    ],
+                  child: BarNews(
+                    '$changes ${changes == 1 ? 'change' : 'changes'} '
+                    'since you looked',
                   ),
                 ),
               LayoutId(
@@ -645,4 +629,34 @@ class _BarLayout extends MultiChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_BarLayout oldDelegate) => oldDelegate.gap != gap;
+}
+
+/// What came for you, in a bar's changes' place: an accent dot, then
+/// [words] in the second ink, as `3 changes since you looked`, or a
+/// review's `A commit waits` while one is held (A196).
+class BarNews extends StatelessWidget {
+  const BarNews(this.words, {super.key});
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        WholePixelBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: palette.accent,
+          ),
+          child: const SizedBox.square(dimension: 7),
+        ),
+        Flexible(
+          child: Text(words, style: TextStyle(color: palette.ink2)),
+        ),
+      ],
+    );
+  }
 }

@@ -1160,13 +1160,17 @@ class _NoteBody extends HookConsumerWidget {
     padding: ThreadCardBody.notePadding,
     head: _NoteHead(page: page, note: note),
     onHead: onHead,
-    entries: _usePageEntries(
-      ref,
-      page,
-      note,
-      unread: unread,
-      onShowVersion: onShowVersion,
-    ),
+    entries: [
+      if (_quotesItsLines(ref, page, note))
+        _LinesAsTheyWere(key: const ValueKey('as they were'), note: note),
+      ..._usePageEntries(
+        ref,
+        page,
+        note,
+        unread: unread,
+        onShowVersion: onShowVersion,
+      ),
+    ],
     calls: _callsIn(note),
     box: answers && !note.finding
         ? _NoteField(page: page, note: note.id, open: note.open)
@@ -1386,20 +1390,36 @@ class _CardThread extends HookConsumerWidget {
   final VoidCallback onShowVersion;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => GlideColumn(
-    gap: 8,
-    children: [
-      _NoteHead(key: const ValueKey('on'), page: page, note: note),
-      ..._usePageEntries(
-        ref,
-        page,
-        note,
-        unread: unread,
-        onShowVersion: onShowVersion,
-      ),
-    ],
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    return GlideColumn(
+      gap: 8,
+      children: [
+        _NoteHead(key: const ValueKey('on'), page: page, note: note),
+        if (_quotesItsLines(ref, page, note))
+          _LinesAsTheyWere(key: const ValueKey('as they were'), note: note),
+        ..._usePageEntries(
+          ref,
+          page,
+          note,
+          unread: unread,
+          onShowVersion: onShowVersion,
+        ),
+      ],
+    );
+  }
 }
+
+/// Whether [note]'s card, on [page], quotes its lines as they were (S284;
+/// A196): a review's note outdated, its lines changed or its file gone, or
+/// whose lines no file of the review holds, as no line of the code is them
+/// now ([quotesItsLines]).
+bool _quotesItsLines(WidgetRef ref, PageId page, PageNote note) =>
+    (ref.watch(agentPageProvider(page))?.review ?? false) &&
+    ref.watch(
+      reviewProvider(
+        page,
+      ).select((review) => quotesItsLines(note, review.value)),
+    );
 
 /// A note's thread's entries, [note]'s on [page], each by its own key, so
 /// that a write deleted leaves alone: your note and what you wrote since,
@@ -1962,4 +1982,41 @@ Widget? _questionMore(
       children: lines,
     ),
   );
+}
+
+/// A review's note's lines as they were (S284; A196), quoted at its
+/// thread's top once it's outdated, its lines changed since or its file
+/// gone: every one of them, each with its number as it was written, in the
+/// code's type and colours, as a definition's peek draws its lines
+/// ([ReviewPeekLine]), on the code's ground.
+class _LinesAsTheyWere extends StatelessWidget {
+  const _LinesAsTheyWere({super.key, required this.note});
+
+  final PageNote note;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final first = reviewLinesOf(note.path)?.first ?? 1;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      decoration: BoxDecoration(
+        color: palette.page,
+        borderRadius: BorderRadius.circular(Radii.control),
+        border: Border.all(color: palette.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (at, text) in note.text.split('\n').indexed)
+            ReviewPeekLine(
+              number: first + at,
+              text: text,
+              tokens: const [],
+              defined: false,
+            ),
+        ],
+      ),
+    );
+  }
 }

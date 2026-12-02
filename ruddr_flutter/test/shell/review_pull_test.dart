@@ -15,7 +15,7 @@ import '../support/pull_review_fixtures.dart';
 import '../support/pull_reviews.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
-import 'review_itself_test.dart' show itselfLine;
+import 'review_itself_test.dart' show cardInList, itselfLine, openItsThread;
 
 // A PR's review (S258; A190; review.md, *One review for every source*: "A PR
 // only adds its own parts: Conversation, GitHub's threads and Post
@@ -708,6 +708,27 @@ void main() {
             ],
           );
         },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the review given the window, with your note on it, '
+    "when Threads and the review's row are clicked in its list, "
+    'then its card stands open at the top of Conversation, and none in the list.',
+    (tester) async {
+      final backend = PullReview.backend(thread: [ReviewPage.itselfNote]);
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+
+      await openItsThread(tester);
+
+      expect(
+        (
+          conversation: inConversation(find.byType(NoteCard)).evaluate().length,
+          list: cardInList.evaluate().length,
+        ),
+        (conversation: 1, list: 0),
       );
     },
   );

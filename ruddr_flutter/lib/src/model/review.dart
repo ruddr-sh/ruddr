@@ -917,6 +917,7 @@ class ReviewState {
     this.files = const [],
     this.commits = const [],
     this.changed = const {},
+    this.places = const {},
     this.resolvedBases = const {},
   });
 
@@ -941,8 +942,15 @@ class ReviewState {
   final List<ReviewRow> files;
   final List<ReviewRow> commits;
 
-  /// Your notes whose lines a later head changed, by id, as `n3`.
+  /// Your notes whose lines a later head changed, by id, as `n3`, as a
+  /// server before S284 says them; [places] tells those it placed.
   final Set<String> changed;
+
+  /// Where each of your notes on lines stands now (S284), by its id, as
+  /// `n3`: on its lines at its folder's head or base, carried there from
+  /// an older commit, or outdated. One not here, its read not landed yet
+  /// or its server older, stands on its lines as written.
+  final Map<String, ReviewNotePlace> places;
 
   /// The bases the server has exported now, by their folders' commit keys
   /// (S161, rule A): a file's code read with its base unresolved goes
@@ -961,6 +969,7 @@ class ReviewState {
       listEquals(other.files, files) &&
       listEquals(other.commits, commits) &&
       setEquals(other.changed, changed) &&
+      mapEquals(other.places, places) &&
       setEquals(other.resolvedBases, resolvedBases);
 
   @override
@@ -974,9 +983,30 @@ class ReviewState {
     Object.hashAll(files),
     Object.hashAll(commits),
     Object.hashAllUnordered(changed),
+    Object.hashAllUnordered(places.entries.map((at) => (at.key, at.value))),
     Object.hashAllUnordered(resolvedBases),
   );
+
+  /// Whether [note]'s lines changed since its commit, as its card says:
+  /// outdated where it's placed, else as the server said it changed.
+  bool changedSince(String note) => switch (places[note]) {
+    (path: null, side: _) => true,
+    _? => false,
+    null => changed.contains(note),
+  };
+
+  /// Whether [note] is outdated (S284): its lines changed since its
+  /// commit, or its file left, so that it stands on no lines now.
+  bool outdated(String note) => switch (places[note]) {
+    (path: null, side: _) => true,
+    _ => false,
+  };
 }
+
+/// Where a review's note on lines stands now (S284): its file and lines at
+/// [side]'s end, as a note's path names them, as `lib/picker.dart:42-43`;
+/// none once it's outdated, its lines as they were staying its note's.
+typedef ReviewNotePlace = ({String? path, CodeSide side});
 
 /// What a review's head says of it, as its card in the chat and its bar
 /// draw it: what it reads, its title and branch, its head, and how many
@@ -1158,6 +1188,16 @@ class Review implements ReviewHead {
   final String base;
   @override
   final String head;
+
+  /// Where it stands as a whole (A196): its head, then where each of its
+  /// folders runs to ([ReviewFolder.at]) by its key, a team's units'
+  /// among them, so that a commit in any of them, or what isn't committed
+  /// changing there, moves it.
+  String get version => [
+    head,
+    for (final folder in folders) '${folder.key}@${folder.at}',
+  ].join(' ');
+
   final List<ReviewFile> files;
 
   /// Its commits, oldest first.

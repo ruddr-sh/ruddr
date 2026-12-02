@@ -1068,7 +1068,7 @@ class CodeMetrics {
   double heightOf(CodeRow row) => switch ((head, row)) {
     (null, _) => row.height,
     (final head?, CodeHead()) => head,
-    (_, CodePeek() || CodeThread()) => 0,
+    (_, CodePeek() || CodeThread() || CodePile()) => 0,
     _ => fold,
   };
 

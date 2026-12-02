@@ -24,7 +24,7 @@ import 'list_groups.dart' show Standing;
 import 'message_text.dart' show messageLineSpans;
 import 'pages_state.dart'
     show agentPageProvider, noteStandingOf, pageViewProvider;
-import 'review_code.dart' show CodeLines, codeLinesOf;
+import 'review_code.dart' show codeLinesOf;
 import 'review_state.dart' show reviewProvider;
 import 'window_keys.dart' show Keys;
 
@@ -499,8 +499,9 @@ class ReviewGoTo extends HookConsumerWidget {
 
   /// The review's threads on lines whose file's name or words hold
   /// [words], open ones first, then resolved ones, each as Threads' row
-  /// names it: its lines and its file, over its words as its bubble reads
-  /// them, never their marks ([messageLineSpans]).
+  /// names it: its lines and its file, one outdated its lines as written,
+  /// marked so (A196), over its words as its bubble reads them, never their
+  /// marks ([messageLineSpans]).
   List<GoToEntry> _threadsFound(
     WidgetRef ref,
     Review review,
@@ -511,10 +512,28 @@ class ReviewGoTo extends HookConsumerWidget {
         ref.watch(pageViewProvider(review.page)).value?.notes ??
         const <PageNote>[];
     final page = ref.watch(agentPageProvider(review.page));
-    final found =
-        <(PageNote, CodeLines, List<TextSpan>, List<int>, List<int>)>[];
+    final found = <(PageNote, _Named, List<TextSpan>, List<int>, List<int>)>[];
     for (final note in notes) {
-      final lines = codeLinesOf(note, review);
+      final _Named? lines = switch (codeLinesOf(note, review)) {
+        (:final file, :final first, :final last, side: _) => (
+          file: file,
+          first: first,
+          last: last,
+          outdated: false,
+        ),
+        null when review.state.outdated(note.id) => switch (reviewLinesOf(
+          note.path,
+        )) {
+          (:final file, :final first, :final last) => (
+            file: file,
+            first: first,
+            last: last,
+            outdated: true,
+          ),
+          null => null,
+        },
+        null => null,
+      };
       if (lines == null) continue;
       final file = lines.file.split('/').last;
       final said = messageLineSpans(
@@ -545,7 +564,7 @@ class ReviewGoTo extends HookConsumerWidget {
       entries.add(
         GoToEntry(
           lead: Glyph(Glyphs.thread, size: 14, color: palette.ink3),
-          name: '$at · $file',
+          name: [at, file, if (lines.outdated) 'outdated'].join(' · '),
           marks: [for (final each in inName) '$at · '.length + each],
           nameMono: false,
           what: '',
@@ -882,3 +901,7 @@ final _symbolsProvider = FutureProvider.autoDispose
           ref.watch(backendProvider).reviewSymbolsNamed(key.$1, key.$2),
       retry: (_, _) => null,
     );
+
+/// A thread's lines as Go to names them: where they stand, or, [outdated],
+/// as they were written.
+typedef _Named = ({String file, int first, int last, bool outdated});

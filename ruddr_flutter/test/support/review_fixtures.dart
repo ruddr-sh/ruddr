@@ -374,8 +374,9 @@ abstract final class ReviewPage {
 
   /// Where it stands with [marked] reviewed, the picker's row [pickerGroup]
   /// and the commits since your review [since], your last review at
-  /// [seenAt] standing where [seen] says on History's line: each file and
-  /// commit to review while a change of it is left, else reviewed.
+  /// [seenAt] standing where [seen] says on History's line, and each note
+  /// where the server [places] it now (S284): each file and commit to
+  /// review while a change of it is left, else reviewed.
   static ReviewState stateOf({
     Set<String> marked = const {},
     ReviewGroup? pickerGroup,
@@ -385,6 +386,7 @@ abstract final class ReviewPage {
     List<String> testChanges = const ['c3'],
     DateTime? seenAt,
     List<ReviewSeen> seen = const [],
+    Map<String, ReviewNotePlace> places = const {},
   }) {
     ReviewGroup groupOf(List<String> changes) => changes.every(marked.contains)
         ? ReviewGroup.reviewed
@@ -404,6 +406,7 @@ abstract final class ReviewPage {
       marked: marked,
       since: since,
       changed: changed,
+      places: places,
       files: [
         rowOf(picker, const ['c1', 'c2'], group: pickerGroup),
         rowOf(pickerTest, testChanges),
@@ -418,15 +421,16 @@ abstract final class ReviewPage {
   /// The review, standing at [state], as [stateOf] makes it when null;
   /// with [files], those in place of the picker and its test, and with
   /// [commits], those in place of its two; its branch force-pushed as
-  /// [pushes] say; its code on disk at [path], none unless given. A PR's,
-  /// of [source] pr, has its [url] and [title], and its own parts as gh
-  /// read them, [github] (S258).
+  /// [pushes] say; its code on disk at [path], none unless given; a chat's
+  /// work in [folders], none unless given. A PR's, of [source] pr, has its
+  /// [url] and [title], and its own parts as gh read them, [github] (S258).
   static Review reviewOf({
     ReviewState? state,
     List<ReviewFile>? files,
     List<ReviewCommit>? commits,
     List<ReviewPush> pushes = const [],
     String? path,
+    List<ReviewFolder> folders = const [],
     ReviewSource source = ReviewSource.branch,
     String? url,
     String? title,
@@ -455,6 +459,7 @@ abstract final class ReviewPage {
     pushes: pushes,
     state: state ?? stateOf(),
     path: path,
+    folders: folders,
   );
 
   // Go to (A155; review.md, *Round 4*, Go to): the repository's symbols
@@ -662,8 +667,12 @@ abstract final class ReviewPage {
   );
 
   /// The review once the third commit landed, its head, as [files] say it
-  /// changed the branch, or with its files as they were.
-  static Review atThird({List<ReviewFile>? files}) {
+  /// changed the branch, or with its files as they were; each note where
+  /// the server [places] it there (S284).
+  static Review atThird({
+    List<ReviewFile>? files,
+    Map<String, ReviewNotePlace> places = const {},
+  }) {
     final old = reviewOf();
     return Review(
       page: id,
@@ -678,6 +687,7 @@ abstract final class ReviewPage {
         seenHead: second,
         files: old.state.files,
         commits: old.state.commits,
+        places: places,
       ),
     );
   }
@@ -719,6 +729,186 @@ abstract final class ReviewPage {
     path: '$picker:12',
     text: '    return ModelList(models);',
     address: base,
+  );
+
+  // Notes written on the first commit, which the second moved past (S284;
+  // A196): its lines pushed down, changed, or in a file gone from the
+  // review.
+
+  /// Your note on the picker's pick, its line 40 as the first commit left
+  /// it, which the second pushed down to 41 by the line it put in above.
+  static final movedNote = PageEntry(
+    kind: PageEntryKind.note,
+    at: DateTime(2026, 11, 6, 13, 50),
+    id: 'n1',
+    note: 'n1',
+    words: 'Should pick keep the model?',
+    path: '$picker:40',
+    text: '  void pick(Model model) {',
+    address: first,
+  );
+
+  /// Your note on the picker's line 12 as the first commit wrote it, which
+  /// the second changed since.
+  static final changedNote = PageEntry(
+    kind: PageEntryKind.note,
+    at: DateTime(2026, 11, 6, 13, 50),
+    id: 'n1',
+    note: 'n1',
+    words: 'Why chosen and not picked?',
+    path: '$picker:12',
+    text: '    final chosen = ref.watch(chosenProvider);',
+    address: first,
+  );
+
+  /// The model list the first commit added, which the second took out
+  /// again, so that the review no longer holds it.
+  static const modelList = 'ruddr_flutter/lib/src/shell/model_list.dart';
+
+  /// Your note on the model list's lines 5 and 6, as the first commit
+  /// wrote them.
+  static final goneNote = PageEntry(
+    kind: PageEntryKind.note,
+    at: DateTime(2026, 11, 6, 13, 50),
+    id: 'n1',
+    note: 'n1',
+    words: 'Does the list need its own file?',
+    path: '$modelList:5-6',
+    text: '  final List<Model> models;\n  final Model? picked;',
+    address: first,
+  );
+
+  /// A file of sixty lines the second commit added, which stands before
+  /// the picker in the code, so that the picker's lines stand under the
+  /// code's foot as the review opens.
+  static final helpersFile = sixtyLines(
+    'ruddr_flutter/lib/src/shell/helpers.dart',
+  );
+
+  /// The file at [path] the second commit added, sixty lines long.
+  static ReviewFile sixtyLines(String path) => ReviewFile(
+    path: path,
+    status: ReviewFileStatus.added,
+    changes: [
+      ReviewChange(
+        id: path,
+        newStart: 1,
+        newCount: 60,
+        commits: const [second],
+        lines: [
+          for (var n = 1; n <= 60; n++)
+            ReviewLine(
+              kind: ReviewLineKind.added,
+              newLine: n,
+              text: 'line$n',
+              commit: second,
+            ),
+        ],
+      ),
+    ],
+  );
+
+  /// The picker as the third commit leaves it, renamed to the settings'
+  /// picker, its changes as they were.
+  static const pickerRenamed = ReviewFile(
+    path: 'ruddr_flutter/lib/src/shell/settings_picker.dart',
+    from: picker,
+    status: ReviewFileStatus.renamed,
+    changes: [pickChange, keepChange],
+  );
+
+  /// The picker's test as a third commit leaves it, a comment added at its
+  /// line 33, the picker untouched.
+  static ReviewFile get testsCommented {
+    final tests = reviewOf().files.last;
+    return tests.withChanges([
+      ...tests.changes,
+      const ReviewChange(
+        id: 'tests-comment',
+        oldStart: 32,
+        oldCount: 0,
+        newStart: 33,
+        newCount: 1,
+        lines: [
+          ReviewLine(
+            kind: ReviewLineKind.added,
+            newLine: 33,
+            text: '// Picker test fixtures.',
+          ),
+        ],
+      ),
+    ]);
+  }
+
+  /// The picker as the third commit leaves it, removed.
+  static const pickerRemoved = ReviewFile(
+    path: picker,
+    status: ReviewFileStatus.removed,
+    changes: [pickChange, keepChange],
+  );
+
+  /// The model list as the second commit left it, when it took the file
+  /// out of the head, rather than out of the review: its lines 5 and 6
+  /// removed.
+  static const modelListRemoved = ReviewFile(
+    path: modelList,
+    status: ReviewFileStatus.removed,
+    changes: [
+      ReviewChange(
+        id: 'model-list-removed',
+        oldStart: 5,
+        oldCount: 2,
+        newStart: 0,
+        newCount: 0,
+        lines: [
+          ReviewLine(
+            kind: ReviewLineKind.removed,
+            oldLine: 5,
+            text: '  final List<Model> models;',
+          ),
+          ReviewLine(
+            kind: ReviewLineKind.removed,
+            oldLine: 6,
+            text: '  final Model? picked;',
+          ),
+        ],
+      ),
+    ],
+  );
+
+  /// The model list as the second commit left it, when it made the file
+  /// binary: no line of it to show.
+  static const modelListBinary = ReviewFile(
+    path: modelList,
+    binary: true,
+    changes: [
+      ReviewChange(
+        id: 'model-list-packed',
+        oldStart: 0,
+        oldCount: 0,
+        newStart: 0,
+        newCount: 0,
+        lines: [],
+      ),
+    ],
+  );
+
+  /// The review with your note [note] as its thread, the server placing it
+  /// at [path] at the head, or nowhere, outdated, for none (S284); with
+  /// [files], those in place of the picker and its test, and [folders]
+  /// ([reviewOf]).
+  static FakeBackend placedBackend(
+    PageEntry note, {
+    String? path,
+    List<ReviewFile>? files,
+    List<ReviewFolder> folders = const [],
+  }) => backend(
+    view: viewOf([note]),
+    review: reviewOf(
+      files: files,
+      folders: folders,
+      state: stateOf(places: {'n1': (path: path, side: CodeSide.head)}),
+    ),
   );
 
   /// The agent's reply in your note's thread, on lines 42 to 43.
@@ -940,6 +1130,19 @@ abstract final class LongReview {
         ],
       ),
     ],
+  );
+
+  /// Your note on the long list's line 40 as the first commit wrote it,
+  /// which the second changed since (S284; A196).
+  static final changedNote = PageEntry(
+    kind: PageEntryKind.note,
+    at: DateTime(2026, 11, 6, 13, 50),
+    id: 'n1',
+    note: 'n1',
+    words: 'Split the list?',
+    path: '$longList:40',
+    text: '    final oldModel = model;',
+    address: ReviewPage.first,
   );
 
   /// The review of the picker with them after it.

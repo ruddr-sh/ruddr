@@ -31,22 +31,26 @@ String threadLabelOf(PageNote note, String element) => switch (note.first) {
 
 /// What [note] on page [page] is on, as its card's `On “…”` says it, and
 /// what follows it: its element and its state, or Gone once the page lost
-/// it; a review's note its file and lines, then `changed since` its commit
-/// once a later head changed them, else nothing (A101; round 2's note
-/// state).
+/// it; a review's note its file and lines where they stand now, carried
+/// there from an older commit (S284), then `changed since` its commit once
+/// a later head changed them, its lines as written, else nothing (A101;
+/// round 2's note state).
 ({String element, String rest}) noteOnOf(
   WidgetRef ref,
   PageId page,
   PageNote note,
 ) {
   if (ref.watch(agentPageProvider(page))?.review ?? false) {
-    final changed = ref.watch(
+    final (:changed, :now) = ref.watch(
       reviewProvider(page).select(
-        (review) => review.value?.state.changed.contains(note.id) ?? false,
+        (review) => (
+          changed: review.value?.state.changedSince(note.id) ?? false,
+          now: review.value?.state.places[note.id]?.path,
+        ),
       ),
     );
     return (
-      element: reviewLinesLabel(note.path),
+      element: reviewLinesLabel(now ?? note.path),
       rest: changed ? 'changed since ${shortSha(note.address)}' : '',
     );
   }

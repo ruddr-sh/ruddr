@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -212,6 +213,32 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   String? _threadOpen;
   final _threadsMoving = <String?>{};
 
+  /// The note the panel showed last, as a click on a thread's row or its
+  /// lines picks it: a change of it opens that thread, or folds the open
+  /// one for none (review/p5 D: open is its own state, never read again
+  /// from the panel's selection).
+  String? _shownBefore;
+
+  /// The thread you're in (review/p5 D), from your click on its row or its
+  /// lines until any action that takes you out of it: you fold it, click
+  /// outside its card or leave its file. While you're in it, what the
+  /// review reads waits ([reviewHoldProvider]), nothing on screen moving.
+  String? _inThread;
+
+  /// Whether the pointer that went down last went down in an open card,
+  /// as the window's route hears it after the card does ([_pointerDown]).
+  bool _downInCard = false;
+
+  /// What holds what the review reads while you're in a thread.
+  late final _hold = ref.read(reviewHoldProvider(widget.page).notifier);
+
+  /// The files whose pile of outdated threads at their foot stands open,
+  /// by their paths (A196; review.md, *A GitHub thread*), each opening or
+  /// folding on the code's one clock: a pile opens down from its line as
+  /// the code below glides down, and folds back up into it, as a thread
+  /// inline does (motion.md, *The review*).
+  final _pilesOpen = <String>{};
+
   /// What the code went to last, whose lines flash as [_pulse] goes,
   /// settled at rest (motion.md, *The review*: going to a change pulses
   /// it; A136): a change, or lines around the changes.
@@ -392,6 +419,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   @override
   void initState() {
     super.initState();
+    // A pointer down anywhere in the window, the chat's composer beside a
+    // docked review included, outside the open card takes you out of its
+    // thread (review/p5 D).
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_pointerDown);
     _leaveEscapes;
     _cursor.addListener(_cursorMoved);
     _texts.addListener(_textsCame);
@@ -746,6 +777,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       _listOpenSet = true;
       _listOpen = _phone && widget.shows is! PageList;
       _threadOpen = _phone ? null : _focusedNote;
+      _shownBefore = _threadOpen;
+      if (_threadOpen case final open?) _enterThread(open);
+      _followSheet();
     }
   }
 
@@ -762,15 +796,205 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     } else if (widget.shows != oldWidget.shows) {
       _showNoteWhole();
     }
-    // The thread the panel shows opens inline, the one open before folding
-    // back.
-    final open = _phone ? null : _focusedNote;
-    if (open != _threadOpen) {
-      final was = _threadOpen;
-      _threadOpen = open;
-      if (was != null) _growThread(was, to: 0);
-      if (open != null) _growThread(open, to: 1);
+    // A note the panel picks to show, as a click on a thread's row or its
+    // lines does, opens its thread inline, the one open before folding
+    // back; the list picked folds it (review/p5 D).
+    final shown = _phone ? null : _focusedNote;
+    if (shown != _shownBefore) {
+      _shownBefore = shown;
+      _openInline(shown);
+    } else if (widget.goes != oldWidget.goes &&
+        shown != null &&
+        shown == _threadOpen) {
+      // Its row clicked again takes you back into the thread open.
+      _enterThread(shown);
     }
+    _followSheet();
+  }
+
+  /// On the phone, you're in the thread the sheet shows, from its pick
+  /// until the sheet goes back to its list or away (review/p5 D), as on
+  /// the desktop from a pick until you leave it.
+  void _followSheet() {
+    if (!_phone) return;
+    final shown = _listOpen ? _focusedNote : null;
+    if (shown == _inThread) return;
+    _leaveThread();
+    if (shown != null) _enterThread(shown);
+  }
+
+  /// Opens [open]'s thread inline, the one open before folding back, or
+  /// folds it for none; you're in the one it opens, and leave the one it
+  /// folds (review/p5 D).
+  void _openInline(String? open) {
+    if (open == _threadOpen) return;
+    final was = _threadOpen;
+    _threadOpen = open;
+    if (was != null) _growThread(was, to: 0);
+    if (open != null) {
+      _growThread(open, to: 1);
+      _openPileOf(open);
+      _enterThread(open);
+    } else {
+      _leaveThread();
+    }
+  }
+
+  /// You're in [note]'s thread, open (review/p5 D): what the review reads
+  /// from now on waits until you leave it.
+  void _enterThread(String note) {
+    _inThread = note;
+    _hold.hold();
+  }
+
+  /// You leave the thread you were in, if any (review/p5 D): what the
+  /// review read meanwhile goes in, the thread going to its new place and
+  /// the code staying where you are.
+  void _leaveThread() {
+    if (_inThread == null) return;
+    _inThread = null;
+    _hold.release();
+  }
+
+  /// A pointer went down in the window: on the desktop, one outside the
+  /// open card, the pane's or not, takes you out of the thread you were in
+  /// (review/p5 D). The card hears it first, as the window routes a
+  /// pointer's events after those it hit.
+  void _pointerDown(PointerEvent event) {
+    if (event is! PointerDownEvent) return;
+    if (!_downInCard && _inThread != null && !_phone) _leaveThread();
+    _downInCard = false;
+  }
+
+  /// Whether what the code shows now, [shows], keeps you in the thread you
+  /// were in: its own file, as its lines or its pile stand in it; anything
+  /// else takes you out of it (review/p5 D).
+  bool _keepsThread(ReviewShows? shows) {
+    final note = _notes.where((each) => each.id == _inThread).firstOrNull;
+    if (note == null) return false;
+    final review = ref.read(reviewProvider(widget.page)).value;
+    final file =
+        codeLinesOf(note, review)?.file ?? _pileFileIn(note.id, review)?.path;
+    return shows is ReviewFileShows && shows.path == file;
+  }
+
+  /// The file whose foot [note] piles at, outdated ([outdatedFileOf]), in
+  /// the review last read; none on the phone, whose threads stand in its
+  /// sheet.
+  ReviewFile? _pileFileOf(String? note) =>
+      _pileFileIn(note, ref.read(reviewProvider(widget.page)).value);
+
+  /// The file whose foot [note] piles at in [review], as [_pileFileOf].
+  ReviewFile? _pileFileIn(String? note, Review? review) {
+    if (_phone) return null;
+    final found = _notes.where((each) => each.id == note).firstOrNull;
+    if (found == null) return null;
+    return outdatedFileOf(found, review);
+  }
+
+  /// Where [note]'s thread stands in [review] (A196): in its file's pile,
+  /// by the pile's id ([pileIdOf]); under its row in Threads
+  /// ([opensUnderItsRow]); or on its lines; none for a note it doesn't
+  /// hold.
+  Object? _placeIn(String note, Review review) {
+    final found = _notes.where((each) => each.id == note).firstOrNull;
+    if (found == null) return null;
+    if (_pileFileIn(note, review) case ReviewFile(:final path)) {
+      return pileIdOf(path);
+    }
+    if (opensUnderItsRow(found, review)) return #underItsRow;
+    return codeLinesOf(found, review);
+  }
+
+  /// Opens the pile at the foot of the file at [path], or folds it, as a
+  /// click on it does: folding the one the open thread stands in folds the
+  /// thread, which you leave (review/p5 D), and a folded thread stays
+  /// folded whatever the commit.
+  void _togglePile(String path) {
+    final open = !_pilesOpen.contains(path);
+    if (!open && _pileFileOf(_threadOpen)?.path == path) {
+      ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
+    }
+    _movePile(path, open: open);
+  }
+
+  /// Opens the pile [note] stands in, outdated, as its thread opens.
+  void _openPileOf(String note) {
+    if (_pileFileOf(note) case final file?) _movePile(file.path, open: true);
+  }
+
+  /// Opens the pile at the foot of the file at [path], or folds it, as
+  /// [open] says, from where it stands, on the code's one clock; at once
+  /// under reduced motion.
+  void _movePile(String path, {required bool open}) {
+    if (_pilesOpen.contains(path) == open) return;
+    if (open) {
+      _pilesOpen.add(path);
+    } else {
+      _pilesOpen.remove(path);
+    }
+    final growth = _clock.move(
+      ('pile', path),
+      from: open ? 0 : 1,
+      to: open ? 1 : 0,
+      duration: Motion.of(context).medium,
+    );
+    // At its end the code is laid out at rest again.
+    if (growth.isAnimating) {
+      growth.addStatusListener((status) {
+        if (status.isAnimating || !mounted) return;
+        setState(() {});
+      });
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// How far the pile at the foot of the file at [path] stands open: moving
+  /// on the code's clock, else open or folded as it rests.
+  Animation<double> _pileShown(String path) =>
+      _clock.of(('pile', path)) ?? _pileRest(path);
+
+  Animation<double> _pileRest(String path) => _pilesOpen.contains(path)
+      ? kAlwaysCompleteAnimation
+      : kAlwaysDismissedAnimation;
+
+  /// Each file's outdated threads, piled at its foot (A196): its open
+  /// ones, and the one the panel shows or that moves whatever it stands,
+  /// in their thread's order; none on the phone, whose threads stand in
+  /// its sheet.
+  List<CodePileAt> _piles(Review? review, List<PageNote> notes) {
+    if (_phone || review == null) return const [];
+    final held = <String, List<CodeThreadAt>>{};
+    for (final note in notes) {
+      if (!note.open &&
+          note.id != _threadOpen &&
+          !_threadsMoving.contains(note.id)) {
+        continue;
+      }
+      final file = outdatedFileOf(note, review);
+      final written = reviewLinesOf(note.path);
+      if (file == null || written == null) continue;
+      (held[file.path] ??= []).add((
+        note: note.id,
+        // Its lines as they were, which no line of the code is now.
+        lines: (
+          file: written.file,
+          first: written.first,
+          last: written.last,
+          side: CodeSide.head,
+        ),
+        growth: _growthOf(note.id),
+      ));
+    }
+    return [
+      for (final MapEntry(key: path, value: threads) in held.entries)
+        (
+          file: path,
+          threads: threads,
+          open: _pilesOpen.contains(path),
+          shown: _pileShown(path),
+        ),
+    ];
   }
 
   /// Whether [note] is on the review itself, on no lines (S206).
@@ -780,15 +1004,28 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         null => false,
       };
 
+  /// Whether [note]'s thread opens under its row in the list's Threads:
+  /// one on the review itself, on no lines (S206), but a PR's, or one
+  /// outdated whose file left the review (A196; [opensUnderItsRow]).
+  bool _underItsRow(String note) =>
+      switch (_notes.where((each) => each.id == note).firstOrNull) {
+        final found? => opensUnderItsRow(
+          found,
+          ref.read(reviewProvider(widget.page)).value,
+        ),
+        null => false,
+      };
+
   /// The thread open the list was last shown for, as it opened, and the
   /// pick that opened it ([ReviewPane.goes]): each pick of where the page
   /// goes shows it again ([_showItsThread]).
   (String?, int)? _threadShown;
 
   /// The list on Threads, shown, once the thread open, [_threadOpen], is
-  /// one on the review itself, which opens there under its row, as one on
-  /// lines opens under its lines, whatever opened it, each time it does; as
-  /// [notes] have it. A PR's opens at Conversation's top instead, which
+  /// one on the review itself, or one outdated whose file left the review,
+  /// which opens there under its row, as one on lines opens under its
+  /// lines, whatever opened it, each time it does; as [notes] have it. A
+  /// PR's on the review itself opens at Conversation's top instead, which
   /// shows (review.md, *Note*), once the review is in to say it's a PR's.
   void _showItsThread(List<PageNote> notes) {
     final open = _threadOpen;
@@ -803,9 +1040,36 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       return;
     }
     _threadShown = shown;
-    if (note == null || !onReviewItself(note.path)) return;
+    if (note == null) return;
+    final under = opensUnderItsRow(
+      note,
+      ref.read(reviewProvider(widget.page)).value,
+    );
+    if (!under && !onReviewItself(note.path)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _threadOpen == open) _showItselfThreads();
+      if (!mounted || _threadOpen != open) return;
+      under ? _showUnderItsRow() : _showItselfThreads();
+    });
+  }
+
+  /// The card open under its row in the list's Threads, which the list
+  /// takes you to ([_showUnderItsRow]).
+  final _underItsRowKey = GlobalKey(debugLabel: 'under its row');
+
+  /// Turns the list to Threads and takes it to the thread open under its
+  /// row there, the least scroll that shows its card whole, as the keys
+  /// move a list's row into sight ([KeptInSight]), once it stands there.
+  void _showUnderItsRow() {
+    _showThreads();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final card = _underItsRowKey.currentContext;
+      if (!mounted || card == null) return;
+      for (final policy in [
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      ]) {
+        unawaited(Scrollable.ensureVisible(card, alignmentPolicy: policy));
+      }
     });
   }
 
@@ -936,24 +1200,29 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }
 
   /// [note]'s card whole, open where its thread stands, its words
-  /// selectable, a click on its head folding it.
-  Widget _cardOf(PageNote note) => ReadSelection(
-    child: NoteCard(
-      page: widget.page,
-      note: note,
-      whole: true,
-      active: widget.active,
-      focused: true,
-      onFocus: () {},
-      onShowVersion: () {},
-      onHead: () =>
-          ref.read(sidePanelProvider.notifier).focusOnPage(const PageList()),
+  /// selectable, a click on its head folding it; a pointer down in it keeps
+  /// you in its thread (review/p5 D).
+  Widget _cardOf(PageNote note) => Listener(
+    onPointerDown: (_) => _downInCard = true,
+    child: ReadSelection(
+      child: NoteCard(
+        page: widget.page,
+        note: note,
+        whole: true,
+        active: widget.active,
+        focused: true,
+        onFocus: () {},
+        onShowVersion: () {},
+        onHead: () =>
+            ref.read(sidePanelProvider.notifier).focusOnPage(const PageList()),
+      ),
     ),
   );
 
   /// The thread of [note], on the review itself, open under its row in the
   /// list's Threads, the room above and under it a thread inline has.
   Widget _cardInList(PageNote note) => ReviewThreadInline(
+    key: _underItsRowKey,
     growth: kAlwaysCompleteAnimation,
     fold: const SizedBox.shrink(),
     card: _cardOf(note),
@@ -1091,11 +1360,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   void _toggleList() {
     if (_listOpen) return _putListAway();
     setState(() => _listOpen = true);
+    _followSheet();
   }
 
   /// Puts the sheet away: what it showed goes with it.
   void _putListAway() {
     setState(() => _listOpen = false);
+    _followSheet();
     if (widget.shows is! PageList) {
       ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
     }
@@ -1129,7 +1400,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   @override
   void dispose() {
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_pointerDown);
     _leaveEscapes();
+    // Closing the review takes you out of its thread (review/p5 D): what
+    // waits goes in.
+    if (_inThread != null) _hold.release();
     _scroll.dispose();
     _phoneList.dispose();
     _codeList.dispose();
@@ -2236,7 +2511,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final folding = _folding;
     final marking = _marking;
     final threads = _inlineThreads(review, notes);
-    final threadsMove = threads.any((thread) => thread.growth.isAnimating);
+    final piles = _piles(review, notes);
+    final threadsMove =
+        threads.any((thread) => thread.growth.isAnimating) ||
+        piles.any(
+          (pile) =>
+              pile.shown.isAnimating ||
+              pile.threads.any((thread) => thread.growth.isAnimating),
+        );
     final peekMoves =
         peek != null &&
         (popups.growth.isAnimating || popups.settle.isAnimating);
@@ -2252,6 +2534,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         for (final thread in threads)
           '${thread.note} ${thread.lines} '
               '${identityHashCode(thread.growth)}',
+      ].join(','),
+      [
+        for (final pile in piles)
+          '${pile.file} ${pile.open} ${identityHashCode(pile.shown)} '
+              '${[for (final thread in pile.threads) '${thread.note} ${identityHashCode(thread.growth)}'].join(' ')}',
       ].join(','),
       peek,
       peekMoves,
@@ -2273,6 +2560,22 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             note: thread.note,
             lines: thread.lines,
             growth: _restOf(thread.note),
+          ),
+      ],
+      piles: [
+        for (final pile in piles)
+          (
+            file: pile.file,
+            open: pile.open,
+            shown: _pileRest(pile.file),
+            threads: [
+              for (final thread in pile.threads)
+                (
+                  note: thread.note,
+                  lines: thread.lines,
+                  growth: _restOf(thread.note),
+                ),
+            ],
           ),
       ],
       reading: _reading,
@@ -2298,6 +2601,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         growing: growing == null ? null : (growing, _foldInCurved),
         peek: peekGrowing(peek),
         threads: threads,
+        piles: piles,
         reading: _reading,
         failed: _failed,
         same: same,
@@ -2405,11 +2709,34 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       _marksCame,
     );
     // A new commit moves the files' ends: the places at the cursor are
-    // read again at them, once the code is laid out anew.
-    ref.listen(reviewProvider(widget.page), (_, _) {
+    // read again at them, once the code is laid out anew. While you're in
+    // a thread, nothing comes ([reviewHoldProvider]); once you leave it,
+    // what waited goes in (review/p5 D): the thread open goes to its new
+    // place, a pile it now stands in opening around it, and the code
+    // stays where you are, its row in Threads taking you to it.
+    ref.listen(reviewProvider(widget.page), (was, now) {
+      final open = _threadOpen;
+      final (before, after) = (was?.value, now.value);
+      final moved =
+          open != null &&
+          before != null &&
+          after != null &&
+          _placeIn(open, before) != _placeIn(open, after);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _cursorMoved();
+        if (!mounted) return;
+        _cursorMoved();
+        if (moved && open == _threadOpen) _openPileOf(open);
       });
+    });
+    // Leaving its file takes you out of the thread you were in: another
+    // file, a commit, a unit or a lens (review/p5 D).
+    ref.listen(reviewPlaceProvider(widget.page).select((at) => at.shows), (
+      was,
+      now,
+    ) {
+      if (_inThread != null && was != now && !_keepsThread(now)) {
+        _leaveThread();
+      }
     });
     // The first look is seen as it shows (A101's answer 3).
     if (review != null &&
@@ -2603,6 +2930,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // A team's what landed on its coordinator's branch (S131).
     final landed = review?.landed ?? const <ReviewCommit>[];
     final toSend = ref.watch(pageNotesToSendProvider(widget.page));
+    // A commit held while you're in a thread (review/p5 D), in any of its
+    // folders: the head says it waits, docked before its lenses.
+    final held = ref.watch(reviewHoldProvider(widget.page));
+    final commitWaits =
+        review != null && held != null && held != review.version;
     // The bar as the room has the list, which it's built in.
     PageBar barOf() => PageBar(
       page: page,
@@ -2629,17 +2961,27 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       onTitle: null,
       toSend: toSend,
       title: review == null ? null : reviewTitleOf(review),
-      detail: review == null ? '' : reviewHeadOf(review),
+      // A commit held while you're in a thread says it waits (review/p5
+      // D), its head the one you read until you leave it.
+      detail: review == null
+          ? ''
+          : [
+              reviewHeadOf(review),
+              if (commitWaits) 'a commit waits',
+            ].join(' · '),
       // A PR's Post review, last (S258; review.md, *Its head*).
       post: review?.ofPull ?? false
           ? PostReviewButton(page: widget.page)
           : null,
-      lens: since == null && landed.isEmpty
+      lens: since == null && landed.isEmpty && !(commitWaits && !expanded)
           ? null
           : Row(
               mainAxisSize: MainAxisSize.min,
               spacing: 6,
               children: [
+                // Docked, where the head isn't said.
+                if (commitWaits && !expanded)
+                  const Flexible(child: BarNews('A commit waits')),
                 if (landed.isNotEmpty)
                   Flexible(
                     child: _BarLens(
@@ -2777,6 +3119,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             ringed: [?linesOf(rested), ?linesOf(focused)],
             taken: _composing ? _new : null,
             threadOf: (thread) => _threadOf(thread, agent: agent),
+            onPile: _togglePile,
             cursor: _cursor,
             cursorEndOf: _blameOf,
             focus: _codeFocus,
@@ -2955,12 +3298,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               ref
                   .read(sidePanelProvider.notifier)
                   .showOnPage(PageNoteShows(note));
-              // One on the review itself opens under its row, in the list.
-              if (!_onItself(note)) _foldBesideChat();
+              // One on the review itself, or one outdated whose file left
+              // the review, opens under its row, in the list; a PR's on the
+              // review itself at Conversation's top, which folds the list
+              // as it shows.
+              if (!_underItsRow(note) && !_onItself(note)) _foldBesideChat();
             },
             // A PR's threads on the review itself, and Note's box, stand at
-            // Conversation's top (S258; review.md, *Note*).
-            cardOf: _phone || review.ofPull ? null : _cardInList,
+            // Conversation's top (S258; review.md, *Note*), so that none of
+            // them opens under its row ([opensUnderItsRow]).
+            cardOf: _phone ? null : _cardInList,
             newNote: !_phone && !review.ofPull && _composing && _newOnItself
                 ? _newOnItselfInList(agent)
                 : null,
@@ -3166,7 +3513,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       onNoting: page?.dropped ?? false ? null : _noteOnItself,
       onTitle: null,
       title: review == null ? null : reviewTitleOf(review),
-      detail: [?projectName, ?chatName].join(' · '),
+      // A commit held while the sheet shows a thread says it waits
+      // (review/p5 D).
+      detail: [
+        ?projectName,
+        ?chatName,
+        if (ref.watch(reviewHoldProvider(widget.page)) case final held?
+            when review != null && held != review.version)
+          'a commit waits',
+      ].join(' · '),
     );
     // Your open threads' lines, ringed, a tap opening their thread.
     final noted = [
@@ -3413,7 +3768,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     );
   }
 
-  /// Takes the code to the note the panel shows ([_goToLines]).
+  /// Takes the code to the note the panel shows, as its row's pick and
+  /// each new head ask (A196): to its lines ([_goToLines]), to its file's
+  /// pile, opened, or, its file gone from the review, the list to Threads,
+  /// where it stands under its row.
   void _goToShownNote() {
     final note = switch (widget.shows) {
       PageNoteShows(:final note) => note,
@@ -3422,9 +3780,49 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (note == null) return;
     final found = _notes.where((each) => each.id == note).firstOrNull;
     final review = ref.read(reviewProvider(widget.page)).value;
+    // One outdated piles at its file's foot, which the code goes to, its
+    // pile open (A196); on the phone, it opens in the sheet alone.
+    if (_pileFileOf(note) case final file?) {
+      _movePile(file.path, open: true);
+      return _goToPile(file, again: _goToShownNote);
+    }
+    // One whose file left the review stands under its row in Threads,
+    // which the list turns to, and takes you to.
+    if (!_phone && _underItsRow(note)) return _showUnderItsRow();
     final lines = found == null ? null : codeLinesOf(found, review);
     if (lines == null || review == null) return;
     _goToLines(lines, again: _goToShownNote, toFile: true, toThread: true);
+  }
+
+  /// Takes the code to the pile of outdated threads at [file]'s foot
+  /// (A196): where the code shows it, at once; while its lines are on their
+  /// way, to where they'll stand, and on once they come; else, the code
+  /// not showing the file, it shows the file, and [again] goes on once it
+  /// does.
+  void _goToPile(ReviewFile file, {required VoidCallback again}) {
+    _onceShown = null;
+    _onceRead = null;
+    // Its lines on their way, the pile under where they'll stand moves
+    // down as they come: the code goes on to it once they have.
+    if (_rows
+            .whereType<CodeFileReading>()
+            .where((row) => row.file.path == file.path)
+            .firstOrNull
+        case final reading?) {
+      _goToRow(CodeRowOf(reading.id));
+      _onceRead = (
+        path: file.path,
+        again: again,
+        read: _reads.begin(#onceShown),
+      );
+      return;
+    }
+    final pile = pileIdOf(file.path);
+    if (_rows.any((row) => row.id == pile)) {
+      return _goToRow(CodeRowOf(pile));
+    }
+    ref.read(reviewPlaceProvider(widget.page).notifier).showFile(file.path);
+    _onceShown = (again: again, read: _reads.begin(#onceShown), file: true);
   }
 
   /// Takes the code to [lines], a note's or a place's, so that all of them

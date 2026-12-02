@@ -26,7 +26,14 @@ import 'page_pane.dart' show standsOf;
 import 'pages_state.dart'
     show agentPageProvider, noteStandingOf, pageViewProvider;
 import 'path_tree.dart';
-import 'review_code.dart' show CodeLines, ReviewCheck, codeLinesOf, pathAt;
+import 'review_code.dart'
+    show
+        CodeLines,
+        ReviewCheck,
+        codeLinesOf,
+        opensUnderItsRow,
+        outdatedFileOf,
+        pathAt;
 import 'review_history.dart';
 import 'review_state.dart';
 import 'state_panel.dart' show StateMarker;
@@ -185,18 +192,24 @@ class ReviewList extends HookConsumerWidget {
     // The tree's folders you folded, by their folder's key and their path
     // in it, as long as the review stays open: each is open as it opens.
     final folded = useState(const <(String?, String)>{});
-    // The review's threads, its notes, each on its lines or on the review
-    // itself, none, by where it stands; and your open threads on each
-    // file's lines, by its path, which Files alone counts.
+    // The review's threads, its notes, each on its lines, outdated, or on
+    // the review itself, none, by where it stands; and your open threads
+    // on each file's lines, by its path, which Files alone counts.
     final notes =
         ref.watch(pageViewProvider(review.page)).value?.notes ??
         const <PageNote>[];
     final pageRow = ref.watch(agentPageProvider(review.page));
-    final standing = <Standing, List<(PageNote, CodeLines?)>>{};
+    final standing = <Standing, List<_Held>>{};
     for (final note in notes) {
       final lines = codeLinesOf(note, review);
-      if (lines != null || onReviewItself(note.path)) {
-        (standing[noteStandingOf(note, pageRow)] ??= []).add((note, lines));
+      final outdated = review.state.outdated(note.id);
+      if (lines != null || outdated || onReviewItself(note.path)) {
+        (standing[noteStandingOf(note, pageRow)] ??= []).add((
+          note: note,
+          lines: lines,
+          outdated: outdated,
+          under: opensUnderItsRow(note, review),
+        ));
       }
     }
     // A thread opened while it stands under Resolved, folded, opens
@@ -206,7 +219,7 @@ class ReviewList extends HookConsumerWidget {
     // after.
     final openedResolved = useRef<(String?, int)?>(null);
     final openSettled =
-        standing[Standing.settled]?.any((held) => held.$1.id == openNote) ??
+        standing[Standing.settled]?.any((held) => held.note.id == openNote) ??
         false;
     var opensResolved = false;
     if (!openSettled) {
@@ -531,16 +544,17 @@ class ReviewList extends HookConsumerWidget {
                 key: ValueKey(('threads', group)),
               ),
             if (group != Standing.settled || showsResolved)
-              for (final (note, lines) in held) ...[
+              for (final (:note, :lines, :outdated, :under) in held) ...[
                 _ThreadRow(
                   key: ValueKey(('thread', note.id)),
                   note: note,
                   lines: lines,
+                  outdated: outdated,
                   page: pageRow,
                   selected: note.id == openNote,
                   onTap: () => onThread?.call(note.id),
                 ),
-                if (lines == null && note.id == openNote && cardOf != null)
+                if (under && note.id == openNote && cardOf != null)
                   KeyedSubtree(
                     key: ValueKey(('card', note.id)),
                     child: cardOf(note),
@@ -731,8 +745,10 @@ class ReviewList extends HookConsumerWidget {
 }
 
 /// A thread's row in Threads (round 4's `.thr`): its icon, then its lines
-/// and its file's name, or The review for one on the review itself, none
-/// (A159), over [note]'s words and its latest reply's, cut short, ending
+/// and its file's name, where they stand now, or as written, then
+/// `· outdated`, for one outdated (A196; page 4's Threads), or The review
+/// for one on the review itself, none (A159), over [note]'s words and its
+/// latest reply's, cut short, ending
 /// with where it stands on [page], its row, as its folded line says it
 /// ([standsOf]), a dot before it while a reply is one you haven't read, or
 /// a green check once resolved, its words muted then.
@@ -741,6 +757,7 @@ class _ThreadRow extends StatelessWidget {
     super.key,
     required this.note,
     required this.lines,
+    required this.outdated,
     required this.page,
     required this.selected,
     required this.onTap,
@@ -748,6 +765,10 @@ class _ThreadRow extends StatelessWidget {
 
   final PageNote note;
   final CodeLines? lines;
+
+  /// Whether it's outdated (S284), its lines changed or its file gone: it
+  /// names its lines as they were written, marked so.
+  final bool outdated;
   final AgentPage? page;
   final bool selected;
   final VoidCallback onTap;
@@ -755,13 +776,20 @@ class _ThreadRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final at = switch (lines) {
-      null => 'The review',
-      (:final first, :final last, file: _, side: _) when first == last =>
-        'Line $first',
-      (:final first, :final last, file: _, side: _) => 'Lines $first–$last',
+    final (int, int, String)? named = switch (lines) {
+      (:final first, :final last, :final file, side: _) => (first, last, file),
+      null when outdated => switch (reviewLinesOf(note.path)) {
+        (:final first, :final last, :final file) => (first, last, file),
+        null => null,
+      },
+      null => null,
     };
-    final file = lines?.file.split('/').last;
+    final at = switch (named) {
+      null => 'The review',
+      (final first, final last, _) when first == last => 'Line $first',
+      (final first, final last, _) => 'Lines $first–$last',
+    };
+    final file = named?.$3.split('/').last;
     final latest = note.thread
         .where((entry) => entry.kind == PageEntryKind.reply)
         .lastOrNull
@@ -769,7 +797,7 @@ class _ThreadRow extends StatelessWidget {
     final stands = standsOf(note, page);
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     return _Row(
-      label: [at, ?file].join(', '),
+      label: [at, ?file, if (outdated) 'outdated'].join(', '),
       group: null,
       selected: selected,
       onTap: onTap,
@@ -808,41 +836,63 @@ class _ThreadRow extends StatelessWidget {
                 Text(stands, style: small),
               ],
             ),
-      child: Text.rich(
-        TextSpan(
-          children: [
-            TextSpan(
-              text: at,
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: note.open ? palette.ink : palette.ink4,
-              ),
-            ),
-            if (file != null)
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Flexible(
+            child: Text.rich(
               TextSpan(
-                text: '  $file',
-                style: TextStyle(
-                  fontFamily: Fonts.mono,
-                  fontSize: 11,
-                  color: palette.ink3,
-                ),
+                children: [
+                  TextSpan(
+                    text: at,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: note.open ? palette.ink : palette.ink4,
+                    ),
+                  ),
+                  if (file != null)
+                    TextSpan(
+                      text: '  $file',
+                      style: TextStyle(
+                        fontFamily: Fonts.mono,
+                        fontSize: 11,
+                        color: palette.ink3,
+                      ),
+                    ),
+                ],
               ),
-          ],
-        ),
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.ellipsis,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          // Its lines since changed, as page 4's Threads marks it, whole
+          // after its file, whose name the row's width cuts first.
+          if (outdated)
+            Text(
+              ' · outdated',
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(color: palette.ink3),
+            ),
+        ],
       ),
     );
   }
 }
+
+/// A thread as Threads holds it: its [note], its [lines] at an end of the
+/// review, none for one on the review itself or one [outdated], and
+/// whether it opens [under] its row ([opensUnderItsRow]).
+typedef _Held = ({PageNote note, CodeLines? lines, bool outdated, bool under});
 
 /// How tall a row of the review's tree stands, as the first design's (n20).
 const _treeRow = 28.0;
 
 /// How many of your open threads stand on each of [review]'s files' lines,
 /// by its path, from [notes] (A149): a note on its base's lines by what it
-/// was called there.
+/// was called there, one outdated by the file it piles at.
 Map<String, int> _threadsOn(Review review, List<PageNote> notes) {
   // Each file by what it's called at each end, the first that is.
   final named = <(String, CodeSide), String>{};
@@ -854,6 +904,11 @@ Map<String, int> _threadsOn(Review review, List<PageNote> notes) {
   final on = <String, int>{};
   for (final note in notes) {
     if (!note.open) continue;
+    // One outdated counts with the file it piles at (A196).
+    if (outdatedFileOf(note, review) case ReviewFile(:final path)) {
+      on[path] = (on[path] ?? 0) + 1;
+      continue;
+    }
     final lines = codeLinesOf(note, review);
     if (lines == null) continue;
     if (named[(lines.file, lines.side)] case final path?) {

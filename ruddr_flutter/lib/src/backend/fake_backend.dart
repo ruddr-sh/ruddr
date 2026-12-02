@@ -5738,6 +5738,7 @@ class FakeBackend implements Backend {
               ReviewRow(key: row.key, group: row.group, changes: null),
         ],
         changed: state.changed,
+        places: state.places,
         resolvedBases: state.resolvedBases,
       ),
       code: review.code,
@@ -5998,6 +5999,7 @@ class FakeBackend implements Backend {
           marked: Set.unmodifiable(marks),
           since: state.since,
           changed: state.changed,
+          places: state.places,
           files: [
             for (final row in state.files)
               counted(row, file: true, [
@@ -6031,6 +6033,7 @@ class FakeBackend implements Backend {
           files: state.files,
           commits: state.commits,
           changed: state.changed,
+          places: state.places,
         ),
       ),
     );

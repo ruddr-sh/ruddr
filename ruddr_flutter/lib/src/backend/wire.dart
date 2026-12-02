@@ -1363,6 +1363,12 @@ ReviewState reviewStateOf(wire.ReviewState state) {
     files: List.unmodifiable([for (final row in state.files) rowOf(row)]),
     commits: List.unmodifiable([for (final row in state.commits) rowOf(row)]),
     changed: Set.unmodifiable(state.changed),
+    // Where each note on lines stands now (S284): none from a server
+    // before it, each then on its lines as written.
+    places: Map.unmodifiable({
+      for (final lines in state.lines ?? const <wire.ReviewNoteLines>[])
+        lines.note: (path: lines.path, side: codeSideOf(lines.side)),
+    }),
     resolvedBases: Set.unmodifiable(state.resolvedBases ?? const <String>[]),
   );
 }
