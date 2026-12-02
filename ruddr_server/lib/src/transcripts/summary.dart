@@ -181,7 +181,7 @@ Future<TranscriptSummary> summarize(
         start = line.offset;
         final text = line.text;
         if (text == null) return false;
-        final entry = adapter.parse(text);
+        final entry = inTranscript(adapter.parse(text), file.key);
         answered.take(entry);
         summary.answeredAt = answered.answeredAt;
         if (!restRead && file.key == session) {
@@ -196,13 +196,16 @@ Future<TranscriptSummary> summarize(
             restRead = true;
           }
         }
+        // Its end first, as it reads from the newest: a line that ends its
+        // turn as it draws its item ends it after that item.
+        if (turnEndIn(entry) case TurnFinished(:final at)) {
+          turnEnded = true;
+          summary.turnEndRead = true;
+          summary.lastTurnEndedAt ??= at;
+        }
         switch (entry) {
           case TitleEntry(:final title) when titled:
             summary.title ??= title;
-          case TurnFinished(:final at):
-            turnEnded = true;
-            summary.turnEndRead = true;
-            summary.lastTurnEndedAt ??= at;
           case ContextEntry(:final reading):
             summary._read(reading);
           case CallEnded(:final callId):
@@ -210,6 +213,7 @@ Future<TranscriptSummary> summarize(
             summary.endedCalls.add(callId);
           case ItemEntry(
             :final item,
+            :final after,
             :final context,
             :final runsNoCommand,
             :final failure,
@@ -226,6 +230,17 @@ Future<TranscriptSummary> summarize(
               summary.contextRead = true;
             }
             if (context != null) summary._read(context);
+            // The calls after its first item, newer than it, the newest
+            // first, as Antigravity's after its words (S259).
+            for (final call in after.reversed) {
+              if (call.kind == ChatItemKind.toolCall &&
+                  call.running &&
+                  !turnEnded &&
+                  summary.runningCall == null &&
+                  !ended.contains(call.toolCallId)) {
+                summary.runningCall = call;
+              }
+            }
             switch (item.kind) {
               // A thread's message is its thread's (S94).
               case ChatItemKind.userText || ChatItemKind.assistantText

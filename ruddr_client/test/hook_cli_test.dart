@@ -28,15 +28,21 @@ void main() {
   });
 
   /// A scratch home whose `~/.claude/settings.json` sets your status line
-  /// to [yours], none when null, and a project beside it whose local
-  /// settings set [projectsLocal], none when null: its folder (mechanics
-  /// only).
-  Future<String> homeWith({String? yours, String? projectsLocal}) async {
+  /// to [yours], none when null, whose agy settings,
+  /// `~/.gemini/antigravity-cli/settings.json`, set [agys], none when null,
+  /// and a project beside it whose local settings set [projectsLocal], none
+  /// when null: its folder (mechanics only).
+  Future<String> homeWith({
+    String? yours,
+    String? projectsLocal,
+    String? agys,
+  }) async {
     final root = (await Directory.systemTemp.createTemp('hook-cli.')).path;
     addTearDown(() => Directory(root).delete(recursive: true));
     for (final (file, command) in [
       ('$root/home/.claude/settings.json', yours),
       ('$root/project/.claude/settings.local.json', projectsLocal),
+      ('$root/home/.gemini/antigravity-cli/settings.json', agys),
     ]) {
       await File(file).create(recursive: true);
       if (command != null) {
@@ -219,6 +225,68 @@ void main() {
       );
 
       expect([ran['requests'], ran['out']], [<Object?>[], 'your line\n']);
+    },
+  );
+
+  group(
+    'Given an Antigravity agent the server launched, as RUDDR_AGENT_KIND antigravity names it, in hc terminal t7, with your status line in agy\'s settings, and another in Claude\'s,',
+    () {
+      late String root;
+      late String line;
+      late Map<String, Object?> ran;
+
+      setUpAll(() async {
+        root = await homeWith(
+          yours: 'echo "Claude\'s line"',
+          agys: r'''cat > "$PROBE_ROOT/yours"; echo "agy's line"''',
+        );
+        line = jsonEncode({
+          'conversation_id': 'c0ffee00-0000-4000-8000-000000000259',
+          'model': {'id': 'Gemini 3.8 Flash (Low)'},
+          'agent_state': 'idle',
+        });
+      });
+
+      group('when agy runs its status line on a line,', () {
+        setUpAll(() async {
+          ran = await cli.run(
+            ['hook', 'statusline'],
+            replies: [],
+            input: line,
+            environment: {...agentIn(root), 'RUDDR_AGENT_KIND': 'antigravity'},
+          );
+        });
+
+        test('then it sends the server nothing.', () {
+          expect(ran['requests'], isEmpty);
+        });
+
+        test('then agy\'s line gets the same input.', () {
+          expect(File('$root/yours').readAsStringSync(), line);
+        });
+
+        test('then it prints agy\'s line, and ends as it did.', () {
+          expect([ran['out'], ran['code']], ['agy\'s line\n', 0]);
+        });
+      });
+    },
+  );
+
+  test(
+    'Given an Antigravity agent the server launched, with your status line in Claude\'s settings, and none in agy\'s, '
+    'when agy runs its status line, '
+    'then it prints nothing, and ends with 0.',
+    () async {
+      final root = await homeWith(yours: 'echo "Claude\'s line"');
+
+      final ran = await cli.run(
+        ['hook', 'statusline'],
+        replies: [],
+        input: jsonEncode({'conversation_id': '', 'agent_state': 'idle'}),
+        environment: {...agentIn(root), 'RUDDR_AGENT_KIND': 'antigravity'},
+      );
+
+      expect([ran['out'], ran['code']], ['', 0]);
     },
   );
 

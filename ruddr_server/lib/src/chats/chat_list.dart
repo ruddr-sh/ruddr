@@ -814,6 +814,9 @@ final class ChatList {
       _follow(chatId);
       // Not caught up while its tail opens, as when it comes back (S301).
       _tellTailMoved(chatId);
+      if (_running[chatId]?.isNotEmpty ?? false) {
+        _setRunning(chatId, announce: announce);
+      }
     } else {
       _marks[chatId] = _reachOf(chatId);
       final tail = _tails.remove(chatId);
@@ -1394,6 +1397,9 @@ final class ChatList {
             chatId,
             (terminal) => m.Compacted(terminal, at: line.at),
           );
+          // Its role goes again, for an agent whose hooks tell no summary
+          // (S259).
+          unawaited(agents.summarizedAt(chatId, line.at));
         }
         // Claude's interrupt line: its turn ends there, with no end of its
         // own.
@@ -1473,6 +1479,10 @@ final class ChatList {
   void _setRunning(int chatId, {bool announce = true}) {
     final row = _rows[chatId];
     if (row == null) return;
+    // At its rest, an agent whose transcript leaves a call unended, as
+    // Antigravity's leaves one you denied on its dialog, runs none of its
+    // turn's calls (AgentProgram.transcriptEndsEveryCall, S259).
+    if (_restEndsCalls(row)) _running.remove(chatId);
     final newest = _runningOf(chatId);
     _update(
       chatId,
@@ -1495,6 +1505,19 @@ final class ChatList {
     ];
     running.sort((a, b) => a.since.compareTo(b.since));
     return running.lastOrNull;
+  }
+
+  /// Whether [row]'s agent is at rest, and its transcript may leave a call
+  /// its turn ended with no end of its own
+  /// (AgentProgram.transcriptEndsEveryCall).
+  bool _restEndsCalls(ChatListRow row) {
+    if (row.status?.state case AgentState.idle || AgentState.done) {
+      return switch (agents.agents[row.agentId]?.kind) {
+        final kind? => !(programOf(kind)?.transcriptEndsEveryCall ?? true),
+        null => false,
+      };
+    }
+    return false;
   }
 
   /// Reads again what [chatId]'s agent left running in the background

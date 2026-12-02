@@ -252,16 +252,17 @@ final class _Told implements TranscriptReading {
   static LineTaker takerOf(_Told told, AgentKind kind) {
     final adapter = adapterFor(kind, wholeToolText: true);
     return (line) {
-      switch (adapter.parse(line)) {
+      final entry = adapter.parse(line);
+      switch (entry) {
         case ItemEntry(:final item, :final after):
           told.take(item);
           after.forEach(told.take);
-        case TurnFinished():
-          told.turnEnded();
         case TurnAborted():
           told.turnAborted();
         default:
       }
+      // Its end after its item, as it reads from the oldest.
+      if (turnEndIn(entry) != null) told.turnEnded();
     };
   }
 

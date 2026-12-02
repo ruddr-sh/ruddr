@@ -14,21 +14,6 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart';
 
-/// A chat world whose one role, [name], runs on Cursor with [body]
-/// (mechanics only: the role's file, in a scratch folder of its own).
-Future<ChatWorld> worldWithCursorRole(
-  TestSessionBuilder sessionBuilder, {
-  required String name,
-  required String body,
-}) async {
-  final folder = await Directory.systemTemp.createTemp('roles.');
-  addTearDown(() => folder.delete(recursive: true));
-  await File(
-    '${folder.path}/$name.md',
-  ).writeAsString('---\nagent: cursor\n---\n$body\n');
-  return ChatWorld.start(sessionBuilder, roles: Roles(directory: folder.path));
-}
-
 /// A Cursor agent takes no instructions at launch, so its role is the
 /// chat's first message, and goes again after each summary, its own or
 /// Ruddr's (other-agents/p8 B; S187): typed in as one `<ruddr-role>`
@@ -42,8 +27,9 @@ void main() {
         late ChatWorld world;
 
         setUpAll(() async {
-          world = await worldWithCursorRole(
+          world = await worldWithRole(
             sessionBuilder,
+            agent: AgentKind.cursor,
             name: 'cursor-reviewer',
             body: 'You review the change.',
           );
@@ -88,8 +74,9 @@ void main() {
         late Teammate member;
 
         setUpAll(() async {
-          world = await worldWithCursorRole(
+          world = await worldWithRole(
             sessionBuilder,
+            agent: AgentKind.cursor,
             name: 'cursor-reviewer',
             body: 'You review the change.',
           );
@@ -129,8 +116,9 @@ void main() {
         late Teammate member;
 
         setUpAll(() async {
-          world = await worldWithCursorRole(
+          world = await worldWithRole(
             sessionBuilder,
+            agent: AgentKind.cursor,
             name: 'cursor-reviewer',
             body: 'You review the change.',
           );

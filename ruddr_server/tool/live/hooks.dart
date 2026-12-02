@@ -31,8 +31,34 @@ Future<String> recordingHooks(String repoHooks, String into, String out) async {
     final made = await Process.run('chmod', ['+x', '$into/$name.sh']);
     if (made.exitCode != 0) throw StateError('chmod: ${made.stderr}');
   }
+  // Antigravity's status line (S259), its newest input alone, which names
+  // the account the run hides (contract_live.dart's hidesOf), and no
+  // recording of the kit's.
+  final statusLine = File('$into/$antigravityStatusLine');
+  if (statusLine.existsSync()) {
+    final real = '$into/antigravity/statusline.real.sh';
+    await statusLine.rename(real);
+    await File('$into/$antigravityStatusLine').writeAsString(
+      '#!/bin/sh\n'
+      'j=\$(cat)\n'
+      'printf \'%s\' "\$j" > "$out/$statusLineInput"\n'
+      'printf \'%s\' "\$j" | "$real" "\$@"\n',
+    );
+    final made = await Process.run('chmod', [
+      '+x',
+      '$into/$antigravityStatusLine',
+    ]);
+    if (made.exitCode != 0) throw StateError('chmod: ${made.stderr}');
+  }
   return into;
 }
+
+/// Antigravity's status line, in the hooks' folder.
+const antigravityStatusLine = 'antigravity/statusline.sh';
+
+/// The file a live run keeps the newest input of Antigravity's status
+/// line in, in its hooks' recordings.
+const statusLineInput = 'antigravity-statusline.json';
 
 /// One hook a live run kept: its name, its input, and when it ran and
 /// ended, in nanoseconds since the epoch.

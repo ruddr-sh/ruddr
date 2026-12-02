@@ -17,6 +17,7 @@ enum AgentKind implements _isc.SerializableModel {
   claude,
   codex,
   cursor,
+  antigravity,
   unknown;
 
   static AgentKind fromJson(String name) {
@@ -27,6 +28,8 @@ enum AgentKind implements _isc.SerializableModel {
         return AgentKind.codex;
       case 'cursor':
         return AgentKind.cursor;
+      case 'antigravity':
+        return AgentKind.antigravity;
       case 'unknown':
         return AgentKind.unknown;
       default:

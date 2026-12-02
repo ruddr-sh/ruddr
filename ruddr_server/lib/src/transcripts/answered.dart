@@ -53,16 +53,18 @@ final class TurnAnswers {
   }
 
   /// Takes [entry], the turn's next line: its item, Codex's interrupt, or
-  /// a failed turn's end, as a turn's read back takes them.
+  /// a failed turn's end, as a turn's read back takes them; a line that
+  /// ends its turn as it draws its item, the item first (S259).
   void takeEntry(TranscriptEntry entry) {
     switch (entry) {
       case ItemEntry(:final item):
         take(item);
       case TurnAborted():
         reset();
-      case TurnFinished(:final failure):
-        end(failed: failure != null);
       default:
+    }
+    if (turnEndIn(entry) case TurnFinished(:final failure)) {
+      end(failed: failure != null);
     }
   }
 
@@ -138,7 +140,9 @@ final class AnsweredReader {
   /// Takes [entry], older than every entry taken so far.
   void take(TranscriptEntry entry) {
     if (done) return;
-    switch (entry) {
+    // Its end first, as it reads from the newest: a line that ends its turn
+    // as it draws its item ends it after that item.
+    switch (turnEndIn(entry)) {
       // The end a failure gave the turn Ruddr's resume goes on with: the
       // turn goes on before it, what it answered before it answering you
       // here, as the live tail tells it.
@@ -162,6 +166,9 @@ final class AnsweredReader {
         }
         _end = at;
         _replied = false;
+      case null:
+    }
+    switch (entry) {
       // What comes before it is a turn it ended, unanswered.
       case TurnAborted():
         _end = null;

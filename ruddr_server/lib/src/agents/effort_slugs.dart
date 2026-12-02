@@ -1,11 +1,12 @@
-/// Cursor's models (S187; other-agents.md, Models from the agent): each of
-/// its slugs names a model and its effort in one, the effort a suffix of
-/// the model's, as `agent models` lists them (`gpt-5.6-luna-low`), and a
-/// fast one's after it (`gpt-5.6-luna-low-fast`). Its launch and its
-/// `/model` take the slug; Ruddr keeps the model and its effort apart, as
-/// it does for every agent, and joins them here.
-abstract final class CursorModels {
-  /// The efforts a slug's suffix may name, as `agent models` lists them.
+/// The models of an agent whose slugs name a model and its effort in one
+/// (S187, S259; other-agents.md, Models from the agent), the effort a
+/// suffix of the model's: Cursor's, as `agent models` lists them
+/// (`gpt-5.6-luna-low`), a fast one's after it (`gpt-5.6-luna-low-fast`),
+/// and Antigravity's, as `agy models` lists them (`gemini-3.8-flash-low`).
+/// Their launch takes the slug; Ruddr keeps the model and its effort apart,
+/// as it does for every agent, and joins them here.
+abstract final class EffortSlugs {
+  /// The efforts a slug's suffix may name, as their lists name them.
   static const efforts = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
 
   /// The suffix of a fast one, after its effort.

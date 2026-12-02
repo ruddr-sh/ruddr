@@ -1,0 +1,252 @@
+import '../agents/effort_slugs.dart';
+import '../generated/protocol.dart';
+import '../transcripts/adapter.dart';
+import '../transcripts/entry.dart';
+import '../transcripts/launch_reads.dart' show VersionNamed;
+import '../transcripts/state_calls.dart';
+import '../transcripts/team_calls.dart';
+
+/// Antigravity's transcript (S259; SPEC §9.4), the steps its CLI writes for
+/// a conversation, `brain/<id>/.system_generated/logs/transcript_full.jsonl`,
+/// one JSON object a line, each by its `step_index` and `created_at`, as
+/// agy 1.5.15 writes them (S259's probe):
+///
+/// - `USER_INPUT` is what went in, its words between `<USER_REQUEST>` and
+///   `</USER_REQUEST>`, the metadata agy adds after them left out.
+/// - `PLANNER_RESPONSE` is a step of its model's: its `content`, its words;
+///   its `tool_calls`, each by its tool's name and arguments; its `model`,
+///   by its slug, the effort a suffix ([EffortSlugs]); and the tokens its
+///   request read. Words on a step that calls a tool are a progress note.
+///   A step that calls none is its executor's normal end: its words are
+///   its reply, and the step ends its turn as it draws them
+///   ([ItemEntry.endsTurn]), with no line of its own for the end; one with
+///   no words ends it alone.
+/// - `GENERIC` is a call's result, which names no call: its step follows
+///   the step that called it, a call's result for each of its calls in
+///   their order, so a call's id is its result's step, in its transcript
+///   ([ItemEntry.callsInTranscript]). A call is drawn running until its
+///   result, a result item of its call's id, as every agent's ends its
+///   call, which draws nothing of its own: the step holds no output. A
+///   call you deny on its dialog gets no result, nor does its turn get an
+///   end: the next turn's end ends it in a page, and agy's rest on the
+///   chat's row ([AgentProgram.transcriptEndsEveryCall]).
+/// - `CHECKPOINT` is a compaction, which marks no trigger.
+///
+/// Its `SYSTEM_MESSAGE` steps, what agy tells its model, draw nothing; nor
+/// does its `thinking`, as no reader takes a step's items after its words.
+/// No line names its version, nor what it runs on apart from a step of its
+/// model's, which its choices' reader reads ([AntigravityChoices]).
+final class AntigravityAdapter implements TranscriptAdapter {
+  const AntigravityAdapter();
+
+  /// It takes a message into the running turn: no queue to rebuild.
+  @override
+  List<String> get queueHints => const [];
+
+  /// A message that went in, or a step of its model's: its words, and the
+  /// end of its turn.
+  @override
+  bool mayTellAnswer(String line) =>
+      line.contains('"USER_INPUT"') || line.contains('"PLANNER_RESPONSE"');
+
+  /// The time of the step its id names ([idOf]), as its line writes it,
+  /// `"created_at":"…"`: its index alone, a number, matches too many.
+  @override
+  String lineMarkOf(String itemId) => switch (_ids.firstMatch(itemId)) {
+    final id? => id[1]!,
+    null => itemId,
+  };
+
+  /// No line names agy's version: its terminal's label does (S147).
+  @override
+  VersionNamed? versionOf(String line) => null;
+
+  @override
+  List<ChatItem> settle(List<ChatItem> items) => items;
+
+  @override
+  TranscriptEntry parse(String line) {
+    final json = jsonObject(line);
+    final step = json?['step_index'];
+    final created = stringOf(json?['created_at']);
+    if (json == null || step is! int || created == null) {
+      return const Skipped();
+    }
+    final at = entryTime(created);
+    final id = idOf(created, step);
+    return switch (json['type']) {
+      'USER_INPUT' => switch (_request.firstMatch(
+        stringOf(json['content']) ?? '',
+      )) {
+        final request? => messageEntry(id: id, at: at, text: request[1]!),
+        null => const Skipped(),
+      },
+      'PLANNER_RESPONSE' => _planned(json, id, step, at),
+      'GENERIC' => ItemEntry(
+        chatItem(
+          id: id,
+          kind: ChatItemKind.toolResult,
+          at: at,
+          toolCallId: callIdOf(step),
+        ),
+        callsInTranscript: true,
+      ),
+      'CHECKPOINT' => ItemEntry(
+        chatItem(id: id, kind: ChatItemKind.compaction, at: at),
+      ),
+      _ => const Skipped(),
+    };
+  }
+
+  /// The words of a message that went in, as agy wraps them, the metadata
+  /// it adds after them left out.
+  static final _request = RegExp(
+    r'^<USER_REQUEST>\n([\s\S]*)\n</USER_REQUEST>(?:\n<ADDITIONAL_METADATA>[\s\S]*)?$',
+  );
+
+  /// The id of step [step], made at [created], as its line writes that
+  /// time: its line names no id of its own, and a conversation's indices
+  /// start again at each conversation, so its time keeps it apart. A call
+  /// it makes takes it, then `:call:` and the call's place.
+  static String idOf(String created, int step) => 'agy:$created:$step';
+
+  /// A step's id ([idOf]), or a call's of it: the time it was made, then
+  /// its index, then a call's place.
+  static final _ids = RegExp(r'^agy:(.*?):\d+(?::call:\d+)?$');
+
+  /// The id of the call whose result is step [step], its conversation's
+  /// alone: a reader gives it its transcript's key
+  /// ([ItemEntry.callsInTranscript]), as each conversation counts its
+  /// steps from the first.
+  static String callIdOf(int step) => 'agy-call:$step';
+
+  /// A step of its model's, step [step]: its words, a progress note ahead
+  /// of the calls it makes, each after it; else its reply, which ends its
+  /// turn, or the turn's end alone for a step with neither.
+  static TranscriptEntry _planned(
+    Map<String, Object?> json,
+    String id,
+    int step,
+    DateTime at,
+  ) {
+    final calls = [
+      if (json['tool_calls'] case final List calls)
+        for (final (index, call) in calls.indexed)
+          if (call case final Map<dynamic, dynamic> call)
+            _call(call, '$id:call:$index', callIdOf(step + 1 + index), at),
+    ];
+    final words = switch (stringOf(json['content'])) {
+      final text? when text.trim().isNotEmpty && !isQuietEnd(text) => text,
+      _ => null,
+    };
+    final context = _contextOf(json, at);
+    if (calls.isEmpty) {
+      if (words == null) return TurnFinished(at: at);
+      return ItemEntry(
+        chatItem(
+          id: id,
+          kind: ChatItemKind.assistantText,
+          at: at,
+          text: words,
+          messageId: id,
+        ),
+        context: context,
+        endsTurn: true,
+      );
+    }
+    final drawn = [
+      if (words != null)
+        chatItem(id: id, kind: ChatItemKind.progressNote, at: at, text: words),
+      ...calls,
+    ];
+    return ItemEntry(
+      drawn.first,
+      after: drawn.sublist(1),
+      context: context,
+      callsInTranscript: true,
+    );
+  }
+
+  /// What its request read: the tokens it sent, those its cache gave
+  /// included, on its model; none for a step that names none.
+  static ContextReading? _contextOf(Map<String, Object?> json, DateTime at) {
+    final input = json['input_tokens'];
+    final cached = json['cache_read_tokens'];
+    if (input is! int) return null;
+    final tokens = input + (cached is int ? cached : 0);
+    if (tokens <= 0) return null;
+    return ContextReading(
+      tokens: tokens,
+      at: at,
+      model: switch (stringOf(json['model'])) {
+        final slug? => EffortSlugs.split(slug).model,
+        null => null,
+      },
+    );
+  }
+
+  /// A tool it called: its shell's, `run_command`, by the command it ran,
+  /// Ruddr's own calls as their lines, as Cursor's commands read
+  /// (CursorAdapter); `read_file` as `read`; any other by its tool, each by
+  /// the summary agy gives it, else the first text its arguments hold. A
+  /// tool's call runs until its result, as Claude's do; Ruddr's own calls
+  /// are their lines.
+  static ChatItem _call(
+    Map<dynamic, dynamic> call,
+    String id,
+    String callId,
+    DateTime at,
+  ) {
+    final tool = stringOf(call['name']) ?? 'tool';
+    final args = switch (call['args']) {
+      final Map<dynamic, dynamic> args => args,
+      _ => const <dynamic, dynamic>{},
+    };
+    if (tool == 'run_command') {
+      final script = stringOf(args['CommandLine']) ?? '';
+      if (teamCallOf(script) case final team?) {
+        return chatItem(
+          id: id,
+          kind: team.kind,
+          at: at,
+          toolName: 'command',
+          toolCallId: callId,
+          text: team.text,
+          toName: team.toName,
+        );
+      }
+      if (stateCallOf(script) case final state?) {
+        return chatItem(
+          id: id,
+          kind: state.kind,
+          at: at,
+          toolName: 'command',
+          toolCallId: callId,
+          text: state.line,
+          stateBlock: state.block,
+        );
+      }
+      return chatItem(
+        id: id,
+        kind: ChatItemKind.toolCall,
+        at: at,
+        toolName: 'command',
+        toolCallId: callId,
+        toolSummary: oneLine(script),
+        running: true,
+      );
+    }
+    return chatItem(
+      id: id,
+      kind: ChatItemKind.toolCall,
+      at: at,
+      toolName: tool == 'read_file' ? 'read' : tool,
+      toolCallId: callId,
+      toolSummary: switch (stringOf(args['toolSummary'])) {
+        final summary? when summary.trim().isNotEmpty => oneLine(summary),
+        _ => firstStringOf(args),
+      },
+      running: true,
+    );
+  }
+}

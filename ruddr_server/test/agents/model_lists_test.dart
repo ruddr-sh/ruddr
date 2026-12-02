@@ -145,8 +145,7 @@ codex:
   test(
     'Given the checkout\'s settings, config/models.yaml, '
     'when they are read, '
-    'then Claude lists Haiku, Sonnet, Opus and Fable, low to max, Codex luna, terra, sol and astra at their latest versions, low to xhigh, '
-    'and Cursor Luna, Sol, Sonnet and Opus by their slugs without an effort, low to max.',
+    'then Claude lists Haiku, Sonnet, Opus and Fable, low to max, Codex luna, terra, sol and astra at their latest versions, low to xhigh, Cursor Luna, Sol, Sonnet and Opus by their slugs without an effort, low to max, and Antigravity Flash and Hydrogen by theirs, low to high.',
     () {
       final lists = ModelLists(path: 'config/models.yaml').current;
 
@@ -183,6 +182,12 @@ codex:
             'Sonnet: claude-sonnet-5-5',
             'Opus: claude-opus-5-5',
             'low medium high xhigh max',
+          ],
+          [
+            'antigravity',
+            'Flash: gemini-3.8-flash',
+            'Hydrogen: gemini-4-hydrogen',
+            'low medium high',
           ],
         ],
       );

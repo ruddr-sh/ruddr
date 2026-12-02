@@ -32,6 +32,10 @@ final class CodexAdapter implements TranscriptAdapter {
       line.contains('"UserMessage"') ||
       line.contains('"AgentMessage"');
 
+  /// Its id, as its line writes it.
+  @override
+  String lineMarkOf(String itemId) => itemId;
+
   /// Its session's `session_meta` `cli_version`, the only line that names
   /// it, which a resume doesn't write again (S147's probe).
   @override

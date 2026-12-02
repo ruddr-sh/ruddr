@@ -6,7 +6,7 @@
 // CLAUDE.md, memory, the prompt snapshot, account ids, Codex's injected
 // context, the classifier's context.
 //
-//   dart run tool/sanitize_transcript.dart <claude|codex|cursor> <in.jsonl> <out.jsonl>
+//   dart run tool/sanitize_transcript.dart <claude|codex|cursor|antigravity> <in.jsonl> <out.jsonl>
 //
 // Run it on probe sessions only, never on the owner's own transcripts.
 import 'dart:convert';
@@ -230,6 +230,35 @@ const cursorDrawn = {
   'failure',
 };
 
+/// The fields the Antigravity adapter reads to draw a step (S259;
+/// AntigravityAdapter): its words, its calls and what its request read.
+const antigravityDrawn = {
+  'step_index',
+  'source',
+  'type',
+  'status',
+  'created_at',
+  'model',
+  'input_tokens',
+  'cache_read_tokens',
+  'output_tokens',
+  'tool_calls[].name',
+  'tool_calls[].args.*',
+  'content',
+};
+
+/// The fields the Antigravity adapter reads of a step it draws nothing
+/// of, whose call it ends, or that compacts: none of a call's result,
+/// which is what a command printed, nor of what agy tells its model, nor
+/// a compaction's summary.
+const antigravityClassified = {
+  'step_index',
+  'source',
+  'type',
+  'status',
+  'created_at',
+};
+
 /// The fields the Codex adapter reads to skip a line.
 const codexClassified = {
   'timestamp',
@@ -243,7 +272,7 @@ Future<void> main(List<String> args) async {
   if (args.length != 3) {
     stderr.writeln(
       'usage: dart run tool/sanitize_transcript.dart '
-      '<claude|codex|cursor> <in.jsonl> <out.jsonl>',
+      '<claude|codex|cursor|antigravity> <in.jsonl> <out.jsonl>',
     );
     exit(64);
   }
@@ -262,6 +291,17 @@ Future<void> main(List<String> args) async {
 String sanitizeLine(AgentKind kind, String line) {
   final json = jsonObject(line);
   if (json == null) return '{}';
+  if (kind == AgentKind.antigravity) {
+    return jsonEncode(
+      project(json, switch (adapterFor(kind).parse(line)) {
+        Skipped() || CallEnded() => antigravityClassified,
+        // A compaction's summary can restate what the session loaded.
+        ItemEntry(:final item) when item.kind == ChatItemKind.compaction =>
+          antigravityClassified,
+        _ => antigravityDrawn,
+      }),
+    );
+  }
   if (kind == AgentKind.cursor) {
     return jsonEncode(
       project(

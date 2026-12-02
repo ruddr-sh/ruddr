@@ -19,6 +19,7 @@ import 'package:image/image.dart' as image;
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/agents/agent_programs.dart';
+import 'package:ruddr_server/src/agents/taught_skills.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart' show roleNote;
 
@@ -107,6 +108,13 @@ Future<void> recordSession(
     );
     Future<void> write(String name, Object? json) =>
         File('$out/$name').writeAsString(jsonEncode(json));
+    // What its own dialog asks in a turn, allowed by the keys its program
+    // names, as the server presses them when you allow its card.
+    final allowing = kit.way('allow') == 'dialog'
+        ? (String screen) => programOf(
+            agent.kind,
+          )!.dialogAnswer(allow: true, screen: screen)?.keys
+        : null;
 
     // Its launch, as a chat you talk to's.
     var terminal = await probe.run(recipeOf(agent.model, 'low'));
@@ -152,9 +160,15 @@ Future<void> recordSession(
     // as the server types it once it's ready (AgentProgram.takesRoleAsText):
     // a phase of its own, which the suite plays as the server types it.
     var turn = await probe.turnOf(terminal);
-    if (programOf(agent.kind)!.takesRoleAsText) {
+    final program = programOf(agent.kind)!;
+    if (program.takesRoleAsText) {
       phase = 'role';
-      await probe.send(terminal, roleNote(role));
+      // With Ruddr's skills, for an agent that takes them as text too, as
+      // a chat's own agent's (S259).
+      final skills = program.takesSkillsAsText
+          ? (await TaughtSkills.read(repoHooks)).textFor(quiet: true)
+          : null;
+      await probe.send(terminal, roleNote(role, skills: skills));
       await probe.rested(terminal, since: turn);
       await transcriptNamed();
       await mark('role');
@@ -170,7 +184,7 @@ Future<void> recordSession(
       'Run `ls` with ${agent.shell}, then reply with how many entries it '
       'lists.',
     );
-    await probe.rested(terminal, since: turn, allow: true);
+    await probe.rested(terminal, since: turn, allow: true, dialog: allowing);
     await transcriptNamed();
     await mark('turn');
     note('${agent.name}: its first turn');
@@ -197,7 +211,7 @@ Future<void> recordSession(
         saved,
       ),
     );
-    await probe.rested(terminal, since: turn, allow: true);
+    await probe.rested(terminal, since: turn, allow: true, dialog: allowing);
     await mark('image');
     note('${agent.name}: its image');
 

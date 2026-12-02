@@ -28,6 +28,7 @@ final class Kit {
     required this.agent,
     required this.cli,
     required this.versionCommand,
+    this.updatesItself = false,
     required this.ways,
     required this.unsupported,
     required this.unrecorded,
@@ -67,6 +68,7 @@ final class Kit {
         agent: agent,
         cli: cli,
         versionCommand: [for (final word in version) '$word'],
+        updatesItself: yaml['updatesItself'] == true,
         ways: {
           for (final MapEntry(:key, :value)
               in ((yaml['ways'] as YamlMap?) ?? YamlMap()).entries)
@@ -121,6 +123,12 @@ final class Kit {
 
   /// How the installed CLI says its version: a command and its arguments.
   final List<String> versionCommand;
+
+  /// Whether its CLI may update itself as any command of it runs, replacing
+  /// the one installed, as Antigravity's updater does (AGENTS.md, *hc*;
+  /// S259): [installed] runs only a copy of it, in a home whose update it
+  /// checked just now, as its live run makes them, never the installed CLI.
+  final bool updatesItself;
 
   /// The way the agent does what agents do in more than one way, by the
   /// check's name: `hook` or `screen` for `allow`.
@@ -260,12 +268,20 @@ final class Kit {
   /// as the kit tier reads whether the live run is due. A command that
   /// names another program runs as it is. Null when it doesn't run or
   /// names no version.
+  ///
+  /// A CLI that updates itself ([updatesItself]) runs only as [cli], the
+  /// copy its live run made, in [home], the home it made, whose update it
+  /// checked just now: never the installed one, so the kit tier tells no
+  /// live run due for it.
   String? installed({String? cli, String? home}) {
     final owner = home ?? Platform.environment['HOME']!;
     final String first;
     if (versionCommand.first != program) {
       // A command of its own, as a test's made-up CLI's.
       first = versionCommand.first;
+    } else if (updatesItself) {
+      if (cli == null || home == null) return null;
+      first = cli;
     } else if (cli ??
             Platform.environment[cliVariable(program)] ??
             resolve(program, home: owner)

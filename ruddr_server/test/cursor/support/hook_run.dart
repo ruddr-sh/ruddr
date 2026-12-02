@@ -8,11 +8,13 @@ import 'cursor_kit.dart';
 
 /// The fake `hc` and `ruddr` of [HookRun] and the launch's
 /// (cursor_launch.dart): each call recorded in `calls` under PROBE_ROOT,
-/// its command's name and its arguments; `hc events` playing the lines of
+/// its command's name and its arguments; `hc` failing while `refuses`
+/// is there, as an hc unavailable does; `hc events` playing the lines of
 /// `events` there, when it holds any, then ending, as hc's events end
 /// with their core; and `hc read` printing the screens of `screens`
 /// there, a JSON list, one each read, its last from then on; and
-/// `ruddr hook`, as the CLI's, reading its input to its end (S268).
+/// `ruddr hook`, as the CLI's, reading its input to its end (S268), kept
+/// in `hooked` there.
 const fakeCommands = '''#!/usr/bin/python3
 import json
 import os
@@ -21,8 +23,11 @@ import sys
 root = os.environ['PROBE_ROOT']
 with open(os.path.join(root, 'calls'), 'a') as log:
     log.write(json.dumps([os.path.basename(sys.argv[0])] + sys.argv[1:]) + '\\n')
+if os.path.basename(sys.argv[0]) == 'hc' and os.path.exists(os.path.join(root, 'refuses')):
+    sys.exit(1)
 if sys.argv[1:2] == ['hook']:
-    sys.stdin.read()
+    with open(os.path.join(root, 'hooked'), 'a') as hooked:
+        hooked.write(sys.stdin.read())
 if sys.argv[1:2] == ['events']:
     events = os.path.join(root, 'events')
     if os.path.exists(events):
@@ -251,10 +256,7 @@ setInterval(() => {}, 1 << 30);
 ''');
     final cursor = await Process.start(
       node,
-      [
-        script.path,
-        File(cursorNode()).parent.path,
-      ],
+      [script.path, File(cursorNode()).parent.path],
       environment: {'PATH': '/usr/bin:/bin'},
     );
     addTearDown(() async {
@@ -317,6 +319,23 @@ setInterval(() => {}, 1 << 30);
     await process.stderr.drain<void>();
     await process.exitCode;
     return answer;
+  }
+
+  /// Has the fake `hc` refuse each call from now on, as one unavailable
+  /// does, with [refuses]; else take them.
+  Future<void> hcRefuses(bool refuses) async {
+    final refusing = File('$root/refuses');
+    if (refuses) {
+      await refusing.writeAsString('');
+    } else if (await refusing.exists()) {
+      await refusing.delete();
+    }
+  }
+
+  /// What the `ruddr hook` calls it made read, as one text.
+  Future<String> hooked() async {
+    final file = File('$root/hooked');
+    return await file.exists() ? file.readAsString() : '';
   }
 
   /// What was written to its agent's terminal, as text.

@@ -83,6 +83,7 @@ void main() {
                   Tool.hc,
                   Tool.named('codex'),
                   Tool.named('cursor-agent'),
+                  Tool.named('agy'),
                   Tool.gh,
                   Tool.orca,
                   Tool.chromium,

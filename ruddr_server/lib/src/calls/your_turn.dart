@@ -45,7 +45,9 @@ Future<bool> yourTurnEndingAt(
         final text = line.text;
         if (text == null) continue;
         final entry = adapter.parse(text);
-        switch (entry) {
+        // Its end first, as it reads from the newest: a line that ends its
+        // turn as it draws its item ends it after that item.
+        switch (turnEndIn(entry)) {
           // A failure's end before Ruddr's resume ends no turn.
           case TurnFinished(failure: _?) when inTurn && resumed:
             resumed = false;
@@ -53,6 +55,9 @@ Future<bool> yourTurnEndingAt(
           case TurnFinished(:final at):
             if (inTurn) return false;
             if (!at.isAfter(end)) inTurn = true;
+          case null:
+        }
+        switch (entry) {
           case ItemEntry(:final item) when item.ruddrResume == true:
             resumed = inTurn;
           case ItemEntry(:final item)

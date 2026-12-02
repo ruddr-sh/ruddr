@@ -30,3 +30,13 @@ cursor:
     Sonnet: claude-sonnet-5-5
     Opus: claude-opus-5-5
   efforts: [low, medium, high, xhigh, max]
+# Antigravity's, as `agy models` lists them on this account (S259): each
+# model's slug without its effort, which its launch puts after it, as
+# gemini-3.8-flash-low (EffortSlugs.slugOf). Its Claude and GPT models'
+# slugs take no effort after them, so a pick couldn't name one; Flash goes
+# to high, Hydrogen to xhigh.
+antigravity:
+  models:
+    Flash: gemini-3.8-flash
+    Hydrogen: gemini-4-hydrogen
+  efforts: [low, medium, high]

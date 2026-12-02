@@ -236,20 +236,39 @@ final class ProbeCore {
   }, 'its rest');
 
   /// Until [terminal]'s agent worked and rests again: past turn [since]
-  /// when given; allowing what a hook asks meanwhile when [allow].
+  /// when given; allowing what it asks meanwhile when [allow], as you
+  /// allow its card: what a hook asks by its reply, and, given its
+  /// [dialog]'s keys for a screen, what its own dialog asks by them, once
+  /// a turn (AgentProgram.dialogAnswer), as the server presses them: an
+  /// agent whose allowlist holds the command it was told to run may still
+  /// run another, as Antigravity's `ls -1 | wc -l` for an `ls` (S259).
   Future<void> rested(
     String terminal, {
     int? since,
     bool allow = false,
+    List<String>? Function(String screen)? dialog,
     Duration within = const Duration(minutes: 3),
   }) async {
     await Future<void>.delayed(const Duration(seconds: 1));
+    int? pressedOn;
     await until(within: within, () async {
       if (allow) {
         final labels = await this.labels(terminal);
         if (askIn(labels) case final ask?
             when !labels.containsKey('ruddr.reply.$ask')) {
           await label(terminal, {'ruddr.reply.$ask': 'allow'});
+        }
+        if (dialog != null) {
+          final turn = await turnOf(terminal);
+          if ((await get(terminal))['status'] case {
+            'state': 'blocked',
+            'kind': 'permission',
+          } when turn != pressedOn) {
+            if (dialog(await screenText(terminal)) case final keys?) {
+              await this.keys(terminal, keys);
+              pressedOn = turn;
+            }
+          }
         }
       }
       if (since != null && await turnOf(terminal) <= since) return null;

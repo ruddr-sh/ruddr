@@ -116,6 +116,11 @@ abstract base class AgentProgram {
   /// ([leftOut]), beside Ruddr's own variables.
   Map<String, String> launchEnv(LeftOut leftOut) => const {};
 
+  /// The variable that names which agent a launch is, for the hooks that
+  /// more than one agent runs, and the CLI's status line (`ruddr hook
+  /// statusline`), which Claude's and Antigravity's call.
+  static const agentKindVariable = 'RUDDR_AGENT_KIND';
+
   /// The model, effort and permission mode a launch passed in [argv], its
   /// command line as hc keeps it; null for one it didn't pass.
   ({String? model, String? effort, String? permissionMode}) choicesIn(
@@ -159,6 +164,21 @@ abstract base class AgentProgram {
   /// (other-agents/p8 B), as Cursor's, which takes no instructions of its
   /// own at launch; Claude's and Codex's launches give it them.
   bool get takesRoleAsText => false;
+
+  /// Whether its hooks label its terminal summarized as its session is
+  /// (LaunchRecipe.summarizedLabel), as Cursor's `preCompact` does; else,
+  /// for an agent that takes its role as text ([takesRoleAsText]), the
+  /// server labels it from its transcript's compaction line, as
+  /// Antigravity's, which runs no hook (S259): one writer each, so its
+  /// role goes again once.
+  bool get hookTellsSummary => false;
+
+  /// Whether its transcript ends every call it starts, with the call's
+  /// result or its turn's end, as Claude's, Codex's and Cursor's do; not
+  /// Antigravity's, which writes neither for a call you deny on its dialog
+  /// (S259, round 2): at its rest, its chat's row runs none of its calls
+  /// (ChatList).
+  bool get transcriptEndsEveryCall => true;
 
   /// Whether a relaunch onto a changed role compacts it once it's in
   /// (S133), as Codex's, whose resume keeps a session's first developer
@@ -378,10 +398,8 @@ abstract base class AgentProgram {
 
   /// What reads its windows from its sessions under its [home], as Codex's
   /// newest rollout (S194); null for an agent whose sessions hold none.
-  UsageFiles? usageFilesIn(
-    String home, {
-    void Function(String message)? log,
-  }) => null;
+  UsageFiles? usageFilesIn(String home, {void Function(String message)? log}) =>
+      null;
 
   // 9. Its version and log in.
 

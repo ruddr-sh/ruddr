@@ -2439,6 +2439,7 @@ final class TranscriptService {
     final chat = chatOf(chatId);
     if (chat == null || itemId.isEmpty) return null;
     final adapter = adapterFor(chat.agentKind);
+    final mark = adapter.lineMarkOf(itemId);
     final budget = ReadBudget(maxScan);
     for (final row in (await transcriptsOf(chatId)).reversed) {
       if (budget.spent) break;
@@ -2452,8 +2453,9 @@ final class TranscriptService {
           end,
           budget: budget,
         )) {
-          // Its id is in its line: Claude's uuid, Codex's item's id.
-          if (text == null || !text.contains(itemId)) continue;
+          // What its line holds of its id (TranscriptAdapter.lineMarkOf):
+          // Claude's uuid, Codex's item's id, Antigravity's step's time.
+          if (text == null || !text.contains(mark)) continue;
           if (adapter.parse(text) case ItemEntry(
             :final item,
             :final after,
@@ -2510,7 +2512,8 @@ final class TranscriptService {
             !adapter.mayTellAnswer(text)) {
           continue;
         }
-        switch (adapter.parse(text)) {
+        final entry = adapter.parse(text);
+        switch (entry) {
           case ItemEntry(:final item):
             final step = routing.take(item, offset);
             if (offset == start) {
@@ -2528,10 +2531,20 @@ final class TranscriptService {
                 (wordsAt == null || item.at.isAfter(wordsAt))) {
               wordsAt = item.at;
             }
-          case TurnFinished() || TurnAborted() when offset > start:
+          case TurnAborted() when offset > start:
             return (end: offset, wordsAt: wordsAt);
           default:
             if (offset == start) return null;
+        }
+        // Its turn's end, after what its line draws (S259): the run ends
+        // with a line whose item it holds.
+        if (offset > start && turnEndIn(entry) != null) {
+          return (
+            end: entry is ItemEntry
+                ? offset + utf8.encode(text).length + 1
+                : offset,
+            wordsAt: wordsAt,
+          );
         }
       }
     } finally {
@@ -3296,6 +3309,9 @@ final class _WithImages implements TranscriptAdapter, QueuedImages {
   bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
 
   @override
+  String lineMarkOf(String itemId) => inner.lineMarkOf(itemId);
+
+  @override
   VersionNamed? versionOf(String line) => inner.versionOf(line);
 
   @override
@@ -3474,6 +3490,9 @@ final class _WithTeamTargets implements TranscriptAdapter {
 
   @override
   bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
+
+  @override
+  String lineMarkOf(String itemId) => inner.lineMarkOf(itemId);
 
   @override
   VersionNamed? versionOf(String line) => inner.versionOf(line);
@@ -3948,6 +3967,9 @@ final class _WithCompactions implements TranscriptAdapter {
   bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
 
   @override
+  String lineMarkOf(String itemId) => inner.lineMarkOf(itemId);
+
+  @override
   VersionNamed? versionOf(String line) => inner.versionOf(line);
 
   @override
@@ -4012,6 +4034,9 @@ final class _WithSenderChats implements TranscriptAdapter {
 
   @override
   bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
+
+  @override
+  String lineMarkOf(String itemId) => inner.lineMarkOf(itemId);
 
   @override
   VersionNamed? versionOf(String line) => inner.versionOf(line);
@@ -4095,6 +4120,9 @@ final class _WithThreads implements TranscriptAdapter {
 
   @override
   bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
+
+  @override
+  String lineMarkOf(String itemId) => inner.lineMarkOf(itemId);
 
   @override
   VersionNamed? versionOf(String line) => inner.versionOf(line);

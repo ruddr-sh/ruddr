@@ -199,6 +199,27 @@ Future<T> readApart<T>(FutureOr<T> Function() read) async {
   }
 }
 
+/// The commands an agent left running in the background, for an agent
+/// whose transcript doesn't say which of its shell's calls went on past
+/// their turn: none, read from no line (S187, S259), Cursor's and
+/// Antigravity's.
+final class NoBackground extends BackgroundReader {
+  NoBackground(String path) : super(path, _NoCommands());
+}
+
+final class _NoCommands extends TranscriptScan {
+  static final _needles = ScanNeedles(['\u0000']);
+
+  @override
+  Iterable<BackgroundCommand> get commands => const [];
+
+  @override
+  ScanNeedles get needles => _needles;
+
+  @override
+  void read(String line) {}
+}
+
 /// What a [BackgroundReader] has read of its transcript: where its next
 /// read starts, the start of a line, and what the lines before told. Plain
 /// data, so that an isolate can read on with a copy and hand it back.

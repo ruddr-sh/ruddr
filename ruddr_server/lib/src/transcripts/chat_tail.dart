@@ -656,8 +656,8 @@ final class ChatTail {
           continue;
         }
         final entry = adapter.parse(text);
-        if (entry is TurnFinished) {
-          if (entry.failure == null) break;
+        if (turnEndIn(entry) case final end?) {
+          if (end.failure == null) break;
           cut = true;
           answers.add((offset: line.offset, entry: entry));
           continue;
@@ -692,10 +692,12 @@ final class ChatTail {
       switch (entry) {
         case ItemEntry(:final item):
           _routing.take(item, offset);
-        case TurnAborted() || TurnFinished():
+        case TurnAborted():
           _routing.endTurn();
         default:
       }
+      // A failure's end, after what its line holds.
+      if (turnEndIn(entry) != null) _routing.endTurn();
     }
     if (begun != null) _tell(TailTurnBegan(at: begun));
     if (_routing.run case (:final threadId, start: final from, :final at)) {
@@ -848,7 +850,8 @@ final class ChatTail {
     }
 
     // A turn's end ends the run it holds, at the end's line.
-    void turnEnded(TailLine line) {
+    // What its program's version is, as the newest of these lines that
+    void turnEnded(TailLine line, {bool withIt = false}) {
       final path = _path;
       final run = _routing.endTurn();
       if (path == null || run == null) return;
@@ -860,12 +863,14 @@ final class ChatTail {
           start: run.start,
           at: run.at,
           kind: ThreadSpanKind.turn,
-          end: line.offset,
+          end: withIt
+              ? line.offset + utf8.encode(line.text ?? '').length + 1
+              : line.offset,
         ),
       );
     }
 
-    // What its program's version is, as the newest of these lines that
+    // names it tells, first (S147).
     // names it tells, first (S147).
     for (final line in lines.reversed) {
       if (line.text case final text?) {
@@ -917,6 +922,7 @@ final class ChatTail {
           :final runsNoCommand,
           :final failure,
           :final startsTurn,
+          :final endsTurn,
         ):
           // The turn it begins, before its words and its end.
           if (startsTurn) {
@@ -933,8 +939,9 @@ final class ChatTail {
           if (runsNoCommand) noCommand.add(item.id);
           if (context != null) reading = context;
           spans(step, line, item.at);
-          // Its words first, then why its turn ended short (S146).
-          if (failure != null) {
+          // Its words first, then why its turn ended short (S146): with
+          // its end, below, when its line ends its turn.
+          if (failure != null && !endsTurn) {
             flush();
             _tell(TailTurnFailed(failure));
           }
@@ -958,18 +965,6 @@ final class ChatTail {
               ),
             );
           }
-        case TurnFinished(:final at, :final duration, :final failure):
-          flush();
-          turnEnded(line);
-          if (failure != null) _tell(TailTurnFailed(failure));
-          _tell(
-            TailTurnFinished(
-              at: at,
-              duration: duration,
-              answered: _turn.end(failed: failure != null),
-              failed: failure != null,
-            ),
-          );
         case TitleEntry(:final title):
           flush();
           _tell(TailTitle(title));
@@ -999,7 +994,25 @@ final class ChatTail {
         // Where a message's images came from (S72): the transcript
         // service's reader takes it in. What a queue's line took, it took
         // above.
-        case Skipped() || ImageSources() || Dequeued():
+        case Skipped() || ImageSources() || Dequeued() || TurnFinished():
+      }
+      // Its turn's end, after what its line draws (S259).
+      if (turnEndIn(entry) case TurnFinished(
+        :final at,
+        :final duration,
+        :final failure,
+      )) {
+        flush();
+        turnEnded(line, withIt: entry is ItemEntry);
+        if (failure != null) _tell(TailTurnFailed(failure));
+        _tell(
+          TailTurnFinished(
+            at: at,
+            duration: duration,
+            answered: _turn.end(failed: failure != null),
+            failed: failure != null,
+          ),
+        );
       }
     }
     flush();
@@ -1044,10 +1057,9 @@ final class ChatTail {
         }
       case Dequeued():
         _dequeued++;
-      case TurnFinished():
-        _dequeued = _queued.length;
       default:
     }
+    if (turnEndIn(entry) != null) _dequeued = _queued.length;
     if (_dequeued >= _queued.length) {
       gone.addAll([for (final message in _queued) (message, const Dequeued())]);
       _queued.clear();

@@ -71,6 +71,7 @@ void main() {
             'claude --version',
             'codex --version',
             'cursor-agent --version',
+            'agy --version',
           ]);
         });
       });
@@ -164,7 +165,7 @@ void main() {
         'then Claude Code\'s is still 2.1.330, found at 17:00.',
         () async {
           clock.moveTo(DateTime.utc(2026, 11, 21, 17, 30));
-          await until(() => programs.asked.length == 4);
+          await until(() => programs.asked.length == 5);
 
           expect(
             (

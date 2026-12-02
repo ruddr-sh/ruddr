@@ -62,6 +62,27 @@ Future<ChatWorld> teamWorld(
   projects: projects,
 );
 
+/// A chat world whose one role, [name], runs on [agent] with [body], and
+/// starts its agents fresh as [startsFresh] says, its file's
+/// `starts-fresh`, when given (mechanics only: the role's file, in a
+/// scratch folder of its own).
+Future<ChatWorld> worldWithRole(
+  TestSessionBuilder sessionBuilder, {
+  required AgentKind agent,
+  required String name,
+  required String body,
+  String? startsFresh,
+}) async {
+  final folder = await Directory.systemTemp.createTemp('roles.');
+  addTearDown(() => folder.delete(recursive: true));
+  await File('${folder.path}/$name.md').writeAsString(
+    '---\nagent: ${agent.name}\n'
+    '${startsFresh == null ? '' : 'starts-fresh: $startsFresh\n'}'
+    '---\n$body\n',
+  );
+  return ChatWorld.start(sessionBuilder, roles: Roles(directory: folder.path));
+}
+
 /// One of a team: its agent, its chat and the token it calls with.
 typedef Teammate = ({AgentView agent, int chatId, String token});
 

@@ -167,7 +167,7 @@ void contract(Kit kit) {
       test('when its transcript is read, '
           'then each turn\'s end reads.', () {
         expect(
-          entries.whereType<TurnFinished>().length,
+          entries.where((entry) => turnEndIn(entry) != null).length,
           allOf(equals(holds.turnEnds), greaterThan(0)),
         );
       });
@@ -1245,58 +1245,78 @@ void contract(Kit kit) {
             agent = await world.launch(kind: kit.kind);
           });
 
-          group('when its block plays, and you allow its card,', () {
-            late ApprovalRequest card;
-            late List<String> pressed;
+          group(
+            'when its screen and its block play, and you allow its card,',
+            () {
+              late ApprovalRequest card;
+              late List<String> pressed;
 
-            setUpAll(() async {
-              player.events(
-                world.terminals,
-                agent.id,
-                'events/permission.jsonl',
-                through: _blocks,
-              );
-              await until(
-                () => world.pendingIds(agent.id).isNotEmpty,
-                what: 'its card',
-              );
-              card = world.agents.agents[agent.id]!.pendingApprovals.single;
-              await world.approvals.answer(card.id, allow: true);
-              pressed = [...world.terminals.pressed];
-            });
+              setUpAll(() async {
+                // Its screen as hc read it, which its program reads its keys
+                // off (AgentProgram.dialogAnswer).
+                player.screen(
+                  world.terminals,
+                  agent.id,
+                  'screens/permission.json',
+                );
+                player.events(
+                  world.terminals,
+                  agent.id,
+                  'events/permission.jsonl',
+                  through: _blocks,
+                );
+                await until(
+                  () => world.pendingIds(agent.id).isNotEmpty,
+                  what: 'its card',
+                );
+                card = world.agents.agents[agent.id]!.pendingApprovals.single;
+                await world.approvals.answer(card.id, allow: true);
+                pressed = [...world.terminals.pressed];
+              });
 
-            test('then its card names the tool and the command it asked.', () {
-              final asked = RegExp(r'^approve ([^:]+):\s*(.*)$').firstMatch(
-                [
-                  for (final line in kit.lines('events/permission.jsonl'))
-                    if (jsonDecode(line) case final Map<String, Object?> event
-                        when _blocks(event))
-                      ((event['data']! as Map)['status']! as Map)['msg']
-                          as String,
-                ].first,
+              test(
+                'then its card names the tool and the command it asked.',
+                () {
+                  final asked =
+                      RegExp(
+                        r'^approve ([^:]+):\s*(.*)$',
+                        caseSensitive: false,
+                      ).firstMatch(
+                        [
+                          for (final line in kit.lines(
+                            'events/permission.jsonl',
+                          ))
+                            if (jsonDecode(line)
+                                case final Map<String, Object?> event
+                                when _blocks(event))
+                              ((event['data']! as Map)['status']! as Map)['msg']
+                                  as String,
+                        ].first,
+                      );
+
+                  expect(
+                    (card.kind, card.tool, card.summary),
+                    (
+                      ApprovalKind.dialog,
+                      asked?[1],
+                      asked?[2],
+                    ),
+                  );
+                },
               );
 
-              expect(
-                (card.kind, card.tool, card.summary),
-                (
-                  ApprovalKind.dialog,
-                  asked?[1],
-                  asked?[2],
-                ),
-              );
-            });
-
-            test('then the keys its run pressed reach its terminal.', () {
-              expect(pressed, [
-                for (final key
-                    in jsonDecode(
-                          utf8.decode(kit.bytes('keys/permission.json')),
-                        )
-                        as List)
-                  '${agent.id} $key',
-              ]);
-            });
-          });
+              test('then the keys its run pressed reach its terminal.', () {
+                expect(pressed, [
+                  for (final key
+                      in jsonDecode(
+                            utf8.decode(kit.bytes('keys/permission.json')),
+                          )
+                          as List)
+                    '${agent.id} $key',
+                ]);
+              });
+            },
+          );
         },
         skip:
             kit.skipOf('allow') ??

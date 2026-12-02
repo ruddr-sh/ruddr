@@ -337,11 +337,18 @@ final class TranscriptPager {
       // Calls whose results lie after the page: in the look-ahead, then in
       // each newer chunk as the reading goes back.
       final ended = <String>{};
+      // Whether a turn's end lies after what the reading reaches next: a
+      // call before it runs no more, its result written or not, as
+      // Antigravity writes none for a call you deny on its dialog (S259,
+      // round 2).
+      var turnEnds = false;
       final ahead = await _read(raf, stop, _min(last, stop + lookAhead));
       final aheadEnd = ahead.lastIndexOf(0x0a);
       if (aheadEnd >= 0) {
         for (final line in linesIn(ahead, 0, aheadEnd + 1)) {
-          _collectEnds(adapter.parse(line), ended);
+          final entry = inTranscript(adapter.parse(line), file.key);
+          _collectEnds(entry, ended);
+          if (turnEndIn(entry) != null) turnEnds = true;
         }
         // What it read there is newer than the page, and draws nothing.
         adapter.settle(const []);
@@ -398,12 +405,19 @@ final class TranscriptPager {
         for (final entry in entries) {
           _collectEnds(entry, ended);
         }
+        // Whether a turn's end comes after each entry, in what was read.
+        final endsAfter = List.filled(entries.length, false);
+        for (var index = entries.length - 1; index >= 0; index--) {
+          endsAfter[index] = turnEnds;
+          if (turnEndIn(entries[index]) != null) turnEnds = true;
+        }
         onChunk(
           adapter.settle([
-            for (final entry in entries)
+            for (final (index, entry) in entries.indexed)
               if (entry is ItemEntry) ...[
-                ?_drawn(entry, ended),
-                ...entry.after,
+                ?_drawn(entry, ended, turnEnded: endsAfter[index]),
+                for (final item in entry.after)
+                  _settled(item, ended, turnEnded: endsAfter[index]),
               ],
           ]),
           bytes.length - first,
@@ -420,13 +434,36 @@ final class TranscriptPager {
   }
 
   /// [entry]'s item as a page draws it: a call ended in what was read is
-  /// not running, and a transient call that ended is not drawn.
-  static ChatItem? _drawn(ItemEntry entry, Set<String> ended) {
+  /// not running, and a transient call that ended is not drawn; nor is one
+  /// whose turn ended after it, [turnEnded], running, its result written
+  /// or not.
+  static ChatItem? _drawn(
+    ItemEntry entry,
+    Set<String> ended, {
+    required bool turnEnded,
+  }) {
     final item = entry.item;
-    if (item.kind != ChatItemKind.toolCall || !item.running) return item;
-    if (!ended.contains(item.toolCallId)) return item;
-    return entry.transient ? null : item.copyWith(running: false);
+    if (!_runs(item)) return item;
+    if (ended.contains(item.toolCallId)) {
+      return entry.transient ? null : item.copyWith(running: false);
+    }
+    return turnEnded ? item.copyWith(running: false) : item;
   }
+
+  /// [item], after its entry's first, as a page draws it: a call ended in
+  /// what was read, or whose turn ended after it, [turnEnded], is not
+  /// running, as Antigravity's after its words (S259).
+  static ChatItem _settled(
+    ChatItem item,
+    Set<String> ended, {
+    required bool turnEnded,
+  }) => _runs(item) && (turnEnded || ended.contains(item.toolCallId))
+      ? item.copyWith(running: false)
+      : item;
+
+  /// Whether [item] is a call drawn running.
+  static bool _runs(ChatItem item) =>
+      item.kind == ChatItemKind.toolCall && item.running;
 
   static void _collectEnds(TranscriptEntry entry, Set<String> ended) {
     switch (entry) {

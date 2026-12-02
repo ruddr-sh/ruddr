@@ -315,6 +315,23 @@ Object? answer(
       },
     },
   {'method': final String method} => {'method': method},
+  // Antigravity's headless command's answer (S259): its status, its
+  // error's words, which are agy's own, and its command's data as its
+  // readers read it: its `/usage`'s groups, each by its name, each bucket
+  // by its window, its share left and its reset made up, a window not
+  // started keeping the epoch; its `/skills`' skills, each by its name, its
+  // words and whether it's agy's own.
+  {'status': final String status} && final Map said
+      when said.containsKey('conversation_id') =>
+    {
+      'status': status,
+      'error': ?said['error'],
+      if (said['command'] case {
+        'name': final String name,
+        'data': final Map data,
+      })
+        'command': {'name': name, 'data': _antigravityData(name, data)},
+    },
   // Cursor's dashboard answer, as its reader prints it, its one key
   // (cursor/usage.mjs): its period, a month from the made-up reset on, and
   // each pool's share used, made up; its error's words, which are its
@@ -494,6 +511,58 @@ Map<String, Object?> _cursorUsage(Map usage) {
           if (plan.containsKey(key))
             key: _likeIt(plan[key], number: next.used + index),
       },
+  };
+}
+
+/// Antigravity's command [name]'s [data], as its readers read it: its
+/// usage's windows made up, each of its own, and its skills' names, words
+/// and whether each is agy's own; nothing of any other command's.
+Map<String, Object?> _antigravityData(String name, Map data) => switch (name) {
+  'usage' => {
+    'groups': [
+      for (final group in _each(data['groups'], const ['name', 'buckets']))
+        {
+          'name': group['name'],
+          'buckets': [
+            for (final bucket in _each(group['buckets'], const [
+              'window',
+              'remaining_fraction',
+              'reset_time',
+            ]))
+              _antigravityBucket(bucket),
+          ],
+        },
+    ],
+  },
+  'skills' => {
+    'skills': _each(data['skills'], const ['name', 'description', 'builtin']),
+  },
+  _ => const <String, Object?>{},
+};
+
+/// An Antigravity [bucket], its share left the next made-up figure's
+/// remainder and its reset the next made-up one, a window not started yet
+/// keeping the epoch, its reset none.
+Map<String, Object?> _antigravityBucket(Map<String, Object?> bucket) {
+  final next = _nextWindow();
+  final epoch = switch (bucket['reset_time']) {
+    final String at => DateTime.tryParse(at)?.millisecondsSinceEpoch == 0,
+    _ => false,
+  };
+  return {
+    'window': bucket['window'],
+    if (bucket.containsKey('remaining_fraction'))
+      'remaining_fraction': _likeIt(
+        bucket['remaining_fraction'],
+        number: (100 - next.used) / 100,
+      ),
+    if (bucket.containsKey('reset_time'))
+      'reset_time': epoch
+          ? bucket['reset_time']
+          : DateTime.fromMillisecondsSinceEpoch(
+              next.resetsAt * 1000,
+              isUtc: true,
+            ).toIso8601String().replaceFirst('.000Z', 'Z'),
   };
 }
 

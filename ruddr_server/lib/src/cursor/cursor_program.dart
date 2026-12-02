@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../agents/agent_program.dart';
+import '../agents/effort_slugs.dart';
 import '../agents/left_out.dart';
 import '../agents/outside_sessions.dart';
 import '../agents/settings_file.dart';
@@ -14,7 +15,6 @@ import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
 import 'cursor_adapter.dart';
 import 'cursor_hooks.dart';
-import 'cursor_models.dart';
 import 'cursor_reads.dart';
 import 'cursor_sessions.dart';
 import 'cursor_settings.dart';
@@ -54,7 +54,7 @@ final class CursorProgram extends AgentProgram {
   /// Ruddr's is global*), the hooks' that report its status and Ruddr's
   /// skills', and for a chat's own agent the quiet skill's; the folder it
   /// runs in trusted, as you chose it; its model at its effort, one slug
-  /// ([CursorModels.slugOf]); and the chat it resumes.
+  /// ([EffortSlugs.slugOf]); and the chat it resumes.
   @override
   List<String> launchArgv(LaunchAsked asked) {
     final (
@@ -78,7 +78,7 @@ final class CursorProgram extends AgentProgram {
       '$hooksDirectory/plugin',
       if (quiet) ...['--plugin-dir', '$hooksDirectory/quiet'],
       '--trust',
-      if (model != null) ...['--model', CursorModels.slugOf(model, effort)],
+      if (model != null) ...['--model', EffortSlugs.slugOf(model, effort)],
       if (session != null) ...['--resume', session],
     ];
   }
@@ -91,12 +91,8 @@ final class CursorProgram extends AgentProgram {
   /// only for theirs.
   @override
   Map<String, String> launchEnv(LeftOut leftOut) => const {
-    agentKindVariable: 'cursor',
+    AgentProgram.agentKindVariable: 'cursor',
   };
-
-  /// The variable that names which agent a launch is, for the hooks that
-  /// more than one agent runs.
-  static const agentKindVariable = 'RUDDR_AGENT_KIND';
 
   @override
   ({String? model, String? effort, String? permissionMode}) choicesIn(
@@ -104,7 +100,7 @@ final class CursorProgram extends AgentProgram {
   ) {
     for (var i = 0; i + 1 < argv.length; i++) {
       if (argv[i] != '--model') continue;
-      final (:model, :effort) = CursorModels.split(argv[i + 1]);
+      final (:model, :effort) = EffortSlugs.split(argv[i + 1]);
       return (model: model, effort: effort, permissionMode: null);
     }
     return (model: null, effort: null, permissionMode: null);
@@ -150,6 +146,10 @@ final class CursorProgram extends AgentProgram {
   @override
   bool get takesRoleAsText => true;
 
+  /// Its `preCompact` hook labels its summary (`hooks/cursor/on-event.sh`).
+  @override
+  bool get hookTellsSummary => true;
+
   // 3. Its transcript, read live.
 
   @override
@@ -166,7 +166,7 @@ final class CursorProgram extends AgentProgram {
   bool get versionOnEveryLine => false;
 
   @override
-  BackgroundReader backgroundReaderOf(String path) => CursorCommands(path);
+  BackgroundReader backgroundReaderOf(String path) => NoBackground(path);
 
   @override
   bool get marksCompactionTrigger => false;

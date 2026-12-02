@@ -24,6 +24,14 @@ abstract interface class TranscriptAdapter {
   /// such as a call's output.
   bool mayTellAnswer(String line);
 
+  /// What a line that holds item [itemId], or an item after its first,
+  /// holds as written: a cheap test before [parse] when an item is sought
+  /// by its id (TranscriptService.lineOf, S94: the message a thread starts
+  /// from). Its id, where its line writes it, as Claude's uuid or Codex's
+  /// item's id; Antigravity's, which it makes of its step's time and
+  /// index, the time alone.
+  String lineMarkOf(String itemId);
+
   /// The version of its program [line] names, and when it was written
   /// (S147): Claude's on nearly every line, Codex's on its session's first;
   /// null for a line that names none.
@@ -63,6 +71,9 @@ final class _NoAdapter implements TranscriptAdapter {
   bool mayTellAnswer(String line) => false;
 
   @override
+  String lineMarkOf(String itemId) => itemId;
+
+  @override
   VersionNamed? versionOf(String line) => null;
 
   @override
@@ -95,10 +106,11 @@ DateTime? turnStartOf(TranscriptEntry entry) => switch (entry) {
 };
 
 /// Whether [entry]'s line ends its agent's turn, as at work reads it
-/// (S211; AgentRecord.atWork, rule 1): the turn's end line, an interrupt,
-/// Claude's or Codex's, or a failure's line.
+/// (S211; AgentRecord.atWork, rule 1): the turn's end ([turnEndIn]), an
+/// interrupt, Claude's or Codex's, or a failure's line.
 bool endsTurn(TranscriptEntry entry) => switch (entry) {
-  TurnFinished() || TurnAborted() => true,
+  _ when turnEndIn(entry) != null => true,
+  TurnAborted() => true,
   ItemEntry(failure: _?) => true,
   ItemEntry(:final item) => isInterrupt(item),
   _ => false,
@@ -343,16 +355,25 @@ const skillsLine = "Ruddr's skills, taught at its relaunch";
 /// that takes it as text is given, its session's first message and again
 /// after each summary (AgentProgram.takesRoleAsText), typed in as one
 /// message, `<ruddr-role>`, then the body, then `</ruddr-role>`, each on a
-/// line of its own.
-String roleNote(String body) => '<ruddr-role>\n${body.trim()}\n</ruddr-role>';
+/// line of its own; for an agent that takes Ruddr's [skills] as text too,
+/// as Antigravity's (S259), their block after it, in the same message
+/// ([skillsNote]).
+String roleNote(String body, {String? skills}) => [
+  '<ruddr-role>\n${body.trim()}\n</ruddr-role>',
+  if (skills != null) skillsNote(skills),
+].join('\n');
 
-/// [roleNote]'s block, the whole message, with no such tag inside it.
+/// [roleNote]'s blocks, the whole message: its role's, then its skills'
+/// where it holds them, with no tag of either inside them.
 final _roleNote = RegExp(
-  r'^<ruddr-role>\n(?:(?!</?ruddr-role>)[\s\S])*\n</ruddr-role>$',
+  r'^<ruddr-role>\n(?:(?!</?ruddr-role>)[\s\S])*\n</ruddr-role>'
+  r'(?:\n<ruddr-skills>\n(?:(?!</?ruddr-(?:role|skills)>)[\s\S])*'
+  r'\n</ruddr-skills>)?$',
 );
 
-/// Whether [text] is the server's typed role ([roleNote]): one whole
-/// block. One that goes on after it, or holds a second block, stays yours.
+/// Whether [text] is the server's typed role ([roleNote]): its role's
+/// block, and its skills' after it where it holds them. One that goes on
+/// after them, or holds another block, stays yours.
 bool isRoleNote(String text) => _roleNote.hasMatch(text);
 
 /// The line the server's typed role reads as in its chat: an information

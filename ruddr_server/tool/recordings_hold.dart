@@ -16,7 +16,12 @@ typedef TranscriptHolds = ({
 
 /// The transcript formats [transcriptHolds] reads, by the name a kit gives
 /// its own.
-const transcriptFormats = {'claude-code', 'codex-rollout', 'cursor-lines'};
+const transcriptFormats = {
+  'claude-code',
+  'codex-rollout',
+  'cursor-lines',
+  'antigravity-steps',
+};
 
 /// What [lines], a transcript in [format], hold.
 ///
@@ -104,6 +109,26 @@ TranscriptHolds transcriptHolds(String? format, Iterable<String> lines) {
         {'type': 'toolCall', 'callId': final String id},
       ):
         if (!calls.contains(id)) calls.add(id);
+      // Antigravity's steps (S259): its model's steps, each its words, and
+      // its calls, each by the step of its result, the steps after it in
+      // order, as no result names its call; a step that calls no tool ends
+      // its turn.
+      case (
+        'antigravity-steps',
+        {'type': 'PLANNER_RESPONSE', 'step_index': final int step},
+      ):
+        if (json['content'] case final String text
+            when text.trim().isNotEmpty) {
+          words.add(text);
+        }
+        final called = switch (json['tool_calls']) {
+          final List called => called,
+          _ => const [],
+        };
+        if (called.isEmpty) turnEnds++;
+        for (var k = 0; k < called.length; k++) {
+          calls.add('agy-call:${step + 1 + k}');
+        }
     }
   }
   return (turnEnds: turnEnds, words: words, calls: calls);
@@ -306,6 +331,43 @@ int? refusedStatus(Iterable<String> lines) {
           'availableCount': final int count,
         }) {
           resetsLeft = count;
+        }
+      // Antigravity's `/usage` answer: each model group's buckets, each a
+      // window of its length, by the share of it left, a window not
+      // started resetting at the epoch, which is none.
+      case {
+        'command': {
+          'name': 'usage',
+          'data': {'groups': final List groups},
+        },
+      }:
+        for (final group in groups.whereType<Map>()) {
+          for (final bucket in switch (group['buckets']) {
+            final List buckets => buckets.whereType<Map>(),
+            _ => const <Map>[],
+          }) {
+            final (kind, minutes) = switch (bucket['window']) {
+              '5h' => ('fiveHours', 300),
+              'weekly' => ('week', 10080),
+              _ => ('unknown', null),
+            };
+            if (minutes == null) continue;
+            if (bucket['remaining_fraction'] case final num left) {
+              final reset = switch (bucket['reset_time']) {
+                final String at => DateTime.parse(at),
+                _ => null,
+              };
+              windows.add((
+                used: (1 - left.toDouble()) * 100,
+                resetsAt: reset == null || reset.millisecondsSinceEpoch == 0
+                    ? null
+                    : reset,
+                minutes: minutes,
+                kind: kind,
+                name: group['name'] as String?,
+              ));
+            }
+          }
         }
       // Cursor's dashboard answer, as its reader prints it (cursor/
       // usage.mjs): its plan's auto pool, then its named models' pool,

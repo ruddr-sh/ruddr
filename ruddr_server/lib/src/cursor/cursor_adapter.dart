@@ -1,10 +1,10 @@
+import '../agents/effort_slugs.dart';
 import '../generated/protocol.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/entry.dart';
 import '../transcripts/launch_reads.dart' show VersionNamed;
 import '../transcripts/state_calls.dart';
 import '../transcripts/team_calls.dart';
-import 'cursor_models.dart';
 
 /// Cursor's transcript lines (S187; SPEC §9.4): the lines its reader
 /// follows its store into (`cursor/transcript_lines.mjs`), each one JSON
@@ -12,7 +12,7 @@ import 'cursor_models.dart';
 /// now.
 ///
 /// - `title` is the chat's title, and `runsOn` the model it last ran on,
-///   when its slug names its effort too ([CursorModels.split]).
+///   when its slug names its effort too ([EffortSlugs.split]).
 /// - `userText` is what went in, and starts its turn.
 /// - `assistantText` is the agent's words, and `thinking` its thought,
 ///   when it says one.
@@ -47,6 +47,10 @@ final class CursorAdapter implements TranscriptAdapter {
       line.contains('"assistantText"') ||
       line.contains('"turnEnded"');
 
+  /// Its id, as its line writes it.
+  @override
+  String lineMarkOf(String itemId) => itemId;
+
   /// No line names Cursor's version: its terminal's label does (S147).
   @override
   VersionNamed? versionOf(String line) => null;
@@ -67,7 +71,7 @@ final class CursorAdapter implements TranscriptAdapter {
       },
       // Its store names the model alone, its effort none (S186's probe):
       // only a slug that names both tells what it runs on.
-      'runsOn' => switch (CursorModels.split(stringOf(json['model']) ?? '')) {
+      'runsOn' => switch (EffortSlugs.split(stringOf(json['model']) ?? '')) {
         (:final model, effort: final effort?) => RunsOnEntry(
           model: model,
           effort: effort,

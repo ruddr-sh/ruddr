@@ -211,6 +211,56 @@ void main() {
     },
   );
 
+  /// An agy in [folder] that says it's [version], and leaves a file `ran`
+  /// beside it each time it runs.
+  Future<String> agyIn(String folder, String version) async {
+    final agy = File('$folder/agy');
+    await agy.create(recursive: true);
+    await agy.writeAsString(
+      '#!/bin/sh\ntouch "\$(dirname "\$0")/ran"\necho $version\n',
+    );
+    await Process.run('chmod', ['+x', agy.path]);
+    return agy.path;
+  }
+
+  group(
+    'Given a copy of Antigravity\'s kit, whose CLI updates itself, and an agy that says it\'s 1.5.20,',
+    () {
+      late Kit kit;
+      late String scratch;
+      late String agy;
+
+      setUp(() async {
+        kit = Kit.read(await copyOf('antigravity'));
+        scratch = await scratchFolder();
+        agy = await agyIn('$scratch/bin', '1.5.20');
+      });
+
+      test(
+        'when its installed version is read by that agy, in no home of its live run\'s, '
+        'then none is read, and that agy never ran.',
+        () {
+          final installed = kit.installed(cli: agy);
+
+          expect(
+            [installed, File('$scratch/bin/ran').existsSync()],
+            [null, false],
+          );
+        },
+      );
+
+      test(
+        'when its installed version is read by that agy, in a home its live run made, '
+        'then it\'s 1.5.20.',
+        () {
+          final installed = kit.installed(cli: agy, home: '$scratch/home');
+
+          expect(installed, '1.5.20');
+        },
+      );
+    },
+  );
+
   group(
     'Given Codex\'s kit, which says Codex has no ask tool,',
     () {

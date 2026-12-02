@@ -166,11 +166,31 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   answering as no hook would, beside the others' entries. Run it only
   with the owner's OK.
 
+- `antigravity/` is Antigravity's (S259; other-agents.md): its status line,
+  `statusline.sh`, the only script of Ruddr's it runs. Nothing of Ruddr's
+  is in its home: its launch names the script for its session alone, in
+  `--settings`, which agy never saves, with the conversation it resumes
+  as the script's argument. Once agy names its conversation, the script
+  tells the server of it through hc as `on-session-start.sh` tells of a
+  session, `ruddr.s.<id>` and `ruddr.started`, its transcript the steps
+  agy writes in `~/.gemini/antigravity-cli/brain/<id>/.system_generated/
+  logs/transcript_full.jsonl`, `resume` for the conversation the launch
+  resumes; then `ruddr hook statusline` runs your own status line, the
+  one agy's settings set, with the same input, so the TUI looks as before:
+  its launch names it Antigravity's in `RUDDR_AGENT_KIND`. agy tells hc
+  its state itself, with OSC 7501, and asks on its own dialog, which hc
+  reports as a permission it's blocked on, so the Allow? card shows it,
+  your answer going in as its keys. It takes its role and Ruddr's skills
+  as its first message, and the server gives them again when its
+  transcript tells a compaction, labelling `ruddr.summarized` itself
+  (S259).
+
 Each hook acts only in the agent it is for: Cursor runs the hooks of the
 Claude plugins it loads too. Claude and Codex name no agent in
 `RUDDR_AGENT_KIND`, so their hooks act when it is unset or theirs, and an
 agent launched before it came runs them as before; Cursor's launch names
-`cursor`, which its own hooks ask for and the others' skip.
+`cursor`, which its own hooks ask for and the others' skip; Antigravity's
+names `antigravity`, for the CLI's status line to run agy's own.
 
 An agent the server launched before the rename to Ruddr carries
 `COMMAND_AGENT` and `COMMAND_HOOKS` instead, and runs these hooks through the
@@ -205,6 +225,8 @@ to the millisecond, as before; a shell command's id they read through
 it to the hooks by its full path, `RUDDR_CURSOR_NODE`; an agent launched
 before it named one gives its hooks the Node it runs on, its process's
 program, which Linux's `/proc` tells (`cursor/node.sh`). No hook looks on
-PATH for it.
+PATH for it. Antigravity's status line reads its conversation's id through
+`field` alone, and tells its session as Claude's and Codex's SessionStart
+hook does, for the server to stamp (S259).
 
 Dependencies: `sh`, `sed`, `grep`, `tail`, `wc`, `cut`, `hc` and the agents' CLI; Cursor's launch and hooks also `readlink`, `cksum`, `mkfifo`, `awk`, `base64` and Node, the one Cursor's CLI carries; `start-core.sh` also `busctl`.

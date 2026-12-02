@@ -39,8 +39,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are sixty of them.', () {
-      expect(fixtures.length, 60);
+        'then there are sixty-four of them.', () {
+      expect(fixtures.length, 64);
     });
 
     test(
@@ -250,6 +250,23 @@ void main() {
           'status',
           'failure',
         };
+        // Antigravity's steps (S259): its words, its calls and what its
+        // request read; none of a call's result, which is what a command
+        // printed, nor a compaction's summary.
+        const antigravity = {
+          'step_index',
+          'source',
+          'type',
+          'status',
+          'created_at',
+          'model',
+          'input_tokens',
+          'cache_read_tokens',
+          'output_tokens',
+          'tool_calls[].name',
+          'tool_calls[].args.*',
+          'content',
+        };
         // The maps whose keys are values, as a patch's paths: each key
         // reads as `{}`.
         const keyed = {'payload.item.changes'};
@@ -298,6 +315,8 @@ void main() {
                         ? codex
                         : file.contains('/cursor/')
                         ? cursor
+                        : file.contains('/antigravity/')
+                        ? antigravity
                         : claude,
                     path,
                   ))

@@ -4088,13 +4088,11 @@ final class AgentService {
     effort: effort,
     launchKept: true,
     // A Codex session's skills (S45), a new Cursor session's role, held as
-    // its first message (other-agents/p8 B), and what its launch leaves
-    // out (S121, S124).
+    // its first message (other-agents/p8 B), with its skills for an
+    // Antigravity one (S259), and what its launch leaves out (S121, S124).
     skillsHash: session != null
         ? null
-        : skills != null
-        ? TaughtSkills.hashOf(skills)
-        : _roleHashAtStart(request.kind, roleBody),
+        : _hashAtStart(request.kind, body: roleBody, skills: skills),
     leftOutHash: leaving.leftOut.hash,
     subscriptionId: subscription,
   );
@@ -5846,14 +5844,16 @@ final class AgentService {
   }
 
   /// [chatId]'s skills its session lacks, in a role (S125): when its role
-  /// starts its agents fresh on a skills change, it waits for that fresh
-  /// start, told nothing, so nothing goes into a session about to be
-  /// replaced: Relaunches starts it fresh at its idle moment, as a
-  /// relaunch goes ([waitsForFresh], [startFreshByRole]), its new session
-  /// given them once, in its developer instructions, their hash kept, and
-  /// ready in its turn. Else they're typed in as S45 types them, and then
-  /// it's told ready. One look at a time each; a ready meanwhile is looked
-  /// at after it.
+  /// starts its agents fresh on a skills change, and they changed
+  /// ([_skillsChanged]), it waits for that fresh start, told nothing, so
+  /// nothing goes into a session about to be replaced: Relaunches starts it
+  /// fresh at its idle moment, as a relaunch goes ([waitsForFresh],
+  /// [startFreshByRole]), its new session given them once, in its developer
+  /// instructions, their hash kept, and ready in its turn. Else they're
+  /// typed in as S45 types them, and then it's told ready: a summary alone,
+  /// its skills the same, types its role again into the same session (S259
+  /// round 1). One look at a time each; a ready meanwhile is looked at
+  /// after it.
   Future<void> _owedInRole(int chatId) async {
     if (_freshForSkills.contains(chatId)) return;
     if (!_askingRole.add(chatId)) {
@@ -5862,7 +5862,7 @@ final class AgentService {
     }
     try {
       if (await startsFresh(chatId) == StartsFresh.onSkillsChange &&
-          _owesSkills(chatId)) {
+          _skillsChanged(chatId)) {
         _freshForSkills.add(chatId);
         if (!_freshesOwed.isClosed) _freshesOwed.add(chatId);
         return;
@@ -5888,7 +5888,7 @@ final class AgentService {
   /// them typed ([skillsInstead]).
   bool waitsForFresh(int chatId) {
     if (!_freshForSkills.contains(chatId)) return false;
-    if (_owesSkills(chatId)) return true;
+    if (_skillsChanged(chatId)) return true;
     _freshForSkills.remove(chatId);
     return false;
   }
@@ -5947,41 +5947,90 @@ final class AgentService {
       : null;
 
   /// What [chat]'s session is typed when it lacks it, and the hash its chat
-  /// keeps once it went in: an agent's that takes Ruddr's skills as text,
-  /// as Codex's, those skills ([skillsNote], S45); one's that takes its
-  /// role as text, as Cursor's, its role's body ([roleNote]; other-agents
-  /// /p8 B), which goes again once its session is summarized
-  /// ([summarized]); none for any other agent, or a chat in no role.
-  ({String note, String hash})? _typedOf(Chat chat) {
-    final program = programOf(chat.agentKind);
-    if (program?.takesRoleAsText ?? false) {
-      final body = chat.roleBody;
-      if (body == null || body.trim().isEmpty) return null;
-      return (note: roleNote(body), hash: TaughtSkills.hashOf(body));
-    }
-    final skills = _skillsFor(chat.agentKind, chat.coordinatorChatId);
-    if (skills == null) return null;
-    return (note: skillsNote(skills), hash: TaughtSkills.hashOf(skills));
+  /// keeps once it went in ([_asText]): an agent's that takes Ruddr's
+  /// skills as text, as Codex's, those skills ([skillsNote], S45); one's
+  /// that takes its role as text, as Cursor's, its role's body
+  /// ([roleNote]; other-agents/p8 B), which goes again once its session is
+  /// summarized ([_summarizedSince]), with its skills, for one that takes
+  /// both, as Antigravity's (S259); none for any other agent, or a chat
+  /// that has neither.
+  ({String note, String hash})? _typedOf(Chat chat) => _asText(
+    chat.agentKind,
+    body: chat.roleBody,
+    skills: _skillsFor(chat.agentKind, chat.coordinatorChatId),
+  );
+
+  /// What an agent of [kind] in a role whose body is [body], taught
+  /// [skills] as text ([_skillsFor]), is typed of them, in one message, and
+  /// the hash its chat keeps once it went in: its role's block, for an
+  /// agent that takes its role as text and a role that has a body, then
+  /// its skills' block; the skills' alone without a role ([skillsNote]).
+  /// The hash of a role alone is its body's, and of skills alone theirs,
+  /// as before S259; of both, the message's. Null for none of them.
+  ({String note, String hash})? _asText(
+    AgentKind kind, {
+    required String? body,
+    required String? skills,
+  }) {
+    final role =
+        (programOf(kind)?.takesRoleAsText ?? false) &&
+            body != null &&
+            body.trim().isNotEmpty
+        ? body
+        : null;
+    return switch ((role, skills)) {
+      (final role?, null) => (
+        note: roleNote(role),
+        hash: TaughtSkills.hashOf(role),
+      ),
+      (final role?, final skills?) => (
+        note: roleNote(role, skills: skills),
+        hash: TaughtSkills.hashOf(roleNote(role, skills: skills)),
+      ),
+      (null, final skills?) => (
+        note: skillsNote(skills),
+        hash: TaughtSkills.hashOf(skills),
+      ),
+      (null, null) => null,
+    };
   }
 
-  /// The hash a new session of [kind] in a role whose body is [body] keeps
-  /// from its start: its role's, for an agent that takes its role as text,
-  /// whose role is held as its first message ([_heldRoleOf]); null for any
-  /// other agent, or a chat in no role.
-  String? _roleHashAtStart(AgentKind kind, String? body) =>
-      (programOf(kind)?.takesRoleAsText ?? false) &&
-          body != null &&
-          body.trim().isNotEmpty
-      ? TaughtSkills.hashOf(body)
+  /// What a new session of [kind] is given as its first message, held
+  /// ahead of what else is held for it (other-agents/p8 B), and the hash
+  /// its chat keeps from its start: for an agent that takes its role as
+  /// text, whose launch takes no instructions, what it's typed ([_asText])
+  /// of its role, [body], and of the [skills] it takes as text, as
+  /// Antigravity's (S259); null for any other agent, as Codex's, whose
+  /// launch gives it its skills, or one given neither.
+  ({String note, String hash})? _heldAtStart(
+    AgentKind kind, {
+    required String? body,
+    required String? skills,
+  }) => (programOf(kind)?.takesRoleAsText ?? false)
+      ? _asText(kind, body: body, skills: skills)
       : null;
 
-  /// The role [chat]'s new session is given as its first message, ahead of
-  /// what else is held for it (other-agents/p8 B): its body in a
-  /// [roleNote], for an agent that takes its role as text, starting a new
-  /// session, as [session], the one it resumes, is null; else none.
-  String? _heldRoleOf(Chat chat, {required String? session}) =>
-      session == null && _roleHashAtStart(chat.agentKind, chat.roleBody) != null
-      ? roleNote(chat.roleBody!)
+  /// The hash a new session of [kind] keeps from its start, its role's body
+  /// [body] and the [skills] it's taught as text: what it's held at its
+  /// start's ([_heldAtStart]), else, for an agent whose launch takes its
+  /// skills, theirs; null for neither.
+  String? _hashAtStart(
+    AgentKind kind, {
+    required String? body,
+    required String? skills,
+  }) =>
+      _heldAtStart(kind, body: body, skills: skills)?.hash ??
+      (skills == null ? null : TaughtSkills.hashOf(skills));
+
+  /// What [chat]'s new session is given as its first message, ahead of what
+  /// else is held for it ([_heldAtStart]), starting a new session, as
+  /// [session], the one it resumes, is null; else none.
+  String? _heldRoleOf(Chat chat, {required String? session}) => session == null
+      ? _heldAtStart(
+          chat.agentKind,
+          body: chat.roleBody,
+          skills: _skillsFor(chat.agentKind, chat.coordinatorChatId),
+        )?.note
       : null;
 
   /// Whether [chatId]'s session lacks what it's typed ([_typedOf]) as it
@@ -5989,11 +6038,21 @@ final class AgentService {
   /// hash isn't its role's, or whose session was summarized since its role
   /// last went in ([_summarizedSince]).
   bool _owesSkills(int chatId) {
+    if (_skillsChanged(chatId)) return true;
+    final chat = _chats[chatId];
+    return chat != null &&
+        _typedOf(chat) != null &&
+        _summarizedSince(chatId) != null;
+  }
+
+  /// Whether what [chatId]'s session is typed ([_typedOf]) changed since
+  /// it went in: its hash isn't the chat's. A summary alone changes
+  /// nothing of it ([_owesSkills]).
+  bool _skillsChanged(int chatId) {
     final chat = _chats[chatId];
     if (chat == null) return false;
     final typed = _typedOf(chat);
-    return typed != null &&
-        (chat.skillsHash != typed.hash || _summarizedSince(chatId) != null);
+    return typed != null && chat.skillsHash != typed.hash;
   }
 
   /// The summary [chatId]'s live agent had since its role last went in,
@@ -6016,6 +6075,40 @@ final class AgentService {
     if (at == null) return null;
     final answered = int.tryParse(labels[LaunchRecipe.roleAfterLabel] ?? '');
     return answered != null && answered >= at ? null : summarized;
+  }
+
+  /// Labels chat [chatId]'s live agent summarized at [at], the time of its
+  /// transcript's compaction line, for an agent that takes its role as text
+  /// and whose hooks tell no summary ([AgentProgram.hookTellsSummary]), as
+  /// Antigravity's, which runs none (S259): its role goes again, as a
+  /// Cursor hook's label sends Cursor's ([_summarizedSince]). A line no
+  /// newer than the label its terminal holds leaves it, so a line read
+  /// again labels nothing.
+  Future<void> summarizedAt(int chatId, DateTime at) async {
+    final chat = _chats[chatId];
+    final program = chat == null ? null : programOf(chat.agentKind);
+    if (program == null ||
+        !program.takesRoleAsText ||
+        program.hookTellsSummary) {
+      return;
+    }
+    final view = _liveAgentOf(chatId);
+    if (view == null) return;
+    final ms = at.millisecondsSinceEpoch;
+    final labels = gateway.terminals[view.id]?.labels ?? const {};
+    final labelled = int.tryParse(
+      labels[LaunchRecipe.summarizedLabel] ?? '',
+    );
+    if (labelled != null && labelled >= ms) return;
+    try {
+      await _hc(
+        () => gateway.label(view.id, {
+          LaunchRecipe.summarizedLabel: '$ms',
+        }),
+      );
+    } on Object catch (error) {
+      _log('could not label chat $chatId\'s summary: $error');
+    }
   }
 
   /// Types into [chatId]'s agent what its session lacks ([_typedOf]):
@@ -8672,10 +8765,13 @@ final class AgentService {
           : 'resuming chat $chatId\'s session $session',
     );
     // Started fresh, a Cursor session is given its role as its first
-    // message, ahead of all its line holds (other-agents/p8 B).
-    final roleHash = fresh ? _roleHashAtStart(chat.agentKind, body) : null;
-    if (roleHash != null) {
-      final note = roleNote(body!);
+    // message, ahead of all its line holds (other-agents/p8 B), and an
+    // Antigravity one its skills with it (S259).
+    final held = fresh
+        ? _heldAtStart(chat.agentKind, body: body, skills: skills)
+        : null;
+    if (held != null) {
+      final note = held.note;
       await _hold(chatId, note, place: _takePlace(chatId, note, first: true));
     }
     // What it runs on and as from here, in its terminal's own write: on
@@ -8691,7 +8787,7 @@ final class AgentService {
         roleBody: body,
         tokenHash: tokenHashOf(token),
         skillsHash: fresh
-            ? (skills == null ? roleHash : TaughtSkills.hashOf(skills))
+            ? _hashAtStart(chat.agentKind, body: body, skills: skills)
             : chat.skillsHash,
         leftOutHash: leaving.leftOut.hash,
         role: taking == null ? chat.role : taking.role,

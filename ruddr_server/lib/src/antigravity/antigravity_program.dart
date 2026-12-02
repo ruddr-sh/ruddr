@@ -1,0 +1,294 @@
+import 'dart:convert';
+
+import '../agents/agent_program.dart';
+import '../agents/effort_slugs.dart';
+import '../agents/left_out.dart';
+import '../agents/outside_sessions.dart';
+import '../agents/settings_file.dart';
+import '../agents/shortcut_part.dart';
+import '../generated/protocol.dart';
+import '../machine/provider_accounts.dart' show AccountPart;
+import '../machine/system_reader.dart';
+import '../projects/agent_keeps.dart';
+import '../transcripts/adapter.dart';
+import '../transcripts/chat_work.dart';
+import '../transcripts/launch_reads.dart';
+import 'antigravity_adapter.dart';
+import 'antigravity_dialog.dart';
+import 'antigravity_reads.dart';
+import 'antigravity_sessions.dart';
+import 'antigravity_settings.dart';
+import 'antigravity_shortcuts.dart';
+import 'antigravity_usage.dart';
+
+/// Antigravity behind the agents' contract (S259; other-agents.md, What
+/// each agent offers): its CLI, `agy`, in a terminal in hc as the others
+/// run. Nothing of Ruddr's is in its home (S259's answer, Q1 B): it takes
+/// its role and Ruddr's skills as text, its first message and again after
+/// each compaction. It runs no hook of Ruddr's (Q2 A): it tells hc its
+/// state itself, its Allow? is its own dialog, and a status line of its
+/// session's alone, which its launch names, labels its terminal with its
+/// conversation. Its launches update it in the background, as yours do
+/// (Q3 A).
+final class AntigravityProgram extends AgentProgram {
+  const AntigravityProgram();
+
+  @override
+  AgentKind get kind => AgentKind.antigravity;
+
+  @override
+  String get name => 'Antigravity';
+
+  @override
+  String get productName => 'Antigravity CLI';
+
+  /// Simple Icons 16.39's Google Gemini mark (CC0), which has none of
+  /// Antigravity's own.
+  @override
+  String get mark => _mark;
+
+  // 1. Launch and resume.
+
+  @override
+  String get command => 'agy';
+
+  @override
+  int get latestLaunch => 1;
+
+  /// Its status line for its session alone, `--settings`, which agy never
+  /// saves (S259's probe): `hooks/antigravity/statusline.sh`, given the
+  /// conversation it resumes; its model at its effort, one slug
+  /// ([EffortSlugs.slugOf]), which a launch doesn't save as your default;
+  /// and the conversation it resumes.
+  @override
+  List<String> launchArgv(LaunchAsked asked) {
+    final (
+      :hooksDirectory,
+      :model,
+      :effort,
+      permissionMode: _,
+      :session,
+      cwd: _,
+      instructions: _,
+      quiet: _,
+      skillsText: _,
+      leftOut: _,
+      hooksSettings: _,
+    ) = asked;
+    final statusLine = [
+      _quoted('$hooksDirectory/$statusLineScript'),
+      ?session,
+    ].join(' ');
+    return [
+      command,
+      '--settings',
+      jsonEncode({
+        'statusLine': {'type': 'command', 'command': statusLine},
+      }),
+      if (model != null) ...['--model', EffortSlugs.slugOf(model, effort)],
+      if (session != null) ...['--conversation', session],
+    ];
+  }
+
+  /// The script its status line runs, in the hooks' folder.
+  static const statusLineScript = 'antigravity/statusline.sh';
+
+  /// The agent its status line runs your own for, agy's, from its settings
+  /// (`ruddr hook statusline`), as Cursor's launch names Cursor for its
+  /// hooks.
+  @override
+  Map<String, String> launchEnv(LeftOut leftOut) => const {
+    AgentProgram.agentKindVariable: 'antigravity',
+  };
+
+  /// [word] as one word of a shell's command line.
+  static String _quoted(String word) => "'${word.replaceAll("'", "'\\''")}'";
+
+  @override
+  ({String? model, String? effort, String? permissionMode}) choicesIn(
+    List<String> argv,
+  ) {
+    for (var i = 0; i + 1 < argv.length; i++) {
+      if (argv[i] != '--model') continue;
+      final (:model, :effort) = EffortSlugs.split(argv[i + 1]);
+      return (model: model, effort: effort, permissionMode: null);
+    }
+    return (model: null, effort: null, permissionMode: null);
+  }
+
+  // 2. Its role and Ruddr's skills.
+
+  @override
+  LeftOut leftOutOf(AgentRole role) => const LeftOut();
+
+  /// Its role is its conversation's first message, and goes again after
+  /// each compaction (S259's answer, Q1 B), as Cursor's does: no file of
+  /// its own reaches its session alone.
+  @override
+  bool get takesRoleAsText => true;
+
+  /// Ruddr's skills go as text, as Codex's do, with its role
+  /// (S259's answer 1, A): it has no plugin its session alone loads.
+  @override
+  bool get takesSkillsAsText => true;
+
+  // 3. Its transcript, read live.
+
+  @override
+  TranscriptAdapter adapter({bool wholeToolText = false}) =>
+      const AntigravityAdapter();
+
+  /// Nothing read yet: its steps name no file a call wrote apart from its
+  /// arguments.
+  @override
+  LineWork? workOf(String line) => null;
+
+  @override
+  ChoicesReader choicesReader() => AntigravityChoices();
+
+  @override
+  bool get versionOnEveryLine => false;
+
+  @override
+  BackgroundReader backgroundReaderOf(String path) => NoBackground(path);
+
+  @override
+  bool get marksCompactionTrigger => false;
+
+  // 4. Its state, where its transcript is, and how it stops.
+
+  /// Its newest progress note in the turn, the words of a step of its
+  /// model's that calls a tool, which its transcript labels so
+  /// (AntigravityAdapter; other-agents.md, part 4, as Codex's): it reports
+  /// hc its state alone while it works (S259's live run).
+  @override
+  StepWords get stepWords => StepWords.progressNotes;
+
+  /// Its status line names its model by its name alone; its transcript
+  /// names the slug it runs on ([AntigravityChoices]).
+  @override
+  bool get labelsRunsOn => false;
+
+  /// `~/.gemini/antigravity-cli`.
+  @override
+  String? homeIn(Map<String, String> environment, String? home) =>
+      home == null ? null : '$home/.gemini/antigravity-cli';
+
+  @override
+  SessionStore sessionsIn(String home, SystemReader processes) =>
+      AntigravitySessions(home, processes);
+
+  @override
+  bool get recordsRuns => false;
+
+  /// Its status line labels its terminal with its conversation
+  /// (`ruddr.s.<id>`), as Claude's SessionStart hook labels Claude's.
+  @override
+  bool get labelsItsSession => true;
+
+  @override
+  FolderKeeps? folderKeepsIn(
+    Map<String, String> environment,
+    String? home, {
+    int? userId,
+    void Function(String message)? log,
+  }) => null;
+
+  // 5. Its asks, and whether its limit asks a question.
+
+  /// What its own mode doesn't run asks on its own dialog, which agy tells
+  /// hc as a permission it's blocked on, so its Allow? is that dialog's
+  /// card, answered by its keys ([dialogAnswer]; other-agents/p12 A).
+  @override
+  bool get hasAllowHook => true;
+
+  /// Its dialog's keys, read off the options its [screen] shows
+  /// ([AntigravityDialog]); a deny's [reason] goes after them, at the
+  /// question it asks then, or an empty line to skip it.
+  @override
+  ({List<String> keys, String? words})? dialogAnswer({
+    required bool allow,
+    required String screen,
+    String? reason,
+  }) => switch (const AntigravityDialog().keyOn(screen, allow: allow)) {
+    final key? => (keys: [key], words: allow ? null : reason?.trim() ?? ''),
+    null => null,
+  };
+
+  // 6. Its commands.
+
+  @override
+  bool get compactsWhenIdle => false;
+
+  /// Its `/compact` takes its focus (S259's probe).
+  @override
+  bool get compactTakesFocus => true;
+
+  /// A call you deny on its dialog gets no result, nor its turn an end:
+  /// agy writes no step for it (S259's probe).
+  @override
+  bool get transcriptEndsEveryCall => false;
+
+  @override
+  String compactLine(String focus) =>
+      focus.isEmpty ? '/compact' : '/compact $focus';
+
+  /// None: a typed `/model` saves your default model (S259's probe), so a
+  /// pick goes in as a relaunch ([picksByRelaunch]).
+  @override
+  List<PickStep> pickSteps(({String model, String effort}) pick) => const [];
+
+  /// Its launch names the model with its effort (`--model <slug>`) and
+  /// saves nothing of yours, so a pick goes in as a relaunch at its rest,
+  /// its conversation resumed on it, as Cursor's does.
+  @override
+  bool get picksByRelaunch => true;
+
+  // 7. Its models and their efforts.
+
+  @override
+  AgentSettings settingsIn(
+    String? home, {
+    void Function(String message)? log,
+  }) => const AntigravitySettings();
+
+  @override
+  bool get windowInSettings => false;
+
+  // 8. Its usage windows.
+
+  /// Its `/usage`, by model group (AntigravityAccount).
+  @override
+  AccountPart get account => const AntigravityAccount();
+
+  // 9. Its version and log in.
+
+  /// Its login's token, `antigravity-oauth-token`, in its home.
+  @override
+  String loginFileIn(String home) => '$home/antigravity-oauth-token';
+
+  @override
+  String get loginHow => 'Run `agy` in a terminal and follow its login link';
+
+  // 12. Its skills and commands.
+
+  /// Its `/skills` (AntigravityShortcuts).
+  @override
+  ShortcutPart get shortcuts => const AntigravityShortcuts();
+
+  /// Its `/model` and `/effort`, whose pickers are in its terminal, and
+  /// whose choice saves your default: its card picks for it (picker.md).
+  @override
+  Set<String> keptCommands(String? version) => const {'model', 'effort'};
+
+  @override
+  Set<String> get cardCommands => const {'model', 'effort'};
+}
+
+const _mark =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="'
+    'M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55'
+    'Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 '
+    '0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 '
+    '0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81'
+    '"/></svg>';

@@ -63,6 +63,7 @@ import 'package:ruddr_server/src/claude/claude_sessions.dart';
 import '../test/contract/support/kit.dart';
 import 'live/accounts.dart';
 import 'live/agents.dart';
+import 'live/hooks.dart' show statusLineInput;
 import 'live/into_kit.dart';
 import 'live/owner_settings.dart';
 import 'live/session.dart';
@@ -213,7 +214,10 @@ Future<int> liveRun(List<String> agents, Options options) async {
   var keep = false;
   try {
     // Each agent's CLI, once, before any recording: what the run launches,
-    // reads the version of and stamps its kit by.
+    // reads the version of and stamps its kit by. For one whose CLI updates
+    // itself (Kit.updatesItself), a copy of it, made before anything runs
+    // it, and run in a home whose update it checked just now
+    // (LiveAgent.ownCli, LiveAgent.talkHome): the installed one never runs.
     final clis = <String, ({Kit kit, String cli, String installed})>{};
     for (final agent in agents) {
       if (options.only.contains('trust') &&
@@ -224,22 +228,30 @@ Future<int> liveRun(List<String> agents, Options options) async {
         return 64;
       }
       final kit = Kit.read(Directory('${options.kits}/$agent'));
-      final cli = Kit.resolve(kit.program);
-      if (cli == null) {
+      final resolved = Kit.resolve(kit.program);
+      if (resolved == null) {
         stderr.writeln(
           '$agent: no ${kit.program} on your PATH, nor in '
           '~/.local/bin: is it installed?',
         );
         return 69;
       }
-      final installed = kit.installed(cli: cli);
+      final live = LiveAgent.named(agent);
+      final own = '${scratch.path}/$agent';
+      final cli = await live.ownCli?.call(own, resolved) ?? resolved;
+      String? versionHome;
+      if (live.talkHome case final talkHome? when kit.updatesItself) {
+        versionHome = '$own/version-home';
+        await talkHome(versionHome, Platform.environment['HOME']!);
+      }
+      final installed = kit.installed(cli: cli, home: versionHome);
       if (installed == null) {
         stderr.writeln(
           '$agent: $cli: ${kit.versionCommand.join(' ')} names no version',
         );
         return 69;
       }
-      stdout.writeln('$agent: $cli, $installed');
+      stdout.writeln('$agent: $resolved, $installed');
       clis[agent] = (kit: kit, cli: cli, installed: installed);
     }
     final runs = <String, _Run>{};
@@ -400,7 +412,9 @@ Future<int> liveRun(List<String> agents, Options options) async {
 }
 
 /// Records [agent]'s live run, of [cli], into [run], its raw recordings
-/// in [scratch]'s `raw`; whether it went through.
+/// in [scratch]'s `raw`; whether it went through. [cli] is the copy of an
+/// agent whose launches may replace the CLI they run from
+/// (LiveAgent.ownCli), made before its version was read.
 Future<bool> _record(
   String agent,
   Kit kit,
@@ -561,21 +575,27 @@ Map<String, String> hidesOf(
     'serverName': 'SOME-PC',
     'installationId': '00000000-0000-0000-0000-000000000000',
   };
-  void walk(Object? value) {
+  // Antigravity's account, as its status line's input names it (S259),
+  // which its banner shows on every screen: by a stand-in no reader takes
+  // for an email.
+  const banner = {'email': 'someone', 'plan_tier': 'Some Plan'};
+  void walk(Object? value, [Map<String, String> named = own]) {
     switch (value) {
       case final Map map:
         for (final MapEntry(:key, :value) in map.entries) {
-          if (own[key] case final standIn? when value is String) {
+          if (named[key] case final standIn? when value is String) {
             if (value.length >= 4) hides[value] = standIn;
           } else {
-            walk(value);
+            walk(value, named);
           }
         }
       case final List list:
-        list.forEach(walk);
+        for (final each in list) {
+          walk(each, named);
+        }
       case final String text when text.startsWith('{'):
         try {
-          walk(jsonDecode(text));
+          walk(jsonDecode(text), named);
         } on FormatException {
           // Not JSON.
         }
@@ -583,6 +603,9 @@ Map<String, String> hidesOf(
   }
 
   final accounts = Directory('$raw/accounts');
+  // And Antigravity's status line's input, which names its account.
+  final statusLine = File('$raw/session/hooks/$statusLineInput');
+  if (statusLine.existsSync()) walk(statusLine.readAsStringSync(), banner);
   if (accounts.existsSync()) {
     for (final file in accounts.listSync().whereType<File>()) {
       for (final line in file.readAsLinesSync()) {

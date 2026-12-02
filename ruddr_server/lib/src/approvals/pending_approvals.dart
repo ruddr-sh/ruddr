@@ -70,8 +70,11 @@ List<ApprovalRequest> approvalsOf(
   final from = dialogFrom(terminal, dialogAfter);
   if (from == null || now.isBefore(from)) return const [];
   final status = terminal.status!;
+  // Its words, `approve <tool>: <what>`, as Claude's and Cursor's say them,
+  // or `Approve …`, as Antigravity's own say them (S259).
   final action = RegExp(
     r'^approve ([^:]+):\s*(.*)$',
+    caseSensitive: false,
   ).firstMatch(status.msg ?? '');
   return [
     ApprovalRequest(

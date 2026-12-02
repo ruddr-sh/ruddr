@@ -83,9 +83,25 @@ final class ItemEntry extends TranscriptEntry {
     this.startsTurn = false,
     this.typedIn = false,
     this.sentAs,
+    this.endsTurn = false,
+    this.callsInTranscript = false,
   });
 
   final ChatItem item;
+
+  /// Whether the call ids its items carry are its transcript's alone, as
+  /// Antigravity's, made of its steps' indices, which start again in each
+  /// conversation (S259, round 2): a reader that knows which transcript its
+  /// line is in gives each its transcript's key after it ([inTranscript]),
+  /// so a result answers its own conversation's call, never another's.
+  final bool callsInTranscript;
+
+  /// Whether its line ends its turn as it draws [item] (S259), as
+  /// Antigravity's reply does: a planner's step that calls no tool, its
+  /// executor's normal completion, with no line of its own for the end.
+  /// [turnEndIn] reads it as a [TurnFinished] at [item]'s time, on its
+  /// [failure] when it tells one.
+  final bool endsTurn;
 
   /// The message its line is, as its agent's own queue recorded it, when
   /// it is one that went in (S220): yours, another agent's, or a
@@ -141,6 +157,8 @@ final class ItemEntry extends TranscriptEntry {
     startsTurn: startsTurn,
     typedIn: typedIn ?? this.typedIn,
     sentAs: sentAs,
+    endsTurn: endsTurn,
+    callsInTranscript: callsInTranscript,
   );
 
   /// This entry, drawing [after] after its item.
@@ -157,6 +175,8 @@ final class ItemEntry extends TranscriptEntry {
     startsTurn: startsTurn,
     typedIn: typedIn,
     sentAs: sentAs,
+    endsTurn: endsTurn,
+    callsInTranscript: callsInTranscript,
   );
 
   /// This entry, its line the message [sentAs] in its agent's own queue
@@ -174,6 +194,8 @@ final class ItemEntry extends TranscriptEntry {
     startsTurn: startsTurn,
     typedIn: typedIn,
     sentAs: sentAs,
+    endsTurn: endsTurn,
+    callsInTranscript: callsInTranscript,
   );
 
   /// A call that runs no command of its own, as a Codex `exec` script that
@@ -196,14 +218,29 @@ final class ItemEntry extends TranscriptEntry {
 
 /// [entry], read from the line that starts at [offset] in transcript [key]:
 /// a [ItemEntry.placed] item takes that place after its id, as a line too
-/// large to read takes it for its stub's (S105).
+/// large to read takes it for its stub's (S105); and its call ids take
+/// [key], as [inTranscript] gives it.
 TranscriptEntry placedAt(TranscriptEntry entry, String key, int offset) =>
-    switch (entry) {
-      ItemEntry(placed: true, :final item) => entry.drawing(
-        item.copyWith(id: '${item.id}@$key@$offset'),
+    switch (inTranscript(entry, key)) {
+      final ItemEntry entry when entry.placed => entry.drawing(
+        entry.item.copyWith(id: '${entry.item.id}@$key@$offset'),
       ),
-      _ => entry,
+      final entry => entry,
     };
+
+/// [entry], read from transcript [key]: an
+/// [ItemEntry.callsInTranscript] entry's call ids, its calls' and its
+/// results', each with [key] after it, so they're its transcript's alone.
+TranscriptEntry inTranscript(TranscriptEntry entry, String key) {
+  if (entry is! ItemEntry || !entry.callsInTranscript) return entry;
+  ChatItem called(ChatItem item) => switch (item.toolCallId) {
+    final call? => item.copyWith(toolCallId: '$call@$key'),
+    null => item,
+  };
+  return entry.drawing(called(entry.item)).followedBy([
+    for (final each in entry.after) called(each),
+  ]);
+}
 
 /// The images a message of yours holds, as its line tells them (S72): its
 /// [words] alone, and for each image, in order, the path its line names, as
@@ -282,6 +319,20 @@ final class TurnFinished extends TranscriptEntry {
   /// `task_complete` with an `error`.
   final TurnFailure? failure;
 }
+
+/// The turn's end [entry] tells, the one place every reader asks (S259): a
+/// [TurnFinished] as it is, or the end of an [ItemEntry] whose line ends
+/// its turn as it draws its item ([ItemEntry.endsTurn]), at its item's
+/// time, on its failure; null for an entry that ends none. A reader takes
+/// such an item and its end both, the item first.
+TurnFinished? turnEndIn(TranscriptEntry entry) => switch (entry) {
+  TurnFinished() => entry,
+  ItemEntry(endsTurn: true, :final item, :final failure) => TurnFinished(
+    at: item.at,
+    failure: failure,
+  ),
+  _ => null,
+};
 
 /// A turn stopped short, with no turn end of its own (S82): Codex's
 /// `event_msg/turn_aborted`, as its interrupt writes it (codex/

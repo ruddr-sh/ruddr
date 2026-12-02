@@ -31,6 +31,10 @@ final class ClaudeAdapter implements TranscriptAdapter {
       (line.contains('"type":"user"') && !line.contains('"tool_result"')) ||
       (line.contains('"type":"assistant"') && line.contains('"type":"text"'));
 
+  /// Its id, as its line writes it.
+  @override
+  String lineMarkOf(String itemId) => itemId;
+
   /// Its `version`, which nearly every line carries (S147).
   @override
   VersionNamed? versionOf(String line) {

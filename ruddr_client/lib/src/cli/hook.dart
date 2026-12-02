@@ -24,7 +24,11 @@ import 'command.dart';
 ///   its token tell, while it runs your own status line, the one Claude
 ///   would pick, with the same input, byte for byte, and prints what it
 ///   printed and ends as it did: the line shows as before, with the server
-///   away too.
+///   away too. Antigravity's status line calls it too
+///   (`hooks/antigravity/statusline.sh`, S259), in an agent whose
+///   `RUDDR_AGENT_KIND` names it: there it sends the server nothing, as
+///   that script tells its session itself, and runs your own status line,
+///   the one agy's settings set.
 final class HookCommand extends RuddrFamily {
   HookCommand(super.context) {
     action(
@@ -125,26 +129,15 @@ Future<void> _send(Map<String, String> environment, String line) async {
 /// line [input] tells of: the project's local settings', the project's,
 /// then yours, in `CLAUDE_CONFIG_DIR`, else `~/.claude`, the first that
 /// names one, its project the input's `workspace.project_dir`, else its
-/// `cwd`. Null for none, or one in no settings that can be read.
+/// `cwd`. In an Antigravity agent, as `RUDDR_AGENT_KIND` names it, agy's
+/// alone: its settings', `~/.gemini/antigravity-cli/settings.json` (S259).
+/// Null for none, or one in no settings that can be read.
 String? yourStatusLine(Map<String, String> environment, String input) {
-  final project = switch (_json(input)) {
-    {'workspace': {'project_dir': final String folder}}
-        when folder.isNotEmpty =>
-      folder,
-    {'cwd': final String folder} when folder.isNotEmpty => folder,
-    _ => null,
-  };
-  final config = switch (environment['CLAUDE_CONFIG_DIR']) {
-    final set? when set.isNotEmpty => set,
-    _ => '${environment['HOME'] ?? ''}/.claude',
-  };
-  for (final settings in [
-    if (project != null) ...[
-      '$project/.claude/settings.local.json',
-      '$project/.claude/settings.json',
-    ],
-    '$config/settings.json',
-  ]) {
+  final home = environment['HOME'] ?? '';
+  for (final settings in switch (environment['RUDDR_AGENT_KIND']) {
+    'antigravity' => ['$home/.gemini/antigravity-cli/settings.json'],
+    _ => _claudeSettings(environment, input),
+  }) {
     final String text;
     try {
       text = File(settings).readAsStringSync();
@@ -158,6 +151,29 @@ String? yourStatusLine(Map<String, String> environment, String input) {
     }
   }
   return null;
+}
+
+/// The settings Claude reads its status line from for the session the line
+/// [input] tells of, first first ([yourStatusLine]).
+List<String> _claudeSettings(Map<String, String> environment, String input) {
+  final project = switch (_json(input)) {
+    {'workspace': {'project_dir': final String folder}}
+        when folder.isNotEmpty =>
+      folder,
+    {'cwd': final String folder} when folder.isNotEmpty => folder,
+    _ => null,
+  };
+  final config = switch (environment['CLAUDE_CONFIG_DIR']) {
+    final set? when set.isNotEmpty => set,
+    _ => '${environment['HOME'] ?? ''}/.claude',
+  };
+  return [
+    if (project != null) ...[
+      '$project/.claude/settings.local.json',
+      '$project/.claude/settings.json',
+    ],
+    '$config/settings.json',
+  ];
 }
 
 Object? _json(String text) {

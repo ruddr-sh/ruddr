@@ -77,11 +77,14 @@ Future<void> recordShortcuts(
       '.claude/skills/probe-user/SKILL.md',
       '.agents/skills/probe-user/SKILL.md',
       '.cursor/skills/probe-user/SKILL.md',
+      '.gemini/config/skills/probe-user/SKILL.md',
     ]) {
       final file = File('${home.path}/$path');
       await file.parent.create(recursive: true);
       await file.writeAsString(_user);
     }
+    // Its login there, for an agent that finds it under its home alone.
+    await agent.talkHome?.call(home.path, Platform.environment['HOME']!);
     final recorder = '${Directory.current.path}/tool/live/record_process.dart';
     final lists = ShortcutLists(
       programs: {
