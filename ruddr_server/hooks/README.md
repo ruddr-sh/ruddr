@@ -196,6 +196,15 @@ Neither jq nor GNU's `date` is on every machine, macOS's among them
 hooks hand what they read to the server as it came, which parses it and
 stamps the time. What one reads of a JSON before that, as a session's id,
 it reads with what POSIX sh has, through `json.sh`'s `field`; the only
-`date` it calls is `date +%s`, which every `date` writes.
+`date` it calls is `date +%s`, which every `date` writes. Cursor's launch
+and hooks can't wait for the server, as their lines' times order them in
+its transcript among its store's (S276): they read and stamp on the Node
+Cursor's CLI carries, beside it, through `../cursor/hook.mjs`, each time
+to the millisecond, as before; a shell command's id they read through
+`field` too. The launch finds that Node beside the CLI it runs and names
+it to the hooks by its full path, `RUDDR_CURSOR_NODE`; an agent launched
+before it named one gives its hooks the Node it runs on, its process's
+program, which Linux's `/proc` tells (`cursor/node.sh`). No hook looks on
+PATH for it.
 
-Dependencies: `sh`, `sed`, `grep`, `tail`, `wc`, `cut`, `hc` and the agents' CLI; Cursor's hooks also `jq` and GNU's `date`, and Node, the one Cursor's CLI carries; `start-core.sh` also `busctl`.
+Dependencies: `sh`, `sed`, `grep`, `tail`, `wc`, `cut`, `hc` and the agents' CLI; Cursor's launch and hooks also `readlink`, `cksum`, `mkfifo`, `awk`, `base64` and Node, the one Cursor's CLI carries; `start-core.sh` also `busctl`.

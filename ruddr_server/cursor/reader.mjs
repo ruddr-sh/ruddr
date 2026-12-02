@@ -44,6 +44,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { chatFolderOf } from './chat_store.mjs';
 import { readLines } from './conversation.mjs';
+import { runs } from './runs.mjs';
 
 const poll = 2000;
 
@@ -242,17 +243,6 @@ function watchHookLines() {
     });
   } catch {
     hookWatcher = null;
-  }
-}
-
-// Whether process [pid] still runs.
-function runs(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    // One that runs as another user still runs.
-    return error?.code === 'EPERM';
   }
 }
 

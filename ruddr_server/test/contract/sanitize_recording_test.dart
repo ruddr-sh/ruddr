@@ -567,4 +567,67 @@ void main() {
       });
     },
   );
+
+  test(
+    'Given Cursor\'s stop hook\'s input (S276): its conversation, generation, model, status, tokens, folders and your email, '
+    'when it is sanitized as a hook\'s, '
+    'then it keeps its event, its generation, its model and its tokens alone, which its hook reads.',
+    () {
+      final sanitized = sanitizer.hook({
+        'conversation_id': 'c0ffee00-0000-4000-8000-000000000008',
+        'generation_id': 'g1',
+        'model': 'gpt-5.6-luna-low',
+        'status': 'completed',
+        'loop_count': 0,
+        'input_tokens': 19560,
+        'output_tokens': 92,
+        'cache_read_tokens': 9672,
+        'cache_write_tokens': 9882,
+        'session_id': 'c0ffee00-0000-4000-8000-000000000008',
+        'hook_event_name': 'stop',
+        'cursor_version': '2026.11.22-e9042b2',
+        'workspace_roots': ['/home/madeup/work'],
+        'user_email': 'owner@example.com',
+        'transcript_path': null,
+      });
+
+      expect(sanitized, {
+        'hook_event_name': 'stop',
+        'generation_id': 'g1',
+        'model': 'gpt-5.6-luna-low',
+        'input_tokens': 19560,
+        'output_tokens': 92,
+        'cache_read_tokens': 9672,
+        'cache_write_tokens': 9882,
+      });
+    },
+  );
+
+  test(
+    'Given Cursor\'s input to its hook as a shell command is about to run (S276): its command, folder, tool call, folders and your email, '
+    'when it is sanitized as a hook\'s, '
+    'then it keeps its event and its tool call alone, which its hook reads.',
+    () {
+      final sanitized = sanitizer.hook({
+        'conversation_id': 'c0ffee00-0000-4000-8000-000000000008',
+        'generation_id': 'g1',
+        'model': 'gpt-5.6-luna',
+        'command': 'ls -1 | wc -l',
+        'cwd': '/home/madeup/work',
+        'sandbox': false,
+        'tool_use_id': 'c1',
+        'session_id': 'c0ffee00-0000-4000-8000-000000000008',
+        'hook_event_name': 'beforeShellExecution',
+        'cursor_version': '2026.11.22-e9042b2',
+        'workspace_roots': ['/home/madeup/work'],
+        'user_email': 'owner@example.com',
+        'transcript_path': null,
+      });
+
+      expect(sanitized, {
+        'hook_event_name': 'beforeShellExecution',
+        'tool_use_id': 'c1',
+      });
+    },
+  );
 }

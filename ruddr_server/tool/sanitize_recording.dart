@@ -509,9 +509,11 @@ String event(String line) {
 }
 
 /// A hook's input, as the hooks read it: its event, its tool, and its
-/// tool's input, which Allow?'s card and a question's decisions show; and
-/// a session's start's session, transcript and source, which its labels
-/// name (on-session-start.sh).
+/// tool's input, which Allow?'s card and a question's decisions show; a
+/// session's start's session, transcript and source, which its labels
+/// name (on-session-start.sh); Cursor's stop's generation, model and
+/// tokens, which its lines tell, and its shell command's tool call, by
+/// which it marks the command on its way (S276; cursor/on-event.sh).
 Map<String, Object?> hook(Object? input) {
   if (input is! Map) {
     throw const FormatException('a hook\'s input is an object');
@@ -521,11 +523,19 @@ Map<String, Object?> hook(Object? input) {
       'hook_event_name',
       'tool_name',
       'tool_input',
-      if (input['hook_event_name'] == 'SessionStart') ...[
-        'session_id',
-        'transcript_path',
-        'source',
-      ],
+      ...switch (input['hook_event_name']) {
+        'SessionStart' => ['session_id', 'transcript_path', 'source'],
+        'stop' => [
+          'generation_id',
+          'model',
+          'input_tokens',
+          'output_tokens',
+          'cache_read_tokens',
+          'cache_write_tokens',
+        ],
+        'beforeShellExecution' || 'afterShellExecution' => ['tool_use_id'],
+        _ => const <String>[],
+      },
     ])
       if (input.containsKey(key)) key: input[key],
   };

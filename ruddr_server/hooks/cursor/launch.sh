@@ -36,6 +36,11 @@
 #   done, hc's status is `working` while Cursor starts, and Cursor starts.
 # - It's ready once its first title comes (`ready.sh`), whose watcher
 #   follows hc's events before Cursor starts, so no title goes by unseen.
+# - What it writes of its own, its lines and its label's time, each to the
+#   millisecond, is Node's, the one Cursor's CLI carries (`node.sh`), as
+#   neither jq nor GNU's `date` is on every machine (S276). Its hooks run
+#   it by its full path, which it names them in RUDDR_CURSOR_NODE, as they
+#   never look on PATH.
 #
 # RUDDR_CURSOR_CLI names another CLI, for tests; else `cursor-agent`, as
 # your PATH finds it. RUDDR_LOGIN_EVERY is how often a logged-out launch
@@ -44,9 +49,13 @@ set -u
 here=$(cd "$(dirname "$0")" && pwd)
 cli=${RUDDR_CURSOR_CLI:-cursor-agent}
 
+. "$here/node.sh"
+cursor_node_beside "$cli"
+
 RUDDR_TTY=$(tty 2>/dev/null) || RUDDR_TTY=
 RUDDR_CURSOR_PID=$$
-export RUDDR_TTY RUDDR_CURSOR_PID
+RUDDR_CURSOR_NODE=$node
+export RUDDR_TTY RUDDR_CURSOR_PID RUDDR_CURSOR_NODE
 
 # Writes hc's status [state] to its terminal, as its hooks do theirs.
 status() {
@@ -85,15 +94,13 @@ export RUDDR_CURSOR_HOOK_LINES
 if [ -n "${HC_TERMINAL_ID:-}" ]; then
   "${RUDDR_HC:-hc}" label "$HC_TERMINAL_ID" \
     "ruddr.session=$id" "ruddr.transcript=$lines" "ruddr.source=$source" \
-    "ruddr.s.$id=$(jq -cn --arg p "$lines" --arg s "$source" --arg t "$(date +%s%3N)" \
-      '{path: $p, source: $s, at: ($t | tonumber)}')" >/dev/null 2>&1
+    "ruddr.s.$id=$(cursor_hook session "$lines" "$source" </dev/null 2>/dev/null)" \
+    >/dev/null 2>&1
 fi
 
-# Its reader, on Cursor's own Node, beside the CLI it runs, on the chats
-# Cursor keeps: under XDG_CONFIG_HOME's `cursor/` when that's set, else
-# `~/.cursor/` (probed 2026-11-27).
-resolved=$(readlink -f "$(command -v "$cli")" 2>/dev/null)
-node=${resolved%/*}/node
+# Its reader, on Cursor's own Node, beside the CLI it runs (`node.sh`),
+# on the chats Cursor keeps: under XDG_CONFIG_HOME's `cursor/` when that's
+# set, else `~/.cursor/` (probed 2026-11-27).
 chats=${XDG_CONFIG_HOME:+$XDG_CONFIG_HOME/cursor/chats}
 chats=${chats:-$HOME/.cursor/chats}
 reader=$here/../../cursor/reader.mjs
@@ -110,9 +117,7 @@ fi
 # takes, in the transcript before Cursor starts, so a handover reads it
 # whenever it comes, until a turn's stop names its own.
 if [ -n "$model" ]; then
-  at=$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)
-  jq -cn --arg m "$model" --arg at "$at" \
-    '{type: "runsOn", id: "launch:\($at)", at: $at, model: $m}' >>"$lines" 2>/dev/null
+  cursor_hook launched "$lines" "$model" </dev/null >/dev/null 2>&1
 fi
 
 # Logged out: its turn ends on the login, and it starts once the login is
@@ -120,9 +125,7 @@ fi
 auth=${XDG_CONFIG_HOME:-$HOME/.config}/cursor/auth.json
 if "$cli" status 2>/dev/null | grep -qx 'Not logged in'; then
   before=$(cksum "$auth" 2>/dev/null)
-  at=$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)
-  printf '{"type":"turnEnded","id":"login:%s","at":"%s","failure":"login"}\n' \
-    "$at" "$at" >>"$lines"
+  cursor_hook login "$lines" </dev/null >/dev/null 2>&1
   status error
   while [ "$(cksum "$auth" 2>/dev/null)" = "$before" ]; do
     sleep "${RUDDR_LOGIN_EVERY:-2}"

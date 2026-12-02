@@ -6,20 +6,22 @@ import 'package:test/test.dart';
 import 'hook_run.dart';
 
 /// The real `hooks/cursor/launch.sh`, run as a Cursor agent's terminal runs
-/// it, in hc terminal `t7`, with a fake Cursor CLI that records what it
-/// runs with, and the chat's transcript as it starts, and, asked for its
-/// status, says it's logged in, or `Not logged in` once [logOut] made it
-/// so; a fake `hc` that records its calls and plays the events given it
+/// it, in hc terminal `t7`, on a PATH of what a Mac has of what it calls
+/// alone, and no jq ([macTools]), with a fake Cursor CLI that records what
+/// it runs with, and the chat's transcript as it starts, and, asked for
+/// its status, says it's logged in, or `Not logged in` once [logOut] made
+/// it so; a fake `hc` that records its calls and plays the events given it
 /// ([fakeCommands]); a fake `tty` that names a file in place of its
-/// terminal; a fake `date` ([fakeDate]); and beside the CLI, the real
-/// Node [node] the reader runs on, or a fake one that records what its
-/// follower runs with and reads nothing. Its home, config and state
-/// folders are scratch ones of its own, removed after the test or group
-/// that made it (mechanics only).
+/// terminal; a `date` that writes the seconds alone ([macDate]); and beside
+/// the CLI, Cursor's own Node, on the run's clock, whose reader, unless
+/// [reads], records what its follower runs with and reads nothing
+/// ([cursorNodeIn]). Its home, config and state folders are scratch ones
+/// of its own, removed after the test or group that made it (mechanics
+/// only).
 final class CursorLaunch {
   CursorLaunch._(this.root);
 
-  static Future<CursorLaunch> create({String? node}) async {
+  static Future<CursorLaunch> create({bool reads = false}) async {
     final root = await Directory.systemTemp.createTemp('cursor-launch.');
     addTearDown(() => root.delete(recursive: true));
     final bin = await Directory('${root.path}/bin').create();
@@ -36,38 +38,29 @@ fi
 printf '%s\n' "$@" > "$PROBE_ROOT/argv"
 printf '%s' "$RUDDR_TTY" > "$PROBE_ROOT/tty"
 printf '%s' "$RUDDR_CURSOR_HOOK_LINES" > "$PROBE_ROOT/lines"
+printf '%s' "$RUDDR_CURSOR_NODE" > "$PROBE_ROOT/node"
 prev=
 for arg in "$@"; do
   [ "$prev" = --resume ] && chat=$arg
   prev=$arg
 done
-cp "$XDG_STATE_HOME/ruddr/cursor/$chat.jsonl" "$PROBE_ROOT/started-with" || true
+/bin/cp "$XDG_STATE_HOME/ruddr/cursor/$chat.jsonl" "$PROBE_ROOT/started-with" || true
 ''');
     final hc = File('${bin.path}/hc');
     await hc.writeAsString(fakeCommands);
-    // The Node beside Cursor's CLI: [node], or one that records what its
-    // follower runs and reads nothing.
-    if (node != null) {
-      await Link('${bin.path}/node').create(node);
-    } else {
-      await File('${bin.path}/node').writeAsString(
-        '#!/bin/sh\n'
-        'case " \$* " in *" --follow "*) '
-        'printf \'%s\\n\' "\$@" > "\$PROBE_ROOT/follower" ;; esac\n',
-      );
-    }
+    await cursorNodeIn(bin.path, readsNothing: !reads);
     final tty = File('${bin.path}/tty');
     await tty.writeAsString('#!/bin/sh\necho "\$PROBE_ROOT/terminal"\n');
     final date = File('${bin.path}/date');
-    await date.writeAsString(fakeDate);
+    await date.writeAsString(macDate);
     await Process.run('/bin/chmod', [
       '+x',
       cli.path,
       hc.path,
-      if (node == null) '${bin.path}/node',
       tty.path,
       date.path,
     ]);
+    await macSystem('${root.path}/system');
     return CursorLaunch._(root.path);
   }
 
@@ -87,16 +80,12 @@ cp "$XDG_STATE_HOME/ruddr/cursor/$chat.jsonl" "$PROBE_ROOT/started-with" || true
       File('$root/events').writeAsString(lines);
 
   /// Starts the launch with [arguments], Cursor's own, at [now]
-  /// milliseconds, [at] in ISO: its process, which ends once Cursor has.
-  Future<Process> start(
-    List<String> arguments, {
-    int now = 0,
-    String at = '1970-01-01T00:00:00.000Z',
-  }) => Process.start(
+  /// milliseconds: its process, which ends once Cursor has.
+  Future<Process> start(List<String> arguments, {int now = 0}) => Process.start(
     '/bin/sh',
     ['hooks/cursor/launch.sh', ...arguments],
     environment: {
-      'PATH': '$root/bin:/usr/bin:/bin',
+      'PATH': '$root/bin:$root/system',
       'HOME': '$root/home',
       'XDG_STATE_HOME': state,
       'XDG_CONFIG_HOME': '$root/config',
@@ -106,18 +95,13 @@ cp "$XDG_STATE_HOME/ruddr/cursor/$chat.jsonl" "$PROBE_ROOT/started-with" || true
       'RUDDR_LOGIN_EVERY': '0.05',
       'PROBE_ROOT': root,
       'PROBE_NOW': '$now',
-      'PROBE_AT': at,
     },
     includeParentEnvironment: false,
   );
 
   /// Runs the launch as [start] does, until Cursor has ended.
-  Future<void> run(
-    List<String> arguments, {
-    int now = 0,
-    String at = '1970-01-01T00:00:00.000Z',
-  }) async {
-    final process = await start(arguments, now: now, at: at);
+  Future<void> run(List<String> arguments, {int now = 0}) async {
+    final process = await start(arguments, now: now);
     final errors = process.stderr.transform(utf8.decoder).join();
     await process.stdout.drain<void>();
     final code = await process.exitCode;
@@ -147,6 +131,9 @@ cp "$XDG_STATE_HOME/ruddr/cursor/$chat.jsonl" "$PROBE_ROOT/started-with" || true
   /// The file of their lines Cursor's environment gave its hooks,
   /// RUDDR_CURSOR_HOOK_LINES.
   Future<String> hooksLines() => File('$root/lines').readAsString();
+
+  /// The Node Cursor's environment gave its hooks, RUDDR_CURSOR_NODE.
+  Future<String> hooksNode() => File('$root/node').readAsString();
 
   /// A copy of the chat's transcript as Cursor started.
   String get startedWith => '$root/started-with';

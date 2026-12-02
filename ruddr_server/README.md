@@ -306,7 +306,8 @@ your PATH or nvm's newest. `tool/test_server.sh` runs it too. Without it
 those tests fail, naming it. They run the reader on Cursor's own Node, the
 one beside the CLI its kit names, `agent`, found on your PATH, then in
 `~/.local/bin` and the usual places, through its link; where there's none
-they fail too, never skip.
+they fail too, never skip. So do the tests of Cursor's launch and hooks,
+which read and stamp on that Node (`cursor/hook.mjs`, S276).
 
 A test that starts the server as a process, here or in the app's
 `--tags server` tests, runs one executable, which `tool/test_server.sh`

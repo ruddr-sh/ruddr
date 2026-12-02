@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
+
+import 'cursor_kit.dart';
 
 /// The fake `hc` and `ruddr` of [HookRun] and the launch's
 /// (cursor_launch.dart): each call recorded in `calls` under PROBE_ROOT,
@@ -37,14 +40,12 @@ if sys.argv[1:2] == ['read']:
         sys.stdout.write(shown[min(count, len(shown) - 1)])
 ''';
 
-/// The fake `date`: an ISO time, PROBE_AT, when asked for UTC (`-u`), else
-/// PROBE_NOW, the milliseconds or seconds the caller asks for.
-const fakeDate =
-    '#!/bin/sh\n'
-    'if [ "\$1" = -u ]; then echo "\$PROBE_AT"; else echo "\$PROBE_NOW"; fi\n';
+/// The fake `date`: PROBE_NOW, the seconds the caller asks for.
+const fakeDate = '#!/bin/sh\necho "\$PROBE_NOW"\n';
 
 /// What the hooks call besides `hc`, `ruddr` and `date`, each of which a
-/// Mac has (S268): POSIX's tools, and no jq.
+/// Mac has (S268, S276): its system's tools, and no jq. Cursor's launch and
+/// hooks call Node too, the one Cursor's CLI carries ([cursorNodeIn]).
 const macTools = [
   'cat',
   'sed',
@@ -55,6 +56,14 @@ const macTools = [
   'mkdir',
   'rm',
   'sleep',
+  'dirname',
+  'readlink',
+  'cksum',
+  'mkfifo',
+  'ls',
+  'awk',
+  'tr',
+  'base64',
 ];
 
 /// Makes [folder] the system folder of a Mac's PATH, as the hooks call it:
@@ -80,28 +89,79 @@ else
 fi
 ''';
 
+/// The clock of Cursor's Node in a run, for `cursor/hook.mjs` (S276;
+/// mechanics only): `Date` reads PROBE_NOW, in milliseconds since the
+/// epoch, where the run gives one, else the time it is.
+const nodeClock = r'''
+const now = process.env.PROBE_NOW;
+if (now) {
+  const at = Number(now);
+  const Real = Date;
+  globalThis.Date = class extends Real {
+    constructor(...args) {
+      super(...(args.length === 0 ? [at] : args));
+    }
+
+    static now() {
+      return at;
+    }
+  };
+}
+''';
+
+/// Writes in [folder] the Node a run's Cursor carries beside its CLI
+/// (mechanics only): Cursor's own ([cursorNode]), on the run's clock
+/// ([nodeClock]) for `cursor/hook.mjs`; with [readsNothing], a reader
+/// (`cursor/reader.mjs`) that reads nothing, and records what its
+/// follower runs with in PROBE_ROOT's `follower`.
+Future<void> cursorNodeIn(String folder, {bool readsNothing = false}) async {
+  final node = cursorNode();
+  final clock = await File('$folder/clock.mjs').writeAsString(nodeClock);
+  // What its reader does: record its follower and read nothing, or read.
+  final reader = readsNothing
+      ? r'''case " $* " in *" --follow "*) printf '%s\n' "$@" > "$PROBE_ROOT/follower" ;; esac
+    exit 0'''
+      : "exec '$node' \"\$@\"";
+  final script = await File('$folder/node').writeAsString('''#!/bin/sh
+case " \$* " in
+  *"/reader.mjs "*)
+    $reader ;;
+esac
+exec '$node' --import '${clock.uri}' "\$@"
+''');
+  await Process.run('/bin/chmod', ['+x', script.path]);
+}
+
 /// hc's events for terminal [terminal], as `hc events --json --terminal`
 /// prints them, one JSON line each: its snapshot first, then each of
-/// [events], `(type, data)`, then a heartbeat (mechanics only).
-String hcEvents(String terminal, List<(String, Object?)> events) => [
-  jsonEncode({'channel': null, 'seq': 1, 'terminals': <Object?>[]}),
-  for (final (index, (type, data)) in events.indexed)
-    jsonEncode({
-      'jsonrpc': '2.0',
-      'method': 'event',
-      'params': {
-        'data': data,
-        'seq': index + 2,
-        'terminal': terminal,
-        'type': type,
-      },
-    }),
-  jsonEncode({
+/// [events], `(type, data)`, then a heartbeat; then, given [afterHeartbeat],
+/// each of those and a heartbeat again (mechanics only).
+String hcEvents(
+  String terminal,
+  List<(String, Object?)> events, {
+  List<(String, Object?)> afterHeartbeat = const [],
+}) {
+  var seq = 1;
+  String event(String type, Object? data) => jsonEncode({
+    'jsonrpc': '2.0',
+    'method': 'event',
+    'params': {'data': data, 'seq': ++seq, 'terminal': terminal, 'type': type},
+  });
+  String heartbeat() => jsonEncode({
     'jsonrpc': '2.0',
     'method': 'heartbeat',
-    'params': {'seq': events.length + 1},
-  }),
-].map((line) => '$line\n').join();
+    'params': {'seq': seq},
+  });
+  return [
+    jsonEncode({'channel': null, 'seq': seq, 'terminals': <Object?>[]}),
+    for (final (type, data) in events) event(type, data),
+    heartbeat(),
+    if (afterHeartbeat.isNotEmpty) ...[
+      for (final (type, data) in afterHeartbeat) event(type, data),
+      heartbeat(),
+    ],
+  ].map((line) => '$line\n').join();
+}
 
 /// Ruddr's real hooks, in `hooks/`, run as an agent runs them, with a
 /// fake `hc` and a fake `ruddr` that record their calls ([fakeCommands]),
@@ -116,10 +176,13 @@ final class HookRun {
   /// their full paths, [hc] and [cli], reach them. With [asOnAMac], the
   /// hooks' PATH holds what a Mac has of what they call alone ([macTools]),
   /// and no jq, and its `date` writes only what BSD's and GNU's both do,
-  /// the seconds, `date +%s`, and refuses anything else ([macDate]).
+  /// the seconds, `date +%s`, and refuses anything else ([macDate]). With
+  /// [cursor], Cursor's Node is installed, off the hooks' PATH as Cursor's
+  /// CLI is, at [node], on the run's clock ([cursorNodeIn]).
   static Future<HookRun> create({
     bool commandsOnPath = true,
     bool asOnAMac = false,
+    bool cursor = false,
   }) async {
     final root = await Directory.systemTemp.createTemp('hook-run.');
     addTearDown(() => root.delete(recursive: true));
@@ -134,6 +197,12 @@ final class HookRun {
     await date.writeAsString(asOnAMac ? macDate : fakeDate);
     await Process.run('/bin/chmod', ['+x', hc.path, ruddr.path, date.path]);
     if (asOnAMac) await macSystem('${root.path}/system');
+    if (cursor) {
+      final installed = await Directory(
+        '${root.path}/share/cursor-agent/versions/1',
+      ).create(recursive: true);
+      await cursorNodeIn(installed.path);
+    }
     return HookRun._(root.path, commands, asOnAMac: asOnAMac);
   }
 
@@ -154,6 +223,55 @@ final class HookRun {
   /// The file that stands for its agent's terminal.
   String get terminal => '$root/terminal';
 
+  /// Cursor's Node, as its install puts it beside its CLI, made with
+  /// [create]'s `cursor`.
+  String get node => '$root/share/cursor-agent/versions/1/node';
+
+  /// Starts Cursor's own process as its CLI execs it, once [create]'s
+  /// `cursor` made its Node ([node]): that Node on the `index.js` beside
+  /// it, which guards itself as Cursor does on Linux, through the native
+  /// addon of Cursor's own install ([cursorNode]), so its own user reads
+  /// nothing of it through `/proc` but its command line (probed
+  /// 2026-11-30), then waits. It's started once guarded, and stopped by its
+  /// pid after the test (mechanics only).
+  ///
+  /// Throws [StateError] where it can't guard itself.
+  Future<Process> startCursor() async {
+    final installed = File(node).parent.path;
+    final script = await File('$installed/index.js').writeAsString(r'''
+const { readdirSync } = require('node:fs');
+const folder = process.argv[2];
+const addon = readdirSync(folder).find((name) => /^merkle-tree-napi\..*\.node$/.test(name));
+if (!addon || !require(`${folder}/${addon}`).denySameUserMemoryAccess()) {
+  console.log('unguarded');
+  process.exit(1);
+}
+console.log('guarded');
+setInterval(() => {}, 1 << 30);
+''');
+    final cursor = await Process.start(
+      node,
+      [
+        script.path,
+        File(cursorNode()).parent.path,
+      ],
+      environment: {'PATH': '/usr/bin:/bin'},
+    );
+    addTearDown(() async {
+      cursor.kill();
+      await cursor.exitCode;
+    });
+    unawaited(cursor.stderr.drain<void>());
+    final first = await cursor.stdout
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .first;
+    if (first != 'guarded') {
+      throw StateError('Cursor\'s stand-in couldn\'t guard itself: $first');
+    }
+    return cursor;
+  }
+
   /// Has `hc events` play [lines] ([hcEvents]).
   Future<void> playEvents(String lines) =>
       File('$root/events').writeAsString(lines);
@@ -170,16 +288,15 @@ final class HookRun {
   /// Runs the hook [script], in `hooks/`, with [arguments] on [input], or
   /// on [text], as given, in its place, in an agent launched as
   /// [environment] says, at [now], the clock's reading in whatever unit the
-  /// hook asks `date` for, [at] when it asks for UTC in ISO: what it
-  /// answered.
+  /// hook asks for: `date`'s seconds, Cursor's Node's milliseconds; with
+  /// none, Node's clock is the time it is: what it answered.
   Future<String> run(
     String script, {
     List<String> arguments = const [],
     required Map<String, String> environment,
     Map<String, Object?> input = const {},
     String? text,
-    int now = 0,
-    String at = '1970-01-01T00:00:00.000Z',
+    int? now = 0,
   }) async {
     final process = await Process.start(
       '/bin/sh',
@@ -189,8 +306,7 @@ final class HookRun {
         'HOME': '$root/home',
         'XDG_RUNTIME_DIR': root,
         'PROBE_ROOT': root,
-        'PROBE_NOW': '$now',
-        'PROBE_AT': at,
+        'PROBE_NOW': ?now?.toString(),
         ...environment,
       },
       includeParentEnvironment: false,

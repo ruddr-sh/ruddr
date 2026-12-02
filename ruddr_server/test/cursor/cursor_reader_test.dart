@@ -333,7 +333,7 @@ void main() {
     'when the reader reads it into the chat\'s transcript with its hooks\' lines, '
     'then the chat knows Cursor answered you at 10:00.',
     () async {
-      final hooks = await HookRun.create();
+      final hooks = await HookRun.create(cursor: true);
       final transcript = '${hooks.root}/chat.jsonl';
       final hookLines = '${hooks.root}/chat.hooks.jsonl';
       await hooks.run(
@@ -343,9 +343,11 @@ void main() {
           'RUDDR_AGENT': '1',
           'RUDDR_AGENT_KIND': 'cursor',
           'RUDDR_CURSOR_HOOK_LINES': hookLines,
+          'RUDDR_CURSOR_NODE': hooks.node,
         },
         input: {'generation_id': 'g1', 'model': 'gpt-5.6-luna-low'},
-        at: '2026-11-27T10:00:00.000Z',
+        // 2026-11-27 10:00 UTC.
+        now: 1795773600000,
       );
 
       final ran = await Process.run(cursorNode(), [
@@ -379,7 +381,7 @@ void main() {
     'when the reader catches both up into the chat\'s transcript in one read, '
     'then the chat knows Cursor answered you at the second stop.',
     () async {
-      final hooks = await HookRun.create();
+      final hooks = await HookRun.create(cursor: true);
       final chats = await chatsAt('live', id);
       final store = await CursorReader(
         node: cursorNode(),
@@ -402,9 +404,10 @@ void main() {
             'RUDDR_AGENT': '1',
             'RUDDR_AGENT_KIND': 'cursor',
             'RUDDR_CURSOR_HOOK_LINES': '${hooks.root}/chat.hooks.jsonl',
+            'RUDDR_CURSOR_NODE': hooks.node,
           },
           input: {'generation_id': generation, 'model': 'gpt-5.6-luna-low'},
-          at: at.toIso8601String(),
+          now: at.millisecondsSinceEpoch,
         );
       }
 
@@ -440,7 +443,7 @@ void main() {
       late File transcript;
 
       setUpAll(() async {
-        hooks = await HookRun.create();
+        hooks = await HookRun.create(cursor: true);
         transcript = File('${hooks.root}/chat.jsonl');
         await File('${hooks.root}/chat.hooks.jsonl').create();
         agent = await Process.start('sleep', ['300']);
@@ -477,9 +480,11 @@ void main() {
               'RUDDR_AGENT': '1',
               'RUDDR_AGENT_KIND': 'cursor',
               'RUDDR_CURSOR_HOOK_LINES': '${hooks.root}/chat.hooks.jsonl',
+              'RUDDR_CURSOR_NODE': hooks.node,
             },
             input: {'generation_id': 'g1', 'model': 'gpt-5.6-luna-low'},
-            at: '2026-11-27T10:00:00.000Z',
+            // 2026-11-27 10:00 UTC.
+            now: 1795773600000,
           );
           await until(
             () => transcript.readAsStringSync().contains('"turnEnded"'),

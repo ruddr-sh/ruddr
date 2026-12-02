@@ -14,23 +14,18 @@
 # <signal> is written once it follows hc's events for HC_TERMINAL_ID, or
 # once it can't, so its launch starts Cursor only then (`launch.sh`). It
 # ends at the title, as hc's events end, or at hc's next heartbeat once
-# <pid>, the agent, has gone.
+# <pid>, the agent, has gone. hc's events are read on the Node Cursor's
+# CLI carries, as neither jq nor GNU's `date` is on every machine (S276;
+# `node.sh`, `cursor/hook.mjs`).
 set -u
 pid=$1
 signal=$2
+here=$(cd "$(dirname "$0")" && pwd)
+. "$here/node.sh"
 "${RUDDR_HC:-hc}" events --json --terminal "${HC_TERMINAL_ID:-}" 2>/dev/null | {
   # Its first line is hc's snapshot of the terminal: it follows from here.
   IFS= read -r _ || :
   printf '\n' >"$signal"
-  while IFS= read -r line; do
-    case $(printf '%s' "$line" |
-      jq -r '"\(.method // "") \(.params.type // "")"' 2>/dev/null) in
-      'event title')
-        printf '\033]7501;state=idle:app=cursor\007' >>"${RUDDR_TTY:-/dev/null}" 2>/dev/null
-        exit 0
-        ;;
-      'heartbeat '*) kill -0 "$pid" 2>/dev/null || exit 0 ;;
-    esac
-  done
+  cursor_hook ready "$pid" >/dev/null 2>&1
 }
 exit 0

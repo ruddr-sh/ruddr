@@ -38,10 +38,15 @@
 # cursor, and answers each event as no hook would, so Cursor goes on as
 # it does on its own. Of the event's input it reads a stop's model,
 # generation and tokens, and a shell call's id, alone: it holds your
-# email, which goes nowhere.
+# email, which goes nowhere. Neither jq nor GNU's `date` is on every
+# machine (S276): a shell call's id it reads with what POSIX sh has
+# (`../json.sh`), and its lines, their times to the millisecond, and the
+# summary's time are Node's, the one Cursor's CLI carries (`node.sh`).
 event=${1:-}
 input=$(cat)
 here=$(cd "$(dirname "$0")" && pwd)
+. "$here/../json.sh"
+. "$here/node.sh"
 case $event in
   beforeSubmitPrompt) answer='{"continue":true}' ;;
   *) answer='{}' ;;
@@ -54,32 +59,17 @@ if [ "${RUDDR_AGENT:-}" = 1 ] && [ "${RUDDR_AGENT_KIND:-}" = cursor ]; then
     *) state= ;;
   esac
   lines=${RUDDR_CURSOR_HOOK_LINES:-}
+  # A turn's stop: what it ran on, then its end (`cursor/hook.mjs`), which
+  # an input it can't read still writes.
   if [ "$event" = stop ] && [ -n "$lines" ]; then
-    at=$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)
-    printf '%s' "$input" | jq -c --arg at "$at" 'select((.model | type) == "string" and (.generation_id | type) == "string")
-      | {type: "runsOn", id: "runsOn:\(.generation_id)", at: $at, model: .model}' \
-      >>"$lines" 2>/dev/null
-    ended=$(printf '%s' "$input" | jq -c --arg at "$at" '{
-        type: "turnEnded",
-        id: "stop:\(.generation_id | if type == "string" and test("^[0-9A-Za-z-]+$") then . else $at end)",
-        at: $at,
-        model: (.model | if type == "string" then . else null end),
-        tokens: ({input: .input_tokens, output: .output_tokens,
-            cacheRead: .cache_read_tokens, cacheWrite: .cache_write_tokens}
-          | with_entries(select(.value | type == "number"))
-          | if . == {} then null else . end)
-      }' 2>/dev/null)
-    # Its input unread, the turn still ended.
-    [ -n "$ended" ] ||
-      ended=$(printf '{"type":"turnEnded","id":"stop:%s","at":"%s"}' "$at" "$at")
-    printf '%s\n' "$ended" >>"$lines" 2>/dev/null
+    printf '%s' "$input" | cursor_hook stop "$lines" >/dev/null 2>&1
   fi
   # Its summary leaves nothing in its chat's store: its line goes in as it
-  # starts, and its turn's stop says it's done.
-  if [ "$event" = preCompact ] && [ -n "$lines" ]; then
-    at=$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)
-    printf '{"type":"compacted","id":"compacted:%s","at":"%s"}\n' "$at" "$at" \
-      >>"$lines" 2>/dev/null
+  # starts, and its turn's stop says it's done. Its label names the same
+  # time, in milliseconds.
+  summarized=
+  if [ "$event" = preCompact ] && { [ -n "$lines" ] || [ -n "${HC_TERMINAL_ID:-}" ]; }; then
+    summarized=$(cursor_hook compacted "$lines" </dev/null 2>/dev/null)
   fi
   # The agent's folder, its watcher's (`allow.sh`): its commands on their
   # way, and the question it told while it shows.
@@ -96,7 +86,7 @@ if [ "${RUDDR_AGENT:-}" = 1 ] && [ "${RUDDR_AGENT_KIND:-}" = cursor ]; then
   # Each command's mark is its own, by its tool call's id, else this
   # hook's process; the watcher starts once the hook's own status is
   # written, which its question's follows.
-  call=$(printf '%s' "$input" | jq -r '.tool_use_id | strings' 2>/dev/null)
+  call=$(field "$input" tool_use_id) || call=
   case $call in *[!0-9A-Za-z-]*) call= ;; esac
   case $event in
     beforeShellExecution)
@@ -108,8 +98,8 @@ if [ "${RUDDR_AGENT:-}" = 1 ] && [ "${RUDDR_AGENT_KIND:-}" = cursor ]; then
     afterShellExecution) [ -n "$call" ] && rm -f "$folder/commands/$call" ;;
     stop) rm -f "$folder/commands/"* ;;
   esac
-  if [ "$event" = preCompact ] && [ -n "${HC_TERMINAL_ID:-}" ]; then
-    "${RUDDR_HC:-hc}" label "$HC_TERMINAL_ID" "ruddr.summarized=$(date +%s%3N)" >/dev/null 2>&1
+  if [ -n "$summarized" ] && [ -n "${HC_TERMINAL_ID:-}" ]; then
+    "${RUDDR_HC:-hc}" label "$HC_TERMINAL_ID" "ruddr.summarized=$summarized" >/dev/null 2>&1
   fi
 fi
 printf '%s\n' "$answer"

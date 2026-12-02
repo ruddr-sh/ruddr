@@ -25,128 +25,131 @@ String record(String state) => '\x1b]7501;state=$state:app=cursor\x07';
 /// it ready; and a logged-out Cursor ends its turn on the login and starts
 /// once its login's file changes.
 void main() {
-  group('Given Cursor launched for a new chat, its title coming as it starts,', () {
-    late CursorLaunch launch;
+  group(
+    'Given Cursor launched for a new chat where neither jq nor GNU\'s `date` is, its title coming as it starts,',
+    () {
+      late CursorLaunch launch;
 
-    setUpAll(() async {
-      launch = await CursorLaunch.create();
-      await launch.playEvents(
-        hcEvents('t7', [
-          ('foreground', null),
-          ('title', {'title': 'Cursor Agent'}),
-        ]),
-      );
-    });
+      setUpAll(() async {
+        launch = await CursorLaunch.create();
+        await launch.playEvents(
+          hcEvents('t7', [
+            ('foreground', null),
+            ('title', {'title': 'Cursor Agent'}),
+          ]),
+        );
+      });
 
-    group(
-      'when its launch runs on the model gpt-5.6-luna-low, at 1795764626713 ms,',
-      () {
-        late String chat;
+      group(
+        'when its launch runs on the model gpt-5.6-luna-low, at 1795764626713 ms, 2026-11-27 07:30:26.713 UTC,',
+        () {
+          late String chat;
 
-        setUpAll(() async {
-          await launch.run([
-            '--trust',
-            '--model',
-            'gpt-5.6-luna-low',
-          ], now: 1795764626713);
-          chat = launch.labels()['ruddr.session']!;
-          await until(() => launch.written().isNotEmpty);
-          await until(() => launch.follower().isNotEmpty);
-        });
-
-        test('then its chat\'s id is a new UUID.', () {
-          expect(
-            chat,
-            matches(
-              RegExp(
-                r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
-              ),
-            ),
-          );
-        });
-
-        test(
-          'then Cursor runs its arguments, resuming the chat by that id.',
-          () async {
-            expect(await launch.argv(), [
+          setUpAll(() async {
+            await launch.run([
               '--trust',
               '--model',
               'gpt-5.6-luna-low',
-              '--resume',
-              chat,
-            ]);
-          },
-        );
+            ], now: 1795764626713);
+            chat = launch.labels()['ruddr.session']!;
+            await until(() => launch.written().isNotEmpty);
+            await until(() => launch.follower().isNotEmpty);
+          });
 
-        test(
-          'then its terminal is labelled with the chat\'s transcript, under its state folder, as a new session.',
-          () {
-            final transcript = '${launch.state}/ruddr/cursor/$chat.jsonl';
-            final labels = launch.labels();
-
+          test('then its chat\'s id is a new UUID.', () {
             expect(
-              {
-                'ruddr.session': labels['ruddr.session'],
-                'ruddr.transcript': labels['ruddr.transcript'],
-                'ruddr.source': labels['ruddr.source'],
-                'ruddr.s.$chat': jsonDecode(labels['ruddr.s.$chat']!),
-              },
-              {
-                'ruddr.session': chat,
-                'ruddr.transcript': transcript,
-                'ruddr.source': 'startup',
-                'ruddr.s.$chat': {
-                  'path': transcript,
-                  'source': 'startup',
-                  'at': 1795764626713,
-                },
-              },
-            );
-          },
-        );
-
-        test('then its terminal tells hc it\'s idle, once.', () {
-          expect(launch.written(), record('idle'));
-        });
-
-        test(
-          'then its reader follows the chat, in the chats Cursor keeps under your config folder, into its transcript, with its hooks\' lines, while Cursor runs.',
-          () {
-            final follower = launch.follower();
-
-            expect(follower.first, '--no-warnings');
-            expect(follower[1], endsWith('/cursor/reader.mjs'));
-            expect(follower.sublist(2, 11), [
               chat,
-              '--chats',
-              '${launch.root}/config/cursor/chats',
-              '--follow',
-              '--into',
-              '${launch.state}/ruddr/cursor/$chat.jsonl',
-              '--hook-lines',
-              '${launch.state}/ruddr/cursor/$chat.hooks.jsonl',
-              '--while',
-            ]);
-            expect(follower.sublist(11), [matches(RegExp(r'^\d+$'))]);
-          },
-        );
+              matches(
+                RegExp(
+                  r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+                ),
+              ),
+            );
+          });
 
-        test(
-          'then its transcript tells it runs on gpt-5.6-luna-low from its launch, as Cursor starts.',
-          () {
-            expect(launch.linesOf(launch.startedWith), [
-              {
-                'type': 'runsOn',
-                'id': 'launch:1970-01-01T00:00:00.000Z',
-                'at': '1970-01-01T00:00:00.000Z',
-                'model': 'gpt-5.6-luna-low',
-              },
-            ]);
-          },
-        );
-      },
-    );
-  });
+          test(
+            'then Cursor runs its arguments, resuming the chat by that id.',
+            () async {
+              expect(await launch.argv(), [
+                '--trust',
+                '--model',
+                'gpt-5.6-luna-low',
+                '--resume',
+                chat,
+              ]);
+            },
+          );
+
+          test(
+            'then its terminal is labelled with the chat\'s transcript, under its state folder, as a new session.',
+            () {
+              final transcript = '${launch.state}/ruddr/cursor/$chat.jsonl';
+              final labels = launch.labels();
+
+              expect(
+                {
+                  'ruddr.session': labels['ruddr.session'],
+                  'ruddr.transcript': labels['ruddr.transcript'],
+                  'ruddr.source': labels['ruddr.source'],
+                  'ruddr.s.$chat': jsonDecode(labels['ruddr.s.$chat']!),
+                },
+                {
+                  'ruddr.session': chat,
+                  'ruddr.transcript': transcript,
+                  'ruddr.source': 'startup',
+                  'ruddr.s.$chat': {
+                    'path': transcript,
+                    'source': 'startup',
+                    'at': 1795764626713,
+                  },
+                },
+              );
+            },
+          );
+
+          test('then its terminal tells hc it\'s idle, once.', () {
+            expect(launch.written(), record('idle'));
+          });
+
+          test(
+            'then its reader follows the chat, in the chats Cursor keeps under your config folder, into its transcript, with its hooks\' lines, while Cursor runs.',
+            () {
+              final follower = launch.follower();
+
+              expect(follower.first, '--no-warnings');
+              expect(follower[1], endsWith('/cursor/reader.mjs'));
+              expect(follower.sublist(2, 11), [
+                chat,
+                '--chats',
+                '${launch.root}/config/cursor/chats',
+                '--follow',
+                '--into',
+                '${launch.state}/ruddr/cursor/$chat.jsonl',
+                '--hook-lines',
+                '${launch.state}/ruddr/cursor/$chat.hooks.jsonl',
+                '--while',
+              ]);
+              expect(follower.sublist(11), [matches(RegExp(r'^\d+$'))]);
+            },
+          );
+
+          test(
+            'then its transcript tells it runs on gpt-5.6-luna-low from its launch, at 07:30:26.713, as Cursor starts.',
+            () {
+              expect(launch.linesOf(launch.startedWith), [
+                {
+                  'type': 'runsOn',
+                  'id': 'launch:2026-11-27T07:30:26.713Z',
+                  'at': '2026-11-27T07:30:26.713Z',
+                  'model': 'gpt-5.6-luna-low',
+                },
+              ]);
+            },
+          );
+        },
+      );
+    },
+  );
 
   group(
     'Given Cursor launched to resume chat c0ffee00-0000-4000-8000-000000000002,',
@@ -202,6 +205,13 @@ void main() {
         );
 
         test(
+          'then its hooks get the Node beside Cursor\'s CLI, by its full path.',
+          () async {
+            expect(await launch.hooksNode(), '${launch.root}/bin/node');
+          },
+        );
+
+        test(
           'then its transcript names no model as Cursor starts, as its launch names none.',
           () {
             expect(launch.linesOf(launch.startedWith), isEmpty);
@@ -252,7 +262,7 @@ void main() {
       late CursorLaunch launch;
 
       setUpAll(() async {
-        launch = await CursorLaunch.create(node: cursorNode());
+        launch = await CursorLaunch.create(reads: true);
         final chats = await chatsAt('turn', chat);
         await Directory(launch.chats).create(recursive: true);
         await Process.run('cp', ['-r', '$chats/turn', launch.chats]);
@@ -267,7 +277,7 @@ void main() {
           '--into',
           transcript,
         ]);
-        final hooks = await HookRun.create();
+        final hooks = await HookRun.create(cursor: true);
         await hooks.run(
           'cursor/on-event.sh',
           arguments: ['stop'],
@@ -276,9 +286,11 @@ void main() {
             'RUDDR_AGENT_KIND': 'cursor',
             'RUDDR_CURSOR_HOOK_LINES':
                 '${launch.state}/ruddr/cursor/$chat.hooks.jsonl',
+            'RUDDR_CURSOR_NODE': hooks.node,
           },
           input: {'generation_id': 'g1', 'model': 'gpt-5.6-luna-low'},
-          at: '2026-11-27T10:00:00.000Z',
+          // 2026-11-27 10:00 UTC.
+          now: 1795773600000,
         );
       });
 
@@ -291,7 +303,8 @@ void main() {
               'gpt-5.6-sol-medium',
               '--resume',
               chat,
-            ], at: '2026-11-27T10:05:00.000Z');
+              // 2026-11-27 10:05 UTC.
+            ], now: 1795773900000);
           });
 
           test(
@@ -327,7 +340,7 @@ void main() {
   );
 
   group(
-    'Given Cursor logged out, launched to resume chat c0ffee00-0000-4000-8000-000000000005, at 2026-11-27 10:00 UTC,',
+    'Given Cursor logged out, launched to resume chat c0ffee00-0000-4000-8000-000000000005, at 2026-11-27 10:00 UTC, where neither jq nor GNU\'s `date` is,',
     () {
       late CursorLaunch launch;
 
@@ -340,7 +353,8 @@ void main() {
         setUpAll(() async {
           final process = await launch.start(
             ['--resume', 'c0ffee00-0000-4000-8000-000000000005'],
-            at: '2026-11-27T10:00:00.000Z',
+            // 2026-11-27 10:00 UTC.
+            now: 1795773600000,
           );
           addTearDown(process.kill);
           await until(() => launch.written().isNotEmpty);
