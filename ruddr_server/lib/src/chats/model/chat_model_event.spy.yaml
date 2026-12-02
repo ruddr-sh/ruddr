@@ -2,7 +2,11 @@
 ### chats.watchModels): one stream per device, of every chat not archived.
 ### Each opening, one after a drop included, begins with `listed`, then
 ### every listed chat's model whole, for the app to replace what it held
-### with them: no device patches across a gap. Then only what changes, in
+### with them: no device patches across a gap. A chat whose live agent's
+### tail doesn't follow its transcript yet, as the server starts, has
+### its model once it does, or once it settles not to, never one that
+### misses what the agent wrote meanwhile (S301): until then, the app keeps
+### the one it held. Then only what changes, in
 ### the order it happens, one event a change. No event of a chat comes
 ### before its model, and each applies to the turn its chat's last `model`
 ### or `turn` gave.
@@ -63,3 +67,6 @@ fields:
   ### historyExpiry: when Claude starts deleting the chat's transcripts
   ### now, as ChatEvent.historyExpiresAt.
   historyExpiresAt: DateTime?
+  ### caughtUp: whether the server is caught up with the chat now, as
+  ### ChatModel.caughtUp, as it changes (S301).
+  caughtUp: bool?

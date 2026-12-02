@@ -53,6 +53,7 @@ import 'outside_sessions.dart';
 import 'owner_voice.dart';
 import 'restart_words.dart';
 import 'screen_keys.dart';
+import 'send_once.dart';
 import 'server_hc.dart';
 import 'shortcut_lists.dart';
 
@@ -281,6 +282,10 @@ final class AgentService {
 
   /// Every write of a chat's record, with its log (S167, S170).
   late final _rows = AgentRows(_now, _log);
+
+  /// The ids of your messages the app sent, each typed once, through a
+  /// restart (S301): [sendToChat]'s, and a thread's message's.
+  late final sendOnce = SendOnce(withSession: withSession, now: _now);
   final _random = Random();
   final _secure = Random.secure();
   final _chats = <int, Chat>{};
@@ -626,6 +631,12 @@ final class AgentService {
   Future<void> start() async {
     // No launch from before reads its token's file now (S203).
     await _sweepCredentials();
+    // The ids of your messages kept past a day go (S301).
+    try {
+      await sendOnce.start();
+    } on Object catch (error) {
+      _log('could not let go of the old sent messages\' ids: $error');
+    }
     final List<Chat> chats;
     try {
       // A deleted chat's row is its id's alone (S101): never read. A row
@@ -5280,8 +5291,8 @@ final class AgentService {
     }
   }
 
-  /// Whether hc refused a launch, so it ran nothing: an error answer, or a
-  /// call that never left the server.
+  /// Whether hc refused a call, a launch's or a send's, so it did nothing:
+  /// an error answer, or a call that never left the server.
   static bool _refused(Object error) =>
       error is HcException || (error is HcUnavailableException && !error.sent);
 
@@ -5498,7 +5509,9 @@ final class AgentService {
     bool interrupt = false,
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
+    SendAttempt? attempt,
   }) async {
+    final tried = attempt ?? SendAttempt();
     final yours = caller == null;
     final text = withChips(chatId, given, chips);
     if (yours) {
@@ -5585,16 +5598,15 @@ final class AgentService {
           moved,
           caller: caller,
           interrupt: interrupt,
+          attempt: tried,
         );
       }
       if (yours) _tookYours(chatId, keepsDraft: keepsDraft);
       return waits;
-    } on Object catch (error) {
+    } on Object {
       // Refused, it never went in: nothing it saved stays. A lost answer
-      // may have typed it, and keeps them.
-      if (paths.isNotEmpty &&
-          !(error is AgentException &&
-              error.kind == AgentErrorKind.unavailable)) {
+      // may have typed it, and keeps them (S301; [SendAttempt]).
+      if (paths.isNotEmpty && !tried.mayHaveGone) {
         this.images?.drop(chatId, paths);
       }
       rethrow;
@@ -5608,6 +5620,7 @@ final class AgentService {
     String message,
     m.Moved moved, {
     required String? caller,
+    required SendAttempt attempt,
     bool interrupt = false,
   }) async {
     for (final effect in moved.effects) {
@@ -5622,6 +5635,7 @@ final class AgentService {
             interrupt: interrupt,
             ask: ask,
             starting: moved.record.stand is m.Starting,
+            attempt: attempt,
           );
         case m.Hold():
           await _holdShown(
@@ -5645,7 +5659,8 @@ final class AgentService {
   /// record's [ask] (§9.6): at once, whatever it is doing (D11), through
   /// its lane (§22), in order, never waiting for hc's answer to an earlier
   /// call. With [interrupt], its stop key goes first. A send hc refuses, as
-  /// for a blocked agent, is not sent, and fails with hc's reason.
+  /// for a blocked agent, is not sent, and fails with hc's reason. Its
+  /// [attempt] tells whether hc may have typed it, as its answer was lost.
   Future<bool> _typeYours(
     int chatId,
     String terminal,
@@ -5653,6 +5668,7 @@ final class AgentService {
     required String? caller,
     required bool interrupt,
     required int? ask,
+    required SendAttempt attempt,
     bool starting = false,
   }) async {
     // An agent that never reported may refuse it as still starting (§8.3):
@@ -5671,10 +5687,23 @@ final class AgentService {
         : null;
     final typed = _inLane(
       terminal,
-      () => gateway.send(terminal, text, caller: caller),
+      () {
+        attempt.mayHaveGone = true;
+        return gateway.send(terminal, text, caller: caller);
+      },
       going: caller == null ? _goingInFor(terminal, chatId, text) : null,
       ask: ask,
       form: _sentForm(chatId, text),
+    );
+    // hc's refusal, or an ask that never left the server: it typed nothing.
+    // Told before the wait below fails.
+    unawaited(
+      typed.then<void>(
+        (_) {},
+        onError: (Object error) {
+          if (_refused(error)) attempt.mayHaveGone = false;
+        },
+      ),
     );
     // Read as it was sent: readiness that overtakes the refusal changes
     // nothing.
@@ -8852,6 +8881,11 @@ final class AgentService {
   /// take it; `invalid` for an image refused, a chip that doesn't fit its
   /// text, or yours starting with a command its terminal keeps (S230); and
   /// what [send] throws.
+  ///
+  /// With your [sendId], the app's id for it, it's typed once (S301;
+  /// [SendOnce]): a send of an id sent before types nothing, and answers
+  /// whether the first waits. A send of another's, as a thread's write,
+  /// tells its [attempt] whether the message may have been typed.
   Future<bool> sendToChat(
     int chatId,
     String text, {
@@ -8859,6 +8893,8 @@ final class AgentService {
     List<ChatImage> images = const [],
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
+    String? sendId,
+    SendAttempt? attempt,
   }) async {
     await _readBoth();
     final chat = _chats[chatId];
@@ -8868,13 +8904,20 @@ final class AgentService {
         message: 'no chat $chatId',
       );
     }
-    return _give(
+    return sendOnce.send(
+      sendId,
       chatId,
-      text,
-      caller: caller,
-      images: images,
-      keepsDraft: keepsDraft,
-      chips: chips,
+      (own) => _give(
+        chatId,
+        text,
+        caller: caller,
+        images: images,
+        keepsDraft: keepsDraft,
+        chips: chips,
+        attempt: attempt ?? own,
+      ),
+      again: (sent) => sent.waits ?? false,
+      waitsOf: (waits) => waits,
     );
   }
 

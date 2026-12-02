@@ -50,19 +50,23 @@ class ThreadsEndpoint extends Endpoint {
   /// Your [text] and its [images] in thread [threadId], sent to its agent
   /// tagged with it, the chat's draft kept; a resolved thread opens again.
   /// Returns the thread. An agent's process is refused (§20). Its [chips]
-  /// reach the agent in its own form (S230), as a message's do.
+  /// reach the agent in its own form (S230), as a message's do. With the
+  /// app's [sendId] for it, it's typed once, through a restart (S301): a
+  /// write of an id sent before types nothing, and returns the thread.
   Future<ChatThread> write(
     Session session,
     int threadId,
     String text, {
     List<ChatImage>? images,
     List<MessageChip>? chips,
+    String? sendId,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.threads.write(
       threadId,
       text,
       images: images ?? const [],
       chips: chips ?? const [],
+      sendId: sendId,
     );
   });
 

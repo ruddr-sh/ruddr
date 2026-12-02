@@ -373,7 +373,9 @@ class AgentsEndpoint extends Endpoint {
   /// Its [chips], the skills, commands and files you picked in it, reach
   /// the agent in its own form, a file as its path (S230); one that starts
   /// with a command its agent's terminal keeps is refused, and never
-  /// reaches it.
+  /// reaches it. With the app's [sendId] for it, it's typed once, through
+  /// a restart (S301): a send of an id sent before types nothing, and
+  /// answers as the first did.
   Future<bool> sendToChat(
     Session session,
     int chatId,
@@ -381,6 +383,7 @@ class AgentsEndpoint extends Endpoint {
     List<ChatImage>? images,
     bool? keepsDraft,
     List<MessageChip>? chips,
+    String? sendId,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.agents.sendToChat(
       chatId,
@@ -388,6 +391,7 @@ class AgentsEndpoint extends Endpoint {
       images: images ?? const [],
       keepsDraft: keepsDraft ?? false,
       chips: chips ?? const [],
+      sendId: sendId,
     );
   });
 

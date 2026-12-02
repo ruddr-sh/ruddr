@@ -9,6 +9,7 @@ import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
+import 'package:ruddr_server/src/chats/row_reads.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
 import 'package:ruddr_server/src/chats/chat_warming.dart';
@@ -52,6 +53,8 @@ final class ChatWorld {
     String? artifactPictures,
     Future<void> Function()? warmingPace,
     SessionTitles? titles,
+    bool keepsReads = false,
+    Future<void>? Function(int chatId)? tailPace,
   }) : streams = ChatStreams(
          agents: agents,
          transcripts: transcripts,
@@ -64,6 +67,9 @@ final class ChatWorld {
       transcripts: transcripts,
       asks: asks,
       titles: titles,
+      reads: keepsReads ? DatabaseRowReads(_withSession) : null,
+      keepAfter: const Duration(milliseconds: 10),
+      tailPace: tailPace,
     );
     warming = ChatWarming(
       list: list,
@@ -116,7 +122,10 @@ final class ChatWorld {
   /// server's services start before that snapshot comes (S213). Each
   /// agent's program prepares its home in [homes] before each launch of
   /// it (L242), none without, and the agents' service logs to [log]. With
-  /// [onWsl], it runs as a server in WSL does (S233).
+  /// [onWsl], it runs as a server in WSL does (S233). With [keepsReads],
+  /// each row's read is kept in the database as it changes, and a start
+  /// serves the rows from what was kept, as `run` has it (S301); each live
+  /// chat's tail waits for [tailPace] before it opens, when given.
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -156,6 +165,8 @@ final class ChatWorld {
     Map<AgentKind, String> homes = const {},
     bool onWsl = false,
     void Function(String message)? log,
+    bool keepsReads = false,
+    Future<void>? Function(int chatId)? tailPace,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -240,6 +251,8 @@ final class ChatWorld {
       artifactPictures: artifactPictures,
       warmingPace: warmingPace,
       titles: titles,
+      keepsReads: keepsReads,
+      tailPace: tailPace,
     );
     transcripts.start();
     await projects?.start();
@@ -248,6 +261,7 @@ final class ChatWorld {
     world.namesSettled = team.settleNames();
     await world.asks.start();
     await beforeRows?.call(world);
+    await world.list.restore();
     world.list.start();
     if (readsArtifacts) world.list.readArtifacts();
     addTearDown(world.close);

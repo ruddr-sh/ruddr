@@ -1575,6 +1575,7 @@ class _AgentsEndpoint {
     List<_iq5rt0mt.ChatImage>? images,
     bool? keepsDraft,
     List<_ihhibz0x.MessageChip>? chips,
+    String? sendId,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -1593,6 +1594,7 @@ class _AgentsEndpoint {
             'images': images,
             'keepsDraft': keepsDraft,
             'chips': chips,
+            'sendId': sendId,
           }),
           serializationManager: _serializationManager,
         );
@@ -8702,6 +8704,7 @@ class _ThreadsEndpoint {
     String text, {
     List<_iq5rt0mt.ChatImage>? images,
     List<_ihhibz0x.MessageChip>? chips,
+    String? sendId,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -8719,6 +8722,7 @@ class _ThreadsEndpoint {
             'text': text,
             'images': images,
             'chips': chips,
+            'sendId': sendId,
           }),
           serializationManager: _serializationManager,
         );

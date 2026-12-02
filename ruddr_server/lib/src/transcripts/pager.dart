@@ -483,32 +483,36 @@ final class ReadBudget {
 /// With a [budget], every byte read counts against it, the growing windows
 /// included: a line that doesn't fit in what's left comes without its text,
 /// at the first offset read, and is the last.
+///
+/// With a [floor], a line's start, it reads nothing before it, as the
+/// file's start: its lines end there (S301).
 Stream<({int offset, String? text})> linesBefore(
   RandomAccessFile raf,
   int end, {
   int window = 256 * 1024,
   int maxWindow = 32 * 1024 * 1024,
   ReadBudget? budget,
+  int floor = 0,
 }) async* {
   var stop = end;
   var size = window;
-  while (stop > 0) {
-    var start = _max(0, stop - size);
+  while (stop > floor) {
+    var start = _max(floor, stop - size);
     var cut = false;
     if (budget != null) {
-      // A window short of the file's start also reads the byte before it.
+      // A window short of the floor also reads the byte before it.
       final room = budget.left;
-      if (stop - start + (start > 0 ? 1 : 0) > room) {
+      if (stop - start + (start > floor ? 1 : 0) > room) {
         if (room < 2) return;
         start = stop - (room - 1);
         cut = true;
       }
     }
-    final from = start > 0 ? start - 1 : 0;
+    final from = start > floor ? start - 1 : start;
     final bytes = await _read(raf, from, stop);
     budget?.take(bytes.length);
     var first = 0;
-    if (start > 0) {
+    if (start > floor) {
       final newline = bytes.indexOf(0x0a);
       if (newline < 0 || newline == bytes.length - 1) {
         if (cut) {

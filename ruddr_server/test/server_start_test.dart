@@ -1,6 +1,7 @@
 @Timeout(Duration(minutes: 4))
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_client/ruddr_client.dart';
@@ -199,6 +200,52 @@ webServer:
           expect(file.text, 'Sled\n', reason: server.output);
         },
       );
+    },
+  );
+  group(
+    'Given the development server, and the app watching its machine, its first reading come,',
+    () {
+      late StartedServer server;
+      late List<MachineEvent> events;
+      late Completer<void> ended;
+      var stopped = false;
+
+      setUpAll(() async {
+        server = await StartedServer.start();
+        addTearDown(() async {
+          if (!stopped) await server.stop();
+        });
+        final client = Client('http://127.0.0.1:${server.port}/');
+        addTearDown(client.close);
+        events = [];
+        ended = Completer();
+        void end([Object? _]) {
+          if (!ended.isCompleted) ended.complete();
+        }
+
+        final watching = client.machine.watch().listen(
+          events.add,
+          onError: end,
+          onDone: end,
+        );
+        addTearDown(watching.cancel);
+        await until(() => events.isNotEmpty, what: 'the first reading');
+      });
+
+      group('when the server is stopped, as an install stops it,', () {
+        setUpAll(() async {
+          stopped = true;
+          await server.stop();
+          await untilDone(ended.future, 'the watch to end');
+        });
+
+        test(
+          'then the last the watch heard, before it ended, is that the server is restarting.',
+          () {
+            expect(events.last.kind, MachineEventKind.restarting);
+          },
+        );
+      });
     },
   );
 }

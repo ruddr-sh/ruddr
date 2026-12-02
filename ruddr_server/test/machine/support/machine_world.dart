@@ -72,7 +72,9 @@ final class MachineWorld {
   /// [every] while no loop gives lines; with [turnsDriven], only when
   /// [turn] gives it (S257), so no read lands amid what a test writes.
   /// What the server knows its processes and agents run for is [known],
-  /// none when not given.
+  /// none when not given. With [watchedBeforeStart], the app watches the
+  /// machine before it starts, as an app reconnecting to a starting server
+  /// does: [startWatch] holds what that watch got (S301).
   static Future<MachineWorld> start({
     List<Map<String, Object?>>? windows,
     WindowsLoop? loop,
@@ -109,6 +111,7 @@ final class MachineWorld {
     Duration readWait = const Duration(minutes: 1),
     LaunchPaths readPaths = const LaunchPaths(),
     bool hcDown = false,
+    bool watchedBeforeStart = false,
   }) async {
     final folder = await Directory.systemTemp.createTemp('machine.');
     addTearDown(() => folder.delete(recursive: true));
@@ -233,6 +236,7 @@ final class MachineWorld {
     final restarts = world._restarts = restartsDriven
         ? TimerGate(restartAfter)
         : null;
+    if (watchedBeforeStart) world.startWatch = world.watching();
     Future<void> start() =>
         turns?.run(world.machine.start) ?? world.machine.start();
     await (restarts?.run(start) ?? start());
@@ -245,6 +249,10 @@ final class MachineWorld {
   final FakeTerminals terminals;
   final HcGateway gateway;
   late final MachineService machine;
+
+  /// What a watch opened before the machine started got ([start]'s
+  /// `watchedBeforeStart`); none without it.
+  List<MachineEvent> startWatch = const [];
   TimerGate? _turns;
   TimerGate? _restarts;
 

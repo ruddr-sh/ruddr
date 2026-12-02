@@ -94,9 +94,15 @@ import 'wsl_distro.dart';
 ///   a chat a limit stops is decided by (LimitRules); [changes] tells it
 ///   changed.
 /// - Whether hc's core answers (S232; startup.md): the [gateway]'s
-///   connection, told as it goes and comes.
+///   connection, told as it goes and comes; until the gateway first
+///   connects, what the server's start found when it asked the core
+///   ([coreAsked]), and unknown before it asked (S301; startup.md, *A
+///   server restart is invisible unless it fails*): never false for a core
+///   no one asked yet.
 ///
-/// [watch] gives the whole [Machine] now, then at each change.
+/// [watch] gives the whole [Machine] once its first reading is taken, then
+/// at each change; and as the server stops, that it's restarting
+/// ([restarting]).
 final class MachineService implements SubscriptionRoom {
   MachineService({
     required this.gateway,
@@ -641,6 +647,19 @@ $out.Flush()
   String? _sent;
   Machine _machine;
 
+  /// Done once the first whole reading is taken ([_whole]), which [watch]
+  /// waits for: a machine not read yet is never sent as if its figures
+  /// were none (S301).
+  final _firstRead = Completer<void>();
+
+  /// What the server's start found when it asked hc's core whether it
+  /// answers ([coreAsked]); null before it asked, or where it couldn't.
+  bool? _coreAsked;
+
+  /// Whether the gateway has connected since the server started: from
+  /// then on, its connection alone says whether the core answers.
+  var _connectedOnce = false;
+
   /// The machine as it is now.
   Machine get machine => _machine;
 
@@ -705,6 +724,7 @@ $out.Flush()
     if (_closed) return;
     _closed = true;
     if (!_synced.isCompleted) _synced.complete();
+    if (!_firstRead.isCompleted) _firstRead.complete();
     _restart?.cancel();
     _timer?.cancel();
     _accountsTimer?.cancel();
@@ -872,20 +892,57 @@ $out.Flush()
   /// The whole [Machine] now, then at each change.
   Stream<MachineEvent> watch() {
     StreamSubscription<MachineEvent>? changes;
+    var cancelled = false;
     late final StreamController<MachineEvent> controller;
+    void follow() {
+      controller.add(
+        MachineEvent(kind: MachineEventKind.reading, machine: _machine),
+      );
+      changes = _changes.stream.listen(
+        controller.add,
+        onDone: controller.close,
+      );
+    }
+
     controller = StreamController<MachineEvent>(
-      onListen: () {
-        controller.add(
-          MachineEvent(kind: MachineEventKind.reading, machine: _machine),
-        );
-        changes = _changes.stream.listen(
-          controller.add,
-          onDone: controller.close,
-        );
+      onListen: () async {
+        // Its first reading, which the server's start takes as the
+        // machine starts: a watch opened before waits for it (S301).
+        if (!_firstRead.isCompleted) await _firstRead.future;
+        if (cancelled) return;
+        if (_closed) {
+          await controller.close();
+          return;
+        }
+        follow();
       },
-      onCancel: () => changes?.cancel(),
+      onCancel: () {
+        cancelled = true;
+        return changes?.cancel();
+      },
     );
     return controller.stream;
+  }
+
+  /// Takes what the server's start found when it asked hc's core whether
+  /// it answers (S301; startup.md): [answered], or null where it couldn't
+  /// ask, as with a socket `HC_SOCKET` names. Until the gateway first
+  /// connects, the readings say so, never that no core answers before
+  /// it's known.
+  void coreAsked(bool? answered) {
+    _coreAsked = answered;
+    unawaited(_tick());
+  }
+
+  /// Tells each watch that the server is restarting, as it stops (S301;
+  /// startup.md, *A planned stop says so*): its streams end next, and the
+  /// app keeps what it shows until the server is back. Returns once each
+  /// watch's listener was handed it, all its hops being microtasks, so a
+  /// stop that follows closes no stream before.
+  Future<void> restarting() async {
+    if (_closed || _changes.isClosed) return;
+    _changes.add(MachineEvent(kind: MachineEventKind.restarting));
+    await Future<void>.delayed(Duration.zero);
   }
 
   /// Starts the loop again once it stopped (S270), as the machine bar's
@@ -1112,20 +1169,41 @@ $out.Flush()
       os: inVm ? windows?.os : os,
       vm: vm,
       holders: holders,
-      coreAnswers: gateway.connected,
+      coreAnswers: _coreAnswers(),
       wslDistro: wslDistro,
       windowsStopped: _stopped,
     );
     _tellRoom();
     final encoded = jsonEncode(machine.toJson());
-    if (encoded == _sent) return;
-    _sent = encoded;
-    _machine = machine;
-    if (!_changes.isClosed) {
-      _changes.add(
-        MachineEvent(kind: MachineEventKind.reading, machine: machine),
-      );
+    if (encoded != _sent) {
+      _sent = encoded;
+      _machine = machine;
+      if (!_changes.isClosed) {
+        _changes.add(
+          MachineEvent(kind: MachineEventKind.reading, machine: machine),
+        );
+      }
     }
+    if (!_firstRead.isCompleted && _whole(windows)) _firstRead.complete();
+  }
+
+  /// Whether a reading with Windows' figures [windows] is whole, as the
+  /// first one sent must be (S301; startup.md, *A figure not read yet
+  /// keeps the app's last one*): off a VM, any; in one, once Windows' loop
+  /// gave a line, or once there's no loop to give one, as it can't run or
+  /// stopped trying.
+  bool _whole(_Windows? windows) =>
+      vm == null ||
+      windows != null ||
+      _loop?.command == null ||
+      _stopped != null;
+
+  /// Whether hc's core answers, as the readings say it (S301): the
+  /// gateway's connection once it has connected; before, what the start's
+  /// ask found, unknown before it asked.
+  bool? _coreAnswers() {
+    if (gateway.connected) _connectedOnce = true;
+    return _connectedOnce ? gateway.connected : _coreAsked;
   }
 
   /// The subscription a new Claude chat starts on now (S203; p1 A): Main

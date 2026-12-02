@@ -27,6 +27,9 @@ enum ChatModelEventKind implements _is.SerializableModel {
   threads,
   screen,
   historyExpiry,
+
+  /// Whether the server is caught up with the chat changed (S301).
+  caughtUp,
   unknown;
 
   static ChatModelEventKind fromJson(String name) {
@@ -57,6 +60,8 @@ enum ChatModelEventKind implements _is.SerializableModel {
         return ChatModelEventKind.screen;
       case 'historyExpiry':
         return ChatModelEventKind.historyExpiry;
+      case 'caughtUp':
+        return ChatModelEventKind.caughtUp;
       case 'unknown':
         return ChatModelEventKind.unknown;
       default:

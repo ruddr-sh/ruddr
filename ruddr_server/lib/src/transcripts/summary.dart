@@ -75,6 +75,16 @@ final class TranscriptSummary {
   /// the bytes it reads ran out first, or for no turn end.
   DateTime? answersReadTo;
 
+  /// Where the read reached in each transcript, by its path: the offset of
+  /// its last whole line's end, as it read back from there (S301).
+  final readTo = <String, int>{};
+
+  /// The calls whose ends it read, by their ids, and whether it read a
+  /// turn's end: what tells a call a read before found running has ended
+  /// since (S301).
+  final endedCalls = <String>{};
+  var turnEndRead = false;
+
   void _read(ContextReading reading) {
     if (!contextRead) {
       contextTokens = reading.tokens;
@@ -114,6 +124,11 @@ const titleHeadScan = 1024 * 1024;
 /// Every byte read counts against [maxScan], growing windows included: a
 /// line that doesn't fit in what's left reads as too large, without its
 /// text.
+///
+/// With [floors], where a read before reached in each transcript by its
+/// path, it reads only what was written past there (S301; ChatRowRead),
+/// and back from there only while a turn whose end it read may have
+/// answered you: what it doesn't find, the read before told.
 Future<TranscriptSummary> summarize(
   List<TranscriptFile> files,
   TranscriptAdapter adapter, {
@@ -121,6 +136,7 @@ Future<TranscriptSummary> summarize(
   DateTime? answersReadTo,
   bool titled = true,
   String? session,
+  Map<String, int> floors = const {},
 }) async {
   final summary = TranscriptSummary();
   final ended = <String>{};
@@ -154,12 +170,17 @@ Future<TranscriptSummary> summarize(
     summary.latestLineAt ??= (await source.lastModified()).toUtc();
     final raf = await source.open();
     try {
-      final end = await FileTail.wholeToOf(file.path, budget: budget) ?? 0;
+      final floor = floors[file.path] ?? 0;
+      final end =
+          await FileTail.wholeToOf(file.path, budget: budget, floor: floor) ??
+          0;
+      summary.readTo[file.path] = end;
       var start = end;
-      await for (final line in linesBefore(raf, end, budget: budget)) {
+      // Takes [line], older than those taken; whether all it reads is known.
+      bool take(({int offset, String? text}) line) {
         start = line.offset;
         final text = line.text;
-        if (text == null) continue;
+        if (text == null) return false;
         final entry = adapter.parse(text);
         answered.take(entry);
         summary.answeredAt = answered.answeredAt;
@@ -180,11 +201,13 @@ Future<TranscriptSummary> summarize(
             summary.title ??= title;
           case TurnFinished(:final at):
             turnEnded = true;
+            summary.turnEndRead = true;
             summary.lastTurnEndedAt ??= at;
           case ContextEntry(:final reading):
             summary._read(reading);
           case CallEnded(:final callId):
             ended.add(callId);
+            summary.endedCalls.add(callId);
           case ItemEntry(
             :final item,
             :final context,
@@ -210,6 +233,7 @@ Future<TranscriptSummary> summarize(
                 summary.latestMessage ??= item;
               case ChatItemKind.toolResult when item.toolCallId != null:
                 ended.add(item.toolCallId!);
+                summary.endedCalls.add(item.toolCallId!);
               case ChatItemKind.toolCall
                   when item.running &&
                       !runsNoCommand &&
@@ -221,7 +245,25 @@ Future<TranscriptSummary> summarize(
             }
           default:
         }
-        if (known()) return read();
+        return known();
+      }
+
+      // What it gained since a read before, which read the rest.
+      await for (final line in linesBefore(
+        raf,
+        end,
+        budget: budget,
+        floor: floor,
+      )) {
+        if (take(line)) return read();
+      }
+      // Back from there, only while a turn it took the end of may have
+      // answered you: its start lies there.
+      if (floor > 0 && answered.inTurn) {
+        await for (final line in linesBefore(raf, floor, budget: budget)) {
+          if (take(line)) return read();
+          if (!answered.inTurn) break;
+        }
       }
       if (start > 0 && budget.spent) summary.stoppedIn = file.path;
       // Read as far as it goes: an older one tells nothing of it.

@@ -31,3 +31,9 @@ fields:
   ### When Claude starts deleting its transcripts (SPEC §9.1); null for a
   ### Codex chat, or one with none left.
   historyExpiresAt: DateTime?
+  ### Whether the server is caught up with it (S301; startup.md, A message
+  ### is on its way until a caught-up server confirms or refuses it): its
+  ### live agent's tail follows its transcript, or it has no live agent.
+  ### While it isn't, a message of yours waits for its copy with no clock
+  ### running. Null from a server before S301.
+  caughtUp: bool?

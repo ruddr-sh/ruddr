@@ -15,12 +15,19 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 /// What a machine event tells.
 enum MachineEventKind implements _isc.SerializableModel {
   reading,
+
+  /// The server is restarting, as it stops (S301; startup.md, A planned
+  /// stop says so): its streams end next, and the app keeps what it shows
+  /// until the server is back.
+  restarting,
   unknown;
 
   static MachineEventKind fromJson(String name) {
     switch (name) {
       case 'reading':
         return MachineEventKind.reading;
+      case 'restarting':
+        return MachineEventKind.restarting;
       case 'unknown':
         return MachineEventKind.unknown;
       default:

@@ -130,6 +130,11 @@ final class AnsweredReader {
   /// reached the turns read before.
   bool get done => found || _reached;
 
+  /// Whether it took a turn's end and not yet its start, so older entries
+  /// may tell that the turn answered you (S301): what a read reading only
+  /// what a transcript gained since a read before reads back for.
+  bool get inTurn => !done && _end != null;
+
   /// Takes [entry], older than every entry taken so far.
   void take(TranscriptEntry entry) {
     if (done) return;

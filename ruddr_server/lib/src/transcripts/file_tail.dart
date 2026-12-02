@@ -180,9 +180,12 @@ final class FileTail {
 
   /// Where the whole lines of the file at [path] end, as [linesOf] tells
   /// it: 0 when it has none, null when it isn't there, or [budget] runs
-  /// out first.
-  static Future<int?> wholeToOf(String path, {ReadBudget? budget}) async =>
-      (await linesOf(path, budget: budget))?.to;
+  /// out first. With a [floor], as [linesOf] takes one.
+  static Future<int?> wholeToOf(
+    String path, {
+    ReadBudget? budget,
+    int floor = 0,
+  }) async => (await linesOf(path, budget: budget, floor: floor))?.to;
 
   /// Where the whole lines of the file at [path] end now, just past its
   /// last newline, so a line still being written is left out, and which
@@ -200,8 +203,17 @@ final class FileTail {
   /// against [budget]: when that runs out before its lines' end is found,
   /// null, and nothing is kept; when it runs out before its mark is read,
   /// its end is told, another writing, and nothing is kept.
-  static Future<WholeLines?> linesOf(String path, {ReadBudget? budget}) =>
-      _asks.run(path, () => _linesOf(path, budget));
+  ///
+  /// With a [floor], where a read before found its whole lines ended, as a
+  /// chat's row keeps it (S301), a file at least as long is read only past
+  /// it: its lines end there or after. What it keeps of the file is neither
+  /// checked nor kept then, which would read before the floor, and its end
+  /// is told as another writing.
+  static Future<WholeLines?> linesOf(
+    String path, {
+    ReadBudget? budget,
+    int floor = 0,
+  }) => _asks.run(path, () => _linesOf(path, budget, floor));
 
   /// Lets go of what [linesOf] read of the files at [paths], as a chat's
   /// once it's deleted: an ask reads each anew.
@@ -209,11 +221,27 @@ final class FileTail {
     for (final path in paths) _asks.run(path, () async => _read.remove(path)),
   ]);
 
-  static Future<WholeLines?> _linesOf(String path, ReadBudget? budget) async {
+  static Future<WholeLines?> _linesOf(
+    String path,
+    ReadBudget? budget,
+    int floor,
+  ) async {
     final stat = await FileStat.stat(path);
     if (stat.type != FileSystemEntityType.file) {
       _read.remove(path);
       return null;
+    }
+    // Past where a read before found its lines ended alone (S301): what's
+    // kept of it is neither checked nor kept, which would read before it.
+    if (floor > 0 && stat.size >= floor) {
+      final raf = await File(path).open();
+      try {
+        final end = await _lastLineEnd(raf, stat.size, after: floor, budget);
+        if (end == null) return null;
+        return (to: end.found ?? floor, writing: ++_writings);
+      } finally {
+        await raf.close();
+      }
     }
     final was = _read[path];
     if (was != null &&
@@ -227,33 +255,17 @@ final class FileTail {
           was != null &&
           stat.size > was.length &&
           await _markOf(raf, was.lines.to, budget) == was.mark;
-      final after = grew ? was.length : 0;
-      int? found;
-      // The bytes the newline was found in, and where they start.
-      Uint8List? last;
-      var lastAt = 0;
-      var stop = stat.size;
-      while (stop > after && found == null) {
-        var start = max(after, stop - _back);
-        if (budget != null) {
-          if (budget.spent) return null;
-          start = max(start, stop - budget.left);
-        }
-        await raf.setPosition(start);
-        final bytes = await raf.read(stop - start);
-        budget?.take(bytes.length);
-        final newline = bytes.lastIndexOf(0x0a);
-        if (newline >= 0) {
-          found = start + newline + 1;
-          last = bytes;
-          lastAt = start;
-        }
-        stop = start;
-      }
-      final to = found ?? (grew ? was.lines.to : 0);
+      final end = await _lastLineEnd(
+        raf,
+        stat.size,
+        after: grew ? was.length : 0,
+        budget,
+      );
+      if (end == null) return null;
+      final to = end.found ?? (grew ? was.lines.to : 0);
       final mark = grew && to == was.lines.to
           ? was.mark
-          : await _markOf(raf, to, budget, last, lastAt);
+          : await _markOf(raf, to, budget, end.last, end.lastAt);
       final lines = (to: to, writing: grew ? was.lines.writing : ++_writings);
       // With no room left in [budget] for its mark, it's told, not kept.
       if (mark == null) return lines;
@@ -267,6 +279,40 @@ final class FileTail {
     } finally {
       await raf.close();
     }
+  }
+
+  /// Where [raf]'s last newline ends, read back from [size] to [after]:
+  /// [found] past it, null for none there, with the bytes it was found in
+  /// and where they start; null when [budget] runs out first.
+  static Future<({int? found, Uint8List? last, int lastAt})?> _lastLineEnd(
+    RandomAccessFile raf,
+    int size,
+    ReadBudget? budget, {
+    required int after,
+  }) async {
+    int? found;
+    // The bytes the newline was found in, and where they start.
+    Uint8List? last;
+    var lastAt = 0;
+    var stop = size;
+    while (stop > after && found == null) {
+      var start = max(after, stop - _back);
+      if (budget != null) {
+        if (budget.spent) return null;
+        start = max(start, stop - budget.left);
+      }
+      await raf.setPosition(start);
+      final bytes = await raf.read(stop - start);
+      budget?.take(bytes.length);
+      final newline = bytes.lastIndexOf(0x0a);
+      if (newline >= 0) {
+        found = start + newline + 1;
+        last = bytes;
+        lastAt = start;
+      }
+      stop = start;
+    }
+    return (found: found, last: last, lastAt: lastAt);
   }
 
   /// The mark of the [checked] bytes before [to] that [raf] reads, or as

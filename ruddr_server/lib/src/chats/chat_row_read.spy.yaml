@@ -1,0 +1,52 @@
+### What a chat's row last read of its transcripts (S301; startup.md, The
+### server keeps each chat row's last read): its line, its times, its
+### context, its title and what it runs, kept as they change, so a start
+### serves the row at once and reads only what its transcripts gained
+### since [readFrom].
+class: ChatRowRead
+serverOnly: true
+table: chat_row_read
+fields:
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  ### Its transcripts as its last read of them found them, newest last:
+  ### what a start reads past, each from where that read reached.
+  readFrom: List<TranscriptMark>
+  ### Its latest message, yours or its agent's, and when it was written.
+  latestMessage: String?
+  latestMessageAt: DateTime?
+  ### When its newest transcript was last written.
+  latestLineAt: DateTime?
+  ### Its agent's latest title, which its row shows while you gave it no
+  ### name of yours.
+  title: String?
+  ### Its agent's context (SPEC §22): the newest reading's tokens and when,
+  ### the model it names and the window it gives; when its newest turn
+  ### ended, and when the newest line was written, an item's or a
+  ### reading's.
+  contextTokens: int?
+  contextAt: DateTime?
+  contextModel: String?
+  contextWindow: int?
+  lastTurnEndedAt: DateTime?
+  lineAt: DateTime?
+  ### When its newest turn ended short, as its failure's line says.
+  lastTurnFailedAt: DateTime?
+  ### Whether its session's transcript ends at rest (S233), for the
+  ### session [restOf] names; null when its read didn't tell.
+  atRest: bool?
+  restOf: String?
+  ### The calls its agent runs that haven't ended, as its tail or its read
+  ### last told them.
+  running: List<ChatItem>?
+  ### When its agent's session began (S95), as the transcript [sinceOf]
+  ### names it.
+  sessionSince: DateTime?
+  sinceOf: String?
+  ### Whether its record holds an artifact (S113).
+  hasArtifacts: bool?
+  ### When it was last kept, in UTC.
+  at: DateTime
+indexes:
+  chat_row_read_chat_idx:
+    fields: chatId
+    unique: true

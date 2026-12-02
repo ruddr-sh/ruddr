@@ -1,0 +1,10 @@
+### One of a chat's transcripts as its row's reads found it (S301;
+### ChatRowRead): its path, its size then, which tells whether it was
+### written anew since, and the offset of the first line they didn't
+### reach, where the next read starts.
+class: TranscriptMark
+serverOnly: true
+fields:
+  path: String
+  size: int
+  readTo: int

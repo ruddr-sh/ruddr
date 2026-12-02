@@ -113,6 +113,7 @@ final class DecisionWorld {
     Future<void> Function()? recordedLinesWait,
     LanguageServer Function(Language language, String root)? serve,
     String? wslDistro,
+    Future<void>? Function(int chatId)? tailPace,
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
@@ -136,6 +137,7 @@ final class DecisionWorld {
       work: work,
       pager: pager,
       maps: maps,
+      tailPace: tailPace,
       recordedLines: (chatId) async {
         await recordedLinesWait?.call();
         return [

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' show max;
 import 'dart:io';
 
 import '../agents/agent_machine.dart' as m;
@@ -19,6 +20,7 @@ import '../transcripts/summary.dart';
 import '../transcripts/transcript_service.dart';
 import '../transcripts/turn_failures.dart' show TurnFailure;
 import 'chat_artifacts.dart';
+import 'row_reads.dart';
 import '../agents/agent_programs.dart';
 import '../agents/settings_file.dart';
 
@@ -36,7 +38,12 @@ import '../agents/settings_file.dart';
 /// A snapshot reads again only the chats whose transcripts changed since
 /// (a path, a length or a modification time), and an ended chat is read
 /// once per server start. Its headline comes from the chat's state.
-/// once per server start. Its headline comes from the chat's state.
+///
+/// What each row read of its transcripts, its line, its times, its
+/// context, its title and what it runs, is kept in [reads] as it changes
+/// (S301; startup.md, *The server keeps each chat row's last read*): a
+/// start serves each row as it was ([restore]), and reads only what its
+/// transcripts gained since, each from where its last read reached.
 final class ChatList {
   ChatList({
     required this.agents,
@@ -45,8 +52,13 @@ final class ChatList {
     this.state,
     this.asks,
     this.titles,
+    this.reads,
+    this.keepAfter = const Duration(seconds: 2),
+    this.tailPace,
+    DateTime Function()? now,
     void Function(String message)? log,
-  }) : _log = log ?? ((_) {}) {
+  }) : _now = now ?? DateTime.now,
+       _log = log ?? ((_) {}) {
     // What its rules read of a session's turns (S85, S133): one that has
     // had none has nothing to compact, as its transcripts, once read, tell.
     agents
@@ -82,7 +94,46 @@ final class ChatList {
   final _sessions = <int, List<String>>{};
   final _titleChanges = <StreamSubscription<String>>[];
 
+  /// Where each row's read is kept as it changes (S301); none keeps none,
+  /// and a start reads every row whole.
+  final RowReads? reads;
+
+  /// How long a row's change waits before its read is kept, so a busy
+  /// chat's lines are kept a few at a time.
+  final Duration keepAfter;
+
+  /// Waited for before each live chat's tail opens, as a test holds one
+  /// opening; none waits in the server.
+  final Future<void>? Function(int chatId)? tailPace;
+
+  final DateTime Function() _now;
   final void Function(String message) _log;
+
+  /// Each row's read as the server's start found it kept ([restore]),
+  /// which its row is served from until its transcripts are read past it.
+  final _restored = <int, ChatRowRead>{};
+
+  /// Where each row's last read reached in its transcripts, newest last:
+  /// the kept one's, then each read's after it. The next reads past it.
+  final _marks = <int, List<TranscriptMark>>{};
+
+  /// Whether each chat's session's transcript ends at rest (S233), for the
+  /// session named, as its tail or its read last told.
+  final _atRest = <int, ({bool atRest, String? of})>{};
+
+  /// When each chat's newest turn ended short, as its tail or its read
+  /// last told.
+  final _failedAt = <int, DateTime>{};
+
+  /// The transcript each row's session began in (S95), whose start its
+  /// time was read from.
+  final _sinceOf = <int, String>{};
+
+  /// Each row's read as last kept, encoded, so an unchanged one isn't
+  /// kept again; and its keep waiting ([keepAfter]).
+  final _kept = <int, String>{};
+  final _keeping = <int, Timer>{};
+  var _keeps = Future<void>.value();
   final _rows = <int, ChatListRow>{};
   final _running = <int, Map<String, ChatItem>>{};
 
@@ -179,14 +230,155 @@ final class ChatList {
 
   /// The rows [start] builds, with their agents from hc's first snapshot
   /// and their stops once the server's state is whole ([AgentService.ready]),
-  /// which the server can serve before: [watchList] waits for them, or for
-  /// [close].
+  /// and what they show from their kept reads, else their first reads
+  /// (S301), which the server can serve before: [watchList] waits for
+  /// them, or for [close].
   final _ready = Completer<void>();
   var _isReady = false;
 
   /// Done once the rows are ready and each read its transcripts' end once
   /// ([summarized]).
   final _summarized = Completer<void>();
+
+  /// Reads back what each row last read of its transcripts, as [reads]
+  /// kept it (S301): [start] builds each row from it, and the first read
+  /// of its transcripts reads only what they gained since. Call it after
+  /// the agent service started, before [start]. A read that fails leaves
+  /// every row to be read whole, as with no [reads].
+  Future<void> restore() async {
+    final reads = this.reads;
+    if (reads == null) return;
+    final List<ChatRowRead> kept;
+    try {
+      kept = await reads.load();
+    } on Object catch (error) {
+      _log('could not read back the rows\' reads: $error');
+      return;
+    }
+    for (final read in kept) {
+      final chatId = read.chatId;
+      if (agents.chat(chatId) == null) continue;
+      _restored[chatId] = read;
+      _marks[chatId] = read.readFrom;
+      if (read.title case final title?) _title[chatId] = title;
+      _context[chatId] = _Context()
+        ..tokens = read.contextTokens
+        ..at = read.contextAt
+        ..model = read.contextModel
+        ..window = read.contextWindow
+        ..lastTurnEndedAt = read.lastTurnEndedAt
+        ..lineAt = read.lineAt;
+      if (read.running case final running? when running.isNotEmpty) {
+        _running[chatId] = {
+          for (final call in running) call.toolCallId ?? call.id: call,
+        };
+      }
+      if (read.atRest case final atRest?) {
+        _atRest[chatId] = (atRest: atRest, of: read.restOf);
+      }
+      if (read.lastTurnFailedAt case final at?) _failedAt[chatId] = at;
+      if (read.sinceOf case final key?) _sinceOf[chatId] = key;
+      _kept[chatId] = _encoded(read);
+    }
+  }
+
+  /// Keeps [chatId]'s row's read once [keepAfter] passed since the first
+  /// change not kept yet.
+  void _keep(int chatId) {
+    if (reads == null || _closed || !_rows.containsKey(chatId)) return;
+    _keeping[chatId] ??= Timer(keepAfter, () => _keepOf(chatId));
+  }
+
+  /// Keeps now what each row read and hasn't kept yet, as the server
+  /// stops, its tail's lines that changed nothing on it included, and
+  /// returns once they're kept.
+  Future<void> keepNow() async {
+    for (final chatId in [..._rows.keys]) {
+      _keepOf(chatId);
+    }
+    await _keeps;
+  }
+
+  void _keepOf(int chatId) {
+    _keeping.remove(chatId)?.cancel();
+    final reads = this.reads;
+    if (reads == null) return;
+    final read = _readOf(chatId);
+    if (read == null) return;
+    final encoded = _encoded(read);
+    if (_kept[chatId] == encoded) return;
+    _kept[chatId] = encoded;
+    _keeps = _keeps.then((_) async {
+      try {
+        await reads.keep(read);
+      } on Object catch (error) {
+        _kept.remove(chatId);
+        _log('could not keep chat $chatId\'s row\'s read: $error');
+      }
+    });
+  }
+
+  /// What [chatId]'s row read of its transcripts, as it's kept; none for
+  /// a row it doesn't have.
+  ChatRowRead? _readOf(int chatId) {
+    final row = _rows[chatId];
+    if (row == null) return null;
+    final context = _context[chatId];
+    final rest = _atRest[chatId];
+    return ChatRowRead(
+      chatId: chatId,
+      readFrom: _reachOf(chatId),
+      latestMessage: row.latestMessage,
+      latestMessageAt: row.latestMessageAt,
+      latestLineAt: row.latestLineAt,
+      title: _title[chatId],
+      contextTokens: context?.tokens,
+      contextAt: context?.at,
+      contextModel: context?.model,
+      contextWindow: context?.window,
+      lastTurnEndedAt: context?.lastTurnEndedAt,
+      lineAt: context?.lineAt,
+      lastTurnFailedAt: _failedAt[chatId],
+      atRest: rest?.atRest,
+      restOf: rest?.of,
+      running: [...?_running[chatId]?.values],
+      sessionSince: row.sessionSince,
+      sinceOf: _sinceOf[chatId],
+      hasArtifacts: row.hasArtifacts,
+      at: _now().toUtc(),
+    );
+  }
+
+  /// Where [chatId]'s row's reads reached in each of its transcripts, its
+  /// live tail's included, which reads past where the last read of their
+  /// ends reached (S301), and which the row keeps as its tail goes. The
+  /// tail's reach counts once what came before its start was read too: by
+  /// the tail itself, from the start, or by a read of the transcript's end
+  /// that reached its start.
+  List<TranscriptMark> _reachOf(int chatId) {
+    final marks = _marks[chatId] ?? const <TranscriptMark>[];
+    final tail = _tails[chatId];
+    final path = tail?.path;
+    if (tail == null || path == null) return marks;
+    final mark = marks.where((mark) => mark.path == path).firstOrNull;
+    final readTo = tail.readTo;
+    final whole =
+        tail.startedAt == 0 || (mark != null && mark.readTo >= tail.startedAt);
+    if (!whole || readTo <= (mark?.readTo ?? 0)) return marks;
+    return [
+      for (final other in marks)
+        if (other.path != path) other,
+      TranscriptMark(
+        path: path,
+        size: max(readTo, mark?.size ?? 0),
+        readTo: readTo,
+      ),
+    ];
+  }
+
+  /// [read] encoded but for when it was kept, which tells nothing of it.
+  static String _encoded(ChatRowRead read) =>
+      jsonEncode(read.copyWith(id: null, at: DateTime.utc(0)).toJson());
 
   /// Builds the rows and starts following the fleet and the headlines.
   /// Call it after the agent service started.
@@ -245,6 +437,7 @@ final class ChatList {
   }
 
   Future<void> close() async {
+    await keepNow();
     _closed = true;
     if (!_ready.isCompleted) _ready.complete();
     if (!_summarized.isCompleted) _summarized.complete();
@@ -265,6 +458,7 @@ final class ChatList {
     _tails.clear();
     await _changes.close();
     await _tailEvents.close();
+    await _tailMoves.close();
   }
 
   /// Tells [chatId]'s record its context as just read, when it has one, a
@@ -339,6 +533,25 @@ final class ChatList {
   /// tail after hc's first snapshot, in the background.
   bool follows(int chatId) => _tails[chatId]?.path != null;
 
+  /// Whether the server is caught up with chat [chatId] (S301; startup.md,
+  /// *A message is on its way until a caught-up server confirms or refuses
+  /// it*): its live agent's tail follows its transcript ([follows]), or it
+  /// has no live agent, whose transcript nothing writes.
+  bool caughtUp(int chatId) {
+    final agentId = _rows[chatId]?.agentId;
+    final live = agentId != null && (agents.agents[agentId]?.live ?? false);
+    return !live || follows(chatId);
+  }
+
+  /// Whether chat [chatId]'s live tail is opening: found as its agent came
+  /// live, not following its transcript yet, nor settled not to (S301).
+  bool opening(int chatId) => _opening.contains(chatId);
+
+  /// Each chat whose tail opened, settled not to, or went (S301): what
+  /// [caughtUp] and [opening] say of it may have changed.
+  Stream<int> get tailMoves => _tailMoves.stream;
+  final _tailMoves = StreamController<int>.broadcast(sync: true);
+
   /// Each row's change, as [watchList] tells it.
   Stream<ChatListEvent> get changes => _changes.stream;
 
@@ -372,25 +585,31 @@ final class ChatList {
           }
           _setAgent(chat.id!, byChat[chat.id]);
         }
+        // Each snapshot may bring transcripts made while the server was
+        // away: read every chat's end again.
+        final summarizing = _summarizeAll().whenComplete(() {
+          if (!_summarized.isCompleted) _summarized.complete();
+        });
+        unawaited(summarizing);
         // The rows know their agents now, and their stops and choices once
         // the server's state is whole, this snapshot's recovery stored
-        // (S213, S216): the list can serve them then.
+        // (S213, S216): the list can serve them then, each from its kept
+        // read, or once it read its transcripts' end. A row whose read
+        // wasn't kept, as on the first start that keeps them, never comes
+        // without what it shows (S301; startup.md, *What the app shows
+        // stays until the server has it whole again*).
         if (!_isReady) {
+          final read = _rows.keys.every(_restored.containsKey)
+              ? Future<void>.value()
+              : summarizing.then<void>((_) {}, onError: (Object _) {});
           unawaited(
-            agents.ready.then((_) {
+            Future.wait([agents.ready, read]).then((_) {
               if (_closed || _isReady) return;
               _isReady = true;
               if (!_ready.isCompleted) _ready.complete();
             }, onError: (Object _) {}),
           );
         }
-        // Each snapshot may bring transcripts made while the server was
-        // away: read every chat's end again.
-        unawaited(
-          _summarizeAll().whenComplete(() {
-            if (!_summarized.isCompleted) _summarized.complete();
-          }),
-        );
       case FleetEventKind.added || FleetEventKind.changed:
         final agent = event.agent;
         if (agent == null) return;
@@ -593,9 +812,14 @@ final class ChatList {
     );
     if (live) {
       _follow(chatId);
+      // Not caught up while its tail opens, as when it comes back (S301).
+      _tellTailMoved(chatId);
     } else {
+      _marks[chatId] = _reachOf(chatId);
       final tail = _tails.remove(chatId);
       unawaited(tail?.close());
+      // Caught up once nothing writes its transcript (S301).
+      _tellTailMoved(chatId);
       // Its tail's reads go with it: the next tail's, as a fresh start's,
       // waits for none of them (S274).
       _commandReads.drop(chatId);
@@ -847,6 +1071,7 @@ final class ChatList {
     if (_tails.containsKey(chatId) || !_opening.add(chatId)) return;
     unawaited(() async {
       try {
+        await tailPace?.call(chatId);
         // Its lines keep the chat's newest page too (S140).
         final tail = await transcripts.follow(chatId, feedsNewest: true);
         if (tail == null) return;
@@ -858,7 +1083,11 @@ final class ChatList {
         tail.events.listen(
           (event) => _onTail(chatId, event),
           onDone: () {
-            if (identical(_tails[chatId], tail)) _tails.remove(chatId);
+            if (identical(_tails[chatId], tail)) {
+              _marks[chatId] = _reachOf(chatId);
+              _tails.remove(chatId);
+              _tellTailMoved(chatId);
+            }
           },
         );
         // Its agent's own queue as the tail read it back, which its record
@@ -882,8 +1111,14 @@ final class ChatList {
         }
       } finally {
         _opening.remove(chatId);
+        _tellTailMoved(chatId);
       }
     }());
+  }
+
+  /// Tells [tailMoves] that chat [chatId]'s tail moved.
+  void _tellTailMoved(int chatId) {
+    if (!_tailMoves.isClosed) _tailMoves.add(chatId);
   }
 
   /// Proves chat [chatId]'s record's open asks against its transcript's
@@ -963,6 +1198,20 @@ final class ChatList {
       if (!failedEnd || _lastTurn[chatId] is! TailTurnFailed) {
         _lastTurn[chatId] = event;
       }
+      // How its session's transcript ends, as its read would tell, kept
+      // with its row's read (S301).
+      final session = agents.chat(chatId)?.sessionId;
+      switch (event) {
+        case TailTurnFinished(failed: false) || TailTurnInterrupted():
+          _atRest[chatId] = (atRest: true, of: session);
+        case TailTurnFailed(:final failure):
+          _atRest[chatId] = (atRest: false, of: session);
+          _failedAt[chatId] = failure.at;
+        case TailTurnFinished() || TailTurnStarted() || TailTurnBegan():
+          _atRest[chatId] = (atRest: false, of: session);
+        default:
+      }
+      _keep(chatId);
     }
     if (!_tailEvents.isClosed) {
       _tailEvents.add((chatId: chatId, event: event));
@@ -1054,6 +1303,9 @@ final class ChatList {
         _setRunning(chatId);
       case TailSwitched(:final key):
         running.clear();
+        // Its first transcript named, as its terminal names it late: the
+        // server follows it from here (S301; [caughtUp]).
+        _tellTailMoved(chatId);
         // Another session, whose title its agent's index may hold already,
         // as a resumed one's (S197).
         (_sessions[chatId] ??= [])
@@ -1221,14 +1473,7 @@ final class ChatList {
   void _setRunning(int chatId, {bool announce = true}) {
     final row = _rows[chatId];
     if (row == null) return;
-    final running = [
-      for (final call in _running[chatId]?.values ?? <ChatItem>[])
-        if (_commandOf(call) case final command?)
-          (command: command, since: call.at),
-      ...?_background[chatId],
-    ];
-    running.sort((a, b) => a.since.compareTo(b.since));
-    final newest = running.lastOrNull;
+    final newest = _runningOf(chatId);
     _update(
       chatId,
       row.copyWith(
@@ -1237,6 +1482,19 @@ final class ChatList {
       ),
       announce: announce,
     );
+  }
+
+  /// The newest of what [chatId]'s agent runs, its calls' and what it left
+  /// running in the background, as its row shows it; none for nothing.
+  ({String command, DateTime since})? _runningOf(int chatId) {
+    final running = [
+      for (final call in _running[chatId]?.values ?? <ChatItem>[])
+        if (_commandOf(call) case final command?)
+          (command: command, since: call.at),
+      ...?_background[chatId],
+    ];
+    running.sort((a, b) => a.since.compareTo(b.since));
+    return running.lastOrNull;
   }
 
   /// Reads again what [chatId]'s agent left running in the background
@@ -1337,8 +1595,14 @@ final class ChatList {
         chat.id!,
         await transcripts.transcriptsOf(chat.id!),
       );
-      final mark = await _markOf(files);
+      final stats = await _statsOf(files);
+      final mark = _markOf(stats);
       if (unlessUnchanged && _readFrom[chat.id] == mark) return;
+      // Its first read since the server started reads past what its row's
+      // kept read reached, which stands for the rest (S301).
+      final firstRead = !_readFrom.containsKey(chat.id);
+      final floors = _floorsOf(chat.id!, stats);
+      final sessionId = agents.chat(chat.id!)?.sessionId;
       // The index its agent keeps its titles in, read for the rows; an
       // agent with none tells them in its transcripts (S197).
       final index = this.titles?.indexOf(chat.agentKind);
@@ -1350,7 +1614,8 @@ final class ChatList {
         adapter,
         answersReadTo: agents.chat(chat.id!)?.answersReadTo,
         titled: index == null,
-        session: agents.chat(chat.id!)?.sessionId,
+        session: sessionId,
+        floors: floors,
       );
       // A title the read back didn't reach, as one a long turn followed:
       // the last the start of the transcript it stopped in tells (S197).
@@ -1381,6 +1646,15 @@ final class ChatList {
       final row = _rows[chat.id];
       if (row == null || _closed) return;
       _readFrom[chat.id!] = mark;
+      _marks[chat.id!] = [
+        for (final stat in stats)
+          if (stat.size case final size?)
+            TranscriptMark(
+              path: stat.path,
+              size: size,
+              readTo: summary.readTo[stat.path] ?? floors[stat.path] ?? 0,
+            ),
+      ];
       if (version != null) {
         agents.tellVersion(chat.id!, version.version, at: version.at);
       }
@@ -1434,11 +1708,27 @@ final class ChatList {
           answeredAt: _later(row.answeredAt, summary.answeredAt),
         ),
       );
-      if (summary.contextRead) _contextRead(chat.id!);
+      // Its first read tells its record the context its kept read holds
+      // when what it read past that tells none (S301).
+      if (summary.contextRead ||
+          (firstRead && _context[chat.id]?.tokens != null)) {
+        _contextRead(chat.id!);
+      }
+      if (summary.lastTurnFailedAt case final at?) {
+        _failedAt[chat.id!] = _later(_failedAt[chat.id], at)!;
+      }
       // Its turn's end, read here as the tail reads it later (S168): one
       // its tail began after, as at a restart, ends what was typed before.
       // A failure's line ends its turn too, with no end of its own (S207).
-      if (_later(summary.lastTurnEndedAt, summary.lastTurnFailedAt)
+      // The first read takes its kept read's where what it read past that
+      // tells none (S301).
+      if (_later(summary.lastTurnEndedAt, summary.lastTurnFailedAt) ??
+              (firstRead
+                  ? _later(
+                      _context[chat.id]?.lastTurnEndedAt,
+                      _failedAt[chat.id],
+                    )
+                  : null)
           case final at?) {
         agents.tellTurn(
           chat.id!,
@@ -1447,24 +1737,57 @@ final class ChatList {
       }
       // Its record takes what they told of its turns (S133), as one whose
       // terminal was lost does: whether its session's transcript ends at
-      // rest, read back from its end by place (S233).
+      // rest, read back from its end by place (S233); for the first read,
+      // as its kept read had it for that session, where what it read past
+      // that tells none (S301).
+      final rest = _atRest[chat.id];
+      if (summary.sessionAtRest case final atRest?) {
+        _atRest[chat.id!] = (atRest: atRest, of: sessionId);
+      }
       agents.tellTurnsRead(
         chat.id!,
         lost: lost,
-        atRest: summary.sessionAtRest,
+        atRest:
+            summary.sessionAtRest ??
+            (firstRead && rest != null && rest.of == sessionId
+                ? rest.atRest
+                : null),
       );
       _answersRead(
         chat.id!,
         readTo: summary.answersReadTo,
         answeredAt: summary.answeredAt,
       );
+      // A call it found ended, or one that began before a turn's end it
+      // found, runs no more: as a read before found it running, or its
+      // kept read (S301).
+      if (_running[chat.id] case final running? when running.isNotEmpty) {
+        final endedAt = summary.lastTurnEndedAt;
+        running.removeWhere(
+          (id, call) =>
+              summary.endedCalls.contains(id) ||
+              (summary.turnEndRead &&
+                  endedAt != null &&
+                  !call.at.isAfter(endedAt)),
+        );
+        _setRunning(chat.id!);
+      }
       final call = summary.runningCall;
       final live = agents.agents[row.agentId]?.live ?? false;
       if (call != null && live && (_running[chat.id]?.isEmpty ?? true)) {
         (_running[chat.id!] ??= {})[call.toolCallId ?? call.id] = call;
         _setRunning(chat.id!);
       }
-      await _readSessionSince(chat.id!, files: files, taken: session);
+      _keep(chat.id!);
+      // When its session began, read once its newest transcript is one its
+      // kept read didn't read it from (S301).
+      final newest = files.lastOrNull?.key;
+      if (!firstRead ||
+          newest == null ||
+          _sinceOf[chat.id] != newest ||
+          _rows[chat.id]?.sessionSince == null) {
+        await _readSessionSince(chat.id!, files: files, taken: session);
+      }
     } on Object catch (error) {
       _log('could not read chat ${chat.id}\'s transcripts: $error');
     } finally {
@@ -1496,6 +1819,9 @@ final class ChatList {
       final since = await sessionStart(listed);
       final row = _rows[chatId];
       if (row == null || _closed || !read.lands) return;
+      if (listed.lastOrNull?.key case final newest?) {
+        _sinceOf[chatId] = newest;
+      }
       _update(chatId, row.copyWith(sessionSince: since));
     } on Object catch (error) {
       _log('could not read when chat $chatId\'s session began: $error');
@@ -1525,16 +1851,57 @@ final class ChatList {
       known == null || (read != null && read.isAfter(known)) ? read : known;
 
   /// What [files] are now, as far as their stats tell, without reading
-  /// them.
-  static Future<String> _markOf(List<TranscriptFile> files) async => [
+  /// them: each one's size and when it was last written, none for one
+  /// that isn't there.
+  static Future<List<({String path, int? size, DateTime? modified})>> _statsOf(
+    List<TranscriptFile> files,
+  ) async => [
     for (final file in files)
       switch (await FileStat.stat(file.path)) {
-        FileStat(type: FileSystemEntityType.notFound) => '${file.path} -',
-        final FileStat stat =>
-          '${file.path} ${stat.size} '
-              '${stat.modified.microsecondsSinceEpoch}',
+        FileStat(type: FileSystemEntityType.notFound) => (
+          path: file.path,
+          size: null,
+          modified: null,
+        ),
+        final FileStat stat => (
+          path: file.path,
+          size: stat.size,
+          modified: stat.modified.toUtc(),
+        ),
       },
+  ];
+
+  /// [stats] as one mark, which tells whether they changed.
+  static String _markOf(
+    List<({String path, int? size, DateTime? modified})> stats,
+  ) => [
+    for (final stat in stats)
+      stat.size == null
+          ? '${stat.path} -'
+          : '${stat.path} ${stat.size} '
+                '${stat.modified!.microsecondsSinceEpoch}',
   ].join('\n');
+
+  /// Where [chatId]'s next read starts in each of its transcripts, now
+  /// [stats]: where its last read reached in each one that kept its path
+  /// and didn't shrink since (S301). One it didn't read, or that shrank,
+  /// as one written anew, is read from its end as ever.
+  Map<String, int> _floorsOf(
+    int chatId,
+    List<({String path, int? size, DateTime? modified})> stats,
+  ) {
+    final marks = _marks[chatId];
+    if (marks == null) return const {};
+    return {
+      for (final stat in stats)
+        if ((
+              marks.where((mark) => mark.path == stat.path).firstOrNull,
+              stat.size,
+            )
+            case (final mark?, final size?) when size >= mark.size)
+          stat.path: mark.readTo,
+    };
+  }
 
   /// Puts on [chatId]'s row when the idle rule will send its agent
   /// `/compact` (§22), or null when it won't (Compactor).
@@ -1559,6 +1926,7 @@ final class ChatList {
     if (row == null) return;
     if (jsonEncode(row.toJson()) == jsonEncode(next.toJson())) return;
     _rows[chatId] = next;
+    _keep(chatId);
     if (announce) _emit(ChatListEventKind.changed, next);
   }
 
@@ -1618,51 +1986,68 @@ final class ChatList {
     );
   }
 
+  /// [chat]'s row before its transcripts are read: what it last read of
+  /// them, as kept, served as it was (S301); with none kept, none.
   ChatListRow _emptyRow(Chat chat, List<TeamMember> members) {
     final columns = _stateOf(chat.id!);
-    return ChatListRow(
-      chatId: chat.id!,
-      name: chat.name,
-      avatarSeed: chat.avatarSeed,
-      cwd: chat.cwd,
-      agentKind: chat.agentKind,
-      hadTerminal: _hadTerminal(chat),
-      stopped: _stopOf(chat.id!, hasAgent: false),
-      pendingApprovals: [],
-      createdAt: chat.createdAt,
-      coordinatorChatId: chat.coordinatorChatId,
-      memberName: chat.memberName,
-      members: members,
-      autoCompact:
-          chat.autoCompact ??
-          (programOf(chat.agentKind)?.compactsWhenIdle ?? false),
-      pausedAt: columns.pausedAt,
-      pausing: _pausing(chat),
-      resuming: columns.resuming,
-      inPauseAll: columns.inPauseAll,
-      comingIn: columns.comingIn,
-      projectId: chat.projectId,
-      headline: state?.headlineOf(chat.id!)?.text,
-      headlineAt: state?.headlineOf(chat.id!)?.at,
-      seenAt: chat.seenAt,
-      answeredAt: chat.answeredAt,
-      newsAt: AgentService.newsOf(chat, forYouAt: agents.forYouAtOf(chat.id!)),
-      role: chat.role,
-      runsOn: agents.runsOnOf(chat.id!),
-      pick: agents.pickOf(chat.id!),
-      subscription: agents.subscriptionNameOf(chat.id!),
-      subscriptionPick: agents.subscriptionPickOf(chat.id!),
-      pinnedAt: chat.pinnedAt,
-      takesRole: _taken(columns.takesRole),
-      pickStep: agents.pickStepOf(chat.id!),
-      newsThread: _newsThreads[chat.id],
-      archivedAt: columns.archivedAt,
-      interruption: columns.interruption,
-      agentVersion: agents.recordOf(chat.id!)?.runningVersion,
-      newVersion: agents.recordOf(chat.id!)?.movingTo,
-      moveFailure: agents.recordOf(chat.id!)?.moveFailure,
-      forYouAt: agents.forYouAtOf(chat.id!),
-      atWork: agents.atWorkOf(chat.id!),
+    final read = _restored[chat.id];
+    final running = _runningOf(chat.id!);
+    return _withContext(
+      chat.id!,
+      ChatListRow(
+        chatId: chat.id!,
+        name: _nameOf(chat.id!),
+        latestMessage: read?.latestMessage,
+        latestMessageAt: read?.latestMessageAt,
+        latestLineAt: read?.latestLineAt,
+        sessionSince: read?.sessionSince,
+        hasArtifacts: read?.hasArtifacts,
+        runningCommand: running?.command,
+        runningSince: running?.since,
+        avatarSeed: chat.avatarSeed,
+        cwd: chat.cwd,
+        agentKind: chat.agentKind,
+        hadTerminal: _hadTerminal(chat),
+        stopped: _stopOf(chat.id!, hasAgent: false),
+        pendingApprovals: [],
+        createdAt: chat.createdAt,
+        coordinatorChatId: chat.coordinatorChatId,
+        memberName: chat.memberName,
+        members: members,
+        autoCompact:
+            chat.autoCompact ??
+            (programOf(chat.agentKind)?.compactsWhenIdle ?? false),
+        pausedAt: columns.pausedAt,
+        pausing: _pausing(chat),
+        resuming: columns.resuming,
+        inPauseAll: columns.inPauseAll,
+        comingIn: columns.comingIn,
+        projectId: chat.projectId,
+        headline: state?.headlineOf(chat.id!)?.text,
+        headlineAt: state?.headlineOf(chat.id!)?.at,
+        seenAt: chat.seenAt,
+        answeredAt: chat.answeredAt,
+        newsAt: AgentService.newsOf(
+          chat,
+          forYouAt: agents.forYouAtOf(chat.id!),
+        ),
+        role: chat.role,
+        runsOn: agents.runsOnOf(chat.id!),
+        pick: agents.pickOf(chat.id!),
+        subscription: agents.subscriptionNameOf(chat.id!),
+        subscriptionPick: agents.subscriptionPickOf(chat.id!),
+        pinnedAt: chat.pinnedAt,
+        takesRole: _taken(columns.takesRole),
+        pickStep: agents.pickStepOf(chat.id!),
+        newsThread: _newsThreads[chat.id],
+        archivedAt: columns.archivedAt,
+        interruption: columns.interruption,
+        agentVersion: agents.recordOf(chat.id!)?.runningVersion,
+        newVersion: agents.recordOf(chat.id!)?.movingTo,
+        moveFailure: agents.recordOf(chat.id!)?.moveFailure,
+        forYouAt: agents.forYouAtOf(chat.id!),
+        atWork: agents.atWorkOf(chat.id!),
+      ),
     );
   }
 
@@ -1687,6 +2072,13 @@ final class ChatList {
       _pausesAsked.remove(chatId);
       _opening.remove(chatId);
       _readFrom.remove(chatId);
+      _restored.remove(chatId);
+      _marks.remove(chatId);
+      _atRest.remove(chatId);
+      _failedAt.remove(chatId);
+      _sinceOf.remove(chatId);
+      _kept.remove(chatId);
+      _keeping.remove(chatId)?.cancel();
       _titles.remove(chatId);
       _title.remove(chatId);
       _sessions.remove(chatId);

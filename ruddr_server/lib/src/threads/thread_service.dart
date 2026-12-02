@@ -3,6 +3,7 @@ import 'dart:async';
 import '../agents/agent_machine.dart' show ForYouKind;
 import '../agents/agent_service.dart';
 import '../agents/message_chips.dart';
+import '../agents/send_once.dart' show SendAttempt;
 import '../chats/chat_list.dart';
 import '../decisions/code_lines.dart' show linesShown;
 import '../decisions/decision_service.dart' show DecisionService;
@@ -450,17 +451,44 @@ final class ThreadService implements ThreadIndex {
   /// Throws [AgentException]: `notFound` for no such thread, `invalid` for
   /// no words, and what [AgentService.sendToChat] throws, which changes
   /// nothing.
+  ///
+  /// With your [sendId], the app's id for it, it's typed once (S301;
+  /// SendOnce): a write of an id sent before types nothing, changes
+  /// nothing, and returns the thread as it is.
   Future<ChatThread> write(
     int threadId,
     String text, {
     List<ChatImage> images = const [],
     List<MessageChip> chips = const [],
+    String? sendId,
   }) async {
     await _read.future;
-    _rowOf(threadId);
+    final chatId = _rowOf(threadId).chatId;
     if (text.trim().isEmpty && images.isEmpty) {
       throw _invalid('a message needs your words');
     }
+    return agents.sendOnce.send(
+      sendId,
+      chatId,
+      (attempt) => _writeOnce(
+        threadId,
+        text,
+        images: images,
+        chips: chips,
+        attempt: attempt,
+      ),
+      again: (_) => _view(_rowOf(threadId)),
+    );
+  }
+
+  /// [write]'s message, sent.
+  Future<ChatThread> _writeOnce(
+    int threadId,
+    String text, {
+    required List<ChatImage> images,
+    required List<MessageChip> chips,
+    required SendAttempt attempt,
+  }) {
     return _write(() async {
       final row = _rowOf(threadId);
       // Yours is its last word before its agent's answer can come.
@@ -482,9 +510,12 @@ final class ThreadService implements ThreadIndex {
           images: images,
           keepsDraft: true,
           chips: MessageChips.after(tag, chips),
+          attempt: attempt,
         );
       } on Object {
-        await _update(row);
+        // Refused, it never went: the thread stands as it was. One whose
+        // answer was lost may have, and stays yours in (S301).
+        if (!attempt.mayHaveGone) await _update(row);
         rethrow;
       }
       return _view(written);

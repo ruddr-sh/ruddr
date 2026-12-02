@@ -96,6 +96,7 @@ import 'agents/message_chip_kind.dart' as _iq186e3t;
 import 'agents/pulled_messages.dart' as _ivy343fl;
 import 'agents/runs_on.dart' as _i57yxfei;
 import 'agents/screen_view.dart' as _igpmwh8l;
+import 'agents/sent_message.dart' as _i74gh3uf;
 import 'agents/session_default.dart' as _igpz21nt;
 import 'agents/session_state.dart' as _id82vc12;
 import 'agents/shortcut_kind.dart' as _imtaw5iu;
@@ -132,6 +133,7 @@ import 'chats/chat_image.dart' as _i1ptz1t8;
 import 'chats/chat_list_event.dart' as _i7aowtra;
 import 'chats/chat_list_event_kind.dart' as _isty8tfh;
 import 'chats/chat_list_row.dart' as _id8excqf;
+import 'chats/chat_row_read.dart' as _i3s4ensb;
 import 'chats/compaction.dart' as _iyntk669;
 import 'chats/interruption.dart' as _iqz4l3vb;
 import 'chats/interruption_cause.dart' as _i5jtqp51;
@@ -149,6 +151,7 @@ import 'chats/model/chat_view.dart' as _iaxv24bf;
 import 'chats/pick_phase.dart' as _i1pnxl6t;
 import 'chats/staged_message.dart' as _iqgrgmcy;
 import 'chats/taken_role.dart' as _igyhimbz;
+import 'chats/transcript_mark.dart' as _ihldb9t7;
 import 'decisions/check_answer.dart' as _ijr8bnqw;
 import 'decisions/decision.dart' as _ismbzuvx;
 import 'decisions/decision_block.dart' as _idadqy53;
@@ -389,6 +392,7 @@ export 'agents/message_chip_kind.dart';
 export 'agents/pulled_messages.dart';
 export 'agents/runs_on.dart';
 export 'agents/screen_view.dart';
+export 'agents/sent_message.dart';
 export 'agents/session_default.dart';
 export 'agents/session_state.dart';
 export 'agents/shortcut_kind.dart';
@@ -425,6 +429,7 @@ export 'chats/chat_image.dart';
 export 'chats/chat_list_event.dart';
 export 'chats/chat_list_event_kind.dart';
 export 'chats/chat_list_row.dart';
+export 'chats/chat_row_read.dart';
 export 'chats/compaction.dart';
 export 'chats/interruption.dart';
 export 'chats/interruption_cause.dart';
@@ -442,6 +447,7 @@ export 'chats/model/chat_view.dart';
 export 'chats/pick_phase.dart';
 export 'chats/staged_message.dart';
 export 'chats/taken_role.dart';
+export 'chats/transcript_mark.dart';
 export 'decisions/check_answer.dart';
 export 'decisions/decision.dart';
 export 'decisions/decision_block.dart';
@@ -696,6 +702,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ivy343fl.PulledMessages>,
           _is.getType<_i57yxfei.RunsOn>,
           _is.getType<_igpmwh8l.ScreenView>,
+          _is.getType<_i74gh3uf.SentMessage>,
           _is.getType<_igpz21nt.SessionDefault>,
           _is.getType<_id82vc12.SessionState>,
           _is.getType<_imtaw5iu.ShortcutKind>,
@@ -732,6 +739,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i7aowtra.ChatListEvent>,
           _is.getType<_isty8tfh.ChatListEventKind>,
           _is.getType<_id8excqf.ChatListRow>,
+          _is.getType<_i3s4ensb.ChatRowRead>,
           _is.getType<_iyntk669.Compaction>,
           _is.getType<_iqz4l3vb.Interruption>,
           _is.getType<_i5jtqp51.InterruptionCause>,
@@ -749,6 +757,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i1pnxl6t.PickPhase>,
           _is.getType<_iqgrgmcy.StagedMessage>,
           _is.getType<_igyhimbz.TakenRole>,
+          _is.getType<_ihldb9t7.TranscriptMark>,
           _is.getType<_ijr8bnqw.CheckAnswer>,
           _is.getType<_ismbzuvx.Decision>,
           _is.getType<_idadqy53.DecisionBlock>,
@@ -989,6 +998,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ivy343fl.PulledMessages?>,
           _is.getType<_i57yxfei.RunsOn?>,
           _is.getType<_igpmwh8l.ScreenView?>,
+          _is.getType<_i74gh3uf.SentMessage?>,
           _is.getType<_igpz21nt.SessionDefault?>,
           _is.getType<_id82vc12.SessionState?>,
           _is.getType<_imtaw5iu.ShortcutKind?>,
@@ -1025,6 +1035,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i7aowtra.ChatListEvent?>,
           _is.getType<_isty8tfh.ChatListEventKind?>,
           _is.getType<_id8excqf.ChatListRow?>,
+          _is.getType<_i3s4ensb.ChatRowRead?>,
           _is.getType<_iyntk669.Compaction?>,
           _is.getType<_iqz4l3vb.Interruption?>,
           _is.getType<_i5jtqp51.InterruptionCause?>,
@@ -1042,6 +1053,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i1pnxl6t.PickPhase?>,
           _is.getType<_iqgrgmcy.StagedMessage?>,
           _is.getType<_igyhimbz.TakenRole?>,
+          _is.getType<_ihldb9t7.TranscriptMark?>,
           _is.getType<_ijr8bnqw.CheckAnswer?>,
           _is.getType<_ismbzuvx.Decision?>,
           _is.getType<_idadqy53.DecisionBlock?>,
@@ -1270,6 +1282,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_id8excqf.ChatListRow>?>,
           _is.getType<List<_i6x84fa7.TeamMember>>,
           _is.getType<List<_i6x84fa7.TeamMember>?>,
+          _is.getType<List<_ihldb9t7.TranscriptMark>>,
           _is.getType<List<_iir6lv4h.DecisionEntry>>,
           _is.getType<List<_i2qdaurv.ChatDecision>>,
           _is.getType<List<_itdwluik.ChatPageState>>,
@@ -1436,6 +1449,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'PulledMessages',
           'RunsOn',
           'ScreenView',
+          'SentMessage',
           'SessionDefault',
           'SessionState',
           'ShortcutKind',
@@ -1472,6 +1486,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ChatListEvent',
           'ChatListEventKind',
           'ChatListRow',
+          'ChatRowRead',
           'Compaction',
           'Interruption',
           'InterruptionCause',
@@ -1489,6 +1504,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'PickPhase',
           'StagedMessage',
           'TakenRole',
+          'TranscriptMark',
           'CheckAnswer',
           'Decision',
           'DecisionBlock',
@@ -2556,6 +2572,169 @@ class Protocol extends _is.DatabaseSerializationManager
           ],
           type: 'btree',
           isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'chat_row_read',
+      dartName: 'ChatRowRead',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'readFrom',
+          columnType: _isp.ColumnType.json,
+          isNullable: false,
+          dartType: 'List<protocol:TranscriptMark>',
+        ),
+        _isp.ColumnDefinition(
+          name: 'latestMessage',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'latestMessageAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'latestLineAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'title',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'contextTokens',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'contextAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'contextModel',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'contextWindow',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'lastTurnEndedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'lineAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'lastTurnFailedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'atRest',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: true,
+          dartType: 'bool?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'restOf',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'running',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<protocol:ChatItem>?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'sessionSince',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'sinceOf',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'hasArtifacts',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: true,
+          dartType: 'bool?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'chat_row_read_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'chat_row_read_chat_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'chatId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
           isPrimary: false,
         ),
       ],
@@ -4443,6 +4622,86 @@ class Protocol extends _is.DatabaseSerializationManager
       managed: true,
     ),
     _isp.TableDefinition(
+      name: 'sent_message',
+      dartName: 'SentMessage',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'sendId',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'chatId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int',
+        ),
+        _isp.ColumnDefinition(
+          name: 'at',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+        _isp.ColumnDefinition(
+          name: 'waits',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: true,
+          dartType: 'bool?',
+        ),
+      ],
+      foreignKeys: [
+        _isp.ForeignKeyDefinition(
+          constraintName: 'sent_message_fk_0',
+          columns: ['chatId'],
+          referenceTable: 'chat',
+          referenceTableSchema: 'public',
+          referenceColumns: ['id'],
+          onUpdate: _isp.ForeignKeyAction.noAction,
+          onDelete: _isp.ForeignKeyAction.cascade,
+          matchType: null,
+        ),
+      ],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'sent_message_send_id_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'sendId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'sent_message_at_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'at',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
       name: 'session_default',
       dartName: 'SessionDefault',
       schema: 'public',
@@ -6000,6 +6259,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _igpmwh8l.ScreenView) {
       return _igpmwh8l.ScreenView.fromJson(data) as T;
     }
+    if (t == _i74gh3uf.SentMessage) {
+      return _i74gh3uf.SentMessage.fromJson(data) as T;
+    }
     if (t == _igpz21nt.SessionDefault) {
       return _igpz21nt.SessionDefault.fromJson(data) as T;
     }
@@ -6108,6 +6370,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _id8excqf.ChatListRow) {
       return _id8excqf.ChatListRow.fromJson(data) as T;
     }
+    if (t == _i3s4ensb.ChatRowRead) {
+      return _i3s4ensb.ChatRowRead.fromJson(data) as T;
+    }
     if (t == _iyntk669.Compaction) {
       return _iyntk669.Compaction.fromJson(data) as T;
     }
@@ -6158,6 +6423,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _igyhimbz.TakenRole) {
       return _igyhimbz.TakenRole.fromJson(data) as T;
+    }
+    if (t == _ihldb9t7.TranscriptMark) {
+      return _ihldb9t7.TranscriptMark.fromJson(data) as T;
     }
     if (t == _ijr8bnqw.CheckAnswer) {
       return _ijr8bnqw.CheckAnswer.fromJson(data) as T;
@@ -6896,6 +7164,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_igpmwh8l.ScreenView?>()) {
       return (data != null ? _igpmwh8l.ScreenView.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_i74gh3uf.SentMessage?>()) {
+      return (data != null ? _i74gh3uf.SentMessage.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_igpz21nt.SessionDefault?>()) {
       return (data != null ? _igpz21nt.SessionDefault.fromJson(data) : null)
           as T;
@@ -7019,6 +7290,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_id8excqf.ChatListRow?>()) {
       return (data != null ? _id8excqf.ChatListRow.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_i3s4ensb.ChatRowRead?>()) {
+      return (data != null ? _i3s4ensb.ChatRowRead.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_iyntk669.Compaction?>()) {
       return (data != null ? _iyntk669.Compaction.fromJson(data) : null) as T;
     }
@@ -7074,6 +7348,10 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_igyhimbz.TakenRole?>()) {
       return (data != null ? _igyhimbz.TakenRole.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ihldb9t7.TranscriptMark?>()) {
+      return (data != null ? _ihldb9t7.TranscriptMark.fromJson(data) : null)
+          as T;
     }
     if (t == _is.getType<_ijr8bnqw.CheckAnswer?>()) {
       return (data != null ? _ijr8bnqw.CheckAnswer.fromJson(data) : null) as T;
@@ -7962,6 +8240,12 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_ihldb9t7.TranscriptMark>) {
+      return (data as List)
+              .map((e) => deserialize<_ihldb9t7.TranscriptMark>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_iir6lv4h.DecisionEntry>) {
       return (data as List)
               .map((e) => deserialize<_iir6lv4h.DecisionEntry>(e))
@@ -8809,6 +9093,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _ivy343fl.PulledMessages => 'PulledMessages',
       _i57yxfei.RunsOn => 'RunsOn',
       _igpmwh8l.ScreenView => 'ScreenView',
+      _i74gh3uf.SentMessage => 'SentMessage',
       _igpz21nt.SessionDefault => 'SessionDefault',
       _id82vc12.SessionState => 'SessionState',
       _imtaw5iu.ShortcutKind => 'ShortcutKind',
@@ -8845,6 +9130,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i7aowtra.ChatListEvent => 'ChatListEvent',
       _isty8tfh.ChatListEventKind => 'ChatListEventKind',
       _id8excqf.ChatListRow => 'ChatListRow',
+      _i3s4ensb.ChatRowRead => 'ChatRowRead',
       _iyntk669.Compaction => 'Compaction',
       _iqz4l3vb.Interruption => 'Interruption',
       _i5jtqp51.InterruptionCause => 'InterruptionCause',
@@ -8862,6 +9148,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i1pnxl6t.PickPhase => 'PickPhase',
       _iqgrgmcy.StagedMessage => 'StagedMessage',
       _igyhimbz.TakenRole => 'TakenRole',
+      _ihldb9t7.TranscriptMark => 'TranscriptMark',
       _ijr8bnqw.CheckAnswer => 'CheckAnswer',
       _ismbzuvx.Decision => 'Decision',
       _idadqy53.DecisionBlock => 'DecisionBlock',
@@ -9158,6 +9445,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'RunsOn';
       case _igpmwh8l.ScreenView():
         return 'ScreenView';
+      case _i74gh3uf.SentMessage():
+        return 'SentMessage';
       case _igpz21nt.SessionDefault():
         return 'SessionDefault';
       case _id82vc12.SessionState():
@@ -9230,6 +9519,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ChatListEventKind';
       case _id8excqf.ChatListRow():
         return 'ChatListRow';
+      case _i3s4ensb.ChatRowRead():
+        return 'ChatRowRead';
       case _iyntk669.Compaction():
         return 'Compaction';
       case _iqz4l3vb.Interruption():
@@ -9264,6 +9555,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'StagedMessage';
       case _igyhimbz.TakenRole():
         return 'TakenRole';
+      case _ihldb9t7.TranscriptMark():
+        return 'TranscriptMark';
       case _ijr8bnqw.CheckAnswer():
         return 'CheckAnswer';
       case _ismbzuvx.Decision():
@@ -9800,6 +10093,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'ScreenView') {
       return deserialize<_igpmwh8l.ScreenView>(data['data']);
     }
+    if (dataClassName == 'SentMessage') {
+      return deserialize<_i74gh3uf.SentMessage>(data['data']);
+    }
     if (dataClassName == 'SessionDefault') {
       return deserialize<_igpz21nt.SessionDefault>(data['data']);
     }
@@ -9908,6 +10204,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'ChatListRow') {
       return deserialize<_id8excqf.ChatListRow>(data['data']);
     }
+    if (dataClassName == 'ChatRowRead') {
+      return deserialize<_i3s4ensb.ChatRowRead>(data['data']);
+    }
     if (dataClassName == 'Compaction') {
       return deserialize<_iyntk669.Compaction>(data['data']);
     }
@@ -9958,6 +10257,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'TakenRole') {
       return deserialize<_igyhimbz.TakenRole>(data['data']);
+    }
+    if (dataClassName == 'TranscriptMark') {
+      return deserialize<_ihldb9t7.TranscriptMark>(data['data']);
     }
     if (dataClassName == 'CheckAnswer') {
       return deserialize<_ijr8bnqw.CheckAnswer>(data['data']);
@@ -10585,6 +10887,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _iid90cel.ChatSwitch.t;
       case _izmubjjy.HeldMessage:
         return _izmubjjy.HeldMessage.t;
+      case _i74gh3uf.SentMessage:
+        return _i74gh3uf.SentMessage.t;
       case _igpz21nt.SessionDefault:
         return _igpz21nt.SessionDefault.t;
       case _iwng0ffk.VersionMove:
@@ -10599,6 +10903,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _iecu561z.Device.t;
       case _i9taiusw.Chat:
         return _i9taiusw.Chat.t;
+      case _i3s4ensb.ChatRowRead:
+        return _i3s4ensb.ChatRowRead.t;
       case _iyntk669.Compaction:
         return _iyntk669.Compaction.t;
       case _ismbzuvx.Decision:

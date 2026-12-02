@@ -36,6 +36,7 @@ abstract class ChatModel
     required this.threads,
     this.screenText,
     this.historyExpiresAt,
+    this.caughtUp,
   });
 
   factory ChatModel({
@@ -49,6 +50,7 @@ abstract class ChatModel
     required List<_iz89nmit.ChatThread> threads,
     String? screenText,
     DateTime? historyExpiresAt,
+    bool? caughtUp,
   }) = _ChatModelImpl;
 
   factory ChatModel.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -81,6 +83,9 @@ abstract class ChatModel
           : _is.DateTimeJsonExtension.fromJson(
               jsonSerialization['historyExpiresAt'],
             ),
+      caughtUp: jsonSerialization['caughtUp'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['caughtUp']),
     );
   }
 
@@ -122,6 +127,13 @@ abstract class ChatModel
   /// Codex chat, or one with none left.
   DateTime? historyExpiresAt;
 
+  /// Whether the server is caught up with it (S301; startup.md, A message
+  /// is on its way until a caught-up server confirms or refuses it): its
+  /// live agent's tail follows its transcript, or it has no live agent.
+  /// While it isn't, a message of yours waits for its copy with no clock
+  /// running. Null from a server before S301.
+  bool? caughtUp;
+
   /// Returns a shallow copy of this [ChatModel]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -136,6 +148,7 @@ abstract class ChatModel
     List<_iz89nmit.ChatThread>? threads,
     String? screenText,
     DateTime? historyExpiresAt = const _is.$UndefinedDateTime(),
+    bool? caughtUp,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -152,6 +165,7 @@ abstract class ChatModel
       if (screenText != null) 'screenText': screenText,
       if (historyExpiresAt != null)
         'historyExpiresAt': historyExpiresAt?.toJson(),
+      if (caughtUp != null) 'caughtUp': caughtUp,
     };
   }
 
@@ -170,6 +184,7 @@ abstract class ChatModel
       if (screenText != null) 'screenText': screenText,
       if (historyExpiresAt != null)
         'historyExpiresAt': historyExpiresAt?.toJson(),
+      if (caughtUp != null) 'caughtUp': caughtUp,
     };
   }
 
@@ -193,6 +208,7 @@ class _ChatModelImpl extends ChatModel {
     required List<_iz89nmit.ChatThread> threads,
     String? screenText,
     DateTime? historyExpiresAt,
+    bool? caughtUp,
   }) : super._(
          chatId: chatId,
          turn: turn,
@@ -204,6 +220,7 @@ class _ChatModelImpl extends ChatModel {
          threads: threads,
          screenText: screenText,
          historyExpiresAt: historyExpiresAt,
+         caughtUp: caughtUp,
        );
 
   /// Returns a shallow copy of this [ChatModel]
@@ -221,6 +238,7 @@ class _ChatModelImpl extends ChatModel {
     List<_iz89nmit.ChatThread>? threads,
     Object? screenText = _Undefined,
     DateTime? historyExpiresAt = const _is.$UndefinedDateTime(),
+    Object? caughtUp = _Undefined,
   }) {
     return ChatModel(
       chatId: chatId ?? this.chatId,
@@ -236,6 +254,7 @@ class _ChatModelImpl extends ChatModel {
       historyExpiresAt: historyExpiresAt is _is.UndefinedSentinel
           ? this.historyExpiresAt
           : historyExpiresAt,
+      caughtUp: caughtUp is bool? ? caughtUp : this.caughtUp,
     );
   }
 }

@@ -61,7 +61,10 @@ fields:
   holders: List<MachineHolder>?
   ### Whether hc's core answers the server (S232; startup.md): its gateway
   ### connected to it and given its terminals, told as the core goes and
-  ### comes. Null from a server before S232.
+  ### comes. Before the gateway first connects, what the server's start
+  ### found when it asked the core, and null before it asked: unknown,
+  ### never false for a core no one asked yet (S301). Null from a server
+  ### before S232.
   coreAnswers: bool?
   ### The WSL distro the server runs in, as WSL names it (S250; startup.md,
   ### The app, on Windows): the one the Windows app starts WSL in, kept by

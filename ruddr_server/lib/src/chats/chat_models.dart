@@ -155,7 +155,8 @@ final class ChatModels {
         ),
       )
       ..add(transcripts.turnKept.listen(_onTurnKept))
-      ..add(agents.watchFleet().listen(_onFleet));
+      ..add(agents.watchFleet().listen(_onFleet))
+      ..add(list.tailMoves.listen((chatId) => _publish(_TailMoved(chatId))));
     if (decisions case final decisions?) {
       _subscriptions
         ..add(
@@ -486,6 +487,7 @@ final class ChatModels {
       threads: threads.value,
       screenText: screen.value,
       historyExpiresAt: expiry.value,
+      caughtUp: list.caughtUp(chatId),
     );
   }
 
@@ -908,8 +910,24 @@ final class _Client {
     }
     _add(ChatModelEvent(kind: ChatModelEventKind.listed, chatIds: listed));
     for (final chatId in listed) {
-      _step(() => _build(chatId));
+      _buildOnce(chatId);
     }
+  }
+
+  /// Builds chat [chatId]'s model in its turn, once its live tail follows
+  /// its transcript or settles not to (S301; startup.md, *What the app shows
+  /// stays until the server has it whole again*): one whose tail is
+  /// opening waits for it, never holding up the others' models, and the
+  /// app keeps the one it held meanwhile.
+  void _buildOnce(int chatId) {
+    final chat = told[chatId];
+    if (chat == null) return;
+    if (models.list.opening(chatId)) {
+      chat.deferred = true;
+      return;
+    }
+    chat.deferred = false;
+    _step(() => _build(chatId));
   }
 
   /// Ends the stream's following: a step under way is let go, never
@@ -967,7 +985,9 @@ final class _Client {
         model: model,
       ),
     );
-    chat.modeled = true;
+    chat
+      ..modeled = true
+      ..caughtUp = model.caughtUp;
     final waiting = [...chat.waiting];
     chat.waiting.clear();
     for (final fact in waiting) {
@@ -984,7 +1004,7 @@ final class _Client {
         if (listed) {
           if (told.containsKey(chatId)) return;
           told[chatId] = _Told();
-          _step(() => _build(chatId));
+          _buildOnce(chatId);
         } else if (told.remove(chatId) != null) {
           _step(() async {
             if (told.containsKey(chatId)) return;
@@ -997,6 +1017,14 @@ final class _Client {
           _Part(:final chatId) ||
           _StateChange(:final chatId):
         _toChat(chatId, fact);
+      // A tail that opened lets a model waiting for it be built; one built
+      // hears whether the server is caught up with its chat now (S301).
+      case _TailMoved(:final chatId):
+        if (told[chatId]?.deferred ?? false) {
+          _buildOnce(chatId);
+        } else {
+          _toChat(chatId, fact);
+        }
       case _DecisionMoved():
         for (final MapEntry(key: chatId, value: chat) in told.entries) {
           if (_concerns(chat, fact)) _toChat(chatId, fact);
@@ -1038,6 +1066,17 @@ final class _Client {
   /// decisions and pages its items or turn hold newly first.
   Future<void> _apply(int chatId, _Told chat, _Fact fact) async {
     switch (fact) {
+      case _TailMoved():
+        final caughtUp = models.list.caughtUp(chatId);
+        if (chat.caughtUp == caughtUp) return;
+        chat.caughtUp = caughtUp;
+        _add(
+          ChatModelEvent(
+            kind: ChatModelEventKind.caughtUp,
+            chatId: chatId,
+            caughtUp: caughtUp,
+          ),
+        );
       // Its tail's items its model or turn holds, and the records' lines its
       // model holds, never go twice.
       case _Items(:final told?) when told <= chat.tailUpTo:
@@ -1233,6 +1272,12 @@ final class _Told {
   var modeled = false;
   final waiting = <_Fact>[];
 
+  /// Whether its model waits for its live tail to open (S301).
+  var deferred = false;
+
+  /// Whether the server was caught up with it, as told (S301).
+  bool? caughtUp;
+
   /// The number of the kept turn it told, null for one read with none.
   int? serial;
 
@@ -1288,6 +1333,13 @@ final class _Told {
 /// What moved, as the streams take it.
 sealed class _Fact {
   const _Fact();
+}
+
+/// A chat whose live tail opened, settled not to, or went (S301).
+final class _TailMoved extends _Fact {
+  const _TailMoved(this.chatId);
+
+  final int chatId;
 }
 
 /// A chat that came to the list, or left it.

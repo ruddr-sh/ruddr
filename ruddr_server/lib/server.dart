@@ -37,6 +37,7 @@ import 'src/chats/chat_models.dart';
 import 'src/chats/chat_views.dart';
 import 'src/chats/chat_streams.dart';
 import 'src/chats/chat_warming.dart';
+import 'src/chats/row_reads.dart';
 import 'src/chats/compactions.dart';
 import 'src/chats/history_expiry.dart';
 import 'src/chats/pauses.dart';
@@ -138,7 +139,7 @@ Future<Serverpod> run(List<String> args) async {
     folder: '${thisMachine.dataFolder}/call-times',
     log: (message) => stderr.writeln('timing: $message'),
   );
-  final pod = Serverpod(
+  final pod = _RuddrPod(
     args,
     Protocol(),
     _TimedEndpoints(callTimes),
@@ -681,8 +682,13 @@ Future<Serverpod> run(List<String> args) async {
     state: state,
     asks: asks,
     titles: titles,
+    // Each row's read, kept as it changes, which a start serves at once
+    // (S301).
+    reads: DatabaseRowReads(withSession),
     log: (message) => stderr.writeln('chats: $message'),
   );
+  // What the rows read and haven't kept yet is kept as the server stops.
+  pod.experimental.shutdownTasks.addTask('Chat rows', chatList.keepNow);
   // A project's kept list sends its pages beside its artifacts (S173).
   chatList.artifacts.pages = decisions.projectPages;
   // Every chat but an archived one keeps its current turn (S151): as the
@@ -933,6 +939,9 @@ Future<Serverpod> run(List<String> args) async {
   projects
     ..takeOutFlag = state.takeOutFlag
     ..chatName = ((chatId) => chatList.rowOf(chatId)?.name);
+  // A planned stop says so (S301; startup.md): each machine watch hears
+  // the server is restarting before the stop closes the streams.
+  pod.beforeShutdown = machine.restarting;
   await onLoopbackOnly(pod.start);
   await _writePort(thisMachine.dataFolder, pod.server.port);
   // Serverpod's own log tells each call of 100 ms or more, with where its
@@ -1014,10 +1023,14 @@ Future<Serverpod> run(List<String> args) async {
   await own.start();
   // Before the gateway connects (S232): hc's core, started when none
   // answers. One that isn't is said here, and the gateway tries as ever.
+  // What it found, the machine's readings say until the gateway connects
+  // (S301): unknown where it couldn't ask, as with HC_SOCKET's socket.
   try {
     await core.start();
+    machine.coreAsked(true);
   } on CoreStartException catch (error) {
     stderr.writeln('hc: no core started: $error');
+    machine.coreAsked(core.socket == null ? null : false);
   }
   await agents.start();
   // A member's name is one chat's in its team (S256): each member that
@@ -1027,6 +1040,8 @@ Future<Serverpod> run(List<String> args) async {
   unawaited(team.settleNames());
   // Before the rows' tails, whose first lines find their threads.
   await threads.start();
+  // Each row as it last read its transcripts, served at once (S301).
+  await chatList.restore();
   chatList.start();
   // After the rows, the decisions, the state and the threads it follows.
   chatModels.start();
@@ -1074,6 +1089,33 @@ String _runModeOf(List<String> args, Map<String, String> environment) {
 /// Writes [port], the one the server serves on, in [folder]'s
 /// [portFileName], whole or not at all, for the agents' CLI and the app's
 /// local connection (S137; local_server.dart).
+/// Serverpod, which tells what it must before it shuts down, as a stop's
+/// signal shuts it down (S301; [beforeShutdown]).
+final class _RuddrPod extends Serverpod {
+  _RuddrPod(
+    super.args,
+    super.serializationManager,
+    super.endpoints, {
+    super.serverDirectory,
+    super.configOverride,
+  });
+
+  /// What it does first as it shuts down, before its streams close: the
+  /// machine's watches told the server is restarting (S301; startup.md, *A
+  /// planned stop says so*).
+  Future<void> Function()? beforeShutdown;
+
+  @override
+  Future<void> shutdown({bool exitProcess = true, int? signalNumber}) async {
+    try {
+      await beforeShutdown?.call();
+    } on Object catch (error) {
+      stderr.writeln('server: before its stop: $error');
+    }
+    return super.shutdown(exitProcess: exitProcess, signalNumber: signalNumber);
+  }
+}
+
 /// The generated endpoints, each call timed (S155; [timeCalls]).
 final class _TimedEndpoints extends Endpoints {
   _TimedEndpoints(this.times);

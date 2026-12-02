@@ -27,7 +27,11 @@ import '../../transcripts/chat_map.dart' as _irtejz9b;
 /// chats.watchModels): one stream per device, of every chat not archived.
 /// Each opening, one after a drop included, begins with `listed`, then
 /// every listed chat's model whole, for the app to replace what it held
-/// with them: no device patches across a gap. Then only what changes, in
+/// with them: no device patches across a gap. A chat whose live agent's
+/// tail doesn't follow its transcript yet, as the server starts, has
+/// its model once it does, or once it settles not to, never one that
+/// misses what the agent wrote meanwhile (S301): until then, the app keeps
+/// the one it held. Then only what changes, in
 /// the order it happens, one event a change. No event of a chat comes
 /// before its model, and each applies to the turn its chat's last `model`
 /// or `turn` gave.
@@ -50,6 +54,7 @@ abstract class ChatModelEvent
     this.threads,
     this.screenText,
     this.historyExpiresAt,
+    this.caughtUp,
   });
 
   factory ChatModelEvent({
@@ -69,6 +74,7 @@ abstract class ChatModelEvent
     List<_iz89nmit.ChatThread>? threads,
     String? screenText,
     DateTime? historyExpiresAt,
+    bool? caughtUp,
   }) = _ChatModelEventImpl;
 
   factory ChatModelEvent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -143,6 +149,9 @@ abstract class ChatModelEvent
           : _is.DateTimeJsonExtension.fromJson(
               jsonSerialization['historyExpiresAt'],
             ),
+      caughtUp: jsonSerialization['caughtUp'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['caughtUp']),
     );
   }
 
@@ -217,6 +226,10 @@ abstract class ChatModelEvent
   /// now, as ChatEvent.historyExpiresAt.
   DateTime? historyExpiresAt;
 
+  /// caughtUp: whether the server is caught up with the chat now, as
+  /// ChatModel.caughtUp, as it changes (S301).
+  bool? caughtUp;
+
   /// Returns a shallow copy of this [ChatModelEvent]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -241,6 +254,7 @@ abstract class ChatModelEvent
         const _is.$UndefinedList<_iz89nmit.ChatThread>(),
     String? screenText,
     DateTime? historyExpiresAt = const _is.$UndefinedDateTime(),
+    bool? caughtUp,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -264,6 +278,7 @@ abstract class ChatModelEvent
       if (screenText != null) 'screenText': screenText,
       if (historyExpiresAt != null)
         'historyExpiresAt': historyExpiresAt?.toJson(),
+      if (caughtUp != null) 'caughtUp': caughtUp,
     };
   }
 
@@ -290,6 +305,7 @@ abstract class ChatModelEvent
       if (screenText != null) 'screenText': screenText,
       if (historyExpiresAt != null)
         'historyExpiresAt': historyExpiresAt?.toJson(),
+      if (caughtUp != null) 'caughtUp': caughtUp,
     };
   }
 
@@ -354,6 +370,7 @@ class _ChatModelEventImpl extends ChatModelEvent {
     List<_iz89nmit.ChatThread>? threads,
     String? screenText,
     DateTime? historyExpiresAt,
+    bool? caughtUp,
   }) : super._(
          kind: kind,
          chatId: chatId,
@@ -371,6 +388,7 @@ class _ChatModelEventImpl extends ChatModelEvent {
          threads: threads,
          screenText: screenText,
          historyExpiresAt: historyExpiresAt,
+         caughtUp: caughtUp,
        );
 
   /// Returns a shallow copy of this [ChatModelEvent]
@@ -398,6 +416,7 @@ class _ChatModelEventImpl extends ChatModelEvent {
         const _is.$UndefinedList<_iz89nmit.ChatThread>(),
     Object? screenText = _Undefined,
     DateTime? historyExpiresAt = const _is.$UndefinedDateTime(),
+    Object? caughtUp = _Undefined,
   }) {
     return ChatModelEvent(
       kind: kind ?? this.kind,
@@ -432,6 +451,7 @@ class _ChatModelEventImpl extends ChatModelEvent {
       historyExpiresAt: historyExpiresAt is _is.UndefinedSentinel
           ? this.historyExpiresAt
           : historyExpiresAt,
+      caughtUp: caughtUp is bool? ? caughtUp : this.caughtUp,
     );
   }
 }

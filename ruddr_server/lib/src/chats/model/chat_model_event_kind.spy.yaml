@@ -16,4 +16,6 @@ values:
   - threads
   - screen
   - historyExpiry
+  ### Whether the server is caught up with the chat changed (S301).
+  - caughtUp
   - unknown

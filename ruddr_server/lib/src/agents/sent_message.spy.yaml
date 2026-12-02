@@ -1,0 +1,26 @@
+### A message of yours the app sent with its id (S301; startup.md, A
+### message is on its way until a caught-up server confirms or refuses
+### it): the server types each id once, through a restart, and answers a
+### send of the same id again as the first was answered, typing nothing.
+### Kept a day.
+class: SentMessage
+serverOnly: true
+table: sent_message
+fields:
+  ### The id the app gave the send.
+  sendId: String
+  chatId: int, relation(parent=chat, onDelete=Cascade)
+  ### When the first send of it came, in UTC.
+  at: DateTime
+  ### Whether it waits, as the first send answered (agents.sendToChat):
+  ### true alone, kept once that answer came; null for one that doesn't,
+  ### a thread's message, one still going, one whose answer was lost and
+  ### one a server that stopped meanwhile left, any of which may have been
+  ### typed.
+  waits: bool?
+indexes:
+  sent_message_send_id_idx:
+    fields: sendId
+    unique: true
+  sent_message_at_idx:
+    fields: at

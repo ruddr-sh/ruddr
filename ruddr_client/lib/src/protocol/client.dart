@@ -688,13 +688,16 @@ class EndpointAgents extends _isc.EndpointRef {
   /// Its [chips], the skills, commands and files you picked in it, reach
   /// the agent in its own form, a file as its path (S230); one that starts
   /// with a command its agent's terminal keeps is refused, and never
-  /// reaches it.
+  /// reaches it. With the app's [sendId] for it, it's typed once, through
+  /// a restart (S301): a send of an id sent before types nothing, and
+  /// answers as the first did.
   _ida.Future<bool> sendToChat(
     int chatId,
     String text, {
     List<_invvmr0o.ChatImage>? images,
     bool? keepsDraft,
     List<_ib9qcymk.MessageChip>? chips,
+    String? sendId,
   }) => caller.callServerEndpoint<bool>(
     'agents',
     'sendToChat',
@@ -704,6 +707,7 @@ class EndpointAgents extends _isc.EndpointRef {
       'images': images,
       'keepsDraft': keepsDraft,
       'chips': chips,
+      'sendId': sendId,
     },
   );
 
@@ -4132,12 +4136,15 @@ class EndpointThreads extends _isc.EndpointRef {
   /// Your [text] and its [images] in thread [threadId], sent to its agent
   /// tagged with it, the chat's draft kept; a resolved thread opens again.
   /// Returns the thread. An agent's process is refused (§20). Its [chips]
-  /// reach the agent in its own form (S230), as a message's do.
+  /// reach the agent in its own form (S230), as a message's do. With the
+  /// app's [sendId] for it, it's typed once, through a restart (S301): a
+  /// write of an id sent before types nothing, and returns the thread.
   _ida.Future<_imjp6pcz.ChatThread> write(
     int threadId,
     String text, {
     List<_invvmr0o.ChatImage>? images,
     List<_ib9qcymk.MessageChip>? chips,
+    String? sendId,
   }) => caller.callServerEndpoint<_imjp6pcz.ChatThread>(
     'threads',
     'write',
@@ -4146,6 +4153,7 @@ class EndpointThreads extends _isc.EndpointRef {
       'text': text,
       'images': images,
       'chips': chips,
+      'sendId': sendId,
     },
   );
 

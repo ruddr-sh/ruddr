@@ -776,6 +776,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
               nullable: true,
             ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -789,6 +794,7 @@ class Endpoints extends _is.EndpointDispatch {
                     images: params['images'],
                     keepsDraft: params['keepsDraft'],
                     chips: params['chips'],
+                    sendId: params['sendId'],
                   ),
         ),
         'cancel': _is.MethodConnector(
@@ -6482,6 +6488,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
               nullable: true,
             ),
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6494,6 +6505,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['text'],
                     images: params['images'],
                     chips: params['chips'],
+                    sendId: params['sendId'],
                   ),
         ),
         'resolve': _is.MethodConnector(

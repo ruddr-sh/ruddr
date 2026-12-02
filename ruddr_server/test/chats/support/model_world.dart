@@ -47,6 +47,7 @@ final class ModelWorld {
     Future<void> Function()? recordedLinesWait,
     Roles? roles,
     MapKeeper? maps,
+    Future<void>? Function(int chatId)? tailPace,
   }) async {
     final threadsFolder = after?._threadsFolder ?? (await scratchFolder()).path;
     late final ThreadService threads;
@@ -60,6 +61,7 @@ final class ModelWorld {
       recordedLinesWait: recordedLinesWait,
       roles: roles,
       maps: maps,
+      tailPace: tailPace,
       // Before the rows' tails, as `run` starts them.
       beforeRows: (chats) async {
         threads = ThreadService(

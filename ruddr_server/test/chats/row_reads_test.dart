@@ -1,0 +1,280 @@
+import 'dart:io';
+
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/file_tail.dart';
+import 'package:test/test.dart';
+
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import '../transcripts/support/counted_reads.dart';
+import '../transcripts/support/fixtures.dart' show appendLines;
+import 'support/chat_world.dart';
+import 'support/compaction_world.dart'
+    show claudePrompt, claudeReply, claudeTurnEnd;
+import 'support/link_lines.dart' show claudeToolUse;
+
+/// Each chat row's last read across a restart (S301; startup.md, *The
+/// server keeps each chat row's last read*): kept as it changes, served at
+/// once by the next start, which reads only what the transcripts gained
+/// since, each from where the last read reached; a start with none kept,
+/// as an upgrade's first, serves each row once it read its transcripts.
+void main() {
+  DateTime at(int minute) => DateTime.utc(2026, 12, 2, 9, minute);
+
+  /// The first snapshot [world]'s list serves, as the app's reconnect gets
+  /// it: chat [chatId]'s row in it.
+  Future<ChatListRow> firstRowOf(ChatWorld world, int chatId) async {
+    final snapshot = await untilDone(
+      world.list.watchList().first,
+      'the list\'s first snapshot',
+    );
+    return snapshot.rows!.singleWhere((row) => row.chatId == chatId);
+  }
+
+  withServerpod(
+    'A chat row\'s read across a restart',
+    (builder, _) {
+      group(
+        'Given a live Claude chat whose row read its agent\'s "Ready.", then heard it write "Done with the parser." at 09:03, '
+        'and the server stopped, its transcript gone since,',
+        () {
+          late ChatWorld before;
+          late AgentView agent;
+
+          setUpAll(() async {
+            before = await ChatWorld.start(builder, keepsReads: true);
+            agent = await before.launch();
+            final path = await before.recordFor(agent, [
+              claudePrompt('p1', 'Plan the parser.', at(0)),
+              claudeReply('r1', 'Ready.', at(1), tokens: 1000),
+              claudeTurnEnd('e1', at(1)),
+            ], session: 'kept-row-told');
+            await rowRead(
+              before.list,
+              agent.chatId,
+              (row) => row.latestMessage == 'Ready.',
+            );
+            await appendLines(path, [
+              claudePrompt('p2', 'Fix it.', at(2)),
+              claudeReply('r2', 'Done with the parser.', at(3), tokens: 1000),
+              claudeTurnEnd('e2', at(3)),
+            ]);
+            await rowRead(
+              before.list,
+              agent.chatId,
+              (row) => row.latestMessage == 'Done with the parser.',
+            );
+            await before.close();
+            await File(path).delete();
+          });
+
+          group('when the server starts again,', () {
+            late ChatListRow row;
+
+            setUpAll(() async {
+              final after = await ChatWorld.start(
+                builder,
+                core: before.core,
+                terminals: before.terminals,
+                keepsReads: true,
+              );
+              row = await firstRowOf(after, agent.chatId);
+            });
+
+            test(
+              'then its row\'s first snapshot shows "Done with the parser." at 09:03, as it last read.',
+              () {
+                expect(
+                  [row.latestMessage, row.latestMessageAt],
+                  ['Done with the parser.', at(3)],
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a Claude chat whose row read your "Plan the parser." and its agent\'s "Ready.", '
+        'and the server stopped, its agent ended with it, after one more call written to its transcript,',
+        () {
+          late ChatWorld before;
+          late String path;
+          late int readTo;
+
+          setUpAll(() async {
+            before = await ChatWorld.start(builder, keepsReads: true);
+            final agent = await before.launch();
+            path = await before.recordFor(agent, [
+              claudePrompt('p1', 'Plan the parser.', at(0)),
+              claudeReply('r1', 'Ready.', at(1), tokens: 1000),
+              claudeTurnEnd('e1', at(1)),
+            ], session: 'kept-row-gained');
+            await rowRead(
+              before.list,
+              agent.chatId,
+              (row) => row.latestMessage == 'Ready.',
+            );
+            before.terminals.exit(agent.id);
+            await until(
+              () => !before.list.follows(agent.chatId),
+              what: 'its tail gone with its agent',
+            );
+            await before.close();
+            readTo = await File(path).length();
+            await appendLines(path, [
+              claudeToolUse('call-1', 'Read', {
+                'file_path': 'README.md',
+              }, at(3)),
+            ]);
+            // A server started again reads its files afresh.
+            await FileTail.forget([path]);
+          });
+
+          group(
+            'when the server starts again, and has read what was written while it was down,',
+            () {
+              late CountedReads reads;
+
+              setUpAll(() async {
+                reads = CountedReads(only: (read) => read == path);
+                await reads.run(() async {
+                  final after = await ChatWorld.start(
+                    builder,
+                    core: before.core,
+                    terminals: before.terminals,
+                    keepsReads: true,
+                  );
+                  await untilDone(after.list.summarized, 'the rows read');
+                });
+              });
+
+              test(
+                'then it read none of its transcript up to where its last read reached.',
+                () {
+                  expect([
+                    for (final range in reads.ranges)
+                      if (range.start < readTo) range,
+                  ], isEmpty);
+                },
+              );
+
+              test('then it read what was written after it.', () {
+                expect(
+                  reads.ranges.any((range) => range.end > readTo),
+                  isTrue,
+                );
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a live Claude chat whose row read its agent\'s "Ready." at 09:01 on a server that kept no rows\' reads, and the server stopped,',
+        () {
+          late ChatWorld before;
+          late AgentView agent;
+
+          setUpAll(() async {
+            before = await ChatWorld.start(builder);
+            agent = await before.launch();
+            await before.recordFor(agent, [
+              claudePrompt('p1', 'Plan the parser.', at(0)),
+              claudeReply('r1', 'Ready.', at(1), tokens: 1000),
+              claudeTurnEnd('e1', at(1)),
+            ], session: 'kept-row-upgrade');
+            await rowRead(
+              before.list,
+              agent.chatId,
+              (row) => row.latestMessage == 'Ready.',
+            );
+            await before.close();
+          });
+
+          group(
+            'when the server starts again keeping them, as an upgrade\'s first start does,',
+            () {
+              late ChatListRow row;
+
+              setUpAll(() async {
+                final after = await ChatWorld.start(
+                  builder,
+                  core: before.core,
+                  terminals: before.terminals,
+                  keepsReads: true,
+                );
+                row = await firstRowOf(after, agent.chatId);
+              });
+
+              test(
+                'then its row\'s first snapshot shows "Ready." at 09:01, read from its transcript.',
+                () {
+                  expect(
+                    [row.latestMessage, row.latestMessageAt],
+                    ['Ready.', at(1)],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a live Claude chat whose row read its agent\'s "Ready.", and the server stopped, and, while it was down, its agent wrote "Fixed it." at 09:03,',
+        () {
+          late ChatWorld before;
+          late AgentView agent;
+
+          setUpAll(() async {
+            before = await ChatWorld.start(builder, keepsReads: true);
+            agent = await before.launch();
+            final path = await before.recordFor(agent, [
+              claudePrompt('p1', 'Plan the parser.', at(0)),
+              claudeReply('r1', 'Ready.', at(1), tokens: 1000),
+              claudeTurnEnd('e1', at(1)),
+            ], session: 'kept-row-new');
+            await rowRead(
+              before.list,
+              agent.chatId,
+              (row) => row.latestMessage == 'Ready.',
+            );
+            await before.close();
+            await appendLines(path, [
+              claudePrompt('p2', 'Fix it.', at(2)),
+              claudeReply('r2', 'Fixed it.', at(3), tokens: 1000),
+              claudeTurnEnd('e2', at(3)),
+            ]);
+          });
+
+          group(
+            'when the server starts again, and has read what was written while it was down,',
+            () {
+              late ChatListRow row;
+
+              setUpAll(() async {
+                final after = await ChatWorld.start(
+                  builder,
+                  core: before.core,
+                  terminals: before.terminals,
+                  keepsReads: true,
+                );
+                await untilDone(after.list.summarized, 'the rows read');
+                row = after.list.rowOf(agent.chatId)!;
+              });
+
+              test('then its row shows "Fixed it." at 09:03.', () {
+                expect(
+                  [row.latestMessage, row.latestMessageAt],
+                  ['Fixed it.', at(3)],
+                );
+              });
+            },
+          );
+        },
+      );
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
+}

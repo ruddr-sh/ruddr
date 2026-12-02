@@ -102,7 +102,8 @@ final class PauseWorld {
   /// chat's choices from its transcript waits for [launchReadWait] first,
   /// when given, as a slow read does (S216). [homes] are the agents' own
   /// homes, which each launch reads what it's given from (S189;
-  /// AgentProgram.homeMark).
+  /// AgentProgram.homeMark). Each live chat's tail waits for [tailPace]
+  /// before it opens, when given (S301; ChatList.tailPace).
   static Future<PauseWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -134,6 +135,7 @@ final class PauseWorld {
     Future<void> Function()? launchReadWait,
     Map<AgentKind, String> homes = const {},
     LaunchPaths launchPaths = const LaunchPaths(),
+    Future<void>? Function(int chatId)? tailPace,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -202,7 +204,11 @@ final class PauseWorld {
     };
     agents.forgetTranscript = transcripts.forgetSession;
     agents.installedVersion = versions?.installed;
-    final list = ChatList(agents: agents, transcripts: transcripts);
+    final list = ChatList(
+      agents: agents,
+      transcripts: transcripts,
+      tailPace: tailPace,
+    );
     final compactor = Compactor(
       agents: agents,
       transcripts: transcripts,
