@@ -13,6 +13,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
+import '../widgets/line_through.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
@@ -430,13 +431,15 @@ class HistoryRow extends HookWidget {
           // on through it to what's below, and none past its line's last.
           painter: mark == null && last
               ? null
-              : _Rail(
+              : LineThrough(
                   x: look.lineX,
-                  mark: look.markY,
-                  first: first,
-                  last: last,
-                  through: mark == null,
-                  ink: palette.ink4.withValues(alpha: palette.ink4.a * .55),
+                  width: 2,
+                  // From the first's mark, or the row's top, to the last's
+                  // mark, or the row's foot; top to foot through a row with
+                  // no mark (`.tl::before`).
+                  top: first && mark != null ? look.markY : 0,
+                  end: last && mark != null ? look.markY : null,
+                  color: palette.ink4.withValues(alpha: palette.ink4.a * .55),
                 ),
           child: Padding(
             padding: look.padding,
@@ -470,47 +473,6 @@ class HistoryRow extends HookWidget {
       child: row,
     );
   }
-}
-
-/// The line through History's marks (`.tl::before`): from the first's
-/// middle, or the row's top, to the last's middle, or the row's foot; from
-/// top to foot [through] a row with no mark.
-class _Rail extends CustomPainter {
-  const _Rail({
-    required this.x,
-    required this.mark,
-    required this.first,
-    required this.last,
-    required this.ink,
-    this.through = false,
-  });
-
-  final double x;
-  final double mark;
-  final bool first;
-  final bool last;
-  final bool through;
-  final Color ink;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (first && last) return;
-    final top = first && !through ? mark : 0.0;
-    final foot = last && !through ? mark : size.height;
-    canvas.drawRect(
-      Rect.fromLTRB(x - 1, top, x + 1, foot),
-      Paint()..color = ink,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_Rail old) =>
-      old.x != x ||
-      old.mark != mark ||
-      old.first != first ||
-      old.last != last ||
-      old.through != through ||
-      old.ink != ink;
 }
 
 /// A commit's type as a tag (round 4's `.kt`), as `feat`.

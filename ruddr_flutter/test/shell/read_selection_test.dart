@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
@@ -44,6 +45,30 @@ void main() {
         final copied = clipboardOf(tester);
 
         await dragAcross(tester, from: firstChange, to: firstChange);
+        await pressCopy(tester);
+
+        expect(copied, [PageChanges.bold.text]);
+      },
+    );
+
+    testWidgets(
+      "when a drag runs across its first change on into the sheet's right margin and Ctrl+C is pressed, "
+      'then the clipboard holds the change alone, with no line break after it.',
+      (tester) async {
+        await startWith(tester, PageChanges.afterReopen);
+        final copied = clipboardOf(tester);
+        final line = tester.getRect(firstChange);
+        final margin = tester.getRect(find.byType(WhatsNewSheet)).right - 8;
+
+        final mouse = await tester.startGesture(
+          line.centerLeft + const Offset(1, 0),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        await mouse.moveTo(Offset(margin, line.center.dy));
+        await tester.pump();
+        await mouse.up();
+        await tester.pump();
         await pressCopy(tester);
 
         expect(copied, [PageChanges.bold.text]);

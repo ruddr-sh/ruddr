@@ -322,3 +322,66 @@ abstract final class PageChanges {
     heardServer: true,
   );
 }
+
+/// A device that ran many builds, each of which brought changes of its own,
+/// every word made up: Changes as long as the app's own grows (A194).
+abstract final class LongChanges {
+  /// The commit of the [n]th build the device ran, from 0.
+  static String build(int n) =>
+      '${n.toRadixString(16).padLeft(7, '0')}a1b2c3d4e5f60718293a4b5c6d7e8f9';
+
+  /// The sentence of the [n]th change the [b]th build brought, from 0.
+  static String text(int b, int n) =>
+      'Change $n of build $b, which the long list draws in its turn.';
+
+  /// The file of the [n]th change the [b]th build brought, from 0.
+  static String file(int b, int n) =>
+      '202611${(b % 28 + 1).toString().padLeft(2, '0')}'
+      '${n.toString().padLeft(6, '0')}-A${9000 + b}.md';
+
+  /// The app as it starts again on the last of [builds] builds the device
+  /// ran, a day apart, each of which brought [each] changes, the build
+  /// before's landing before it: nothing to show until Changes opens.
+  static KnownChanges again({required int builds, required int each}) =>
+      _ran(builds: builds, each: each, news: false);
+
+  /// The app as it starts after the Reopen that brought the last of
+  /// [builds] builds the device ran, as [again] has them: What's new shows
+  /// what the last brought.
+  static KnownChanges afterReopen({required int builds, required int each}) =>
+      _ran(builds: builds, each: each, news: true);
+
+  static KnownChanges _ran({
+    required int builds,
+    required int each,
+    required bool news,
+  }) {
+    final last = builds - 1;
+    return KnownChanges(
+      build: build(last),
+      news: [
+        if (news)
+          for (var n = 0; n < each; n++)
+            Change(
+              file: file(last, n),
+              kind: ChangeKind.added,
+              text: text(last, n),
+            ),
+      ],
+      heardServer: news,
+      own: [
+        for (var b = builds - 1; b >= 0; b--)
+          for (var n = 0; n < each; n++)
+            Change(file: file(b, n), kind: ChangeKind.added, text: text(b, n)),
+      ],
+      ran: [
+        for (var b = 0; b < builds; b++)
+          RanBuild(
+            build: build(b),
+            firstRan: DateTime(2026, 9, 1).add(Duration(days: b)),
+            files: [for (var n = 0; n < each; n++) file(b, n)],
+          ),
+      ],
+    );
+  }
+}

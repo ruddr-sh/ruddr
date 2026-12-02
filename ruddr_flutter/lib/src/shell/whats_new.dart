@@ -7,8 +7,8 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
-import '../widgets/fold.dart';
-import '../widgets/glide_column.dart';
+import '../widgets/glide_list.dart';
+import '../widgets/line_through.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
@@ -259,8 +259,13 @@ extension on Palette {
 
 /// The changes' timeline (`.tl`): a node for each build, the newest first,
 /// its changes under it, on one rail. [all] shows every node; otherwise the
-/// first alone, and the rest unfold under it as [all] turns on. Its rail
+/// first alone, and the rest open in under it as [all] turns on. Its rail
 /// [goesOn] past its foot into the dots that end it.
+///
+/// A sliver: the app's long list ([GlideList]), which builds only the rows
+/// in view and a little past them, however many builds it holds (A194;
+/// changelog.md, *Changes builds only what's in view*). Each row draws its
+/// own stretch of the rail, as History's line does ([LineThrough]).
 class ChangeTimeline extends StatelessWidget {
   const ChangeTimeline({
     super.key,
@@ -275,8 +280,8 @@ class ChangeTimeline extends StatelessWidget {
   final bool all;
   final bool goesOn;
 
-  /// Where the rail runs, in from the timeline's side.
-  static const _rail = 7.0;
+  /// Where the rail's middle runs, in from the timeline's side.
+  static const _rail = 7.5;
 
   List<Widget> _nodeOf(ChangeNode node, {required bool first}) {
     // A unit's file can hold several entries: each line is known by its
@@ -305,41 +310,36 @@ class ChangeTimeline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final rest = nodes.skip(1).toList();
-    return Padding(
+    final color = Palette.of(context).line2;
+    final rows = [
+      for (final (at, node) in (all ? nodes : nodes.take(1)).indexed)
+        ..._nodeOf(node, first: at == 0),
+    ];
+    return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: place._side),
-      child: Stack(
-        clipBehavior: Clip.none,
+      // What the server brings as it shows opens in at its place, the rest
+      // gliding aside, and so do the older builds as All changes shows
+      // them (motion.md).
+      sliver: GlideList(
         children: [
-          Positioned(
-            left: _rail,
-            top: 12,
-            bottom: goesOn ? (place._phone ? -8 : -4) : 12,
-            width: 1,
-            child: ColoredBox(color: palette.line2),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // What the server brings as it shows opens in at its place,
-              // the rest gliding aside (motion.md).
-              if (nodes.isNotEmpty)
-                GlideColumn(children: _nodeOf(nodes.first, first: true)),
-              if (rest.isNotEmpty)
-                Fold(
-                  child: all
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final node in rest)
-                              ..._nodeOf(node, first: false),
-                          ],
-                        )
-                      : null,
-                ),
-            ],
-          ),
+          for (final (at, row) in rows.indexed)
+            CustomPaint(
+              key: row.key,
+              painter: LineThrough(
+                x: _rail,
+                width: 1,
+                color: color,
+                // It starts at the first node's dot, and ends 12 px short
+                // of the last line, or runs past it into the dots.
+                top: at == 0 ? 12 : 0,
+                past: at < rows.length - 1
+                    ? 0
+                    : goesOn
+                    ? (place._phone ? 8 : 4)
+                    : -12,
+              ),
+              child: row,
+            ),
         ],
       ),
     );
@@ -632,16 +632,20 @@ class WhatsNewSheet extends HookConsumerWidget {
                 more.value = notification.metrics.extentAfter > 0;
                 return false;
               },
-              child: GlideScrollView(
+              child: GlideScrollView.slivers(
                 bars: BarsAt.both,
                 scrollbar: true,
+                // It takes the height of what it holds, up to the sheet's.
+                shrinkWrap: true,
                 controller: phone ? Popover.scrollOf(context) : scroll,
-                child: ChangeTimeline(
-                  nodes: nodes,
-                  place: place,
-                  all: all.value,
-                  goesOn: !all.value || more.value,
-                ),
+                slivers: [
+                  ChangeTimeline(
+                    nodes: nodes,
+                    place: place,
+                    all: all.value,
+                    goesOn: !all.value || more.value,
+                  ),
+                ],
               ),
             ),
           ),

@@ -10,15 +10,22 @@ import 'package:flutter/widgets.dart';
 /// containers join what they hold with nothing between
 /// (`MultiSelectableSelectionContainerDelegate.getSelectedContent`). A
 /// selection that runs on past its end ends with a line break, so that what
-/// follows starts on a line of its own.
+/// follows starts on a line of its own. A [row] of a list counts one that a
+/// drag ends on its last word as ending there, with no line break, so that
+/// a row copied alone is its words alone (A194).
 ///
 /// A drag selects all of it that lies between where it started and where the
 /// pointer is, however far the pointer goes in one move, up or down
 /// ([_Lines.handleSelectionEdgeUpdate]).
 class SelectionLines extends StatefulWidget {
-  const SelectionLines({super.key, required this.child});
+  const SelectionLines({super.key, required this.child, this.row = false});
 
   final Widget child;
+
+  /// Whether it is a row of a list, as a `GlideList`'s, whose line break
+  /// after it parts it from the rows after it: written only where the
+  /// selection's far edge lies below it.
+  final bool row;
 
   @override
   State<SelectionLines> createState() => _SelectionLinesState();
@@ -26,6 +33,18 @@ class SelectionLines extends StatefulWidget {
 
 class _SelectionLinesState extends State<SelectionLines> {
   final _lines = _Lines();
+
+  @override
+  void initState() {
+    super.initState();
+    _lines.row = widget.row;
+  }
+
+  @override
+  void didUpdateWidget(SelectionLines oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _lines.row = widget.row;
+  }
 
   @override
   void dispose() {
@@ -42,6 +61,9 @@ class _Lines extends StaticSelectionContainerDelegate {
   /// How far apart, in logical pixels, two pieces of a selection are before
   /// they read as apart: less is a rounding of where they meet.
   static const _slack = 1.0;
+
+  /// Whether it holds a row of a list ([SelectionLines.row]).
+  var row = false;
 
   /// Where the selection's start and end were last put, as the base class
   /// keeps them.
@@ -249,10 +271,27 @@ class _Lines extends StaticSelectionContainerDelegate {
       last = selectable;
     }
     if (last == null) return null;
-    if (identical(last, selectables.last) && _toItsEnd(last)) {
+    if (identical(last, selectables.last) &&
+        _toItsEnd(last) &&
+        (!row || _runsOnPast(last))) {
       _breakLine(text);
     }
     return SelectedContent(plainText: text.toString());
+  }
+
+  /// Whether the selection, which reaches [last]'s end, runs on past all
+  /// this row holds into a row below: its far edge, where a drag put it,
+  /// lies below the row, rather than across it, as where a drag ends on its
+  /// last word or past it in the margin beside it. A selection whose edges
+  /// no drag put, as one of all, does.
+  bool _runsOnPast(Selectable last) {
+    final edge = _runsBack(last) ? _start : _end;
+    if (edge == null || !hasSize) return true;
+    final box = MatrixUtils.transformRect(
+      getTransformTo(null),
+      Offset.zero & containerSize,
+    );
+    return edge.dy > box.bottom;
   }
 
   /// Writes what parts a piece that [end]s where the next [start]s.

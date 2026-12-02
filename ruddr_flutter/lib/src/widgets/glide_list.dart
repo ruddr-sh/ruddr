@@ -34,7 +34,8 @@ import 'selection_lines.dart';
 ///
 /// In a selection, what each child holds is copied apart from the next
 /// one's, a line break between them, as the thread's pieces are
-/// ([SelectionLines]; L144), since the list's own joins them with nothing.
+/// ([SelectionLines]; L144), since the list's own joins them with nothing;
+/// a child copied alone is its words alone ([SelectionLines.row]; A194).
 class GlideList extends StatefulWidget {
   const GlideList({
     super.key,
@@ -152,7 +153,7 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
                     child: Padding(
                       padding: EdgeInsets.only(top: widget.gap),
                       child: selecting
-                          ? SelectionLines(child: item.child)
+                          ? SelectionLines(row: true, child: item.child)
                           : item.child,
                     ),
                   ),
