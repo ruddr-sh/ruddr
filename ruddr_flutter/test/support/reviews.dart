@@ -14,6 +14,7 @@ import 'package:ruddr_flutter/src/shell/code_layout.dart'
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/shell/review_list.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
+import 'package:ruddr_flutter/src/shell/window_frame.dart' show WindowFrame;
 import 'package:ruddr_flutter/src/shell/decision_view.dart' show ChoiceMark;
 import 'package:ruddr_flutter/src/theme/motion.dart' show Motion;
 import 'package:ruddr_flutter/src/theme/palette.dart';
@@ -54,16 +55,19 @@ Future<void> codeThreadAnswered(WidgetTester tester) => tester.runAsync(
 );
 
 /// Starts the app as a desktop drawing on [backend], [size] big, with
-/// Design pages open, as a page's tests do.
+/// Design pages open, as a page's tests do; in [frame], a desktop's window,
+/// whose lines beside the panel take a drag, when given.
 Future<void> startWithReview(
   WidgetTester tester,
   FakeBackend backend, {
+  WindowFrame? frame,
   Size size = desktopDrawing,
   List<Override> overrides = const [],
 }) => startWithPage(
   tester,
   backend,
   FakePageWeb(),
+  frame: frame,
   size: size,
   overrides: overrides,
 );

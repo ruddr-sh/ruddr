@@ -57,13 +57,28 @@ import 'window_keys.dart' show Keys;
 import 'time.dart' show clockProvider, dayLabel;
 import 'on_its_way.dart';
 
+/// How many columns of the code's type a review keeps for its code beside
+/// its list (L278).
+const besideColumns = 80;
+
+/// How wide a review's room is once it holds its list beside its code, at
+/// [scaler]: the list's column, then the code's gutter, [besideColumns] of
+/// its type and its end, at the code's scale, as its lines wrap
+/// ([CodeWrap]).
+double besideWidthOf(TextScaler scaler) =>
+    reviewListWidth +
+    (RenderCodeLine.textStart +
+            besideColumns * codeAdvanceOf(codeMeasureStyle, scaler) +
+            RenderCodeLine.textEnd) *
+        codeScale;
+
 /// A review, a page of its chat (review.md, *Round 2: Ruddr's own*; round 2
 /// of design page 4, A101), under the side panel's Pages: the page's bar,
 /// with what it reviews, Since your review, the notes' switch and Send
-/// notes, and Note; then, given the window, its list in a column at the
-/// code's left and the code of what it picked (`#d-chain`); docked at a
-/// panel's width, its list alone, a pick opening its code there, ‹ going
-/// back to the list (`#d-docked`).
+/// notes, and Note; then, where the room holds both, docked or given the
+/// window, its list in a column at the code's left and the code of what it
+/// picked (`#d-chain`; L278); narrower, its list alone, a pick opening its
+/// code there, ‹ going back to the list (`#d-docked`).
 ///
 /// A note on lines is a thread of the page, inline under its lines (review.md,
 /// *Threads inline*, round 4's p1 B; A151): folded to its line, the one you
@@ -1014,20 +1029,49 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// Whether the list shows (n54; round 4's rule 18), as its button at
   /// the head's left last said: null for as the review stands, beside the
-  /// code given the window, folded into its button beside a chat.
+  /// code where the room holds both, folded into its button where it
+  /// doesn't.
   bool? _listChosen;
 
-  /// Whether the list shows: beside the code given the window, in the
-  /// code's place beside a chat.
-  bool get _listShown => _listChosen ?? widget.expanded;
+  /// Whether the room the review has holds its list beside its code, as
+  /// it was last laid out ([_besideIn]): docked or given the window, the
+  /// list stands in a column at the code's left once it does, and takes
+  /// the code's place where it doesn't (L278). Null before it's laid out.
+  bool? _beside;
+
+  bool get _besideNow => _beside ?? widget.expanded;
+
+  /// Whether the list shows: beside the code where the room holds both, in
+  /// the code's place where it doesn't.
+  bool get _listShown => _listChosen ?? _besideNow;
+
+  /// The code's type and how wide [besideWidthOf] took the room for both
+  /// at, so that it's measured once a scale.
+  (TextScaler, double)? _besideMeasured;
+
+  /// Whether [width] holds the list beside the code: the list's column and
+  /// the code at [besideColumns] of its type, at the text's scale. Across
+  /// it, docked or given the window, the list stands as the room has it
+  /// again, whatever its button last said.
+  bool _besideIn(double width) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final room = switch (_besideMeasured) {
+      (final at, final room) when at == scaler => room,
+      _ => (_besideMeasured = (scaler, besideWidthOf(scaler))).$2,
+    };
+    final beside = width >= room;
+    if (_beside != null && beside != _beside) _listChosen = null;
+    _beside = beside;
+    return beside;
+  }
 
   /// The head's list button: shows the list, or folds it.
   void _toggleShownList() => setState(() => _listChosen = !_listShown);
 
-  /// A pick in the list beside a chat folds it, the code showing what was
-  /// picked.
+  /// A pick in the list in the code's place folds it, the code showing
+  /// what was picked; one in its column beside the code keeps it.
   void _foldBesideChat() {
-    if (widget.expanded || !_listShown) return;
+    if (_besideNow || !_listShown) return;
     setState(() => _listChosen = false);
   }
 
@@ -1149,9 +1193,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       ref.read(reviewPlaceProvider(widget.page).notifier).back();
       return true;
     }
-    // Beside a chat, the list shown in the code's place folds back into its
-    // button (A156).
-    if (!widget.expanded && _listShown) {
+    // The list shown in the code's place folds back into its button
+    // (A156).
+    if (!_besideNow && _listShown) {
       setState(() => _listChosen = false);
       return true;
     }
@@ -2558,7 +2602,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final since = review == null ? null : sinceCountOf(review);
     // A team's what landed on its coordinator's branch (S131).
     final landed = review?.landed ?? const <ReviewCommit>[];
-    final bar = PageBar(
+    final toSend = ref.watch(pageNotesToSendProvider(widget.page));
+    // The bar as the room has the list, which it's built in.
+    PageBar barOf() => PageBar(
       page: page,
       chatName: chatName,
       shown: null,
@@ -2581,7 +2627,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       listShown: _listShown,
       onShownList: review == null ? null : _toggleShownList,
       onTitle: null,
-      toSend: ref.watch(pageNotesToSendProvider(widget.page)),
+      toSend: toSend,
       title: review == null ? null : reviewTitleOf(review),
       detail: review == null ? '' : reviewHeadOf(review),
       // A PR's Post review, last (S258; review.md, *Its head*).
@@ -2926,55 +2972,59 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             // Post review stands over the phone's list's foot.
             footRoom: _phone && review.ofPull ? _phoneFootRoom : 0,
           );
+    // Laid out once the room is known ([_besideIn]), so that the list
+    // stands as the room has it.
     final Widget body = LayoutBuilder(
       builder: (context, room) {
-        if (expanded) {
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // It opens across the row and folds back, keeping its start,
-              // laid out once at its own width, the code gliding beside it
-              // (motion.md, *The rule*; [Fold]).
-              Fold(
-                axis: Axis.horizontal,
-                child: !_listShown
-                    ? null
-                    : Container(
-                        width: reviewListWidth,
-                        height: double.infinity,
-                        decoration: BoxDecoration(
-                          color: palette.page,
-                          border: PixelBorder.of(
-                            context,
-                            right: BorderSide(color: palette.line),
-                          ),
+        final beside = _besideNow;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Where the room holds both, the list's column at the code's
+            // left. It opens across the row and folds back, keeping its
+            // start, laid out once at its own width, the code gliding
+            // beside it (motion.md, *The rule*; [Fold]), as its button
+            // says, or as the room crosses what holds both.
+            Fold(
+              axis: Axis.horizontal,
+              child: !beside || !_listShown
+                  ? null
+                  : Container(
+                      width: reviewListWidth,
+                      height: double.infinity,
+                      decoration: BoxDecoration(
+                        color: palette.page,
+                        border: PixelBorder.of(
+                          context,
+                          right: BorderSide(color: palette.line),
                         ),
-                        child: list,
                       ),
-              ),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, room) => codeAt(room.maxWidth),
+                      child: list,
+                    ),
+            ),
+            // Where it doesn't, the code, its list folded into its button
+            // until it shows it in the code's place, the one cross-fading
+            // into the other (motion.md, *Side panel*).
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, room) => AnimatedSwitcher(
+                  duration: Motion.of(context).medium,
+                  switchInCurve: Motion.curve,
+                  switchOutCurve: Motion.reverseCurve,
+                  layoutBuilder: (current, previous) => Stack(
+                    fit: StackFit.expand,
+                    children: [...previous, ?current],
+                  ),
+                  child: !beside && (_listShown || shows == null)
+                      ? KeyedSubtree(key: const ValueKey('list'), child: list)
+                      : KeyedSubtree(
+                          key: const ValueKey('code'),
+                          child: codeAt(room.maxWidth),
+                        ),
                 ),
               ),
-            ],
-          );
-        }
-        // Docked, the code, its list folded into its button until it
-        // shows it in the code's place, the one cross-fading into the other
-        // (motion.md, *Side panel*).
-        return AnimatedSwitcher(
-          duration: Motion.of(context).medium,
-          switchInCurve: Motion.curve,
-          switchOutCurve: Motion.reverseCurve,
-          layoutBuilder: (current, previous) =>
-              Stack(fit: StackFit.expand, children: [...previous, ?current]),
-          child: _listShown || shows == null
-              ? KeyedSubtree(key: const ValueKey('list'), child: list)
-              : KeyedSubtree(
-                  key: const ValueKey('code'),
-                  child: codeAt(room.maxWidth),
-                ),
+            ),
+          ],
         );
       },
     );
@@ -3019,18 +3069,24 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             onKeyEvent: _goToKey,
             child: Stack(
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    bar,
-                    Expanded(
-                      child: WaitsFor(
-                        wait: wait,
-                        chat: ofChat,
-                        builder: (_) => body,
-                      ),
-                    ),
-                  ],
+                // Its bar and its body as the room has the list (L278).
+                LayoutBuilder(
+                  builder: (context, room) {
+                    _besideIn(room.maxWidth);
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        barOf(),
+                        Expanded(
+                          child: WaitsFor(
+                            wait: wait,
+                            chat: ofChat,
+                            builder: (_) => body,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
                 // Go to grows from the review's head, over the window
                 // (A155's answer 1).
