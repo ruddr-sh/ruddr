@@ -612,8 +612,9 @@ $out.Flush()
   final _accountReads = <AgentKind, Future<void>>{};
 
   /// Why each vendor's account's last read failed, in its reader's words
-  /// (S285; ProviderReading.failure), until a read of it works again.
-  final _readFailures = <AgentKind, String>{};
+  /// (S285; ProviderReading.failure), and when (S286; failedAt), until a
+  /// read of it works again.
+  final _readFailures = <AgentKind, ({String why, DateTime at})>{};
 
   /// The usage limits the chats of the agent that has subscriptions
   /// reported ([ranOut]), each by its own row, as the database keeps them:
@@ -868,8 +869,9 @@ $out.Flush()
       try {
         _accountRead(vendor, await reader.read(vendor));
       } on AccountException catch (error) {
-        // Its other sources' windows stand, and its row says why (S285).
-        _readFailures[vendor] = error.message;
+        // Its other sources' windows stand, and its row says why (S285)
+        // and when (S286).
+        _readFailures[vendor] = (why: error.message, at: _now().toUtc());
       } finally {
         unawaited(_accountReads.remove(vendor));
       }
@@ -878,8 +880,8 @@ $out.Flush()
   }
 
   /// Takes a read of [vendor]'s account that worked, its own or Reset
-  /// now's: it clears the account's failure (S285), and keeps [reading],
-  /// when it holds one, unless a newer one is kept.
+  /// now's: it clears the account's failure, why and when (S285, S286),
+  /// and keeps [reading], when it holds one, unless a newer one is kept.
   void _accountRead(AgentKind vendor, UsageReading? reading) {
     _readFailures.remove(vendor);
     if (reading == null) return;
@@ -1429,9 +1431,9 @@ $out.Flush()
   /// [rows] for the agent that has them, as Claude's, and its account's
   /// resets for one that has them, as Codex's; and how its usage stands
   /// (S285): not on this machine when its start didn't find its command,
-  /// else failed while its account's last read failed, else read once it
-  /// has windows or resets. None while it has neither windows,
-  /// subscriptions, resets nor a state: not read yet.
+  /// else failed, with why and when (S286), while its account's last read
+  /// failed, else read once it has windows or resets. None while it has
+  /// neither windows, subscriptions, resets nor a state: not read yet.
   ProviderReading? _providerOf(
     AgentProgram program,
     UsageReading? reading,
@@ -1459,7 +1461,8 @@ $out.Flush()
       subscriptions: subscribes ? rows : null,
       resetsLeft: resets,
       state: state,
-      failure: state == ProviderReadState.failed ? failure : null,
+      failure: state == ProviderReadState.failed ? failure?.why : null,
+      failedAt: state == ProviderReadState.failed ? failure?.at : null,
     );
   }
 

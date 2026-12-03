@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
 import 'package:test/test.dart';
@@ -11,11 +12,13 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/fake_accounts.dart';
 import 'support/machine_world.dart';
+import 'support/processes.dart';
 import 'support/subscriptions.dart';
 
 /// How each agent's usage stands in Providers (S285; other-agents.md,
 /// Usage, read alike): read, with when; failed, with why, in its reader's
-/// words, until a read works again; or not on this machine. An agent not
+/// words, and when (S286), until a read works again; or not on this
+/// machine. An agent not
 /// read yet has no row, as before. The accounts are the players of Codex's
 /// recorded kit (S179), Codex's stand-in for the failure and the reset no
 /// live run records (fake_accounts.dart), and Cursor's answers as its
@@ -28,6 +31,13 @@ void main() {
   List<List<Object?>> statesOf(List<ProviderReading> providers) => [
     for (final provider in providers)
       [provider.vendor, provider.state, provider.failure, provider.readAt],
+  ];
+
+  /// [event]'s vendors, states, and when their reads failed, as the app
+  /// reads them off the wire.
+  List<List<Object?>> failedAtOf(MachineEvent event) => [
+    for (final provider in onTheWire(event).providers!)
+      [provider.vendor, provider.state, provider.failedAt],
   ];
 
   /// A scratch folder, gone after the test or group that made it.
@@ -151,6 +161,118 @@ void main() {
                   null,
                   DateTime.utc(2026, 11, 10, 8, 50),
                 ],
+              ],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  test(
+    'Given Codex\'s recorded account, logged out, and the machine\'s clock at 09:00, '
+    'when Providers opens, '
+    'then the app reads Codex as failed at 09:00.',
+    () async {
+      final world = await MachineWorld.start(
+        accounts: ProviderAccounts(
+          codex: codex.program('usage/logged_out.jsonl'),
+          now: () => DateTime.utc(2026, 11, 10, 9),
+        ),
+        now: () => DateTime.utc(2026, 11, 10, 9),
+      );
+
+      await world.machine.readProviders();
+      final machine = await world.machine.watch().first;
+
+      expect(failedAtOf(machine), [
+        [
+          wire.AgentKind.codex,
+          wire.ProviderReadState.failed,
+          DateTime.utc(2026, 11, 10, 9),
+        ],
+      ]);
+    },
+  );
+
+  group(
+    'Given Codex\'s recorded account, logged out, read as Providers opened at 09:00,',
+    () {
+      late String program;
+      late DateTime clock;
+      late MachineWorld world;
+      late List<List<Object?>> failed;
+
+      setUp(() async {
+        program = await codex.script(
+          await scratch(),
+          'codex',
+          'usage/logged_out.jsonl',
+        );
+        clock = DateTime.utc(2026, 11, 10, 9);
+        world = await MachineWorld.start(
+          accounts: ProviderAccounts(codex: [program], now: () => clock),
+          now: () => clock,
+        );
+        await world.machine.readProviders();
+        failed = failedAtOf(await world.machine.watch().first);
+      });
+
+      test(
+        'when Providers opens again at 09:10, '
+        'then the app reads Codex, failed at 09:00, as failed at 09:10.',
+        () async {
+          clock = DateTime.utc(2026, 11, 10, 9, 10);
+          await world.machine.readProviders();
+          final machine = await world.machine.watch().first;
+
+          expect(
+            [failed, failedAtOf(machine)],
+            [
+              [
+                [
+                  wire.AgentKind.codex,
+                  wire.ProviderReadState.failed,
+                  DateTime.utc(2026, 11, 10, 9),
+                ],
+              ],
+              [
+                [
+                  wire.AgentKind.codex,
+                  wire.ProviderReadState.failed,
+                  DateTime.utc(2026, 11, 10, 9, 10),
+                ],
+              ],
+            ],
+          );
+        },
+      );
+
+      test(
+        'when Codex logs in, as its recorded account logged in, and Providers opens again at 09:10, '
+        'then the app reads Codex, failed at 09:00, as read, with no time it failed.',
+        () async {
+          await codex.script(
+            File(program).parent.path,
+            'codex',
+            'usage/logged_in.jsonl',
+          );
+          clock = DateTime.utc(2026, 11, 10, 9, 10);
+          await world.machine.readProviders();
+          final machine = await world.machine.watch().first;
+
+          expect(
+            [failed, failedAtOf(machine)],
+            [
+              [
+                [
+                  wire.AgentKind.codex,
+                  wire.ProviderReadState.failed,
+                  DateTime.utc(2026, 11, 10, 9),
+                ],
+              ],
+              [
+                [wire.AgentKind.codex, wire.ProviderReadState.read, null],
               ],
             ],
           );

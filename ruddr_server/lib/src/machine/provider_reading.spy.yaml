@@ -21,3 +21,8 @@ fields:
   ### state is failed: a read that works again clears it. Its windows read
   ### before stand, with their readAt. Null otherwise.
   failure: String?
+  ### When its account's last read failed, while its state is failed (S286):
+  ### a newer failure moves it, and a read that works clears it, with
+  ### [failure]. It tells the windows read since it from those read before.
+  ### Null otherwise.
+  failedAt: DateTime?

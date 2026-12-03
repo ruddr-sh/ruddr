@@ -29,6 +29,7 @@ abstract class ProviderReading
     this.subscriptions,
     this.state,
     this.failure,
+    this.failedAt,
   });
 
   factory ProviderReading({
@@ -38,6 +39,7 @@ abstract class ProviderReading
     List<_iueqhv92.ProviderSubscription>? subscriptions,
     _ibsgd9lj.ProviderReadState? state,
     String? failure,
+    DateTime? failedAt,
   }) = _ProviderReadingImpl;
 
   factory ProviderReading.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -63,6 +65,9 @@ abstract class ProviderReading
               (jsonSerialization['state'] as String),
             ),
       failure: jsonSerialization['failure'] as String?,
+      failedAt: jsonSerialization['failedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['failedAt']),
     );
   }
 
@@ -89,6 +94,12 @@ abstract class ProviderReading
   /// before stand, with their readAt. Null otherwise.
   String? failure;
 
+  /// When its account's last read failed, while its state is failed (S286):
+  /// a newer failure moves it, and a read that works clears it, with
+  /// [failure]. It tells the windows read since it from those read before.
+  /// Null otherwise.
+  DateTime? failedAt;
+
   /// Returns a shallow copy of this [ProviderReading]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -100,6 +111,7 @@ abstract class ProviderReading
         const _isc.$UndefinedList<_iueqhv92.ProviderSubscription>(),
     _ibsgd9lj.ProviderReadState? state,
     String? failure,
+    DateTime? failedAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -112,6 +124,7 @@ abstract class ProviderReading
         'subscriptions': subscriptions?.toJson(valueToJson: (v) => v.toJson()),
       if (state != null) 'state': state?.toJson(),
       if (failure != null) 'failure': failure,
+      if (failedAt != null) 'failedAt': failedAt?.toJson(),
     };
   }
 
@@ -128,6 +141,7 @@ abstract class ProviderReading
         ),
       if (state != null) 'state': state?.toJson(),
       if (failure != null) 'failure': failure,
+      if (failedAt != null) 'failedAt': failedAt?.toJson(),
     };
   }
 
@@ -147,6 +161,7 @@ class _ProviderReadingImpl extends ProviderReading {
     List<_iueqhv92.ProviderSubscription>? subscriptions,
     _ibsgd9lj.ProviderReadState? state,
     String? failure,
+    DateTime? failedAt,
   }) : super._(
          vendor: vendor,
          readAt: readAt,
@@ -154,6 +169,7 @@ class _ProviderReadingImpl extends ProviderReading {
          subscriptions: subscriptions,
          state: state,
          failure: failure,
+         failedAt: failedAt,
        );
 
   /// Returns a shallow copy of this [ProviderReading]
@@ -168,6 +184,7 @@ class _ProviderReadingImpl extends ProviderReading {
         const _isc.$UndefinedList<_iueqhv92.ProviderSubscription>(),
     Object? state = _Undefined,
     Object? failure = _Undefined,
+    DateTime? failedAt = const _isc.$UndefinedDateTime(),
   }) {
     return ProviderReading(
       vendor: vendor is _i36msw6e.AgentKind? ? vendor : this.vendor,
@@ -178,6 +195,7 @@ class _ProviderReadingImpl extends ProviderReading {
           : subscriptions,
       state: state is _ibsgd9lj.ProviderReadState? ? state : this.state,
       failure: failure is String? ? failure : this.failure,
+      failedAt: failedAt is _isc.UndefinedSentinel ? this.failedAt : failedAt,
     );
   }
 }
