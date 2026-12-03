@@ -76,8 +76,9 @@ class Shell extends ConsumerWidget {
               ),
             ),
             // The status bar stays where it is, over the gesture bar, as the
-            // keyboard rises over it.
-            const StatusBar(),
+            // keyboard rises over it: a layer of its own, which what moves
+            // above it, as the rail's glide, paints none of (A210).
+            const RepaintBoundary(child: StatusBar()),
             SizedBox(height: math.max(0, taken)),
           ],
         ),

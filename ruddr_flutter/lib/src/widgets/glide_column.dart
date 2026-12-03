@@ -165,7 +165,9 @@ class _GlideColumnState extends State<GlideColumn>
           _Slot(
             key: const ValueKey(_Slot),
             selection: true,
-            child: FadeTransition(opacity: _motion.showing, child: selection),
+            child: RepaintBoundary(
+              child: FadeTransition(opacity: _motion.showing, child: selection),
+            ),
           ),
         for (final item in items)
           _Slot(
@@ -177,21 +179,25 @@ class _GlideColumnState extends State<GlideColumn>
             },
             leaving: item.leaving,
             fold: item.size,
-            // Open, its child may draw past it, as a line's ground does.
-            child: FoldTransition(
-              sizeFactor: item.size,
-              // It keeps its top as it opens or folds, or its foot under a
-              // RestsOnFoot.
-              alignment: RestsOnFoot.alignmentOf(context),
-              child: Padding(
-                padding: EdgeInsets.only(top: widget.gap),
-                child: widget.keeps == null
-                    ? item.child
-                    : OutOfSight(
-                        hidden: item.shut,
-                        excludesFocus: false,
-                        child: item.child,
-                      ),
+            // Each its own layer, which a glide places again as it moves,
+            // painting none of it (A210).
+            child: RepaintBoundary(
+              // Open, its child may draw past it, as a line's ground does.
+              child: FoldTransition(
+                sizeFactor: item.size,
+                // It keeps its top as it opens or folds, or its foot under a
+                // RestsOnFoot.
+                alignment: RestsOnFoot.alignmentOf(context),
+                child: Padding(
+                  padding: EdgeInsets.only(top: widget.gap),
+                  child: widget.keeps == null
+                      ? item.child
+                      : OutOfSight(
+                          hidden: item.shut,
+                          excludesFocus: false,
+                          child: item.child,
+                        ),
+                ),
               ),
             ),
           ),
@@ -370,6 +376,11 @@ class _RenderGlideColumn extends RenderBox
     _selectedFrom = value;
     markNeedsLayout();
   }
+
+  /// A layer of its own, so that the glide's ticks place its children's
+  /// layers again with nothing around it painted (A210).
+  @override
+  bool get isRepaintBoundary => true;
 
   @override
   void attach(PipelineOwner owner) {

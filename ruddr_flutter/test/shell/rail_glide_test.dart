@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart';
+import 'package:ruddr_flutter/src/shell/status_bar.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 
 import '../support/app.dart';
@@ -73,6 +74,23 @@ void main() {
       );
 
       expect(builds, 1);
+    },
+  );
+
+  testWidgets(
+    'Given the chats of five projects and their teams in a desktop window, none open, '
+    'when you click Projects, '
+    'then the status bar paints nothing as the list glides (A210).',
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(tester, backend: FakeBackend(chats: TeamState.atRest));
+
+      final work = await workUnder(
+        find.byType(StatusBar),
+        () => showView(tester, 'Projects'),
+      );
+
+      expect(work.painted, 0);
     },
   );
 

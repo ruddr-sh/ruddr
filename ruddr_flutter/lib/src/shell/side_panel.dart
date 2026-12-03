@@ -13,6 +13,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
+import '../model/project.dart' show ProjectId;
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -21,6 +22,7 @@ import '../widgets/escape_order.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/least_height.dart';
+import '../widgets/out_of_sight.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/zoom.dart';
 import 'on_its_way.dart' show ViewReading, WaitsFor;
@@ -40,7 +42,9 @@ import 'pages_state.dart';
 import 'files_view.dart' show ChatCode;
 import 'review_pane.dart';
 import 'project_decisions.dart';
+import 'open_chat.dart' show TypeIn, typeInProvider;
 import 'rail.dart';
+import 'rail_state.dart' show ProjectPage;
 import 'reopen.dart';
 import 'side_widths.dart';
 import 'state_strip.dart';
@@ -171,6 +175,24 @@ class WindowBody extends HookConsumerWidget {
     final lastOwner = useRef(owner);
     final left = useRef<_LeftPanel?>(null);
     final switched = lastOwner.value != owner;
+    // A project's view shows over the chat it leaves open, and the chat's
+    // panel, as it showed, stays built out of sight while it does, still
+    // and costing nothing, as the chat's view does in the chat area
+    // (A181): going back to Chats shows it again as it stood, nothing in
+    // it built anew (A210), the keys where it left them. Opening any other
+    // chat or a new one lets it go, once the panel that comes stands. Its
+    // page's view alone goes, to the page's own keeper, which holds it
+    // while its chat is away, hands it to the chat's preview, and shows it
+    // again at once, as the window drew it until it paints (L192, L194,
+    // L195): a web view stands in one pane at a time.
+    final covered = useRef<_KeptPanel?>(null);
+    final letGo = useRef<_KeptPanel?>(null);
+    final refocus = useRef<FocusNode?>(null);
+    final wasShowing = useRef(showing);
+    final back =
+        switched &&
+        showing &&
+        (covered.value?.owner == owner || letGo.value?.owner == owner);
     // A chat kept from its preview opens as the preview showed it, its
     // panel already in place: nothing fades or slides (A65).
     final warmth = ref.watch(warmChatProvider);
@@ -186,11 +208,43 @@ class WindowBody extends HookConsumerWidget {
     };
     final atOnce = fromPreview || keptPage;
     if (switched) {
+      final from = lastOwner.value;
+      final stood = wasShowing.value && last.value.open && !opening.isDismissed;
       left.value = !atOnce && last.value.open && !opening.isDismissed
-          ? (owner: lastOwner.value, panel: last.value)
+          ? (owner: from, panel: last.value)
           : null;
+      if (owner case (ProjectId _, ProjectPage _)) {
+        if (from is ChatId && stood) {
+          letGo.value = covered.value;
+          covered.value = (
+            owner: from,
+            panel: last.value,
+            focus: _focusIn(from),
+            typeIn: ref.read(typeInProvider),
+          );
+        }
+      } else {
+        // What had the keys in it has them again, unless its chat opened
+        // from the rail since, which puts you in its composer (chat.md,
+        // *Opening a chat puts you in its composer*).
+        FocusNode? keysOf(_KeptPanel was) =>
+            identical(ref.read(typeInProvider), was.typeIn) ? was.focus : null;
+        if (letGo.value case final was? when back && was.owner == owner) {
+          refocus.value = keysOf(was);
+          letGo.value = null;
+        }
+        if (covered.value case final was?) {
+          if (back && was.owner == owner) {
+            refocus.value = keysOf(was);
+          } else {
+            letGo.value = was;
+          }
+          covered.value = null;
+        }
+      }
       lastOwner.value = owner;
     }
+    wasShowing.value = showing;
     // The panel of a warm chat that opened moves in by its key, and keeps it
     // while it stays, on its way out too.
     final warmPanel = useRef<({Object? owner, GlobalKey key})?>(null);
@@ -218,8 +272,18 @@ class WindowBody extends HookConsumerWidget {
       expanding.value = showing && grows ? 1 : 0;
       if (atOnce) {
         switching.value = 1;
-      } else if (left.value != null || showing) {
+      } else if (left.value != null || showing || letGo.value != null) {
+        // A kept panel let go goes as the switch ends, not in its first
+        // frame.
         unawaited(switching.forward(from: 0));
+      }
+      // The kept panel back takes the keys where it left them, once it
+      // stands in the tree again.
+      if (refocus.value case final focus?) {
+        refocus.value = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (focus.context?.mounted ?? false) focus.requestFocus();
+        });
       }
       return null;
     }, [owner]);
@@ -265,10 +329,19 @@ class WindowBody extends HookConsumerWidget {
     final faded = _useStatus(switching).isCompleted;
     final held = left.value != null && !faded;
     if (!held) left.value = null;
-    if (warmPanel.value case (
-      :final owner,
-      key: _,
-    ) when owner != lastOwner.value && left.value?.owner != owner) {
+    if (faded) letGo.value = null;
+    final panelShows = shown.open && !opened.isDismissed;
+    final hidden = [
+      for (final each in [covered.value, letGo.value])
+        if (each != null &&
+            each.owner != left.value?.owner &&
+            !(panelShows && each.owner == owner))
+          each,
+    ];
+    if (warmPanel.value case (:final owner, key: _)
+        when owner != lastOwner.value &&
+            left.value?.owner != owner &&
+            hidden.every((each) => each.owner != owner)) {
       warmPanel.value = null;
     }
     GlobalKey? panelKeyOf(Object? owner) =>
@@ -380,7 +453,6 @@ class WindowBody extends HookConsumerWidget {
         panel: panelWidth.value,
       ).fitIn(room),
     );
-    final panelShows = shown.open && !opened.isDismissed;
     // Alone in the panel's place, the panel left fades out as it stood:
     // docked, or over the whole window.
     final heldWhole = held && !panelShows && left.value!.panel.expanded;
@@ -418,6 +490,7 @@ class WindowBody extends HookConsumerWidget {
           expanded: expanded,
           held: held,
           heldWhole: heldWhole,
+          keptOnly: !panelShows && !held,
           beside: beside,
           rail: railWidth,
           panel: panelWidth,
@@ -453,7 +526,7 @@ class WindowBody extends HookConsumerWidget {
               ),
             ),
           ),
-          if (panelShows || held)
+          if (panelShows || held || hidden.isNotEmpty)
             LayoutId(
               id: _Part.panel,
               // Under a chat's preview, it fades out as the preview's panel
@@ -487,6 +560,7 @@ class WindowBody extends HookConsumerWidget {
                       ),
                       child: _PanelPlace(
                         switching: switching,
+                        kept: hidden,
                         left: held ? left.value : null,
                         shown: panelShows
                             ? (owner: owner, panel: shown, leaving: !showing)
@@ -635,6 +709,7 @@ class _BodyLayout extends MultiChildLayoutDelegate {
     required this.expanded,
     required this.held,
     required this.heldWhole,
+    required this.keptOnly,
     required this.beside,
     required this.rail,
     required this.panel,
@@ -648,6 +723,11 @@ class _BodyLayout extends MultiChildLayoutDelegate {
   final Animation<double> expanded;
   final bool held;
   final bool heldWhole;
+
+  /// Whether the panel's place holds only the panel kept out of sight, a
+  /// chat's a project's view shows over (A210): laid out in no room, it
+  /// keeps the room it last showed in.
+  final bool keptOnly;
   final bool beside;
   final Animation<double> rail;
   final Animation<double> panel;
@@ -697,8 +777,12 @@ class _BodyLayout extends MultiChildLayoutDelegate {
       _placeLine(_Part.panelLine, size.width - taken, size);
     }
     _placeWarm(size);
-    if (!hasChild(_Part.panel)) {
+    if (!hasChild(_Part.panel) || keptOnly) {
       overhang.value = 0;
+      if (hasChild(_Part.panel)) {
+        layoutChild(_Part.panel, BoxConstraints.tight(Size.zero));
+        positionChild(_Part.panel, Offset(size.width, 0));
+      }
       return;
     }
     // How far in it stands: as far as it opened, or all the way while the
@@ -752,6 +836,7 @@ class _BodyLayout extends MultiChildLayoutDelegate {
       oldDelegate.expanded != expanded ||
       oldDelegate.held != held ||
       oldDelegate.heldWhole != heldWhole ||
+      oldDelegate.keptOnly != keptOnly ||
       oldDelegate.beside != beside ||
       oldDelegate.rail != rail ||
       oldDelegate.panel != panel ||
@@ -1303,6 +1388,24 @@ class _Covered extends StatelessWidget {
 /// The panel the chat area left, by what it belonged to, as it showed.
 typedef _LeftPanel = ({Object? owner, SidePanel panel});
 
+/// A chat's panel kept out of sight while a project's view shows over the
+/// chat (A210), by the chat, as it showed, with what had the keys in it as
+/// it went, and the ask for a composer to take them then, which a later
+/// one overrides ([typeInProvider]).
+typedef _KeptPanel = ({
+  Object? owner,
+  SidePanel panel,
+  FocusNode? focus,
+  TypeIn? typeIn,
+});
+
+/// What has the keys in [owner]'s panel, if anything there has them.
+FocusNode? _focusIn(Object? owner) {
+  final focus = FocusManager.instance.primaryFocus;
+  final view = focus?.context?.findAncestorWidgetOfExactType<SidePanelView>();
+  return view != null && view.owner == owner ? focus : null;
+}
+
 /// What stands in the side panel's place (A60): the panel of what the
 /// chat area shows, [shown], whether it is [leaving] as it slides out, and,
 /// while [switching] runs as the chat area shows another, the one it
@@ -1312,6 +1415,7 @@ typedef _LeftPanel = ({Object? owner, SidePanel panel});
 class _PanelPlace extends HookWidget {
   const _PanelPlace({
     required this.switching,
+    this.kept = const [],
     this.left,
     this.shown,
     required this.edge,
@@ -1319,6 +1423,10 @@ class _PanelPlace extends HookWidget {
   });
 
   final AnimationController switching;
+
+  /// The panels kept out of sight (A210): the one of the chat a project's
+  /// view shows over, and one let go as the switch that lets it go runs.
+  final List<_KeptPanel> kept;
   final _LeftPanel? left;
   final ({Object? owner, SidePanel panel, bool leaving})? shown;
 
@@ -1334,30 +1442,67 @@ class _PanelPlace extends HookWidget {
   Widget build(BuildContext context) {
     final coming = _useCurved(switching);
     final going = useMemoized(() => ReverseAnimation(coming), [coming]);
+    // Each in the same widgets, kept out of sight or not, so that a kept
+    // one comes back with nothing in it built anew.
     Widget panelOf(
       Object? owner,
       SidePanel panel, {
       required bool goes,
       required bool leaving,
+      bool kept = false,
     }) => KeyedSubtree(
       key: ValueKey(('panel', owner)),
-      child: FadeTransition(
-        opacity: goes ? going : coming,
-        child: _Covered(
-          covered: goes,
-          child: SidePanelView(
-            key: keyOf(owner),
-            shown: panel,
-            owner: owner,
-            leaving: goes || leaving,
-            edge: edge,
+      child: OutOfSight(
+        hidden: kept,
+        // Covered, it takes no key already.
+        excludesFocus: false,
+        child: FadeTransition(
+          opacity: goes ? going : coming,
+          child: _Covered(
+            covered: goes,
+            child: SidePanelView(
+              key: keyOf(owner),
+              shown: panel,
+              owner: owner,
+              leaving: goes || leaving,
+              edge: edge,
+              pageAway: kept,
+            ),
           ),
         ),
       ),
     );
+    // A kept one stands as the same widgets while it's kept, so that
+    // nothing in it builds as the rest of the window does: the edge it
+    // was kept with too, whatever the panel shown over it takes.
+    final keptViews = useRef(<Object?, (_KeptPanel, GlobalKey?, Widget)>{});
+    Widget keptOf(_KeptPanel each) {
+      final key = keyOf(each.owner);
+      return switch (keptViews.value[each.owner]) {
+        (final was, final keyed, final view)
+            when identical(was, each) && keyed == key =>
+          view,
+        _ => (keptViews.value[each.owner] = (
+          each,
+          key,
+          panelOf(
+            each.owner,
+            each.panel,
+            goes: true,
+            leaving: true,
+            kept: true,
+          ),
+        )).$3,
+      };
+    }
+
+    keptViews.value.removeWhere(
+      (owner, _) => kept.every((each) => each.owner != owner),
+    );
     return Stack(
       fit: StackFit.expand,
       children: [
+        for (final each in kept) keptOf(each),
         if (left case final left?)
           panelOf(left.owner, left.panel, goes: true, leaving: true),
         if (shown case final shown?)
@@ -1399,6 +1544,7 @@ class SidePanelView extends HookConsumerWidget {
     this.owner,
     this.leaving = false,
     this.edge = true,
+    this.pageAway = false,
   });
 
   /// What it shows, whole: its decision, which it has, what of it shows,
@@ -1418,6 +1564,11 @@ class SidePanelView extends HookConsumerWidget {
 
   /// Whether the line on its left shows: not once it has the whole window.
   final bool edge;
+
+  /// Whether its page's view, under Pages, is away with the page's own
+  /// keeper ([PageViews]) while the panel is kept out of sight (A210), the
+  /// rest of it kept as it stood.
+  final bool pageAway;
 
   /// How wide the line on its left is, which what it holds lies beside.
   static const edgeWidth = 1.0;
@@ -1460,6 +1611,7 @@ class SidePanelView extends HookConsumerWidget {
                         shown: shown,
                         active: !leaving && kind == PanelKind.pages,
                         owner: owner,
+                        away: pageAway,
                       ),
                     ),
                   if (shown.hasDecisions)
@@ -1574,6 +1726,7 @@ class _PagesShows extends ConsumerWidget {
     required this.shown,
     required this.active,
     required this.owner,
+    this.away = false,
   });
 
   final SidePanel shown;
@@ -1585,12 +1738,20 @@ class _PagesShows extends ConsumerWidget {
   /// Whether it shows, in a panel that isn't on its way out.
   final bool active;
 
+  /// Whether its page's view is away with the page's own keeper, its panel
+  /// kept out of sight ([SidePanelView.pageAway]).
+  final bool away;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final motion = Motion.of(context);
     final SidePanel(:agentPage, :pagesOf, :webPage) = shown;
     final held =
         agentPage != null || webPage != null || shown.newPageOf != null;
+    // Its pane goes at once, out of the switcher, which would hold it as it
+    // fades with its clock stopped, so that its view goes to its keeper;
+    // the panel back, a pane of it takes it there (L194).
+    if (away && held) return const SizedBox.shrink();
     return AnimatedSwitcher(
       duration: motion.medium,
       switchInCurve: Motion.curve,
