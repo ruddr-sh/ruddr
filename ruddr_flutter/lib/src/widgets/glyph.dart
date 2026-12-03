@@ -842,6 +842,13 @@ abstract final class Glyphs {
     PathMark('M12.4 10.6v3.6M10.6 12.4h3.6', stroke: 1.3, cap: StrokeCap.round),
   ]);
 
+  /// `#i-tab` (design page 50): opens a Glance as a tab, a window with its
+  /// tab at its top left.
+  static const tab = GlyphData([
+    RectMark(2.5, 3.5, 11, 9, radius: 1.6, stroke: 1.3),
+    PathMark('M2.5 6.5h5V3.5', stroke: 1.3),
+  ]);
+
   /// `#i-web`.
   static const web = GlyphData([
     CircleMark(8, 8, 5.8, stroke: 1.4),

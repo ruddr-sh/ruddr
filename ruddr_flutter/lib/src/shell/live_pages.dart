@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show AppLifecycleListener;
+import 'package:flutter/widgets.dart' show AppLifecycleListener, Offset;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
@@ -200,6 +200,113 @@ class LivePages {
   );
 }
 
+/// A link Shift+clicked in a site, open in a Glance over its [chat]'s panel
+/// (live.md, *Round 2: the head beside the page*; web-nav/p3 A): its view,
+/// by the [id] its tab takes once it's opened as one; the tab it was asked
+/// from ([from]); where its page is now, its title, its site's icon and
+/// its history, as it tells them; where it was asked, where the pointer
+/// last went up over the view it was asked from, in the window ([at]); and
+/// how it [leaves], once it does.
+@immutable
+class LiveGlance {
+  const LiveGlance({
+    required this.id,
+    required this.chat,
+    required this.from,
+    required this.url,
+    this.title = '',
+    this.icon,
+    this.canBack = false,
+    this.canForward = false,
+    this.at,
+    this.leaves,
+  });
+
+  final int id;
+  final ChatId? chat;
+  final int from;
+  final Uri url;
+  final String title;
+  final Uri? icon;
+
+  /// Whether its page's own history goes back, or forward, which its tab
+  /// keeps once it opens as one.
+  final bool canBack;
+  final bool canForward;
+
+  final Offset? at;
+  final GlanceLeaves? leaves;
+
+  /// What its bar says: its title, or its site's.
+  String get label => title.isNotEmpty ? title : siteOf(url);
+
+  LiveGlance copyWith({
+    Uri? url,
+    String? title,
+    Uri? icon,
+    bool? canBack,
+    bool? canForward,
+    GlanceLeaves? leaves,
+  }) => LiveGlance(
+    id: id,
+    chat: chat,
+    from: from,
+    url: url ?? this.url,
+    title: title ?? this.title,
+    icon: icon ?? this.icon,
+    canBack: canBack ?? this.canBack,
+    canForward: canForward ?? this.canForward,
+    at: at,
+    leaves: leaves ?? this.leaves,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is LiveGlance &&
+      other.id == id &&
+      other.chat == chat &&
+      other.from == from &&
+      other.url == url &&
+      other.title == title &&
+      other.icon == icon &&
+      other.canBack == canBack &&
+      other.canForward == canForward &&
+      other.at == at &&
+      other.leaves == leaves;
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    chat,
+    from,
+    url,
+    title,
+    icon,
+    canBack,
+    canForward,
+    at,
+    leaves,
+  );
+}
+
+/// How a Glance leaves: it folds back where it was asked, as ✕, Escape or a
+/// click outside close it, or it widens to the panel as it opens as a tab.
+enum GlanceLeaves { closes, asTab }
+
+/// The Glance open, if one is ([LiveGlance]), as the live pages open it,
+/// make it a tab and close it ([LivePagesNotifier.glance]).
+final liveGlanceProvider = NotifierProvider<LiveGlances, LiveGlance?>(
+  LiveGlances.new,
+);
+
+/// Holds the Glance open, which only the live pages change.
+class LiveGlances extends Notifier<LiveGlance?> {
+  @override
+  LiveGlance? build() => null;
+
+  void _set(LiveGlance? glance) => state = glance;
+}
+
 /// The limits live pages are held to (live.md, *Awake within limits*;
 /// pages/p3 A): how many stay awake across the chats, how many of them
 /// you can pin, and how long one out of sight stays awake.
@@ -379,6 +486,14 @@ class LivePagesNotifier extends Notifier<LivePages> {
   /// What the head's keys ask of each page, as they come from it.
   final _keys = StreamController<(int, SiteKey)>.broadcast();
 
+  /// The window a site's page asked for, by the page it opens in, until
+  /// that page's view is made to become it ([SiteLink.window]).
+  final _windows = <int, int>{};
+
+  /// How many panes show the Glance now, which folds away in them as it
+  /// closes ([glanceShows]).
+  var _glanceShown = 0;
+
   @override
   LivePages build() {
     final background = AppLifecycleListener(
@@ -419,15 +534,21 @@ class LivePagesNotifier extends Notifier<LivePages> {
     if (page == null || page.asleep) return null;
     final made = _lives[id];
     if (made != null) return made;
+    final web = ref.read(pageWebProvider);
+    final window = _windows.remove(id);
     final life = SiteLife(
-      ref.read(pageWebProvider).site,
+      window == null ? web.site : () => web.site(window: window),
       onAt: (at) => _went(id, at),
       onKey: (key) => _keys.add((id, key)),
+      onLink: (link) => _linked(id, link),
       onGone: () => _lost(id),
     );
     _lives[id] = life;
     if (state.onScreen != id) life.pause();
-    unawaited(life.load(page.url).catchError((Object _) {}));
+    // A window a page asked for loads in it as that page has it.
+    if (window == null) {
+      unawaited(life.load(page.url).catchError((Object _) {}));
+    }
     return life;
   }
 
@@ -470,6 +591,141 @@ class LivePagesNotifier extends Notifier<LivePages> {
     return pages.indexOf(current) + 1;
   }
 
+  /// What page [id]'s view, or the Glance's, asks of [link] (live.md,
+  /// *Round 2*): a middle click opens it in a new tab behind the one on
+  /// screen, out of sight from the start ([_goneAway]); a window the page
+  /// asked for, in a new tab in front, never in place; Shift+click, in a
+  /// Glance over the panel, grown from where the pointer last went up on
+  /// the view ([SiteLife.pointerUp]), or, in the Glance itself, in its
+  /// view.
+  void _linked(int id, SiteLink link) {
+    final glance = ref.read(liveGlanceProvider);
+    final inGlance = glance != null && glance.id == id;
+    final ChatId? chat;
+    if (inGlance) {
+      chat = glance.chat;
+    } else if (state.byId(id) case final page?) {
+      chat = page.chat;
+    } else {
+      return;
+    }
+    switch (link.way) {
+      case LinkWay.behind:
+        final (added, opened) = _added(
+          state,
+          chat,
+          link.url,
+          at: _nextPlace(chat),
+        );
+        _put(added);
+        _goneAway(opened);
+      case LinkWay.front:
+        final (added, opened) = _added(
+          state,
+          chat,
+          link.url,
+          at: _nextPlace(chat),
+        );
+        if (link.window case final window?) _windows[opened] = window;
+        _put(added.copyWith(current: {...added.current, chat: opened}));
+        ref.read(sidePanelProvider.notifier).openWeb(link.url, from: chat);
+      case LinkWay.glance when inGlance:
+        unawaited(_lives[id]?.load(link.url).catchError((Object _) {}));
+      case LinkWay.glance:
+        _endGlance();
+        final opened = _next++;
+        final life = SiteLife(
+          ref.read(pageWebProvider).site,
+          onAt: (at) => _went(opened, at),
+          onKey: (key) => _keys.add((opened, key)),
+          onLink: (link) => _linked(opened, link),
+          onGone: () => _lost(opened),
+        );
+        _lives[opened] = life;
+        unawaited(life.load(link.url).catchError((Object _) {}));
+        ref
+            .read(liveGlanceProvider.notifier)
+            ._set(
+              LiveGlance(
+                id: opened,
+                chat: chat,
+                from: id,
+                url: link.url,
+                at: _lives[id]?.pointerUp,
+              ),
+            );
+    }
+  }
+
+  /// The Glance's view's life, while one is open.
+  SiteLife? get glanceLife => _lives[ref.read(liveGlanceProvider)?.id];
+
+  /// Closes the Glance, as ✕, Escape or a click outside it do, or as the
+  /// tab it was asked from leaves the screen: it folds away where it shows,
+  /// then goes ([glanceLeft]); at once where none shows it.
+  void closeGlance() => _glanceLeaves(GlanceLeaves.closes);
+
+  /// Opens the Glance as a tab, in front, right after the one on screen,
+  /// its page as it is, its history with it, at once: it widens to the
+  /// panel, over the page it was asked from, then hands its view to its tab
+  /// ([glanceLeft]), at once where none shows it.
+  void glanceAsTab() {
+    final glance = ref.read(liveGlanceProvider);
+    if (glance == null || glance.leaves != null) return;
+    _glanceLeaves(GlanceLeaves.asTab);
+    final chat = glance.chat;
+    final page = LivePage(
+      id: glance.id,
+      chat: chat,
+      url: glance.url,
+      title: glance.title,
+      icon: glance.icon,
+      canBack: glance.canBack,
+      canForward: glance.canForward,
+    );
+    _seen[page.id] = ++_seenCount;
+    final added = state.copyWith(
+      pages: [...state.pages]
+        ..insert(_nextPlace(chat) ?? state.pages.length, page),
+    );
+    _put(added.copyWith(current: {...added.current, chat: page.id}));
+    ref.read(sidePanelProvider.notifier).openWeb(page.url, from: chat);
+  }
+
+  void _glanceLeaves(GlanceLeaves leaves) {
+    final glance = ref.read(liveGlanceProvider);
+    if (glance == null || glance.leaves != null) return;
+    final leaving = glance.copyWith(leaves: leaves);
+    ref.read(liveGlanceProvider.notifier)._set(leaving);
+    if (_glanceShown == 0) glanceLeft();
+  }
+
+  /// A pane shows the Glance, or [shows] it no more; one that goes as the
+  /// Glance leaves ends it once the window is built ([glanceLeft]).
+  void glanceShows({required bool shows}) => _glanceShown += shows ? 1 : -1;
+
+  /// The Glance's motion as it leaves ended: closing, it goes; opened as a
+  /// tab, its view goes on in its tab ([glanceAsTab]).
+  void glanceLeft() {
+    if (!ref.mounted) return;
+    switch (ref.read(liveGlanceProvider)?.leaves) {
+      case null:
+        return;
+      case GlanceLeaves.closes:
+        _endGlance();
+      case GlanceLeaves.asTab:
+        ref.read(liveGlanceProvider.notifier)._set(null);
+    }
+  }
+
+  /// Lets the Glance go, its view with it.
+  void _endGlance() {
+    final glance = ref.read(liveGlanceProvider);
+    if (glance == null) return;
+    ref.read(liveGlanceProvider.notifier)._set(null);
+    _letGo(glance.id);
+  }
+
   /// Shows page [id] in its chat's panel, waking it if it slept.
   void show(int id) {
     final page = state.byId(id);
@@ -495,6 +751,7 @@ class LivePagesNotifier extends Notifier<LivePages> {
         : null;
     _letGo(id);
     _away.remove(id)?.cancel();
+    _windows.remove(id);
     final current = {...state.current};
     if (current[page.chat] == id) {
       if (next == null) {
@@ -581,12 +838,17 @@ class LivePagesNotifier extends Notifier<LivePages> {
     return next.copyWith(current: {...next.current, panel.webFrom: id});
   }
 
-  /// [pages] with the page the panel shows on screen, and the limits kept.
+  /// [pages] with the page the panel shows on screen, and the limits kept;
+  /// the Glance closing once the tab it was asked from leaves the screen.
   void _put(LivePages pages) {
     final next = _shown(pages, _onScreenOf(pages, _panel));
     if (next != state) {
       state = next;
       _keep();
+    }
+    if (ref.read(liveGlanceProvider) case final glance?
+        when glance.from != state.onScreen) {
+      closeGlance();
     }
   }
 
@@ -661,6 +923,7 @@ class LivePagesNotifier extends Notifier<LivePages> {
 
   LivePages _asleepIn(LivePages pages, int id) {
     _letGo(id);
+    _windows.remove(id);
     _away.remove(id)?.cancel();
     final now = ref.read(clockProvider).now();
     return _withIn(
@@ -673,10 +936,13 @@ class LivePagesNotifier extends Notifier<LivePages> {
 
   /// Page [id]'s view went with its renderer, as Android ends it under
   /// memory pressure (A93): the page falls asleep in its place, and opens
-  /// again from its address as it shows, at once for the one on screen.
+  /// again from its address as it shows, at once for the one on screen; the
+  /// Glance's, before it is a tab, closes.
   void _lost(int id) {
     if (state.byId(id) case final page? when !page.asleep) {
       _put(_asleepIn(state, id));
+    } else if (ref.read(liveGlanceProvider)?.id == id) {
+      closeGlance();
     }
   }
 
@@ -684,7 +950,24 @@ class LivePagesNotifier extends Notifier<LivePages> {
 
   void _went(int id, SiteAt at) {
     final page = state.byId(id);
-    if (page == null) return;
+    if (page == null) {
+      // The Glance's, which its bar tells.
+      if (ref.read(liveGlanceProvider) case final glance?
+          when glance.id == id) {
+        ref
+            .read(liveGlanceProvider.notifier)
+            ._set(
+              glance.copyWith(
+                url: at.url,
+                title: at.title,
+                icon: at.icon,
+                canBack: at.canBack,
+                canForward: at.canForward,
+              ),
+            );
+      }
+      return;
+    }
     _put(
       _with(
         id,

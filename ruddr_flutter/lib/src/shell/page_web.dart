@@ -552,6 +552,49 @@ final class SiteAt {
   int get hashCode => Object.hash(url, canBack, canForward, title, icon);
 }
 
+/// How a site's page asks the app to open a link elsewhere than in its own
+/// view (live.md, *Round 2: the head beside the page*).
+enum LinkWay {
+  /// A middle click on it: a new tab behind the one on screen.
+  behind,
+
+  /// A window the page asked for, as a link to `_blank` or `window.open`
+  /// ask: a new tab in front, never in place.
+  front,
+
+  /// Shift+click on it: a Glance over the panel.
+  glance,
+}
+
+/// A link a site's page asks the app to open [way], at [url]: of a click
+/// on it, told by the head's keys' lines once the page left the click
+/// ([handedKeys]); of a window the page asked for, the [window] its view
+/// stands ready to become ([PageWeb.site]).
+@immutable
+final class SiteLink {
+  const SiteLink(this.url, this.way, {this.window});
+
+  final Uri url;
+  final LinkWay way;
+
+  /// The window the page asked for, which a new view becomes; null for a
+  /// click.
+  final int? window;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SiteLink &&
+      other.url == url &&
+      other.way == way &&
+      other.window == window;
+
+  @override
+  int get hashCode => Object.hash(url, way, window);
+
+  @override
+  String toString() => 'SiteLink($url, ${way.name})';
+}
+
 /// A key the window answers, pressed while a page's own view has the focus,
 /// which hands it on ([handedKeys]): a live page's head's (live.md, *Its
 /// head*), Ctrl+L for its address and Ctrl+W to close it; and those that
@@ -600,6 +643,11 @@ abstract class SiteSurface implements WebSurface {
 
   /// The head's keys, as they are pressed in the page.
   Stream<SiteKey> get keys;
+
+  /// The links the page asks to open elsewhere than in its view, as they
+  /// come: a middle click, Shift+click, or a window it asks for (live.md,
+  /// *Round 2*).
+  Stream<SiteLink> get links;
 
   /// Why its page didn't load, as its main frame failed to reach its
   /// address, each time one does; null as its next page starts loading
@@ -655,8 +703,11 @@ abstract class PageWeb {
   PageSurface surface();
 
   /// A new surface for a web page by its address, kept while the page is
-  /// awake, which the panel shows while it holds it (L105).
-  SiteSurface site();
+  /// awake, which the panel shows while it holds it (L105); or, with
+  /// [window], the window a site's page asked for ([SiteLink.window]),
+  /// which its view becomes as it's first built, the page that asked
+  /// loading it, so that it takes no [SiteSurface.load].
+  SiteSurface site({int? window});
 
   /// The page at [url] as rendered, its own script run, off the window.
   Future<List<RenderedElement>> render(Uri url);
@@ -806,7 +857,7 @@ class WebPageWeb implements PageWeb {
   /// On WebView2 too, with its data in the same folder, so that a site's
   /// sign-in stays for the next time.
   @override
-  SiteSurface site() => _WebSite(environment());
+  SiteSurface site({int? window}) => _WebSite(environment(), window);
 
   @override
   Future<List<RenderedElement>> render(Uri url) {
@@ -1391,16 +1442,23 @@ enum _SiteRead { address, title, icon, pan }
 
 /// A web page by its address on WebView2, with no script of the app's in
 /// it but the head's keys ([siteKeys]): what it tells is its view's, its
-/// address, title and icon as they change. A link that opens a window opens
-/// in it, as the plugin does by default. Its view is kept alive between
-/// one build and the next, through the plugin's InAppWebViewKeepAlive, and
-/// goes as the surface does (L105).
+/// address, title and icon as they change, and the links it asks to open
+/// elsewhere ([links]): a middle click or Shift+click on one, as the head's
+/// keys' lines tell it, and a window it asks for, which the plugin holds
+/// for a new view to become ([PageWeb.site]'s window), never loading it in
+/// place. Its view is kept alive between one build and the next, through
+/// the plugin's InAppWebViewKeepAlive, and goes as the surface does (L105).
 class _WebSite implements SiteSurface {
-  _WebSite(this._environment);
+  _WebSite(this._environment, [this._window]);
 
   final Future<PlatformWebViewEnvironment?> _environment;
+
+  /// The window a page asked for, which its view becomes as it's first
+  /// made.
+  final int? _window;
   final _events = StreamController<SiteAt>.broadcast();
   final _keys = StreamController<SiteKey>.broadcast();
+  final _links = StreamController<SiteLink>.broadcast();
   final _gone = StreamController<void>.broadcast();
   final _failures = StreamController<LoadFailed?>.broadcast();
   final _keepAlive = InAppWebViewKeepAlive();
@@ -1464,10 +1522,18 @@ class _WebSite implements SiteSurface {
   Stream<SiteKey> get keys => _keys.stream;
 
   @override
+  Stream<SiteLink> get links => _links.stream;
+
+  @override
   Stream<LoadFailed?> get failures => _failures.stream;
 
   @override
   Stream<void> get gone => _gone.stream;
+
+  /// Tells of [link], unless it has gone.
+  void _link(SiteLink link) {
+    if (!_links.isClosed) _links.add(link);
+  }
 
   @override
   Widget build(BuildContext context) =>
@@ -1481,6 +1547,7 @@ class _WebSite implements SiteSurface {
             environment: environment.data,
             script: false,
             keepAlive: _keepAlive,
+            window: _window,
             onCreated: _createdAgain,
             onBuilt: _builtNow,
             onPanStart: _panStart,
@@ -1493,6 +1560,13 @@ class _WebSite implements SiteSurface {
             },
             onGone: () {
               if (!_gone.isClosed) _gone.add(null);
+            },
+            // A window the page asks for opens in a new tab, in front: the
+            // plugin holds it for the view made with its id, rather than
+            // loading it here (live.md, *Round 2*).
+            onWindow: (url, window) {
+              _link(SiteLink(url, LinkWay.front, window: window));
+              return true;
             },
             answers: false,
             onStarted: () {
@@ -1513,6 +1587,13 @@ class _WebSite implements SiteSurface {
       callback: (arguments) {
         final key = SiteKey.of(arguments.firstOrNull);
         if (key != null && !_keys.isClosed) _keys.add(key);
+        return null;
+      },
+    );
+    controller.addJavaScriptHandler(
+      handlerName: siteLinksHandler,
+      callback: (arguments) {
+        if (_linkOf(arguments) case final link?) _link(link);
         return null;
       },
     );
@@ -1700,6 +1781,7 @@ class _WebSite implements SiteSurface {
     _disposed = true;
     unawaited(_events.close());
     unawaited(_keys.close());
+    unawaited(_links.close());
     unawaited(_gone.close());
     unawaited(_failures.close());
     if (_built == 0) _letGo();
@@ -1724,10 +1806,33 @@ class _WebSite implements SiteSurface {
 /// The handler the head's keys come to, from [siteKeys].
 const siteKeysHandler = 'ruddrKey';
 
-/// What a site's page runs for the window's keys ([handedKeys]), the head's
-/// Ctrl+L and Ctrl+W among them (live.md, *Its head*), and nothing else of
-/// the page's changes.
-String get siteKeys => handedKeys(head: true);
+/// The handler a site's page's links come to, from [siteKeys]: the way
+/// each asks to open, `behind` or `glance`, and its address.
+const siteLinksHandler = 'ruddrLink';
+
+/// The link a site's page's lines handed the app as [arguments], its way
+/// and its address; null for what isn't one, or a link off the web.
+SiteLink? _linkOf(List<Object?> arguments) {
+  if (arguments case [final String way, final String address]) {
+    final url = Uri.tryParse(address);
+    final kind = switch (way) {
+      'behind' => LinkWay.behind,
+      'glance' => LinkWay.glance,
+      _ => null,
+    };
+    if (url == null || kind == null) return null;
+    if (!url.isScheme('http') && !url.isScheme('https')) return null;
+    return SiteLink(url, kind);
+  }
+  return null;
+}
+
+/// What a site's page runs on the desktop for the window's keys
+/// ([handedKeys]), the head's Ctrl+L and Ctrl+W among them (live.md, *Its
+/// head*), and for its links' middle clicks and Shift+clicks, and nothing
+/// else of the page's changes. The phone's runs the keys alone: it keeps
+/// its own screen for a site (live.md, *Round 2*).
+String get siteKeys => handedKeys(head: true, links: true);
 
 /// What a page's view runs to hand the window its keys (navigation.md,
 /// *Doors, menus and keys*, rule 5), each as its [SiteKey.code], to
@@ -1738,7 +1843,18 @@ String get siteKeys => handedKeys(head: true);
 /// Escape goes to the app only once the page leaves it: no handler of the
 /// page's prevented its keydown, and no dialog of the page's closed on it,
 /// so that a site's own dialog still closes on Escape, and only that.
-String handedKeys({required bool head}) {
+///
+/// With [links], a site's, a click on a link with the middle button, or
+/// with Shift alone, goes to [siteLinksHandler] with the link's address,
+/// as `behind` or `glance` (live.md, *Round 2*), once the page leaves the
+/// click to the window: the lines hear it last, after every handler of the
+/// page's, and take it only when none of them prevented it, preventing it
+/// then themselves, so that the view opens nothing of its own. A click the
+/// page stops short of the window is the browser's, which opens it as its
+/// own default does, every way the page has of cancelling it honoured: on
+/// Windows as a window it asks for, a tab in front. They read nothing of
+/// the page but the link's address.
+String handedKeys({required bool head, bool links = false}) {
   // The primary key as a key event names it held, and the other one.
   final (primary, other) = primaryIsCommand
       ? ('metaKey', 'ctrlKey')
@@ -1785,9 +1901,48 @@ String handedKeys({required bool head}) {
       if (!e.defaultPrevented && !closed) hand('${SiteKey.escape.code}');
     });
   }, true);
-})();
+${links ? _handedLinks : ''}})();
 ''';
 }
+
+/// The lines of [handedKeys] that hand the app a site's links' middle
+/// clicks and Shift+clicks.
+const _handedLinks =
+    '''
+  // The web address of the link clicked, if one was: in the page or in a
+  // shadow root of it, and not a download.
+  const linkIn = (e) => {
+    for (const node of e.composedPath()) {
+      if ((node instanceof HTMLAnchorElement || node instanceof HTMLAreaElement)
+          && node.hasAttribute('href') && !node.hasAttribute('download')
+          && (node.protocol === 'http:' || node.protocol === 'https:')) {
+        return node.href;
+      }
+    }
+    return null;
+  };
+  const handLinks = (type, wayOf) => addEventListener(type, (e) => {
+    const way = wayOf(e);
+    const href = way === null ? null : linkIn(e);
+    if (href === null) return;
+    // Heard last, once every handler of the page's had it: taken unless one
+    // of them prevented it. One the page stops short of the window is left
+    // to the browser, which opens it as its own default does.
+    const last = (event) => {
+      if (event !== e) return;
+      removeEventListener(type, last);
+      if (e.defaultPrevented) return;
+      e.preventDefault();
+      try { window.flutter_inappwebview.callHandler('$siteLinksHandler', way, href); } catch (_) {}
+    };
+    addEventListener(type, last);
+    // Gone by the next event, should the page have stopped this one first.
+    setTimeout(() => removeEventListener(type, last));
+  }, true);
+  handLinks('auxclick', (e) => e.button === 1 ? 'behind' : null);
+  handLinks('click', (e) => e.button === 0 && e.shiftKey && !e.ctrlKey
+      && !e.altKey && !e.metaKey ? 'glance' : null);
+''';
 
 /// Where the site's icon is: the one the page names, or the one sites keep
 /// at their root.
@@ -1904,11 +2059,12 @@ return told;
 /// points, and where it goes to [onAddress], its title to [onTitle], and
 /// each page it loads to [onLoaded]. One [keepAlive] keeps its view from
 /// one build to the next, a site's with the head's keys in it
-/// ([siteKeys]); [onBuilt] tells as each build comes into the window and
-/// goes. Its renderer going, as Android ends it under memory pressure or
-/// WebKit its content process on a Mac, goes to [onGone], which every view
-/// of the app hears: one that didn't would take the app down with it (A93,
-/// A123).
+/// ([siteKeys]), the window a page asked for when [window] names one, and
+/// each window it asks for going to [onWindow]; [onBuilt] tells as each
+/// build comes into the window and goes. Its renderer going, as Android
+/// ends it under memory pressure or WebKit its content process on a Mac,
+/// goes to [onGone], which every view of the app hears: one that didn't
+/// would take the app down with it (A93, A123).
 class _WebView extends StatefulWidget {
   const _WebView({
     required this.environment,
@@ -1925,6 +2081,8 @@ class _WebView extends StatefulWidget {
     this.onStarted,
     this.onFailed,
     this.answers = true,
+    this.window,
+    this.onWindow,
   });
 
   final PlatformWebViewEnvironment? environment;
@@ -1951,6 +2109,15 @@ class _WebView extends StatefulWidget {
   /// server's does, rather than show it, as a site's own 404 page shows.
   final bool answers;
 
+  /// The window a page asked for, which its view becomes as it's made
+  /// ([PageWeb.site]); null for a view of its own.
+  final int? window;
+
+  /// A window its page asks for, at its address and by the id the plugin
+  /// holds it under: whether the app takes it, for a view made with that
+  /// id ([window]), rather than have the plugin load it in place.
+  final bool Function(Uri url, int window)? onWindow;
+
   @override
   State<_WebView> createState() => _WebViewState();
 }
@@ -1968,10 +2135,13 @@ class _WebViewState extends State<_WebView> {
           )
         else if (widget.keepAlive != null)
           UserScript(
-            source: siteKeys,
+            // The phone keeps its own screen for a site, its links' clicks
+            // the view's (live.md, *Round 2*).
+            source: _onAndroid ? handedKeys(head: true) : siteKeys,
             injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
           ),
       ]),
+      windowId: widget.window,
       initialSettings: InAppWebViewSettings(
         isInspectable: kDebugMode,
         // On the phone, the page is laid out at the view's own width, as
@@ -1986,8 +2156,7 @@ class _WebViewState extends State<_WebView> {
         // took twice the raster a frame under a sheet on the phone and
         // most of its frames over budget (A178). Elsewhere it's the
         // plugin's default, which only Android reads.
-        useHybridComposition:
-            InAppWebViewPlatform.instance is! AndroidInAppWebViewPlatform,
+        useHybridComposition: !_onAndroid,
       ),
       onWebViewCreated: (controller) =>
           widget.onCreated(controller as PlatformInAppWebViewController),
@@ -2022,8 +2191,20 @@ class _WebViewState extends State<_WebView> {
             },
       onRenderProcessGone: (_, _) => widget.onGone(),
       onWebContentProcessDidTerminate: (_) => widget.onGone(),
+      // Android asks for none without `supportMultipleWindows`, left off:
+      // the phone's links to a window load in place, as they did.
+      onCreateWindow: widget.onWindow == null
+          ? null
+          : (_, action) async => widget.onWindow!(
+              action.request.url?.uriValue ?? Uri.parse('about:blank'),
+              action.windowId,
+            ),
     ),
   );
+
+  /// Whether it runs on the phone's web view, Android's.
+  static bool get _onAndroid =>
+      InAppWebViewPlatform.instance is AndroidInAppWebViewPlatform;
 
   @override
   void initState() {

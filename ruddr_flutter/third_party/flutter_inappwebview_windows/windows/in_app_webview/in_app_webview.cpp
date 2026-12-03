@@ -1785,7 +1785,15 @@ namespace flutter_inappwebview_plugin
       kind = static_cast<COREWEBVIEW2_MOUSE_EVENT_KIND>(0);
     }
 
-    webViewCompositionController->SendMouseInput(kind, virtualKeys_.state(), 0,
+    // Ruddr (A209): with Shift as it's held while the button goes, which
+    // WebView2 gives the page's click as its shiftKey, so that the site's
+    // lines take a link's Shift+click for a Glance. 0.6.0 sent the buttons
+    // alone.
+    auto keys = virtualKeys_.state();
+    if (GetAsyncKeyState(VK_SHIFT) & 0x8000) {
+      keys |= COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS_SHIFT;
+    }
+    webViewCompositionController->SendMouseInput(kind, keys, 0,
       lastCursorPos_);
   }
 

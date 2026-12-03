@@ -397,12 +397,23 @@ class _FakeViewState extends State<_FakeView> {
 /// what it loads and where its own links take it ([go]), and tells where
 /// it is, whether it can go back and forward, and its title; it keeps what
 /// the window loaded, how often it reloaded, each size it laid the page
-/// out at, whether it is suspended, and each time it woke ([resumes]); and
-/// it hands the app the head's keys pressed in it ([press]).
+/// out at, whether it is suspended, and each time it woke ([resumes]); it
+/// hands the app the head's keys pressed in it ([press]) and the links its
+/// page asks to open elsewhere ([asks]); and it keeps the [window] a page
+/// asked for, which it stands for.
 class FakeSiteSurface implements SiteSurface {
-  FakeSiteSurface({this.still, this.paintsLate = false, this.fails});
+  FakeSiteSurface({
+    this.still,
+    this.paintsLate = false,
+    this.fails,
+    this.window,
+  });
 
   final Uint8List? still;
+
+  /// The window a page asked for, which it was made to become; null for
+  /// one of its own.
+  final int? window;
 
   /// Why a load of each address fails to reach it, as its view tells its
   /// main frame's failure (L256); null for one that loads.
@@ -461,6 +472,15 @@ class FakeSiteSurface implements SiteSurface {
 
   /// Presses [key] in the page's own view.
   void press(SiteKey key) => _keys.add(key);
+
+  final _links = StreamController<SiteLink>.broadcast();
+
+  /// Has its page ask to open [link], as a middle click, Shift+click or a
+  /// window it asks for do.
+  void asks(SiteLink link) => _links.add(link);
+
+  @override
+  Stream<SiteLink> get links => _links.stream;
 
   final _gone = StreamController<void>.broadcast();
 
@@ -562,6 +582,7 @@ class FakeSiteSurface implements SiteSurface {
     disposed = true;
     unawaited(_events.close());
     unawaited(_keys.close());
+    unawaited(_links.close());
     unawaited(_gone.close());
     unawaited(_failures.close());
   }
@@ -709,11 +730,12 @@ class FakePageWeb implements PageWeb {
   final siteTitles = <Uri, String>{};
 
   @override
-  SiteSurface site() {
+  SiteSurface site({int? window}) {
     final site = FakeSiteSurface(
       still: siteStill,
       paintsLate: sitePaintsLate,
       fails: (url) => siteFails?.call(url),
+      window: window,
     )..titles.addAll(siteTitles);
     sites.add(site);
     return site;

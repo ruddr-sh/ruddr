@@ -3,7 +3,7 @@
 The Windows part of flutter_inappwebview 0.6.0, as pub.dev has it, under its
 LICENSE (Apache 2.0), pinned in the app with `dependency_overrides`. Every
 change is marked `Ruddr (L45)`, `Ruddr (L65)`, `Ruddr (L74)`, `Ruddr (L76)`,
-`Ruddr (L177)` or `Ruddr (L246)` where it is.
+`Ruddr (L177)`, `Ruddr (L246)` or `Ruddr (A209)` where it is.
 The example, the Dart tests, the README and the changelog are left out, and
 line endings are LF. Everything else is 0.6.0's.
 
@@ -124,3 +124,14 @@ cause.
    the field the page had focused lost it, a click or a drag in it as well.
    A press now asks Flutter for nothing: WebView2 takes the focus as it
    did, and Flutter's parks as it already did after the first click.
+
+Then a site's Shift+click on a link was to open it in a Glance over the panel
+(A209; live.md, *Round 2*), and the review of it, reading the plugin's mouse
+path, found the ninth cause.
+
+9. **A click carries Shift.** 0.6.0 sent WebView2 each button with the
+   buttons held alone (`VirtualKeyState`), so a page's click never read
+   `shiftKey`, and the site's lines never saw a Shift+click. A button's
+   press and release now carry Shift as Windows reads it held then
+   (`GetAsyncKeyState`). Ctrl is still left out, so a Ctrl+click still
+   follows its link in place.

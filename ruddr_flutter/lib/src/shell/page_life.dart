@@ -662,18 +662,20 @@ class AgentPageLife extends PageLife<PageSurface> {
 
 /// A site's view's life, a web page by its address (live.md): made as its
 /// page wakes, loading its address, what it tells told on to [onAt],
-/// [onKey] and [onGone]; and as it leaves the screen, what the window
-/// drew of it kept for when it shows again, and suspended.
+/// [onKey], [onLink] and [onGone]; and as it leaves the screen, what the
+/// window drew of it kept for when it shows again, and suspended.
 class SiteLife extends PageLife<SiteSurface> {
   SiteLife(
     super.make, {
     required void Function(SiteAt at) onAt,
     required void Function(SiteKey key) onKey,
+    required void Function(SiteLink link) onLink,
     required VoidCallback onGone,
   }) {
     _heard.addAll([
       surface.events.listen(onAt),
       surface.keys.listen(onKey),
+      surface.links.listen(onLink),
       surface.gone.listen((_) => onGone()),
       surface.failures.listen((failed) {
         if (failed == _failure) return;
@@ -684,6 +686,11 @@ class SiteLife extends PageLife<SiteSurface> {
   }
 
   final _heard = <StreamSubscription<Object?>>[];
+
+  /// Where the pointer last went up over its view, in the window, as the
+  /// app's own pointer saw it: a link Shift+clicked there grows its Glance
+  /// from there (live.md, *Round 2*). Null until it has.
+  Offset? pointerUp;
 
   /// Why its page didn't load, as its view couldn't reach its address,
   /// until the next one starts (L256).

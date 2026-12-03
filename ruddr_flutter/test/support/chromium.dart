@@ -300,12 +300,13 @@ class ChromiumPage {
   );
 
   /// Clicks the mouse's main button at [at], in CSS pixels, with Ctrl held
-  /// when [ctrl], ⌘ when [command] and Alt when [alt].
+  /// when [ctrl], ⌘ when [command], Alt when [alt] and Shift when [shift].
   Future<void> click(
     Offset at, {
     bool ctrl = false,
     bool command = false,
     bool alt = false,
+    bool shift = false,
   }) async {
     for (final type in ['mousePressed', 'mouseReleased']) {
       await _send(
@@ -319,10 +320,50 @@ class ChromiumPage {
           'modifiers':
               (ctrl ? _ctrlModifier : 0) |
               (command ? _commandModifier : 0) |
-              (alt ? _altModifier : 0),
+              (alt ? _altModifier : 0) |
+              (shift ? _shiftModifier : 0),
         },
       );
     }
+  }
+
+  /// Clicks the mouse's middle button, its wheel, at [at], in CSS pixels.
+  Future<void> middleClick(Offset at) async {
+    for (final type in ['mousePressed', 'mouseReleased']) {
+      await _send(
+        'Input.dispatchMouseEvent',
+        params: {
+          'type': type,
+          'x': at.dx,
+          'y': at.dy,
+          'button': 'middle',
+          'clickCount': 1,
+        },
+      );
+    }
+  }
+
+  /// Where the tab's page goes next, as its frame navigates: the address
+  /// it was asked to load, even one it can't reach.
+  Future<String> nextPage() async {
+    final went = await _devTools.events.firstWhere(
+      (event) =>
+          event['sessionId'] == _session &&
+          event['method'] == 'Page.frameNavigated' &&
+          ((event['params'] as Map)['frame'] as Map)['parentId'] == null,
+    );
+    final frame = (went['params'] as Map)['frame'] as Map;
+    return (frame['unreachableUrl'] ?? frame['url']) as String;
+  }
+
+  /// How many tabs the browser has open, this one among them, as a link
+  /// opened in a tab or a window of its own adds one.
+  Future<int> tabsOpen() async {
+    final targets = await _devTools.send('Target.getTargets');
+    return [
+      for (final target in targets['targetInfos'] as List<Object?>)
+        if ((target! as Map<String, Object?>)['type'] == 'page') target,
+    ].length;
   }
 
   /// Clicks the mouse's second button at [at], in CSS pixels, as a right

@@ -33,9 +33,11 @@ import 'chat_links.dart';
 import 'chat_pages.dart' show ListedRow;
 import 'decisions_state.dart';
 import 'list_groups.dart' show ListSection;
+import 'live_glance.dart';
 import 'live_pages.dart';
 import 'on_its_way.dart' show OnItsWayFace, ViewFailed, ViewWait;
 import 'message_text.dart';
+import 'page_life.dart' show SiteLife;
 import 'page_pane.dart' show PageHeadButtons, PageHeadChanges, PageHeadTitle;
 import 'page_web.dart';
 import 'pages_state.dart' show agentPageProvider, pageSpotsProvider;
@@ -92,11 +94,15 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
   @override
   void initState() {
     super.initState();
-    // The head's keys, pressed in the page's own view.
+    // The head's keys, pressed in the page's own view, or in its Glance's.
     _keys = ref.read(livePagesProvider.notifier).keys.listen((pressed) {
       final (id, key) = pressed;
+      if (!mounted || widget.alone) return;
       final page = ref.read(livePagesProvider).currentOf(widget.chat);
-      if (mounted && !widget.alone && page?.id == id) {
+      final glance = ref.read(liveGlanceProvider);
+      if (glance != null && glance.id == id && glance.chat == widget.chat) {
+        glanceKey(ref, key);
+      } else if (page?.id == id) {
         liveKey(ref, page!, key);
       }
     });
@@ -117,9 +123,18 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
         : ref.watch(
             livePagesProvider.select((pages) => pages.currentOf(widget.chat)),
           );
+    // A Glance opened as a tab is on screen at once, while the Glance
+    // widens over the page it was asked from, which stays under it until
+    // it hands its view to its tab (live.md, *Round 2*).
+    final under = ref.watch(
+      liveGlanceProvider.select(
+        (glance) =>
+            glance != null && glance.id == page?.id ? glance.from : null,
+      ),
+    );
     final life = page == null
         ? null
-        : ref.read(livePagesProvider.notifier).lifeOf(page.id);
+        : ref.read(livePagesProvider.notifier).lifeOf(under ?? page.id);
     // A new page's options stand over the page, which stays as it is
     // under them (live.md, *A new page*), or alone on the page's ground.
     final asked = ref.watch(liveNewPageProvider);
@@ -159,38 +174,9 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
                             // a new one once its renderer went (A93), at
                             // 100% (L189).
                             child: switch (life) {
-                              final life? => ListenableBuilder(
-                                listenable: life,
-                                builder: (context, _) => life.view(
-                                  key: ObjectKey(life),
-                                  over: [
-                                    // Why its page didn't load, over what
-                                    // its view shows of that (L256).
-                                    if (siteFailedWait(
-                                          life.failure,
-                                          again: life.again,
-                                        )
-                                        case final wait?)
-                                      Positioned.fill(
-                                        child: ColoredBox(
-                                          color: palette.page,
-                                          child: OnItsWayFace(
-                                            wait: wait,
-                                            chat: ref.watch(
-                                              chatsProvider.select(
-                                                (chats) => chats.value
-                                                    ?.where(
-                                                      (each) =>
-                                                          each.id == page?.chat,
-                                                    )
-                                                    .firstOrNull,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
+                              final life? => LiveSiteView(
+                                life: life,
+                                chat: page?.chat,
                               ),
                               null => const SizedBox.expand(),
                             },
@@ -205,6 +191,9 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
                         right: _SleptBand.inset,
                         child: _SleptBand.over(page),
                       ),
+                      // A link Shift+clicked in the site, over it, the
+                      // page dimmed (live.md, *Round 2*).
+                      if (!widget.alone) LiveGlanceOver(chat: widget.chat),
                       if (newing && widget.options)
                         NewPageOptions(
                           asked: _asked ?? NewPageAsked(widget.chat),
@@ -219,6 +208,49 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
       ),
     );
   }
+}
+
+/// A site's view, as its [life] has it: as it was left, what the window
+/// drew of it standing in its place until it paints, and a new one once its
+/// renderer went (A93), at 100% (L189); and why its page didn't load, over
+/// what its view shows of that (L256), in its [chat]'s words. The panel's
+/// site's and a Glance's alike. Where the pointer goes up over it, its life
+/// keeps ([SiteLife.pointerUp]).
+class LiveSiteView extends ConsumerWidget {
+  const LiveSiteView({super.key, required this.life, required this.chat});
+
+  final SiteLife life;
+  final ChatId? chat;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerUp: (event) => life.pointerUp = event.position,
+    child: ListenableBuilder(
+      listenable: life,
+      builder: (context, _) => life.view(
+        key: ObjectKey(life),
+        over: [
+          if (siteFailedWait(life.failure, again: life.again) case final wait?)
+            Positioned.fill(
+              child: ColoredBox(
+                color: Palette.of(context).page,
+                child: OnItsWayFace(
+                  wait: wait,
+                  chat: ref.watch(
+                    chatsProvider.select(
+                      (chats) => chats.value
+                          ?.where((each) => each.id == chat)
+                          .firstOrNull,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Which live page's head takes an address typed in place of its title, as
@@ -414,6 +446,15 @@ void liveKey(WidgetRef ref, LivePage page, SiteKey key) => switch (key) {
   SiteKey.address => ref.read(liveAddressProvider.notifier).edit(page.id),
   SiteKey.close => ref.read(livePagesProvider.notifier).close(page.id),
   SiteKey.newPage => ref.read(liveNewPageProvider.notifier).open(page.chat),
+  _ => windowKey(ref, key),
+};
+
+/// Does what [key], pressed in a Glance's view, asks: Ctrl+W closes it, as
+/// what's on screen; Ctrl+L, with no address of its own to edit, nothing;
+/// the window's keys as anywhere, Escape closing it first ([EscapeOrder]).
+void glanceKey(WidgetRef ref, SiteKey key) => switch (key) {
+  SiteKey.close => ref.read(livePagesProvider.notifier).closeGlance(),
+  SiteKey.address => null,
   _ => windowKey(ref, key),
 };
 
@@ -1742,7 +1783,8 @@ class _TabSlotState extends State<_TabSlot>
 /// site's icon, its title, its pin or its moon, and ✕ while the pointer
 /// rests on it; the one on screen on the tab's ground ([_tabGround]). Folded
 /// to its [icon] in a narrow panel (page 50's `.nt.ic`), it holds that
-/// alone. A click on it shows its site ([showSite]).
+/// alone. A click on it shows its site ([showSite]), and a middle click
+/// closes it (live.md, *Round 2*).
 class _Tab extends HookConsumerWidget {
   const _Tab({required this.page, required this.current, this.icon = false});
 
@@ -1783,6 +1825,7 @@ class _Tab extends HookConsumerWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: current ? null : () => showSite(ref, page),
+          onTertiaryTapUp: (_) => live.close(page.id),
           child: TweenAnimationBuilder<double>(
             tween: Tween(end: current ? 1 : 0),
             duration: motion.short,
