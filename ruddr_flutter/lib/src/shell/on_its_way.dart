@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart' show Refused;
 import '../model/chat.dart';
 import '../theme/form_factor.dart';
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
@@ -451,10 +452,16 @@ class OnItsWayLine extends HookConsumerWidget {
 /// null: until then nothing for [onItsWayAfter], then [OnItsWayFace] in its
 /// middle, [chat]'s face or Ruddr's, and once what it reads comes, it fades
 /// in as the face fades out (motion.md, *Another view fades in*). One that
-/// comes sooner shows at once, and a failed reading says so at once. Both
-/// fill the room they're given, unless not [expand]ed; the face stands in
-/// its [frame], when it has one, such as what the view keeps over it while
-/// it waits.
+/// comes sooner shows at once, and a failed reading says so at once; a face
+/// that showed stays while a wait holds, as when its failed reading is read
+/// again (A182). Both fill the room they're given, unless not [expand]ed;
+/// the face stands in its [frame], when it has one, such as what the view
+/// keeps over it while it waits.
+///
+/// A view that [keeps] stays built while it waits, out of sight under the
+/// face, as a chat's thread does, whose scroll, reads and fill measure what
+/// it lays out (A182): it takes the room it's given, as though alone, and
+/// the face stands over it.
 class WaitsFor extends HookWidget {
   const WaitsFor({
     super.key,
@@ -462,6 +469,7 @@ class WaitsFor extends HookWidget {
     this.chat,
     this.expand = true,
     this.frame,
+    this.keeps = false,
     required this.builder,
   });
 
@@ -469,30 +477,96 @@ class WaitsFor extends HookWidget {
   final Chat? chat;
   final bool expand;
   final Widget Function(Widget face)? frame;
+  final bool keeps;
   final WidgetBuilder builder;
 
   @override
   Widget build(BuildContext context) {
     final wait = this.wait;
     final long = useOnItsWay(wait) != null;
-    return ViewSwap(
-      rise: 0,
-      expand: expand,
-      child: switch (wait) {
-        final wait? when long || wait is ViewFailed => KeyedSubtree(
+    final faced = useRef(false);
+    final face = switch (wait) {
+      final wait? when long || wait is ViewFailed || faced.value =>
+        KeyedSubtree(
           key: const ValueKey(#face),
           child: switch ((frame, OnItsWayFace(wait: wait, chat: chat))) {
             (final frame?, final face) => frame(face),
             (null, final face) => face,
           },
         ),
-        // Blank, as it was, until the face shows; what comes sooner takes
-        // its place at once, the same view.
-        _ => KeyedSubtree(
-          key: const ValueKey(#view),
-          child: wait == null ? Builder(builder: builder) : const SizedBox(),
+      _ => null,
+    };
+    final hadFace = faced.value;
+    faced.value = face != null;
+    if (keeps) {
+      return _KeepsView(
+        waits: wait != null,
+        hadFace: hadFace,
+        view: Builder(builder: builder),
+        face: ViewSwap(
+          rise: 0,
+          child: face ?? const SizedBox.shrink(key: ValueKey(#none)),
         ),
-      },
+      );
+    }
+    return ViewSwap(
+      rise: 0,
+      expand: expand,
+      child:
+          face ??
+          // Blank, as it was, until the face shows; what comes sooner takes
+          // its place at once, the same view.
+          KeyedSubtree(
+            key: const ValueKey(#view),
+            child: wait == null ? Builder(builder: builder) : const SizedBox(),
+          ),
+    );
+  }
+}
+
+/// [WaitsFor]'s [view] that it keeps built while it [waits], out of sight,
+/// and its [face] over it: once the wait ends it fades in as the face
+/// fades out, when it [hadFace], else shows at once, as what comes sooner
+/// does.
+class _KeepsView extends HookWidget {
+  const _KeepsView({
+    required this.waits,
+    required this.hadFace,
+    required this.view,
+    required this.face,
+  });
+
+  final bool waits;
+  final bool hadFace;
+  final Widget view;
+  final Widget face;
+
+  @override
+  Widget build(BuildContext context) {
+    final medium = Motion.of(context).medium;
+    final shows = useAnimationController(
+      duration: medium,
+      initialValue: waits ? 0 : 1,
+    );
+    shows.duration = medium;
+    final fading = useMemoized(() => Motion.curved(shows), [shows]);
+    useEffect(() => fading.dispose, [fading]);
+    useEffect(() {
+      if (waits) {
+        shows.value = 0;
+      } else if (hadFace) {
+        shows.forward();
+      } else {
+        shows.value = 1;
+      }
+      return null;
+    }, [waits]);
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        FadeTransition(opacity: fading, child: view),
+        Positioned.fill(child: face),
+      ],
     );
   }
 }

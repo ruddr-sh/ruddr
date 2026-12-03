@@ -262,11 +262,33 @@ final class ChatTurnMoved extends ChatModelChange {
 
 /// A read of a member's fill for its chat's key ended (A170;
 /// [ChatModels.readFill]), its reply taken or not: the chat's thread
-/// takes what landed, or lets its history's line go.
+/// takes what landed, or lets its history's line go. One that [failed],
+/// with its error, a thread that draws nothing says so where its history
+/// will stand, and reads it again from there (A182).
 final class ChatFillRead extends ChatModelChange {
-  const ChatFillRead(this.chat);
+  const ChatFillRead(this.chat, {this.failed});
 
   final ChatId chat;
+  final Object? failed;
+}
+
+/// The read of an archived chat's model as it opens (`Backend.model`)
+/// began (A182): its thread waits for it, whatever an earlier read's
+/// failure said.
+final class ChatModelReading extends ChatModelChange {
+  const ChatModelReading(this.chat);
+
+  final ChatId chat;
+}
+
+/// The read of an archived chat's model as it opens (`Backend.model`)
+/// failed, with [error] (A182): its thread says so where its history will
+/// stand, and reads it again from there.
+final class ChatModelFailed extends ChatModelChange {
+  const ChatModelFailed(this.chat, this.error);
+
+  final ChatId chat;
+  final Object error;
 }
 
 /// A decision a chat's turn holds, as it stands now.

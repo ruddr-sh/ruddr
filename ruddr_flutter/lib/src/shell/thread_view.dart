@@ -400,9 +400,22 @@ class ThreadView extends HookConsumerWidget {
     // Whether it reads the page before what it holds for you, scrolled up
     // to its top (L104), which the line where its history will stand says.
     final readsOlder = useState(false);
-    final onItsWay = useOnItsWay(
-      historyWaitOf(thread, readsOlder: readsOlder.value),
-    );
+    final wait = historyWaitOf(thread, readsOlder: readsOlder.value);
+    final onItsWay = useOnItsWay(wait);
+    // A thread that draws nothing yet says it in its middle instead, its
+    // agent's face over what it reads, as every view with nothing yet does
+    // (A182; loading.md): once its wait has held [onItsWayAfter], or at
+    // once for a read that failed, whose words read it again; what it draws
+    // fades in as the face goes.
+    final ViewWait? empty = switch ((keyed.isEmpty, wait, thread.failed)) {
+      (false, _, _) || (_, null, _) => null,
+      (true, HistoryWait.failed, final error?) => ViewFailed.of(
+        "Couldn't read the history",
+        error,
+        again: () => ref.read(threadProvider(chat.id).notifier).readAgain(),
+      ),
+      (true, _, _) => const ViewReading('Reading the history'),
+    };
     void say(ValueNotifier<bool> says, bool reads) {
       if (says.value == reads) return;
       // Out of the frame that read it, as a notification of the scroll's
@@ -1244,7 +1257,10 @@ class ThreadView extends HookConsumerWidget {
                           SliverToBoxAdapter(
                             child: Fold(
                               key: waitLine,
-                              child: switch (onItsWay) {
+                              child: switch (keyed.isEmpty ? null : onItsWay) {
+                                // A read that failed is an empty
+                                // thread's face's to say (A182).
+                                HistoryWait.failed => null,
                                 final wait? => Padding(
                                   padding: EdgeInsets.only(
                                     bottom: sizes.threadGap,
@@ -1314,7 +1330,15 @@ class ThreadView extends HookConsumerWidget {
             },
             child: ReadSelection(
               chat: chat.id,
-              child: _AtOnce(atOnce: atOnce, child: view),
+              child: _AtOnce(
+                atOnce: atOnce,
+                child: WaitsFor(
+                  wait: empty,
+                  chat: chat,
+                  keeps: true,
+                  builder: (_) => view,
+                ),
+              ),
             ),
           ),
         ),

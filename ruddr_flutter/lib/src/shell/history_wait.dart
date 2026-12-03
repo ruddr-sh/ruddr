@@ -15,19 +15,29 @@ enum HistoryWait {
   /// The newest page failed, and is asked for again at the thread's
   /// [Thread.retryAt].
   server,
+
+  /// The read of what it opens with failed, its archived chat's model or a
+  /// member's fill ([Thread.failed]), and is read again as you ask (A182).
+  failed,
 }
 
 /// What, if anything, keeps [thread]'s history on its way, the first that
-/// holds of: a failed read waiting to be asked again, and its newest page
-/// on its way, the part of the chat it opens at far from what it holds
-/// (A106), or the page before what it holds while [readsOlder], as you
-/// scrolled up to its top for it (L104); none once it ended.
+/// holds of: a failed read waiting to be asked again; the page before
+/// what it holds while [readsOlder], as you scrolled up to its top for it
+/// (L104); the read of what it opens with that failed and waits for you to
+/// ask again (A182); and its newest page on its way, its archived chat's
+/// model read again as you asked after its read failed (A182), or the part
+/// of the chat it opens at far from what it holds (A106); none once it
+/// ended.
 HistoryWait? historyWaitOf(Thread thread, {required bool readsOlder}) =>
     switch (thread) {
       Thread(ended: _?) => null,
       Thread(retryAt: _?) => HistoryWait.server,
-      Thread(loaded: false) || Thread(opening: true) => HistoryWait.reading,
       _ when readsOlder => HistoryWait.reading,
+      Thread(failed: _?) => HistoryWait.failed,
+      Thread(loaded: false) ||
+      Thread(opening: true) ||
+      Thread(rereads: true) => HistoryWait.reading,
       _ => null,
     };
 

@@ -190,6 +190,14 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       state = {...state}..remove(was);
     }
     if (chat == null || _listed.contains(chat)) return;
+    await _readArchived(chat, read);
+  }
+
+  /// Reads [chat]'s model, the archived chat open now, as the store's
+  /// [read]th read: its thread draws it once it comes, or says why it
+  /// failed (A182), unless another read or the list took its place since.
+  Future<void> _readArchived(ChatId chat, int read) async {
+    _changes.add(ChatModelReading(chat));
     final ChatModel model;
     try {
       model = await ref.read(backendProvider).model(chat);
@@ -202,12 +210,22 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
           context: ErrorDescription("while reading an archived chat's model"),
         ),
       );
+      if (ref.mounted && read == _reads && !_listed.contains(chat)) {
+        _changes.add(ChatModelFailed(chat, error));
+      }
       return;
     }
     if (!ref.mounted || read != _reads || _listed.contains(chat)) return;
     _heardDraft(chat, model.draft);
     state = {...state, chat: model};
     _changes.add(ChatModelWhole(model));
+  }
+
+  /// Reads [chat]'s model again, the archived chat open now, whose read
+  /// failed (A182), unless the store holds it since.
+  void readAgain(ChatId chat) {
+    if (chat != _archived || state.containsKey(chat)) return;
+    unawaited(_readArchived(chat, ++_reads));
   }
 
   /// What changes in [chat] from now on, as the store takes it: its model
@@ -220,6 +238,8 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       ChatThreadChanged(chat: final changed) => changed == chat,
       ChatTurnMoved(chat: final moved) => moved == chat,
       ChatFillRead(chat: final read) => read == chat,
+      ChatModelReading(chat: final reading) => reading == chat,
+      ChatModelFailed(chat: final failed) => failed == chat,
       ChatModelsDropped() => true,
       _ => false,
     },
@@ -241,8 +261,9 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   /// landed for that key or one is on its way. It lands only as its
   /// chat's newest read, the key it asked for, the key the server read
   /// for and its model's key all one; one that fails lands none. Its end,
-  /// landed or not, the chat's changes tell ([ChatFillRead]), and it stays
-  /// on its way as the thread closes, for the thread that opens next.
+  /// landed or not, the chat's changes tell ([ChatFillRead]), with why it
+  /// failed (A182), and it stays on its way as the thread closes, for the
+  /// thread that opens next.
   void readFill(ChatId chat) {
     final key = state[chat]?.fillKey;
     if (key == null || fillOf(chat) != null || _fillReads.reading(chat)) {
@@ -257,10 +278,11 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     KeyedRead<ChatId> read,
   ) async {
     ChatHistory? fill;
+    Object? failed;
     try {
       fill = await ref.read(backendProvider).fill(chat, key);
-    } catch (_) {
-      fill = null;
+    } catch (error) {
+      failed = error;
     }
     if (!ref.mounted || !read.lands) return;
     read.end();
@@ -268,7 +290,7 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       _fills[chat] = (key: key, fill: fill);
       ref.read(historyHeldProvider.notifier).read(chat, fill);
     }
-    _changes.add(ChatFillRead(chat));
+    _changes.add(ChatFillRead(chat, failed: failed));
   }
 
   /// Where you left [chat], as its thread last told it; null for a chat
@@ -359,6 +381,8 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         // A read on its way may not fit the models that come whole again.
         _fillReads.dropAll();
       case ChatFillRead():
+      case ChatModelReading():
+      case ChatModelFailed():
     }
     _changes.add(change);
   }

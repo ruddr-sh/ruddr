@@ -64,6 +64,8 @@ class Thread {
     this.loadingNewer = false,
     this.openings = 0,
     this.caughtUp = 0,
+    this.failed,
+    this.rereads = false,
   });
 
   /// How many times the newest page brought what came while the chat was
@@ -108,6 +110,19 @@ class Thread {
   /// When the newest page, which failed, is asked for again; null while
   /// none failed since the last that came (L100).
   final DateTime? retryAt;
+
+  /// Why the read of what it opens with failed, as its call did (A182):
+  /// its archived chat's model, or a member's fill; null while none failed
+  /// since it came, and from when it's read again
+  /// ([ThreadNotifier.readAgain]).
+  final Object? failed;
+
+  /// Whether its archived chat's model is read again as you asked, after
+  /// its read failed, while it holds what it drew from the last (A182;
+  /// [ThreadNotifier.readAgain]): its history waits for it as a thread that
+  /// opens does. A kept thread whose chat opens again waits for none, as it
+  /// shows what it keeps (chat.md, *It opens where you left it*).
+  final bool rereads;
 
   /// The ids of the items that arrived after the newest page, which open in
   /// at the end.
@@ -185,8 +200,12 @@ class Thread {
     bool? loadingNewer,
     int? openings,
     int? caughtUp,
+    Object? failed = _asItWas,
+    bool? rereads,
   }) => Thread(
     caughtUp: caughtUp ?? this.caughtUp,
+    failed: identical(failed, _asItWas) ? this.failed : failed,
+    rereads: rereads ?? this.rereads,
     retryAt: identical(retryAt, _asItWas) ? this.retryAt : retryAt as DateTime?,
     far: far ?? this.far,
     opening: opening ?? this.opening,
@@ -513,10 +532,17 @@ class ThreadNotifier extends Notifier<Thread> {
           // Its threads' own take theirs after it.
           heard.add(changed);
         case ChatModelWhole(:final model) when !state.loaded:
-          state = _withFill(_opened(state, model, models.leftOf(chat)));
+          state = _withFill(
+            _opened(
+              state.copyWith(failed: null, rereads: false),
+              model,
+              models.leftOf(chat),
+            ),
+          );
         // After a dropped stream, the chat's model whole again: what's
         // queued now, then its turn, as after the chat's stream's resync.
         case ChatModelWhole(:final model):
+          if (state.rereads) state = state.copyWith(rereads: false);
           final (:page, :queued) = _split(model.turn);
           final resync = ThreadChange(
             items: queued,
@@ -528,9 +554,16 @@ class ThreadNotifier extends Notifier<Thread> {
           _takeTurn(page);
         case ChatTurnMoved(:final turn):
           _takeTurn(_split(turn).page);
-        // A read of its fill ended: what landed draws, else its line goes.
-        case ChatFillRead():
-          state = _withFill(state, read: false);
+        // A read of its fill ended: what landed draws, else its line goes,
+        // and one that failed says why (A182).
+        case ChatFillRead(:final failed):
+          state = _withFill(state.copyWith(failed: failed), read: false);
+        // Its model's read, an archived chat's, began, whatever the last
+        // one's failure said, or failed (A182).
+        case ChatModelReading() when state.failed != null:
+          state = state.copyWith(failed: null);
+        case ChatModelFailed(:final error):
+          state = state.copyWith(failed: error, rereads: false);
         case ChatModelsDropped():
           _arrive(const ThreadChange(dropped: true));
           heard.add(const ThreadChange(dropped: true));
@@ -936,6 +969,25 @@ class ThreadNotifier extends Notifier<Thread> {
       _dropOlder();
     }
     if (_newerAgain.waiting) _dropNewer();
+  }
+
+  /// Reads what it opens with again, whose read failed ([Thread.failed];
+  /// A182), as the store has it: its archived chat's model, while the
+  /// store holds none, which the store says is on its way again, whatever
+  /// the thread held of it before; else a member's fill, on its way again
+  /// from now.
+  void readAgain() {
+    if (state.failed == null) return;
+    final models = ref.read(chatModelsProvider.notifier);
+    if (!models.state.containsKey(chat)) {
+      models.readAgain(chat);
+      // On its way again, as the store said, which took its failure.
+      if (state.loaded && state.failed == null) {
+        state = state.copyWith(rereads: true);
+      }
+    } else {
+      state = _withFill(state.copyWith(failed: null));
+    }
   }
 
   /// Reads the newest page again, as after a dropped connection.
