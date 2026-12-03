@@ -1,15 +1,12 @@
 import 'dart:async';
 import 'dart:io';
-
 import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_client/local_server.dart';
 import 'package:serverpod/protocol.dart' as serverpod show RuntimeSettings;
 import 'package:serverpod/serverpod.dart';
-
 import 'src/agents/agent_programs.dart';
 import 'src/agents/agent_service.dart';
 import 'src/agents/agent_versions.dart';
-
 import 'src/agents/taught_skills.dart';
 import 'src/agents/found_agents.dart';
 import 'src/agents/credential_files.dart';
@@ -96,6 +93,7 @@ import 'src/timing/timed_endpoints.dart';
 import 'src/units/unit_files.dart';
 import 'src/units/units.dart';
 import 'src/units/wakes.dart';
+import 'src/machine/late_start.dart';
 
 /// Builds the server and starts it on the loopback only, then follows hc.
 ///
@@ -318,6 +316,16 @@ Future<Serverpod> run(List<String> args) async {
   // Open in VS Code (S184), Machine names it for the Windows app's Start the
   // WSL (S250), and a restart's pause line names WSL (S233).
   final wslDistro = WslDistro.find(environment);
+  // The late start after a boot (S278): on its first start since a boot,
+  // an installed server outside WSL answers at once, but reaches for hc,
+  // and resumes the agents, once the machine has been up 3 minutes, or once
+  // an app connects.
+  final lateStart = RuddrServices.lateStart = LateStart.of(
+    installed: installed,
+    onWsl: wslDistro != null,
+    dataFolder: thisMachine.dataFolder,
+    log: (message) => stderr.writeln('start: $message'),
+  );
   final agents = RuddrServices.agents = AgentService(
     gateway: gateway,
     // The folder a launch's `~` names.
@@ -1088,18 +1096,26 @@ Future<Serverpod> run(List<String> args) async {
   }
   // Before the chats load, whose sessions' words it takes (S98).
   await own.start();
+  await agents.load();
   // Before the gateway connects (S232): hc's core, started when none
   // answers. One that isn't is said here, and the gateway tries as ever.
   // What it found, the machine's readings say until the gateway connects
   // (S301): unknown where it couldn't ask, as with HC_SOCKET's socket.
-  try {
-    await core.start();
-    machine.coreAsked(true);
-  } on CoreStartException catch (error) {
-    stderr.writeln('hc: no core started: $error');
-    machine.coreAsked(core.socket == null ? null : false);
-  }
-  await agents.start();
+  // After a boot, both wait for the late start, and so does all that
+  // follows hc's first snapshot (AgentService.ready): the pauses' resumes,
+  // the agents' resume and the relaunches (S278).
+  await lateStart.reachHc(
+    startCore: () async {
+      try {
+        await core.start();
+        machine.coreAsked(true);
+      } on CoreStartException catch (error) {
+        stderr.writeln('hc: no core started: $error');
+        machine.coreAsked(core.socket == null ? null : false);
+      }
+    },
+    connect: agents.connect,
+  );
   // A member's name is one chat's in its team (S256): each member that
   // comes in takes it, and a team from before that held one twice is left
   // so, in the background, once hc's first snapshot, however late, tells

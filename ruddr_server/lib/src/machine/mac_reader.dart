@@ -25,6 +25,9 @@ import 'system_reader.dart';
 /// - **The files a process holds** in a folder, as `lsof +d` lists them
 ///   ([heldIn]).
 /// - **The server's user**, `getuid`.
+/// - **The machine's boot** (S278): `kern.bootsessionuuid`, which tells one
+///   boot from another ([bootSession]), and `kern.boottime`, its second
+///   ([bootSeconds]).
 ///
 /// libproc and Mach are opened at the first call, so only a Mac ever opens
 /// them.
@@ -61,6 +64,15 @@ final class MacReader implements SystemReader {
           : availableOf(total: total, pageSize: page, pages: vm),
     );
   }
+
+  /// The second the machine booted, since 1970, as `kern.boottime` gives
+  /// it (S278; LateStart); null where it gives none.
+  int? bootSeconds() => _darwin.bootSeconds();
+
+  /// This boot's own id, `kern.bootsessionuuid`, which a step of the clock
+  /// leaves as it is, as it moves `kern.boottime` (S278; LateStart); null
+  /// where it gives none.
+  String? bootSession() => _darwin.bootSession();
 
   @override
   String? startOf(int pid) {
@@ -198,9 +210,7 @@ final class _Darwin {
       .lookupFunction<
         Int32 Function(Pointer<Void>, Int32),
         int Function(Pointer<Void>, int)
-      >(
-        'proc_listallpids',
-      );
+      >('proc_listallpids');
   late final _pidInfo = _library
       .lookupFunction<
         Int32 Function(Int32, Int32, Uint64, Pointer<Void>, Int32),
@@ -267,27 +277,19 @@ final class _Darwin {
       .lookupFunction<
         Int32 Function(Pointer<Uint32>),
         int Function(Pointer<Uint32>)
-      >(
-        'mach_timebase_info',
-      );
+      >('mach_timebase_info');
   late final _getuid = _library
-      .lookupFunction<Uint32 Function(), int Function()>(
-        'getuid',
-      );
+      .lookupFunction<Uint32 Function(), int Function()>('getuid');
   late final _malloc = _library
       .lookupFunction<
         Pointer<Void> Function(IntPtr),
         Pointer<Void> Function(int)
-      >(
-        'malloc',
-      );
+      >('malloc');
   late final _free = _library
       .lookupFunction<
         Void Function(Pointer<Void>),
         void Function(Pointer<Void>)
-      >(
-        'free',
-      );
+      >('free');
 
   /// Mach's absolute time, in nanoseconds: its numerator over its
   /// denominator.
@@ -464,6 +466,28 @@ final class _Darwin {
 
   int? memorySize() => _byName('hw.memsize');
 
+  /// `kern.boottime`'s seconds: its `timeval`'s first 8 bytes, before its
+  /// microseconds; null where it gives none.
+  int? bootSeconds() => switch (_bytesByName('kern.boottime', 16)) {
+    final bytes? when bytes.length >= 8 => ByteData.sublistView(
+      bytes,
+    ).getInt64(0, Endian.host),
+    _ => null,
+  };
+
+  /// `kern.bootsessionuuid`, new at each boot, which a step of the clock
+  /// leaves as it is; null where it gives none.
+  String? bootSession() {
+    final bytes = _bytesByName('kern.bootsessionuuid', 64);
+    if (bytes == null) return null;
+    final end = bytes.indexOf(0);
+    final text = utf8.decode(
+      end < 0 ? bytes : bytes.sublist(0, end),
+      allowMalformed: true,
+    );
+    return text.isEmpty ? null : text;
+  }
+
   int? cpus() => _byName('hw.logicalcpu');
 
   int? pageSize() => _byName('hw.pagesize');
@@ -471,22 +495,30 @@ final class _Darwin {
   /// The number `sysctlbyname` gives for [name], 4 or 8 bytes; null where
   /// it gives none.
   int? _byName(String name) {
+    final bytes = _bytesByName(name, 8);
+    if (bytes == null) return null;
+    final data = ByteData.sublistView(bytes);
+    return switch (bytes.length) {
+      4 => data.getUint32(0, Endian.host),
+      8 => data.getUint64(0, Endian.host),
+      _ => null,
+    };
+  }
+
+  /// What `sysctlbyname` gives for [name], [capacity] bytes at most, as it
+  /// sized it; null where it gives none.
+  Uint8List? _bytesByName(String name, int capacity) {
     final bytes = utf8.encode(name);
     final key = _alloc<Uint8>(bytes.length + 1);
-    final value = _alloc<Uint8>(8);
+    final value = _alloc<Uint8>(capacity);
     final size = _alloc<IntPtr>(8);
     try {
       key.asTypedList(bytes.length + 1)
         ..setAll(0, bytes)
         ..[bytes.length] = 0;
-      size.value = 8;
+      size.value = capacity;
       if (_sysctlByName(key, value.cast(), size, nullptr, 0) != 0) return null;
-      final data = ByteData.sublistView(value.asTypedList(8));
-      return switch (size.value) {
-        4 => data.getUint32(0, Endian.host),
-        8 => data.getUint64(0, Endian.host),
-        _ => null,
-      };
+      return Uint8List.fromList(value.asTypedList(size.value));
     } finally {
       _free(key.cast());
       _free(value.cast());

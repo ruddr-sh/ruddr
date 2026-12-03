@@ -615,20 +615,26 @@ final class AgentService {
   var _closed = false;
   StreamSubscription<HcChange>? _changes;
 
-  /// Completes once [start] has read the chat rows: until then [chat] and
+  /// Completes once [load] has read the chat rows: until then [chat] and
   /// [chats] know none of them, as while the server starts. Fails with the
   /// read's error, or as `unavailable` when the service closes first.
   Future<void> get loaded => _loaded.future;
 
-  /// Whether [start] has read the chat rows.
+  /// Whether [load] has read the chat rows.
   bool get isLoaded => _isLoaded;
 
-  /// Loads the chat rows and starts following hc.
+  /// Loads the chat rows ([load]) and starts following hc ([connect]).
+  Future<void> start() async {
+    await load();
+    connect();
+  }
+
+  /// Loads the chat rows, the server's own, which need no hc.
   ///
   /// A row from before the tokens' secrets gets one, written before anything
   /// launches, so that every launch's token holds on disk before its agent
   /// can call (§20).
-  Future<void> start() async {
+  Future<void> load() async {
     // No launch from before reads its token's file now (S203).
     await _sweepCredentials();
     // The ids of your messages kept past a day go (S301).
@@ -726,8 +732,20 @@ final class AgentService {
     await _giveProjects();
     _isLoaded = true;
     if (!_loaded.isCompleted) _loaded.complete();
+  }
+
+  /// Whether the server reaches for hc: its gateway started ([connect]).
+  bool get reachesHc => _changes != null;
+
+  /// Starts following hc, once [load] read the rows: the gateway connects,
+  /// and from hc's first snapshot the server's state is whole ([ready]), so
+  /// all that acts on the agents as the server starts goes on from there:
+  /// the pauses' resumes, the agents' resume, the relaunches. Until then,
+  /// a call to hc fails as while hc doesn't answer. After a boot, the late
+  /// start holds it (S278; LateStart). Once only, and none once closed.
+  void connect() {
     // Closed while it read: nothing more starts.
-    if (_closed) return;
+    if (_closed || _changes != null) return;
     _changes = gateway.changes.listen(_onChange);
     gateway.start();
   }

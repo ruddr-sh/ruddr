@@ -12,7 +12,12 @@ class MachineEndpoint extends Endpoint {
   /// The whole machine now, then at each change: Windows' CPU, RAM and C:,
   /// WSL's use, who holds the memory and the CPU (S143), the machine's
   /// head, and each vendor's windows.
-  Stream<MachineEvent> watch(Session session) => RuddrServices.machine.watch();
+  Stream<MachineEvent> watch(Session session) {
+    // Every app watches its machine, and the CLI never does: an app came,
+    // so the work a late start holds starts now (S278).
+    RuddrServices.lateStart?.appConnected();
+    return RuddrServices.machine.watch();
+  }
 
   /// Starts hc's core when none answers (S232; startup.md, The server
   /// starts hc's default core), as the foot's "start it" asks, for the

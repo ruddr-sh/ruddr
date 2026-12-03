@@ -19,6 +19,7 @@ import 'chats/picks.dart';
 import 'decisions/decision_service.dart';
 import 'machine/core_start.dart';
 import 'machine/disk_service.dart';
+import 'machine/late_start.dart';
 import 'machine/machine_service.dart';
 import 'machine/plan_questions.dart';
 import 'machine/status_lines.dart';
@@ -327,6 +328,10 @@ abstract final class RuddrServices {
       _machine ?? (throw StateError('the machine is not watched'));
 
   static set machine(MachineService? machine) => _machine = machine;
+
+  /// The late start after a boot (S278): the app's `machine.watch` tells it
+  /// an app connected. None before `run` set it up, as in a test.
+  static LateStart? lateStart;
 
   static CoreStart? _core;
 

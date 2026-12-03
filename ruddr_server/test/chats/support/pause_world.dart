@@ -21,6 +21,7 @@ import 'package:ruddr_server/src/chats/relaunches.dart';
 import 'package:ruddr_server/src/chats/skill_lines.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/late_start.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
@@ -112,7 +113,10 @@ final class PauseWorld {
   /// when given, as a slow read does (S216). [homes] are the agents' own
   /// homes, which each launch reads what it's given from (S189;
   /// AgentProgram.homeMark). Each live chat's tail waits for [tailPace]
-  /// before it opens, when given (S301; ChatList.tailPace).
+  /// before it opens, when given (S301; ChatList.tailPace). With
+  /// [lateStart], the reach for hc waits for it, as `run`'s does after a
+  /// boot (S278): the gateway's connection, and all that follows hc's first
+  /// snapshot; without, it reaches at once.
   static Future<PauseWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -146,6 +150,7 @@ final class PauseWorld {
     LaunchPaths launchPaths = const LaunchPaths(),
     Future<void>? Function(int chatId)? tailPace,
     bool decisions = false,
+    LateStart? lateStart,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -314,7 +319,13 @@ final class PauseWorld {
     await log.start();
     // Before the agents, as the server starts them.
     await world.decisions?.start();
-    await agents.start();
+    await agents.load();
+    if (lateStart == null) {
+      agents.connect();
+    } else {
+      // Its core is the fake's, which answers.
+      await lateStart.reachHc(startCore: () async {}, connect: agents.connect);
+    }
     // In the background, as `run` has it (S256).
     unawaited(team.settleNames());
     list.start();
