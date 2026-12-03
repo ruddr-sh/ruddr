@@ -5089,6 +5089,56 @@ class Endpoints extends _is.EndpointDispatch {
                     params['text'],
                   ),
         ),
+        'makeDraft': _is.MethodConnector(
+          name: 'makeDraft',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'answer': _is.ParameterDescription(
+              name: 'answer',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).makeDraft(
+                    session,
+                    params['pageId'],
+                    params['answer'],
+                  ),
+        ),
+        'resolveHere': _is.MethodConnector(
+          name: 'resolveHere',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'thread': _is.ParameterDescription(
+              name: 'thread',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint)
+                  .resolveHere(
+                    session,
+                    params['pageId'],
+                    params['thread'],
+                  ),
+        ),
         'discardDraft': _is.MethodConnector(
           name: 'discardDraft',
           params: {

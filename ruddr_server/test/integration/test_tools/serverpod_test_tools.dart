@@ -7030,6 +7030,76 @@ class _ReviewsEndpoint {
     });
   }
 
+  _ida.Future<_imjfxj41.PageEntry> makeDraft(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String answer,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'makeDraft',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'makeDraft',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'answer': answer,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_imjfxj41.PageEntry>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_imjfxj41.PageEntry> resolveHere(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    int thread,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'resolveHere',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'resolveHere',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'thread': thread,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_imjfxj41.PageEntry>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<_imjfxj41.PageEntry> discardDraft(
     _ist.TestSessionBuilder sessionBuilder,
     int pageId,

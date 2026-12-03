@@ -196,6 +196,8 @@ reviews:
   - askDraft:
   - askSummary:
   - editDraft:
+  - makeDraft:
+  - resolveHere:
   - discardDraft:
   - postSheet:
   - post:

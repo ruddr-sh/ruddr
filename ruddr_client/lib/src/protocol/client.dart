@@ -3341,6 +3341,37 @@ class EndpointReviews extends _isc.EndpointRef {
     },
   );
 
+  /// Make it the draft on its agent's reply [answer], as `n4`, in PR review
+  /// [pageId] (S304): its words become its thread's draft, drafted by the
+  /// agent. Returns its entry. An agent's process is refused.
+  _ida.Future<_ie1o6zhp.PageEntry> makeDraft(
+    int pageId,
+    String answer,
+  ) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    'reviews',
+    'makeDraft',
+    {
+      'pageId': pageId,
+      'answer': answer,
+    },
+  );
+
+  /// Resolve on GitHub's thread [thread] of PR review [pageId], by its
+  /// first comment's id (S304): resolved here, GitHub's thread left as it
+  /// is, no agent told. Returns the resolve's entry. An agent's process is
+  /// refused.
+  _ida.Future<_ie1o6zhp.PageEntry> resolveHere(
+    int pageId,
+    int thread,
+  ) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
+    'reviews',
+    'resolveHere',
+    {
+      'pageId': pageId,
+      'thread': thread,
+    },
+  );
+
   /// Your discard of the draft in note [note]'s thread of PR review
   /// [pageId] (S258): it never reaches GitHub. Returns its entry. An
   /// agent's process is refused.

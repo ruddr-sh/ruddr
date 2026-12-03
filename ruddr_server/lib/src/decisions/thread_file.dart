@@ -28,22 +28,29 @@ final class ThreadFile {
   Future<Map<String, Object?>> add(
     Map<String, Object?> entry,
     DateTime at,
-  ) => CallTiming.timed(CallPart.files, () => _add(entry, at));
+  ) async => (await addAll([entry], at)).single;
 
-  Future<Map<String, Object?>> _add(
-    Map<String, Object?> entry,
+  /// Adds [entries] in order, each as [add] adds one, in one write of the
+  /// file: all of them kept, or none (S304). Returns them as written.
+  Future<List<Map<String, Object?>>> addAll(
+    List<Map<String, Object?>> entries,
+    DateTime at,
+  ) => CallTiming.timed(CallPart.files, () => _add(entries, at));
+
+  Future<List<Map<String, Object?>>> _add(
+    List<Map<String, Object?>> entries,
     DateTime at,
   ) async {
     final file = File(path);
     await file.parent.create(recursive: true);
     final before = await file.exists() ? await file.readAsString() : '';
-    final stamped = {
-      'kind': entry['kind'],
-      'at': at.toUtc().toIso8601String(),
-      ...entry,
-    };
+    final stamped = [
+      for (final entry in entries)
+        {'kind': entry['kind'], 'at': at.toUtc().toIso8601String(), ...entry},
+    ];
     final part = File('$path.part');
-    await part.writeAsString('$before${jsonEncode(stamped)}\n', flush: true);
+    final lines = stamped.map((entry) => '${jsonEncode(entry)}\n').join();
+    await part.writeAsString('$before$lines', flush: true);
     await part.rename(path);
     return stamped;
   }

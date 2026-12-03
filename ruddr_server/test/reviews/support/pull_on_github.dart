@@ -70,13 +70,15 @@ final class PullOnGitHub {
 /// [PullOnGitHub] by [author], described [description], whose branch's
 /// [commits] each change lib/sled.dart's lines as their map says, over
 /// those before them, written an hour apart from 09:00 on 2026-11-29;
-/// its decisions typing your notes into the agents with [typesNotes].
+/// its decisions typing your notes into the agents with [typesNotes]; gh
+/// signed in as [login].
 Future<PullOnGitHub> pullOnGitHub(
   TestSessionBuilder sessionBuilder, {
   required String author,
   required String? description,
   required List<({String message, Map<int, String> lines})> commits,
   bool typesNotes = false,
+  String login = 'you',
 }) async {
   final repository = await gitRepository(name: 'rocket-sled');
   final main = await commitChanges(
@@ -106,7 +108,7 @@ Future<PullOnGitHub> pullOnGitHub(
   await pushTo(repository, bare, main, 'refs/heads/main');
   await pushTo(repository, bare, shas.last, 'refs/pull/7/head');
   final gh = await FakeGh.make(token: 'gho_reviews');
-  final github = await FakeGitHub.start(token: 'gho_reviews', login: 'you');
+  final github = await FakeGitHub.start(token: 'gho_reviews', login: login);
   final modified = DateTime.utc(2026, 11, 29, 9);
   const api = PullOnGitHub.api;
   github

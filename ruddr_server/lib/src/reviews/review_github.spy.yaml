@@ -16,3 +16,7 @@ fields:
   ### Your review begun on GitHub and not submitted, which GitHub shows
   ### only to you; null for none.
   pending: ReviewPending?
+  ### Your login on GitHub, as Post's sheet reads it (S304), which tells
+  ### your comments in [talk] and [threads] from everyone else's; null
+  ### from a server before it.
+  login: String?

@@ -106,9 +106,9 @@ final class _PullGitHub {
   Future<void> close() => Future.wait(_reads.values);
 
   /// Reads review [pageId]'s Conversation, GitHub's threads on its lines
-  /// and your review begun on GitHub, each conditionally, and tells every
-  /// device once any moved. A thread's resolved state is read again only
-  /// after a read of the comments that changed.
+  /// and your review begun on GitHub, each conditionally, with your login
+  /// (S304), and tells every device once any moved. A thread's resolved
+  /// state is read again only after a read of the comments that changed.
   Future<void> _readNow(int pageId) async {
     final github = _decisions.github;
     final row = _reviews._rows[pageId];
@@ -129,6 +129,7 @@ final class _PullGitHub {
       );
       final comments = await _commentsOf(github, pageId, address);
       final (:pending, yours: _) = await _pendingOf(github, address);
+      final login = await github.login();
       if (_resolvedDue[pageId] case final due?) {
         try {
           _resolved[pageId] = await _resolvedOf(github, address);
@@ -149,6 +150,7 @@ final class _PullGitHub {
           resolved: _resolved[pageId] ?? const {},
         ),
         pending: pending,
+        login: login,
       );
     } on GitHubException catch (error) {
       _decisions._log(
@@ -495,48 +497,98 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
     PageService._noCommand(chips);
     await _decisions._read.future;
     _pullReviewOf(pageId);
-    final on = _read[pageId]?.threads
-        .where((each) => each.id == thread)
-        .firstOrNull;
-    if (on == null) {
-      throw DecisionService._notFound(
-        'the review has no GitHub thread $thread',
-      );
-    }
+    final on = _threadRead(pageId, thread);
     return _decisions._write(() async {
       final row = PageService._undropped(await _pages._pageById(pageId));
       final threadNow = await _pages._threadOf(row);
-      final gone = PageService._deletedIn(threadNow);
-      final standing = threadNow
-          .where(
-            (entry) =>
-                entry['kind'] == 'note' &&
-                entry['github'] == thread &&
-                !gone.contains(entry['id']),
-          )
-          .firstOrNull;
+      final standing = _standingIn(threadNow, thread);
       final yours = _pages._yours(row, text, chips);
       final id = 'n${PageService._nextNumber(threadNow)}';
       if (standing != null) {
         return _pages._addWithImages(row, images, {
           'kind': 'write',
           'id': id,
-          'note': standing['id'],
+          'note': standing,
           if (draft) 'draft': true,
           ...yours,
         });
       }
       return _pages._addWithImages(row, images, {
-        'kind': 'note',
-        'id': id,
-        'path': _linesNamed(on.path, on.line, on.startLine),
-        'element': _quoted(on.comments),
-        'github': thread,
+        ..._begun(on, id),
         if (draft) 'draft': true,
         ...yours,
       });
     });
   }
+
+  /// Resolve on GitHub's thread [thread] of review [pageId] (S304;
+  /// review.md, A GitHub thread: "Resolve resolves it here and leaves
+  /// GitHub's thread as it is"): your resolve, as [PageService.resolveYours]
+  /// makes it, of your note that stands in it, in one write; with none
+  /// there, of the note it first begins there with no words of yours, as
+  /// [noteOnThread] begins one. That note gives its agent nothing
+  /// ([PageService._givesNothing]): no agent is woken or told, Send notes
+  /// never sends it, and GitHub gets nothing. Returns the resolve's entry.
+  ///
+  /// Throws [AgentException]: `notFound` for no such review, or no such
+  /// GitHub thread of it as last read; `invalid` for a review of no PR, a
+  /// note there resolved already, or a page its agent dropped.
+  Future<PageEntry> resolveHere(int pageId, int thread) async {
+    await _decisions._read.future;
+    _pullReviewOf(pageId);
+    final on = _threadRead(pageId, thread);
+    return _decisions._write(() async {
+      final row = PageService._undropped(await _pages._pageById(pageId));
+      final threadNow = await _pages._threadOf(row);
+      if (_standingIn(threadNow, thread) case final note?) {
+        return _pages._addToThread(
+          row,
+          PageService._yourResolveOf(row, threadNow, note),
+        );
+      }
+      final id = 'n${PageService._nextNumber(threadNow)}';
+      final begun = {..._begun(on, id), 'text': ''};
+      final resolve = PageService._yourResolveOf(row, [
+        ...threadNow,
+        begun,
+      ], id);
+      return (await _pages._addAllToThread(row, [begun, resolve])).last;
+    });
+  }
+
+  /// GitHub's thread [thread] of review [pageId], as its last read took it.
+  ///
+  /// Throws [AgentException] `notFound` for none.
+  ReviewGitHubThread _threadRead(int pageId, int thread) =>
+      _read[pageId]?.threads.where((each) => each.id == thread).firstOrNull ??
+      (throw DecisionService._notFound(
+        'the review has no GitHub thread $thread',
+      ));
+
+  /// The id of your note that stands in GitHub's thread [github], of a
+  /// review's [thread]; null for none, or one you deleted.
+  static String? _standingIn(List<Map<String, Object?>> thread, int github) {
+    final gone = PageService._deletedIn(thread);
+    for (final entry in thread) {
+      if (entry case {
+        'kind': 'note',
+        'id': final String id,
+      } when entry['github'] == github && !gone.contains(id)) {
+        return id;
+      }
+    }
+    return null;
+  }
+
+  /// The note [id] begun in GitHub's thread [on], your first there: on its
+  /// file and lines, quoting its comments for the agent, your words aside.
+  static Map<String, Object?> _begun(ReviewGitHubThread on, String id) => {
+    'kind': 'note',
+    'id': id,
+    'path': _linesNamed(on.path, on.line, on.startLine),
+    'element': _quoted(on.comments),
+    'github': on.id,
+  };
 
   /// Draft comment in note [note]'s thread of review [pageId] (S258): your
   /// [text], which may be none, asking the agent for your reply on GitHub,
@@ -618,6 +670,41 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
         'note': starter,
         'text': words,
         'yours': true,
+      });
+    });
+  }
+
+  /// Make it the draft (S304; review.md, A GitHub thread: "an answer of
+  /// the agent's, Make it the draft"): the words of its agent's reply
+  /// [answer], as `n4`, as they stand in review [pageId]'s thread, become
+  /// the draft of the thread it's in, one that holds a draft for GitHub.
+  /// Its agent stays the draft's author, as with a draft it writes, and the
+  /// draft marks no new word of its ([PageService._agentSaid]); your edit
+  /// after it is yours ([editDraft]). Returns its entry.
+  ///
+  /// Throws [AgentException]: `notFound` for no such review or entry;
+  /// `invalid` for a review of no PR, an entry that isn't its agent's
+  /// reply, a thread that holds no draft, or a page its agent dropped.
+  Future<PageEntry> makeDraft(int pageId, String answer) async {
+    await _decisions._read.future;
+    _pullReviewOf(pageId);
+    return _decisions._write(() async {
+      final row = PageService._undropped(await _pages._pageById(pageId));
+      final thread = await _pages._threadOf(row);
+      final starter = _draftThreadOf(row, thread, answer);
+      final reply = thread.firstWhere((entry) => entry['id'] == answer);
+      if (reply['kind'] != 'reply') {
+        throw DecisionService._invalid(
+          '${row.topic}/$answer is no reply of its agent\'s: only its answer '
+          'is made the draft',
+        );
+      }
+      return _pages._addToThread(row, {
+        'kind': 'draft',
+        'id': 'n${PageService._nextNumber(thread)}',
+        'note': starter,
+        'text': reply['text'],
+        'answer': answer,
       });
     });
   }

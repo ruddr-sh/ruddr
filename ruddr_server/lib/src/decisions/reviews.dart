@@ -1181,6 +1181,16 @@ final class ReviewService {
   Future<PageEntry> editDraft(int pageId, String note, String text) =>
       _github.editDraft(pageId, note, text);
 
+  /// Make it the draft on its agent's reply [answer] in PR review
+  /// [pageId] (S304; [_PullGitHub.makeDraft]). Returns its entry.
+  Future<PageEntry> makeDraft(int pageId, String answer) =>
+      _github.makeDraft(pageId, answer);
+
+  /// Resolve on GitHub's thread [thread] of PR review [pageId], here alone
+  /// (S304; [_PullGitHub.resolveHere]). Returns the resolve's entry.
+  Future<PageEntry> resolveHere(int pageId, int thread) =>
+      _github.resolveHere(pageId, thread);
+
   /// Your discard of the draft in note [note]'s thread of PR review
   /// [pageId] (S258; [_PullGitHub.discardDraft]). Returns its entry.
   Future<PageEntry> discardDraft(int pageId, String note) =>

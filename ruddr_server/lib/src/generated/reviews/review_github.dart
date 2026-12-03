@@ -27,12 +27,14 @@ abstract class ReviewGitHub
     required this.talk,
     required this.threads,
     this.pending,
+    this.login,
   });
 
   factory ReviewGitHub({
     required List<_i72o365c.ReviewTalk> talk,
     required List<_ixny7e7i.ReviewGitHubThread> threads,
     _i0il9jft.ReviewPending? pending,
+    String? login,
   }) = _ReviewGitHubImpl;
 
   factory ReviewGitHub.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -49,6 +51,7 @@ abstract class ReviewGitHub
           : _i9eg9cwp.Protocol().deserialize<_i0il9jft.ReviewPending>(
               jsonSerialization['pending'],
             ),
+      login: jsonSerialization['login'] as String?,
     );
   }
 
@@ -66,6 +69,11 @@ abstract class ReviewGitHub
   /// only to you; null for none.
   _i0il9jft.ReviewPending? pending;
 
+  /// Your login on GitHub, as Post's sheet reads it (S304), which tells
+  /// your comments in [talk] and [threads] from everyone else's; null
+  /// from a server before it.
+  String? login;
+
   /// Returns a shallow copy of this [ReviewGitHub]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -73,6 +81,7 @@ abstract class ReviewGitHub
     List<_i72o365c.ReviewTalk>? talk,
     List<_ixny7e7i.ReviewGitHubThread>? threads,
     _i0il9jft.ReviewPending? pending = const _UndefinedReviewGitHub$pending(),
+    String? login,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -81,6 +90,7 @@ abstract class ReviewGitHub
       'talk': talk.toJson(valueToJson: (v) => v.toJson()),
       'threads': threads.toJson(valueToJson: (v) => v.toJson()),
       if (pending != null) 'pending': pending?.toJson(),
+      if (login != null) 'login': login,
     };
   }
 
@@ -91,6 +101,7 @@ abstract class ReviewGitHub
       'talk': talk.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'threads': threads.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (pending != null) 'pending': pending?.toJsonForProtocol(),
+      if (login != null) 'login': login,
     };
   }
 
@@ -99,6 +110,8 @@ abstract class ReviewGitHub
     return _is.SerializationManager.encode(this);
   }
 }
+
+class _Undefined {}
 
 class _UndefinedReviewGitHub$pending extends _is.UndefinedSentinel
     implements _i0il9jft.ReviewPending {
@@ -110,10 +123,12 @@ class _ReviewGitHubImpl extends ReviewGitHub {
     required List<_i72o365c.ReviewTalk> talk,
     required List<_ixny7e7i.ReviewGitHubThread> threads,
     _i0il9jft.ReviewPending? pending,
+    String? login,
   }) : super._(
          talk: talk,
          threads: threads,
          pending: pending,
+         login: login,
        );
 
   /// Returns a shallow copy of this [ReviewGitHub]
@@ -124,6 +139,7 @@ class _ReviewGitHubImpl extends ReviewGitHub {
     List<_i72o365c.ReviewTalk>? talk,
     List<_ixny7e7i.ReviewGitHubThread>? threads,
     _i0il9jft.ReviewPending? pending = const _UndefinedReviewGitHub$pending(),
+    Object? login = _Undefined,
   }) {
     return ReviewGitHub(
       talk: talk ?? this.talk.map((e0) => e0.copyWith()).toList(),
@@ -131,6 +147,7 @@ class _ReviewGitHubImpl extends ReviewGitHub {
       pending: pending is _is.UndefinedSentinel
           ? this.pending?.copyWith()
           : pending,
+      login: login is String? ? login : this.login,
     );
   }
 }
