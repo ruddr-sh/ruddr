@@ -2888,7 +2888,9 @@ class _ReviewCodeState extends State<ReviewCode>
   /// What [row]'s line draws of the cursor, at [index]: the caret and its
   /// line's edges while the code has the focus, what it selects, the places
   /// of the symbol at it, the pair of brackets around it, and the guides of
-  /// the blocks it's in, the cursor's block's drawn full.
+  /// the blocks it's in: the cursor's block's in its brackets' colour,
+  /// joined to its opening bracket by a line under its opening line, every
+  /// other one gray (L301).
   CodeLineMarks _marksOf(CodeLine row, int index, Palette palette) {
     final cursor = widget.cursor;
     if (cursor == null) return CodeLineMarks.none;
@@ -2938,6 +2940,7 @@ class _ReviewCodeState extends State<ReviewCode>
       }
     }
     final guides = <CodeGuideDrawn>[];
+    CodeGuideJoin? joins;
     if (number != null) {
       final text = widget.textOf?.call(row.file, side);
       final block =
@@ -2947,13 +2950,23 @@ class _ReviewCodeState extends State<ReviewCode>
           ? now.block
           : null;
       for (final guide in text?.brackets.guidesOn(number) ?? const []) {
-        final colour = inks.bracketAt(guide.depth);
         guides.add((
           column: guide.column,
           colour: guide.pair == block
-              ? colour
-              : colour.withValues(alpha: colour.a * .28),
+              ? inks.bracketAt(guide.depth)
+              : inks.guide,
         ));
+      }
+      // The cursor's block's opening line joins its guide to its bracket.
+      if ((text, block) case (final text?, final block?)) {
+        final pair = text.brackets.pairs[block];
+        if (pair.openLine == number) {
+          joins = (
+            column: text.brackets.columnOf(block),
+            bracket: pair.open,
+            colour: inks.bracketAt(pair.depth),
+          );
+        }
       }
     }
     final marks = CodeLineMarks(
@@ -2961,6 +2974,7 @@ class _ReviewCodeState extends State<ReviewCode>
       selects: cursor.selectedOn(widget.layout, index, row.line.text),
       boxes: boxes,
       guides: guides,
+      joins: joins,
       cursorLine: focused && mine,
     );
     return marks.isEmpty ? CodeLineMarks.none : marks;

@@ -5,7 +5,8 @@ import 'review.dart' show CodeTokens;
 
 // A text's brackets by depth (A152; review.md, *Round 4*: brackets by depth,
 // in VS Code's three colours of each theme; the pair around the cursor
-// boxed, and the guide of its block drawn full): each `(`, `[` and `{` of
+// boxed, and the guide of its block in their colour, joined to its opening
+// bracket, every other guide gray): each `(`, `[` and `{` of
 // its code and the one that closes it, read over the whole text, those in
 // its strings and comments, as its grammar reads them, left out, as VS
 // Code's bracket pairs leave them.
@@ -85,7 +86,7 @@ class CodeBrackets {
   );
 
   /// The innermost pair holding [offset] of line [line], as [around], whose
-  /// brackets stand on lines apart: the block whose guide is drawn full.
+  /// brackets stand on lines apart: the block whose guide takes their colour.
   int? blockAround(int line, int offset) => _innermost(
     (pair) =>
         pair.openLine < pair.closeLine &&
@@ -107,6 +108,10 @@ class CodeBrackets {
   static bool _before(int line, int offset, int caretLine, int caret) =>
       line < caretLine || (line == caretLine && offset < caret);
 
+  /// The column the guide of pair [pair] stands at: where its opening line
+  /// starts its words.
+  int columnOf(int pair) => _indents[pairs[pair].openLine - 1];
+
   /// The guides down line [line]: one for each column a block between its
   /// brackets' lines starts its opening line at, the innermost block's at
   /// each, in the columns' order.
@@ -115,7 +120,7 @@ class CodeBrackets {
     for (final (at, pair) in pairs.indexed) {
       if (pair.openLine >= line) break;
       if (pair.closeLine <= line) continue;
-      final column = _indents[pair.openLine - 1];
+      final column = columnOf(at);
       // Those opened later are inside those before them.
       byColumn[column] = (column: column, depth: pair.depth, pair: at);
     }

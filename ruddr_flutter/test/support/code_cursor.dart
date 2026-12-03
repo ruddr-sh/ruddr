@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/code_blame.dart';
 import 'package:ruddr_flutter/src/shell/code_marks.dart'
-    show CodeGuideDrawn, CodeMarks;
+    show CodeGuideDrawn, CodeGuideJoin, CodeMarks;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/shell/code_path.dart';
 import 'package:ruddr_flutter/src/shell/code_wrap.dart' show CodeAcross;
@@ -223,6 +223,105 @@ List<CodeGuideDrawn> guidesOn(WidgetTester tester, Finder code, String text) =>
       for (final row in _linesIn(tester, code))
         if (row.row.line.text == text) ...row.marks.guides,
     ];
+
+/// The line under the code's line reading [text] that joins its block's
+/// guide to its opening bracket, in the code [code] finds (L301); none
+/// for none.
+CodeGuideJoin? joinOn(WidgetTester tester, Finder code, String text) => [
+  for (final row in _linesIn(tester, code))
+    if (row.row.line.text == text) ?row.marks.joins,
+].firstOrNull;
+
+/// The text of each line of the code [code] finds that draws a line
+/// joining a guide to its bracket (L301).
+List<String> linesJoinedIn(WidgetTester tester, Finder code) => [
+  for (final row in _linesIn(tester, code))
+    if (row.marks.joins != null) row.row.line.text,
+];
+
+/// What the rows of the code's line reading [text], in the code [code]
+/// finds, paint as plain rectangles, as a canvas records them, in the
+/// window's coordinates: the guides down them, each a column wide, and the
+/// line joining one to its bracket, a pixel high; each with its colour
+/// (L301).
+List<({Rect rect, Color colour})> rectsPaintedOn(
+  WidgetTester tester,
+  Finder code,
+  String text,
+) => [
+  for (final row in _linesIn(tester, code))
+    if (row.row.line.text == text)
+      for (final element
+          in find
+              .descendant(
+                of: find.byWidget(row),
+                matching: find.byType(CodeMarks),
+              )
+              .evaluate())
+        ..._rectsPaintedBy(element.renderObject! as RenderBox),
+];
+
+List<({Rect rect, Color colour})> _rectsPaintedBy(RenderBox marks) {
+  final canvas = TestRecordingCanvas();
+  marks.paint(TestRecordingPaintingContext(canvas), Offset.zero);
+  final toWindow = marks.getTransformTo(null);
+  return [
+    for (final call in canvas.invocations)
+      if (call.invocation.memberName == #drawRect)
+        (
+          rect: MatrixUtils.transformRect(
+            toWindow,
+            call.invocation.positionalArguments[0] as Rect,
+          ),
+          colour: painted(
+            (call.invocation.positionalArguments[1] as Paint).color,
+          ),
+        ),
+  ];
+}
+
+/// Where the code unit at [offset] of the code's line reading [text]
+/// stands, in the code [code] finds, in the window's coordinates, on the
+/// row of the line that holds it.
+Rect characterIn(WidgetTester tester, Finder code, String text, int offset) {
+  for (final row in _linesIn(tester, code)) {
+    if (row.row.line.text != text) continue;
+    for (final element
+        in find
+            .descendant(
+              of: find.byWidget(row),
+              matching: find.byType(CodeMarks),
+            )
+            .evaluate()) {
+      final marks = element.widget as CodeMarks;
+      final end = marks.to ?? text.length;
+      if (offset < marks.from || offset >= end) continue;
+      RenderParagraph? paragraph;
+      void visit(RenderObject child) {
+        if (child is RenderParagraph) {
+          paragraph ??= child;
+        } else {
+          child.visitChildren(visit);
+        }
+      }
+
+      element.renderObject!.visitChildren(visit);
+      final box = paragraph!
+          .getBoxesForSelection(
+            TextSelection(
+              baseOffset: offset - marks.from,
+              extentOffset: offset - marks.from + 1,
+            ),
+          )
+          .single;
+      return MatrixUtils.transformRect(
+        paragraph!.getTransformTo(null),
+        box.toRect(),
+      );
+    }
+  }
+  throw StateError('no row of "$text" holds $offset');
+}
 
 /// The text of each line of the code [code] finds that stands in its
 /// sight, the scopes kept over it left out.

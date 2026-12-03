@@ -11,6 +11,7 @@ import '../support/nested_code.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/system.dart';
 
 // The review's code at an editor's ease (A152; review.md, *Round 4*): the
 // path bar names the folders, the file and the symbols around the cursor,
@@ -18,7 +19,9 @@ import '../support/reviews.dart';
 // stay over it, up to three; a cursor that reads, moved by the keys, Shift
 // selecting and Ctrl C copying; the places of its symbol boxed, its writes
 // darker; and the brackets in their depths' colours, the pair around the
-// cursor boxed and its block's guide drawn full.
+// cursor boxed, its block's guide in their colour, joined to its opening
+// bracket by a line under its opening line, and every other guide gray
+// (L301).
 
 /// The review given the window, the nested picker picked, its code shown
 /// and its text read.
@@ -473,11 +476,11 @@ void main() {
     });
 
     testWidgets(
-      "when a click puts the cursor in note's body, "
-      "then note's guide is drawn full and those of the blocks around it faint.",
+      "when a click puts the cursor in note's body, in the light theme, "
+      "then note's guide takes its brackets' colour and the guides of the blocks around it Light+'s gray.",
       (tester) async {
+        setSystemBrightness(tester, Brightness.light);
         await showNested(tester, NestedCode.reviewBackend());
-        final full = paletteOf(tester).codeInks.bracketAt(0).a;
 
         await clickWord(tester, reviewCode, NestedCode.noteLine(10), 'noted');
 
@@ -488,18 +491,244 @@ void main() {
               reviewCode,
               NestedCode.noteLine(10),
             ))
-              (column: guide.column, full: guide.colour.a == full),
+              (column: guide.column, colour: painted(guide.colour)),
           ],
           [
-            (column: 0, full: false),
-            (column: 2, full: false),
-            (column: 4, full: false),
-            (column: 6, full: true),
+            (column: 0, colour: painted(CodeInks.light.guide)),
+            (column: 2, colour: painted(CodeInks.light.guide)),
+            (column: 4, colour: painted(CodeInks.light.guide)),
+            (column: 6, colour: painted(CodeInks.light.bracketAt(3))),
+          ],
+        );
+      },
+    );
+
+    testWidgets(
+      "when a click puts the cursor in note's body, in the dark theme, "
+      "then note's guide takes its brackets' colour and the guides of the blocks around it Dark+'s gray.",
+      (tester) async {
+        setSystemBrightness(tester, Brightness.dark);
+        await showNested(tester, NestedCode.reviewBackend());
+
+        await clickWord(tester, reviewCode, NestedCode.noteLine(10), 'noted');
+
+        expect(
+          [
+            for (final guide in guidesOn(
+              tester,
+              reviewCode,
+              NestedCode.noteLine(10),
+            ))
+              (column: guide.column, colour: painted(guide.colour)),
+          ],
+          [
+            (column: 0, colour: painted(CodeInks.dark.guide)),
+            (column: 2, colour: painted(CodeInks.dark.guide)),
+            (column: 4, colour: painted(CodeInks.dark.guide)),
+            (column: 6, colour: painted(CodeInks.dark.bracketAt(3))),
+          ],
+        );
+      },
+    );
+
+    testWidgets(
+      "when a click puts the cursor on Picker's name, before every block's bracket, "
+      "then every guide down note's body is gray, and no line joins one to its bracket.",
+      (tester) async {
+        await showNested(tester, NestedCode.reviewBackend());
+        final gray = painted(paletteOf(tester).codeInks.guide);
+
+        await clickWord(tester, reviewCode, NestedCode.line(1), 'Picker');
+
+        expect(
+          [
+            for (final guide in guidesOn(
+              tester,
+              reviewCode,
+              NestedCode.noteLine(10),
+            ))
+              painted(guide.colour),
+            ...linesJoinedIn(tester, reviewCode),
+          ],
+          [gray, gray, gray, gray],
+        );
+      },
+    );
+
+    testWidgets(
+      'when nothing has put the cursor in it, '
+      "then every guide down note's body is gray, and no line joins one to its bracket.",
+      (tester) async {
+        await showNested(tester, NestedCode.reviewBackend());
+        final gray = painted(paletteOf(tester).codeInks.guide);
+
+        expect(
+          [
+            for (final guide in guidesOn(
+              tester,
+              reviewCode,
+              NestedCode.noteLine(10),
+            ))
+              painted(guide.colour),
+            ...linesJoinedIn(tester, reviewCode),
+          ],
+          [gray, gray, gray, gray],
+        );
+      },
+    );
+
+    testWidgets(
+      "when a click puts the cursor in note's body, "
+      "then note's opening line alone joins its guide to its opening brace, in its brackets' colour.",
+      (tester) async {
+        await showNested(tester, NestedCode.reviewBackend());
+        final inks = paletteOf(tester).codeInks;
+
+        await clickWord(tester, reviewCode, NestedCode.noteLine(10), 'noted');
+
+        final joins = joinOn(tester, reviewCode, NestedCode.line(5));
+        expect(
+          [
+            ...linesJoinedIn(tester, reviewCode),
+            (
+              column: joins?.column,
+              bracket: joins?.bracket,
+              colour: joins == null ? null : painted(joins.colour),
+            ),
+          ],
+          [
+            NestedCode.line(5),
+            (
+              column: 6,
+              bracket: NestedCode.line(5).indexOf('{'),
+              colour: painted(inks.bracketAt(3)),
+            ),
+          ],
+        );
+      },
+    );
+
+    testWidgets(
+      "when a click puts the cursor in note's body, "
+      "then the line under note's opening line runs at its foot from the top of note's guide below it to its brace's left edge.",
+      (tester) async {
+        await showNested(tester, NestedCode.reviewBackend());
+        final colour = painted(paletteOf(tester).codeInks.bracketAt(3));
+
+        await clickWord(tester, reviewCode, NestedCode.noteLine(10), 'noted');
+
+        final join = rectsPaintedOn(
+          tester,
+          reviewCode,
+          NestedCode.line(5),
+        ).where((each) => each.rect.width > each.rect.height).single.rect;
+        final guide = rectsPaintedOn(
+          tester,
+          reviewCode,
+          NestedCode.noteLine(6),
+        ).where((each) => each.colour == colour).single.rect;
+        final brace = characterIn(
+          tester,
+          reviewCode,
+          NestedCode.line(5),
+          NestedCode.line(5).indexOf('{'),
+        );
+        expect(
+          [join.left, join.right, join.bottom],
+          [
+            moreOrLessEquals(guide.left),
+            moreOrLessEquals(brace.left),
+            moreOrLessEquals(guide.top),
+          ],
+        );
+      },
+    );
+
+    testWidgets(
+      "when a click puts the cursor in note's body, then one in pick's body before it, "
+      "then pick's guide takes its brackets' colour, note's gone gray, and pick's opening line alone joins it to its brace.",
+      (tester) async {
+        await showNested(tester, NestedCode.reviewBackend());
+        final inks = paletteOf(tester).codeInks;
+        await clickWord(tester, reviewCode, NestedCode.noteLine(10), 'noted');
+
+        await clickWord(tester, reviewCode, NestedCode.line(3), 'picked');
+
+        expect(
+          [
+            for (final guide in guidesOn(
+              tester,
+              reviewCode,
+              NestedCode.noteLine(10),
+            ))
+              (column: guide.column, colour: painted(guide.colour)),
+            ...linesJoinedIn(tester, reviewCode),
+          ],
+          [
+            (column: 0, colour: painted(inks.guide)),
+            (column: 2, colour: painted(inks.bracketAt(1))),
+            (column: 4, colour: painted(inks.guide)),
+            (column: 6, colour: painted(inks.guide)),
+            NestedCode.line(2),
           ],
         );
       },
     );
   });
+
+  testWidgets(
+    'Given a block added in the review whose opening line wraps, its brace on its last row, '
+    'when a click puts the cursor in its body, '
+    "then the line joining its guide to its brace stands at the foot of the brace's row, from the top of its guide below.",
+    (tester) async {
+      final opening = 'void start(${List.filled(60, 'word').join(', ')}) {';
+      final lines = [opening, '  body();', '}'];
+      await showChanged(
+        tester,
+        oneChangeBackend(
+          path: 'lib/block.dart',
+          lines: lines,
+          first: 1,
+          last: 3,
+        ),
+        'block.dart',
+      );
+      final colour = painted(paletteOf(tester).codeInks.bracketAt(0));
+
+      await clickWord(tester, reviewCode, lines[1], 'body');
+
+      final join = rectsPaintedOn(
+        tester,
+        reviewCode,
+        opening,
+      ).where((each) => each.rect.width > each.rect.height).single.rect;
+      final guide = rectsPaintedOn(
+        tester,
+        reviewCode,
+        lines[1],
+      ).where((each) => each.colour == colour).single.rect;
+      final brace = characterIn(
+        tester,
+        reviewCode,
+        opening,
+        opening.indexOf('{'),
+      );
+      expect(
+        [
+          join.top >= characterIn(tester, reviewCode, opening, 0).bottom,
+          join.left,
+          join.right,
+          join.bottom,
+        ],
+        [
+          isTrue,
+          moreOrLessEquals(guide.left),
+          moreOrLessEquals(brace.left),
+          moreOrLessEquals(guide.top),
+        ],
+      );
+    },
+  );
 
   testWidgets(
     'Given the nested picker shown in the review, its server lacking places, '

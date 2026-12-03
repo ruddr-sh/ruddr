@@ -6,10 +6,11 @@ import 'package:flutter/widgets.dart';
 
 // What a line of code shows of the cursor that reads it (A152; review.md,
 // *Round 4*: a cursor that reads, its symbol's places boxed, its writes
-// darker; brackets by depth, the pair around the cursor boxed and the guide
-// of its block drawn full): the caret, the selection, the boxes and the
-// guides, drawn over and under each row of its text by where its characters
-// stand.
+// darker; brackets by depth, the pair around the cursor boxed, the guide of
+// its block in their colour, joined to its opening bracket by a line under
+// its opening line, every other guide gray): the caret, the selection, the
+// boxes, the guides and that line, drawn over and under each row of its
+// text by where its characters stand.
 
 /// A box over a run of a line's text, from [start] to [end], filled and
 /// edged (round 4's `.oc`, `.ow` and a bracket's `.bx`).
@@ -19,9 +20,17 @@ typedef CodeBox = ({int start, int end, Color fill, Color edge});
 /// in the code's type, and its colour.
 typedef CodeGuideDrawn = ({int column, Color colour});
 
+/// The line under the cursor's block's opening line (L301; VS Code's
+/// horizontal bracket guide): from its guide's [column], in the code's
+/// type, to the left edge of its opening bracket, at [bracket] in its
+/// line's code units, in the guide's [colour], at the foot of the row that
+/// holds the bracket.
+typedef CodeGuideJoin = ({int column, int bracket, Color colour});
+
 /// What a line draws of the cursor: its [caret], before the code unit
 /// there; what it [selects], and whether that runs on past its end; its
-/// [boxes]; its [guides]; and whether it's the cursor's line
+/// [boxes]; its [guides]; the line under it that [joins] its block's guide
+/// to its opening bracket; and whether it's the cursor's line
 /// ([cursorLine], `.cl.cur`).
 @immutable
 class CodeLineMarks {
@@ -30,6 +39,7 @@ class CodeLineMarks {
     this.selects,
     this.boxes = const [],
     this.guides = const [],
+    this.joins,
     this.cursorLine = false,
   });
 
@@ -39,6 +49,7 @@ class CodeLineMarks {
   final ({int from, int to, bool past})? selects;
   final List<CodeBox> boxes;
   final List<CodeGuideDrawn> guides;
+  final CodeGuideJoin? joins;
   final bool cursorLine;
 
   bool get isEmpty =>
@@ -46,6 +57,7 @@ class CodeLineMarks {
       selects == null &&
       boxes.isEmpty &&
       guides.isEmpty &&
+      joins == null &&
       !cursorLine;
 
   @override
@@ -55,6 +67,7 @@ class CodeLineMarks {
       other.selects == selects &&
       listEquals(other.boxes, boxes) &&
       listEquals(other.guides, guides) &&
+      other.joins == joins &&
       other.cursorLine == cursorLine;
 
   @override
@@ -63,6 +76,7 @@ class CodeLineMarks {
     selects,
     Object.hashAll(boxes),
     Object.hashAll(guides),
+    joins,
     cursorLine,
   );
 }
@@ -70,8 +84,8 @@ class CodeLineMarks {
 /// [child], a row of a line's text, its text's code units from [from] on,
 /// [inset] past where its line's text starts, with [marks] drawn by where
 /// its characters stand: the selection and the boxes under it, then the
-/// guides, [advance] wide a column, down [rowHeight], then the caret over
-/// it.
+/// guides, [advance] wide a column, down [rowHeight], and the line that
+/// joins one to its opening bracket, then the caret over it.
 class CodeMarks extends SingleChildRenderObjectWidget {
   const CodeMarks({
     super.key,
@@ -287,6 +301,27 @@ class RenderCodeMarks extends RenderProxyBox {
         Rect.fromLTWH(offset.dx + x, top, 1, _rowHeight),
         Paint()..color = guide.colour,
       );
+    }
+    // The line under the block's opening line, at the foot of the row that
+    // holds its bracket, where the guide below starts: from its guide's
+    // column, on a row its line wraps onto out over the hang before it.
+    if (marks.joins case final joins?) {
+      final below = top + _rowHeight;
+      final bracket = _boxesOf(
+        paragraph,
+        joins.bracket,
+        joins.bracket + 1,
+      ).firstOrNull;
+      if (bracket != null) {
+        final from = offset.dx + joins.column * _advance - _inset;
+        final to = at.dx + bracket.left;
+        if (to > from) {
+          canvas.drawRect(
+            Rect.fromLTRB(from, below - 1, to, below),
+            Paint()..color = joins.colour,
+          );
+        }
+      }
     }
     super.paint(context, offset);
     if (marks.caret case final caret?) {
