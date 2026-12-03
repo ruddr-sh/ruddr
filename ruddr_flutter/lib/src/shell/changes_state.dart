@@ -331,7 +331,8 @@ class KnownChanges {
   }
 
   /// The timeline of Changes: a node for each build this device ran that
-  /// brought an entry, the newest first, with what it brought, by kind.
+  /// brought an entry, the newest first, with what it brought, by kind,
+  /// and its name ([nameOf]).
   List<ChangeNode> get nodes {
     final all = entries;
     return [
@@ -343,19 +344,35 @@ class KnownChanges {
             firstRan: each.firstRan,
             running: each.build == build,
             changes: changes,
+            name: nameOf(changes, all),
           ),
     ];
+  }
+
+  /// The name of a node that brought [changes], of [all] the device knows
+  /// (L282; changelog.md, *Every install is a version*): the newest version
+  /// they're in, or with one pending, Since the newest version of [all];
+  /// null while none carries a version, as builds before versions baked
+  /// them, which name their node by when it first ran.
+  static String? nameOf(List<Change> changes, List<Change> all) {
+    final last = newestVersion([for (final change in all) ?change.version]);
+    if (last == null) return null;
+    if (changes.any((change) => change.version == null)) return 'Since $last';
+    return newestVersion([for (final change in changes) change.version!]);
   }
 
   /// What's new's node: the running build's, with its news.
   ChangeNode? get newsNode {
     final files = {for (final change in news) change.file};
+    final all = entries;
+    final changes = byKind(all.where((c) => files.contains(c.file)));
     return switch (ran.where((each) => each.build == build)) {
       final running when running.isNotEmpty && files.isNotEmpty => ChangeNode(
         build: build,
         firstRan: running.first.firstRan,
         running: true,
-        changes: byKind(entries.where((c) => files.contains(c.file))),
+        changes: changes,
+        name: nameOf(changes, all),
       ),
       _ => null,
     };
@@ -380,8 +397,8 @@ extension on RanBuild {
   );
 }
 
-/// A build on the changes' timeline, and the changes it brought, in the
-/// order its list shows them.
+/// A build on the changes' timeline, its name, and the changes it brought,
+/// in the order its list shows them.
 @immutable
 class ChangeNode {
   const ChangeNode({
@@ -389,10 +406,16 @@ class ChangeNode {
     required this.firstRan,
     required this.running,
     required this.changes,
+    this.name,
   });
 
   final String build;
   final DateTime firstRan;
+
+  /// Its version, as `0.2.0`, or Since the last one for what's pending
+  /// ([KnownChanges.nameOf]); null for a build before versions, named by
+  /// when it first ran.
+  final String? name;
 
   /// Whether it is the build running, whose node is filled.
   final bool running;

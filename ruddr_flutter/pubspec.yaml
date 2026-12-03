@@ -2,7 +2,7 @@ name: ruddr_flutter
 description: "The app: chats with agents, decisions, GitHub and review in one place."
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 0.186.0+1212
 
 environment:
   sdk: ^3.12.2

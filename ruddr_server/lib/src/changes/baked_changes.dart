@@ -12,7 +12,7 @@ import '../generated/protocol.dart';
 /// {"build": "<commit>", "changes": [
 ///   {"file": "20261112192552-S88.md", "unit": "S88", "type": "fix",
 ///    "text": "Reads …", "commit": "<commit>", "at": "<UTC time>",
-///    "only": null}
+///    "only": null, "version": "0.2.0"}
 /// ]}
 /// ```
 ///
@@ -72,6 +72,7 @@ final class BakedChanges {
         text: text,
         commit: commit,
         at: at == null ? null : DateTime.parse(at).toUtc(),
+        version: change['version'] as String?,
       ),
     _ => throw FormatException('not a change: $change'),
   };

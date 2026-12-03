@@ -594,6 +594,30 @@ void main() {
     });
   });
 
+  testWidgets(
+    "Given the app started again on the build it ran before, the first build's changes in 0.1.0, the build before's in 0.2.0 and the running one's pending, "
+    "when the app's name is clicked, "
+    'then Changes names the nodes Since 0.2.0, 0.2.0 and 0.1.0, the newest first.',
+    (tester) async {
+      await startWith(
+        tester,
+        PageChanges.againIn(first: '0.1.0', before: '0.2.0', running: null),
+      );
+
+      await tester.tap(appName);
+      await settle(tester);
+
+      expect(
+        inOrder(tester, [
+          find.text('Since 0.2.0'),
+          find.text('0.2.0'),
+          find.text('0.1.0'),
+        ]),
+        isTrue,
+      );
+    },
+  );
+
   testWidgets('Given the app starting after the Reopen that brought 5ecfe92 '
       'with L54\'s three changes, with a server older than its changes, '
       'when it starts, '

@@ -17,3 +17,6 @@ fields:
   ### the install found not committed yet.
   commit: String?
   at: DateTime?
+  ### The version of `CHANGELOG.md` that holds it; null while its file is
+  ### pending (L282).
+  version: String?

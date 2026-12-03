@@ -11,10 +11,14 @@ import 'dart:io';
 ///   are prompted for.
 /// - `check`: validates the names and contents of the pending entry files.
 /// - `preview`: prints the pending entries as they would be collected.
-/// - `collect`: moves the pending entries into `CHANGELOG.md` under a new
-///   version heading and deletes the entry files.
-/// - `bake`: prints the pending entries of the app or the server as JSON,
-///   each with the commit that landed it, for the app's What's new.
+/// - `collect`: moves the pending entries into `CHANGELOG.md` under the next
+///   version, which semver gives them unless named, deletes the entry files,
+///   and prints the version and the build number for the install's build.
+/// - `rebuild`: folds the entry files into a version per install, once,
+///   from the list of the installed commits (L282).
+/// - `bake`: prints the entries of the app or the server as JSON, those of
+///   `CHANGELOG.md`'s versions and the pending ones, each with its version
+///   and the commit that landed it, for the app's What's new.
 Future<void> main(List<String> arguments) async {
   if (!Directory(_changelogDir).existsSync()) {
     _fail(
@@ -55,11 +59,19 @@ Commands:
       Validate the pending entry files in $_changelogDir.
   preview
       Print the pending entries as they would be collected.
-  collect --version <version>
-      Move the pending entries into $_changelogFile and delete the entry files.
+  collect [--version <version>]
+      Move the pending entries into $_changelogFile under the next version,
+      semver's from them unless given, delete the entry files, and print
+      the version and the build number, as 0.2.0+812, for the install to
+      pass to the build.
+  rebuild --installs <file>
+      Fold the entry files into a version per installed commit, the file's
+      lines in history order, each starting with its commit; once, before
+      $_changelogFile has any version.
   bake --for app|server [--out <file>]
-      Print the pending entries of the app or the server as JSON, the newest
-      landing first, each with the commit that added its file.''';
+      Print the entries of the app or the server as JSON, $_changelogFile's
+      and the pending ones, the newest landing first, each with its version
+      and the commit that landed it.''';
 
 /// A command, the options it takes and what it does with them.
 class _Command {
@@ -88,6 +100,10 @@ final _commands = <String, _Command>{
   'collect': _Command(
     (options) => _collect(version: options['version']?.single),
     single: {'version'},
+  ),
+  'rebuild': _Command(
+    (options) => _rebuild(installs: options['installs']?.single),
+    single: {'installs'},
   ),
   'bake': _Command(
     (options) =>
@@ -133,6 +149,13 @@ Map<String, List<String>> _parseOptions(
 
 const _changelogDir = 'changelog.d';
 const _changelogFile = 'CHANGELOG.md';
+
+/// The app's pubspec, whose version the rebuild stamps once, the base of
+/// a build from the tree.
+const _pubspec = 'ruddr_flutter/pubspec.yaml';
+
+/// The branch whose commit count is the build number.
+const _buildBranch = 'projects';
 
 /// The commit types that can describe a change the owner or an agent notices.
 const _entryTypes = ['feat', 'fix', 'perf', 'refactor', 'docs', 'chore'];
@@ -214,20 +237,31 @@ void _preview() {
   stdout.write(_buildSection('Unreleased', files));
 }
 
-void _collect({required String? version}) {
+Future<void> _collect({required String? version}) async {
   final files = _loadEntryFiles();
   if (files.isEmpty) _fail('No pending changelog entries in $_changelogDir.');
 
-  final heading = version?.trim() ?? '';
-  if (heading.isEmpty) _fail('No version. Pass --version <version>.');
+  final sections = _readSections();
+  final _Version next;
+  if (version != null) {
+    next =
+        _Version.parse(version.trim()) ??
+        _fail('"$version" is no version: pass one as 0.2.0.');
+  } else {
+    next = _Version.after(
+      sections.isEmpty ? null : _Version.parse(sections.first.version),
+      files.expand((file) => file.entries),
+    );
+  }
+  if (sections.any((section) => section.version == '$next')) {
+    _fail('$_changelogFile already has a "## $next" section.');
+  }
+  final build = await _buildNumber();
 
   final changelog = File(_changelogFile);
   final lines = changelog.existsSync()
       ? changelog.readAsLinesSync()
-      : const <String>[];
-  if (lines.any((line) => line.trim() == '## $heading')) {
-    _fail('$_changelogFile already has a "## $heading" section.');
-  }
+      : const ['# Changelog'];
 
   // Insert above the latest version, keeping anything before it in place.
   var insertAt = lines.indexWhere((line) => line.startsWith('## '));
@@ -235,12 +269,11 @@ void _collect({required String? version}) {
 
   final head = lines.take(insertAt).join('\n');
   final tail = lines.skip(insertAt).join('\n');
-  final section = _buildSection(heading, files);
 
   changelog.writeAsStringSync(
     [
       if (head.trim().isNotEmpty) '${head.trimRight()}\n\n',
-      section,
+      _sectionOf('$next', files),
       if (tail.isNotEmpty) '\n$tail\n',
     ].join(),
   );
@@ -249,12 +282,90 @@ void _collect({required String? version}) {
     file.file.deleteSync();
   }
 
+  // The install passes the version and the build number to the build,
+  // leaving $_pubspec as it is: a fold that touches only the changelog
+  // checks no part of the app in the land queue (L282).
   final count = files.fold(0, (sum, file) => sum + file.entries.length);
-  stdout.writeln(
+  stderr.writeln(
     'Added $count entries from ${files.length} files to $_changelogFile '
-    'under "## $heading" and deleted them from $_changelogDir.',
+    'under "## $next", and deleted them from $_changelogDir.',
+  );
+  stdout.writeln('$next+$build');
+}
+
+/// Folds the entry files into a version per install, once (changelog/p4 D;
+/// L282): [installs] lists the installed commits in history order, one a
+/// line, each starting with its commit. Each file goes to the first install
+/// whose history holds its landing ([_landingOf]); the first install is
+/// 0.1.0, and each later one that brought an entry the next version semver
+/// gives its entries ([_Version.after]), one that brought none taking no
+/// version. What landed after the last install stays pending.
+Future<void> _rebuild({required String? installs}) async {
+  if (installs == null) _fail('Pass --installs <file>.\n\n$_usage');
+  if (_readSections().isNotEmpty) {
+    _fail(
+      '$_changelogFile has versions already: rebuild runs once, before any.',
+    );
+  }
+
+  final listed = File(installs);
+  if (!listed.existsSync()) _fail('No file $installs.');
+  final commits = [
+    for (final line in listed.readAsLinesSync())
+      if (line.trim().isNotEmpty) line.trim().split(RegExp(r'\s+')).first,
+  ];
+  if (commits.isEmpty) _fail('No installed commits in $installs.');
+
+  // Each install's history, which holds what it brought and all before.
+  final histories = <Set<String>>[];
+  for (final commit in commits) {
+    final history = await _run('git', ['rev-list', '$commit^{commit}', '--']);
+    if (history == null) _fail('$commit is no commit of this repository.');
+    histories.add(const LineSplitter().convert(history).toSet());
+  }
+
+  final brought = [for (final _ in commits) <_EntryFile>[]];
+  final pending = <_EntryFile>[];
+  for (final file in _loadEntryFiles()) {
+    final landing = await _landingOf(_basename(file.file), file.timestamp);
+    final install = landing == null
+        ? -1
+        : histories.indexWhere((history) => history.contains(landing.commit));
+    (install < 0 ? pending : brought[install]).add(file);
+  }
+
+  final sections = <String>[];
+  _Version? version;
+  for (final (index, files) in brought.indexed) {
+    if (index > 0 && files.isEmpty) continue;
+    version = index == 0
+        ? _Version.first
+        : _Version.after(version, files.expand((file) => file.entries));
+    sections.add(
+      _sectionOf('$version', files, note: index == 0 ? _firstInstall : null),
+    );
+  }
+  final build = await _buildNumber();
+
+  File(
+    _changelogFile,
+  ).writeAsStringSync('# Changelog\n\n${sections.reversed.join('\n')}');
+  final folded = brought.expand((files) => files).toList();
+  for (final file in folded) {
+    file.file.deleteSync();
+  }
+  _stamp(version!, build);
+
+  stdout.writeln(
+    'Wrote ${sections.length} versions to $_changelogFile, '
+    '${_Version.first} to $version, from ${folded.length} files, and '
+    'stamped $_pubspec $version+$build; ${pending.length} files stay '
+    'pending in $_changelogDir.',
   );
 }
+
+/// The line under 0.1.0, the first install, which no entry reached.
+const _firstInstall = 'The first install of Ruddr.';
 
 /// The folders of each part, as `bake --for` names them. The client goes
 /// with the server, whose install brings a change to it.
@@ -293,9 +404,20 @@ Future<void> _bake({required String? part, required String? out}) async {
     _fail('Pass --for ${_parts.keys.join('|')}.');
   }
 
-  final baked = <({_EntryFile file, _Landing? landing, String? only})>[];
-  for (final file in _loadEntryFiles()) {
-    final landing = await _landingOf(file);
+  // The pending files, then what each version of the changelog holds.
+  final sources = [
+    for (final file in _loadEntryFiles())
+      _Source(
+        name: _basename(file.file),
+        unit: file.unit,
+        timestamp: file.timestamp,
+        entries: file.entries,
+      ),
+    for (final section in _readSections()) ...section.sources,
+  ];
+  final baked = <({_Source file, _Landing? landing, String? only})>[];
+  for (final file in sources) {
+    final landing = await _landingOf(file.name, file.timestamp);
     // A file not committed yet has no landing to tell its part by.
     if (landing != null &&
         !landing.paths.any((path) => folders.any(path.startsWith))) {
@@ -319,20 +441,21 @@ Future<void> _bake({required String? part, required String? out}) async {
     }
     final byTime = b.file.timestamp.compareTo(a.file.timestamp);
     if (byTime != 0) return byTime;
-    return _basename(b.file.file).compareTo(_basename(a.file.file));
+    return b.file.name.compareTo(a.file.name);
   });
 
   final entries = [
     for (final (:file, :landing, :only) in baked)
       for (final entry in file.entries)
         {
-          'file': _basename(file.file),
+          'file': file.name,
           'unit': file.unit,
           'type': entry.type,
           'text': entry.text,
           'commit': landing?.commit,
           'at': landing?.at.toIso8601String(),
           'only': only,
+          'version': file.version,
         },
   ];
   final json = '${const JsonEncoder.withIndent('  ').convert(entries)}\n';
@@ -345,14 +468,16 @@ Future<void> _bake({required String? part, required String? out}) async {
   }
 }
 
-/// The commit that added [file], when, and the paths it touched; null while
-/// the file isn't committed.
+/// The commit that added the entry file [name], of [timestamp], when, and
+/// the paths it touched; null while the file isn't committed. A file a
+/// version of the changelog holds, deleted since, is found in the history
+/// all the same.
 ///
 /// A file added on its own, after its change landed (as the first entries
 /// were), names that landing by its time: the commit made at that second
 /// stands for it, when there is one.
-Future<_Landing?> _landingOf(_EntryFile file) async {
-  final path = '$_changelogDir/${_basename(file.file)}';
+Future<_Landing?> _landingOf(String name, String timestamp) async {
+  final path = '$_changelogDir/$name';
   final log = await _run('git', [
     'log',
     '--diff-filter=A',
@@ -370,7 +495,7 @@ Future<_Landing?> _landingOf(_EntryFile file) async {
     return added;
   }
 
-  final at = _parseTimestamp(file.timestamp);
+  final at = _parseTimestamp(timestamp);
   final atThatSecond = await _run('git', [
     'log',
     '--format=%H %cI',
@@ -422,6 +547,82 @@ String? _platformOf(_Landing landing) {
 String _buildSection(String version, List<_EntryFile> files) {
   final entries = files.expand((file) => file.lines).join('\n');
   return '## $version\n\n$entries\n';
+}
+
+/// The section of [version] in the changelog, holding [files]' entries in
+/// their order, each on one line, its file named after it as a comment,
+/// which `bake` finds its landing by; [note] above them, as a line of its
+/// own.
+String _sectionOf(String version, List<_EntryFile> files, {String? note}) {
+  final lines = [
+    ?note,
+    for (final file in files)
+      for (final entry in file.entries)
+        '- ${entry.type}: ${entry.text} <!-- ${_basename(file.file)} -->',
+  ];
+  return '## $version\n\n${lines.join('\n')}\n';
+}
+
+/// A version heading of the changelog.
+final _sectionPattern = RegExp(r'^## (\d+\.\d+\.\d+)\s*$');
+
+/// An entry a version of the changelog holds, its file named after it.
+final _foldedPattern = RegExp(
+  r'^- ((?:\w+): .+) <!-- (\d{14}-[A-Z][1-9]\d*[a-z]?\.md) -->$',
+);
+
+/// The versions of the changelog, the newest first as it lists them, each
+/// with its entries; none without one. Exits naming any line under a
+/// version that starts as an entry but isn't one, so nothing is lost.
+List<_Section> _readSections() {
+  final changelog = File(_changelogFile);
+  if (!changelog.existsSync()) return const [];
+  final sections = <_Section>[];
+  final errors = <String>[];
+  for (final (index, line) in changelog.readAsLinesSync().indexed) {
+    if (_sectionPattern.firstMatch(line) case final heading?) {
+      sections.add(_Section(heading.group(1)!));
+      continue;
+    }
+    if (sections.isEmpty || !line.startsWith('- ')) continue;
+    final match = _foldedPattern.firstMatch(line.trimRight());
+    final entry = match?.group(1);
+    final error = entry == null
+        ? 'expected "- <type>: <Description> <!-- <entry file> -->".'
+        : _validateEntry(entry);
+    if (error != null) {
+      errors.add('$_changelogFile:${index + 1}: $error');
+      continue;
+    }
+    sections.last.entries.add((
+      file: match!.group(2)!,
+      type: entry!.substring(0, entry.indexOf(':')),
+      text: entry.substring(entry.indexOf(':') + 1).trim(),
+    ));
+  }
+  if (errors.isNotEmpty) {
+    _fail('Invalid entries in $_changelogFile:\n${errors.join('\n')}');
+  }
+  return sections;
+}
+
+/// The build number of an install: the commit count of [_buildBranch].
+Future<int> _buildNumber() async {
+  final count = await _run('git', ['rev-list', '--count', _buildBranch]);
+  return int.tryParse(count ?? '') ??
+      _fail('No $_buildBranch branch to count the build number from.');
+}
+
+/// Stamps [_pubspec] with [version] and [build], as `0.2.0+812`.
+void _stamp(_Version version, int build) {
+  final pubspec = File(_pubspec);
+  if (!pubspec.existsSync()) _fail('No $_pubspec to stamp.');
+  final content = pubspec.readAsStringSync();
+  final line = RegExp(r'^version: .*$', multiLine: true);
+  if (!line.hasMatch(content)) _fail('$_pubspec has no version line.');
+  pubspec.writeAsStringSync(
+    content.replaceFirst(line, 'version: $version+$build'),
+  );
 }
 
 /// Loads and validates every pending entry file, sorted by timestamp.
@@ -661,4 +862,91 @@ class _Landing {
   final String commit;
   final DateTime at;
   final List<String> paths;
+}
+
+/// A version, as semver writes it.
+class _Version {
+  const _Version(this.major, this.minor, this.patch);
+
+  /// The first install's (changelog/p4 D).
+  static const first = _Version(0, 1, 0);
+
+  /// [text] as a version, as `0.2.0`; null for what isn't one.
+  static _Version? parse(String text) {
+    final match = RegExp(r'^(\d+)\.(\d+)\.(\d+)$').firstMatch(text);
+    if (match == null) return null;
+    final [major, minor, patch] = [
+      for (var group = 1; group <= 3; group++) int.parse(match.group(group)!),
+    ];
+    return _Version(major, minor, patch);
+  }
+
+  /// The version after [last] that [entries] make, by semver: a breaking
+  /// one bumps the major, under 1.0.0 the minor; a `feat` the minor; and
+  /// fixes alone the patch. [first] with no [last].
+  static _Version after(
+    _Version? last,
+    Iterable<({String type, String text})> entries,
+  ) {
+    if (last == null) return first;
+    final breaking = entries.any((entry) => entry.text.startsWith('BREAKING.'));
+    if (breaking && last.major > 0) return _Version(last.major + 1, 0, 0);
+    if (breaking || entries.any((entry) => entry.type == 'feat')) {
+      return _Version(last.major, last.minor + 1, 0);
+    }
+    return _Version(last.major, last.minor, last.patch + 1);
+  }
+
+  final int major;
+  final int minor;
+  final int patch;
+
+  @override
+  String toString() => '$major.$minor.$patch';
+}
+
+/// A version of the changelog and the entries it holds, in its order.
+class _Section {
+  _Section(this.version);
+
+  final String version;
+  final entries = <({String file, String type, String text})>[];
+
+  /// Its entries, by their files.
+  List<_Source> get sources {
+    final byFile = <String, List<({String type, String text})>>{};
+    for (final (:file, :type, :text) in entries) {
+      (byFile[file] ??= []).add((type: type, text: text));
+    }
+    return [
+      for (final MapEntry(key: name, value: entries) in byFile.entries)
+        _Source(
+          name: name,
+          unit: _fileNamePattern.firstMatch(name)!.group(2)!,
+          timestamp: _fileNamePattern.firstMatch(name)!.group(1)!,
+          entries: entries,
+          version: version,
+        ),
+    ];
+  }
+}
+
+/// An entry file's entries as `bake` reads them: from the file pending, or
+/// from the version of the changelog that holds them.
+class _Source {
+  _Source({
+    required this.name,
+    required this.unit,
+    required this.timestamp,
+    required this.entries,
+    this.version,
+  });
+
+  final String name;
+  final String unit;
+  final String timestamp;
+  final List<({String type, String text})> entries;
+
+  /// The version that holds it; null while pending.
+  final String? version;
 }

@@ -15,7 +15,7 @@ Content:
 - fix: Fixes ...
 ```
 
-The files stay here: Ruddr doesn't collect them (see [Collecting](#collecting)).
+The files stay here until the install that brings them collects them into `CHANGELOG.md` (see [Collecting](#collecting)).
 
 ## Why use a separate directory for changelog entries?
 
@@ -90,14 +90,24 @@ Prints the pending entries, the oldest first.
 dart run tool/changelog.dart bake --for app --out build/changes.json
 ```
 
-Prints the pending entries of the app (`--for app`, those whose file landed in a commit that touched `ruddr_flutter`) or of the server (`--for server`, `ruddr_server` or `ruddr_client`) as JSON, the newest landing first. Each has its `file`, `unit`, `type` and `text`, the `commit` that added its file and its time `at`, both null for a file not committed yet, and `only`: `phone`, `windows`, `macOS` or `linux` when that commit changed what that platform alone ships, else null; `phone` is Android's. A server unit's entry bakes once, for the server, even when its commit changed the client the app uses too: the server's install is what brings it. A file added on its own, after its change landed, stands for that landing when its name's time is the second that landing's commit was made. The builds bundle it for What's new and the Changes timeline.
+Prints the entries of the app (`--for app`, those whose file landed in a commit that touched `ruddr_flutter`) or of the server (`--for server`, `ruddr_server` or `ruddr_client`) as JSON, the newest landing first: those `CHANGELOG.md`'s versions hold and the pending files'. Each has its `file`, `unit`, `type` and `text`, the `commit` that added its file and its time `at`, both null for a file not committed yet, `only`: `phone`, `windows`, `macOS` or `linux` when that commit changed what that platform alone ships, else null (`phone` is Android's), and its `version`, the one of `CHANGELOG.md` that holds it, null while pending. A collected entry names its file after it, so the bake finds its landing in the history as it does a pending file's. A server unit's entry bakes once, for the server, even when its commit changed the client the app uses too: the server's install is what brings it. A file added on its own, after its change landed, stands for that landing when its name's time is the second that landing's commit was made. The builds bundle it for What's new and the Changes timeline.
+||||||| /tmp/claude-1000/-home-you-code-command-light/1f89bc73-0a86-4ad7-89cb-a9cdf10a0a99/scratchpad/rb-work/base
+Prints the pending entries of the app (`--for app`, those whose file landed in a commit that touched `ruddr_flutter`) or of the server (`--for server`, `ruddr_server` or `ruddr_client`) as JSON, the newest landing first. Each has its `file`, `unit`, `type` and `text`, the `commit` that added its file and its time `at`, both null for a file not committed yet, and `only`: `phone` or `windows` when that commit changed what that platform alone ships, else null. A server unit's entry bakes once, for the server, even when its commit changed the client the app uses too: the server's install is what brings it. A file added on its own, after its change landed, stands for that landing when its name's time is the second that landing's commit was made. The builds bundle it for What's new and the Changes timeline.
 
 ## Collecting
 
-Ruddr keeps its entry files. The builds bake the pending files, so a collect would empty What's new and the Changes timeline: don't run it. The command stays, as the tool it was copied from has it:
+Every install is a version (changelog/p4 D). Before an install builds, the pending entries are collected into `CHANGELOG.md` as the next version:
 
 ```bash
-dart run tool/changelog.dart collect --version <version>
+dart run tool/changelog.dart collect
 ```
 
-It adds a `## <version>` section with all pending entries to the top of `CHANGELOG.md` and deletes the entry files. The script refuses to run if any entry file is invalid or if the version already has a section, so nothing is lost or left behind. Then edit the new section as needed.
+It takes the next version by semantic versioning from the version on top of `CHANGELOG.md` and the pending entries: a `feat` bumps the minor, fixes alone the patch, and a `BREAKING.` entry the major, or the minor while under 1.0.0; with no version yet, it is 0.1.0. `--version <version>` names it instead. It adds a `## <version>` section with the pending entries to the top of `CHANGELOG.md`, each on one line naming its file as a comment, `- fix: Fixes Y. <!-- 20261112190638-L81.md -->`, deletes the entry files, and prints the version and the build number, the commit count of `projects`, as `0.2.0+1212`. The install passes them to the build, as `flutter build … --build-name 0.2.0 --build-number 1212`, and leaves `ruddr_flutter/pubspec.yaml` as it is: a fold that touches only `changelog.d/` and `CHANGELOG.md` checks no part of the app in the land queue. The pubspec keeps the version the rebuild stamped, the base of a build run from the tree. The script refuses to run if any entry file is invalid, if there is none, or if the version already has a section, so nothing is lost or left behind. An install that brings no entry takes no version, though its build number still moves.
+
+`CHANGELOG.md` was built once from the installs before it (L282):
+
+```bash
+dart run tool/changelog.dart rebuild --installs <file>
+```
+
+`<file>` lists the installed commits in `projects`' history order, one a line, each starting with its commit. Each entry file goes to the first install whose history holds its landing, the commit `bake` finds for it; the first install is 0.1.0, and each later one that brought an entry the next version semantic versioning gives its entries. What landed after the last install stays pending. It refuses a `CHANGELOG.md` that has a version already.

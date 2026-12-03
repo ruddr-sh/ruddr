@@ -25,6 +25,7 @@ abstract class ServerChange
     required this.text,
     this.commit,
     this.at,
+    this.version,
   });
 
   factory ServerChange({
@@ -34,6 +35,7 @@ abstract class ServerChange
     required String text,
     String? commit,
     DateTime? at,
+    String? version,
   }) = _ServerChangeImpl;
 
   factory ServerChange.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -46,6 +48,7 @@ abstract class ServerChange
       at: jsonSerialization['at'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
+      version: jsonSerialization['version'] as String?,
     );
   }
 
@@ -68,6 +71,10 @@ abstract class ServerChange
 
   DateTime? at;
 
+  /// The version of `CHANGELOG.md` that holds it; null while its file is
+  /// pending (L282).
+  String? version;
+
   /// Returns a shallow copy of this [ServerChange]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -78,6 +85,7 @@ abstract class ServerChange
     String? text,
     String? commit,
     DateTime? at = const _isc.$UndefinedDateTime(),
+    String? version,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -89,6 +97,7 @@ abstract class ServerChange
       'text': text,
       if (commit != null) 'commit': commit,
       if (at != null) 'at': at?.toJson(),
+      if (version != null) 'version': version,
     };
   }
 
@@ -102,6 +111,7 @@ abstract class ServerChange
       'text': text,
       if (commit != null) 'commit': commit,
       if (at != null) 'at': at?.toJson(),
+      if (version != null) 'version': version,
     };
   }
 
@@ -121,6 +131,7 @@ class _ServerChangeImpl extends ServerChange {
     required String text,
     String? commit,
     DateTime? at,
+    String? version,
   }) : super._(
          file: file,
          unit: unit,
@@ -128,6 +139,7 @@ class _ServerChangeImpl extends ServerChange {
          text: text,
          commit: commit,
          at: at,
+         version: version,
        );
 
   /// Returns a shallow copy of this [ServerChange]
@@ -141,6 +153,7 @@ class _ServerChangeImpl extends ServerChange {
     String? text,
     Object? commit = _Undefined,
     DateTime? at = const _isc.$UndefinedDateTime(),
+    Object? version = _Undefined,
   }) {
     return ServerChange(
       file: file ?? this.file,
@@ -149,6 +162,7 @@ class _ServerChangeImpl extends ServerChange {
       text: text ?? this.text,
       commit: commit is String? ? commit : this.commit,
       at: at is _isc.UndefinedSentinel ? this.at : at,
+      version: version is String? ? version : this.version,
     );
   }
 }

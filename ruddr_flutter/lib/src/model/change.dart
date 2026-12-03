@@ -48,6 +48,7 @@ class Change {
     this.at,
     this.only,
     this.server = false,
+    this.version,
   });
 
   /// Its file in changelog.d, such as `20261112183318-L82.md`: a file holds
@@ -71,6 +72,10 @@ class Change {
   /// carries as well, is listed once, as the server's.
   final bool server;
 
+  /// The version of the changelog that holds it, as `0.2.0`; null while
+  /// its file is pending (L282).
+  final String? version;
+
   /// Whether it ships on [platform]: one for the phone alone on Android,
   /// one for Windows, macOS or Linux alone there, and any other on all.
   bool shipsOn(TargetPlatform platform) => switch (only) {
@@ -90,10 +95,12 @@ class Change {
       other.commit == commit &&
       other.at == at &&
       other.only == only &&
-      other.server == server;
+      other.server == server &&
+      other.version == version;
 
   @override
-  int get hashCode => Object.hash(file, kind, text, commit, at, only, server);
+  int get hashCode =>
+      Object.hash(file, kind, text, commit, at, only, server, version);
 
   @override
   String toString() =>
@@ -163,8 +170,32 @@ List<Change> changesIn(String json) {
             'linux' => ChangeOnly.linux,
             _ => null,
           },
+          version: entry['version'] is String
+              ? entry['version'] as String
+              : null,
         ),
   ];
+}
+
+/// The newest of [versions], as semver orders them, such as `0.10.0` after
+/// `0.9.2`; null with none.
+String? newestVersion(Iterable<String> versions) {
+  List<int> parts(String version) => [
+    for (final part in version.split('.')) int.tryParse(part) ?? 0,
+  ];
+  int compare(String a, String b) {
+    final (x, y) = (parts(a), parts(b));
+    for (var i = 0; i < x.length && i < y.length; i++) {
+      if (x[i] != y[i]) return x[i].compareTo(y[i]);
+    }
+    return x.length.compareTo(y.length);
+  }
+
+  return versions.fold<String?>(
+    null,
+    (newest, version) =>
+        newest == null || compare(version, newest) > 0 ? version : newest,
+  );
 }
 
 /// [changes] in the order a build's list shows them: the new first, then

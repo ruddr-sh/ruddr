@@ -247,6 +247,28 @@ abstract final class PageChanges {
   /// The app as it starts again on the same build: nothing to show.
   static final again = KnownChanges(build: running, own: own, ran: ran);
 
+  /// [again], each build's changes in the version given for it ([first],
+  /// [before] and [running]'s), null for pending (L282).
+  static KnownChanges againIn({
+    required String? first,
+    required String? before,
+    required String? running,
+  }) {
+    final versions = {
+      for (final (build, version) in [
+        (ran[0], first),
+        (ran[1], before),
+        (ran[2], running),
+      ])
+        for (final file in build.files) file: version,
+    };
+    return KnownChanges(
+      build: PageChanges.running,
+      own: [for (final change in own) inVersion(change, versions[change.file])],
+      ran: ran,
+    );
+  }
+
   /// The app running the build before, while the running build is
   /// installed, which brings the chats moving to their place and a chat's
   /// name in bold (`#d-staged`).
@@ -385,3 +407,15 @@ abstract final class LongChanges {
     );
   }
 }
+
+/// [change] as the changelog's [version] holds it; pending for null.
+Change inVersion(Change change, String? version) => Change(
+  file: change.file,
+  kind: change.kind,
+  text: change.text,
+  commit: change.commit,
+  at: change.at,
+  only: change.only,
+  server: change.server,
+  version: version,
+);

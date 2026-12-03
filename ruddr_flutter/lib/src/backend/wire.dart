@@ -2030,6 +2030,7 @@ ServerChanges serverChangesOf(wire.ServerChanges server) => ServerChanges(
         commit: change.commit,
         at: change.at,
         server: true,
+        version: change.version,
       ),
   ]),
 );

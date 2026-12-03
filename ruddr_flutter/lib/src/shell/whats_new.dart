@@ -156,7 +156,9 @@ class ChangeLine extends StatelessWidget {
 }
 
 /// A build's node on the timeline (`.tl-v`): its dot on the rail, filled
-/// for the build running, then when it first ran and its commit.
+/// for the build running, then its version, or Since the last one for
+/// what's pending (L282), when it first ran, and its commit; a build
+/// before versions by when it first ran.
 class _Node extends HookConsumerWidget {
   const _Node({
     super.key,
@@ -224,7 +226,7 @@ class _Node extends HookConsumerWidget {
             textBaseline: TextBaseline.alphabetic,
             children: [
               Text(
-                buildLabel(node.firstRan, now),
+                node.name ?? buildLabel(node.firstRan, now),
                 style: TextStyle(
                   fontSize: place._size,
                   height: Fonts.height,
@@ -233,6 +235,17 @@ class _Node extends HookConsumerWidget {
                 ),
               ),
               const SizedBox(width: 8),
+              if (node.name != null) ...[
+                Text(
+                  buildLabel(node.firstRan, now),
+                  style: TextStyle(
+                    fontSize: FontSizes.xs,
+                    height: Fonts.height,
+                    color: palette.ink3,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               Text(
                 node.commit,
                 style: TextStyle(

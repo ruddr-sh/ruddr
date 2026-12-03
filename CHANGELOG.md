@@ -1,0 +1,1480 @@
+# Changelog
+
+## 0.186.0
+
+- feat: A new chat's avatar gives you another face when you click it, before the chat starts. <!-- 20261128220533-A177.md -->
+- feat: Fills the chat with the agent's terminal, fits a short session to its content, and scrolls back to what came before you opened it, giving the wheel, or a swipe on the phone, to a program that asks for it. <!-- 20261129041514-A173.md -->
+- feat: Sizes the agent's terminal to the view you open it in, the narrowest one when two are open, a muted line saying when it's narrower than Ruddr needs to catch every question. <!-- 20261129041514-A173.md -->
+- feat: Sends what you type in the agent's terminal in order, `?` and AltGr's characters included, keeping the terminal at the narrowest open view's size as you type. <!-- 20261129041514-A173.md -->
+
+## 0.185.1
+
+- fix: Coming back to a chat, its page shows at its own size from the first frame, no longer smaller for a moment <!-- 20261130025627-L267.md -->
+
+## 0.185.0
+
+- feat: After a restart, agents that were mid-turn go on by themselves, one a minute, and the rest wait for you. <!-- 20261128184255-S233.md -->
+- fix: Stops asking a subscription's plan again once it's set: you change it on its row. <!-- 20261129122829-S245.md -->
+- feat: When WSL is off, the app's foot offers Start the WSL, and says each step until your agents are back. <!-- 20261129180944-A179.md -->
+- feat: Says at the foot when hc's core isn't running, on the desktop and the phone, and starts it when you click the desktop's words. <!-- 20261129180944-A179.md -->
+- feat: Refuses a page's question pinned to a state its page doesn't declare, by `ruddr decision open --at` or `ruddr page publish --decision`, and names the states the page has. <!-- 20261129202406-S254.md -->
+
+## 0.184.1
+
+- fix: Lines that are under way end in …, as Working… does. <!-- 20261128160359-L252.md -->
+- fix: Makes decisions' and pages' sheets drag and scroll smoothly on the phone, with the keyboard opening and closing smoothly under them and no gap as it goes down. <!-- 20261128172919-A178.md -->
+- fix: A question pinned to a page's state opens that page, whether its state was named with its # or not <!-- 20261129030029-L255.md -->
+- fix: Resumes an agent whose turn a lost connection ended once you answer its Allow?, even when you answer just as its next try comes. <!-- 20261129165454-S249.md -->
+
+## 0.184.0
+
+- fix: Allow on Claude's "trust this folder" now trusts the folder. It used to choose No, exit, and Claude quit. <!-- 20261128080547-S226.md -->
+- fix: Ruddr's server starts hc's core when none runs, as WSL starts or from your click, so your agents come back without opening another app. <!-- 20261128163420-S232.md -->
+- fix: Keeps a code whose sign-in the cloud refused in the sign-in page's boxes, taking nothing until Send another, so typing over it after a sign-in whose answer was lost checks nothing. <!-- 20261128171022-C12.md -->
+- fix: Offers Try again on the sign-in page when the cloud doesn't answer the read of the account another tab signed in to, which reads it again. <!-- 20261128171022-C12.md -->
+- fix: Offers Try again on the sign-in page when the cloud doesn't answer Send me a code or Send another, which asks for the code again. <!-- 20261128171022-C12.md -->
+- fix: Delivers your notes on Ruddr's own questions, and your answers to its plan questions, to the chat's coordinator, so they no longer stay Queued. <!-- 20261128185709-S236.md -->
+- fix: Holds what Ruddr types for an agent its login or a limit stopped until it resumes, so your notes follow its "Continue where you stopped." at its next rest. <!-- 20261128185709-S236.md -->
+- fix: Lets an agent's fresh start, relaunch or move onto a newer version go once its background command has ended, even when it ended while Ruddr's server was down or as its session switched, so its next unit reaches it. <!-- 20261128215223-S239.md -->
+- feat: Names, in a unit's stall line, each shell its member left running in the background, so a stall that waits on a shell reads apart from one that waits on nothing. <!-- 20261128215223-S239.md -->
+- fix: Wakes a coordinator when a land's check fails and splits, with its failing lines, its log and its halves, and keeps that log until both halves end. <!-- 20261128215741-S240.md -->
+- fix: Names the failing line of a land's check under the guard, such as a format, changelog, `pub get` or analyze failure, in the findings that give a unit back and in a split's wake. <!-- 20261128215741-S240.md -->
+- fix: Keeps what Chats and Projects each leave out built and still while out of sight, so going between them drops fewer frames while an agent's long turn runs. <!-- 20261129045426-A181.md -->
+- feat: Checks each land alone, with only the units its own call names, so one unit's failing check no longer splits and delays the lands that waited with it. <!-- 20261129111800-S243.md -->
+- feat: Lands a change that touches no part, such as docs, design pages or roles, next, after the check under way, as `ruddr unit land --first` does for a fix you need now. <!-- 20261129111800-S243.md -->
+- feat: Lets `ruddr unit move` move a land that waits in the queue, first or after another unit's land. <!-- 20261129111800-S243.md -->
+
+## 0.183.0
+
+- fix: A review shows its list at once, and each file's code as you open it, however many files it holds. <!-- 20261127233759-S224.md -->
+- feat: An agent's card shows its subscription, to move it or pin it there. <!-- 20261128040053-A166.md -->
+- feat: The chat's own box docks under the agent's terminal. A click in the terminal gives it your keys, and Ctrl+` gives them back. <!-- 20261128114747-A172.md -->
+- fix: A run's line names the chats it mentions, as a message does. <!-- 20261128134852-L248.md -->
+- fix: New project folds away with the projects and shows when you unfold them. <!-- 20261128142606-L249.md -->
+- fix: The Overview's New chat is a + with its tip, as every view's new thing is. <!-- 20261128142606-L249.md -->
+- fix: Archived opens in the list on the desktop too, as it does on the phone. <!-- 20261128144252-L250.md -->
+- fix: Lists of chats, pages and the rest show no scrollbar. Threads, pages, code and the terminal keep theirs. <!-- 20261128145932-L251.md -->
+- fix: A thin line shows where rows scroll under a bar, and goes once nothing is under it. <!-- 20261128145932-L251.md -->
+- fix: A review shows its list at once, and the open file's code as soon as it's read <!-- 20261128150423-A169.md -->
+- feat: Lists each chat's skills and commands as its own agent gives them in that folder and role, less those its terminal keeps, and asks again at each new session. <!-- 20261128161606-S230.md -->
+- feat: Sends a picked skill, command or file to each agent in its own form, a file as its path, and refuses from the box a command the agent's terminal keeps. <!-- 20261128161606-S230.md -->
+- feat: Lists a folder on the machine for a path that starts with `~/` or `/`. <!-- 20261128161606-S230.md -->
+- fix: A member's row shows the model or effort it's switching to, and says so as it switches. <!-- 20261128181626-L253.md -->
+- fix: Stops asking a subscription's plan when its 5-hour window comes or goes, which an idle subscription's readings show on any plan. <!-- 20261128183029-S235.md -->
+
+## 0.182.0
+
+- feat: Units land through one queue in Ruddr's server. The ones waiting land together in one check, and a failing check finds its unit. <!-- 20261128061944-S227.md -->
+- fix: The machine panel's loading face shows its whole head. <!-- 20261128132708-L247.md -->
+
+## 0.181.2
+
+- fix: Clicking again in a web page's text box places the cursor or selects, and the box keeps its focus. <!-- 20261128131753-L246.md -->
+
+## 0.181.1
+
+- fix: A markdown page marks only the blocks that changed since you last looked, not the whole page. <!-- 20261128123539-L245.md -->
+
+## 0.181.0
+
+- feat: Brings Codex's asks to run a shell command to Allow? in Ruddr, as Claude's, instead of Codex's own screen, wherever Codex's reviewer is you rather than its auto-review. <!-- 20261128015135-S189.md -->
+
+## 0.180.8
+
+- fix: A chat now opens with the history above its last turn, filling the view, without a scroll to bring it in. <!-- 20261128023626-A170.md -->
+
+## 0.180.7
+
+- fix: A member waiting on a command it left running moves and reads running in the team, never working with a still avatar. <!-- 20261128055853-L241.md -->
+
+## 0.180.6
+
+- fix: After a restart, an agent's due resume still comes, on the model and effort its session ran. <!-- 20261127071923-S216.md -->
+
+## 0.180.5
+
+- fix: A chat Ruddr resumed after a limit no longer shows news as if it answered you. <!-- 20261128062326-L244.md -->
+
+## 0.180.4
+
+- fix: Long files open and scroll in the review and in Files without a pause. <!-- 20261127172927-A164.md -->
+
+## 0.180.3
+
+- fix: An agent started fresh comes back on its fresh session after a restart, a pause or a switch of subscription. <!-- 20261127232244-S218.md -->
+
+## 0.180.2
+
+- fix: A Codex agent that took your or its coordinator's message rests once its turn ends, and gets its next unit. <!-- 20261128012813-S225.md -->
+
+## 0.180.1
+
+- fix: A limit's wait reads the same in the team, Chats and Interrupted, and the coordinator shows in Interrupted. <!-- 20261127204218-A165.md -->
+
+## 0.180.0
+
+- fix: Keeps Providers on each subscription's newest usage figures, so an idle chat's older figure no longer comes back. <!-- 20261127230411-S222.md -->
+- feat: Asks a subscription's plan in Needs you when it isn't set, or when its usage shows its allowance changed. <!-- 20261127230411-S222.md -->
+
+## 0.179.0
+
+- feat: New project offers to make a folder that isn't there, and makes it once you confirm. <!-- 20261128015407-L243.md -->
+
+## 0.178.2
+
+- fix: Cursor agents read as at rest once their turn stops, whatever your own Cursor hooks file holds. <!-- 20261127234331-L242.md -->
+
+## 0.178.1
+
+- fix: A chat whose agent left a command running after its turn shows that command, never Thinking. <!-- 20261127060732-A162.md -->
+
+## 0.178.0
+
+- feat: Lets you pin a chat to its subscription, or move it to another, from its agent's card. <!-- 20261127202238-S221.md -->
+- feat: Lets a coordinator move a member to another subscription with `ruddr agent pick <name> --subscription <subscription>`. <!-- 20261127202238-S221.md -->
+
+## 0.177.1
+
+- fix: Claude's own commands and scheduled tasks no longer show as your queued messages, nor keep an agent from resting. <!-- 20261127183813-S220.md -->
+
+## 0.177.0
+
+- feat: Lets a role run on Cursor's agent, with `agent: cursor` in its file, so `ruddr agent start` starts its member on Cursor. <!-- 20261127200043-S187.md -->
+
+## 0.176.10
+
+- fix: A chat's work on a branch made from another remote, such as a fork's upstream, shows its own commits, not the ones your main never had <!-- 20261127202522-L240.md -->
+
+## 0.176.9
+
+- fix: Holds of a usage limit that several chats met stay right across a restart and a Resume <!-- 20261127200237-L239.md -->
+
+## 0.176.8
+
+- fix: A usage limit's 5 hours wait where the chat runs, its week moves the chat to a subscription with room, and a restart keeps what ran out. <!-- 20261127160517-S219.md -->
+
+## 0.176.7
+
+- fix: An agent launching, or updating while it rests, no longer reads as at work until its own turn starts, so its chat offers no Stop <!-- 20261127171642-L237.md -->
+
+## 0.176.6
+
+- fix: A long JSON file's code comes back quickly in the review and in Files <!-- 20261127090936-S217.md -->
+
+## 0.176.5
+
+- fix: Bring in lists your agents at once, and keeps the list current. <!-- 20261127074838-S174.md -->
+
+## 0.176.4
+
+- fix: Decisions and the other long lists open at once, drawing only the rows they show <!-- 20261127075145-L236.md -->
+
+## 0.176.3
+
+- fix: A long change opens in the review, and folds away or back as you mark it or show its diff, without stopping the app. <!-- 20261127025040-A163.md -->
+- fix: Go to reaches a long change's lines once they're open, the cursor on what it found, never an empty peek. <!-- 20261127025040-A163.md -->
+
+## 0.176.2
+
+- fix: A chat's stop is read from its agent's machine, never guessed from the terminal <!-- 20261127011828-S213.md -->
+
+## 0.176.1
+
+- perf: Reads a review's changes faster as they land. <!-- 20261127015311-S205.md -->
+
+## 0.176.0
+
+- feat: Puts what needs you first in Chats, and gives each row the time its chat last had something for you. <!-- 20261126100537-A160.md -->
+
+## 0.175.2
+
+- fix: Moves and dots a chat's row with each call that comes from it, and never for a compaction or an agent's steps. <!-- 20261126190055-S211.md -->
+
+## 0.175.1
+
+- fix: A Claude agent's words before a call fold into its run, as Codex's do; its replies stay messages <!-- 20261126224830-L233.md -->
+
+## 0.175.0
+
+- feat: Lets agents start their pages from Ruddr's kit with `ruddr page new`, in the app's look, light and dark, even opened from disk. <!-- 20261126185439-S208.md -->
+
+## 0.174.1
+
+- fix: The server returns the memory glibc holds free <!-- 20261126214107-S214.md -->
+
+## 0.174.0
+
+- feat: The Pause all panel shows agents on an older Claude Code or Codex, and updates them all at once <!-- 20261126210742-A128.md -->
+
+## 0.173.0
+
+- feat: Agents move to a new Claude Code or Codex on their own, as their turn ends <!-- 20261126035255-S147.md -->
+
+## 0.172.4
+
+- perf: Opens and scrolls Notes at once, however many notes and flags it holds. <!-- 20261126143001-A161.md -->
+
+## 0.172.3
+
+- fix: The server gives back the large buffers it frees, and its hourly memory line says what the allocator holds. <!-- 20261126114717-S196.md -->
+
+## 0.172.2
+
+- fix: Team members read by their names everywhere, never by the first message that started them. <!-- 20261126164811-L232.md -->
+
+## 0.172.1
+
+- fix: A member whose turn has ended gets its next unit, even across a restart <!-- 20261126050410-S207.md -->
+
+## 0.172.0
+
+- feat: Go to finds any file of a review's code by its name, and # its words, a pull request's included <!-- 20261126094727-S209.md -->
+
+## 0.171.1
+
+- fix: Files lists a project's folder even when it isn't a git repository. <!-- 20261126153608-S212.md -->
+
+## 0.171.0
+
+- feat: Note writes a note on the whole review, for what belongs to no line, on the desktop and the phone. <!-- 20261126122243-A159.md -->
+
+## 0.170.0
+
+- feat: Coordinators flag only an edge you could meet, and take a flag out once its fix lands. <!-- 20261126131251-L231.md -->
+
+## 0.169.0
+
+- feat: Claude's usage-limit question is answered for you, so every agent it stops waits for the reset and then goes on <!-- 20261126023132-S182.md -->
+
+## 0.168.0
+
+- feat: Adds a Code door to each chat, with Ctrl+4, counting the chat's work that waits on you, which opens its work, its reviews and its worktree's files beside the chat, Expand giving a review the window in the project's Code, so a review never opens as a page. <!-- 20261126064527-A156.md -->
+
+## 0.167.0
+
+- feat: Opens Go to with Ctrl K in a review, finding a symbol of the repository, a file or a thread by part of its name, or with `#` first the lines of every file that hold your words, and lets j, k, Space, c and ? move through the changes, mark one, note the cursor's lines and list every key. <!-- 20261126042950-A155.md -->
+
+## 0.166.0
+
+- feat: Agents put their pages on their chat, not on claude.ai, unless you ask for claude.ai <!-- 20261126022818-L227.md -->
+
+## 0.165.0
+
+- feat: Once a unit lands, its implementer and reviewer are asked to remove what they made for it <!-- 20261126033215-L228.md -->
+
+## 0.164.0
+
+- feat: Shows the review's commits as History, one line newest first, with a dot on each commit until its changes are reviewed, a flag where your last review stood and a ring where a force push replaced commits, and opens a commit in place with its message, its files and each file's own diff <!-- 20261126014803-A154.md -->
+
+## 0.163.1
+
+- fix: Compacts every agent one way, at rest even while its background shells run or after an interrupt, with each compaction line naming who asked for it, and says so when a compaction isn't seen within 10 minutes. <!-- 20261125122945-S190.md -->
+
+## 0.163.0
+
+- feat: Shows at the end of the cursor's line, in the review's code and in Files, who wrote it, when and its commit's subject, naming the member and unit for a line the team landed, and opens the commit's card on a rest on it. <!-- 20261126001122-A153.md -->
+
+## 0.162.1
+
+- fix: A subscription added before this version shows its week, read once as the server starts <!-- 20261125230854-L226.md -->
+
+## 0.162.0
+
+- feat: Names the code's path and the symbols around its cursor over the review's code and Files', keeps the scopes around its top line over it, lets a cursor read it with the keys, Shift selecting and Ctrl C copying, boxes the cursor's symbol where it stands, and draws its brackets in their depths' colours. <!-- 20261125205123-A152.md -->
+
+## 0.161.0
+
+- feat: Claude's combined bar shows when the subscription new chats start on runs out at this pace <!-- 20261125220446-L225.md -->
+
+## 0.160.0
+
+- feat: A Claude subscription shows its week from the moment it's added <!-- 20261125195819-L222.md -->
+
+## 0.159.0
+
+- feat: Agents leave out of their last message what you already see <!-- 20261125210700-L224.md -->
+
+## 0.158.0
+
+- feat: Counts the same change in several places of a review as one, and marking one place marks them all. <!-- 20261125131018-S201.md -->
+
+## 0.157.1
+
+- fix: Leaving a chat no longer flashes its dot <!-- 20261125205931-L223.md -->
+
+## 0.157.0
+
+- feat: Moves a Claude chat whose subscription's usage runs out onto another subscription that has room, resuming its session where it stopped. <!-- 20261125170947-S204.md -->
+
+## 0.156.0
+
+- feat: Shows a review's threads inline under their lines, folded to one line until a click opens one there as the code below glides down, and lists them by where they stand in the review's Threads. <!-- 20261125174412-A151.md -->
+
+## 0.155.2
+
+- fix: A note on a page stays where you write it, even on a question's element <!-- 20261125190347-L221.md -->
+
+## 0.155.1
+
+- fix: Codex's progress notes no longer break a run into pieces, and its calls read by their tool's name <!-- 20261125182514-L220.md -->
+
+## 0.155.0
+
+- feat: Adds a second Claude subscription in Providers, which takes over when one runs out, with Claude shown as one row of what is left in all. <!-- 20261125130304-A157.md -->
+
+## 0.154.0
+
+- feat: Keeps a checked change's final code, faded on a soft gray band under a green check, its removed lines folded away until show diff brings its diff back. <!-- 20261125131824-A150.md -->
+
+## 0.153.1
+
+- fix: Draws an agent's state from one machine everywhere, so every screen and `ruddr` command reads the same state. <!-- 20261125072228-S170.md -->
+
+## 0.153.0
+
+- feat: Shows the review's files as a tree, its folders joined and lined as the first design's, each file's dot or green check and changes left, its lines added and removed on hover, and Files' tree with the same lines. <!-- 20261125095712-A149.md -->
+
+## 0.152.0
+
+- feat: Folds a change too long to show whole in a review, past 20,000 lines or 1 MB, saying how many lines it holds, and opens its lines on a click. <!-- 20261125064852-S202.md -->
+
+## 0.151.1
+
+- fix: Resumes a lost connection as it should, whichever report of it comes first, Claude's or hc's <!-- 20261125085834-L219.md -->
+
+## 0.151.0
+
+- feat: Beside a page, a click anywhere opens or folds a thread, the wheel scrolls the page, and Resolved is a filter. <!-- 20261125020232-A146.md -->
+
+## 0.150.1
+
+- fix: Names a Codex chat by the name Codex gives its thread, live as Codex renames it, and lists a Codex session in Bring in by that name, your own name still showing over it. <!-- 20261125030126-S197.md -->
+- fix: Lets a chat you bring in without typing a name follow its agent's title as the agent changes it, rather than keep the title it came in with. <!-- 20261125030126-S197.md -->
+- fix: Lists a Claude session in Bring in by the title Claude gave it last, rather than by its first. <!-- 20261125030126-S197.md -->
+
+## 0.150.0
+
+- feat: Draws what you do on your own time in ink with round ends, as Send, and keeps gold for what waits on you <!-- 20261125033510-A148.md -->
+
+## 0.149.5
+
+- fix: Lets a decision's boxes take images, pasted or attached, as the chat does: a note and an answer's words, on the desktop and the phone, and a question on a block of a chat's state. <!-- 20261125004347-S192.md -->
+
+## 0.149.4
+
+- fix: Keeps a pause, a Resume and a Reopen going to their end across a restart or a lost hc connection, and ends a coordinator's compaction of a member once the member's transcript shows it compacted, letting what waits behind it go after ten minutes without that proof. <!-- 20261124135830-S168.md -->
+
+## 0.149.3
+
+- fix: Loads a page's new version in the side panel beside the one you see, which it replaces where you are once drawn, with no jump to the page's top. <!-- 20261124215005-A145.md -->
+- fix: Shows a live page as it last stood when you come back to its chat, until its view draws again, as an agent's page does. <!-- 20261124215005-A145.md -->
+- fix: Shows a live page's title from the page once it has loaded, even when its view never told it. <!-- 20261124215005-A145.md -->
+
+## 0.149.2
+
+- fix: Lets a page's notes take images, pasted or attached, as the chat does: in a reply, a new note and the edit of one that waits. <!-- 20261124214024-S191.md -->
+
+## 0.149.1
+
+- fix: An answer that comes late no longer lands where you've moved on. <!-- 20261124193045-A144.md -->
+
+## 0.149.0
+
+- feat: Machine's rows open to what's inside them <!-- 20261124192742-L210.md -->
+
+## 0.148.1
+
+- fix: A decision's options show the answer you gave that waits for Send notes. <!-- 20261124154750-L218.md -->
+
+## 0.148.0
+
+- feat: Shows each option's drawing on its page as you pick it in the page's question. <!-- 20261124125222-A142.md -->
+
+## 0.147.0
+
+- feat: The review highlights the words a changed line changes, a definition shows its usages and implementations and follows the names in it, Open in VS Code opens the file in front of you from the review, and going to a change flashes its lines. <!-- 20261124084827-A136.md -->
+
+## 0.146.0
+
+- feat: Shows your progress at the top of a review's list, each commit on two lines with its sha, type and date, History and All changes under Commits, and the lines each file adds and removes. <!-- 20261124070551-A135.md -->
+
+## 0.145.0
+
+- feat: Publishes a page and its question together with `ruddr page publish --decision`, so the page waits on you from the start. <!-- 20261124042254-S181.md -->
+
+## 0.144.0
+
+- feat: Folds your answers and notes into the agent's run, so they no longer show as cards in its chat, while what it opens keeps its card. <!-- 20261124044916-A139.md -->
+
+## 0.143.0
+
+- feat: Providers, a panel of its own: each window with its pace, and Codex's Reset now <!-- 20261124032911-A125.md -->
+
+## 0.142.2
+
+- fix: Ruddr no longer keeps old review copies and worktrees on disk. <!-- 20261124015709-S177.md -->
+
+## 0.142.1
+
+- fix: Stops showing a member's fresh start as a line across its coordinator's chat, which shows its `ruddr agent fresh` call in its run instead. <!-- 20261124032618-S178.md -->
+
+## 0.142.0
+
+- feat: Shows a gray dot on an interrupted agent's avatar, in the list and its team's strip, until it goes on by itself. <!-- 20261124032517-L217.md -->
+
+## 0.141.1
+
+- fix: Wraps a definition's long lines in its card as the code's own lines wrap, and scrolls them sideways while Wrap is off. <!-- 20261124031359-L216.md -->
+
+## 0.141.0
+
+- fix: Scrolls the review smoothly through long files, opens a fold at once from its file, and shows a long file's text before its colours. <!-- 20261123223934-A134.md -->
+- feat: Wraps the code's long lines in the review and in Files, on the desktop and the phone, with Wrap in the code's head and Alt+Z to show each line in one row and scroll it sideways. <!-- 20261123223934-A134.md -->
+
+## 0.140.0
+
+- feat: Backs up Ruddr's data every hour, outside WSL's disk. <!-- 20261124011501-S176.md -->
+
+## 0.139.0
+
+- fix: BREAKING. Stops agents compacting themselves: `ruddr agent compact` with no name is refused, and a coordinator compacts a member by name, with `ruddr agent compact <name>`. <!-- 20261124002354-S175.md -->
+
+## 0.138.5
+
+- fix: Opens a project's Pages count and the fold of its other pages whole, archived chats' pages included. <!-- 20261123232743-S173.md -->
+
+## 0.138.4
+
+- fix: Opens and closes folds and definitions smoothly in the review and Files, shows a name's tip or its definition, never both, and closes either on a click outside. <!-- 20261123195925-A133.md -->
+
+## 0.138.3
+
+- perf: Shows a review's tips on its code and finds its definitions sooner. <!-- 20261123213503-S172.md -->
+
+## 0.138.2
+
+- fix: Opens a chat's Pages list in its final order, with no regrouping, and each of its pages whole. <!-- 20261123175248-A138.md -->
+
+## 0.138.1
+
+- fix: Opens a project's Pages at once and keeps their artifacts current as each chat's change, where every new line in any of its chats read them all again and kept them waiting up to two minutes. <!-- 20261123175506-S171.md -->
+
+## 0.138.0
+
+- feat: A chat's role is picked on its agent's card, with its model and effort <!-- 20261123153453-L215.md -->
+
+## 0.137.0
+
+- feat: Lets an agent compact itself, or a coordinator its member, with `ruddr agent compact`, keeping the focus it names, and holds its mail until that compaction is done. <!-- 20261122070956-S165.md -->
+- feat: Shows a face in every view while what it reads is on its way, and says in the window's foot when the server can't be reached. <!-- 20261122081840-A132.md -->
+
+## 0.136.0
+
+- fix: Keeps a unit's land going across the server's restart, its check waited for and its commit made once, or fails it and says so. <!-- 20261122031202-S164.md -->
+- feat: Coordinators switch their members' model and effort with `ruddr agent pick` <!-- 20261123151701-L213.md -->
+
+## 0.135.4
+
+- fix: Answers the review's tips, definitions and folds at once: its language servers stay warm, shared with Files, read only the files you see, and copy out a review's base only once you ask there. <!-- 20261122050451-S161.md -->
+- fix: Resume all lets go of every held chat as you pull it, and the latest pause or resume of a chat wins, so one you paused after Resume all stays paused through a restart. <!-- 20261122050451-S161.md -->
+
+## 0.135.3
+
+- fix: Interrupted lists only the agents still waiting for their next try, each by its name <!-- 20261123141423-L212.md -->
+
+## 0.135.2
+
+- fix: Every chat opens as it stands, from one model kept current, with nothing changing after it draws <!-- 20261121215503-A131.md -->
+
+## 0.135.1
+
+- fix: Code's Work shows its rows at once: those the server keeps come first, even after a restart, and each that changed follows as it's read. <!-- 20261122030214-S159.md -->
+- fix: Machine's list scrolls under its totals, and the bracket's label stands clear of it <!-- 20261122031353-L211.md -->
+
+## 0.135.0
+
+- feat: Draws the sign-in pages of ruddr.sh in the landing's own header, type, field and footer, with Welcome to Ruddr, the machine in a pill, the code in six boxes that check it at its sixth digit, and Enjoy the silence once signed in. <!-- 20261121190545-C11.md -->
+- fix: Machine's close button stands at the panel's corner <!-- 20261122002122-L208.md -->
+- fix: Files shows its tree, and the language server's colours, on your server <!-- 20261122004017-L206.md -->
+- fix: Scrolling with the wheel glides at one speed <!-- 20261122004923-L207.md -->
+
+## 0.134.0
+
+- feat: Sets generated code apart in a review, such as Serverpod's client or what a `.review.yaml` names: folded under Generated at the list's foot, left out of every count, and opened on a click, its colours by its grammar alone. <!-- 20261122004328-S160.md -->
+
+## 0.133.0
+
+- feat: A parked unit's release carries its ruling to the member, ahead of the findings it overrules <!-- 20261121231758-L205.md -->
+
+## 0.132.0
+
+- feat: Lets an agent ask Ruddr to wake it once a unit's land ends or another agent rests, with `ruddr wake`, so no agent holds a call to wait. <!-- 20261121193844-S157.md -->
+
+## 0.131.2
+
+- fix: The code in Files and the review reads at the first design's size: JetBrains Mono at 12.5 px on 20.6 px lines, at real size <!-- 20261121222932-L204.md -->
+
+## 0.131.1
+
+- fix: The projects list stays folded or open as you left it on each device, and the team strip shows each member's context <!-- 20261121212914-L203.md -->
+
+## 0.131.0
+
+- feat: The chat list filters to the projects you tick, or groups by project <!-- 20261121211620-L202.md -->
+
+## 0.130.4
+
+- fix: Your answers, notes and messages reach the server at once, even while it's busy <!-- 20261121130344-S155.md -->
+
+## 0.130.3
+
+- fix: Another figure on the status bar swaps Machine to its tile, gliding to its size, and members read by their names <!-- 20261121195349-L200.md -->
+
+## 0.130.2
+
+- fix: A project's rename says what it waits for, such as a unit's land <!-- 20261121192814-L199.md -->
+
+## 0.130.1
+
+- fix: A member's words that quote the watch tag no longer show as your message <!-- 20261121194220-L201.md -->
+
+## 0.130.0
+
+- feat: Files and review colour every file as an editor does, and a Ctrl+click goes at once <!-- 20261121002324-A129.md -->
+- fix: Files answers a Ctrl+click, a hover and a file at once <!-- 20261121034916-S148.md -->
+- feat: Machine shows where your CPU, memory and disk go, by agent and by project <!-- 20261121103210-A126.md -->
+
+## 0.129.1
+
+- fix: Done and Answer take your press at once <!-- 20261121110640-L197.md -->
+
+## 0.129.0
+
+- feat: Your agents' flags fold under your notes, one list per project, and any note can become an issue <!-- 20261121101200-A130.md -->
+
+## 0.128.0
+
+- feat: Ruddr's install finds what your machine lacks and offers to install it <!-- 20261121092701-S139.md -->
+
+## 0.127.0
+
+- feat: A stopped agent's chat says why and when it tries again <!-- 20261121093751-A127.md -->
+
+## 0.126.0
+
+- feat: An agent's live terminal, in colour and as it happens: Terminal in a chat's menu <!-- 20261121081055-A124.md -->
+
+## 0.125.0
+
+- feat: Agents resume on their own after a lost connection, a provider at capacity or a usage limit, and after you log back in <!-- 20261121002204-S146.md -->
+
+## 0.124.0
+
+- feat: Files and review read any language whose server is installed, and the settings file adds any other <!-- 20261121051426-S149.md -->
+
+## 0.123.2
+
+- fix: Every chat's latest turn waits ready on the server, so any chat opens at once, even after a restart <!-- 20261121023029-S151.md -->
+
+## 0.123.1
+
+- fix: A working agent's cache shows warm, and its countdown to a compaction starts only once it rests <!-- 20261121023432-S152.md -->
+
+## 0.123.0
+
+- feat: Ruddr installs on Linux and WSL with one script, from a bundle that needs no Dart or checkout. <!-- 20261120155412-S138.md -->
+
+## 0.122.0
+
+- feat: On a page whose notes go together, your answers wait with them for Send notes, and a note that waits can be edited <!-- 20261120200126-A120.md -->
+- fix: The Mac app shows Ruddr's icon <!-- 20261120214251-L190.md -->
+
+## 0.121.9
+
+- fix: A page on the desktop shows at 100%, as your browser does <!-- 20261120212602-L189.md -->
+
+## 0.121.8
+
+- fix: The app finds its server on any of Ruddr's ports <!-- 20261120153722-A121.md -->
+
+## 0.121.7
+
+- fix: Every chat opens at once, from memory, and its side panel doesn't flash <!-- 20261121010805-L194.md -->
+
+## 0.121.6
+
+- fix: A page in the side panel shows where you left it when you come back to its chat <!-- 20261120223521-L192.md -->
+
+## 0.121.5
+
+- fix: A chat opens where you left it, without scrolling to what's new <!-- 20261120200909-L191.md -->
+
+## 0.121.4
+
+- fix: On the desktop, a narrow chat's head takes two rows so its name reads <!-- 20261120184208-L188.md -->
+
+## 0.121.3
+
+- fix: A chat's row shows its newest line, not an older thread's news <!-- 20261120182928-L187.md -->
+
+## 0.121.2
+
+- fix: A list of chats by number, as "chats 16 and 25", shows each as its chat <!-- 20261120181833-L185.md -->
+
+## 0.121.1
+
+- fix: A chat opens faster: its newest page waits ready on the server <!-- 20261120175307-S140.md -->
+
+## 0.121.0
+
+- feat: A team's work is one review, a row per unit <!-- 20261120120658-A117.md -->
+
+## 0.120.0
+
+- feat: Files reads a repository's files in Code <!-- 20261120174917-A118.md -->
+
+## 0.119.0
+
+- feat: The server finds its folder, its port, its tools and your shell by itself <!-- 20261120145509-S137.md -->
+
+## 0.118.0
+
+- feat: The app builds and runs on macOS <!-- 20261120164905-A123.md -->
+
+## 0.117.2
+
+- fix: An active chat opens at once <!-- 20261120173324-L186.md -->
+
+## 0.117.1
+
+- fix: On the phone, a sheet pulls up from anywhere on its list, not only its handle <!-- 20261120152449-L183.md -->
+
+## 0.117.0
+
+- feat: Files reads a repository's worktrees, with the language server <!-- 20261120083949-S132.md -->
+
+## 0.116.0
+
+- feat: A chat's review holds every folder it wrote in <!-- 20261120084720-A116.md -->
+
+## 0.115.0
+
+- feat: A message's "chat 26" shows as that chat, as your mentions do <!-- 20261120122910-L181.md -->
+
+## 0.114.0
+
+- feat: Rename a project from its name or its menu <!-- 20261120034838-A111.md -->
+
+## 0.113.1
+
+- fix: Answering the last decision takes you back where you opened it <!-- 20261120103643-L180.md -->
+
+## 0.113.0
+
+- feat: Code, a project's view, lists the work to review <!-- 20261120081032-A115.md -->
+
+## 0.112.1
+
+- fix: A role's path can be selected and copied <!-- 20261120080525-L179.md -->
+
+## 0.112.0
+
+- feat: Role… in a chat's menu <!-- 20261120051013-A119.md -->
+- feat: A team's work is one review, a row per unit, with the reviewer's findings on their lines <!-- 20261120061634-S131.md -->
+
+## 0.111.0
+
+- feat: Name a chat as you make it <!-- 20261120070528-L178.md -->
+
+## 0.110.1
+
+- fix: The margin scrolls as smoothly beside a page's images as beside its words <!-- 20261120055044-L177.md -->
+
+## 0.110.0
+
+- feat: On the phone, every menu, list and door as on the desktop <!-- 20261120021205-A114.md -->
+
+## 0.109.0
+
+- feat: A team can run its units on its own branch <!-- 20261120042756-S134.md -->
+
+## 0.108.0
+
+- feat: A chat's review holds every folder it wrote in, and what it hasn't committed <!-- 20261120033103-S130.md -->
+
+## 0.107.3
+
+- fix: A sub-agent's hand-back never shows as your message, even for a moment <!-- 20261120042554-L176.md -->
+- fix: A message you send while the agent works never shows sent and queued at once <!-- 20261120042554-L176.md -->
+
+## 0.107.2
+
+- fix: A decision opened from the chat or a notification goes back to the chat, and one opened from a list to that list <!-- 20261120021801-L175.md -->
+
+## 0.107.1
+
+- fix: On the phone, the keyboard closes once your answer to a decision is given <!-- 20261120004947-L174.md -->
+
+## 0.107.0
+
+- feat: Every list has + and Find, and each thing one menu, on a right-click too <!-- 20261119212411-A113.md -->
+
+## 0.106.0
+
+- feat: A chat can take a role after it's made <!-- 20261119211911-S133.md -->
+
+## 0.105.1
+
+- fix: Pasting an image on the phone no longer makes the keyboard suggest a character <!-- 20261120001405-L173.md -->
+
+## 0.105.0
+
+- feat: A project renames with its folder, its agents resuming there as they ran. <!-- 20261119195958-S129.md -->
+
+## 0.104.2
+
+- fix: A thread waiting on you with a long last message stays inside its card <!-- 20261119230540-L171.md -->
+- fix: A thread opened whole shows its newest message first <!-- 20261119230540-L171.md -->
+
+## 0.104.1
+
+- fix: A count keeps its own width beside a long time <!-- 20261119220832-L172.md -->
+
+## 0.104.0
+
+- feat: Keys for a new chat, Find, Rename and the three doors, and every icon tells what it does <!-- 20261119192707-A112.md -->
+
+## 0.103.0
+
+- feat: A click on an open thread's head folds it <!-- 20261119211158-L170.md -->
+- feat: A thread you leave folds toward your pointer, and the threads past it follow, so none jumps or is left far away <!-- 20261119211158-L170.md -->
+
+## 0.102.2
+
+- fix: The coordinator role names the owner plainly, explains its words, and fits a project with no look to draw <!-- 20261119204012-L169.md -->
+
+## 0.102.1
+
+- fix: Opens a thread's card, or a page note's, around your pointer as you rest on it, and moves nothing under it until you leave the panel. <!-- 20261119174528-A110.md -->
+
+## 0.102.0
+
+- feat: The coordinator role says how to speak to you, how to put work before you on drawn pages, and how to run its team <!-- 20261119193903-L168.md -->
+- feat: The picker lists Codex's gpt-6.2-astra and gpt-6.2-sol, and the reviewer role Ruddr ships runs gpt-6.2-astra <!-- 20261119193903-L168.md -->
+
+## 0.101.0
+
+- feat: In an expanded panel, a Back or Esc that would leave what it shows first brings it back to its width, still showing it <!-- 20261119172010-L167.md -->
+
+## 0.100.0
+
+- feat: Lets a role say when its agents start fresh: never, on a skills change, or between units. <!-- 20261119145549-S125.md -->
+
+## 0.99.0
+
+- feat: A unit's card shows its whole title, with its kind after where it stands, and opens over its bar near the window's foot <!-- 20261119161712-L166.md -->
+
+## 0.98.0
+
+- feat: Ctrl+T opens a new page from anywhere in a chat, and the head of a chat's Pages has + for one <!-- 20261119145030-A109.md -->
+
+## 0.97.0
+
+- feat: A thread whose title is its first message shows the title alone, and a click on its title renames it <!-- 20261119144045-L165.md -->
+
+## 0.96.1
+
+- perf: New project's repositories come at once. <!-- 20261119141412-S126.md -->
+
+## 0.96.0
+
+- feat: A project's Decisions has no topic chips, and Find finds a topic by its name. <!-- 20261119125354-L164.md -->
+
+## 0.95.0
+
+- feat: Lets a Codex role leave out skills, apps and features, as a Claude one can. <!-- 20261119125304-S124.md -->
+
+## 0.94.1
+
+- fix: New project takes your folder; the server read every folder as missing. <!-- 20261119135033-S127.md -->
+
+## 0.94.0
+
+- feat: Says New project is looking for your repositories while they come, one of its faces working beside the words, and says so when the server couldn't look for them. <!-- 20261119130709-A108.md -->
+
+## 0.93.2
+
+- fix: Reads Orca's worktrees for Bring in when Orca's CLI is on your login shell's PATH alone, as in WSL, where the server found none. <!-- 20261119114049-S123.md -->
+- fix: Says Orca in Bring in, with the worktree's name, for a session kept in one of Orca's worktrees, whether or not it runs. <!-- 20261119114049-S123.md -->
+
+## 0.93.1
+
+- fix: A thread waits on you only until you've read its reply, so Threads counts what's new. <!-- 20261119120428-L163.md -->
+
+## 0.93.0
+
+- feat: Shows a chat's scrollbar as its thumb alone, with the day and time you'd land on beside it as you drag it, and lets the phone's thumb take a touch near it. <!-- 20261119115259-A107.md -->
+
+## 0.92.0
+
+- feat: Threads shows once a chat has one, and New thread in a chat's menu starts the first. <!-- 20261119112620-L162.md -->
+
+## 0.91.0
+
+- feat: Prints `ruddr` help by form: `ruddr --help` a line per command, `ruddr <group> --help` that group's commands in full, and `ruddr <group> <command> --help` that command's alone. <!-- 20261118033836-S122.md -->
+- feat: Answers a wrong `ruddr` command line with the help of the command it names, and an unknown group or command with the top list after saying so. <!-- 20261118033836-S122.md -->
+- perf: Shrinks the ruddr skill every agent loads to a core of what help can't say and each unit's calls, sending anything else to `ruddr --help`. <!-- 20261118033836-S122.md -->
+
+## 0.90.0
+
+- feat: Lets a role's file say what its Claude agents leave out, with `skills-off:`, `tools-off:` and `connectors: off` in its frontmatter, and relaunches who runs in it when they change. <!-- 20261117231449-S121.md -->
+
+## 0.89.2
+
+- fix: A Codex member's sends to its coordinator, a sibling or another chat run without a request. <!-- 20261118012603-L161.md -->
+
+## 0.89.1
+
+- fix: On the phone, Back from a decision's option goes to its question first. <!-- 20261118003758-L160.md -->
+
+## 0.89.0
+
+- feat: Threads stands in every chat's header, so a thread can start from nothing. <!-- 20261117231612-L159.md -->
+
+## 0.88.2
+
+- fix: The list's dot on a chat goes once you see it, even while something there still waits, which Needs you holds. <!-- 20261117220325-L158.md -->
+
+## 0.88.1
+
+- fix: Types the first task of a member started with `ruddr agent start` as its coordinator's message, so the member's answer to it no longer keeps a dot on the coordinator's row. <!-- 20261117184226-S120.md -->
+- fix: Clears, once, the dots that members' earlier answers to their first tasks kept on their coordinators' rows. <!-- 20261117184226-S120.md -->
+
+## 0.88.0
+
+- feat: Opens a day far up a chat at once, from a click on it on the line of days or letting go of the line there, reading only the pages around it; scrolling down from there reads on to the latest, and what arrives meanwhile waits below for the button to the latest. <!-- 20261116213704-A106.md -->
+
+## 0.87.0
+
+- feat: Shows one quiet scrollbar everywhere, only while you scroll or point at what scrolls: a slim thumb that widens as you reach for it, where a click on its track pages there; on the phone, a thinner one that never takes a touch. <!-- 20261116181441-A105.md -->
+- feat: Measures a chat's whole history in its thread's scrollbar from the first frame, so a page coming in above changes nothing you see. <!-- 20261116181441-A105.md -->
+- feat: Lines up a chat's days at the thread's edge as you scroll, the newest roomiest; a click on a day goes to its first message, and dragging the stretch on screen scrolls with the day and time beside it; on the phone, a fling brings a handle with the same line. <!-- 20261116181441-A105.md -->
+
+## 0.86.0
+
+- feat: Stages what you're writing with a right-click on Send, a long press on the phone, or Ctrl+S, so you can send something else first; a tab over the box holds what's staged, on every device, and a click on it, or Ctrl+S in an empty box, brings the newest back. <!-- 20261116160739-A104.md -->
+- feat: Lists what's staged as you rest on its tab, or long-press it on the phone, each message brought back or discarded from its row. <!-- 20261116160739-A104.md -->
+
+## 0.85.0
+
+- feat: Adds Find to a chat's and a project's Pages, which shows the pages, artifacts, live pages and links whose title, file, address or why line hold what you type, in their groups, and how many. <!-- 20261116111253-L155.md -->
+- feat: Widens Find in the phone's app bar over the title while it holds words or has the keyboard, in Decisions, Notes and Pages. <!-- 20261116111253-L155.md -->
+
+## 0.84.0
+
+- feat: Highlights a review's code as its language reads it and names the function or class each change is in; Ctrl+click or F12 on a name opens its definition under its line, and resting on one shows what its language says of it. <!-- 20261116145113-A102.md -->
+
+## 0.83.0
+
+- feat: Opens a review on the phone as a page of its chat: its files and commits in their groups, its code wrapped under each line's indent with a box per change to tap, a long press noting a line, and its threads and Send notes in the page's sheet. <!-- 20261116113610-A103.md -->
+
+## 0.82.0
+
+- feat: Sends a note to one of its project's chats as your message from its Send to an agent, with its images, and removes it from Notes with an Undo. <!-- 20261116105930-L153.md -->
+- feat: Adds Find to Notes, which shows the notes whose title or text hold what you type, and how many, and adds × to Decisions' Find to clear it. <!-- 20261116105930-L153.md -->
+
+## 0.81.0
+
+- feat: Opens a chat's branch, or the review its agent opens, as a review in its Pages: its files and commits to review, its code to mark change by change, a commit or the commits since your review as a lens, and notes on lines as the page's threads. <!-- 20261116091017-A101.md -->
+
+## 0.80.5
+
+- fix: Go back from a page picked from a project's Pages on the phone to those Pages once, not through its chat's Pages first, which looked the same <!-- 20261116104525-L154.md -->
+
+## 0.80.4
+
+- fix: Pass an answer in a chat, or on a decision a notification opened, on only to the decisions the chat opened after it, staying on the last with older ones left on you; a project's view and a page still pass on to older ones too <!-- 20261116093758-L151.md -->
+
+## 0.80.3
+
+- fix: Show a unit parked on your call as a wait on you in Today and Next, hatched on its builder's lane from the park to its release, drop or land, with the builder's next work drawn over it and a bar through the park whole <!-- 20261116085537-L150.md -->
+
+## 0.80.2
+
+- fix: Give a chat's state the whole screen when it goes full screen on a phone turned sideways, its row with Mark all read at the top, the chat's head, strip and composer gone and the phone's bars hidden until it comes back <!-- 20261116082621-L148.md -->
+
+## 0.80.1
+
+- fix: Keep a removed line's note on the commit that removed it once a review's base moves past the note's commit, waiting on you with its unread reply, and saying its lines changed only where the base changed them <!-- 20261116081251-L147.md -->
+
+## 0.80.0
+
+- feat: Reads a review's code with its language's server, Dart's first, for each file's highlighting at both ends, each change's enclosing symbol, and a position's definition and hover. <!-- 20261116053708-S116.md -->
+- feat: Stops a review's language servers as its chat pauses or the review is dropped, with at most three running at once. <!-- 20261116053708-S116.md -->
+
+## 0.79.0
+
+- feat: Reads a review of a chat's branch or a PR in Ruddr's own server, its files, changes and commits, with your marks kept by each change's content and the commits since your last look. <!-- 20261116023537-S115.md -->
+- feat: Lets an agent open a review on its chat with `ruddr review open`, and gives it your notes on the review's lines with those lines' text. <!-- 20261116023537-S115.md -->
+- feat: Adds a line to the chat, naming its commit, each time a review's branch or PR gets a new head. <!-- 20261116023537-S115.md -->
+
+## 0.78.1
+
+- fix: Read a chat's older messages as you go up after the connection comes back, when more than a page came while it was down and a page's card left the chat and came back <!-- 20261116062049-L146.md -->
+
+## 0.78.0
+
+- feat: Shows the history's line at the top of a chat's thread while its older messages are read back, through every page as they come in, and at the top of a thread's messages in its card and panel <!-- 20261116055317-L145.md -->
+
+## 0.77.0
+
+- feat: Lets you select and copy what you read outside the chat's thread too: your messages in its threads, a page's notes, a decision, the chat's state, What's new and Changes, and the machine panel, with Search beside Copy, while their rows and buttons keep their press <!-- 20261116043048-L144.md -->
+
+## 0.76.0
+
+- feat: Gets WebView2 ready as the app starts on Windows, so a run's first page opens as fast as the next; names the chat that holds a page in its bar and its agent in a new note's field; and says in both chats when another chat's agent takes a page, its card leaving the chat it left <!-- 20261116030531-A100.md -->
+
+## 0.75.1
+
+- fix: Shows a page's file under its title in Pages' gallery and pictures, saves a note without its blank lines at either end, ends a project's chats in Projects with Archived, and keeps New project's faces to one row <!-- 20261116034706-L143.md -->
+
+## 0.75.0
+
+- feat: Lists in a chat's Pages only the links of the messages its agent ends a turn with, reading every chat's record again once <!-- 20261116032716-L142.md -->
+
+## 0.74.0
+
+- feat: Shows a chat's preview on hover only while Ctrl is held, keeping the last one on screen while the next one loads <!-- 20261116025923-L141.md -->
+
+## 0.73.0
+
+- feat: Gives a chat whose agent made artifacts and no page its Pages, pictures each artifact in Pages' pictures and gallery, and lists the project's other chats' artifacts under each chat's name, in a chat's Pages and the project's <!-- 20261116012831-A99.md -->
+
+## 0.72.0
+
+- feat: Shows a chat's Today and Next on the phone, each lane headed by its member's face and a tap opening a unit's sheet, lets Next show the queues alone on both devices with no legend, and puts the state full screen on a phone turned sideways <!-- 20261116001705-A98.md -->
+
+## 0.71.0
+
+- feat: Says so in both chats when another chat's agent opens a page and it moves there, each line naming the other chat. <!-- 20261116004311-S114.md -->
+
+## 0.70.0
+
+- feat: Tells which chats' agents made artifacts, pictures each artifact's file light and dark, and lists a project's artifacts across its chats, each under its chat. <!-- 20261116001356-S113.md -->
+
+## 0.69.0
+
+- feat: Lets you make a project of a folder from + or the foot of the projects, named and in the colour its agents' avatars take, and change a project's colour from the dot in its Overview <!-- 20261115145912-A94.md -->
+
+## 0.68.0
+
+- feat: Lets you save a running team as a template from its coordinator's menu, the project's own or yours everywhere, for New team to start from. <!-- 20261115085028-A97.md -->
+- feat: Puts a chat's doors and team on its title's line on the phone wherever the screen is wide enough, as when it is turned sideways <!-- 20261115203723-L140.md -->
+
+## 0.67.1
+
+- fix: Takes a call's notification down on the phone once it stops waiting on you, and leaves every other one as Ruddr comes to the front <!-- 20261115160957-L139.md -->
+
+## 0.67.0
+
+- feat: Lets you start a team from a template, the project's own or yours everywhere, or empty, and keep roles and team templates in Roles and teams, each edited where it stands. <!-- 20261115072220-A90.md -->
+- feat: Shows a dot for each unit queued for a member in the team's strip, the one under way filled and one waiting on you in the accent, with its card on a rest and its item in the state on a click <!-- 20261115124252-A92.md -->
+- fix: Shows and saves a role's instructions only in the project they were read for, never in another project's role of the same name <!-- 20261115143831-L138.md -->
+- feat: Tells each phone a call was pushed to once it no longer waits for you, wherever you answered, read or saw what it's about, so its notification can go. <!-- 20261115153758-S112.md -->
+
+## 0.66.1
+
+- fix: Resumes an ended chat on the session it ran last when you send it a message or name it with an @, as a paused one does, and says so when it has no session to resume. <!-- 20261115115347-S111.md -->
+
+## 0.66.0
+
+- fix: Draws no line around the chat's message box as you write in it, as no other message box does <!-- 20261115102427-L134.md -->
+- feat: Keeps a page's settled and withdrawn questions among its threads, under Resolved with what settled them, on the desktop's margin and the phone's sheet <!-- 20261115110743-L135.md -->
+- feat: Lists the units a member's +N stands for in Next as you rest on it, each opening as its block does <!-- 20261115120821-L136.md -->
+- fix: Counts every agent Pause all's hold on the phone stops, members and resting ones too, and those working, as 8 agents (3 working) <!-- 20261115121358-L137.md -->
+
+## 0.65.1
+
+- fix: Names, after a decision's new captures, each screen one option has and another lacks, which the capture bar would draw Missing <!-- 20261115074002-L131.md -->
+
+## 0.65.0
+
+- fix: Glides every list, panel and menu a notch at a time on the mouse wheel, as the chat's thread does <!-- 20261115075803-L132.md -->
+- feat: Brings a deleted note back with the toast's Undo, its delete reaching the server once the toast goes or the app closes <!-- 20261115083413-L133.md -->
+- fix: Keeps no note empty: one you empty goes as you leave it, with its Undo, and none is saved empty <!-- 20261115083413-L133.md -->
+
+## 0.64.0
+
+- feat: Lets a coordinator give a passed unit back to its member with `ruddr unit findings`, as after a land that failed, whose line now says so. <!-- 20261115083628-S110.md -->
+
+## 0.63.0
+
+- feat: Puts the phone's keyboard away once Send sends, the thread following its foot down. <!-- 20261115045959-L129.md -->
+- feat: Moves Pause all from Home's foot on the phone to the machine's sheet, which shows This PC and Remaining at the phone's size with their bars, Hold to pause all at its foot saying how many chats it pauses, and Hold to resume all there while they're paused. <!-- 20261115045959-L129.md -->
+- feat: Lets a phone sheet whose list is longer than it be pulled up by its grab, or by its list from its top, a page's threads to the page under its app bar, and pulled down to rest again, its list fading at its foot meanwhile. <!-- 20261115050953-A96.md -->
+- feat: Starts a new chat with No role on both devices, until you pick one. <!-- 20261115063220-L130.md -->
+
+## 0.62.0
+
+- feat: Gives a chat's head on the phone a second row for its doors, its team's faces at its start and Pages, Threads and Decisions at its end, their words turning into icons when the team is long. <!-- 20261115032256-A95.md -->
+- feat: Moves a chat's Pause on the phone into its ⋮ menu, where it is no easy target beside the name. <!-- 20261115032256-A95.md -->
+- feat: Shows the phone's sheets at its own sizes, rows 48 px high with words at 15 px and icons at 20 px, 20 px in from their sides, their ground running under the phone's bar. <!-- 20261115033504-L128.md -->
+- feat: Titles a chat's ⋮ sheet on the phone with its name and its project, a line parting Delete… from the rest. <!-- 20261115033504-L128.md -->
+- feat: Shows the agent's avatar and role atop the phone's model picker, its tabs 40 px tall. <!-- 20261115033504-L128.md -->
+- feat: Shows a page's question in the phone's sheet on its own ground, inset in the sheet's grey, its head above it. <!-- 20261115033504-L128.md -->
+- feat: Puts a new chat's chips on the phone in a row of their own under its name, at the phone's size. <!-- 20261115033504-L128.md -->
+- feat: Ends a page's threads sheet's title row with the notes' switch on the phone, Threads at its start. <!-- 20261115033504-L128.md -->
+- feat: Starts a new team's chats with the faces New team's sheet showed them with, and its coordinator's chat with the name the sheet gave it. <!-- 20261115054803-S108.md -->
+
+## 0.61.0
+
+- feat: Lets a Codex member run its `ruddr unit` calls, `next`, `show`, `done`, `ask`, `findings` and `pass`, with no approval, by the rule the server writes beside yours as it starts. <!-- 20261115025004-S107.md -->
+- feat: Lets `ruddr unit done`, `ask` and `findings` read their text from `--file`, so a Codex member gives its findings with no approval. <!-- 20261115025004-S107.md -->
+
+## 0.60.0
+
+- feat: Shows your running Claude and Codex agents by repository on a first start and from + → Bring in…, each brought in with the name and face you give it, alone, as another's member or all at once. <!-- 20261115014517-A89b.md -->
+- feat: Says in Bring in and in the chat list how each agent is coming in: stopping where it ran, after its turn, or once you close it there. <!-- 20261115014517-A89b.md -->
+- feat: Opens New chat and Bring in… from +, as a menu on the desktop and a sheet on the phone. <!-- 20261115014517-A89b.md -->
+
+## 0.59.0
+
+- feat: Draws a page thread's light line to what it's on while you rest on its card in the margin. <!-- 20261115020507-L127.md -->
+- feat: Shows a page thread's card you rest on without its message box, which opens once you click into the thread. <!-- 20261115020507-L127.md -->
+- fix: Keeps the card you move to from a page thread's card below it under the pointer, pushing the cards below it down. <!-- 20261115020507-L127.md -->
+- fix: Lays a page's threads out above the margin's Resolved row, so that it covers none of them. <!-- 20261115020507-L127.md -->
+
+## 0.58.0
+
+- feat: Opens a chat's menu from its row's right-click, its header's ⋯ or the phone's ⋮, to rename it, start it fresh with Undo, pause it, archive it or delete it <!-- 20261114234521-A89a.md -->
+- feat: Keeps archived chats at the list's foot and in their project's Overview, each with Reopen <!-- 20261114234521-A89a.md -->
+- feat: Lists what waits on you in a chat newest first in the card beside its row of Needs you. <!-- 20261115005111-L126.md -->
+- feat: Opens a decision from its question on its card in a chat, and from its code on its lines there. <!-- 20261115005111-L126.md -->
+- fix: Drops the "on the question" mark from your notes in a decision's own thread, keeping it on a note on an option or a capture. <!-- 20261115005111-L126.md -->
+
+## 0.57.1
+
+- perf: Holds a working avatar still while another screen covers it, as on the phone under a chat or a page. <!-- 20261114232456-L125.md -->
+
+## 0.57.0
+
+- feat: Draws a team's day as Today and Next on the desktop: a lane an agent, each unit a bar while it was built, reviewed or fixed, a wait on you hatched, a dashed line where you last read it, and each member's queue as blocks right of now; the wheel scrolls back, Ctrl with it zooms, 1 h, 4 h and Today set it, a rest on a bar or a block shows its unit, and a click opens its item. <!-- 20261114223511-A91b.md -->
+
+## 0.56.0
+
+- feat: Adds Pause all and Resume all at the status bar's end and the phone's foot, each pulled by a one-second hold: Pause all first lists what blocks it, else shows each agent's step until all have stopped, and each chat it paused can come back alone with Resume this chat. <!-- 20261114184040-A86.md -->
+- feat: Shows where things stand as one list: features under way over two lines, then fixes, then what's up next, each with a marker saying what it is and where it stands; Done and Flags fold to their counts, and the routine sits as pills at the foot. <!-- 20261114211213-A91a.md -->
+- feat: Keeps what changed new until you read it, by its ✓, a rest of about a second on its row, a click, or Mark all read; opening the state reads nothing, and what you read on one device is read on the other. <!-- 20261114211213-A91a.md -->
+- feat: Opens an item's history in place as a thin timeline, the latest step first, one item at a time. <!-- 20261114211213-A91a.md -->
+
+## 0.55.0
+
+- fix: Shows the chip of an artifact Claude links in its chat, at each publish of it. <!-- 20261114145046-S105.md -->
+- feat: Opens the agents you can mention as you type @ in any box, this chat's team first, then every chat in every project; Up and Down move, Enter or Tab picks, and a pick is a chip that Backspace takes out whole. <!-- 20261114162622-A85.md -->
+- feat: Writes each mention out as `@name (chat N)` for the agent your message goes to, and nowhere else. <!-- 20261114162622-A85.md -->
+- feat: Draws every message's mentions as chips, yours and an agent's, a click opening that agent's chat. <!-- 20261114162622-A85.md -->
+
+## 0.54.0
+
+- fix: Keeps a live page's title as it opens and as it wakes, from sleep or a renderer's end, whichever its site tells first, its title or its address <!-- 20261114170739-L124.md -->
+- feat: Adds Pages to a project's views, after Decisions, on the desktop's Projects and the phone's: every page of its chats in Waiting on you, Answered and Settled, each naming its chat, its row counting those waiting on you <!-- 20261114174249-L121.md -->
+- feat: Starts a chat's agent fresh in the same chat, a new session from its role's instructions, which Undo takes back to the earlier session, and lets a coordinator start a member fresh with `ruddr agent fresh`. <!-- 20261114175422-S101.md -->
+- feat: Archives a chat, a coordinator's members with it, pausing each, and reopens it, resuming each. <!-- 20261114175422-S101.md -->
+- feat: Deletes a chat, any chat, and a coordinator's members with it, leaving its pages, decisions and sessions. <!-- 20261114175422-S101.md -->
+- feat: Reads roles and team templates from the project's repository as well as yours, the project's in place of yours of the same name, and starts a team from a template or saves one from a running team. <!-- 20261114175422-S101.md -->
+- feat: Gives a resumed or relaunched agent its role's instructions as the role's file has them now, as a new chat gets them. <!-- 20261114175422-S101.md -->
+- feat: List a chat's artifacts and every link that went by in its Pages, each group folding past five, a link's × or swipe removing it, and its links under a new page's field <!-- 20261114183415-L118.md -->
+
+## 0.53.0
+
+- feat: Opens every link on the phone as a live page on its own screen, claude.ai's too, its app bar holding its title and site, the count of the chat's open pages, which lists them in a sheet a swipe closes a page from, and ⋯ with the desktop's controls and Open in Chrome. <!-- 20261114132651-A93.md -->
+- feat: Keeps 2 live pages awake on the phone, 1 of them pinned, stops their timers while the app is in the background, and brings each chat's open pages back across a restart. <!-- 20261114132651-A93.md -->
+- feat: Takes Android's Back on a live page back through the site first, then up to the chat's pages, where the app bar's ← goes up at once. <!-- 20261114132651-A93.md -->
+- fix: Keeps the app running on the phone when Android ends the renderer of its web pages: each live page falls asleep in its place, and a page of Ruddr opens again where it stood. <!-- 20261114132651-A93.md -->
+- feat: Keeps the phone's frame on a phone turned sideways and in any window under 600 px wide or 480 px tall: one screen at a time, no rail, the whole width the screen's <!-- 20261114151748-L122.md -->
+- feat: Makes a state item from the units added under it, a fix with --fix, standing where its units stand. <!-- 20261114160905-S102.md -->
+- fix: Keeps an item open while one of its units is dropped and another is still to come. <!-- 20261114160905-S102.md -->
+- feat: Teaches agents the state calls item, next, done, fact and flag, the running ones included. <!-- 20261114160905-S102.md -->
+
+## 0.52.0
+
+- feat: Lists a chat's artifacts and every link that went by in it, once each with when it last did, local ones marked, and keeps a link you remove from its Pages off them until it goes by again. <!-- 20261114121755-S103.md -->
+- fix: Shows a paused chat as paused after a restart, never as exited, and removes the finished terminals hc kept for the chats a restart pauses. <!-- 20261114141310-S104.md -->
+
+## 0.51.0
+
+- feat: Pauses every running agent at once with the server's Pause all, refused while one is blocked on you, and brings back what it stopped with Resume all or its Cancel, each with its session <!-- 20261114093955-S95.md -->
+- feat: Lists your running agents by repository, worktrees and clones under their main folder, each with where it runs and how it stands, and brings one in at once, or as another's member, waiting where it runs until it can come in, across a restart too <!-- 20261114105845-S100.md -->
+
+## 0.50.0
+
+- feat: Keeps a chat's threads, each your message in one reaching its agent tagged with it and the turn it starts answering there, the chat showing the thread's line alone. <!-- 20261114072928-S94.md -->
+- feat: Lets an agent open, answer and resolve a thread of its chat with `ruddr thread open`, `reply` and `resolve`. <!-- 20261114072928-S94.md -->
+- feat: Gives a chat threads of its own: Reply in thread on a message, or the Threads panel's box, starts one; each stands as one line in the chat under what started it, and behind the chat's Threads door its cards wait on you, answered or settled, opening whole as you rest on them, with Resolve and the whole panel, on the desktop and on the phone; a reply in one dots its chat in the list. <!-- 20261114103006-A84.md -->
+- feat: Opens a new page from Ctrl+T, + or the title's list, taking words to search or an address, and searches words you select from the chat's menu, with your search engine <!-- 20261114115917-L119.md -->
+
+## 0.49.0
+
+- feat: Keeps images in a project's notes, pasted or picked by the clip in Notes and the note dialog, shown under a note's words as a message's <!-- 20261114111454-L114.md -->
+
+## 0.48.0
+
+- feat: Shows a chat's pages as a list, with each page's picture on its row, or as a gallery, one button in Pages' head turning them and Pages opening in the style you left it, on the desktop and on the phone apart; each picture in your theme. <!-- 20261114073338-A82.md -->
+- feat: Show a decision its agent withdrew as Withdrawn, with its reason and time, out of Needs you and Not blocking, and take a page it dropped off the pages, its line in the chat naming the questions it took along, until page open brings it back <!-- 20261114094554-A72.md -->
+
+## 0.47.0
+
+- feat: Adds a note from anywhere in Ruddr: the note button on the status bar, or Ctrl+Shift+N, opens a small dialog at the bottom right that files into the project you're in, and Keep or Ctrl+Enter folds it into a notification whose Open shows the note in that project's Notes. <!-- 20261114061024-A88.md -->
+- feat: Styles a note's Markdown in Notes as you write it, as in every message box. <!-- 20261114061024-A88.md -->
+- feat: Keep a chat's web pages as you left them while you're away, as tabs in the panel's head with Back, Reload and ⋯, up to six awake and the rest asleep until you show them, across a Reopen and a restart <!-- 20261114083356-L105.md -->
+- feat: Lands a team's passed units with `ruddr unit land`, checked under the project's guard in a scratch worktree, then committed, pushed and handed to its after-land script as the team's settings say, a failure waking the coordinator. <!-- 20261114084429-S80.md -->
+
+## 0.46.0
+
+- fix: Show a page's note as you rest on its card in the margin exactly as when you click it, its replies with their faces and its Reply box, only the click ringing it <!-- 20261114062820-L116.md -->
+- feat: Resolve a page's thread yourself with the check on its card's head, on the desktop and the phone, the card folding into Resolved until you write in it again <!-- 20261114065235-L117.md -->
+
+## 0.45.0
+
+- feat: Lets an agent open and publish a Markdown file as a page with `ruddr page open` and `ruddr page publish`, drawn as the chat draws Markdown, its first heading its title. <!-- 20261113201754-S93.md -->
+- feat: Pictures each version of a page as it is opened or published, light and dark, and keeps the style of your lists of pages, one for the desktop and one for the phone, for the app to show. <!-- 20261113201754-S93.md -->
+- feat: Loads a chat and its page as your pointer rests on its row, and shows it as a preview in place of yours once it stands still: leaving the row or a key brings yours back, and a click keeps it, opening at once. <!-- 20261114033546-A65.md -->
+- fix: Keep every card in the page margin whole, in two piles at its ends that count the cards they hold out of sight, the card you write in always in sight, a card you rest on moving the others aside, and the wheel over the margin as fast as over the page <!-- 20261114042250-L113.md -->
+- fix: Leave a page or a decision at once with the back arrow in its bar, from its margin, a thread, a note you write or its history, while Escape still goes back one step at a time <!-- 20261114051134-L115.md -->
+
+## 0.44.0
+
+- feat: List paused chats below the idle ones, a chat moving down as you pause it and back as it resumes <!-- 20261114033359-L112.md -->
+
+## 0.43.0
+
+- feat: Runs a coordinator's team through Ruddr with ruddr unit: each unit's brief is a file and its place, status and rounds the server's, a member resting is handed its next, a done goes to its reviewer in a review worktree with its patch applied, findings go straight back, and only a pass, a light unit's done, a question, a block, a third round, a repeat's park or a stall wakes the coordinator, a minute's wakes as one. <!-- 20261113172347-S79.md -->
+- feat: Lists each member's unit in hand, its queue and its context in ruddr agent ls. <!-- 20261113172347-S79.md -->
+- feat: Reads the team's workflow, its lanes, members' reviewers, compaction and stall, from team.yaml beside the roles, again as it changes, keeping the last good one when it can't be read. <!-- 20261113172347-S79.md -->
+- feat: Lets `ruddr unit release` take a parked unit back to its member with its findings, or pass it with `--flag`, its repeat kept as a flag. <!-- 20261113172347-S79.md -->
+- feat: Teaches every agent the ruddr unit calls, the coordinator's, a member's and a reviewer's, in the ruddr skill, which the Claude chats already running take in one relaunch. <!-- 20261113172347-S79.md -->
+- fix: Pauses the chats whose agents a WSL restart, Windows shutting down or logging out, or a lost hc holder stopped, so each resumes on its session with its model and effort, instead of ending them. <!-- 20261114032558-S99.md -->
+
+## 0.42.1
+
+- fix: Draw no line above the message box while where things stand passes under it <!-- 20261114032033-L110.md -->
+
+## 0.42.0
+
+- feat: Teaches the agents that an answer ending in a choice is its decision, their turn ending with `·` alone <!-- 20261114000939-L108.md -->
+- fix: Keep a page's line to a question's element inside the page's view, and the page's scrollbar by the line between them while a question shows whole in its margin <!-- 20261114031210-L109.md -->
+
+## 0.41.0
+
+- feat: Gives a decision in the side panel a back arrow to its chat's decisions, however it opened, from its card, Needs you or the list. <!-- 20261113112457-A79.md -->
+- feat: Takes the side panel up one level on Escape, as its back arrows do, from a question or a focused thread in a page's margin to its cards, from the cards to the page, from a page or a web page to the chat's pages and from a decision to the chat's decisions, and closes it at a list. <!-- 20261113112457-A79.md -->
+- feat: Gives each press of Escape to one thing alone, the last opened of a menu, the chat's state, a page's sheet on the phone and the side panel, after what has the focus, such as a field you are typing an address in or the agent's screen. <!-- 20261113112457-A79.md -->
+- feat: Closes a note you are writing on a page on Escape only while you write in it; once you click away or something covers it, Escape goes up a level and the note keeps its words. <!-- 20261113112457-A79.md -->
+- feat: Takes the phone's Back up the same levels, from a thread in a page's sheet to its list, from a page to the chat's pages and from a decision to the chat's decisions, with the chat put under one that Needs you or a call opens, over a page too. <!-- 20261113112457-A79.md -->
+- feat: Says where a back arrow goes in its tip: Back to the threads, Back to the page, Back to Pages, Back to Decisions. <!-- 20261113112457-A79.md -->
+
+## 0.40.4
+
+- fix: Scroll a site under the touchpad with one pan in its page at a time, each gesture keeping the scroller it started on, as Edge does <!-- 20261114020250-L106.md -->
+
+## 0.40.3
+
+- fix: Draws the line between a page and its margin in every state, a question open whole and the margin's head included <!-- 20261113233250-L102.md -->
+
+## 0.40.2
+
+- fix: Shows a message that wakes a paused agent once, its waiting line folding away as the agent takes it <!-- 20261113115715-A73.md -->
+
+## 0.40.1
+
+- fix: Shows Windows' CPU as busy time, as Process Explorer does, in place of Task Manager's utility <!-- 20261114000338-L107.md -->
+
+## 0.40.0
+
+- feat: Brings Projects to the phone: the open project's views and chats on Home, every project at its foot, and each view as a screen <!-- 20261113224052-A83.md -->
+
+## 0.39.0
+
+- feat: Lists the chats whose agent works at the top of the rail, and moves a chat up once when you send it a message <!-- 20261113213057-L101.md -->
+
+## 0.38.0
+
+- feat: Shows the model and effort a new chat's agent runs on by default, on its third chip and its card, when no role names them. <!-- 20261113211305-A87.md -->
+
+## 0.37.1
+
+- fix: Presses Enter again for a message whose image Claude was still pasting, and shows one that went in joined to a mail as yours, then the mail <!-- 20261113182320-L103.md -->
+
+## 0.37.0
+
+- feat: Draws every text an agent or you wrote as its message does: bold, italic, code and links as words in the chat list, info lines, what an agent does, the state, Needs you, notes, questions, options and calls, a text shown on one line flattened to its first, and never a raw mark. <!-- 20261113200816-A69.md -->
+
+## 0.36.1
+
+- fix: Scrolls a chat's thread up while it has older history, even when what's drawn fits the window, and reads the page before <!-- 20261113190849-L104.md -->
+
+## 0.36.0
+
+- feat: Passes your answer on to the next decision on you where you opened it, a Not blocking one included: a page's next question on the page, the chat's in the chat and the project's in its Decisions view, never another chat's, staying after the last. <!-- 20261113170259-A80.md -->
+
+## 0.35.1
+
+- fix: Shows a chat opened in a long turn from where the turn began, and says why while its history is on its way <!-- 20261113142918-L100.md -->
+
+## 0.35.0
+
+- feat: Lets you pick what a chat's agent runs on: at its idle moment the server compacts its session, then types the agent's own /model and /effort into it, and every later resume keeps what the session runs. <!-- 20261113121905-S85.md -->
+- feat: Names what a chat's agent runs on as you rest on its avatar in the chat's header, its role, agent, model and effort, and opens its card on a click, or a tap on the phone's app bar, where a model or an effort picks what it runs on from its next turn. <!-- 20261113134559-A71.md -->
+- feat: Rings a chat's avatar while a pick waits for its turn's end or its resume, its tip saying what comes and what runs until then, and says in the chat where the pick took, as Opus · high from here. <!-- 20261113134559-A71.md -->
+- feat: Gives a new chat a third chip with what it will run on, its role's model and effort, which opens the same card with Runs on, Claude or Codex, above its rows. <!-- 20261113134559-A71.md -->
+- feat: Names each member's model and effort in the team's strip, in place of Claude or Codex. <!-- 20261113134559-A71.md -->
+
+## 0.34.1
+
+- fix: Names each note's images in its line by their place among the message's, so an agent given several notes with images at once tells which image each one means. <!-- 20261113112942-S97.md -->
+
+## 0.34.0
+
+- feat: Shows a note, a write in a page's thread or a decision's note dimmed under Queued until its agent has it, and till its agent is back while it is paused <!-- 20261113093450-L96.md -->
+
+## 0.33.0
+
+- feat: Holds a page's questions among its threads in one margin beside it, docked and given the window, under a head that says how many there are, Threads opening it and putting it away; those whose element doesn't show where the page is wait at its top, in half of it at the most, where the wheel scrolls them, and resolved threads at its foot. <!-- 20261113074936-A78.md -->
+- feat: Folds every card in a page's margin to its line but the one you focus, and unfolds one over the others as the pointer rests on it, a thread to its last reply and a question to its options or what you answered. <!-- 20261113074936-A78.md -->
+- feat: Opens a page's question whole in its margin, under a head that goes back to the threads and steps to the page's question before or after; on the phone, in the page's sheet, from any door. <!-- 20261113074936-A78.md -->
+- feat: Counts on a page's Threads only what waits on you, in the accent. <!-- 20261113074936-A78.md -->
+- feat: Turns a page's margin to its threads with a new note's field ready on a Ctrl+click on the page, whatever the margin showed. <!-- 20261113074936-A78.md -->
+- feat: Keeps the images of your notes and answers on decisions and pages with their chat's, and gives them to the agent as a message's are, each image's path on its own line after the note's. <!-- 20261113102841-S84.md -->
+
+## 0.32.2
+
+- fix: Shows on a chat's row the line its agent wrote as the server began following it, such as a running agent's line just before a bring-in took it, instead of waiting for the next one. <!-- 20261113090214-S96.md -->
+
+## 0.32.1
+
+- fix: Lets a page's threads take their margin from the page, never the chat, with lines to drag beside it, the wheel over the margin scrolling the page, and one scrollbar at its end <!-- 20261113072452-L95.md -->
+- fix: Folds a decision's pill to its dot, its words in its tip, where its head is too narrow for them <!-- 20261113072452-L95.md -->
+
+## 0.32.0
+
+- feat: Counts each time you open where things stand, with the items you read and the context a question to the agent would have had it read again, and adds `ruddr savings` to read them back by day and by chat. <!-- 20261113075224-S87.md -->
+
+## 0.31.0
+
+- feat: Lists a chat's pages and decisions, and a project's decisions, in three groups, Waiting on you, Answered and Settled, a page standing for its questions and its threads. <!-- 20261113031347-A77.md -->
+- feat: Says on a page's row in Pages what stands it there: its questions, notes to send and threads waiting on you, or what waits on its agent. <!-- 20261113031347-A77.md -->
+- feat: Counts under a chat's Pages a page whose thread has its agent's reply as the last word. <!-- 20261113031347-A77.md -->
+- feat: Folds a project's other pages under one row at the foot of a chat's Pages, and every topic of Settled until you open it. <!-- 20261113031347-A77.md -->
+- fix: Closes What's new after a Reopen while a page's threads take the window, and keeps it moving and up to date there. <!-- 20261113043550-L98.md -->
+- fix: Levels the side panel's head with the chat's header, and the page's or decision's bar under it with the chat's state <!-- 20261113053012-L99.md -->
+- feat: Writes a reply on a page's note, a new note, a decision's note or answer and a question on a block of the state in the chat's own box, Enter sending on the desktop and Shift+Enter starting a new line as in a chat. <!-- 20261113053421-A70.md -->
+- feat: Keeps what you wrote in a page's reply, a new note and a question on the state while the app runs, through Escape and a click elsewhere, until you send it. <!-- 20261113053421-A70.md -->
+- feat: Grows each message box a line at a time as you write, up to ten lines in a chat and six in a thread, then scrolls inside it, the line you write whole at its foot. <!-- 20261113053421-A70.md -->
+- fix: Lets a page's sheet of threads on the phone be swiped down or closed with a tap on the page above it, as the other sheets are <!-- 20261113061038-L97.md -->
+- fix: Loads a chat's messages within a second while the server starts or an agent resumes, however long its transcript. <!-- 20261113072748-S91.md -->
+
+## 0.30.0
+
+- feat: Shows the working line's words without an icon, its timer in the size of a message's time and closer to its Stop. <!-- 20261113032033-L94.md -->
+- feat: Draws Send as an arrow up again, in every box. <!-- 20261113032033-L94.md -->
+- feat: Leaves more room between the last message and the box, in a chat and in a decision's thread. <!-- 20261113032033-L94.md -->
+
+## 0.29.0
+
+- feat: Adds a switch to a page's bar for how your notes reach its agent, together or at once, kept per page, and Send notes, counting what waits, while they go together. <!-- 20261113013317-A68.md -->
+- feat: Shows a note that waits to be sent dimmed in its thread, saying so, with Delete, on the page and on its questions. <!-- 20261113013317-A68.md -->
+- feat: Says on a page's card in the chat and its row in Pages how many of your notes wait to be sent, and counts the page under the chat's Pages. <!-- 20261113013317-A68.md -->
+- feat: Starts a new page with its notes going together, each round reaching its agent in one turn. <!-- 20261113013317-A68.md -->
+- feat: Shows Changes on the phone as the one sheet: All changes grows it to the screen's top, and What's new in Home's ⋮ opens it on the latest changes. <!-- 20261113022417-L93.md -->
+
+## 0.28.0
+
+- feat: Adds Pages and Decisions to a chat's header, each counting what waits on you there and opening its list in the side panel, back where you were when you come from the other. <!-- 20261113001042-A76.md -->
+- feat: Names what the side panel holds in its head, Pages or Decisions, in place of its tabs, and opens a page by its address under Pages. <!-- 20261113001042-A76.md -->
+- feat: Puts Pages and Decisions in a chat's app bar on the phone, each list on a screen of its own, in place of the bar's menu. <!-- 20261113001042-A76.md -->
+
+## 0.27.0
+
+- feat: Takes you back from a decision's code and topic to its card in the chat, ringed, and from a page's title to the message that brought it <!-- 20261112235629-A81.md -->
+- feat: Opens a decision's history from its version, and its commits from Built in once it is built <!-- 20261112235629-A81.md -->
+
+## 0.26.0
+
+- fix: Fixes What's new and Changes showing a change twice, in place of another that came with it. <!-- 20261112230643-A74.md -->
+- fix: Lists every change of a server unit in Changes, where only its last showed. <!-- 20261112230643-A74.md -->
+- feat: Widens What's new and Changes, and the list of what a golden Reopen brings, so fewer changes wrap. <!-- 20261112230643-A74.md -->
+- fix: Reads a chat's past messages again until the server answers, as while it starts, instead of showing only what comes after. <!-- 20261112231328-L90.md -->
+
+## 0.25.0
+
+- feat: Lists what the server runs in What's new and Changes, marked server, once it runs it. <!-- 20261112222858-L86b.md -->
+
+## 0.24.0
+
+- feat: Opens What's new once after a Reopen or a phone update, with what the new build brings. <!-- 20261112211357-L86.md -->
+- feat: Lists every build this device ran and what it brought in Changes, behind the app's name or What's new in Home's ⋮ on the phone. <!-- 20261112211357-L86.md -->
+- feat: Lists what a golden Reopen brings as the pointer rests on it. <!-- 20261112211357-L86.md -->
+
+## 0.23.0
+
+- feat: Orders the chat list by when a chat last had something for you, so a working agent's lines move no row. <!-- 20261112200638-L81.md -->
+
+## 0.22.0
+
+- feat: Says a check's own word, Approve or Done, wherever its answer shows. <!-- 20261112191055-L75.md -->
+- fix: Reads a message another session sends mid-turn as that session's, not yours. <!-- 20261112192552-S88.md -->
+- feat: Lets a page stand for its questions as one row, in Needs you, the card and the Decisions view. <!-- 20261112194045-A67c.md -->
+
+## 0.21.0
+
+- feat: Draws a chat's name bold in the list while its row carries its dot. <!-- 20261112183318-L82.md -->
+
+## 0.20.0
+
+- feat: Lets an agent take back a page or a question it opened by mistake, with `ruddr page drop` and `ruddr decision withdraw`. <!-- 20261112174303-S83.md -->
+- feat: Lets a check name its one answer, such as Approve where Done would mislead, with `--answer`. <!-- 20261112175104-S86.md -->
+- feat: Keeps one chat list across Chats and Projects, so its chats move to their place. <!-- 20261112180501-L80.md -->
+
+## 0.19.1
+
+- fix: Breaks inline code as the words around it, so a long span never runs over the next line. <!-- 20261112152417-L79.md -->
+
+## 0.19.0
+
+- feat: Puts an entry's age after its words in the Needs you card, so Open page ends every row. <!-- 20261112140608-L77.md -->
+
+## 0.18.2
+
+- fix: Quits without crashing after a page was open. <!-- 20261112125722-L76.md -->
+
+## 0.18.1
+
+- fix: Cuts a state's long name short on the line a page's question's thread starts with. <!-- 20261112114950-L73.md -->
+- fix: Keeps the window active when a page takes a click. <!-- 20261112121822-L74.md -->
+
+## 0.18.0
+
+- fix: Lays an expanded decision out at its resting width as its panel opens. <!-- 20261112102705-L71.md -->
+- feat: Holds Needs you as one row per chat, with its questions on hover. <!-- 20261112110450-A67b.md -->
+- feat: Dots a chat only for news that needs you. <!-- 20261112110450-A67b.md -->
+
+## 0.17.0
+
+- feat: Numbers pasted images where they stand in your words. <!-- 20261112071005-A66.md -->
+- fix: Shows a message sent mid-turn once. <!-- 20261112071005-A66.md -->
+- fix: Puts a bubble's pictures side by side when they fit. <!-- 20261112071005-A66.md -->
+- feat: Shows whom a decision waits on, you or its agent. <!-- 20261112085341-A67a.md -->
+- feat: Locks your answer to a decision until its agent replies. <!-- 20261112085341-A67a.md -->
+- feat: Passes on to the next decision waiting on you once you answer. <!-- 20261112085341-A67a.md -->
+
+## 0.16.0
+
+- feat: Drops a state item's steps and its place: a feature or a fix is its title, its members and what it waits on. <!-- 20261112034948-S77.md -->
+- feat: Keeps a page's thread on its newest message when you're at its foot, as the chat does. <!-- 20261112040942-L69.md -->
+- feat: Shows a chat's context as its count alone when its model has no window set. <!-- 20261112043027-L70.md -->
+- feat: Keeps what's done under Done until Clear all. <!-- 20261112051131-L63.md -->
+- fix: Keeps a dropped fact or flag out of the panel. <!-- 20261112051131-L63.md -->
+- fix: Draws a chat's past messages from where each page says its turns stand, reading only the pages the view needs. <!-- 20261112053131-A64.md -->
+- feat: Holds a page's notes until Send notes when its page is set to Together, and delivers them as one. <!-- 20261112053730-S81.md -->
+
+## 0.15.0
+
+- feat: Puts Pause right after the agent's name, apart from Pages, the team and the panel's buttons. <!-- 20261112033208-L68.md -->
+
+## 0.14.1
+
+- fix: Draws a page's web view on whole pixels, so it stays sharp beside its threads. <!-- 20261112030139-L65.md -->
+
+## 0.14.0
+
+- feat: Writes a chat's state as items: features, fixes, up next, facts and flags. <!-- 20261112012427-S75a.md -->
+- fix: Takes a web page's Back, and a page in a project's view, back to the chat's pages. <!-- 20261112014806-L62.md -->
+
+## 0.13.2
+
+- fix: Gives every page in a chat's panel its way back to the chat's pages. <!-- 20261112011551-L60.md -->
+
+## 0.13.1
+
+- fix: Shows what the stream brings as a chat opens in place at once, without the glide. <!-- 20261111232659-A63.md -->
+
+## 0.13.0
+
+- feat: Opens Claude's own question as a decision in Needs you, showing its dialog only when that fails. <!-- 20261111213421-S66.md -->
+
+## 0.12.1
+
+- fix: Brings a session in only once its agent has loaded it, and never one another process holds. <!-- 20261111203149-S70.md -->
+
+## 0.12.0
+
+- feat: Lets you paste or pick images into a message, shows them in its bubble, and brings them back with Up. <!-- 20261111202455-A59.md -->
+
+## 0.11.0
+
+- fix: Keeps a docked page's threads in the margin beside it, widening the panel, and the sheet on the phone alone. <!-- 20261111180802-L57.md -->
+- feat: Carries a message's images to its agent as files, and shows them in the chat. <!-- 20261111185907-S72.md -->
+- feat: Opens a page on the phone full screen, its threads in a sheet. <!-- 20261111190917-L56.md -->
+- feat: Gives each chat its own side panel, found again as you left it. <!-- 20261111194330-A60.md -->
+
+## 0.10.0
+
+- feat: Shows the answer of a job left running in your turn on the page. <!-- 20261111163957-A58.md -->
+- feat: Brings a page's threads up in a sheet when it is docked, keeping the page in sight. <!-- 20261111165019-L55.md -->
+- fix: Leaves the page where it was when you send a note. <!-- 20261111165019-L55.md -->
+- feat: Teaches the quiet skill to change a chat's state only where it changed, in one response. <!-- 20261111174234-S73.md -->
+
+## 0.9.0
+
+- feat: Shows WSL's disk in the Machine panel, its share of C: and its use inside. <!-- 20261111160142-A55.md -->
+
+## 0.8.0
+
+- feat: Starts a note on a page's element with Ctrl+click. <!-- 20261111153955-L54.md -->
+- feat: Draws a page's hover outline lighter. <!-- 20261111153955-L54.md -->
+- fix: Never outlines a change inside another. <!-- 20261111153955-L54.md -->
+- feat: Refuses the calls that speak for the owner to an agent's process. <!-- 20261111154845-S71.md -->
+
+## 0.7.0
+
+- feat: Keeps the element you clicked with a note on a page's question, and shows it in the question's thread. <!-- 20261111152512-A53.md -->
+- feat: Names a finished job's call on its notice to the agent. <!-- 20261111152830-S69.md -->
+- feat: Lets a job an agent left running in your turn answer you. <!-- 20261111152830-S69.md -->
+
+## 0.6.0
+
+- perf: Steps working avatars 20 times a second, and holds them still while the window isn't focused. <!-- 20261111145158-L53.md -->
+- feat: Lets an agent reach any chat by its number, as itself, with `ruddr agent send chat:<n>`. <!-- 20261111145959-S68.md -->
+
+## 0.5.0
+
+- feat: Reads a brought-in session's history as yours. <!-- 20261111143359-A57.md -->
+- feat: Shows a message a run opens as Markdown. <!-- 20261111143359-A57.md -->
+- feat: Draws hc's paths as files. <!-- 20261111143359-A57.md -->
+- fix: Leaves out the lines of keys pressed on an agent's screen. <!-- 20261111143359-A57.md -->
+- feat: Lets a coordinator detach a member into a chat of its own, with `ruddr agent detach`. <!-- 20261111143959-S67.md -->
+- fix: Takes members only from the coordinator's own project. <!-- 20261111143959-S67.md -->
+
+## 0.4.0
+
+- feat: Shows the working line alone, in the run's style, with its time at the right and a stop before it. <!-- 20261111130706-A56.md -->
+- feat: Opens any page by its address in the side panel, an artifact's line and a message's links among them. <!-- 20261111132715-L52.md -->
+
+## 0.3.0
+
+- feat: Moves a page's note outline only once the pointer rests, gliding to the next element. <!-- 20261111042256-A51.md -->
+- feat: Shows a page's notes as threads beside it, each card level with its element. <!-- 20261111113816-L47.md -->
+- feat: Reopens to the view as it stood, a page at its state and scroll. <!-- 20261111115949-A54.md -->
+- feat: Marks a page's thread while it holds a reply you haven't read. <!-- 20261111121550-L51.md -->
+
+## 0.2.0
+
+- feat: Opens a chat's pages from its header, listed in the side panel. <!-- 20261111030630-L48.md -->
+- feat: Draws the Reopen button in gold. <!-- 20261111032349-L49.md -->
+- feat: Draws the team button without a ground. <!-- 20261111032349-L49.md -->
+- fix: Draws an avatar's rise smoothly on Windows. <!-- 20261111035846-A50.md -->
+- feat: Keeps a settled decision as a card, shrunk to its question and Settled. <!-- 20261111040342-L50.md -->
+
+## 0.1.0
+
+The first install of Ruddr.

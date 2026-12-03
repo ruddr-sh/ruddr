@@ -6,7 +6,8 @@ import 'package:test/test.dart';
 /// The tool, compiled once for every run.
 late String tool;
 
-/// A scratch git repository with an empty `changelog.d`, where the tool runs.
+/// A scratch git repository on a `projects` branch, with an empty
+/// `changelog.d`, where the tool runs.
 late Directory repo;
 
 void main() {
@@ -27,7 +28,7 @@ void main() {
   setUp(() async {
     repo = await Directory.systemTemp.createTemp('changelog-repo-');
     addTearDown(() => repo.delete(recursive: true));
-    await git(['init', '--quiet']);
+    await git(['init', '--quiet', '--initial-branch=projects']);
     write('changelog.d/README.md', '# Changelog.d\n');
   });
 
@@ -180,58 +181,239 @@ void main() {
     });
   });
 
-  group(
-    'Given a changelog with version 1, and entry files for L80 and L81,',
-    () {
-      setUp(() {
-        write('CHANGELOG.md', '# Changelog\n\n## 1\n\n- feat: Adds A.\n');
-        write('changelog.d/20261111090000-L80.md', '- feat: Adds B.\n');
-        write('changelog.d/20261112100000-L81.md', '- fix: Fixes C.\n');
+  group('Given a changelog with 0.1.0, the app at 1.0.0+1 on 2 commits, '
+      'and entry files for L80, a feat, and L81, a fix,', () {
+    setUp(() async {
+      write('CHANGELOG.md', '# Changelog\n\n## 0.1.0\n\n$adds79\n');
+      write('ruddr_flutter/pubspec.yaml', 'name: app\nversion: 1.0.0+1\n');
+      await commit(at: '2026-11-11T08:00:00Z');
+      write('changelog.d/20261111090000-L80.md', '- feat: Adds B.\n');
+      write('changelog.d/20261112100000-L81.md', '- fix: Fixes C.\n');
+      await commit(at: '2026-11-12T10:00:00Z');
+    });
+
+    group('when they are collected with no version,', () {
+      late ProcessResult result;
+
+      setUp(() async {
+        result = await changelog(['collect']);
       });
 
-      group('when they are collected as version 2,', () {
-        setUp(() async {
-          await changelog(['collect', '--version', '2']);
-        });
-
-        test('then the changelog gains version 2 above version 1.', () {
+      test(
+        'then the changelog gains 0.2.0 above 0.1.0, each entry naming its file.',
+        () {
           expect(
             read('CHANGELOG.md'),
             '# Changelog\n\n'
-            '## 2\n\n- feat: Adds B.\n- fix: Fixes C.\n\n'
-            '## 1\n\n- feat: Adds A.\n',
+            '## 0.2.0\n\n'
+            '- feat: Adds B. <!-- 20261111090000-L80.md -->\n'
+            '- fix: Fixes C. <!-- 20261112100000-L81.md -->\n\n'
+            '## 0.1.0\n\n$adds79\n',
           );
+        },
+      );
+
+      test('then the entry files are gone.', () {
+        expect(entryFiles(), isEmpty);
+      });
+
+      test('then collect prints the version 0.2.0 and the build number 2.', () {
+        expect(result.stdout, '0.2.0+2\n');
+      });
+
+      test('then the app\'s pubspec stays at 1.0.0+1.', () {
+        expect(
+          read('ruddr_flutter/pubspec.yaml'),
+          'name: app\nversion: 1.0.0+1\n',
+        );
+      });
+    });
+
+    group('when they are collected as 0.1.0,', () {
+      late ProcessResult result;
+
+      setUp(() async {
+        result = await changelog(['collect', '--version', '0.1.0']);
+      });
+
+      test('then collect refuses the version it has.', () {
+        expect(result.exitCode, 1);
+        expect(
+          result.stderr,
+          'CHANGELOG.md already has a "## 0.1.0" section.\n',
+        );
+      });
+
+      test('then the changelog is as it was.', () {
+        expect(read('CHANGELOG.md'), '# Changelog\n\n## 0.1.0\n\n$adds79\n');
+      });
+
+      test('then the entry files stay.', () {
+        expect(entryFiles(), [
+          '20261111090000-L80.md',
+          '20261112100000-L81.md',
+        ]);
+      });
+    });
+  });
+
+  group('Given a changelog with 0.1.0, the app at 1.0.0+1, '
+      'and entry files for L80 and L81, both fixes,', () {
+    setUp(() async {
+      write('CHANGELOG.md', '# Changelog\n\n## 0.1.0\n\n$adds79\n');
+      write('ruddr_flutter/pubspec.yaml', 'name: app\nversion: 1.0.0+1\n');
+      write('changelog.d/20261111090000-L80.md', '- fix: Fixes B.\n');
+      write('changelog.d/20261112100000-L81.md', '- perf: Speeds up C.\n');
+      await commit(at: '2026-11-12T10:00:00Z');
+    });
+
+    test(
+      'when they are collected with no version, '
+      'then collect prints the version 0.1.1 and the build number 1.',
+      () async {
+        final result = await changelog(['collect']);
+
+        expect(result.stdout, '0.1.1+1\n');
+      },
+    );
+  });
+
+  group(
+    'Given a changelog with 0.1.0, and an entry file for L80, a breaking feat,',
+    () {
+      setUp(() async {
+        write('CHANGELOG.md', '# Changelog\n\n## 0.1.0\n\n$adds79\n');
+        write('ruddr_flutter/pubspec.yaml', 'name: app\nversion: 1.0.0+1\n');
+        write(
+          'changelog.d/20261111090000-L80.md',
+          '- feat: BREAKING. Removes B.\n',
+        );
+        await commit(at: '2026-11-12T10:00:00Z');
+      });
+
+      test('when it is collected with no version, '
+          'then the changelog gains 0.2.0, under 1.0.0.', () async {
+        await changelog(['collect']);
+
+        expect(read('CHANGELOG.md'), startsWith('# Changelog\n\n## 0.2.0\n'));
+      });
+    },
+  );
+
+  group(
+    "Given the app at 1.0.0+1, its first install at a commit with no entry, L80's feat and L81's fix landed after it, its second install at S89's feat, its third at L82's fix, and L83's feat landed after the third,",
+    () {
+      late String installs;
+
+      setUp(() async {
+        write('ruddr_flutter/pubspec.yaml', 'name: app\nversion: 1.0.0+1\n');
+        write('ruddr_flutter/lib/a.dart', '');
+        await commit(at: '2026-11-12T09:00:00Z');
+        final first = await headCommit();
+        write('ruddr_flutter/lib/b.dart', '');
+        write('changelog.d/20261112100000-L80.md', '- feat: Adds B.\n');
+        await commit(at: '2026-11-12T10:00:00Z');
+        write('ruddr_flutter/lib/c.dart', '');
+        write('changelog.d/20261112110000-L81.md', '- fix: Fixes C.\n');
+        await commit(at: '2026-11-12T11:00:00Z');
+        write('ruddr_server/lib/d.dart', '');
+        write('changelog.d/20261112120000-S89.md', '- feat: Adds D.\n');
+        await commit(at: '2026-11-12T12:00:00Z');
+        final second = await headCommit();
+        write('ruddr_flutter/lib/e.dart', '');
+        write('changelog.d/20261112130000-L82.md', '- fix: Fixes E.\n');
+        await commit(at: '2026-11-12T13:00:00Z');
+        final third = await headCommit();
+        write('ruddr_flutter/lib/f.dart', '');
+        write('changelog.d/20261112140000-L83.md', '- feat: Adds F.\n');
+        await commit(at: '2026-11-12T14:00:00Z');
+        installs = '${repo.path}/installs.txt';
+        File(installs).writeAsStringSync(
+          '$first 2026-11-12T09:30:00Z v1\n'
+          '$second 2026-11-12T12:30:00Z v2\n'
+          '$third 2026-11-12T13:30:00Z v3\n',
+        );
+      });
+
+      group('when the changelog is rebuilt from the installs,', () {
+        setUp(() async {
+          await changelog(['rebuild', '--installs', installs]);
         });
 
-        test('then the entry files are gone.', () {
-          expect(entryFiles(), isEmpty);
+        test(
+          "then it holds 0.2.1, 0.2.0 and 0.1.0, the newest first, the first install's naming it.",
+          () {
+            expect(
+              read('CHANGELOG.md'),
+              '# Changelog\n\n'
+              '## 0.2.1\n\n'
+              '- fix: Fixes E. <!-- 20261112130000-L82.md -->\n\n'
+              '## 0.2.0\n\n'
+              '- feat: Adds B. <!-- 20261112100000-L80.md -->\n'
+              '- fix: Fixes C. <!-- 20261112110000-L81.md -->\n'
+              '- feat: Adds D. <!-- 20261112120000-S89.md -->\n\n'
+              '## 0.1.0\n\n'
+              'The first install of Ruddr.\n',
+            );
+          },
+        );
+
+        test('then L83\'s file alone stays pending.', () {
+          expect(entryFiles(), ['20261112140000-L83.md']);
+        });
+
+        test('then the app\'s pubspec is stamped 0.2.1, build 6.', () {
+          expect(
+            read('ruddr_flutter/pubspec.yaml'),
+            contains('version: 0.2.1+6\n'),
+          );
         });
       });
 
-      group('when they are collected as version 1,', () {
+      group('when the changelog is rebuilt and the app\'s entries baked,', () {
         late ProcessResult result;
 
         setUp(() async {
-          result = await changelog(['collect', '--version', '1']);
+          await changelog(['rebuild', '--installs', installs]);
+          result = await changelog(['bake', '--for', 'app']);
         });
 
-        test('then collect refuses the version it has.', () {
-          expect(result.exitCode, 1);
-          expect(result.stderr, 'CHANGELOG.md already has a "## 1" section.\n');
-        });
+        test(
+          "then they are the pending L83's, with no version, and those of 0.2.1 and 0.2.0, each with its own, the newest landing first.",
+          () {
+            expect(
+              [
+                for (final entry in baked(result))
+                  '${entry['unit']} ${entry['version']}',
+              ],
+              ['L83 null', 'L82 0.2.1', 'L81 0.2.0', 'L80 0.2.0'],
+            );
+          },
+        );
 
-        test('then the changelog is as it was.', () {
+        test('then a folded entry keeps its landing\'s time.', () {
           expect(
-            read('CHANGELOG.md'),
-            '# Changelog\n\n## 1\n\n- feat: Adds A.\n',
+            baked(result)[1],
+            containsPair('at', '2026-11-12T13:00:00.000Z'),
           );
         });
+      });
 
-        test('then the entry files stay.', () {
-          expect(entryFiles(), [
-            '20261111090000-L80.md',
-            '20261112100000-L81.md',
-          ]);
+      group('when the changelog is rebuilt twice,', () {
+        late ProcessResult result;
+
+        setUp(() async {
+          await changelog(['rebuild', '--installs', installs]);
+          result = await changelog(['rebuild', '--installs', installs]);
+        });
+
+        test('then the second refuses, the changelog having versions.', () {
+          expect(result.exitCode, 1);
+          expect(
+            result.stderr,
+            'CHANGELOG.md has versions already: rebuild runs once, before '
+            'any.\n',
+          );
         });
       });
     },
@@ -287,6 +469,7 @@ void main() {
             'commit': head.stdout.toString().trim(),
             'at': '2026-11-12T13:00:00.000Z',
             'only': null,
+            'version': null,
           },
           containsPair('unit', 'L80'),
         ]);
@@ -314,6 +497,7 @@ void main() {
         'commit': null,
         'at': null,
         'only': null,
+        'version': null,
       });
     });
   });
@@ -473,3 +657,10 @@ List<Map<String, Object?>> baked(ProcessResult result) => [
 List<Object?> units(ProcessResult result) => [
   for (final entry in baked(result)) entry['unit'],
 ];
+
+/// 0.1.0's one entry, as a changelog names its file.
+const adds79 = '- feat: Adds A. <!-- 20261111080000-L79.md -->';
+
+/// The commit [repo] is at.
+Future<String> headCommit() async =>
+    (await git(['rev-parse', 'HEAD'])).stdout.toString().trim();
