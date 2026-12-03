@@ -134,7 +134,9 @@ DateTime entryTime(Object? timestamp) =>
     (timestamp is String ? DateTime.tryParse(timestamp)?.toUtc() : null) ??
     DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
 
-/// A chat item with the flags the adapters rarely set.
+/// A chat item with the flags the adapters rarely set: the one maker of
+/// the items an agent's transcript holds, each marked as its transcript's
+/// (S242; [ChatItem.fromTranscript]), which Ruddr's own lines never are.
 ChatItem chatItem({
   required String id,
   required ChatItemKind kind,
@@ -183,6 +185,7 @@ ChatItem chatItem({
   stateBlock: stateBlock,
   ruddrResume: ruddrResume,
   at: at,
+  fromTranscript: true,
 );
 
 /// A message another agent sent through hc (SPEC §9.4): the terminal that

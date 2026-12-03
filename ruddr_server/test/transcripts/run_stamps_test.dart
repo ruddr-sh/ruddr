@@ -9,8 +9,9 @@ import 'package:test/test.dart';
 /// alone, in its order. Your message, Ruddr's resume prompt and the
 /// transcript's compaction bound a run, and every other line the thread
 /// draws is a place, the agent's words too; what Ruddr adds to a chat is
-/// none of a run's, wherever it stands. A page's run is read back from the
-/// transcript's items before it, to the newest bound.
+/// none of a run's, wherever it stands, as each line was marked when it
+/// was made (S242). A page's run is read back from the transcript's items
+/// before it, to the newest bound.
 void main() {
   test(
     'Given your message, two calls with an output and the agent\'s words; another agent\'s mail, a call, its words, a second mail, a call and its words; a compaction, a third mail, a call and its words; the notice of your first call\'s job and the agent\'s words; a fourth mail, then Ruddr\'s resume, a call and the agent\'s words, '
@@ -73,8 +74,8 @@ void main() {
   );
 
   test(
-    'Given the calls c1 and c2, with Ruddr\'s own lines among them: a decision\'s card, its answer\'s notice, a page\'s move and a thread\'s line, '
-    'when they are stamped from the chat\'s start, Ruddr\'s lines named, '
+    'Given the calls c1 and c2, with Ruddr\'s own lines among them, each as its maker marked it: a decision\'s card, its answer\'s notice, a page\'s move and a thread\'s line, '
+    'when they are stamped from the chat\'s start, '
     'then c1 and c2 are c1\'s run at 0 and 1, and Ruddr\'s lines in none.',
     () {
       final items = [
@@ -86,10 +87,7 @@ void main() {
         _item(ChatItemKind.toolCall, 'c2', 6),
       ];
 
-      final stamped = RunStamper(
-        noRun,
-        recorded: {'decision:1', 'answer:1', 'page:1:move', 'thread:1'},
-      ).stampAll(items);
+      final stamped = RunStamper(noRun).stampAll(items);
 
       expect(
         [for (final item in stamped) (item.id, item.runId, item.runAt)],
@@ -106,8 +104,8 @@ void main() {
   );
 
   test(
-    'Given the calls c1 and c2, and between them a usage limit\'s line under the id of the agent\'s words w1, carrying their stamp, c1\'s run at 1, '
-    'when they are stamped from the chat\'s start, the limit\'s line named as Ruddr\'s, '
+    'Given the calls c1 and c2, and between them a usage limit\'s line, Ruddr\'s own, under the id of the agent\'s words w1, carrying their stamp, c1\'s run at 1, '
+    'when they are stamped from the chat\'s start, '
     'then the limit\'s line keeps that place, and c2 takes the next, 2.',
     () {
       final items = [
@@ -120,7 +118,7 @@ void main() {
         _item(ChatItemKind.toolCall, 'c2', 3),
       ];
 
-      final stamped = RunStamper(noRun, recorded: {'w1'}).stampAll(items);
+      final stamped = RunStamper(noRun).stampAll(items);
 
       expect(
         [for (final item in stamped) (item.id, item.runId, item.runAt)],
@@ -212,7 +210,7 @@ void main() {
         final transcript = _transcript(random);
         final expected = _Runs.of(transcript);
         final lines = _ruddrLines(random, transcript.length);
-        final recorded = {for (final line in lines) line.id};
+        final ruddrs = {for (final line in lines) line.id};
         final mixes = [
           _mixed(random, transcript, lines),
           _mixed(random, transcript, [
@@ -225,17 +223,14 @@ void main() {
             '${[for (final item in transcript) _shown(item)].join(', ')}';
 
         for (final mixed in mixes) {
-          final stamped = RunStamper(
-            noRun,
-            recorded: recorded,
-          ).stampAll(mixed);
+          final stamped = RunStamper(noRun).stampAll(mixed);
           expect(
             [
               for (final item in stamped) (item.id, item.runId, item.runAt),
             ],
             [
               for (final item in mixed)
-                if (recorded.contains(item.id))
+                if (ruddrs.contains(item.id))
                   (item.id, null, null)
                 else
                   (
@@ -284,8 +279,13 @@ void main() {
 }
 
 /// [kind]'s item [id] at [minute] past 10:00 on 28 November, the
-/// transcript's.
-ChatItem _item(ChatItemKind kind, String id, int minute) => ChatItem(
+/// transcript's, marked so as its adapters mark it (S242).
+ChatItem _item(ChatItemKind kind, String id, int minute) =>
+    _line(kind, id, minute).copyWith(fromTranscript: true);
+
+/// [kind]'s line [id] at [minute] past 10:00 on 28 November, as Ruddr makes
+/// its own: unmarked.
+ChatItem _line(ChatItemKind kind, String id, int minute) => ChatItem(
   id: id,
   kind: kind,
   toolCallId: kind == ChatItemKind.toolCall ? id : null,
@@ -301,24 +301,24 @@ enum _RuddrKind { card, answer, move, thread, paused, limit }
 
 /// Ruddr's own line of [kind], [id], at [minute].
 ChatItem _ruddrs(_RuddrKind kind, String id, int minute) => switch (kind) {
-  _RuddrKind.card => _item(
+  _RuddrKind.card => _line(
     ChatItemKind.decisionCard,
     id,
     minute,
   ).copyWith(decisionId: 1),
   // An answer's information line, a notice as the transcript's are (S182).
-  _RuddrKind.answer => _item(ChatItemKind.notice, id, minute),
-  _RuddrKind.move => _item(ChatItemKind.pageLine, id, minute).copyWith(
+  _RuddrKind.answer => _line(ChatItemKind.notice, id, minute),
+  _RuddrKind.move => _line(ChatItemKind.pageLine, id, minute).copyWith(
     pageId: 1,
     pageEntry: PageEntry(kind: PageEntryKind.move, at: _at(minute)),
   ),
-  _RuddrKind.thread => _item(
+  _RuddrKind.thread => _line(
     ChatItemKind.threadLine,
     id,
     minute,
   ).copyWith(threadId: 1),
-  _RuddrKind.paused => _item(ChatItemKind.paused, id, minute),
-  _RuddrKind.limit => _item(ChatItemKind.notice, id, minute),
+  _RuddrKind.paused => _line(ChatItemKind.paused, id, minute),
+  _RuddrKind.limit => _line(ChatItemKind.notice, id, minute),
 };
 
 /// A made-up transcript of 0 to 20 items, each drawn by the thread or not.

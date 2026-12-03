@@ -705,12 +705,12 @@ enum _RunPart {
   starts,
 }
 
-/// Whether [item] is one of Ruddr's own lines, as [recorded], the ids of
-/// the chat's recorded lines, tells it (S238): what a run's stamps, a
-/// fill's rests and its skip over a run's middle (A171) all ask, this test
-/// alone.
-bool isRuddrs(ChatItem item, Set<String> recorded) =>
-    recorded.contains(item.id);
+/// Whether [item] is one of Ruddr's own lines (S238), as it was marked
+/// when it was made (S242; [ChatItem.fromTranscript]): what a run's
+/// stamps, a fill's rests and its skip over a run's middle (A171) all ask,
+/// this test alone, never a set of what its chat holds now, which a page
+/// moved to another chat leaves.
+bool isRuddrs(ChatItem item) => item.fromTranscript != true;
 
 /// What [item], the transcript's, is to a run's stamps.
 _RunPart _partOf(ChatItem item) {
@@ -796,21 +796,19 @@ final class RunReader {
 /// where [run] is open: each place with its run's id and its place in it
 /// from 0, a rest at the place of the first line it stands for, by the
 /// stamp it carries; any other item with none. The transcript's items
-/// alone count. Ruddr's own lines, [recorded] by their ids, are none of a
-/// run's, but one that stands under a transcript line's id, which carries
-/// that line's stamp (S204, a usage limit's line), as that line's place.
+/// alone count. Ruddr's own lines, as each is marked ([isRuddrs]), are
+/// none of a run's, but one that stands under a transcript line's id,
+/// which carries that line's stamp (S204, a usage limit's line), as that
+/// line's place.
 /// One taken again by its id, as an item the live tail brings anew, keeps
 /// the place it had, and moves nothing.
 final class RunStamper {
   /// A stamper whose items begin where [run] is open; with none told, its
   /// places are untold until a run's bound.
-  RunStamper(OpenRun? run, {this.recorded = const {}})
+  RunStamper(OpenRun? run)
     : _untold = run == null,
       _id = run?.id,
       _at = run?.at ?? 0;
-
-  /// The ids of Ruddr's own lines among the items.
-  final Set<String> recorded;
 
   bool _untold;
   String? _id;
@@ -835,7 +833,7 @@ final class RunStamper {
   ];
 
   ({String id, int at})? _take(ChatItem item) {
-    final part = isRuddrs(item, recorded)
+    final part = isRuddrs(item)
         ? (item.runAt == null ? _RunPart.none : _RunPart.place)
         : _partOf(item);
     switch (part) {

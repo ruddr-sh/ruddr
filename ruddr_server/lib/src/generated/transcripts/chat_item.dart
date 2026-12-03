@@ -73,6 +73,7 @@ abstract class ChatItem
     this.subscriptionLine,
     this.lostConnection,
     this.failureCause,
+    this.fromTranscript,
     this.threadId,
     this.failure,
     this.lead,
@@ -127,6 +128,7 @@ abstract class ChatItem
     _iu9wy5q0.SubscriptionLine? subscriptionLine,
     _i7d996wz.LostConnectionLine? lostConnection,
     _ip0x67ji.InterruptionCause? failureCause,
+    bool? fromTranscript,
     int? threadId,
     String? failure,
     _i22l2xzg.ChatPageLead? lead,
@@ -236,6 +238,9 @@ abstract class ChatItem
           : _ip0x67ji.InterruptionCause.fromJson(
               (jsonSerialization['failureCause'] as String),
             ),
+      fromTranscript: jsonSerialization['fromTranscript'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['fromTranscript']),
       threadId: jsonSerialization['threadId'] as int?,
       failure: jsonSerialization['failure'] as String?,
       lead: jsonSerialization['lead'] == null
@@ -432,6 +437,14 @@ abstract class ChatItem
   /// lostConnection line stands for (S244); null for any other item.
   _ip0x67ji.InterruptionCause? failureCause;
 
+  /// True for an item its agent's transcript made (S242): set by the one
+  /// maker of the vendor adapters' items and by a fill's rests, which
+  /// stand for its lines; null for each of Ruddr's own lines, whatever
+  /// makes them, the server's records, their live lines and what it holds
+  /// for the agent. Its own, never a set of what the chat holds now: a
+  /// run's stamps read it ([isRuddrs]).
+  bool? fromTranscript;
+
   /// The chat's thread it is in (S94; threads.md), by its row's id: your
   /// message tagged with it, the turn that message started, or its
   /// agent's reply there. The chat's pages leave these out and the
@@ -515,6 +528,7 @@ abstract class ChatItem
     _i7d996wz.LostConnectionLine? lostConnection =
         const _UndefinedChatItem$lostConnection(),
     _ip0x67ji.InterruptionCause? failureCause,
+    bool? fromTranscript,
     int? threadId,
     String? failure,
     _i22l2xzg.ChatPageLead? lead = const _UndefinedChatItem$lead(),
@@ -572,6 +586,7 @@ abstract class ChatItem
         'subscriptionLine': subscriptionLine?.toJson(),
       if (lostConnection != null) 'lostConnection': lostConnection?.toJson(),
       if (failureCause != null) 'failureCause': failureCause?.toJson(),
+      if (fromTranscript != null) 'fromTranscript': fromTranscript,
       if (threadId != null) 'threadId': threadId,
       if (failure != null) 'failure': failure,
       if (lead != null) 'lead': lead?.toJson(),
@@ -728,6 +743,7 @@ class _ChatItemImpl extends ChatItem {
     _iu9wy5q0.SubscriptionLine? subscriptionLine,
     _i7d996wz.LostConnectionLine? lostConnection,
     _ip0x67ji.InterruptionCause? failureCause,
+    bool? fromTranscript,
     int? threadId,
     String? failure,
     _i22l2xzg.ChatPageLead? lead,
@@ -780,6 +796,7 @@ class _ChatItemImpl extends ChatItem {
          subscriptionLine: subscriptionLine,
          lostConnection: lostConnection,
          failureCause: failureCause,
+         fromTranscript: fromTranscript,
          threadId: threadId,
          failure: failure,
          lead: lead,
@@ -840,6 +857,7 @@ class _ChatItemImpl extends ChatItem {
     _i7d996wz.LostConnectionLine? lostConnection =
         const _UndefinedChatItem$lostConnection(),
     Object? failureCause = _Undefined,
+    Object? fromTranscript = _Undefined,
     Object? threadId = _Undefined,
     Object? failure = _Undefined,
     _i22l2xzg.ChatPageLead? lead = const _UndefinedChatItem$lead(),
@@ -923,6 +941,9 @@ class _ChatItemImpl extends ChatItem {
       failureCause: failureCause is _ip0x67ji.InterruptionCause?
           ? failureCause
           : this.failureCause,
+      fromTranscript: fromTranscript is bool?
+          ? fromTranscript
+          : this.fromTranscript,
       threadId: threadId is int? ? threadId : this.threadId,
       failure: failure is String? ? failure : this.failure,
       lead: lead is _is.UndefinedSentinel ? this.lead?.copyWith() : lead,

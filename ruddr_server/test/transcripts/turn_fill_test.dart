@@ -9,7 +9,8 @@ import 'package:test/test.dart';
 /// through a chat's model don't reach (test/chats/chat_fill_test.dart).
 void main() {
   /// [kind]'s item [id] at [minute] past 10:00 on 27 November, with [text]
-  /// and [messageId].
+  /// and [messageId], the transcript's, marked so as its adapters mark it
+  /// (S242).
   ChatItem item(
     ChatItemKind kind,
     String id,
@@ -26,6 +27,7 @@ void main() {
     running: false,
     queued: false,
     at: DateTime.utc(2026, 11, 27, 10, minute),
+    fromTranscript: true,
   );
 
   ChatItem yours(String id, int minute) =>
@@ -342,6 +344,7 @@ void main() {
             wholeAt: 'p2',
             lead: ChatPageLead(yours: true, turnEnded: false, yourCalls: []),
             at: DateTime.utc(2026, 11, 27, 10, 1),
+            fromTranscript: true,
           ),
           from: 'p2',
         ),

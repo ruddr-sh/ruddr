@@ -95,11 +95,7 @@ final class ChatModels {
 
   /// The reads under way, and the one waiting behind each, by what they
   /// read.
-  final _turns =
-      <
-        int,
-        _Reads<({ChatTurn turn, int? serial, int told, Set<String> recorded})>
-      >{};
+  final _turns = <int, _Reads<({ChatTurn turn, int? serial, int told})>>{};
   final _maps = <int, _Reads<ChatMap>>{};
   final _screens = <int, _Reads<String?>>{};
   final _decisionReads = <int, _Reads<ChatDecision?>>{};
@@ -504,7 +500,7 @@ final class ChatModels {
       // it's read, before any line told after it, for a device's stream
       // alone: `chat.model`'s one read follows nothing.
       if (_wanted(chatId)) {
-        _stampers[chatId] = _LiveRuns(read.turn, recorded: read.recorded);
+        _stampers[chatId] = _LiveRuns(read.turn);
       }
       return read;
     }, this)).next();
@@ -519,7 +515,7 @@ final class ChatModels {
         turn: turn.copyWith(
           items: [
             for (final item in turn.items) cut(item),
-            ...(_stampers[chatId]?.take(queued, recorded: true) ?? queued),
+            ...(_stampers[chatId]?.take(queued) ?? queued),
           ],
         ),
         serial: read.value.serial,
@@ -676,7 +672,7 @@ final class ChatModels {
     _publish(
       _Items(
         chatId,
-        _stampedLive(chatId, items, removed: removed, recorded: told == null),
+        _stampedLive(chatId, items, removed: removed),
         removed,
         pulled,
         told: told,
@@ -685,9 +681,9 @@ final class ChatModels {
     _mapMoved(chatId);
   }
 
-  /// [items], chat [chatId]'s live lines, its tail's, or the server's
-  /// [recorded] ones, each line of a run with its run and its place there
-  /// as its pages will hold it (S238; [_LiveRuns]), after those the lines
+  /// [items], chat [chatId]'s live lines, its tail's or Ruddr's own, each
+  /// line of a run with its run and its place there as its pages will hold
+  /// it (S238; [_LiveRuns]), after those the lines
   /// told before them whose places they moved; those [removed] go. As they
   /// came while no device holds the chat, whose stamper goes till its next
   /// turn is read.
@@ -695,7 +691,6 @@ final class ChatModels {
     int chatId,
     List<ChatItem> items, {
     required List<String> removed,
-    required bool recorded,
   }) {
     if (!_wanted(chatId)) {
       _stampers.remove(chatId);
@@ -704,7 +699,7 @@ final class ChatModels {
     final runs = _stampers[chatId];
     if (runs == null) return items;
     runs.remove(removed);
-    return runs.take(items, recorded: recorded);
+    return runs.take(items);
   }
 
   /// Lets go of the stampers of the chats no device holds now (S238).
@@ -1473,89 +1468,94 @@ final class _Reads<T> {
 /// A chat's live lines' runs (S238), stamped as its pages will stamp them:
 /// from its transcript's items alone, its turn's then its tail's, in their
 /// order, from where its turn's lead says the run is open. Ruddr's own
-/// lines are none of a run's, whenever they come, but one under a
-/// transcript line's id, which carries that line's stamp. A line told
-/// again by its id keeps its place; one its tail takes back, or brings
-/// anew, has the lines after it told again where their places moved.
+/// lines, as each is marked ([isRuddrs]; S242), are none of a run's,
+/// whenever they come, but one under a transcript line's id, which carries
+/// that line's stamp. A line told again by its id keeps its place; one its
+/// tail takes back, or brings anew, has the lines after it told again
+/// where their places moved.
 final class _LiveRuns {
-  _LiveRuns(ChatTurn turn, {required Set<String> recorded})
+  _LiveRuns(ChatTurn turn)
     : _run = turn.before == null ? noRun : runOfLead(turn.lead) {
     for (final item in turn.items) {
-      // A recorded line that carries a stamp stands for a transcript line's
-      // place, whose id it has.
-      if (!isRuddrs(item, recorded)) {
-        _transcript.add(item);
-      } else if (item.runAt != null) {
-        _transcript.add(item);
-        _standing.add(item.id);
-      }
+      // One of Ruddr's lines that carries a stamp stands for a transcript
+      // line's place, whose id it has.
+      if (!isRuddrs(item) || item.runAt != null) _transcript.add(item);
     }
     _fold();
   }
 
   final OpenRun? _run;
-  final _transcript = <ChatItem>[];
 
-  /// The ids of the recorded lines among [_transcript], each in its
-  /// transcript line's place.
-  final _standing = <String>{};
+  /// The transcript's items, in their order, and Ruddr's lines that stand
+  /// in a transcript line's place.
+  final _transcript = <ChatItem>[];
 
   /// Each of [_transcript]'s items by its id, stamped as the last fold
   /// placed it.
   var _stamped = <String, ChatItem>{};
 
-  /// [items], the tail's or the server's [recorded] lines, each stamped,
-  /// after the items told before them whose places they moved, restamped.
-  /// A recorded line carries the stamp of the transcript line whose id it
-  /// has, and none for another.
-  List<ChatItem> take(List<ChatItem> items, {required bool recorded}) {
-    if (recorded) {
-      return [
-        for (final item in items)
-          if (_stamped[item.id] case final line? when line.runAt != null)
-            item.copyWith(runId: line.runId, runAt: line.runAt)
-          else
-            item,
-      ];
-    }
-    for (final item in items) {
-      _standing.remove(item.id);
-      final at = _transcript.indexWhere((each) => each.id == item.id);
-      if (at < 0) {
-        _transcript.add(item);
-      } else {
-        _transcript[at] = item;
-      }
-    }
+  /// Whether a transcript item left [_transcript] since the last fold
+  /// ([remove]): the places after it move at the next [take], with or
+  /// without items of its own, as a running call its result takes out.
+  var _left = false;
+
+  /// [items], the tail's or Ruddr's own lines, each stamped, after the
+  /// items told before them whose places the tail's moved, or a transcript
+  /// item taken out since, restamped. One of Ruddr's lines carries the
+  /// stamp of the transcript line whose id it has, and none for another.
+  List<ChatItem> take(List<ChatItem> items) {
+    final transcript = [
+      for (final item in items)
+        if (!isRuddrs(item)) item,
+    ];
     final before = _stamped;
-    _fold();
-    final told = {for (final item in items) item.id};
+    final folds = transcript.isNotEmpty || _left;
+    if (folds) {
+      for (final item in transcript) {
+        final at = _transcript.indexWhere((each) => each.id == item.id);
+        if (at < 0) {
+          _transcript.add(item);
+        } else {
+          _transcript[at] = item;
+        }
+      }
+      _fold();
+      _left = false;
+    }
+    final told = {for (final item in transcript) item.id};
     return [
-      for (final MapEntry(key: id, value: item) in _stamped.entries)
-        if (!told.contains(id))
-          if (before[id] case final was?
-              when was.runId != item.runId || was.runAt != item.runAt)
-            item,
-      for (final item in items) _stamped[item.id] ?? item,
+      if (folds)
+        for (final MapEntry(key: id, value: item) in _stamped.entries)
+          if (!told.contains(id))
+            if (before[id] case final was?
+                when was.runId != item.runId || was.runAt != item.runAt)
+              item,
+      for (final item in items)
+        if (!isRuddrs(item))
+          _stamped[item.id] ?? item
+        else if (_stamped[item.id] case final line? when line.runAt != null)
+          item.copyWith(runId: line.runId, runAt: line.runAt)
+        else
+          item,
     ];
   }
 
-  /// Takes the items by [ids] out.
+  /// Takes the items by [ids] out; a transcript item among them moves the
+  /// places after it at the next [take] ([_left]).
   void remove(Iterable<String> ids) {
     final gone = ids.toSet();
     if (gone.isEmpty) return;
-    _transcript.removeWhere((item) => gone.contains(item.id));
-    _standing.removeAll(gone);
+    _transcript.removeWhere((item) {
+      if (!gone.contains(item.id)) return false;
+      if (!isRuddrs(item)) _left = true;
+      return true;
+    });
     _stamped.removeWhere((id, _) => gone.contains(id));
   }
 
   void _fold() {
     _stamped = {
-      for (final item in RunStamper(
-        _run,
-        recorded: _standing,
-      ).stampAll(_transcript))
-        item.id: item,
+      for (final item in RunStamper(_run).stampAll(_transcript)) item.id: item,
     };
   }
 }

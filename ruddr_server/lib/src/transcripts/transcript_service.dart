@@ -447,10 +447,8 @@ final class TranscriptService {
   ///
   /// With how many of its rail's tail's [newestItems] it holds: those
   /// told after are what it doesn't. A page read now holds them all. Each
-  /// place of a run in it carries its run and its place there (S238). With
-  /// the ids of the chat's recorded lines as it was read, Ruddr's own,
-  /// which are no run's places but one under a transcript line's id.
-  Future<({ChatTurn turn, int? serial, int told, Set<String> recorded})> turn(
+  /// place of a run in it carries its run and its place there (S238).
+  Future<({ChatTurn turn, int? serial, int told})> turn(
     int chatId,
   ) async {
     final chat = chatOf(chatId);
@@ -459,7 +457,6 @@ final class TranscriptService {
         turn: ChatTurn(items: [], before: null),
         serial: null,
         told: 0,
-        recorded: const <String>{},
       );
     }
     _letGoInactive();
@@ -477,10 +474,9 @@ final class TranscriptService {
         ),
         serial: null,
         told: told,
-        recorded: read.recorded,
       );
     }
-    final (:page, :told, :recorded) = await _servedTold(chat, chatId, kept);
+    final (:page, :told) = await _servedTold(chat, chatId, kept);
     final above = kept.above;
     return (
       turn: above == null || above.held.isEmpty
@@ -499,7 +495,6 @@ final class TranscriptService {
             ),
       serial: kept.serial,
       told: told,
-      recorded: recorded,
     );
   }
 
@@ -534,13 +529,9 @@ final class TranscriptService {
     }
     _letGoInactive();
     final kept = await _keptNewest(chat, chatId, lagging: true);
-    final (page, recorded) = kept == null
-        ? await _read(chat, chatId).then((read) => (read.page, read.recorded))
-        : await _servedTold(
-            chat,
-            chatId,
-            kept,
-          ).then((told) => (told.page, told.recorded));
+    final page = kept == null
+        ? (await _read(chat, chatId)).page
+        : (await _servedTold(chat, chatId, kept)).page;
     // The key a model of this turn now carries: none for one whose fill
     // rides in it.
     final current = kept?.above == null ? _fillKeyOf(page, view) : null;
@@ -554,7 +545,6 @@ final class TranscriptService {
       lead: page.lead,
       before: page.before,
       view: view,
-      recorded: recorded,
     );
     if (above == null || above.held.isEmpty) {
       return (
@@ -593,10 +583,8 @@ final class TranscriptService {
     Filled? previous,
     List<ChatItem>? previousTurn,
     List<ChatTranscript>? rows,
-    Set<String> recorded = const {},
   }) async {
     if (before == null) return null;
-    final ruddrs = {...recorded};
     final turnBefore = before;
     var above = <Held>[];
     String? next = before;
@@ -635,7 +623,6 @@ final class TranscriptService {
         turnBefore: turnBefore,
         view: view,
         createdAt: chat.createdAt,
-        recorded: ruddrs,
       );
       if (filled.filled || next == null) {
         if (reads > 0) fillReads[chatId] = (fillReads[chatId] ?? 0) + reads;
@@ -666,14 +653,12 @@ final class TranscriptService {
               refused: refused,
             );
       if (skip != null) {
-        ruddrs.addAll(skip.recorded);
         above = [...skip.held, ...above];
         leads = skip.lead;
         next = skip.before;
         continue;
       }
       final read = await readAt(cursor);
-      ruddrs.addAll(read.recorded);
       above = [
         for (final item in read.page.items) (item: item, from: cursor),
         ...above,
@@ -922,9 +907,9 @@ final class TranscriptService {
   /// The page that starts the run a fill's oldest page begins in the middle
   /// of, read in place of the pages between (A171), its items held as it
   /// holds them, and after them a rest that stands for the places between,
-  /// read back from [edgeCursor]; with its lead, its own cursor, and the
-  /// chat's recorded lines' ids. Null where the skip can't stand for what
-  /// it leaves unread, which a fill reads page by page as before (A170).
+  /// read back from [edgeCursor]; with its lead and its own cursor. Null
+  /// where the skip can't stand for what it leaves unread, which a fill
+  /// reads page by page as before (A170).
   ///
   /// The oldest page's edge, where [edgeCursor] reads on from, is placed
   /// among [map]'s stretches. The stretches below it, back to the newest
@@ -942,15 +927,7 @@ final class TranscriptService {
   /// read, ends in no run, as one a line of Ruddr's own came at the end of
   /// since the map was cut, goes into [refused], and is never read for a
   /// skip again in the fill.
-  Future<
-    ({
-      List<Held> held,
-      ChatPageLead? lead,
-      String? before,
-      Set<String> recorded,
-    })?
-  >
-  _skipped(
+  Future<({List<Held> held, ChatPageLead? lead, String? before})?> _skipped(
     Chat chat,
     int chatId,
     KeptMap map, {
@@ -1007,12 +984,9 @@ final class TranscriptService {
     final from = after.first ?? after.from;
     final edgeAt = edge.first.at;
     final lines = await recordedLines?.call(chatId) ?? <ChatItem>[];
-    final ruddrs = {for (final line in lines) line.id};
     if (lines.any(
       (line) =>
-          !line.at.isBefore(from) &&
-          line.at.isBefore(edgeAt) &&
-          isRuddrs(line, ruddrs),
+          !line.at.isBefore(from) && line.at.isBefore(edgeAt) && isRuddrs(line),
     )) {
       return null;
     }
@@ -1050,13 +1024,14 @@ final class TranscriptService {
               at: from,
               runId: edgeRun.id,
               runAt: ends.at,
+              // It stands for its transcript's places (S242).
+              fromTranscript: true,
             ),
             from: edgeCursor,
           ),
       ],
       lead: page.lead,
       before: page.before,
-      recorded: started.recorded,
     );
   }
 
@@ -1238,7 +1213,6 @@ final class TranscriptService {
       from: from,
       until: until,
       minItems: pager.minItems,
-      recorded: {for (final line in lines) line.id},
     );
   }
 
@@ -1481,7 +1455,6 @@ final class TranscriptService {
                     ? (await _servedTold(chat, chatId, previous)).page.items
                     : null,
                 rows: rows,
-                recorded: read.recorded,
               );
         // Nothing is awaited from here to its keeping: one let go, as an
         // archived chat's or a switched transcript's, is never kept.
@@ -1698,9 +1671,8 @@ final class TranscriptService {
       (await _servedTold(chat, chatId, kept)).page;
 
   /// [_served]'s page, and how many of [newestItems] it holds: taken at
-  /// once with its items, so that none told after is in them. With the ids
-  /// of the chat's recorded lines read for it.
-  Future<({ChatPage page, int told, Set<String> recorded})> _servedTold(
+  /// once with its items, so that none told after is in them.
+  Future<({ChatPage page, int told})> _servedTold(
     Chat chat,
     int chatId,
     _NewestPage kept,
@@ -1731,7 +1703,6 @@ final class TranscriptService {
         before: kept.cursor,
       ),
       told: told,
-      recorded: {for (final line in lines) line.id},
     );
   }
 
@@ -3636,7 +3607,6 @@ typedef _ReadPage = ({
   DateTime? from,
   DateTime? until,
   int minItems,
-  Set<String> recorded,
 });
 
 /// What reads a page's lead back from the items before it, newest first:

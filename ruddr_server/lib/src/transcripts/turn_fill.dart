@@ -146,8 +146,8 @@ const runOpenLines = 4;
 /// where the turns stand as it begins, [turnBefore] the cursor above it.
 ///
 /// Each item it holds carries its run's stamp (S238; [RunStamper]), from
-/// where [lead] says the run is open, Ruddr's own lines, [recorded] by
-/// their ids, none; and a rest, a slice of a run's places, the stamp of the
+/// where [lead] says the run is open, Ruddr's own lines, as each is marked
+/// ([isRuddrs]), none; and a rest, a slice of a run's places, the stamp of the
 /// first line it stands for. Ruddr's own lines among a run's lines before
 /// those it shows open are no places: each is held on its own, between the
 /// rests of the lines around it.
@@ -159,13 +159,9 @@ Filled fillAbove({
   required String? turnBefore,
   required FillView view,
   DateTime? createdAt,
-  Set<String> recorded = const {},
 }) {
   // Each with its stamp, and the run open as it comes (S238).
-  final stamper = RunStamper(
-    before == null ? noRun : runOfLead(lead),
-    recorded: recorded,
-  );
+  final stamper = RunStamper(before == null ? noRun : runOfLead(lead));
   final runs = <OpenRun?>[];
   final items = <ChatItem>[];
   for (final item in [for (final held in above) held.item, ...turn]) {
@@ -303,7 +299,7 @@ Filled fillAbove({
       }
 
       for (final line in piece.lines.where((line) => line < shows)) {
-        if (isRuddrs(items[line], recorded) && items[line].runAt == null) {
+        if (isRuddrs(items[line]) && items[line].runAt == null) {
           restUntil(line);
           held.add((item: items[line], from: fromOf(line)));
         } else {
@@ -370,6 +366,8 @@ ChatItem _restOf(
     at: firstItem.at,
     runId: firstItem.runId,
     runAt: firstItem.runAt,
+    // It stands for its transcript's places (S242).
+    fromTranscript: true,
   );
 }
 

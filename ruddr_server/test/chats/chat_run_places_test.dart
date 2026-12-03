@@ -15,10 +15,16 @@ import '../team/support/team_support.dart';
 import '../transcripts/support/counted_reads.dart';
 import '../transcripts/support/fixtures.dart' show appendLines;
 import 'support/chat_world.dart';
-import 'support/compaction_world.dart' show claudePrompt, claudeReply;
+import 'support/compaction_world.dart'
+    show
+        claudePrompt,
+        claudeReply,
+        codexCommandCall,
+        codexCommandOutput,
+        codexPrompt;
 import 'support/fake_clock.dart';
 import 'support/limit_world.dart';
-import 'support/link_lines.dart' show claudeOutput, claudeToolUse;
+import 'support/link_lines.dart' show claudeOutput, claudeToolUse, codexCommand;
 import 'support/model_world.dart';
 import 'support/resume_world.dart' show claudeApiError;
 
@@ -27,7 +33,10 @@ import 'support/resume_world.dart' show claudeApiError;
 /// every page, in the turn, the fill and the live tail; a page that begins
 /// mid-run names the run open in its lead; a rest names its run, the place
 /// of its first line and how many it stands for, so its range reads whole
-/// by its run's places.
+/// by its run's places. Each line's own mark tells the transcript's from
+/// Ruddr's (S242), so a page that moves to another chat moves none of a
+/// run's places, and a line the tail takes out moves those after it live
+/// as on a page.
 void main() {
   withServerpod('A run\'s places', (sessionBuilder, _) {
     /// Your message [text] and the agent's [calls] calls `b1` on, each
@@ -41,17 +50,20 @@ void main() {
     ];
 
     /// A world whose pages stop at two items, read in windows of 512
-    /// bytes, as a long chat's are read in pages.
-    Future<ModelWorld> pagedWorld() async => ModelWorld.start(
-      sessionBuilder,
-      roles: await teamRoles(),
-      pager: (TranscriptAdapter adapter) => TranscriptPager(
-        adapter: adapter,
-        minItems: 2,
-        window: 512,
-        firstWindow: 512,
-      ),
-    );
+    /// bytes, as a long chat's are read in pages; its decisions' clock
+    /// [now] when given.
+    Future<ModelWorld> pagedWorld({DateTime Function()? now}) async =>
+        ModelWorld.start(
+          sessionBuilder,
+          roles: await teamRoles(),
+          now: now,
+          pager: (TranscriptAdapter adapter) => TranscriptPager(
+            adapter: adapter,
+            minItems: 2,
+            window: 512,
+            firstWindow: 512,
+          ),
+        );
 
     /// Each item of [items] by its id, with its run and its place.
     Map<String, (String?, int?)> placesOf(Iterable<ChatItem> items) => {
@@ -952,6 +964,234 @@ void main() {
                     for (final _ in both) true,
                   ],
                 );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a device\'s stream holding the model of a working Codex chat whose record holds your message "Print the verdict." at 09:00, its running call call-1 of `echo ready` at 09:01, and the command command-1 it ran, with its output "ready", at 09:01:01,',
+      () {
+        late ModelWorld world;
+        late AgentView agent;
+        late String path;
+        late ModelStream stream;
+        late ChatModel opened;
+
+        setUpAll(() async {
+          world = await ModelWorld.start(sessionBuilder);
+          agent = await world.chats.launch(kind: AgentKind.codex);
+          await world.chats.report(agent.id, 'working');
+          path = await world.chats.recordFor(agent, [
+            codexPrompt(
+              'p1',
+              'Print the verdict.',
+              DateTime.utc(2026, 11, 20, 9),
+            ),
+            codexCommandCall(
+              'call-1',
+              'echo ready',
+              DateTime.utc(2026, 11, 20, 9, 1),
+            ),
+            codexCommand(
+              'command-1',
+              'echo ready',
+              'ready',
+              DateTime.utc(2026, 11, 20, 9, 1, 1),
+            ),
+          ], session: 's242-codex-output');
+          await until(
+            () =>
+                world.chats.list.rowOf(agent.chatId)?.latestMessage ==
+                'Print the verdict.',
+            what: 'the Codex chat to read its prompt',
+          );
+          stream = world.watch();
+          opened = await stream.modelOf(agent.chatId);
+        });
+
+        group(
+          'when the call\'s output alone comes at 09:01:02, which takes the running call out,',
+          () {
+            late ChatModelEvent removal;
+            late ChatPage page;
+
+            setUpAll(() async {
+              await appendLines(path, [
+                codexCommandOutput(
+                  'call-1',
+                  'ready',
+                  DateTime.utc(2026, 11, 20, 9, 1, 2),
+                ),
+              ]);
+              await stream.until(
+                (_) => stream
+                    .after(agent.chatId)
+                    .any(
+                      (event) => event.removedIds?.contains('call-1') ?? false,
+                    ),
+                what: 'the running call to go',
+              );
+              removal = stream
+                  .after(agent.chatId)
+                  .firstWhere(
+                    (event) => event.removedIds?.contains('call-1') ?? false,
+                  );
+              page = await world.chats.transcripts.page(agent.chatId);
+            });
+
+            test(
+              'then the stream tells command-1 again at the first place of a run of its own, command-1\'s at 0, where it stood second in call-1\'s, as the page read now holds it.',
+              () {
+                (String?, int?) placeIn(Iterable<ChatItem> items) {
+                  final item = items.singleWhere(
+                    (item) => item.id == 'command-1',
+                  );
+                  return (item.runId, item.runAt);
+                }
+
+                expect(
+                  [
+                    placeIn(opened.turn.items),
+                    placeIn(removal.items ?? const []),
+                    placeIn(page.items),
+                  ],
+                  [('call-1', 1), ('command-1', 0), ('command-1', 0)],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a desktop\'s stream, its view 100 high, holding the model of a coordinator whose record holds your message "Draw the picker.", its calls b1 to b20 with their outputs and its reply "Done.", read in pages of two items, its page design opened at 09:00:02, between b1 and b2, and its second version published at 09:00:06, between b3 and b4, both in the run\'s rest its fill holds,',
+      () {
+        late DateTime clock;
+        late ModelWorld world;
+        late String repository;
+        late String record;
+        late Teammate first;
+        late ModelStream stream;
+        late List<ChatItem> before;
+
+        setUpAll(() async {
+          clock = at(2);
+          world = await pagedWorld(now: () => clock);
+          repository = await gitRepository(name: 'app');
+          await writeIn(repository, 'design/index.html', '<p>Drawn</p>');
+          first = await world.world.coordinatorInRepository(repository);
+          record = await world.world.recordFor(first, [
+            ...batch('Draw the picker.', 20),
+            claudeReply('r1', 'Done.', at(50), tokens: 1000),
+          ], session: 'app-session');
+          await until(
+            () =>
+                world.chats.list.rowOf(first.chatId)?.latestMessage == 'Done.',
+          );
+          await world.world.pages.open(
+            first.token,
+            file: '$repository/design/index.html',
+            topic: 'design',
+          );
+          clock = at(6);
+          await writeIn(repository, 'design/index.html', '<p>Revised</p>');
+          await world.world.pages.publish(first.token, topic: 'design');
+          stream = world.watch(view: desktop);
+          before = (await stream.modelOf(first.chatId)).turn.items;
+        });
+
+        group(
+          'when a second coordinator takes design at 09:00:55, its move\'s line comes, and then your message "Ship it." and its call s1 come, its turn moving on,',
+          () {
+            late List<ChatItem> after;
+
+            setUpAll(() async {
+              final second = await world.world.coordinatorBeside(first);
+              clock = at(55);
+              await world.world.pages.open(
+                second.token,
+                file: '$repository/design/index.html',
+                topic: 'design',
+              );
+              await stream.until(
+                (_) => told(stream, first.chatId).any(
+                  (item) => item.pageEntry?.kind == PageEntryKind.move,
+                ),
+                what: 'the move\'s line',
+              );
+              await appendLines(record, [
+                claudePrompt('p2', 'Ship it.', at(56)),
+                claudeToolUse('s1', 'Bash', {'command': 'make ship'}, at(57)),
+                claudeOutput('so1', 's1', 'shipped', at(58)),
+              ]);
+              await stream.until(
+                (_) => stream
+                    .after(first.chatId)
+                    .any(
+                      (event) =>
+                          event.kind == ChatModelEventKind.turn &&
+                          event.turn!.items.any((item) => item.id == 's1-call'),
+                    ),
+                what: 'the turn to move on past the call s1',
+              );
+              after = stream
+                  .after(first.chatId)
+                  .lastWhere((event) => event.kind == ChatModelEventKind.turn)
+                  .turn!
+                  .items;
+            });
+
+            test(
+              'then b1, the rests for b2 on and b4 on, and b17 to b20 keep the places they held before the move: 0, 1 for two, 3 for thirteen, then 16 to 19.',
+              () {
+                List<(String, int?, int?)> runOf(List<ChatItem> items) => [
+                  for (final item in items)
+                    if (item.runId == 'b1-call' &&
+                        (item.kind == ChatItemKind.toolCall ||
+                            item.kind == ChatItemKind.runRest))
+                      (
+                        item.id,
+                        item.runAt,
+                        item.kind == ChatItemKind.runRest
+                            ? item.wholeLength
+                            : null,
+                      ),
+                ];
+                const places = [
+                  ('b1-call', 0, null),
+                  ('rest:b2-call', 1, 2),
+                  ('rest:b4-call', 3, 13),
+                  ('b17-call', 16, null),
+                  ('b18-call', 17, null),
+                  ('b19-call', 18, null),
+                  ('b20-call', 19, null),
+                ];
+                expect([runOf(before), runOf(after)], [places, places]);
+              },
+            );
+
+            test(
+              'then no place of b1\'s run is claimed twice, a rest\'s by each of the places it stands for.',
+              () {
+                final claims = [
+                  for (final item in after)
+                    if (item.runId == 'b1-call')
+                      for (
+                        var place = item.runAt!;
+                        place <
+                            item.runAt! +
+                                (item.kind == ChatItemKind.runRest
+                                    ? item.wholeLength!
+                                    : 1);
+                        place++
+                      )
+                        place,
+                ];
+                expect(claims.toSet().length, claims.length);
               },
             );
           },
