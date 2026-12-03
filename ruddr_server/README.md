@@ -600,7 +600,7 @@ ruddr unit add <member> [--review <member>] [--after <unit>] [--over <unit>] \
 - **S79. Its title**
 The brief.
 MD
-ruddr unit move <unit> --after <unit> | --first | --to <member>
+ruddr unit move <unit> --after <unit> | --first | --to <member> | --out
 ruddr unit drop <unit>
 ruddr unit hold <unit>…  /  ruddr unit release <unit>… [--flag] [--decision <topic/pN>] [<<'MD']
 ruddr unit answer <unit> <<'MD'

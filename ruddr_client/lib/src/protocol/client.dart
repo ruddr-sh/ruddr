@@ -4315,14 +4315,16 @@ class EndpointUnits extends _isc.EndpointRef {
     },
   );
 
-  /// `ruddr unit move <unit>` ([Units.move]).
+  /// `ruddr unit move <unit>` ([Units.move]); with [out], `--out`, its
+  /// land taken out of the queue (L276). A CLI from before it moves.
   _ida.Future<String> move(
     String token,
     String unit,
     String? after,
     bool first,
-    String? to,
-  ) => caller.callServerEndpoint<String>(
+    String? to, {
+    bool? out,
+  }) => caller.callServerEndpoint<String>(
     'units',
     'move',
     {
@@ -4331,6 +4333,7 @@ class EndpointUnits extends _isc.EndpointRef {
       'after': after,
       'first': first,
       'to': to,
+      'out': out,
     },
   );
 
@@ -4487,13 +4490,16 @@ class EndpointUnits extends _isc.EndpointRef {
 
   /// `ruddr unit land <unit>…`, with `--flag` [flags], the commits'
   /// messages [message] piped in ([Units.land], S80; S227); put next with
-  /// [first], `--first` (S243). A CLI from before it lands in its turn.
+  /// [first], `--first` (S243), and a base with a unit over it taken alone
+  /// with [alone], `--alone` (L276). A CLI from before them lands in its
+  /// turn, and refuses such a base.
   _ida.Future<String> land(
     String token,
     List<String> units,
     List<String>? flags,
     String message, {
     bool? first,
+    bool? alone,
   }) => caller.callServerEndpoint<String>(
     'units',
     'land',
@@ -4503,6 +4509,7 @@ class EndpointUnits extends _isc.EndpointRef {
       'flags': flags,
       'message': message,
       'first': first,
+      'alone': alone,
     },
   );
 

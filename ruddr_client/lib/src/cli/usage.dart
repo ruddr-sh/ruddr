@@ -322,13 +322,15 @@ const commandHelps = [
     'move',
     'Moves a unit not started yet, or a land that waits, in its queue.',
     '''
-  $cliName unit move <unit> --after <unit> | --first | --to <member>
+  $cliName unit move <unit> --after <unit> | --first | --to <member> | --out
       Moves a unit not started yet in its member's queue, or to another
       member's, last: `S79 · <member>'s 1st`. A unit queued to land moves
       its land in the land queue, whole, with the units its call named:
       --first puts it next, after the check under way, and --after right
       after another unit's land, as `S80 · queued to land on <branch>,
-      behind S79`. A land under way doesn't move.''',
+      behind S79`; --out takes it out of the queue, its units passed
+      still, as `S80 · out of the land queue, passed`. A land under way
+      doesn't move.''',
   ),
   CommandHelp('unit', 'drop', 'Drops a unit from its member\'s queue.', '''
   $cliName unit drop <unit>
@@ -369,7 +371,7 @@ const commandHelps = [
     'land',
     'Queues passed units to land on your project\'s branch, a commit each.',
     '''
-  $cliName unit land <unit>… [--first] [--flag <text>…] <<'MD'
+  $cliName unit land <unit>… [--first] [--alone] [--flag <text>…] <<'MD'
       Queues passed units to land on your project's branch, as the team's
       settings give it, each as a commit of its own, its message piped
       in: a line for each unit, in the order named. Each land is checked
@@ -383,10 +385,13 @@ const commandHelps = [
       fix you need now; lands gone next keep their order. A check that
       fails is split until it finds its unit, which goes back to its
       member with why, and the rest land. --flag, for one unit, puts its
-      texts in your Flags once it landed. Prints its place at once, as
-      `S80 · queued to land on <branch>, behind S79`, and the queue runs
-      on: anything else that fails wakes you, and a land that passes shows
-      in the units' items. `unit move` moves it while it waits.''',
+      texts in your Flags once it landed. A unit with another not landed
+      built over it is refused, as the unit over it needs it: land them
+      together, or pass --alone when it stands on its own. Prints its
+      place at once, as `S80 · queued to land on <branch>, behind S79`,
+      and the queue runs on: anything else that fails wakes you, and a
+      land that passes shows in the units' items. `unit move` moves it
+      while it waits, or takes it back out with --out.''',
   ),
   CommandHelp(
     'unit',

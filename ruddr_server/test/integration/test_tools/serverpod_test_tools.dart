@@ -9067,8 +9067,9 @@ class _UnitsEndpoint {
     String unit,
     String? after,
     bool first,
-    String? to,
-  ) async {
+    String? to, {
+    bool? out,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -9086,6 +9087,7 @@ class _UnitsEndpoint {
             'after': after,
             'first': first,
             'to': to,
+            'out': out,
           }),
           serializationManager: _serializationManager,
         );
@@ -9475,6 +9477,7 @@ class _UnitsEndpoint {
     List<String>? flags,
     String message, {
     bool? first,
+    bool? alone,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -9493,6 +9496,7 @@ class _UnitsEndpoint {
             'flags': flags,
             'message': message,
             'first': first,
+            'alone': alone,
           }),
           serializationManager: _serializationManager,
         );

@@ -36,16 +36,24 @@ class UnitsEndpoint extends Endpoint {
     fix: fix ?? false,
   );
 
-  /// `ruddr unit move <unit>` ([Units.move]).
+  /// `ruddr unit move <unit>` ([Units.move]); with [out], `--out`, its
+  /// land taken out of the queue (L276). A CLI from before it moves.
   Future<String> move(
     Session session,
     String token,
     String unit,
     String? after,
     bool first,
-    String? to,
-  ) =>
-      RuddrServices.units.move(token, unit, after: after, first: first, to: to);
+    String? to, {
+    bool? out,
+  }) => RuddrServices.units.move(
+    token,
+    unit,
+    after: after,
+    first: first,
+    to: to,
+    out: out ?? false,
+  );
 
   /// `ruddr unit drop <unit>` ([Units.drop]).
   Future<String> drop(Session session, String token, String unit) =>
@@ -127,7 +135,9 @@ class UnitsEndpoint extends Endpoint {
 
   /// `ruddr unit land <unit>…`, with `--flag` [flags], the commits'
   /// messages [message] piped in ([Units.land], S80; S227); put next with
-  /// [first], `--first` (S243). A CLI from before it lands in its turn.
+  /// [first], `--first` (S243), and a base with a unit over it taken alone
+  /// with [alone], `--alone` (L276). A CLI from before them lands in its
+  /// turn, and refuses such a base.
   Future<String> land(
     Session session,
     String token,
@@ -135,12 +145,14 @@ class UnitsEndpoint extends Endpoint {
     List<String>? flags,
     String message, {
     bool? first,
+    bool? alone,
   }) => RuddrServices.units.land(
     token,
     units,
     message: message,
     flags: flags ?? const [],
     first: first ?? false,
+    alone: alone ?? false,
   );
 
   /// `ruddr unit commit`, the commit's message [message] piped in

@@ -42,12 +42,14 @@ final class UnitCommand extends RuddrFamily {
           'after': CliOption.value,
           'first': CliOption.flag,
           'to': CliOption.value,
+          'out': CliOption.flag,
         },
         validate: (raw, args) => requireArguments(
           [
                 args.value('after') != null,
                 args.flag('first'),
                 args.value('to') != null,
+                args.flag('out'),
               ].where((given) => given).length ==
               1,
         ),
@@ -58,6 +60,7 @@ final class UnitCommand extends RuddrFamily {
         args.value('after'),
         args.flag('first'),
         args.value('to'),
+        out: args.flag('out'),
       ),
     );
     action(
@@ -158,12 +161,17 @@ final class UnitCommand extends RuddrFamily {
     );
     action(
       'land',
-      // The units, --first, and --flag and its texts, to the next option.
+      // The units, --first, --alone, and --flag and its texts, to the next
+      // option.
       const ArgumentShape(
         rest: 'unit',
         minimumRest: 1,
         intermixed: true,
-        options: {'flag': CliOption.names, 'first': CliOption.flag},
+        options: {
+          'flag': CliOption.names,
+          'first': CliOption.flag,
+          'alone': CliOption.flag,
+        },
       ),
       (client, token, args) async => client.units.land(
         token,
@@ -171,6 +179,7 @@ final class UnitCommand extends RuddrFamily {
         args.names('flag'),
         await context.piped(),
         first: args.flag('first'),
+        alone: args.flag('alone'),
       ),
       // The patches are tried on the branch's tip first; the queue runs on.
       timeout: (_) => const Duration(minutes: 2),

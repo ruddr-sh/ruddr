@@ -12,8 +12,9 @@ import 'support/unit_world.dart';
 /// Each land checks alone (S243; team/p28 A): only the units its own call
 /// names. A land that touches no part, or one called `--first`, goes next,
 /// after the check under way, those gone next in their order; a land that
-/// waits moves with `ruddr unit move`, whole, first or after another, and
-/// one under way doesn't; and a restart keeps the queue's order.
+/// waits moves with `ruddr unit move`, whole, first or after another, or
+/// out of the queue with `--out` (L276), and one under way doesn't; and a
+/// restart keeps the queue's order.
 void main() {
   withServerpod(
     'Lands alone',
@@ -660,6 +661,123 @@ void main() {
                 'S82 is passed, round 1: only a unit not started, or one '
                 'queued to land, moves',
               );
+            },
+          );
+
+          test(
+            'when you move S80 out, then the move is refused, as S80\'s land checks.',
+            () async {
+              final refused = await _refusal(
+                queue.world.units.move(
+                  queue.coordinator.token,
+                  'S80',
+                  out: true,
+                ),
+              );
+
+              expect(
+                refused,
+                'S80 lands now: only a land that waits its turn comes out',
+              );
+            },
+          );
+
+          test(
+            'when you move S82 out, then the move is refused, as S82 isn\'t queued to land.',
+            () async {
+              final refused = await _refusal(
+                queue.world.units.move(
+                  queue.coordinator.token,
+                  'S82',
+                  out: true,
+                ),
+              );
+
+              expect(
+                refused,
+                'S82 is passed, round 1, not queued to land: --out takes a '
+                'land that waits out of the queue',
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, with a part notes, of notes/, whose check waits at a gate, passing once the gate says long, '
+        'and S80, writing notes/s80.txt, landing, its check waiting at the gate, then S81, S82 and S83 landing behind it, each alone, each writing notes/<its name>.txt,',
+        () {
+          late _Queue queue;
+
+          setUpAll(() async {
+            queue = await _Queue.start(
+              sessionBuilder,
+              part: 'notes/',
+              passingWord: 'long',
+              passed: {
+                'S80': 'notes/s80.txt',
+                'S81': 'notes/s81.txt',
+                'S82': 'notes/s82.txt',
+                'S83': 'notes/s83.txt',
+              },
+            );
+            await queue.world.units.land(queue.coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80');
+            await untilChecking(queue.scripts);
+            for (final name in ['S81', 'S82', 'S83']) {
+              await queue.world.units.land(queue.coordinator.token, [
+                name,
+              ], message: 'feat: Add $name');
+            }
+          });
+
+          group(
+            'when you move S82 out, and the gate then says long to each check,',
+            () {
+              late String line;
+              late List<String> landed;
+              late TeamUnit s82;
+              late List<UnitLand> lands;
+
+              setUpAll(() async {
+                line = await queue.world.units.move(
+                  queue.coordinator.token,
+                  'S82',
+                  out: true,
+                );
+                await sayToEach(queue.scripts, 'long', checks: 3);
+                await queue.world.units.lands;
+                landed = await queue.landed();
+                s82 = await queue.world.unitOf(queue.coordinator, 'S82');
+                lands = await queue.world.landsOf(queue.coordinator);
+              });
+
+              test(
+                'then main holds S80, then S81, then S83, the lands after S82\'s keeping their order.',
+                () {
+                  expect(landed, [
+                    'feat: Add S80',
+                    'feat: Add S81',
+                    'feat: Add S83',
+                  ]);
+                },
+              );
+
+              test(
+                'then the move printed that S82 is out of the land queue, passed.',
+                () {
+                  expect(line, 'S82 · out of the land queue, passed');
+                },
+              );
+
+              test('then S82 is passed still, and no land takes it.', () {
+                expect(s82.status, UnitStatus.passed);
+                expect(
+                  lands.where((land) => land.units.contains(s82.id)),
+                  isEmpty,
+                );
+              });
             },
           );
         },

@@ -141,6 +141,36 @@ void main() {
               "after": "S79",
               "first": false,
               "to": null,
+              "out": false,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a unit queued to land, when unit move names --out, then its request takes its land out, and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "move", "S80", "--out"],
+        replies: ["S80 · out of the land queue, passed"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S80 · out of the land queue, passed\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/move",
+            "body": {
+              "token": "test-token",
+              "unit": "S80",
+              "after": null,
+              "first": false,
+              "to": null,
+              "out": true,
             },
           },
         ],
@@ -657,6 +687,7 @@ void main() {
               "flags": null,
               "message": "feat: Keep a chat's threads\nfix: Show its threads",
               "first": false,
+              "alone": false,
             },
           },
         ],
@@ -696,6 +727,7 @@ void main() {
               ],
               "message": "feat: Keep a chat's threads",
               "first": false,
+              "alone": false,
             },
           },
         ],
@@ -725,6 +757,37 @@ void main() {
               "flags": null,
               "message": "fix: Keep the queue going",
               "first": true,
+              "alone": false,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a feature's message piped in, when unit land names a unit with --alone, then its request lands it alone, and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "land", "S244", "--alone"],
+        replies: ["S244 · queued to land on projects, behind S243"],
+        input: "feat: Tell a lost connection\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S244 · queued to land on projects, behind S243\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/land",
+            "body": {
+              "token": "test-token",
+              "units": ["S244"],
+              "flags": null,
+              "message": "feat: Tell a lost connection",
+              "first": false,
+              "alone": true,
             },
           },
         ],

@@ -690,31 +690,47 @@ final class Units implements OwedLines, TeamUnits {
   /// with that member's lane and reviewer. Returns the CLI's line, as
   /// `S80 · server-implementer's 1st`. One queued to land moves its land
   /// in the land queue, whole, with the units its call named ([_moveLand],
-  /// S243).
+  /// S243); with [out], its land comes out of the queue ([_landOut], L276).
   ///
   /// Throws [AgentException]: as [add] for the caller; `invalid` for none
-  /// or more than one of [after], [first] and [to], a unit that started and
-  /// isn't queued to land, or an [after] of another member's; as
-  /// [_moveLand] for one queued to land; `notFound` for a unit or a member
-  /// the team hasn't.
+  /// or more than one of [after], [first], [to] and [out], a unit that
+  /// started and isn't queued to land, or an [after] of another member's;
+  /// as [_moveLand] and [_landOut] for one queued to land; `notFound` for a
+  /// unit or a member the team hasn't.
   Future<String> move(
     String token,
     String unit, {
     String? after,
     bool first = false,
     String? to,
+    bool out = false,
   }) async {
     final caller = await _coordinator(token);
     final teamId = caller.id!;
-    if ([after != null, first, to != null].where((given) => given).length !=
+    if ([
+          after != null,
+          first,
+          to != null,
+          out,
+        ].where((given) => given).length !=
         1) {
       throw _invalid(
-        'move takes one of --after <unit>, --first, --to <member>',
+        'move takes one of --after <unit>, --first, --to <member>, --out',
       );
     }
     if (to != null) team.chatNamed(caller, to);
     return _locked(() async {
       var moved = _unitIn(teamId, unit);
+      if (out) {
+        return _landOut(
+          moved,
+          _landOfUnit(moved.id!) ??
+              (throw _invalid(
+                '${moved.name} is ${_statusOf(moved)}, not queued to land: '
+                '--out takes a land that waits out of the queue',
+              )),
+        );
+      }
       if (_landOfUnit(moved.id!) case final land?) {
         return _moveLand(
           moved,
@@ -873,6 +889,55 @@ final class Units implements OwedLines, TeamUnits {
       }
     }
     return '$names · ${_placeLine(_open[land.key] ?? moved)}';
+  }
+
+  /// Takes [land], which takes [unit] and waits its turn, out of the land
+  /// queue, whole, with the units its call named (L276): they stay passed,
+  /// each with a step that says so, for a land of their own later, and its
+  /// row goes with what it made, its delete written before it leaves the
+  /// queue ([_deleteLand]). The lands after it keep their order. Within the
+  /// units' lock, so the queue never takes it meanwhile ([_taken]). Returns
+  /// the CLI's line, as `S80 and S81 · out of the land queue, passed`.
+  ///
+  /// Throws [AgentException] `invalid` for a land under way.
+  Future<String> _landOut(TeamUnit unit, UnitLand land) async {
+    if (_waits(land) == 0) {
+      throw _invalid(
+        '${unit.name} lands now: only a land that waits its turn comes out',
+      );
+    }
+    final names = _landNames(land);
+    final marked = land.copyWith(deletedAt: _now().toUtc());
+    await withSession(
+      (session) => session.db.transaction(
+        (transaction) => _writeByKey(
+          session,
+          marked,
+          transaction: transaction,
+          columns: (t) => [t.deletedAt],
+        ),
+      ),
+    );
+    _open.remove(land.key);
+    _uncount(land.key);
+    await _deleteLand(marked, names);
+    for (final id in land.units) {
+      final each = _units[id];
+      if (each == null) continue;
+      _changed(
+        await _write(
+          each,
+          steps: [
+            _stepOf(
+              UnitStepKind.moved,
+              TeamService.coordinator,
+              text: 'out of the land queue',
+            ),
+          ],
+        ),
+      );
+    }
+    return '${wordList(names)} · out of the land queue, passed';
   }
 
   /// Drops unit [unit] of the caller's team: it leaves its member's queue,
@@ -1571,7 +1636,8 @@ final class Units implements OwedLines, TeamUnits {
   /// chat; `invalid` for a member as caller, no message, or not one line
   /// for each of several units, flags for several, a unit not passed or
   /// landing now, one built over a unit not landed that the land doesn't
-  /// take, a project the team's settings have no land for, a team they put
+  /// take, one that another unit not landed is built over, unless [alone]
+  /// ([_refuseUnder], L276), a project the team's settings have no land for, a team they put
   /// where it can't be, a branch the repository hasn't, a patch changed
   /// since its pass, or a unit whose patch doesn't apply on the branch
   /// after those it's built over; `notFound` for a unit the team hasn't.
@@ -1583,6 +1649,7 @@ final class Units implements OwedLines, TeamUnits {
     required String message,
     List<String> flags = const [],
     bool first = false,
+    bool alone = false,
   }) async {
     // Nothing is read or written before the start's cleanup ended (S164).
     if (!_cleaned.isCompleted) {
@@ -1597,6 +1664,7 @@ final class Units implements OwedLines, TeamUnits {
       );
     }
     final units = _toLand(teamId, names);
+    if (!alone) _refuseUnder(teamId, units);
     // Each unit's message, by the order named.
     final named = <int>[];
     for (final name in names) {
@@ -2701,6 +2769,33 @@ final class Units implements OwedLines, TeamUnits {
 
     named.forEach(place);
     return ordered;
+  }
+
+  /// Refuses to land [units], team [teamId]'s, while a unit neither landed
+  /// nor dropped is built over one of them and isn't among them (L276):
+  /// it needs its base, and the base, as a rule, what it adds, as a new
+  /// value of an enum the unit over takes. `--alone` says the base stands
+  /// on its own. [_toLand]'s rule, from the base's side.
+  ///
+  /// Throws [AgentException] `invalid`, naming the first such unit.
+  void _refuseUnder(int teamId, List<TeamUnit> units) {
+    for (final base in units) {
+      for (final over in _units.values) {
+        if (over.coordinatorChatId != teamId ||
+            _isOver(over) ||
+            over.overUnit == null ||
+            units.any((each) => each.id == over.id) ||
+            _named(teamId, over.overUnit!)?.id != base.id) {
+          continue;
+        }
+        final together = [for (final each in units) each.name, over.name];
+        throw _invalid(
+          '${over.name} is built over ${base.name}: land them together, '
+          'ruddr unit land ${together.join(' ')}, or pass --alone if '
+          '${base.name} stands without it',
+        );
+      }
+    }
   }
 
   /// Runs [stage] of [first], an open land, from where it stands (S164;

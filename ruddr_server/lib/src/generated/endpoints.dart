@@ -6448,6 +6448,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
+            'out': _is.ParameterDescription(
+              name: 'out',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6782,6 +6787,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'alone': _is.ParameterDescription(
+              name: 'alone',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -6841,6 +6851,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['after'],
                 params['first'],
                 params['to'],
+                out: params['out'],
               ),
         ),
         'drop': _is.MethodConnector(
@@ -7179,6 +7190,7 @@ class Endpoints extends _is.EndpointDispatch {
                 params['flags'],
                 params['message'],
                 first: params['first'],
+                alone: params['alone'],
               ),
         ),
         'commit': _is.MethodConnector(
