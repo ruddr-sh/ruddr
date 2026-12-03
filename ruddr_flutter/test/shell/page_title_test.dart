@@ -151,7 +151,7 @@ void main() {
   testWidgets(
     'Given the threads page, docs/features/threads.md, a Markdown page whose first heading, Threads, the server saved as its title, in Design pages on the desktop, '
     'when it opens docked in the panel, '
-    'then its bar reads Threads, Design pages, threads.md whole, then docs/features, which gives way first, and v1, in that order.',
+    'then its bar reads Threads, Design pages, threads.md whole, then docs/features, cut as it gives way first, and v1, in that order.',
     (tester) async {
       await startWithPage(
         tester,
@@ -169,8 +169,8 @@ void main() {
         'Threads',
         'Design pages',
         'threads.md',
-        // Cut in its middle where the docked bar has no room for it whole.
-        startsWith('d'),
+        // Cut where the docked head has no room for it whole.
+        isNot('docs/features'),
         'v1',
       ]);
     },

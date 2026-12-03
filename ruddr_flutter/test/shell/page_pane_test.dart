@@ -17,6 +17,7 @@ import 'package:ruddr_flutter/src/shell/page_card.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
+import 'package:ruddr_flutter/src/shell/web_page_pane.dart' show LiveHead;
 import 'package:ruddr_flutter/src/shell/side_widths.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -128,21 +129,36 @@ void main() {
       web = FakePageWeb();
     });
 
-    testWidgets('when Open page is clicked, '
-        'then the panel docks the page beside the chat, under Pages.', (
-      tester,
-    ) async {
-      await startWithPage(tester, backend, web);
+    testWidgets(
+      'when Open page is clicked, '
+      "then the panel docks the page beside the chat, under Pages, its bar the panel's head.",
+      (tester) async {
+        await startWithPage(tester, backend, web);
 
-      await tester.tap(find.widgetWithText(Button, 'Open page'));
-      await letPageSettle(tester);
+        await tester.tap(find.widgetWithText(Button, 'Open page'));
+        await letPageSettle(tester);
 
-      expect(
-        tester.getRect(find.byType(SidePanelView)).width,
-        SideWidths.drawnPanel,
-      );
-      expect(panelNamed('Pages'), findsOneWidget);
-    });
+        expect(
+          tester.getRect(find.byType(SidePanelView)).width,
+          SideWidths.drawnPanel,
+        );
+        expect(
+          {
+            'kind': ProviderScope.containerOf(
+              tester.element(find.byType(SidePanelView)),
+            ).read(sidePanelProvider).shows,
+            'head': find
+                .descendant(
+                  of: find.byType(LiveHead),
+                  matching: find.byType(PageHeadTitle),
+                )
+                .evaluate()
+                .length,
+          },
+          {'kind': PanelKind.pages, 'head': 1},
+        );
+      },
+    );
 
     testWidgets('when Open page is clicked, '
         'then the page itself shows in the panel, as wide as the panel is.', (
@@ -180,8 +196,8 @@ void main() {
         await tester.tap(find.widgetWithText(Button, 'Open page'));
         await letPageSettle(tester);
 
-        expect(inPage(find.text('Decisions page')), findsOneWidget);
-        expect(inPage(find.text('v1')), findsOneWidget);
+        expect(inPageBar(find.text('Decisions page')), findsOneWidget);
+        expect(inPageBar(find.text('v1')), findsOneWidget);
         expect(inPage(find.text(PagesPage.file)), findsNothing);
       },
     );
@@ -470,7 +486,7 @@ void main() {
 
       await sendNote(tester, 'Too hard for real projects?');
 
-      final count = tester.getTopLeft(inPage(find.text('1')));
+      final count = tester.getTopLeft(inPageBar(find.text('1')));
       final page = tester.getTopRight(thePage);
       expect(count.dx, greaterThanOrEqualTo(page.dx));
       expect(count.dy, greaterThanOrEqualTo(page.dy));
@@ -596,8 +612,11 @@ void main() {
       ) async {
         await publishV2(tester);
 
-        expect(inPage(find.text('3 changes since you looked')), findsOneWidget);
-        expect(inPage(find.widgetWithText(Button, 'Seen')), findsOneWidget);
+        expect(
+          inPageBar(find.text('3 changes since you looked')),
+          findsOneWidget,
+        );
+        expect(inPageBar(find.widgetWithText(Button, 'Seen')), findsOneWidget);
       });
 
       testWidgets('when v2 is published, '
@@ -615,7 +634,7 @@ void main() {
           'then the server is told you saw v2.', (tester) async {
         await publishV2(tester);
 
-        await tester.tap(inPage(find.widgetWithText(Button, 'Seen')));
+        await tester.tap(inPageBar(find.widgetWithText(Button, 'Seen')));
         await letPageSettle(tester);
 
         expect(backend.pagesSeen.last, (PagesPage.id, 2));
@@ -627,11 +646,14 @@ void main() {
       ) async {
         await publishV2(tester);
 
-        await tester.tap(inPage(find.widgetWithText(Button, 'Seen')));
+        await tester.tap(inPageBar(find.widgetWithText(Button, 'Seen')));
         await letPageSettle(tester);
 
         expect(web.shown.layers.last.changes, isEmpty);
-        expect(inPage(find.textContaining('since you looked')), findsNothing);
+        expect(
+          inPageBar(find.textContaining('since you looked')),
+          findsNothing,
+        );
       });
     },
   );

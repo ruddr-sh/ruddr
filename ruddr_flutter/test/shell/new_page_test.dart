@@ -95,10 +95,10 @@ Future<void> typeAndGo(WidgetTester tester, String typed) async {
 
 /// What the chip in a new page's foot says.
 String engineChipLabel(WidgetTester tester) =>
-    tester.widget<HeaderChip>(inWebPage(find.byType(HeaderChip))).label;
+    tester.widget<HeaderChip>(inNewPageOptions(find.byType(HeaderChip))).label;
 
 /// A new page's foot line in page 19's words, with no engine chosen.
-Finder get footWords => inWebPage(
+Finder get footWords => inNewPageOptions(
   find.textContaining(
     RegExp(
       r'^Words search with \uFFFC, Google unless you choose another; '
@@ -216,10 +216,10 @@ void main() {
       await tester.pump();
 
       expect(
-        inWebPage(find.text('Search for drift transaction isolation')),
+        inNewPageOptions(find.text('Search for drift transaction isolation')),
         findsOneWidget,
       );
-      expect(inWebPage(find.text('Enter')), findsOneWidget);
+      expect(inNewPageOptions(find.text('Enter')), findsOneWidget);
     });
 
     testWidgets('when Ctrl+T is pressed in it, words typed and Escape pressed, '
@@ -239,24 +239,25 @@ void main() {
       expect(livePagesOf(tester), [drift]);
     });
 
-    testWidgets('when its title is clicked and New page clicked in its list, '
-        'then the head holds the new page\'s field.', (tester) async {
-      await openPages(tester, [drift]);
-      await tester.tap(inLiveHead(find.byType(SiteIcon)));
-      await letPageSettle(tester);
+    testWidgets(
+      'when the globe + after its one tab is clicked, '
+      "then the head holds the new page's field, + standing after the last site whatever their count (web-nav/p2 D).",
+      (tester) async {
+        await openPages(tester, [drift]);
 
-      await tester.tap(find.text('New page: search or an address…'));
-      await letPageSettle(tester);
+        await tester.tap(inLiveHead(tipped('New page')));
+        await letPageSettle(tester);
 
-      expect(newPageField, findsOneWidget);
-    });
+        expect(newPageField, findsOneWidget);
+      },
+    );
 
     testWidgets("when Bing is chosen in the field's foot and words searched, "
         "then the new page is Bing's results for them.", (tester) async {
       final web = await openPages(tester, [drift]);
       web.shownSite.press(SiteKey.newPage);
       await letPageSettle(tester);
-      await tester.tap(inWebPage(find.text('your search engine')));
+      await tester.tap(inNewPageOptions(find.text('your search engine')));
       await letPageSettle(tester);
       await tester.tap(find.text('Bing'));
       await letPageSettle(tester);
@@ -290,14 +291,14 @@ void main() {
       web.shownSite.press(SiteKey.newPage);
       await letPageSettle(tester);
 
-      await tester.tap(inWebPage(find.text('your search engine')));
+      await tester.tap(inNewPageOptions(find.text('your search engine')));
       await letPageSettle(tester);
       await tester.tap(find.text('Bing'));
       await letPageSettle(tester);
 
       expect(engineChipLabel(tester), 'Bing');
       expect(
-        inWebPage(
+        inNewPageOptions(
           find.textContaining(
             RegExp(
               r'^Words search with \uFFFC; an address goes straight there\.$',
@@ -570,7 +571,7 @@ void main() {
           inExclusiveRange(right - dockedWidth, right),
         );
         expect(fieldWords(tester), 'drift');
-        expect(inWebPage(find.text('Search for drift')), findsOneWidget);
+        expect(inNewPageOptions(find.text('Search for drift')), findsOneWidget);
       },
     );
 
@@ -697,44 +698,53 @@ void main() {
         return web;
       }
 
-      testWidgets('when Ctrl+T is pressed in the page, as its script tells, '
-          "then a new page's field takes the page's place, holding the keys.", (
-        tester,
-      ) async {
-        final web = await standAtTryIt(tester);
+      testWidgets(
+        'when Ctrl+T is pressed in the page, as its script tells, '
+        "then a new page's field opens in the head beside it, holding the keys, the page staying (web-nav/p2 D).",
+        (tester) async {
+          final web = await standAtTryIt(tester);
 
-        web.shown.tell(const PageKey(SiteKey.newPage));
-        await letPageSettle(tester);
+          web.shown.tell(const PageKey(SiteKey.newPage));
+          await letPageSettle(tester);
 
-        expect(find.byType(PagePane), findsNothing);
-        expect(fieldHasKeys(tester), isTrue);
-      });
+          expect(
+            {
+              'page': find.byType(PagePane).evaluate().length,
+              'keys': fieldHasKeys(tester),
+            },
+            {'page': 1, 'keys': true},
+          );
+        },
+      );
 
       group('when Ctrl+T is pressed in its composer and Escape pressed,', () {
-        Future<FakePageWeb> cancel(WidgetTester tester) async {
+        Future<(FakePageWeb, int)> cancel(WidgetTester tester) async {
           final web = await standAtTryIt(tester);
+          final loads = web.shown.loads.length;
           await ctrlTInComposer(tester);
           await letPageSettle(tester);
           await tester.sendKeyEvent(LogicalKeyboardKey.escape);
           await letPageSettle(tester);
-          return web;
+          return (web, loads);
         }
 
-        testWidgets('then its page loads again at its Try it state.', (
-          tester,
-        ) async {
-          final web = await cancel(tester);
+        testWidgets(
+          'then its page loads nothing again, staying at its Try it state.',
+          (tester) async {
+            final (web, loads) = await cancel(tester);
 
-          expect(web.shown.loads.last.fragment, 'd-tryit');
-        });
+            expect(web.shown.loads.length - loads, 0);
+          },
+        );
 
-        testWidgets('then its page stands 300 px down again, as it stood.', (
-          tester,
-        ) async {
-          final web = await cancel(tester);
+        testWidgets(
+          'then its page stands 300 px down still, never taken there again.',
+          (tester) async {
+            final (web, _) = await cancel(tester);
 
-          expect(web.shown.scrolledTo, [300]);
-        });
+            expect(web.shown.scrolledTo, isEmpty);
+          },
+        );
       });
     },
   );
@@ -858,49 +868,47 @@ void main() {
     );
   });
 
-  group(
-    "Given drift's and the testing docs' pages live in Design pages' panel,",
-    () {
-      testWidgets("when + at the strip's end is clicked, "
-          "then the head holds the new page's field in the strip's place.", (
-        tester,
-      ) async {
-        await openPages(tester, [drift, testing]);
+  testWidgets(
+    "Given drift's and the testing docs' pages live in Design pages' panel, "
+    "when + at the strip's end is clicked, "
+    "then the head holds the new page's field beside the two tabs (web-nav/p2 D).",
+    (tester) async {
+      await openPages(tester, [drift, testing]);
 
-        await tester.tap(inLiveHead(find.bySemanticsLabel('New page')));
-        await letPageSettle(tester);
+      await tester.tap(inLiveHead(find.bySemanticsLabel('New page')));
+      await letPageSettle(tester);
 
-        expect(newPageField, findsOneWidget);
-        expect(inLiveHead(find.byType(SiteIcon)), findsNothing);
-      });
+      expect(
+        {
+          'field': newPageField.evaluate().length,
+          'tabs': inLiveHead(find.byType(SiteIcon)).evaluate().length,
+        },
+        {'field': 1, 'tabs': 2},
+      );
     },
   );
 
-  group('Given a machine that keeps your search engine,', () {
-    testWidgets(
+  testWidgets('Given a machine that keeps your search engine, '
       'when Bing is chosen in a new page\'s foot, and the next window searches words, '
-      "then it searches with Bing.",
-      (tester) async {
-        final engine = KeptSearchEngine();
-        var web = await openPages(tester, [drift], engine: engine);
-        web.shownSite.press(SiteKey.newPage);
-        await letPageSettle(tester);
-        await tester.tap(inWebPage(find.text('your search engine')));
-        await letPageSettle(tester);
-        await tester.tap(find.text('Bing'));
-        await letPageSettle(tester);
+      "then it searches with Bing.", (tester) async {
+    final engine = KeptSearchEngine();
+    var web = await openPages(tester, [drift], engine: engine);
+    web.shownSite.press(SiteKey.newPage);
+    await letPageSettle(tester);
+    await tester.tap(inNewPageOptions(find.text('your search engine')));
+    await letPageSettle(tester);
+    await tester.tap(find.text('Bing'));
+    await letPageSettle(tester);
 
-        await tester.pumpWidget(const SizedBox());
-        web = await openPages(tester, [drift], engine: engine);
-        web.shownSite.press(SiteKey.newPage);
-        await letPageSettle(tester);
-        await typeAndGo(tester, 'drift');
+    await tester.pumpWidget(const SizedBox());
+    web = await openPages(tester, [drift], engine: engine);
+    web.shownSite.press(SiteKey.newPage);
+    await letPageSettle(tester);
+    await typeAndGo(tester, 'drift');
 
-        expect(web.shownSite.loads, [
-          Uri.parse('https://www.bing.com/search?q=drift'),
-        ]);
-      },
-    );
+    expect(web.shownSite.loads, [
+      Uri.parse('https://www.bing.com/search?q=drift'),
+    ]);
   });
 
   group("Given Design pages, its agent's line saying what a test selects,", () {
@@ -977,7 +985,7 @@ void main() {
           await tester.pump();
 
           expect(
-            inWebPage(find.textContaining('sqlite.org/isolation.html')),
+            inNewPageOptions(find.textContaining('sqlite.org/isolation.html')),
             findsOneWidget,
           );
         },
@@ -994,11 +1002,14 @@ void main() {
           await tester.enterText(newPageField, 'Drift');
           await tester.pump();
 
-          expect(inWebPage(find.text("IN THIS CHAT'S LINKS")), findsOneWidget);
+          expect(
+            inNewPageOptions(find.text("IN THIS CHAT'S LINKS")),
+            findsOneWidget,
+          );
           expect(
             [
               for (final row in tester.widgetList<ListedRow>(
-                inWebPage(find.byType(ListedRow)),
+                inNewPageOptions(find.byType(ListedRow)),
               ))
                 row.title,
             ],
@@ -1017,7 +1028,7 @@ void main() {
           await tester.enterText(newPageField, 'drift');
           await tester.pump();
 
-          await tester.tap(inWebPage(find.text('Transactions')));
+          await tester.tap(inNewPageOptions(find.text('Transactions')));
           await letPageSettle(tester);
 
           expect(livePagesOf(tester), [drift, transactions]);

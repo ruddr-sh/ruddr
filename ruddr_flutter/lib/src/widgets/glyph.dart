@@ -77,6 +77,7 @@ sealed class GlyphMark {
     this.join = StrokeJoin.miter,
     this.ground = false,
     this.accent = false,
+    this.cuts = false,
   });
 
   /// The stroke's width, or null to fill.
@@ -91,6 +92,11 @@ sealed class GlyphMark {
   /// Whether it is painted in the accent's colour, as the dot of the app's
   /// mark is: the colour [Glyph.accent] gives, or the ground's.
   final bool accent;
+
+  /// Whether it cuts out what the marks before it drew, whatever lies under
+  /// the glyph showing through, as the ground behind the globe's + does
+  /// (design page 50's `#i-webplus`).
+  final bool cuts;
 
   Path get path;
 }
@@ -152,6 +158,7 @@ final class CircleMark extends GlyphMark {
     super.stroke,
     super.ground,
     super.accent,
+    super.cuts,
   });
 
   final double cx, cy, r;
@@ -823,6 +830,18 @@ abstract final class Glyphs {
     PathMark('M2.6 13.4L13.4 2.6', stroke: 1.4, cap: StrokeCap.round),
   ]);
 
+  /// `#i-webplus` (design page 50): a new site, the globe with a + at its
+  /// foot, cut out of it.
+  static const webPlus = GlyphData([
+    CircleMark(7, 8, 5, stroke: 1.25),
+    PathMark(
+      'M2 8h10M7 3c-1.6 1.4-1.6 8.6 0 10M7 3c1.6 1.4 1.6 8.6 0 10',
+      stroke: 1.1,
+    ),
+    CircleMark(12.4, 12.4, 3.1, cuts: true),
+    PathMark('M12.4 10.6v3.6M10.6 12.4h3.6', stroke: 1.3, cap: StrokeCap.round),
+  ]);
+
   /// `#i-web`.
   static const web = GlyphData([
     CircleMark(8, 8, 5.8, stroke: 1.4),
@@ -1299,6 +1318,10 @@ class _GlyphPainter extends CustomPainter {
       final pixels? => _OnPixels(data, pixels * unit),
       null => null,
     };
+    // A mark that cuts out the ones before it cuts them out of the glyph's
+    // own layer alone.
+    final cuts = data.marks.any((mark) => mark.cuts);
+    if (cuts) canvas.saveLayer(Offset.zero & size, Paint());
     canvas.scale(unit);
     for (final mark in data.marks) {
       final stroke = mark.stroke;
@@ -1312,8 +1335,10 @@ class _GlyphPainter extends CustomPainter {
         ..strokeWidth = onPixels?.strokeOf(mark) ?? stroke ?? 0
         ..strokeCap = mark.cap
         ..strokeJoin = mark.join;
+      if (mark.cuts) paint.blendMode = BlendMode.clear;
       canvas.drawPath(onPixels?.pathOf(mark) ?? mark.path, paint);
     }
+    if (cuts) canvas.restore();
   }
 
   @override

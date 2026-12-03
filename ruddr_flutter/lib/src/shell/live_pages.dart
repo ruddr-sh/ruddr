@@ -325,16 +325,19 @@ final livePagesAtStartProvider = Provider<LivePages>(
 );
 
 /// Opens [url] among [from]'s live pages, as the one it has at that address
-/// or a new one after them (live.md, *Tabs*), in the side panel under
-/// Pages ([SidePanelNotifier.openWeb]), as [read] reads them: as a link or
-/// an artifact's line opens it, on the desktop and on the phone, where it
-/// has its own screen (A93).
+/// or a new one after them (live.md, *Tabs*), or, [next], right after the
+/// one on screen, as a new page asked for opens (live.md, *Round 2: the
+/// head beside the page*), in the side panel under Pages
+/// ([SidePanelNotifier.openWeb]), as [read] reads them: as a link or an
+/// artifact's line opens it, on the desktop and on the phone, where it has
+/// its own screen (A93).
 void openLivePage(
   T Function<T>(ProviderListenable<T> provider) read,
   Uri url, {
   ChatId? from,
+  bool next = false,
 }) {
-  read(livePagesProvider.notifier).open(url, chat: from);
+  read(livePagesProvider.notifier).open(url, chat: from, next: next);
   read(sidePanelProvider.notifier).openWeb(url, from: from);
 }
 
@@ -429,8 +432,9 @@ class LivePagesNotifier extends Notifier<LivePages> {
   }
 
   /// Opens [url] in [chat]'s panel: the page it has at that address, or a
-  /// new one after its others (live.md, *Tabs*).
-  void open(Uri url, {ChatId? chat}) {
+  /// new one after its others (live.md, *Tabs*), or, [next], right after
+  /// the one on screen ([_nextPlace]; live.md, *Round 2*).
+  void open(Uri url, {ChatId? chat, bool next = false}) {
     final shown = state.currentOf(chat);
     final there = shown?.url == url
         ? shown
@@ -438,10 +442,32 @@ class LivePagesNotifier extends Notifier<LivePages> {
     if (there != null) {
       return _put(state.copyWith(current: {...state.current, chat: there.id}));
     }
-    final added = _added(state, chat, url);
-    _put(
-      added.copyWith(current: {...added.current, chat: added.pages.last.id}),
+    final (added, id) = _added(
+      state,
+      chat,
+      url,
+      at: next ? _nextPlace(chat) : null,
     );
+    _put(added.copyWith(current: {...added.current, chat: id}));
+  }
+
+  /// Where in the pages a new one of [chat]'s goes to stand right after the
+  /// one on screen among its tabs: the first after the pinned ones while
+  /// the page of Ruddr's beside them shows; else after the chat's current
+  /// one, the one its panel shows or would, unless that one is pinned; else
+  /// after them all.
+  int? _nextPlace(ChatId? chat) {
+    final pages = state.pages;
+    final firstUnpinned = pages.indexWhere(
+      (page) => page.chat == chat && !page.pinned,
+    );
+    if (_panel.pageShown != null) {
+      return firstUnpinned < 0 ? null : firstUnpinned;
+    }
+    final current = state.currentOf(chat);
+    if (current == null) return null;
+    if (current.pinned) return firstUnpinned < 0 ? null : firstUnpinned;
+    return pages.indexOf(current) + 1;
   }
 
   /// Shows page [id] in its chat's panel, waking it if it slept.
@@ -455,7 +481,8 @@ class LivePagesNotifier extends Notifier<LivePages> {
   }
 
   /// Closes page [id]: its chat's panel shows the next one, or the one
-  /// before at the end; with none left, the chat's pages, as Back does.
+  /// before at the end; with none left, the page of Ruddr's beside it, or
+  /// else the chat's pages, as Back does.
   void close(int id) {
     final page = state.byId(id);
     if (page == null) return;
@@ -480,7 +507,11 @@ class LivePagesNotifier extends Notifier<LivePages> {
     final panel = ref.read(sidePanelProvider.notifier);
     if (onScreen && next == null) {
       // Its panel goes back first, so that nothing shows it meanwhile.
-      panel.leave();
+      if (_panel.agentPage != null) {
+        panel.showPage();
+      } else {
+        panel.leave();
+      }
       _panel = ref.read(sidePanelProvider);
     }
     _put(
@@ -514,15 +545,17 @@ class LivePagesNotifier extends Notifier<LivePages> {
   /// the next window.
   Future<void> kept() => _kept;
 
-  /// [pages] with a new page at [url] after [chat]'s others.
-  LivePages _added(LivePages pages, ChatId? chat, Uri url) {
+  /// [pages] with a new page at [url] after [chat]'s others, or [at] that
+  /// place among them all, and its id.
+  (LivePages, int) _added(LivePages pages, ChatId? chat, Uri url, {int? at}) {
     final id = _next++;
     _seen[id] = ++_seenCount;
-    return pages.copyWith(
-      pages: [
-        ...pages.pages,
-        LivePage(id: id, chat: chat, url: url),
-      ],
+    final page = LivePage(id: id, chat: chat, url: url);
+    return (
+      pages.copyWith(
+        pages: [...pages.pages]..insert(at ?? pages.pages.length, page),
+      ),
+      id,
     );
   }
 
@@ -542,13 +575,10 @@ class LivePagesNotifier extends Notifier<LivePages> {
         .of(panel.webFrom)
         .where((page) => page.url == url)
         .firstOrNull;
-    final next = there == null ? _added(pages, panel.webFrom, url) : pages;
-    return next.copyWith(
-      current: {
-        ...next.current,
-        panel.webFrom: there?.id ?? next.pages.last.id,
-      },
-    );
+    final (next, id) = there == null
+        ? _added(pages, panel.webFrom, url)
+        : (pages, there.id);
+    return next.copyWith(current: {...next.current, panel.webFrom: id});
   }
 
   /// [pages] with the page the panel shows on screen, and the limits kept.

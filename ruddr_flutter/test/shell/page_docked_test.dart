@@ -318,7 +318,7 @@ void main() {
 
         await sendNote(tester, 'Could it say who wrote it?');
 
-        final count = tester.getTopLeft(inPage(find.text('1')));
+        final count = tester.getTopLeft(inPageBar(find.text('1')));
         final page = tester.getTopRight(thePage);
         expect(count.dx, greaterThanOrEqualTo(page.dx));
         expect(count.dy, greaterThanOrEqualTo(page.dy));

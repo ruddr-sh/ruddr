@@ -95,7 +95,7 @@ void main() {
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
     await drawNewPage(tester, Brightness.light);
-    await tester.tap(inWebPage(find.text('your search engine')));
+    await tester.tap(inNewPageOptions(find.text('your search engine')));
     await letPageSettle(tester);
 
     expect(await captureWindow(tester, 'l119-engine.light'), desktopDrawing);

@@ -105,33 +105,34 @@ void main() {
       expect(web.shownSite.sizes.last.width, panel);
     });
 
-    testWidgets('when its line is clicked, '
-        "then the panel's head shows the page's title and its site, "
-        'claude.ai.', (tester) async {
-      await clickLine(tester);
-
-      expect(
-        [
-          inLiveHead(find.text('Flow map')),
-          inLiveHead(find.text('claude.ai')),
-        ].map((text) => text.evaluate().length),
-        [1, 1],
-      );
-    });
-
     testWidgets(
       'when its line is clicked, '
-      "then, with nowhere on the site to go yet, Back is off, and ‹ goes to the chat's pages, its tip saying so (L62; live/p2 A).",
+      "then the panel's head shows it as a tab by its title, Flow map, as every site is (web-nav/p2 D).",
       (tester) async {
         await clickLine(tester);
 
-        expect(inLiveHead(find.byTooltip('Back to Pages')), findsOneWidget);
         expect(
           [
-            headButton(tester, 'Back to Pages').onPressed,
-            headButton(tester, 'Back').onPressed,
-          ],
-          [isNotNull, isNull],
+            inLiveHead(find.bySemanticsLabel('Flow map')),
+            inLiveHead(find.text('claude.ai')),
+          ].map((text) => text.evaluate().length),
+          [1, 0],
+        );
+      },
+    );
+
+    testWidgets(
+      'when its line is clicked, '
+      "then, with nowhere on the site to go yet, the site's ← is off, and no ‹ of the app's stands in the head (web-nav/p1 A).",
+      (tester) async {
+        await clickLine(tester);
+
+        expect(
+          (
+            backOff: headButton(tester, 'Back').onPressed == null,
+            app: inLiveHead(find.byTooltip('Back to Pages')).evaluate().length,
+          ),
+          (backOff: true, app: 0),
         );
       },
     );
@@ -145,18 +146,8 @@ void main() {
       expect(moreItem(tester, 'Forward').onTap, isNull);
     });
 
-    testWidgets('when its line is clicked and then ‹, '
-        "then Design pages' list takes the web page's place.", (tester) async {
-      await clickLine(tester);
-
-      await clickHead(tester, 'Back to Pages');
-
-      expect(headingsAndRows(tester), ['SETTLED', 'Decisions page · v1']);
-      expect(find.byType(WebPagePane), findsNothing);
-    });
-
     testWidgets('when its line is clicked and Escape is pressed, '
-        "then Design pages' list takes the web page's place, as ‹ does.", (
+        "then Design pages' list takes the web page's place, as Pages does.", (
       tester,
     ) async {
       await clickLine(tester);
@@ -168,11 +159,11 @@ void main() {
       expect(find.byType(WebPagePane), findsNothing);
     });
 
-    testWidgets('when its line is clicked and then ‹, '
+    testWidgets('when its line is clicked and then Pages, '
         'then the list fades in within the motion limit.', (tester) async {
       await clickLine(tester);
 
-      await tester.tap(inLiveHead(find.bySemanticsLabel('Back to Pages')));
+      await tester.tap(pagesButton);
       await tester.pump();
       await tester.pump(midMotion);
       final fading = opacityOf(tester, pagesList);

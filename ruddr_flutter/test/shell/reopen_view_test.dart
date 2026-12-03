@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
@@ -400,7 +401,7 @@ void main() {
   testWidgets(
     'Given the app started by a build before the doors, which handed it the decisions page in its Artifacts tab, '
     'when it comes up, '
-    'then its panel shows the page, under Pages.',
+    "then its panel shows the page, under Pages, its bar the panel's head.",
     (tester) async {
       await startWithPage(
         tester,
@@ -415,7 +416,21 @@ void main() {
       await letPageSettle(tester);
 
       expect(tester.widget<PagePane>(find.byType(PagePane)).page, PagesPage.id);
-      expect(panelNamed('Pages'), findsOneWidget);
+      expect(
+        {
+          'kind': ProviderScope.containerOf(
+            tester.element(find.byType(SidePanelView)),
+          ).read(sidePanelProvider).shows,
+          'head': find
+              .descendant(
+                of: find.byType(LiveHead),
+                matching: find.byType(PageHeadTitle),
+              )
+              .evaluate()
+              .length,
+        },
+        {'kind': PanelKind.pages, 'head': 1},
+      );
     },
   );
 }

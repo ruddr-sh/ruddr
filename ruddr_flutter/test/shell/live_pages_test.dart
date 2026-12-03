@@ -266,7 +266,7 @@ void main() {
         await openEach(tester, six);
         await openLink(tester, Uri.parse('https://example.com/7'));
 
-        await tester.tap(inLiveHead(find.bySemanticsLabel('Back to Pages')));
+        await tester.tap(pagesButton);
         await letPageSettle(tester);
 
         expect(
@@ -292,7 +292,7 @@ void main() {
         await startWithPage(tester, PagesPage.backend(), web);
         await openEach(tester, six);
         await openLink(tester, Uri.parse('https://example.com/7'));
-        await tester.tap(inLiveHead(find.bySemanticsLabel('Back to Pages')));
+        await tester.tap(pagesButton);
         await letPageSettle(tester);
 
         await tester.tap(
@@ -324,7 +324,7 @@ void main() {
   testWidgets(
     'Given Design pages in a desktop window, its panel docked as wide as it opens, '
     'when three pages open from it, '
-    'then its head shows a tab for each, narrowed, none folded under N more.',
+    'then its head shows a tab for each, folded to its icon, none under N more.',
     (tester) async {
       final web = siteWeb()
         ..siteTitles.addAll({
@@ -341,16 +341,26 @@ void main() {
         'https://example.com/3',
       ]);
 
+      const titles = [
+        'Sync demo',
+        'DevTools',
+        'Retry the chip on the last error',
+      ];
       expect(
-        [
-          for (final title in [
-            'Sync demo',
-            'DevTools',
-            'Retry the chip on the last error',
-          ])
-            inLiveHead(find.text(title)).evaluate().length,
-        ],
-        [1, 1, 1],
+        {
+          'tabs': [
+            for (final title in titles)
+              inLiveHead(find.bySemanticsLabel(title)).evaluate().length,
+          ],
+          'words': [
+            for (final title in titles)
+              inLiveHead(find.text(title)).evaluate().length,
+          ],
+        },
+        {
+          'tabs': [1, 1, 1],
+          'words': [0, 0, 0],
+        },
       );
       expect(inLiveHead(find.textContaining(' more')), findsNothing);
     },
@@ -410,7 +420,7 @@ void main() {
       (tester) async {
         await reopenOn(tester, siteWeb());
 
-        await tester.tap(inLiveHead(find.bySemanticsLabel('Back to Pages')));
+        await tester.tap(pagesButton);
         await letPageSettle(tester);
 
         expect(

@@ -6,7 +6,6 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/phone/decision_screen.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
-import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/widgets/head_link.dart';
 
 import '../support/app.dart';
@@ -85,11 +84,8 @@ Future<void> _pageBeside(WidgetTester tester, Brightness brightness) async {
   await decodeStill(tester);
 }
 
-/// The page's title in its bar.
-final _pageTitle = find.descendant(
-  of: find.byType(PagePane),
-  matching: find.byType(HeadLink),
-);
+/// The page's title in the panel's head.
+final _pageTitle = inLiveHead(find.byType(HeadLink));
 
 /// P8 on its own screen on the phone, over Home, in [brightness].
 Future<void> _p8OnPhone(WidgetTester tester, Brightness brightness) async {

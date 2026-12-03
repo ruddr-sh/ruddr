@@ -170,51 +170,17 @@ class PageBar extends StatelessWidget {
                         color: listShown ? palette.ink : null,
                         onPressed: onShownList,
                       ),
-                    if (page != null) ...[
-                      _TitleLink(
-                        onPressed: onTitle,
-                        child: Text(
-                          title ?? page.titleLabel,
-                          style: TextStyle(
-                            fontSize: FontSizes.m,
-                            fontWeight: FontWeight.w600,
-                            color: palette.ink,
-                          ),
-                        ),
-                      ),
-                      // The chat that holds it (navigation/p6 A).
-                      ?switch (chatName) {
-                        final name? => Text(name),
-                        null => null,
-                      },
-                      // A Markdown page's path, docked too (pages.md, *A
-                      // Markdown file is a page*), as a file's line names
-                      // it: its name, then its folder, which gives way
-                      // first (L259).
-                      if (detail == null && page.markdown)
-                        Flexible(
-                          child: switch (filePlaceOf(
-                            page.file,
-                            chatFolder: chatFolder,
-                          )) {
-                            (:final name, :final folder) => FileName(
-                              name: name,
-                              folder: folder,
-                            ),
-                          },
-                        )
-                      else if (expanded)
-                        Flexible(
-                          child: Text(
-                            detail ?? page.file,
-                            style: const TextStyle(
-                              fontFamily: Fonts.mono,
-                              fontSize: 12.5,
-                            ),
-                          ),
-                        ),
-                    ],
-                    if (shown != null) Text('v$shown'),
+                    ..._pageNamed(
+                      palette,
+                      page: page,
+                      title: title,
+                      chatName: chatName,
+                      chatFolder: chatFolder,
+                      detail: detail,
+                      expanded: expanded,
+                      shown: shown,
+                      onTitle: onTitle,
+                    ),
                   ],
                 ),
               ),
@@ -223,61 +189,474 @@ class PageBar extends StatelessWidget {
               else if (canSee && changes > 0)
                 LayoutId(
                   id: _BarPart.changes,
-                  child: BarNews(
-                    '$changes ${changes == 1 ? 'change' : 'changes'} '
-                    'since you looked',
-                  ),
+                  child: BarNews(_sinceYouLooked(changes)),
                 ),
               LayoutId(
                 id: _BarPart.buttons,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 8,
-                  children: [
-                    if (canSee)
-                      Button(label: 'Seen', small: true, onPressed: onSeen),
-                    // The notes' switch, and Send notes after it while notes
-                    // wait (S81).
-                    if (page != null)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _NotesSwitch(page: page),
-                          _SendNotes(
-                            page: page,
-                            count: toSend,
-                            shows: expanded,
-                            gap: 8,
-                          ),
-                        ],
-                      ),
-                    if (onList case final onList?)
-                      _BarButton(
-                        glyph: Glyphs.thread,
-                        label: 'Threads',
-                        // Docked, its icon and its count alone.
-                        shows: expanded,
-                        count: threads == 0 ? null : threads,
-                        you: true,
-                        on: listOpen,
-                        ghost: true,
-                        onPressed: onList,
-                      ),
-                    if (onNoting case final onNoting?)
-                      _BarButton(
-                        glyph: Glyphs.notePlus,
-                        label: 'Note',
-                        on: noting,
-                        onPressed: onNoting,
-                      ),
-                    ?post,
-                  ],
+                child: _PageButtons(
+                  page: page,
+                  expanded: expanded,
+                  canSee: canSee,
+                  onSeen: onSeen,
+                  toSend: toSend,
+                  threads: threads,
+                  listOpen: listOpen,
+                  onList: onList,
+                  noting: noting,
+                  onNoting: onNoting,
+                  post: post,
                 ),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// What a page is, as its bar and the panel's head name it (design page
+/// 9's `.pbar`; page 50's `.pgt`): its [title], or the one the server saved
+/// of it, a link back to the message that brought it once [onTitle] is
+/// given; the chat that holds it (navigation/p6 A); a Markdown page's path,
+/// docked too (pages.md, *A Markdown file is a page*), as a file's line
+/// names it, its name, then its folder, which gives way first (L259), or,
+/// given the window, its file or the [detail] in its place; and the
+/// version it [shown].
+List<Widget> _pageNamed(
+  Palette palette, {
+  required AgentPage? page,
+  required String? title,
+  required String? chatName,
+  required String? chatFolder,
+  required String? detail,
+  required bool expanded,
+  required int? shown,
+  required VoidCallback? onTitle,
+}) => [
+  if (page != null) ...[
+    _TitleLink(
+      onPressed: onTitle,
+      child: Text(
+        title ?? page.titleLabel,
+        style: TextStyle(
+          fontSize: FontSizes.m,
+          fontWeight: FontWeight.w600,
+          color: palette.ink,
+        ),
+      ),
+    ),
+    ?switch (chatName) {
+      final name? => Text(name),
+      null => null,
+    },
+    if (detail == null && page.markdown)
+      Flexible(
+        child: switch (filePlaceOf(page.file, chatFolder: chatFolder)) {
+          (:final name, :final folder) => FileName(name: name, folder: folder),
+        },
+      )
+    else if (expanded)
+      Flexible(
+        child: Text(
+          detail ?? page.file,
+          style: const TextStyle(fontFamily: Fonts.mono, fontSize: 12.5),
+        ),
+      ),
+  ],
+  if (shown != null) Text('v$shown'),
+];
+
+/// How many changes the version shown outlines since the one you saw, as
+/// [BarNews] says them in the page's bar and the panel's head.
+String _sinceYouLooked(int count) =>
+    '$count ${count == 1 ? 'change' : 'changes'} since you looked';
+
+/// A page's tools, in its bar and at the panel's head's end (page 50's rule
+/// 25): Seen, while a version came since the one you saw; the notes'
+/// switch, and Send notes after it while notes wait (S81), its words given
+/// the window; Threads, the page's one, which counts its questions and
+/// threads that wait on you, in the accent, and opens the margin and puts
+/// it away, its icon alone docked; and Note, which turns note mode on and
+/// off; then [post], as a PR's review's Post review. A bar with no
+/// [onList] has no Threads, and one with no [onNoting] no Note.
+class _PageButtons extends StatelessWidget {
+  const _PageButtons({
+    required this.page,
+    required this.expanded,
+    required this.canSee,
+    required this.onSeen,
+    required this.toSend,
+    required this.threads,
+    required this.listOpen,
+    required this.onList,
+    required this.noting,
+    required this.onNoting,
+    this.post,
+  });
+
+  final AgentPage? page;
+  final bool expanded;
+  final bool canSee;
+  final VoidCallback? onSeen;
+  final int toSend;
+  final int threads;
+  final bool listOpen;
+  final VoidCallback? onList;
+  final bool noting;
+  final VoidCallback? onNoting;
+  final Widget? post;
+
+  @override
+  Widget build(BuildContext context) {
+    final page = this.page;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        if (canSee) Button(label: 'Seen', small: true, onPressed: onSeen),
+        if (page != null)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _NotesSwitch(page: page),
+              _SendNotes(page: page, count: toSend, shows: expanded, gap: 8),
+            ],
+          ),
+        if (onList case final onList?)
+          _BarButton(
+            glyph: Glyphs.thread,
+            label: 'Threads',
+            // Docked, its icon and its count alone.
+            shows: expanded,
+            count: threads == 0 ? null : threads,
+            you: true,
+            on: listOpen,
+            ghost: true,
+            onPressed: onList,
+          ),
+        if (onNoting case final onNoting?)
+          _BarButton(
+            glyph: Glyphs.notePlus,
+            label: 'Note',
+            on: noting,
+            onPressed: onNoting,
+          ),
+        ?post,
+      ],
+    );
+  }
+}
+
+/// Builds [builder] with the life of the view a pane shows of [page] in
+/// [owner]'s panel ([PageViews.shownOf]), null until a pane takes one, again
+/// as the pane takes another and as the life moves: what the page's bar
+/// read from its pane, the panel's head reads from it.
+class _OfShownLife extends ConsumerWidget {
+  const _OfShownLife({
+    required this.owner,
+    required this.page,
+    required this.builder,
+  });
+
+  final Object? owner;
+  final PageId page;
+  final Widget Function(BuildContext context, AgentPageLife? life) builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final views = ref.watch(pageViewsProvider);
+    return ListenableBuilder(
+      listenable: views.panes,
+      builder: (context, _) => switch (views.shownOf(owner, page)) {
+        final life? => ListenableBuilder(
+          listenable: life,
+          builder: (context, _) => builder(context, life),
+        ),
+        null => builder(context, null),
+      },
+    );
+  }
+}
+
+/// Runs [doing], reporting what fails as the page's pane does.
+void _reportedIn(Future<void> done, String doing) => unawaited(
+  done.catchError(
+    (Object error, StackTrace stack) => FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription(doing),
+      ),
+    ),
+  ),
+);
+
+/// The page of Ruddr's at the panel's head's left (live.md, *Round 2: the
+/// head beside the page*; design page 50's `.pgt`): what its bar named of
+/// it ([_pageNamed]), whole, its title as its view read it (L259): as its
+/// bar's title, on no ground, never as a tab, whichever is on screen (page
+/// 50's rule 30, n42). While a site is open, it carries its own ×, shown
+/// while the pointer rests on it as a tab's is (rule 24, n43), which closes
+/// it alone and leaves the sites ([onClose]; web-nav/p2 D); its room kept
+/// meanwhile, so that nothing moves under the pointer. A click on its title
+/// goes back to the message that brought it while it shows; while a site
+/// does, a click on it shows it ([onShow]).
+class PageHeadTitle extends HookConsumerWidget {
+  const PageHeadTitle({
+    super.key,
+    required this.page,
+    required this.owner,
+    required this.expanded,
+    this.onShow,
+    this.onClose,
+  });
+
+  final PageId page;
+
+  /// What the panel belongs to, whose pane of the page it reads.
+  final Object? owner;
+  final bool expanded;
+  final VoidCallback? onShow;
+  final VoidCallback? onClose;
+
+  /// What its × says, and its tip.
+  static const closeLabel = 'Close the page';
+
+  /// The room before its words, and after them or before its ×, which
+  /// stands [_closeGap] after them.
+  static const _start = 8.0;
+  static const _end = 8.0;
+  static const _endAfterClose = 4.0;
+  static const _closeGap = 7.0;
+
+  /// The least it takes in the panel's head ([LiveHead]): while it
+  /// [closes], its words cut to nothing and its × whole beside them; with
+  /// no ×, none, so that it gives its room to the head's end first.
+  static double least({required bool closes}) => closes
+      ? _start +
+            _closeGap +
+            IconButtonGhost.sideOf(small: true) +
+            _endAfterClose
+      : 0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final row = ref.watch(agentPageProvider(page));
+    final holder = row?.chat;
+    final (:chatName, :chatFolder) = holder == null
+        ? (chatName: null, chatFolder: null)
+        : ref.watch(
+            chatsProvider.select((chats) {
+              final chat = chats.value
+                  ?.where((each) => each.id == holder)
+                  .firstOrNull;
+              return (chatName: chat?.name, chatFolder: chat?.folder);
+            }),
+          );
+    final shows = DecisionShows.of(context, ref);
+    final onShow = this.onShow;
+    final onClose = this.onClose;
+    final hovered = useState(false);
+    return _OfShownLife(
+      owner: owner,
+      page: page,
+      builder: (context, life) {
+        final title = life == null || life.title.isEmpty ? null : life.title;
+        final named = CutRow(
+          spacing: expanded ? 10 : 8,
+          mainAxisSize: MainAxisSize.min,
+          children: _pageNamed(
+            palette,
+            page: row,
+            title: title,
+            chatName: chatName,
+            chatFolder: chatFolder,
+            detail: null,
+            expanded: expanded,
+            shown: life?.shown,
+            // Its title goes back to the message that brought it, its
+            // newest card in the chat it belongs to, while it shows
+            // (navigation.md, *A thing's head carries its links*).
+            onTitle: onShow != null || row == null
+                ? null
+                : () => landOnCard(
+                    context,
+                    ref,
+                    row.chat,
+                    page: row.id,
+                    shows: shows,
+                  ),
+          ),
+        );
+        Widget part = Container(
+          height: 30,
+          padding: EdgeInsets.fromLTRB(
+            _start,
+            0,
+            onClose == null ? _end : _endAfterClose,
+            0,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: _closeGap,
+            children: [
+              Flexible(child: named),
+              if (onClose != null)
+                Visibility.maintain(
+                  visible: hovered.value,
+                  child: IconButtonGhost(
+                    glyph: Glyphs.x,
+                    label: closeLabel,
+                    small: true,
+                    onPressed: onClose,
+                  ),
+                ),
+            ],
+          ),
+        );
+        if (onShow != null) {
+          part = Semantics(
+            button: true,
+            label: 'Show the page',
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onShow,
+                child: part,
+              ),
+            ),
+          );
+        }
+        part = MouseRegion(
+          onEnter: (_) => hovered.value = true,
+          onExit: (_) => hovered.value = false,
+          child: part,
+        );
+        return DefaultTextStyle.merge(
+          style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          child: part,
+        );
+      },
+    );
+  }
+}
+
+/// How many changes the version the page of Ruddr's on screen shows
+/// outlines since the one you saw, before its tools in the panel's head
+/// (page 50's rule 25); nothing while none came.
+class PageHeadChanges extends ConsumerWidget {
+  const PageHeadChanges({super.key, required this.page, required this.owner});
+
+  final PageId page;
+  final Object? owner;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final seen = ref.watch(
+      agentPageProvider(page).select((row) => row?.seenVersion ?? 0),
+    );
+    final file = ref.watch(
+      pageViewProvider(page).select((view) => view.value?.file),
+    );
+    return _OfShownLife(
+      owner: owner,
+      page: page,
+      builder: (context, life) {
+        final shown = life?.shown;
+        if (shown == null || file == null || seen == 0 || seen >= shown) {
+          return const SizedBox.shrink();
+        }
+        return Consumer(
+          builder: (context, ref, _) {
+            final count =
+                ref
+                    .watch(pageChangesProvider((page, seen, shown, file)))
+                    .value
+                    ?.count ??
+                0;
+            return count == 0
+                ? const SizedBox.shrink()
+                : DefaultTextStyle.merge(
+                    style: TextStyle(
+                      fontSize: FontSizes.s,
+                      color: Palette.of(context).ink3,
+                    ),
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    child: BarNews(_sinceYouLooked(count)),
+                  );
+          },
+        );
+      },
+    );
+  }
+}
+
+/// What the page of Ruddr's on screen brings to the panel's head's end
+/// (live.md, *Round 2: the head beside the page*; page 50's rule 25), its
+/// bar's tools ([_PageButtons]): Seen, the notes' switch, Send notes while
+/// any wait, Threads and Note.
+class PageHeadButtons extends ConsumerWidget {
+  const PageHeadButtons({
+    super.key,
+    required this.page,
+    required this.owner,
+    required this.expanded,
+  });
+
+  final PageId page;
+  final Object? owner;
+  final bool expanded;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final row = ref.watch(agentPageProvider(page));
+    final seen = row?.seenVersion ?? 0;
+    // Threads counts what waits on you: the page's questions and threads
+    // (navigation.md, *One door per kind*; A78).
+    final standing = ref.watch(pageStandingProvider(page));
+    final listOpen = ref.watch(
+      sidePanelProvider.select((panel) => panel.pageThreads),
+    );
+    final toSend = ref.watch(pageNotesToSendProvider(page));
+    final panel = ref.read(sidePanelProvider.notifier);
+    return _OfShownLife(
+      owner: owner,
+      page: page,
+      builder: (context, life) {
+        final shown = life?.shown;
+        return _PageButtons(
+          page: row,
+          expanded: expanded,
+          canSee: shown != null && seen > 0 && seen < shown,
+          onSeen: shown == null
+              ? null
+              : () => _reportedIn(
+                  ref.read(backendProvider).seeAgentPage(page, version: shown),
+                  'while marking a page seen',
+                ),
+          toSend: toSend,
+          threads: standing.questions + standing.threads,
+          listOpen: listOpen,
+          onList: listOpen ? panel.closePageThreads : panel.openPageThreads,
+          noting: life?.noting ?? false,
+          // A page its agent dropped takes no notes (S83).
+          onNoting: life == null || (row?.dropped ?? false)
+              ? null
+              : () => _reportedIn(
+                  life.setNoting(!life.noting),
+                  'while turning Note',
+                ),
+        );
+      },
     );
   }
 }

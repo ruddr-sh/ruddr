@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/backend.dart';
@@ -51,6 +54,22 @@ class PageViews {
   /// the order they were left, with what their panes had of them besides.
   final _kept = <(ChatId, PageId), (AgentPageLife, Object?)>{};
 
+  /// Tells as a pane takes a view or lets one go ([shownOf]), once the
+  /// frame it did in is built.
+  Listenable get panes => _panes;
+  final _panes = _Panes();
+
+  /// The view a pane shows of [page] in [owner]'s panel, as the panel's
+  /// head reads its title, its version and Note from it (live.md, *Round 2:
+  /// the head beside the page*); null while none does.
+  AgentPageLife? shownOf(Object? owner, PageId page) {
+    AgentPageLife? found;
+    for (final MapEntry(key: life, value: shown) in _shown.entries) {
+      if (shown == (owner, page)) found = life;
+    }
+    return found;
+  }
+
   /// A view for [page] in [owner]'s panel: the one kept, with what its pane
   /// had of it besides as it went, or a new one, with nothing.
   (AgentPageLife, Object?) take(Object? owner, PageId page) {
@@ -62,6 +81,7 @@ class PageViews {
         (AgentPageLife(page, _ref.read(pageWebProvider)), null);
     _shown[life] = (owner, page);
     _wakeOne(life);
+    _panes.moved();
     return (life, left);
   }
 
@@ -75,6 +95,7 @@ class PageViews {
   /// go.
   void release(AgentPageLife life, Object? left) {
     final shown = _shown.remove(life);
+    _panes.moved();
     if (shown case (
       final ChatId chat,
       final page,
@@ -146,5 +167,28 @@ class PageViews {
   void _dispose() {
     _kept.values.forEach(_let);
     _kept.clear();
+    _panes.dispose();
+  }
+}
+
+/// What tells as the panes take their views and let them go: after the
+/// build they did it in, which builds nothing more.
+class _Panes extends ChangeNotifier {
+  var _due = false;
+  var _disposed = false;
+
+  void moved() {
+    if (_due) return;
+    _due = true;
+    scheduleMicrotask(() {
+      _due = false;
+      if (!_disposed) notifyListeners();
+    });
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 }

@@ -175,7 +175,6 @@ class PagePane extends ConsumerStatefulWidget {
     required this.shows,
     required this.goes,
     this.active = true,
-    this.onBack,
     this.spot,
     this.owner,
   });
@@ -203,14 +202,6 @@ class PagePane extends ConsumerStatefulWidget {
   /// Whether it shows: its tab, in a panel that isn't on its way out. Only
   /// then is what it shows seen, and Ctrl heard.
   final bool active;
-
-  /// Back to Pages, in its bar's first place, from any depth (L115): the
-  /// page goes, its margin and what it holds with it, for the chat's pages,
-  /// the list it was picked from, or, in a chat's panel, that chat's,
-  /// however it opened (L60), or, in a project view's, the list of the chat
-  /// it belongs to (L62); null for none, its bar having the page's icon
-  /// there. Escape goes up one level at a time instead (A79).
-  final VoidCallback? onBack;
 
   /// Where it opens, as the window Reopen replaced left it (A54): at its
   /// state, as far down, its list over it or not; null to open at what
@@ -1287,17 +1278,15 @@ class _PagePaneState extends ConsumerState<PagePane>
     // The chat that holds it, which its bar names, and whose agent its
     // notes go to (navigation/p6 A: "the page says so").
     final holder = page?.chat;
-    // And its folder, which a Markdown page's path in its bar is read from,
-    // as a file's line reads it (L259).
-    final (:chatName, :chatFolder) = holder == null
-        ? (chatName: null, chatFolder: null)
+    final chatName = holder == null
+        ? null
         : ref.watch(
-            chatsProvider.select((chats) {
-              final chat = chats.value
+            chatsProvider.select(
+              (chats) => chats.value
                   ?.where((each) => each.id == holder)
-                  .firstOrNull;
-              return (chatName: chat?.name, chatFolder: chat?.folder);
-            }),
+                  .firstOrNull
+                  ?.name,
+            ),
           );
     final agent = holder == null ? null : ref.watch(agentNameProvider(holder));
     // Its bar names it by its own title once its view has read it, until
@@ -1308,6 +1297,9 @@ class _PagePaneState extends ConsumerState<PagePane>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // On the desktop its bar is the panel's head ([PageHeadTitle],
+          // [PageHeadButtons]; live.md, *Round 2: the head beside the
+          // page*).
           if (phone)
             PagePhoneBar(
               page: page,
@@ -1318,27 +1310,6 @@ class _PagePaneState extends ConsumerState<PagePane>
               onList: _toggleList,
               onTitle: toItsCard,
               onSeen: canSee ? onSeen : null,
-            )
-          else
-            PageBar(
-              page: page,
-              title: title,
-              chatName: chatName,
-              chatFolder: chatFolder,
-              shown: shown,
-              expanded: expanded,
-              changes: changes?.count ?? 0,
-              canSee: canSee,
-              noting: _life.noting,
-              threads: threads,
-              // On while the threads stand beside the page.
-              listOpen: widget.threads,
-              onSeen: onSeen,
-              onNoting: page?.dropped ?? false ? null : _toggleNoting,
-              onList: _toggleList,
-              onBack: widget.onBack,
-              onTitle: toItsCard,
-              toSend: ref.watch(pageNotesToSendProvider(widget.page)),
             ),
           // Over the page, once its agent dropped it (S83).
           Fold(

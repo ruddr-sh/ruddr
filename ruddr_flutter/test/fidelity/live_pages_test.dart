@@ -238,7 +238,7 @@ void main() {
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
     await drawLive(tester, Brightness.light, pages: twoKept);
-    await tester.tap(inLiveHead(find.bySemanticsLabel('Back to Pages')));
+    await tester.tap(pagesButton);
     await letPageSettle(tester);
 
     final size = await captureWindow(tester, 'plive-open.light');
@@ -251,7 +251,7 @@ void main() {
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
     await drawLive(tester, Brightness.dark, pages: twoKept);
-    await tester.tap(inLiveHead(find.bySemanticsLabel('Back to Pages')));
+    await tester.tap(pagesButton);
     await letPageSettle(tester);
 
     final size = await captureWindow(tester, 'plive-open.dark');

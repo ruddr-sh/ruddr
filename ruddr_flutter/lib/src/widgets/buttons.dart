@@ -149,6 +149,9 @@ class IconButtonGhost extends StatefulWidget {
   /// 14 px icon, instead of 28 px with a 16 px one.
   final bool small;
 
+  /// How wide and tall it is, [small] or not.
+  static double sideOf({required bool small}) => small ? 24 : 28;
+
   /// Its icon's ink: the second, unless given.
   final Color? color;
 
@@ -201,8 +204,8 @@ class _IconButtonGhostState extends State<IconButtonGhost> {
                   builder: (context, on, _) => StateFade(
                     on: _hovered && enabled,
                     builder: (context, t, _) => Container(
-                      width: widget.small ? 24 : 28,
-                      height: widget.small ? 24 : 28,
+                      width: IconButtonGhost.sideOf(small: widget.small),
+                      height: IconButtonGhost.sideOf(small: widget.small),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: Color.lerp(

@@ -35,7 +35,7 @@ FakeBackend linksBackend() => artifactBackend()
 /// request kept open beside the artifact, with its artifacts and links.
 Future<void> drawLinks(WidgetTester tester, Brightness brightness) async {
   await drawLive(tester, brightness, pages: twoKept, backend: linksBackend());
-  await tester.tap(inLiveHead(find.bySemanticsLabel('Back to Pages')));
+  await tester.tap(pagesButton);
   await letPageSettle(tester);
 }
 

@@ -29,12 +29,12 @@ import 'page_pane_test.dart' show pageSend, pageWords, ruleClicked, sendNote;
 /// The notes' switch in the page's bar, by its tip: Together's, and At
 /// once's.
 Finder get togetherSwitch =>
-    inPage(find.byTooltip('Notes go together, until Send notes'));
-Finder get atOnceSwitch => inPage(find.byTooltip('Notes go at once'));
+    inPageBar(find.byTooltip('Notes go together, until Send notes'));
+Finder get atOnceSwitch => inPageBar(find.byTooltip('Notes go at once'));
 
 /// Send notes, in the page's bar or its sheet: the button whose icon is its
 /// arrow up.
-Finder get sendNotes => inPage(
+Finder get sendNotes => inPageBar(
   find.ancestor(
     of: find.byWidgetPredicate(
       (widget) => widget is Glyph && widget.data == Glyphs.send,
@@ -395,12 +395,12 @@ void main() {
           await tester.pump();
           await tester.pump();
           await tester.pump(midMotion);
-          final coming = opacityOf(tester, inPage(glyphOf(Glyphs.faster)));
-          final going = opacityOf(tester, inPage(glyphOf(Glyphs.together)));
+          final coming = opacityOf(tester, inPageBar(glyphOf(Glyphs.faster)));
+          final going = opacityOf(tester, inPageBar(glyphOf(Glyphs.together)));
           await tester.pump(motionLimit);
 
           expect([coming, going], everyElement(inExclusiveRange(0, 1)));
-          expect(inPage(glyphOf(Glyphs.together)), findsNothing);
+          expect(inPageBar(glyphOf(Glyphs.together)), findsNothing);
         },
       );
 

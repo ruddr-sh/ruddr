@@ -274,29 +274,13 @@ void main() {
       });
 
       testWidgets(
-        "when the decisions page's Open page is clicked, landing at P9 in the margin, "
-        "then the page bar's back arrow says Back to Pages.",
-        (tester) async {
-          await startWithPage(tester, backend, FakePageWeb());
-
-          await openThePageFromItsCard(tester);
-
-          expect(
-            tester.widget<BackButtonGhost>(pageBarBack).label,
-            'Back to Pages',
-          );
-        },
-      );
-
-      testWidgets(
-        "when the decisions page's Open page is clicked, landing at P9 in the margin, and then the page bar's back arrow, "
+        "when the decisions page's Open page is clicked, landing at P9 in the margin, and then the chat's Pages door, "
         "then the panel lists Design pages' pages in the page's place.",
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
           await openThePageFromItsCard(tester);
 
-          await tester.tap(pageBarBack);
-          await letPageSettle(tester);
+          await openPages(tester);
 
           expect(find.byType(ChatPagesList), findsOneWidget);
           expect(find.byType(PagePane), findsNothing);
@@ -304,7 +288,7 @@ void main() {
       );
 
       testWidgets(
-        "when Where things stand opens at your note n1's thread in the margin, and then the page bar's back arrow, "
+        "when Where things stand opens at your note n1's thread in the margin, and then the chat's Pages door, "
         "then the panel lists Design pages' pages in the page's place.",
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
@@ -314,45 +298,15 @@ void main() {
             shows: const PageNoteShows('n1'),
           );
 
-          await tester.tap(pageBarBack);
-          await letPageSettle(tester);
+          await openPages(tester);
 
           expect(find.byType(ChatPagesList), findsOneWidget);
           expect(find.byType(PagePane), findsNothing);
         },
       );
 
-      testWidgets('when the decisions page opens with its threads away, '
-          "then the page bar's back arrow says Back to Pages.", (tester) async {
-        await startWithPage(tester, backend, FakePageWeb());
-
-        await openPageIn(tester, id: PagesPage.id);
-
-        expect(
-          tester.widget<BackButtonGhost>(pageBarBack).label,
-          'Back to Pages',
-        );
-      });
-
       testWidgets(
-        'when the decisions page opens with its threads away and Threads is clicked, '
-        "then the page bar's back arrow says Back to Pages.",
-        (tester) async {
-          await startWithPage(tester, backend, FakePageWeb());
-          await openPageIn(tester, id: PagesPage.id);
-
-          await tester.tap(threadsButton);
-          await letPageSettle(tester);
-
-          expect(
-            tester.widget<BackButtonGhost>(pageBarBack).label,
-            'Back to Pages',
-          );
-        },
-      );
-
-      testWidgets(
-        "when the decisions page opens with its threads away, Threads is clicked and then the page bar's back arrow, "
+        "when the decisions page opens with its threads away, Threads is clicked and then the chat's Pages door, "
         "then the panel lists Design pages' pages in the page's place.",
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
@@ -360,45 +314,10 @@ void main() {
           await tester.tap(threadsButton);
           await letPageSettle(tester);
 
-          await tester.tap(pageBarBack);
-          await letPageSettle(tester);
+          await openPages(tester);
 
           expect(find.byType(ChatPagesList), findsOneWidget);
           expect(find.byType(PagePane), findsNothing);
-        },
-      );
-
-      testWidgets(
-        "when P9 opens in the margin beside its page given the window, as wide as a full-HD screen's, and the page bar's back arrow is clicked, "
-        'then the panel is back to its width, the page still showing.',
-        (tester) async {
-          await startWithPage(
-            tester,
-            backend,
-            FakePageWeb(),
-            frame: FakeFrame(
-              sideWidths: const SideWidths(panel: 700, margin: 400),
-            ),
-            size: const Size(1920, 1080),
-          );
-          await openPageExpanded(
-            tester,
-            id: PagesPage.id,
-            shows: PageQuestionShows(PagesPage.p9.id),
-          );
-
-          await tester.tap(pageBarBack);
-          await letPageSettle(tester);
-
-          expect(find.byType(PagePane), findsOneWidget);
-          expect(find.byType(ChatPagesList), findsNothing);
-          expect(
-            find.descendant(
-              of: sidePanel,
-              matching: find.bySemanticsLabel('Expand'),
-            ),
-            findsOneWidget,
-          );
         },
       );
 
@@ -476,26 +395,24 @@ void main() {
         await letPageSettle(tester);
       }
 
-      testWidgets("when the page bar's back arrow is clicked, "
+      testWidgets("when the chat's Pages door is clicked, "
           "then the panel lists Design pages' pages in the page's place.", (
         tester,
       ) async {
         await writeTheNote(tester);
 
-        await tester.tap(pageBarBack);
-        await letPageSettle(tester);
+        await openPages(tester);
 
         expect(find.byType(ChatPagesList), findsOneWidget);
         expect(find.byType(PagePane), findsNothing);
       });
 
       testWidgets(
-        "when the page bar's back arrow is clicked, the page opens again and its rule is clicked, "
+        "when the chat's Pages door is clicked, the page opens again and its rule is clicked, "
         'then the new note still holds Make the label clearer.',
         (tester) async {
           await writeTheNote(tester);
-          await tester.tap(pageBarBack);
-          await letPageSettle(tester);
+          await openPages(tester);
 
           await openPageIn(tester, id: PagesPage.id);
           web.shown.tell(ruleClicked());
@@ -510,11 +427,11 @@ void main() {
 
       testWidgets(
         "when the page bar's v1 is clicked, out of the note's box, and Escape is pressed, "
-        "then the margin goes, the page staying, as the bar's back arrow said.",
+        'then the margin goes, the page staying.',
         (tester) async {
           await writeTheNote(tester);
           await tester.tap(
-            inPage(find.text('v1')),
+            inPageBar(find.text('v1')),
             kind: PointerDeviceKind.mouse,
           );
           await letPageSettle(tester);
@@ -532,7 +449,7 @@ void main() {
         (tester) async {
           await writeTheNote(tester);
           await tester.tap(
-            inPage(find.text('v1')),
+            inPageBar(find.text('v1')),
             kind: PointerDeviceKind.mouse,
           );
           await letPageSettle(tester);

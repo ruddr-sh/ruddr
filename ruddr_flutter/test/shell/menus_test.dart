@@ -56,12 +56,11 @@ Finder get railPlus =>
 /// Drift's row in Design pages' Pages, its one live page.
 Finder get driftRow => find.byType(LivePageRow);
 
-/// Goes from drift's page back to Design pages' Pages, its row among them.
-Future<void> backToPages(WidgetTester tester) async {
-  await tapThenSettle(
-    tester,
-    inLiveHead(find.bySemanticsLabel('Back to Pages')),
-  );
+/// Goes from drift's page up to Design pages' Pages, its row among them,
+/// through the chat's Pages door (live.md, *Round 2: the head beside the
+/// page*).
+Future<void> upToPages(WidgetTester tester) async {
+  await tapThenSettle(tester, pagesButton);
 }
 
 void main() {
@@ -178,7 +177,7 @@ void main() {
       "then its head's menu opens: Forward, a line, Address…, Copy the address, Open in your browser, a line, Pin and Close the page.",
       (tester) async {
         await openDrift(tester);
-        await backToPages(tester);
+        await upToPages(tester);
 
         await rightClick(tester, driftRow);
         await letPageSettle(tester);
@@ -194,7 +193,7 @@ void main() {
     testWidgets('when its row is right-clicked and Close the page chosen, '
         'then the page closes.', (tester) async {
       await openDrift(tester);
-      await backToPages(tester);
+      await upToPages(tester);
       await rightClick(tester, driftRow);
       await letPageSettle(tester);
 
@@ -208,7 +207,7 @@ void main() {
       "then the page shows again, its head taking an address in its title's place.",
       (tester) async {
         await openDrift(tester);
-        await backToPages(tester);
+        await upToPages(tester);
         await rightClick(tester, driftRow);
         await letPageSettle(tester);
 

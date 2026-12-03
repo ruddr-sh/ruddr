@@ -151,8 +151,8 @@ class InstalledApp implements Install {
 
 /// What Reopen starts the installed app with: the view as it stands, for
 /// its window to open to (A54): the open [chat], its side [panel] as it
-/// stands, with where its page stands, its spot, or the web page it holds,
-/// by its address (L52), and each [other] chat's panel as it was left
+/// stands, with where its page stands, its spot, and the web page on screen
+/// beside it, by its address (L52), and each [other] chat's panel as it was left
 /// (A60), its flags named for its chat, as `--page@12=4`. Each is a flag of
 /// its own, so that a build that reads some of them opens to those.
 List<String> reopenArgs({
@@ -323,11 +323,10 @@ SidePanel? _panelOf(
     },
     pageThreads: page != null && named.containsKey('page-threads'),
     pagesOf: pagesOf == null ? null : ChatId(pagesOf),
-    // A page of the app's holds Pages before a web page.
-    webPage: page == null ? web : null,
-    webFrom: page == null && web != null && webFrom != null
-        ? ChatId(webFrom)
-        : null,
+    // The site on screen, beside the page of Ruddr's it holds, if one
+    // (live.md, *Round 2: the head beside the page*).
+    webPage: web,
+    webFrom: web != null && webFrom != null ? ChatId(webFrom) : null,
     spot: page != null && named.containsKey('page-at')
         ? PageSpot(
             address: named['page-at']!,

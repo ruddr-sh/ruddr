@@ -433,7 +433,10 @@ class SidePanel {
   /// The version Show opened, while [page] is [PanelPage.version].
   final int? version;
 
-  /// The page it holds, or null while it holds none.
+  /// The page of Ruddr's it holds, at its head's left, or null while it
+  /// holds none: on screen while it holds no [webPage], and beside the
+  /// site on screen while it does (live.md, *Round 2: the head beside the
+  /// page*; web-nav/p2 D).
   final PageId? agentPage;
 
   /// The kind you went to, of those it has something for.
@@ -466,9 +469,10 @@ class SidePanel {
   /// shows next forgets it.
   final PageSpot? spot;
 
-  /// The web page Pages holds in a page's place, by its address
-  /// as its own links last took it (decisions.md, *Any page by its
-  /// address*), or null while it holds none.
+  /// The site Pages shows, by its address as its own links last took it
+  /// (decisions.md, *Any page by its address*), its tab among its chat's
+  /// sites beside [agentPage]; null while it shows the page, or holds
+  /// neither.
   final Uri? webPage;
 
   /// The chat [webPage] was opened from, which the panel's head names, as
@@ -558,8 +562,9 @@ class SidePanel {
   /// The chat whose threads show, while Threads does.
   ChatId? get threadsShown => shows == PanelKind.threads ? threadsOf : null;
 
-  /// The page that shows, while Pages does.
-  PageId? get pageShown => shows == PanelKind.pages ? agentPage : null;
+  /// The page on screen, while Pages shows it rather than a site.
+  PageId? get pageShown =>
+      shows == PanelKind.pages && webPage == null ? agentPage : null;
 
   /// The web page that shows, while Pages does.
   Uri? get webShown => shows == PanelKind.pages ? webPage : null;
@@ -668,6 +673,14 @@ ChatId? pagesBackOf(SidePanel panel, Object? owner, {ChatId? pageChat}) =>
         : pagesBackToView(owner)
         ? null
         : pageChat);
+
+/// The chat whose sites stand in the head of [panel], [owner]'s, beside
+/// the page of Ruddr's it holds or as the site on screen (live.md, *Round
+/// 2: the head beside the page*): the chat its site was opened from, else,
+/// in a chat's panel, that chat, else [pageChat], the chat its page belongs
+/// to.
+ChatId? sitesChatOf(SidePanel panel, Object? owner, {ChatId? pageChat}) =>
+    panel.webFrom ?? (owner is ChatId ? owner : pageChat);
 
 /// Whether a page in [owner]'s panel goes back to what the chat area shows
 /// under it, the panel closing, rather than to a chat's pages: a review a
@@ -1027,44 +1040,67 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     );
   }
 
-  /// Opens the web page at [url] under Pages, in place of the page or the
-  /// list it held (decisions.md, *Any page by its address*; navigation.md,
-  /// *One door per kind*), docked beside the chat unless the panel has the
-  /// window already; [from], the chat it was opened from, names where it
-  /// comes from. It shows [from]'s current live page ([openLivePage]),
-  /// the one at [url] once none is (L105).
-  void openWeb(Uri url, {ChatId? from}) => _web(url, from);
+  /// Shows the site at [url] under Pages, in place of the list it held
+  /// (decisions.md, *Any page by its address*; navigation.md, *One door per
+  /// kind*), its tab beside the page of Ruddr's it holds, which stays at
+  /// the head's left (live.md, *Round 2: the head beside the page*;
+  /// web-nav/p2 D), docked beside the chat unless the panel has the window
+  /// already; [from], the chat it was opened from, whose sites stand in the
+  /// head. It shows [from]'s current live page ([openLivePage]), the one at
+  /// [url] once none is (L105).
+  void openWeb(Uri url, {ChatId? from}) => _web(url, from, keepsPage: true);
 
   /// Asks for a new page in [chat] alone under Pages ([SidePanel.newPageOf]),
   /// in place of what it held, as a web page opens, its field in the
   /// panel's head with none of the chat's live pages under it (live.md, *A
   /// new page*; [LiveNewPage.ask]).
-  void askNewPage(ChatId chat) => _web(null, chat);
+  void askNewPage(ChatId chat) => _web(null, chat, keepsPage: false);
+
+  /// Shows the page of Ruddr's the panel holds in place of the site on
+  /// screen, whose tab stays beside it, as a click on its title does then
+  /// (live.md, *Round 2*), or as the last site closes.
+  void showPage() {
+    if (state.agentPage == null) return;
+    _panel = state._showingSite(null, from: state.webFrom);
+  }
+
+  /// Closes the page of Ruddr's alone, as its own × does while a site is
+  /// open (web-nav/p2 D, the owner: "Otherwise, once opened, it would
+  /// exist forever"): the sites stay, the one on screen showing, or, when
+  /// the page showed, [site], [from]'s current one. With neither, it stays.
+  void closePage({Uri? site, ChatId? from}) {
+    final url = state.webPage ?? site;
+    if (state.agentPage == null || url == null) return;
+    _panel = state._withoutHeldPage(url, from: state.webFrom ?? from);
+  }
 
   /// Shows [owner]'s panel as [panel] again, as it was before a new page
   /// was asked for alone in it ([LiveNewPage.close]).
   void giveBack(Object? owner, SidePanel panel) =>
       ref.read(sidePanelsProvider.notifier)._put(owner, panel);
 
-  /// Pages holding the web page at [url] from [from], or with no [url], a
-  /// new page asked for alone in [from], what Decisions and Threads hold
-  /// kept.
-  void _web(Uri? url, ChatId? from) => _panel = SidePanel(
-    decision: state.decision,
-    expanded: state.expanded,
-    thread: state.thread,
-    seenAtOpen: state.seenAtOpen,
-    page: state.page,
-    version: state.version,
-    kind: PanelKind.pages,
-    pageGoes: state.pageGoes,
-    webPage: url,
-    webFrom: from,
-    decisionsOf: state.decisionsOf,
-    threadsOf: state.threadsOf,
-    threadShows: state.threadShows,
-    code: state.code,
-  );
+  /// Pages holding the web page at [url] from [from], beside the page of
+  /// Ruddr's it holds when it [keepsPage]; or, with no [url], a new page
+  /// asked for alone in [from], what Decisions and Threads hold kept.
+  void _web(Uri? url, ChatId? from, {required bool keepsPage}) =>
+      _panel = keepsPage
+      ? state._showingSite(url, from: from)
+      : SidePanel(
+          decision: state.decision,
+          expanded: state.expanded,
+          thread: state.thread,
+          seenAtOpen: state.seenAtOpen,
+          page: state.page,
+          version: state.version,
+          kind: PanelKind.pages,
+          pageGoes: state.pageGoes,
+          webPage: url,
+          webFrom: from,
+          decisionsOf: state.decisionsOf,
+          threadsOf: state.threadsOf,
+          threadShows: state.threadShows,
+          code: state.code,
+        );
 
   /// Keeps [url] as where the web page it holds is, as its own links took
   /// it, for Reopen to hand over.
@@ -1408,6 +1444,12 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         collapseOr(() {
           if (!backToDecisions()) close();
         });
+      // A site on screen goes up to the chat's Pages, the page of Ruddr's
+      // beside it as well (live.md, *Round 2*).
+      case PanelKind.pages when shown.webPage != null:
+        collapseOr(() {
+          if (!backToPages()) close();
+        });
       case PanelKind.pages when shown.agentPage != null:
         switch (pageUpOf(shown.pageShows, threads: shown.pageThreads)) {
           case PageUp.toThreads:
@@ -1419,10 +1461,6 @@ class SidePanelNotifier extends Notifier<SidePanel> {
               if (!backToPages()) close();
             });
         }
-      case PanelKind.pages when shown.webPage != null:
-        collapseOr(() {
-          if (!backToPages()) close();
-        });
       // ‹ Threads and Escape go up one level: a thread given the whole
       // panel back into its card, a card back among the others
       // (threads.md).
@@ -1687,6 +1725,8 @@ extension _Changes on SidePanel {
     kind: kind == PanelKind.pages ? PanelKind.code : kind,
     pageGoes: pageGoes,
     pagesOf: pagesOf,
+    webPage: webPage,
+    webFrom: webFrom,
     decisionsOf: decisionsOf,
     threadsOf: threadsOf,
     threadShows: threadShows,
@@ -1705,8 +1745,9 @@ extension _Changes on SidePanel {
   );
 
   /// It showing [page] under Pages, at what [shows] names, going back to
-  /// [pagesOf]'s list, in place of what Pages held, a review on its way
-  /// among it.
+  /// [pagesOf]'s list, in place of the page or the list Pages held, a
+  /// review on its way among it: on screen, at the head's left, the sites
+  /// beside it as they were (live.md, *Round 2*).
   SidePanel _opening(
     PageId page, {
     required PageShows shows,
@@ -1724,6 +1765,52 @@ extension _Changes on SidePanel {
     pageGoes: pageGoes + 1,
     pageThreads: shows is! PageList,
     pagesOf: pagesOf,
+    webFrom: webFrom,
+    decisionsOf: decisionsOf,
+    threadsOf: threadsOf,
+    threadShows: threadShows,
+    code: code,
+  );
+
+  /// It under Pages showing the site at [url] from [from], its tab beside
+  /// the page of Ruddr's it holds; with no [url], that page.
+  SidePanel _showingSite(Uri? url, {required ChatId? from}) => SidePanel(
+    decision: decision,
+    expanded: expanded,
+    thread: thread,
+    seenAtOpen: seenAtOpen,
+    page: page,
+    version: version,
+    agentPage: agentPage,
+    kind: PanelKind.pages,
+    pageShows: pageShows,
+    pageGoes: pageGoes,
+    pageThreads: pageThreads,
+    pagesOf: pagesOf,
+    spot: spot,
+    webPage: url,
+    webFrom: from,
+    decisionsOf: decisionsOf,
+    threadsOf: threadsOf,
+    threadShows: threadShows,
+    code: code,
+  );
+
+  /// It without the page of Ruddr's it held, the site at [url] from
+  /// [from] on screen, and what Pages listed it from kept for its last
+  /// site to go back to.
+  SidePanel _withoutHeldPage(Uri url, {required ChatId? from}) => SidePanel(
+    decision: decision,
+    expanded: expanded,
+    thread: thread,
+    seenAtOpen: seenAtOpen,
+    page: page,
+    version: version,
+    kind: PanelKind.pages,
+    pageGoes: pageGoes,
+    pagesOf: pagesOf,
+    webPage: url,
+    webFrom: from,
     decisionsOf: decisionsOf,
     threadsOf: threadsOf,
     threadShows: threadShows,
@@ -1824,11 +1911,14 @@ extension _Changes on SidePanel {
     code: code,
   );
 
-  /// It without its page, which has gone, as [owner]'s: the chat's list it
+  /// It without its page, which has gone, as [owner]'s: the site on screen
+  /// beside it, else the chat's list it
   /// goes back to in its place ([pagesBackOf]), the one it was picked from
   /// or, in a chat's panel, that chat's however it opened (L62), else its
   /// decision or the chat's decisions, else nothing.
   SidePanel _withoutPage(Object? owner) {
+    // The site on screen beside it stays.
+    if (webPage case final url?) return _withoutHeldPage(url, from: webFrom);
     if (pagesBackOf(this, owner) case final chat?) {
       return _listing(chat, expanded: expanded);
     }

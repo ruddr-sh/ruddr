@@ -297,36 +297,24 @@ void main() {
 
   group('Given the decisions page beside Design pages, its card on the page '
       'before the newest,', () {
-    testWidgets('when you click the page\'s title in its bar, '
+    testWidgets('when you click the page\'s title in the panel\'s head, '
         'then its card is in view in the thread.', (tester) async {
       final web = FakePageWeb();
       await startWithPage(tester, PagesPage.backend(lines: _sixtyAfter), web);
       await openPageIn(tester);
 
-      await _follow(
-        tester,
-        find.descendant(
-          of: find.byType(PagePane),
-          matching: find.byType(HeadLink),
-        ),
-      );
+      await _follow(tester, inLiveHead(find.byType(HeadLink)));
 
       expect(_shown(_pageCard), findsOneWidget);
     });
 
-    testWidgets('when you click the page\'s title in its bar, '
+    testWidgets('when you click the page\'s title in the panel\'s head, '
         'then its card is ringed.', (tester) async {
       final web = FakePageWeb();
       await startWithPage(tester, PagesPage.backend(lines: _sixtyAfter), web);
       await openPageIn(tester);
 
-      await _follow(
-        tester,
-        find.descendant(
-          of: find.byType(PagePane),
-          matching: find.byType(HeadLink),
-        ),
-      );
+      await _follow(tester, inLiveHead(find.byType(HeadLink)));
 
       expect(_ringOf(tester, _pageCard), 1);
     });

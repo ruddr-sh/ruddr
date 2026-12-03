@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart' show Size;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
@@ -73,46 +74,6 @@ void main() {
         await clickPanelButton(tester, 'Expand');
       }
 
-      testWidgets("when the page bar's ‹ is clicked, "
-          'then the panel is back to its width, the page still showing.', (
-        tester,
-      ) async {
-        await openThePageExpanded(tester);
-
-        await tester.tap(pageBarBack);
-        await letPageSettle(tester);
-
-        expect(
-          (
-            panel: panelButtons(),
-            page: find.byType(PagePane).evaluate().length,
-            pages: find.byType(ChatPagesList).evaluate().length,
-          ),
-          (panel: atItsWidth, page: 1, pages: 0),
-        );
-      });
-
-      testWidgets("when the page bar's ‹ is clicked twice, "
-          "then the panel lists Design pages' pages, at its width.", (
-        tester,
-      ) async {
-        await openThePageExpanded(tester);
-
-        await tester.tap(pageBarBack);
-        await letPageSettle(tester);
-        await tester.tap(pageBarBack);
-        await letPageSettle(tester);
-
-        expect(
-          (
-            panel: panelButtons(),
-            page: find.byType(PagePane).evaluate().length,
-            pages: find.byType(ChatPagesList).evaluate().length,
-          ),
-          (panel: atItsWidth, page: 0, pages: 1),
-        );
-      });
-
       testWidgets('when Escape is pressed, '
           'then the panel is back to its width, the page still showing.', (
         tester,
@@ -150,7 +111,7 @@ void main() {
         );
       });
 
-      testWidgets("when the page bar's ‹ is clicked, "
+      testWidgets('when Escape is pressed, '
           'then the panel narrows as Collapse narrows it.', (tester) async {
         await openThePageExpanded(tester);
         final byCollapse = await widthMidway(
@@ -159,7 +120,10 @@ void main() {
         );
         await clickPanelButton(tester, 'Expand');
 
-        final byBack = await widthMidway(tester, () => tester.tap(pageBarBack));
+        final byBack = await widthMidway(
+          tester,
+          () => tester.sendKeyEvent(LogicalKeyboardKey.escape),
+        );
 
         expect(
           (

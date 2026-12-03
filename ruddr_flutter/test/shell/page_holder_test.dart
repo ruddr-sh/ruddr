@@ -2,8 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/page_card.dart';
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show PageHeadTitle;
 import 'package:ruddr_flutter/src/shell/page_web.dart';
-import 'package:ruddr_flutter/src/shell/side_panel.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 
 import '../support/app.dart';
@@ -21,9 +21,9 @@ import 'dropped_pages_test.dart' show at1422, lineSaying;
 // with a line in both chats, each naming the other, its card leaving the
 // chat it left as the line comes (S114).
 
-/// The words of the page's bar, in its order.
+/// The words naming the page in its bar, the panel's head, in their order.
 List<String> barWords(WidgetTester tester) =>
-    wordsIn(tester, inPage(find.byType(PanelBar)));
+    wordsIn(tester, inPageBar(find.byType(PageHeadTitle)));
 
 /// The page telling the window a click with Note on noted its third rule,
 /// at the card's state, the rule 200 points down the page's window.

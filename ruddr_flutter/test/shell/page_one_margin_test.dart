@@ -122,7 +122,7 @@ void main() {
         (tester) async {
           await show(tester);
 
-          expect(inPage(find.text('3')), findsOneWidget);
+          expect(inPageBar(find.text('3')), findsOneWidget);
         },
       );
 

@@ -130,8 +130,8 @@ void main() {
 
           expect(
             [
-              inPage(find.text('3')),
-              inPage(find.text('2')),
+              inPageBar(find.text('3')),
+              inPageBar(find.text('2')),
             ].map((each) => each.evaluate().length),
             [1, 1],
           );

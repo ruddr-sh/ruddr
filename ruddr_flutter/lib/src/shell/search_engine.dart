@@ -135,7 +135,9 @@ Uri? newPageAddressOf(String typed) {
 
 /// Opens what a new page's field takes [typed] for, as [read] reads it: the
 /// address it names, else your search engine's results for its words, as a
-/// live page of [chat], in the side panel. Nothing for nothing typed.
+/// live page of [chat], in the side panel, its tab right after the one on
+/// screen (live.md, *Round 2: the head beside the page*). Nothing for
+/// nothing typed.
 void openNewPage(
   T Function<T>(ProviderListenable<T> provider) read,
   String typed, {
@@ -145,7 +147,7 @@ void openNewPage(
   final url =
       newPageAddressOf(typed) ??
       searchingWith(read(searchEngineProvider)).searchFor(typed);
-  openLivePage(read, url, from: chat);
+  openLivePage(read, url, from: chat, next: true);
 }
 
 /// Searches [words] you selected with your search engine, as Search beside

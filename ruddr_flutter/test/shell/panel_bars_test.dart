@@ -17,7 +17,9 @@ import 'window_bar_test.dart' show headerRowOf, panelHeadOf;
 
 // L99: the side panel's head and the bar under it level with the chat's
 // header and its state beside them (the owner, 2026-11-13: "align these top
-// bars").
+// bars"). A page's bar is the panel's head itself since A203 (web-nav/p2 D:
+// one row), so only a decision's head stands under it, and moves as the
+// chat's state comes.
 
 /// Starts the app in a desktop window the Code door's room wider than a
 /// drawing, where Design pages' head keeps one line beside the side panel
@@ -48,41 +50,50 @@ Rect panelBarOf(WidgetTester tester) => tester.getRect(
 );
 
 void main() {
-  group('Given Where things stand open in the side panel beside Design '
-      'pages, which has no state yet,', () {
-    testWidgets("when Design pages' state comes, "
-        "then midway the page's bar stands between where it stood and where "
-        'it comes to rest.', (tester) async {
-      final backend = HerdrPages.backend(states: const {});
-      await startWithPage(tester, backend, FakePageWeb(), frame: FakeFrame());
-      await openPageIn(tester, id: HerdrPages.state.id);
-      final stood = panelBarOf(tester).bottom;
+  group(
+    'Given P8 open in the side panel beside Design pages, which has no state yet,',
+    () {
+      testWidgets(
+        "when Design pages' state comes, "
+        "then midway the decision's head stands between where it stood and where it comes to rest.",
+        (tester) async {
+          final backend = HerdrPages.backend(states: const {});
+          await startWithPage(
+            tester,
+            backend,
+            FakePageWeb(),
+            frame: FakeFrame(),
+          );
+          await showP8(tester);
+          final stood = panelBarOf(tester).bottom;
 
-      backend.tellState(PagesPage.chat.id, QuietPage.atRest);
-      await deliver(tester);
-      await tester.pump(midMotion);
-      final midway = panelBarOf(tester).bottom;
-      await settle(tester);
-      final rests = panelBarOf(tester).bottom;
+          backend.tellState(PagesPage.chat.id, QuietPage.atRest);
+          await deliver(tester);
+          await tester.pump(midMotion);
+          final midway = panelBarOf(tester).bottom;
+          await settle(tester);
+          final rests = panelBarOf(tester).bottom;
 
-      expect(midway, inExclusiveRange(rests, stood));
-    });
+          expect(midway, inExclusiveRange(rests, stood));
+        },
+      );
 
-    testWidgets("when Design pages' state comes, "
-        "then the page's bar comes to rest within motion.md's limit.", (
-      tester,
-    ) async {
-      final backend = HerdrPages.backend(states: const {});
-      await startWithPage(tester, backend, FakePageWeb(), frame: FakeFrame());
-      await openPageIn(tester, id: HerdrPages.state.id);
+      testWidgets("when Design pages' state comes, "
+          "then the decision's head comes to rest within motion.md's limit.", (
+        tester,
+      ) async {
+        final backend = HerdrPages.backend(states: const {});
+        await startWithPage(tester, backend, FakePageWeb(), frame: FakeFrame());
+        await showP8(tester);
 
-      backend.tellState(PagesPage.chat.id, QuietPage.atRest);
-      await deliver(tester);
-      final moved = await settle(tester);
+        backend.tellState(PagesPage.chat.id, QuietPage.atRest);
+        await deliver(tester);
+        final moved = await settle(tester);
 
-      expect(moved, lessThanOrEqualTo(motionLimit));
-    });
-  });
+        expect(moved, lessThanOrEqualTo(motionLimit));
+      });
+    },
+  );
 
   group('Given Design pages in a desktop window, '
       'its state showing under its header,', () {
@@ -100,19 +111,26 @@ void main() {
       expect(panelHeadOf(tester).bottom, headerRowOf(tester).bottom);
     });
 
-    testWidgets("when Where things stand opens under the side panel's Pages, "
-        "then the page's bar ends on the line the chat's state ends on.", (
-      tester,
-    ) async {
-      await openDesignPagesWith(
-        tester,
-        states: {PagesPage.chat.id: QuietPage.atRest},
-      );
+    testWidgets(
+      "when Where things stand opens under the side panel's Pages, "
+      "then no bar stands under the panel's head, the page's bar being the head.",
+      (tester) async {
+        await openDesignPagesWith(
+          tester,
+          states: {PagesPage.chat.id: QuietPage.atRest},
+        );
 
-      await openPageIn(tester, id: HerdrPages.state.id);
+        await openPageIn(tester, id: HerdrPages.state.id);
 
-      expect(panelBarOf(tester).bottom, stripOf(tester).bottom);
-    });
+        expect(
+          find.descendant(
+            of: find.byType(SidePanelView),
+            matching: find.byType(PanelBar),
+          ),
+          findsNothing,
+        );
+      },
+    );
 
     testWidgets("when P8 opens under the side panel's Decisions, "
         "then the panel's head ends on the line the chat's header ends on.", (
@@ -141,20 +159,6 @@ void main() {
 
       expect(panelBarOf(tester).bottom, stripOf(tester).bottom);
     });
-
-    testWidgets('when Where things stand opens with the window, '
-        "then the page's bar keeps its own height, not the state's.", (
-      tester,
-    ) async {
-      await openDesignPagesWith(
-        tester,
-        states: {PagesPage.chat.id: QuietPage.atRest},
-      );
-
-      await openPageExpanded(tester, id: HerdrPages.state.id);
-
-      expect(panelBarOf(tester).height, isNot(stripOf(tester).height));
-    });
   });
 
   group('Given Design pages in a desktop window, with no state,', () {
@@ -167,17 +171,6 @@ void main() {
       await openPageIn(tester, id: HerdrPages.state.id);
 
       expect(panelHeadOf(tester).bottom, headerRowOf(tester).bottom);
-    });
-
-    testWidgets("when Where things stand opens under the side panel's Pages, "
-        "then the page's bar keeps its own height, not a state's.", (
-      tester,
-    ) async {
-      await openDesignPagesWith(tester, states: const {});
-
-      await openPageIn(tester, id: HerdrPages.state.id);
-
-      expect(panelBarOf(tester).height, isNot(StateStrip.height));
     });
 
     testWidgets("when P8 opens under the side panel's Decisions, "

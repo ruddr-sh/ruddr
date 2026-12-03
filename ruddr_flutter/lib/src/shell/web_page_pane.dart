@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart'
     show InputDecoration, Material, MaterialType, TextField, Theme;
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
@@ -13,6 +15,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../backend/backend.dart' show chatsProvider;
 import '../model/chat.dart';
 import '../model/links.dart';
+import '../model/page.dart' show PageId;
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -33,8 +36,9 @@ import 'list_groups.dart' show ListSection;
 import 'live_pages.dart';
 import 'on_its_way.dart' show OnItsWayFace, ViewFailed, ViewWait;
 import 'message_text.dart';
+import 'page_pane.dart' show PageHeadButtons, PageHeadChanges, PageHeadTitle;
 import 'page_web.dart';
-import 'pages_state.dart' show pageSpotsProvider;
+import 'pages_state.dart' show agentPageProvider, pageSpotsProvider;
 import 'search_engine.dart';
 import 'side_panel.dart';
 import 'time.dart';
@@ -56,6 +60,7 @@ class WebPagePane extends ConsumerStatefulWidget {
     required this.chat,
     required this.expanded,
     this.alone = false,
+    this.options = true,
   });
 
   /// The chat whose live page it shows, its current one.
@@ -68,6 +73,10 @@ class WebPagePane extends ConsumerStatefulWidget {
   /// the page's ground with none of the chat's live pages under them
   /// ([SidePanel.newPageOf]).
   final bool alone;
+
+  /// Whether a new page's options stand over it, as on the phone; the side
+  /// panel stands them over the page of Ruddr's and its sites alike.
+  final bool options;
 
   @override
   ConsumerState<WebPagePane> createState() => _WebPagePaneState();
@@ -196,8 +205,8 @@ class _WebPagePaneState extends ConsumerState<WebPagePane> {
                         right: _SleptBand.inset,
                         child: _SleptBand.over(page),
                       ),
-                      if (newing)
-                        _NewPageOptions(
+                      if (newing && widget.options)
+                        NewPageOptions(
                           asked: _asked ?? NewPageAsked(widget.chat),
                         ),
                     ],
@@ -279,20 +288,37 @@ class LiveNewPage extends Notifier<NewPageAsked?> {
   }
 
   /// Asks for a new page from anywhere in [chat], as Ctrl+T there and + in
-  /// the head of its Pages do (live.md, *A new page*): in the head of its
-  /// live page while the panel shows one ([open]), else alone under Pages,
-  /// in place of what the panel held, the panel opening on it if it was
-  /// closed ([SidePanelNotifier.askNewPage]). Closing it gives the panel
-  /// back as it was.
+  /// the head of its Pages do (live.md, *A new page*): in the panel's head
+  /// while Pages holds the page of Ruddr's or [chat]'s sites, its tab right
+  /// after the one on screen ([open]; live.md, *Round 2: the head beside the
+  /// page*), Pages showing again if another kind did; else alone under
+  /// Pages, in place of what the panel held, the panel opening on it if it
+  /// was closed ([SidePanelNotifier.askNewPage]). Closing it gives the
+  /// panel back as it was.
   void ask(ChatId chat) {
     final shown = ref.read(sidePanelProvider);
-    final there =
-        shown.webFrom == chat &&
-        (shown.webShown != null || shown.newPageOf != null);
+    final page = shown.agentPage;
+    final head =
+        shown.newPageOf ??
+        (page == null && shown.webPage == null
+            ? null
+            : sitesChatOf(
+                shown,
+                ref.read(panelOwnerProvider),
+                pageChat: page == null
+                    ? null
+                    : ref.read(agentPageProvider(page))?.chat,
+              ));
+    final there = head == chat;
     // Its field is there already, with what you typed in it.
-    if (there && state?.chat == chat) return;
+    if (there && shown.shows == PanelKind.pages && state?.chat == chat) return;
     _open(NewPageAsked(chat, '', shown.pagesShown == chat));
-    if (there) return;
+    if (there) {
+      if (shown.shows != PanelKind.pages) {
+        ref.read(sidePanelProvider.notifier).choose(PanelKind.pages);
+      }
+      return;
+    }
     // A page in the panel comes back where it stood, its state and as far
     // down, as when the chat area leaves it (A60).
     final spot = switch (shown.agentPage) {
@@ -347,7 +373,7 @@ class LiveNewPage extends Notifier<NewPageAsked?> {
     if (asked == null) return;
     state = null;
     _back = null;
-    openLivePage(ref.read, url, from: asked.chat);
+    openLivePage(ref.read, url, from: asked.chat, next: true);
   }
 }
 
@@ -584,28 +610,53 @@ class _LineLink extends StatelessWidget {
   }
 }
 
-/// A live page's head, the panel's (live.md, *Its head*; design page 19's
-/// `.wh`): ‹ to the chat's pages when it has them to go back to; the page's
-/// title, the site's icon and the site, or, with more pages open in the
-/// chat, its tabs; its address in their place while you type one, or a new
-/// page's field while you ask for one ([NewPageAsked]); then
-/// Back, dimmed with nowhere to go, Reload and ⋯ for the rest, and what
-/// [trailing] holds, as the panel's Expand and ✕. A new page asked for
-/// alone ([alone]) has its field, and Back and Reload dimmed, with no page
-/// under it to take them.
+/// The panel's head while Pages holds the page of Ruddr's or its chat's
+/// sites (live.md, *Round 2: the head beside the page*; design page 50's
+/// `.nh`; web-nav/p1 A, p2 D), one row:
+/// - the site's ← first while a site is open, dimmed with the page on
+///   screen, walking the site's own history alone;
+/// - the page's title whole ([PageHeadTitle]), with its own × while a site
+///   is open, and the line between it and the sites while both stand;
+/// - the sites as tabs, the globe + after the last ([_Sites]), a new site's
+///   field among them while you ask for one ([NewPageAsked]), or the site's
+///   address in their place while you type one;
+/// - what's on screen brings its tools to its end: the page's changes with
+///   Seen, its notes' switch, Send notes, Threads and Note; the site's
+///   Reload and ⋯, Forward in it;
+/// - and [trailing], the panel's ⤢ and ✕.
+///
+/// With no site open, it is the page's bar as it was, the + after its
+/// title: no ← and no line. In a narrow panel, the sites fold to their
+/// icons first, then + and Reload into ⋯; the page's title keeps its size,
+/// cut only past that, and never past its × ([PageHeadTitle.least]): the
+/// sites are cut at their end first. A new page asked for alone ([alone])
+/// has its field, with no page or site under it.
 class LiveHead extends ConsumerWidget {
   const LiveHead({
     super.key,
     required this.chat,
-    required this.onPages,
     required this.trailing,
+    this.page,
+    this.siteShows = false,
+    this.owner,
+    this.expanded = false,
     this.alone = false,
   });
 
+  /// The chat whose sites stand in it ([sitesChatOf]).
   final ChatId? chat;
 
-  /// Back to the chat's pages; null for none.
-  final VoidCallback? onPages;
+  /// The page of Ruddr's at its left ([SidePanel.agentPage]); null for none.
+  final PageId? page;
+
+  /// Whether a site is on screen ([SidePanel.webShown]), not the page.
+  final bool siteShows;
+
+  /// What the panel belongs to, whose pane of [page] it reads.
+  final Object? owner;
+
+  /// Whether the panel has the window.
+  final bool expanded;
 
   final List<Widget> trailing;
 
@@ -615,54 +666,262 @@ class LiveHead extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pages = ref.watch(livePagesProvider);
-    final page = alone ? null : pages.currentOf(chat);
+    // Its chat's sites alone, and whether a new one is asked for there,
+    // not what's typed for it.
+    final held = ref.watch(
+      livePagesProvider.select(
+        (pages) => _ChatSites(pages.of(chat), pages.currentOf(chat)),
+      ),
+    );
+    final live = ref.read(livePagesProvider.notifier);
+    final panel = ref.read(sidePanelProvider.notifier);
+    final sites = alone ? const <LivePage>[] : held.sites;
+    final site = siteShows && !alone ? held.current : null;
+    final page = alone ? null : this.page;
     final editing = ref.watch(liveAddressProvider);
-    final asked = ref.watch(liveNewPageProvider);
-    SiteSurface? surface() => page == null
-        ? null
-        : ref.read(livePagesProvider.notifier).surfaceOf(page.id);
-    return LiveShortcuts(
-      page: page,
-      child: Row(
-        spacing: 4,
-        children: [
-          if (onPages case final onPages?)
-            _HeadButton(Glyphs.back, 'Back to Pages', onPages),
-          Expanded(
-            child: alone || (asked != null && asked.chat == chat)
-                ? NewPageField(key: ValueKey(('new', chat)), chat: chat)
-                : page != null && editing == page.id
-                ? LiveAddressField(key: ValueKey(page.id), page: page)
-                : _Tabs(pages: pages.of(chat), current: page?.id, chat: chat),
+    final asking =
+        alone ||
+        ref.watch(
+          liveNewPageProvider.select(
+            (asked) => asked != null && asked.chat == chat,
           ),
-          _HeadButton(
-            Glyphs.left,
-            'Back',
-            keys: Keys.back,
-            page?.canBack ?? false
-                ? () => quietly(surface()?.back(), 'while going back')
-                : null,
-            small: true,
-          ),
-          _HeadButton(
-            Glyphs.reload,
-            'Reload',
-            keys: Keys.reload,
-            page == null
+        );
+    final opened = sites.isNotEmpty;
+    SiteSurface? surface() => site == null ? null : live.surfaceOf(site.id);
+    // What folds into ⋯ in a narrow panel, as the sites last laid out.
+    final folded = HeadFolds();
+    final strip = site != null && editing == site.id
+        ? LiveAddressField(key: ValueKey(site.id), page: site)
+        : _Sites(
+            sites: sites,
+            current: site?.id,
+            chat: chat,
+            asking: asking,
+            pageShows: page != null && site == null,
+            onReload: site == null
                 ? null
                 : () => quietly(
                     surface()?.reload(),
                     'while loading a web page again',
                   ),
-            small: true,
+            folded: folded,
+          );
+    return LiveShortcuts(
+      page: site,
+      child: CustomMultiChildLayout(
+        delegate: _HeadLayout(
+          gap: 4,
+          // The sites' least: the field, else one tab's icon with "N more"
+          // after it, and + while no ⋯ stands to take it, the page on
+          // screen; + alone with no site open.
+          stripLeast: asking
+              ? _Sites.fieldLeast
+              : (opened
+                        ? _Sites.iconWidth +
+                              _Sites.tabGap +
+                              (sites.length > 1 ? _Sites.moreWidth : 0)
+                        : 0) +
+                    (site == null ? _Sites.addWidth : 0),
+          titleLeast: page == null ? 0 : PageHeadTitle.least(closes: opened),
+        ),
+        children: [
+          // The site's ← (p1 A), dimmed with nowhere to go and with the
+          // page on screen.
+          if (opened)
+            LayoutId(
+              id: _HeadPart.back,
+              child: IconButtonGhost(
+                glyph: Glyphs.left,
+                label: 'Back',
+                keys: Keys.back,
+                small: false,
+                onPressed: site?.canBack ?? false
+                    ? () => quietly(surface()?.back(), 'while going back')
+                    : null,
+              ),
+            ),
+          if (page case final page?)
+            LayoutId(
+              id: _HeadPart.title,
+              child: PageHeadTitle(
+                page: page,
+                owner: owner,
+                expanded: expanded,
+                onShow: site == null ? null : panel.showPage,
+                onClose: opened
+                    ? () {
+                        final shown =
+                            ref.read(livePagesProvider).currentOf(chat) ??
+                            sites.first;
+                        live.show(shown.id);
+                        panel.closePage(site: shown.url, from: chat);
+                      }
+                    : null,
+              ),
+            ),
+          // One line between the page and its sites, only while a site is
+          // open: they're different things (page 50's rule 21).
+          if (page != null && opened)
+            LayoutId(id: _HeadPart.line, child: const PageSitesLine()),
+          LayoutId(id: _HeadPart.strip, child: strip),
+          if (page case final page? when site == null) ...[
+            LayoutId(
+              id: _HeadPart.changes,
+              child: PageHeadChanges(page: page, owner: owner),
+            ),
+            LayoutId(
+              id: _HeadPart.tools,
+              child: PageHeadButtons(
+                page: page,
+                owner: owner,
+                expanded: expanded,
+              ),
+            ),
+          ] else if (site != null)
+            LayoutId(
+              id: _HeadPart.tools,
+              child: LiveMore(page: site, folded: folded),
+            ),
+          LayoutId(
+            id: _HeadPart.ends,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 4,
+              children: trailing,
+            ),
           ),
-          if (page != null) LiveMore(page: page),
-          ...trailing,
         ],
       ),
     );
   }
+}
+
+/// A chat's sites, as its tabs stand, and the one its panel shows: equal
+/// while each of them is, so that what another chat's sites do builds no
+/// head of this one's.
+@immutable
+class _ChatSites {
+  const _ChatSites(this.sites, this.current);
+
+  final List<LivePage> sites;
+  final LivePage? current;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _ChatSites &&
+      listEquals(other.sites, sites) &&
+      other.current == current;
+
+  @override
+  int get hashCode => Object.hash(Object.hashAll(sites), current);
+}
+
+/// The line between the page of Ruddr's and its sites in the panel's head
+/// (design page 50's `.nsep`), only while a site is open: they're
+/// different things (rule 21).
+class PageSitesLine extends StatelessWidget {
+  const PageSitesLine({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 6),
+    child: SizedBox(
+      width: 1,
+      height: 18,
+      child: ColoredBox(color: Palette.of(context).line),
+    ),
+  );
+}
+
+/// What a narrow panel's head folds into ⋯, as its sites last laid out:
+/// + and Reload. ⋯ reads it as it opens.
+class HeadFolds {
+  var adds = false;
+  var reloads = false;
+}
+
+/// The parts of the panel's head, as [_HeadLayout] places them.
+enum _HeadPart { back, title, line, strip, changes, tools, ends }
+
+/// Lays the panel's head out as a row [gap] apart: the site's ←, the
+/// page's title and the line at its start, the page's changes, its tools
+/// and the ends at its end, whole; the sites in the room between. The
+/// title keeps its size while the sites have their least, [stripLeast]:
+/// past that the changes are cut, then the title.
+class _HeadLayout extends MultiChildLayoutDelegate {
+  _HeadLayout({
+    required this.gap,
+    required this.stripLeast,
+    required this.titleLeast,
+  });
+
+  final double gap;
+  final double stripLeast;
+
+  /// The least the page's title takes ([PageHeadTitle.least]).
+  final double titleLeast;
+
+  @override
+  void performLayout(Size size) {
+    final loose = BoxConstraints(maxHeight: size.height);
+    Offset centred(Size child, double left) =>
+        Offset(left, (size.height - child.height) / 2);
+    Size? whole(_HeadPart part) =>
+        hasChild(part) ? layoutChild(part, loose) : null;
+    // What stands whole: the ←, the line, the tools and the ends.
+    final back = whole(_HeadPart.back);
+    final line = whole(_HeadPart.line);
+    final tools = whole(_HeadPart.tools);
+    final ends = whole(_HeadPart.ends);
+    double room = size.width;
+    for (final part in [back, line, tools, ends]) {
+      if (part != null) room -= part.width + gap;
+    }
+    // The title keeps its size, then the changes, while the sites keep
+    // their least; never less than its own least, its × whole, which the
+    // sites give up before it, cut at their end.
+    Size? cut(_HeadPart part, double most) {
+      if (!hasChild(part)) return null;
+      final size = layoutChild(
+        part,
+        loose.copyWith(maxWidth: math.max(0, most)),
+      );
+      room -= size.width + gap;
+      return size;
+    }
+
+    final title = cut(
+      _HeadPart.title,
+      math.max(titleLeast, room - gap - stripLeast),
+    );
+    final changes = cut(_HeadPart.changes, room - gap - stripLeast);
+    final strip = layoutChild(
+      _HeadPart.strip,
+      BoxConstraints.tightFor(
+        width: math.max(0, room),
+      ).copyWith(maxHeight: size.height),
+    );
+    var x = 0.0;
+    for (final (part, laid) in [
+      (_HeadPart.back, back),
+      (_HeadPart.title, title),
+      (_HeadPart.line, line),
+      (_HeadPart.strip, strip),
+      (_HeadPart.changes, changes),
+      (_HeadPart.tools, tools),
+      (_HeadPart.ends, ends),
+    ]) {
+      if (laid == null) continue;
+      positionChild(part, centred(laid, x));
+      x += laid.width + gap;
+    }
+  }
+
+  @override
+  bool shouldRelayout(_HeadLayout oldDelegate) =>
+      oldDelegate.gap != gap ||
+      oldDelegate.stripLeast != stripLeast ||
+      oldDelegate.titleLeast != titleLeast;
 }
 
 /// An icon button of the head, with its tip.
@@ -697,11 +956,17 @@ class _HeadButton extends StatelessWidget {
 /// Forward, the address, copying it, opening it in your browser, pinning
 /// it or letting it sleep, and closing it, each with its key where it has
 /// one. In the phone's app bar ([appBar]), which has no room for them, the
-/// site's Back and Reload stand at its top (A93).
+/// site's Back and Reload stand at its top (A93); in a narrow panel's head,
+/// Reload and New page, once they fold into it ([folded]; page 50's rule
+/// 17).
 class LiveMore extends ConsumerWidget {
-  const LiveMore({super.key, required this.page, this.appBar = false})
-    : openOn = null,
-      onShow = null;
+  const LiveMore({
+    super.key,
+    required this.page,
+    this.appBar = false,
+    this.folded,
+  }) : openOn = null,
+       onShow = null;
 
   /// Its menu alone, with no ⋯, under the pointer as [openOn] changes, as a
   /// right-click on the page's row in its chat's Pages opens it, and on the
@@ -714,9 +979,13 @@ class LiveMore extends ConsumerWidget {
     required this.page,
     required Object this.openOn,
     required VoidCallback this.onShow,
-  }) : appBar = false;
+  }) : appBar = false,
+       folded = null;
 
   final LivePage page;
+
+  /// What the head folded into it, as its sites last laid out.
+  final HeadFolds? folded;
 
   /// Whether it is in the phone's app bar, at the bar's buttons' size.
   final bool appBar;
@@ -737,8 +1006,13 @@ class LiveMore extends ConsumerWidget {
             toEnd: true,
             anchor: (context, toggle) =>
                 _HeadButton(Glyphs.more, 'More', toggle, small: !appBar),
-            panel: (context, close) =>
-                _MoreMenu(id: page.id, siteButtons: appBar, close: close),
+            panel: (context, close) => _MoreMenu(
+              id: page.id,
+              siteButtons: appBar,
+              close: close,
+              reloads: folded?.reloads ?? false,
+              adds: folded?.adds ?? false,
+            ),
           )
         : Popover(
             gap: 0,
@@ -764,11 +1038,18 @@ class _MoreMenu extends ConsumerWidget {
     required this.siteButtons,
     required this.close,
     this.onShow,
+    this.reloads = false,
+    this.adds = false,
   });
 
   final int id;
   final bool siteButtons;
   final VoidCallback close;
+
+  /// Whether it holds Reload and New page, folded into it from a narrow
+  /// panel's head.
+  final bool reloads;
+  final bool adds;
 
   /// Shows the page before Address… opens its field, from its row; null in
   /// its head, where it shows.
@@ -812,6 +1093,27 @@ class _MoreMenu extends ConsumerWidget {
             ),
           ),
         ],
+        if (reloads && !siteButtons)
+          MenuItem(
+            glyph: Glyphs.reload,
+            label: 'Reload',
+            keys: Keys.reload,
+            onTap: then(
+              () => quietly(
+                live.surfaceOf(id)?.reload(),
+                'while loading a web page again',
+              ),
+            ),
+          ),
+        if (adds)
+          MenuItem(
+            glyph: Glyphs.webPlus,
+            label: 'New page',
+            keys: Keys.newPage,
+            onTap: then(
+              () => ref.read(liveNewPageProvider.notifier).open(page.chat),
+            ),
+          ),
         MenuItem(
           glyph: Glyphs.right,
           label: 'Forward',
@@ -932,28 +1234,65 @@ class SiteIcon extends StatelessWidget {
   }
 }
 
-/// A chat's live pages in the head (live.md, *Tabs*; live/p1 A): with one,
-/// its title, the site's icon and the site; with more, each a tab where the
-/// title was, the one on screen on a soft ground, pinned ones first, each
-/// with its pin, an asleep one dimmed with its moon. A tab's ✕ shows while
-/// the pointer rests on it. Many narrow, the rest folding under "N more".
-/// The one title turns into the first tab where it stands, its ground
-/// fading in at Motion.short, as the new tab opens in at Motion.medium;
-/// one that closes folds away.
-class _Tabs extends ConsumerStatefulWidget {
-  const _Tabs({required this.pages, required this.current, required this.chat});
+/// Shows [site], one of its chat's, on screen in the panel, as a click on
+/// its tab does: beside the page of Ruddr's, which stays at the head's
+/// left (live.md, *Round 2: the head beside the page*).
+void showSite(WidgetRef ref, LivePage site) {
+  ref.read(livePagesProvider.notifier).show(site.id);
+  ref.read(sidePanelProvider.notifier).openWeb(site.url, from: site.chat);
+}
 
-  final List<LivePage> pages;
+/// A chat's sites in the panel's head (live.md, *Round 2: the head beside
+/// the page*; design page 50's `.ns`): each a tab, the one on screen on its
+/// ground, pinned ones first, each with its pin, an asleep one dimmed with
+/// its moon, its × while the pointer rests on it ([_Tab]); then the globe +
+/// after the last, whatever their count, which asks for a new site; and,
+/// with a site on screen, its Reload at the end ([onReload]). In a narrow
+/// panel, the tabs fold to their icons first, then + and Reload into ⋯
+/// ([folded]), and the rest under "N more" past that.
+///
+/// A new site's field stands as a tab right after the one on screen, or
+/// the first after the pinned ones while the page of Ruddr's shows
+/// ([pageShows]), as its site will: it widens over the others as they fold
+/// to their icons, and gives them their room back as it goes, both at
+/// Motion.medium. A tab opens in at Motion.medium, and folds away as it
+/// closes.
+class _Sites extends ConsumerStatefulWidget {
+  const _Sites({
+    required this.sites,
+    required this.current,
+    required this.chat,
+    required this.asking,
+    required this.pageShows,
+    required this.onReload,
+    required this.folded,
+  });
+
+  final List<LivePage> sites;
+
+  /// The site on screen; null while the page of Ruddr's is, or none.
   final int? current;
 
-  /// The chat whose pages they are, which + asks a new page in.
+  /// The chat whose sites they are, which + asks a new site in.
   final ChatId? chat;
 
-  /// How narrow a tab gets before the rest fold under "N more": to the
-  /// site's icon and a few letters, as page 19's docked tabs do (its
-  /// `Ret…`), so that a panel docked as wide as it opens, its head beside
-  /// the window's buttons, shows three.
+  /// Whether a new site's field stands among them.
+  final bool asking;
+
+  /// Whether the page of Ruddr's shows beside them.
+  final bool pageShows;
+
+  /// Reloads the site on screen; null for no Reload, with none.
+  final VoidCallback? onReload;
+
+  final HeadFolds folded;
+
+  /// How narrow a tab gets with its words: to the site's icon and a few
+  /// letters, as page 19's docked tabs do (its `Ret…`).
   static const narrowest = 52.0;
+
+  /// How wide a tab folded to its icon is (page 50's `.nt.ic`).
+  static const iconWidth = 30.0;
 
   /// How wide a tab is at least for its ✕ to keep its room while the
   /// pointer is away; narrower, it shows over the end of the title.
@@ -963,143 +1302,357 @@ class _Tabs extends ConsumerStatefulWidget {
   static const widest = 150.0;
   static const widestCurrent = 170.0;
 
-  /// The room "N more" takes, and + with the room after it.
+  /// The room after each tab.
+  static const tabGap = 2.0;
+
+  /// The room "N more" takes, + with the room after it, and Reload with
+  /// the room before it.
   static const moreWidth = 72.0;
-  static const addWidth = 32.0;
+  static const addWidth = 28.0;
+  static const reloadWidth = 28.0;
+
+  /// How wide a new site's field is at least.
+  static const fieldLeast = 160.0;
 
   @override
-  ConsumerState<_Tabs> createState() => _TabsState();
+  ConsumerState<_Sites> createState() => _SitesState();
 }
 
-class _TabsState extends ConsumerState<_Tabs> {
-  /// The tabs on show: the pages', and those folding away.
-  late var _shown = [...widget.pages];
+/// How a strip of [count] sites lays out in some room: each tab's width,
+/// how many show before "N more", the field's width, and whether + and
+/// Reload stand.
+typedef _StripPlan = ({
+  List<double> tabs,
+  int shown,
+  double field,
+  bool adds,
+  bool reloads,
+});
+
+class _SitesState extends ConsumerState<_Sites>
+    with SingleTickerProviderStateMixin {
+  /// The tabs on show: the sites', and those folding away.
+  late var _shown = [...widget.sites];
   final _leaving = <int>{};
-  late final _first = {for (final page in widget.pages) page.id};
+  late final _first = {for (final site in widget.sites) site.id};
+
+  /// The tabs the strip laid out last, those folding away among them.
+  var _inStrip = <int>{};
+
+  /// How far a new site's field has widened over the tabs.
+  late final _ask = AnimationController(
+    vsync: this,
+    value: widget.asking ? 1 : 0,
+  );
+  late final _asked = Motion.curved(_ask);
+
+  /// Where the field stands among the tabs, kept as it narrows away.
+  var _fieldAt = 0;
 
   @override
-  void didUpdateWidget(_Tabs oldWidget) {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _ask.duration = Motion.of(context).medium;
+  }
+
+  @override
+  void didUpdateWidget(_Sites oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final ids = {for (final page in widget.pages) page.id};
+    final ids = {for (final site in widget.sites) site.id};
+    // Only a tab that stood in the strip folds away; one under "N more"
+    // goes at once.
     final kept = [
-      for (final page in _shown)
-        if (!ids.contains(page.id)) page,
+      for (final site in _shown)
+        if (!ids.contains(site.id) && _inStrip.contains(site.id)) site,
     ];
     _leaving
-      ..retainWhere((id) => kept.any((page) => page.id == id))
-      ..addAll(kept.map((page) => page.id));
+      ..retainWhere((id) => kept.any((site) => site.id == id))
+      ..addAll(kept.map((site) => site.id));
     // The leaving stay where they stood, as they fold away.
-    final next = [...widget.pages];
-    for (final page in kept) {
-      final at = _shown.indexOf(page).clamp(0, next.length);
-      next.insert(at, page);
+    final next = [...widget.sites];
+    for (final site in kept) {
+      final at = _shown.indexOf(site).clamp(0, next.length);
+      next.insert(at, site);
     }
     _shown = next;
+    if (widget.asking != oldWidget.asking) {
+      unawaited(widget.asking ? _ask.forward() : _ask.reverse());
+    }
+  }
+
+  @override
+  void dispose() {
+    _asked.dispose();
+    _ask.dispose();
+    super.dispose();
   }
 
   void _gone(int id) {
     if (!mounted) return;
     setState(() {
       _leaving.remove(id);
-      _shown = [..._shown.where((page) => page.id != id)];
+      _shown = [..._shown.where((site) => site.id != id)];
     });
   }
 
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, room) {
-      final pages = widget.pages;
-      final alone = pages.length <= 1;
-      // + takes its room from the tabs, which are cut a little past their
-      // least for it rather than fold sooner.
-      final fits = alone || pages.length * _Tabs.narrowest <= room.maxWidth;
-      // Those that fit, the one on screen among them, and the rest under
-      // "N more".
-      var shown = _shown;
-      var rest = const <LivePage>[];
-      if (!fits) {
-        final space = room.maxWidth - _Tabs.moreWidth - _Tabs.addWidth;
-        final count = (space / _Tabs.narrowest).floor().clamp(1, pages.length);
-        final kept = pages.take(count).toList();
-        if (!kept.any((page) => page.id == widget.current)) {
-          final current = pages.where((page) => page.id == widget.current);
-          if (current.isNotEmpty) kept[count - 1] = current.first;
+  /// Where a new site's field stands among [sites]: right after the one on
+  /// screen, else the first after the pinned ones.
+  int _fieldPlace(List<LivePage> sites) {
+    final current = sites.indexWhere((site) => site.id == widget.current);
+    if (current >= 0 && !sites[current].pinned) return current + 1;
+    final first = sites.indexWhere((site) => !site.pinned);
+    return first < 0 ? sites.length : first;
+  }
+
+  /// How [count] tabs lay out in [room], [asking] or not, each in a slot
+  /// [_Sites.tabGap] wider than the tab.
+  _StripPlan _plan(double room, int count, {required bool asking}) {
+    final reload = widget.onReload == null ? 0.0 : _Sites.reloadWidth;
+    const add = _Sites.addWidth;
+    const icon = _Sites.iconWidth + _Sites.tabGap;
+    List<double> each(double width) => List.filled(count, width);
+    if (asking) {
+      // The field takes what the tabs leave as their icons, Reload going
+      // into ⋯ before the tabs go under "N more".
+      for (final reloads in [true, false]) {
+        final field = room - count * icon - (reloads ? reload : 0);
+        if (field >= _Sites.fieldLeast || count == 0) {
+          return (
+            tabs: each(icon),
+            shown: count,
+            field: math.max(0, field),
+            adds: false,
+            reloads: reloads,
+          );
         }
-        shown = kept;
-        rest = [...pages.where((page) => !kept.contains(page))];
       }
-      // + where the head has room for it beside a tab and "N more"; in
-      // less, Ctrl+T and New page in the list still ask for one.
-      final adds =
-          !alone &&
-          room.maxWidth >=
-              _Tabs.narrowest +
-                  _Tabs.addWidth +
-                  (rest.isEmpty ? 0 : _Tabs.moreWidth);
-      // Each takes its share of the room, no wider than a tab is.
-      return Row(
-        children: [
-          Expanded(
-            child: Row(
-              children: [
-                for (final page in shown)
-                  Flexible(
-                    key: ValueKey(page.id),
-                    child: _TabSlot(
-                      opens: !_first.contains(page.id),
-                      leaving: _leaving.contains(page.id),
-                      onGone: () => _gone(page.id),
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: alone
-                              ? double.infinity
-                              : page.id == widget.current
-                              ? _Tabs.widestCurrent
-                              : _Tabs.widest,
-                        ),
-                        child: alone
-                            // The title alone opens the chat's open pages,
-                            // with New page under them (page 19's `sw`).
-                            ? Popover(
-                                anchor: (context, toggle) => _Tab(
-                                  page: page,
-                                  alone: true,
-                                  current: page.id == widget.current,
-                                  onTap: toggle,
-                                ),
-                                panel: (context, close) => _OpenPagesList(
-                                  ids: [page.id],
-                                  chat: widget.chat,
-                                  close: close,
-                                ),
-                              )
-                            : _Tab(
-                                page: page,
-                                alone: false,
-                                current: page.id == widget.current,
-                              ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          if (rest.isNotEmpty) _MoreTabs(pages: rest, chat: widget.chat),
-          // + at the strip's end asks for a new page (page 19's `.add`).
-          if (adds)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: _HeadButton(
-                Glyphs.plus,
-                'New page',
-                () => ref.read(liveNewPageProvider.notifier).open(widget.chat),
-                small: true,
-                keys: Keys.newPage,
-              ),
+      final shown = ((room - _Sites.fieldLeast - _Sites.moreWidth) / icon)
+          .floor()
+          .clamp(0, count);
+      return (
+        tabs: each(icon),
+        shown: shown,
+        field: math.max(0, room - shown * icon - _Sites.moreWidth),
+        adds: false,
+        reloads: false,
+      );
+    }
+    // Their words while each has a few letters' room, then their icons,
+    // then + and Reload into ⋯, then the rest under "N more".
+    const letters = _Sites.narrowest + _Sites.tabGap;
+    if (count * letters + add + reload <= room) {
+      final share = count == 0 ? 0.0 : (room - add - reload) / count;
+      return (
+        tabs: [
+          for (final site in widget.sites)
+            math.min(
+              share,
+              (site.id == widget.current
+                      ? _Sites.widestCurrent
+                      : _Sites.widest) +
+                  _Sites.tabGap,
             ),
         ],
+        shown: count,
+        field: 0,
+        adds: true,
+        reloads: true,
       );
-    },
+    }
+    if (count * icon + add + reload <= room) {
+      return (
+        tabs: each(icon),
+        shown: count,
+        field: 0,
+        adds: true,
+        reloads: true,
+      );
+    }
+    // With the page on screen, no ⋯ stands to take +, which stays: the
+    // tabs go under "N more" first.
+    final keepsAdd = widget.pageShows;
+    if (count * icon + (keepsAdd ? add : 0) <= room) {
+      return (
+        tabs: each(icon),
+        shown: count,
+        field: 0,
+        adds: keepsAdd,
+        reloads: false,
+      );
+    }
+    final shown = ((room - _Sites.moreWidth - (keepsAdd ? add : 0)) / icon)
+        .floor()
+        .clamp(math.min(1, count), count)
+        .toInt();
+    return (
+      tabs: each(icon),
+      shown: shown,
+      field: 0,
+      adds: keepsAdd,
+      reloads: false,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _asked,
+    builder: (context, _) => LayoutBuilder(
+      builder: (context, room) {
+        final sites = widget.sites;
+        final t = _asked.value;
+        final asking = widget.asking || !_ask.isDismissed;
+        if (widget.asking) _fieldAt = _fieldPlace(sites);
+        final at = _plan(room.maxWidth, sites.length, asking: false);
+        final wide = _plan(room.maxWidth, sites.length, asking: true);
+        final plan = t >= .5 ? wide : at;
+        widget.folded
+          ..adds = !plan.adds
+          ..reloads = widget.onReload != null && !plan.reloads;
+        // The one on screen among those that show.
+        final shown = sites.take(plan.shown).toList();
+        if (plan.shown < sites.length &&
+            !shown.any((site) => site.id == widget.current)) {
+          final current = sites.where((site) => site.id == widget.current);
+          if (current.isNotEmpty && shown.isNotEmpty) {
+            shown[shown.length - 1] = current.first;
+          }
+        }
+        final rest = [...sites.where((site) => !shown.contains(site))];
+        // Each slot's width, the most its tab and the room after it take.
+        double slotOf(LivePage site) {
+          final index = sites.indexOf(site);
+          if (index < 0) return _Sites.iconWidth + _Sites.tabGap;
+          return lerpDouble(at.tabs[index], wide.tabs[index], t)!;
+        }
+
+        final field = asking
+            ? SizedBox(
+                key: const ValueKey(NewPageField),
+                width: lerpDouble(0, wide.field, t),
+                child: ClipRect(
+                  child: OverflowBox(
+                    alignment: AlignmentDirectional.centerStart,
+                    minWidth: 0,
+                    maxWidth: math.max(wide.field, _Sites.fieldLeast),
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: _Sites.tabGap),
+                      child: widget.asking
+                          ? NewPageField(
+                              key: ValueKey(('new', widget.chat)),
+                              chat: widget.chat,
+                              inStrip: true,
+                            )
+                          : const _FieldLeaving(),
+                    ),
+                  ),
+                ),
+              )
+            : null;
+        final inStrip = [
+          for (final site in _shown)
+            if (shown.contains(site) || _leaving.contains(site.id)) site,
+        ];
+        _inStrip = {for (final site in inStrip) site.id};
+        final tabs = <Widget>[
+          for (final site in inStrip)
+            _TabSlot(
+              key: ValueKey(site.id),
+              opens: !_first.contains(site.id),
+              leaving: _leaving.contains(site.id),
+              onGone: () => _gone(site.id),
+              // As wide as its words, up to its slot, so its ✕ stands at
+              // its end.
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: slotOf(site)),
+                child: Padding(
+                  padding: const EdgeInsets.only(right: _Sites.tabGap),
+                  child: _Tab(
+                    page: site,
+                    current: site.id == widget.current,
+                    icon: slotOf(site) - _Sites.tabGap < _Sites.narrowest,
+                  ),
+                ),
+              ),
+            ),
+        ];
+        if (field != null) {
+          // Right after the one on screen, as its site will open.
+          final before = sites.take(_fieldAt).map((site) => site.id).toSet();
+          final index = tabs.lastIndexWhere(
+            (tab) => before.contains((tab.key! as ValueKey<int>).value),
+          );
+          tabs.insert(index + 1, field);
+        }
+        final adds = lerpDouble(at.adds ? 1 : 0, 0, t)!;
+        final reload = widget.onReload;
+        final reloads = (widget.asking ? wide : at).reloads;
+        return Stack(
+          children: [
+            // What doesn't fit, as a tab opens before another folds away,
+            // is cut at the strip's end.
+            Positioned.fill(
+              right: reload != null && reloads ? _Sites.reloadWidth : 0,
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  minWidth: 0,
+                  maxWidth: double.infinity,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ...tabs,
+                      if (rest.isNotEmpty)
+                        _MoreTabs(pages: rest, chat: widget.chat),
+                      // The globe + after the last site, whatever their
+                      // count (page 50's `.nadd`), going as a new site's
+                      // field widens.
+                      if (adds > 0)
+                        SizedBox(
+                          width: _Sites.addWidth * adds,
+                          child: ClipRect(
+                            child: OverflowBox(
+                              alignment: AlignmentDirectional.centerStart,
+                              minWidth: 0,
+                              maxWidth: _Sites.addWidth,
+                              child: Opacity(
+                                opacity: adds,
+                                child: _HeadButton(
+                                  Glyphs.webPlus,
+                                  'New page',
+                                  () => ref
+                                      .read(liveNewPageProvider.notifier)
+                                      .open(widget.chat),
+                                  small: true,
+                                  keys: Keys.newPage,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (reload != null && reloads)
+              Positioned(
+                right: 0,
+                top: 0,
+                bottom: 0,
+                child: Center(
+                  child: _HeadButton(
+                    Glyphs.reload,
+                    'Reload',
+                    widget.asking ? null : reload,
+                    keys: Keys.reload,
+                    small: true,
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    ),
   );
 }
 
@@ -1108,6 +1661,7 @@ class _TabsState extends ConsumerState<_Tabs> {
 /// telling [onGone] once it has.
 class _TabSlot extends StatefulWidget {
   const _TabSlot({
+    super.key,
     required this.opens,
     required this.leaving,
     required this.onGone,
@@ -1174,7 +1728,7 @@ class _TabSlotState extends State<_TabSlot>
               fit: OverflowBoxFit.deferToChild,
               alignment: AlignmentDirectional.centerStart,
               minWidth: 0,
-              maxWidth: math.max(room.maxWidth, _Tabs.narrowest),
+              maxWidth: math.max(room.maxWidth, _Sites.narrowest),
               child: widget.child,
             ),
           ),
@@ -1184,24 +1738,17 @@ class _TabSlotState extends State<_TabSlot>
   );
 }
 
-/// A live page's tab (design page 19's `.wh .wt .tab`): the site's icon,
-/// its title, its pin or its moon, and ✕ while the pointer rests on it; the
-/// one on screen on the soft ground. [alone], it is the head's title
-/// instead, with the site after it, on no ground.
+/// A site's tab (design page 19's `.wh .wt .tab`; page 50's `.nt`): the
+/// site's icon, its title, its pin or its moon, and ✕ while the pointer
+/// rests on it; the one on screen on the tab's ground ([_tabGround]). Folded
+/// to its [icon] in a narrow panel (page 50's `.nt.ic`), it holds that
+/// alone. A click on it shows its site ([showSite]).
 class _Tab extends HookConsumerWidget {
-  const _Tab({
-    required this.page,
-    required this.alone,
-    required this.current,
-    this.onTap,
-  });
+  const _Tab({required this.page, required this.current, this.icon = false});
 
   final LivePage page;
-  final bool alone;
   final bool current;
-
-  /// What a click on it does [alone]: open the chat's pages.
-  final VoidCallback? onTap;
+  final bool icon;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1209,68 +1756,57 @@ class _Tab extends HookConsumerWidget {
     final motion = Motion.of(context);
     final hovered = useState(false);
     final live = ref.read(livePagesProvider.notifier);
-    final ground = current && !alone;
     final title = Text(
       page.label,
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
-      style: alone
-          ? TextStyle(
-              fontSize: FontSizes.m,
-              fontWeight: FontWeight.w600,
-              color: palette.ink,
-            )
-          : TextStyle(
-              fontSize: FontSizes.s,
-              fontWeight: current ? FontWeight.w500 : null,
-              color: page.asleep
-                  ? palette.ink3
-                  : current
-                  ? palette.ink
-                  : palette.ink2,
-            ),
+      style: TextStyle(
+        fontSize: FontSizes.s,
+        fontWeight: current ? FontWeight.w500 : null,
+        color: page.asleep
+            ? palette.ink3
+            : current
+            ? palette.ink
+            : palette.ink2,
+      ),
     );
     return Semantics(
-      button: !alone,
-      selected: current && !alone,
-      label: alone ? null : page.label,
-      excludeSemantics: !alone,
+      button: true,
+      selected: current,
+      label: page.label,
+      excludeSemantics: true,
       child: MouseRegion(
-        cursor: alone && onTap == null
-            ? MouseCursor.defer
-            : SystemMouseCursors.click,
+        cursor: SystemMouseCursors.click,
         onEnter: (_) => hovered.value = true,
         onExit: (_) => hovered.value = false,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: alone
-              ? onTap
-              : current
-              ? null
-              : () => live.show(page.id),
+          onTap: current ? null : () => showSite(ref, page),
           child: TweenAnimationBuilder<double>(
-            tween: Tween(end: ground ? 1 : 0),
+            tween: Tween(end: current ? 1 : 0),
             duration: motion.short,
             curve: Motion.curve,
             builder: (context, t, row) => Container(
               height: 28,
-              padding: EdgeInsets.fromLTRB(8, 0, alone ? 8 : 6, 0),
-              decoration: BoxDecoration(
-                color: palette.hover.withValues(alpha: palette.hover.a * t),
-                borderRadius: BorderRadius.circular(Radii.control),
-              ),
+              padding: icon
+                  ? EdgeInsets.zero
+                  : const EdgeInsets.fromLTRB(8, 0, 6, 0),
+              alignment: icon ? Alignment.center : null,
+              decoration: _tabGround(palette, t),
               child: row,
             ),
-            child: LayoutBuilder(
-              builder: (context, room) => _row(
-                palette,
-                title: title,
-                hovered: hovered.value,
-                roomy: room.maxWidth >= _Tabs.roomForClose,
-                onClose: () => live.close(page.id),
-              ),
-            ),
+            child: icon
+                ? SiteIcon(icon: page.icon, asleep: page.asleep)
+                : LayoutBuilder(
+                    builder: (context, room) => _row(
+                      palette,
+                      title: title,
+                      hovered: hovered.value,
+                      roomy: room.maxWidth >= _Sites.roomForClose,
+                      onClose: () => live.close(page.id),
+                    ),
+                  ),
           ),
         ),
       ),
@@ -1288,44 +1824,39 @@ class _Tab extends HookConsumerWidget {
     required VoidCallback onClose,
   }) => Row(
     mainAxisSize: MainAxisSize.min,
-    spacing: alone
-        ? 8
-        : roomy
-        ? 7
-        : 5,
+    spacing: roomy ? 7 : 5,
     children: [
       SiteIcon(icon: page.icon, asleep: page.asleep),
-      if (alone) ...[
-        Flexible(flex: 2, child: title),
-        // Its site, which its title, while it has none, says.
-        if (page.title.isNotEmpty)
-          Flexible(
-            child: Text(
-              siteOf(page.url),
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
-            ),
-          ),
-      ] else ...[
-        Flexible(child: title),
-        if (roomy && page.pinned)
-          Glyph(Glyphs.pinned, size: 12, color: palette.ink3)
-        else if (roomy && page.asleep)
-          Glyph(Glyphs.moon, size: 12, color: palette.ink4),
-        // Its ✕ while the pointer rests on it (live/p1 A).
-        if (roomy)
-          Visibility.maintain(
-            visible: hovered,
-            child: _TabClose(onTap: onClose, keys: current ? Keys.close : null),
-          )
-        else if (hovered)
-          _TabClose(onTap: onClose, keys: current ? Keys.close : null),
-      ],
+      Flexible(child: title),
+      if (roomy && page.pinned)
+        Glyph(Glyphs.pinned, size: 12, color: palette.ink3)
+      else if (roomy && page.asleep)
+        Glyph(Glyphs.moon, size: 12, color: palette.ink4),
+      // Its ✕ while the pointer rests on it (live/p1 A).
+      if (roomy)
+        Visibility.maintain(
+          visible: hovered,
+          child: _TabClose(onTap: onClose, keys: current ? Keys.close : null),
+        )
+      else if (hovered)
+        _TabClose(onTap: onClose, keys: current ? Keys.close : null),
     ],
   );
 }
+
+/// The ground of the tab on screen in the panel's head (design page 50's
+/// `.nt.cur`): the page's, raised, as far as [t] has come. The page of
+/// Ruddr's beside the tabs never takes it (rule 30).
+BoxDecoration _tabGround(Palette palette, double t) => BoxDecoration(
+  color: palette.page.withValues(alpha: palette.page.a * t),
+  borderRadius: BorderRadius.circular(Radii.control),
+  boxShadow: [
+    for (final shadow in palette.shadow1)
+      shadow.copyWith(
+        color: shadow.color.withValues(alpha: shadow.color.a * t),
+      ),
+  ],
+);
 
 /// A tab's ✕ (design page 19's `.tab .x`), which closes its page.
 class _TabClose extends StatelessWidget {
@@ -1451,9 +1982,10 @@ class _OpenPagesList extends ConsumerWidget {
           LivePageRow(
             key: ValueKey(page.id),
             page: page,
+            // As its tab would, beside the page of Ruddr's too.
             onTap: () {
               close();
-              live.show(page.id);
+              showSite(ref, page);
             },
             onClose: () => live.close(page.id),
           ),
@@ -1690,15 +2222,21 @@ class LiveAddressField extends HookConsumerWidget {
 /// the head its title back, and the panel a new page alone took.
 const newPageGroup = NewPageAsked;
 
-/// A new page's field in place of the head's title (design page 19's `.wh
-/// .fld`; live.md, *A new page*), and of the phone's app bar's (A114): the
-/// search glyph and what you type, words or an address, on the page's
-/// ground in the accent's ring. Enter opens it; Escape, or a tap away from
-/// it and its options, gives the title back.
+/// A new page's field, as a tab right after the one on screen in the
+/// panel's head ([_Sites]; live.md, *Round 2: the head beside the page*),
+/// and in place of the phone's app bar's title (A114): the search glyph and
+/// what you type, words or an address, its caret at its start, on the
+/// page's ground in an ink ring, white on dark (page 50's rule 7). Enter
+/// opens it; Escape, or a tap away from it and its options, gives the tabs
+/// their room back.
 class NewPageField extends HookConsumerWidget {
-  const NewPageField({super.key, required this.chat});
+  const NewPageField({super.key, required this.chat, this.inStrip = false});
 
   final ChatId? chat;
+
+  /// Whether it stands as a tab among the sites, which keep their own room
+  /// after it.
+  final bool inStrip;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1729,12 +2267,14 @@ class NewPageField extends HookConsumerWidget {
         },
         child: Container(
           height: 30,
-          margin: const EdgeInsets.only(right: 6),
+          margin: EdgeInsets.only(right: inStrip ? 0 : 6),
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(color: palette.page, borderRadius: ring),
+          // Its ring is ink, white on dark: gold stays for actions
+          // (page 50's rule 7).
           foregroundDecoration: BoxDecoration(
             borderRadius: ring,
-            border: Border.all(color: palette.accent, width: 1.5),
+            border: Border.all(color: palette.ink, width: 1.5),
           ),
           child: Row(
             spacing: 8,
@@ -1775,13 +2315,33 @@ class NewPageField extends HookConsumerWidget {
   }
 }
 
+/// A new site's field in the panel's head as it narrows away, once
+/// Escape or Enter gave the tabs their room back: its ring alone.
+class _FieldLeaving extends StatelessWidget {
+  const _FieldLeaving();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final ring = BorderRadius.circular(Radii.control);
+    return Container(
+      height: 30,
+      decoration: BoxDecoration(color: palette.page, borderRadius: ring),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: ring,
+        border: Border.all(color: palette.ink, width: 1.5),
+      ),
+    );
+  }
+}
+
 /// What a new page's field opens, over the page (design page 19's `.np`):
 /// the address you typed, or a search for your words, Enter beside it;
 /// under it this chat's links that match what you typed, from the list its
 /// Pages shows ([linksMatching]; L118), a click going there; and at its
 /// foot how it takes them, with your search engine to choose.
-class _NewPageOptions extends ConsumerWidget {
-  const _NewPageOptions({required this.asked});
+class NewPageOptions extends ConsumerWidget {
+  const NewPageOptions({super.key, required this.asked});
 
   final NewPageAsked asked;
 

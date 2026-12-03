@@ -516,10 +516,15 @@ class _ClearOf extends CustomClipper<Rect> {
 
 /// A [Row] of a header row the window's buttons end: in a window too
 /// narrow for all of [children] before them, what doesn't fit is cut at its
-/// end, as the children keep their sizes, rather than overflowing it.
+/// end, as the children keep their sizes, rather than overflowing it. As
+/// wide as it's given, or, with [mainAxisSize] min, as its children.
 class CutRow extends Flex {
-  const CutRow({super.key, super.spacing, required super.children})
-    : super(direction: Axis.horizontal);
+  const CutRow({
+    super.key,
+    super.spacing,
+    super.mainAxisSize,
+    required super.children,
+  }) : super(direction: Axis.horizontal);
 
   @override
   RenderFlex createRenderObject(BuildContext context) => _RenderCutRow(

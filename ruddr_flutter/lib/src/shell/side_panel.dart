@@ -1426,18 +1426,6 @@ class SidePanelView extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final kind = shown.shows;
-    final page = shown.agentPage;
-    // A page there goes back to a chat's pages, or to Code under it.
-    final pagesBack =
-        pagesBackOf(
-              shown,
-              owner,
-              pageChat: page == null
-                  ? null
-                  : ref.watch(agentPageProvider(page))?.chat,
-            ) !=
-            null ||
-        (page != null && pagesBackToView(owner));
     return Container(
       decoration: BoxDecoration(
         color: palette.surface,
@@ -1454,7 +1442,7 @@ class SidePanelView extends HookConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _PanelHead(shown: shown, pagesBack: pagesBack),
+            _PanelHead(shown: shown, owner: owner),
             Expanded(
               child: Stack(
                 fit: StackFit.expand,
@@ -1471,7 +1459,6 @@ class SidePanelView extends HookConsumerWidget {
                       child: _PagesShows(
                         shown: shown,
                         active: !leaving && kind == PanelKind.pages,
-                        pagesBack: pagesBack,
                         owner: owner,
                       ),
                     ),
@@ -1578,17 +1565,14 @@ class _KindShowsState extends State<_KindShows>
   );
 }
 
-/// What Pages shows: its page, a web page by its address, or the chat's
-/// list of pages it was picked from or holds in its place, each
-/// cross-fading in as the other goes (motion.md, *Side panel*). Another
-/// page opened over a page takes its place at once, as it did before the
-/// list, and a web page shows its chat's live page on screen, its tabs in
-/// the panel's head going from one to another (L105).
+/// What Pages shows: what it holds, the page of Ruddr's and its chat's
+/// sites ([_HeldShows]), or the chat's list of pages it was picked from or
+/// holds in their place, each cross-fading in as the other goes (motion.md,
+/// *Side panel*).
 class _PagesShows extends ConsumerWidget {
   const _PagesShows({
     required this.shown,
     required this.active,
-    required this.pagesBack,
     required this.owner,
   });
 
@@ -1601,56 +1585,109 @@ class _PagesShows extends ConsumerWidget {
   /// Whether it shows, in a panel that isn't on its way out.
   final bool active;
 
-  /// Whether its page's bar goes back to the chat's pages ([pagesBackOf]).
-  final bool pagesBack;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final motion = Motion.of(context);
     final SidePanel(:agentPage, :pagesOf, :webPage) = shown;
-    final panel = ref.read(sidePanelProvider.notifier);
+    final held =
+        agentPage != null || webPage != null || shown.newPageOf != null;
     return AnimatedSwitcher(
       duration: motion.medium,
       switchInCurve: Motion.curve,
       switchOutCurve: Motion.reverseCurve,
       layoutBuilder: (current, previous) =>
           Stack(fit: StackFit.expand, children: [...previous, ?current]),
-      child: switch ((agentPage, pagesOf)) {
-        // A new page asked for alone stands where its page will, which
-        // takes its place under its options as it opens (live.md, *A new
-        // page*).
-        _ when webPage != null || shown.newPageOf != null => KeyedSubtree(
-          key: const ValueKey(WebPagePane),
-          child: WebPagePane(
-            chat: shown.webFrom,
-            expanded: shown.expanded,
-            alone: webPage == null,
-          ),
+      child: switch ((held, pagesOf)) {
+        (true, _) => KeyedSubtree(
+          key: const ValueKey(_HeldShows),
+          child: _HeldShows(shown: shown, active: active, owner: owner),
         ),
-        (final page?, _) => KeyedSubtree(
-          key: const ValueKey(PagePane),
-          child: PagePane(
-            key: ValueKey(page),
-            page: page,
-            expanded: shown.expanded,
-            threads: shown.pageThreads,
-            shows: shown.pageShows,
-            goes: shown.pageGoes,
-            active: active,
-            // A page's ‹ leaves it from any depth, where Escape steps
-            // (L115), once the panel is back to its width (L167).
-            onBack: pagesBack ? () => panel.collapseOr(panel.leave) : null,
-            spot: shown.spot,
-            owner: owner,
-          ),
-        ),
-        (null, final chat?) => PanelPages(
+        (false, final chat?) => PanelPages(
           key: ValueKey((ChatPagesList, chat)),
           chat: chat,
           wide: shown.expanded,
         ),
-        (null, null) => const SizedBox.shrink(),
+        (false, null) => const SizedBox.shrink(),
       },
+    );
+  }
+}
+
+/// What Pages holds, under the panel's head (live.md, *Round 2: the head
+/// beside the page*): the page of Ruddr's and its chat's sites, the one on
+/// screen cross-fading in over the other as a click on its title or tab
+/// brings it, each kept as it is while the other shows ([_KindShows]);
+/// another page opened over the page takes its place at once. A new page
+/// asked for alone stands where its site will, which takes its place under
+/// its options as it opens; a new site's options stand over whichever
+/// shows (live.md, *A new page*).
+class _HeldShows extends HookConsumerWidget {
+  const _HeldShows({
+    required this.shown,
+    required this.active,
+    required this.owner,
+  });
+
+  final SidePanel shown;
+  final bool active;
+  final Object? owner;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final SidePanel(:agentPage, :webPage) = shown;
+    final alone = shown.newPageOf != null;
+    final siteShows = webPage != null || alone;
+    // A site, once shown, stays under the page as it was.
+    final siteHeld = useRef(false);
+    final fromSite = siteHeld.value;
+    if (siteShows) siteHeld.value = true;
+    final chat = sitesChatOf(
+      shown,
+      owner,
+      pageChat: agentPage == null
+          ? null
+          : ref.watch(agentPageProvider(agentPage))?.chat,
+    );
+    // A new site's options, kept as a new page alone slides out once it
+    // closes.
+    final asked = ref.watch(liveNewPageProvider);
+    final kept = useRef<NewPageAsked?>(null);
+    if (asked != null && asked.chat == chat) kept.value = asked;
+    final newing = alone || (asked != null && asked.chat == chat);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (agentPage case final page?)
+          _KindShows(
+            key: const ValueKey(PagePane),
+            on: !siteShows,
+            fadesIn: fromSite,
+            child: PagePane(
+              key: ValueKey(page),
+              page: page,
+              expanded: shown.expanded,
+              threads: shown.pageThreads,
+              shows: shown.pageShows,
+              goes: shown.pageGoes,
+              active: active && !siteShows,
+              spot: shown.spot,
+              owner: owner,
+            ),
+          ),
+        if (siteHeld.value)
+          _KindShows(
+            key: const ValueKey(WebPagePane),
+            on: siteShows,
+            fadesIn: agentPage != null,
+            child: WebPagePane(
+              chat: alone ? shown.newPageOf : shown.webFrom ?? chat,
+              expanded: shown.expanded,
+              alone: alone,
+              options: false,
+            ),
+          ),
+        if (newing) NewPageOptions(asked: kept.value ?? NewPageAsked(chat)),
+      ],
     );
   }
 }
@@ -1861,13 +1898,16 @@ class _DecisionShows extends HookConsumerWidget {
 /// that comes (navigation.md, *One door per kind*); then where it comes
 /// from, its project and chat, Expand or Collapse, and ✕, which closes it,
 /// then the window's buttons on a desktop's window, whose bar it is then a
-/// row of. A live page's is its own ([LiveHead]; live.md, *Its head*), its
-/// ‹ back to the chat's pages when [pagesBack], before Expand and ✕.
+/// row of. While Pages holds the page of Ruddr's or its chat's sites, it is
+/// their one row ([LiveHead]; live.md, *Round 2: the head beside the
+/// page*), Expand and ✕ at its end.
 class _PanelHead extends ConsumerWidget {
-  const _PanelHead({required this.shown, required this.pagesBack});
+  const _PanelHead({required this.shown, required this.owner});
 
   final SidePanel shown;
-  final bool pagesBack;
+
+  /// What the panel belongs to, whose sites stand in its head.
+  final Object? owner;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1916,7 +1956,10 @@ class _PanelHead extends ConsumerWidget {
       ),
     ];
     final alone = kind == PanelKind.pages && shown.newPageOf != null;
-    final live = shown.webShown != null || alone;
+    final page = shown.agentPage;
+    final live =
+        kind == PanelKind.pages &&
+        (page != null || shown.webPage != null || alone);
     // The chat whose threads' list shows, not a thread given the whole
     // panel, whose bar is its own.
     final threadsListed = switch (shown.threadShows) {
@@ -1934,116 +1977,137 @@ class _PanelHead extends ConsumerWidget {
           ),
         ),
         child: PanelRowEnd(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(live ? 6 : 10, 0, 8, 0),
-            child: live
-                ? LiveHead(
-                    chat: shown.webFrom,
-                    alone: alone,
-                    // A new page alone has no page to leave: Escape gives
-                    // the panel back.
-                    onPages: pagesBack && !alone
-                        ? () => panel.collapseOr(panel.leave)
-                        : null,
-                    // Alone, Expand or Collapse moves the panel with the
-                    // field still open, which a click anywhere else
-                    // closes, giving the panel back.
-                    trailing: alone
-                        ? [
-                            TapRegion(groupId: newPageGroup, child: ends.first),
-                            ends.last,
-                          ]
-                        : ends,
-                  )
-                : CutRow(
-                    spacing: 8,
-                    children: [
-                      AnimatedSwitcher(
-                        duration: motion.medium,
-                        switchInCurve: Motion.curve,
-                        switchOutCurve: Motion.reverseCurve,
-                        layoutBuilder: (current, previous) => Stack(
-                          alignment: AlignmentDirectional.centerStart,
-                          children: [...previous, ?current],
-                        ),
-                        child: Text(
-                          kind.label,
-                          key: ValueKey(kind),
-                          maxLines: 1,
-                          softWrap: false,
-                          style: TextStyle(
-                            fontSize: FontSizes.m,
-                            fontWeight: FontWeight.w600,
-                            color: palette.ink,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          from,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.end,
-                          style: TextStyle(fontSize: 12, color: palette.ink3),
-                        ),
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          // + and the style button, while the chat's pages
-                          // show (design page 15; live.md, *A new page*), and
-                          // + while its threads' list does (navigation.md,
-                          // *Doors, menus and keys*, rule 3), coming and going
-                          // with them, their room opening and closing as they
-                          // do.
-                          GlideSize(
-                            alignment: Alignment.centerRight,
-                            child: AnimatedSwitcher(
-                              duration: motion.medium,
-                              switchInCurve: Motion.curve,
-                              switchOutCurve: Motion.reverseCurve,
-                              layoutBuilder: (current, previous) => Stack(
-                                alignment: Alignment.centerRight,
-                                clipBehavior: Clip.none,
-                                children: [
-                                  for (final leaving in previous)
-                                    Positioned(right: 0, child: leaving),
-                                  ?current,
-                                ],
+          // The page's or a site's head and the row naming what the panel
+          // holds cross-fade as one gives way to the other, as what they
+          // head does (`_PagesShows`).
+          child: AnimatedSwitcher(
+            duration: motion.medium,
+            switchInCurve: Motion.curve,
+            switchOutCurve: Motion.reverseCurve,
+            layoutBuilder: (current, previous) =>
+                Stack(fit: StackFit.expand, children: [...previous, ?current]),
+            child: Padding(
+              key: ValueKey(live),
+              padding: EdgeInsets.fromLTRB(live ? 6 : 10, 0, 8, 0),
+              child: live
+                  ? LiveHead(
+                      chat: alone
+                          ? shown.newPageOf
+                          : sitesChatOf(
+                              shown,
+                              owner,
+                              pageChat: page == null
+                                  ? null
+                                  : ref.watch(agentPageProvider(page))?.chat,
+                            ),
+                      page: page,
+                      siteShows: shown.webShown != null,
+                      owner: owner,
+                      expanded: shown.expanded,
+                      alone: alone,
+                      // Alone, Expand or Collapse moves the panel with the
+                      // field still open, which a click anywhere else
+                      // closes, giving the panel back.
+                      trailing: alone
+                          ? [
+                              TapRegion(
+                                groupId: newPageGroup,
+                                child: ends.first,
                               ),
-                              child: switch ((
-                                shown.pagesShown,
-                                threadsListed,
-                              )) {
-                                (final chat?, _) => Padding(
-                                  key: const ValueKey(PanelKind.pages),
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    spacing: 8,
-                                    children: [
-                                      NewPageButton(chat: chat),
-                                      const PagesStyleButton(),
-                                    ],
-                                  ),
-                                ),
-                                (_, final chat?) => Padding(
-                                  key: const ValueKey(PanelKind.threads),
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: NewThreadButton(chat: chat),
-                                ),
-                                _ => const SizedBox.shrink(
-                                  key: ValueKey(false),
-                                ),
-                              },
+                              ends.last,
+                            ]
+                          : ends,
+                    )
+                  : CutRow(
+                      spacing: 8,
+                      children: [
+                        AnimatedSwitcher(
+                          duration: motion.medium,
+                          switchInCurve: Motion.curve,
+                          switchOutCurve: Motion.reverseCurve,
+                          layoutBuilder: (current, previous) => Stack(
+                            alignment: AlignmentDirectional.centerStart,
+                            children: [...previous, ?current],
+                          ),
+                          child: Text(
+                            kind.label,
+                            key: ValueKey(kind),
+                            maxLines: 1,
+                            softWrap: false,
+                            style: TextStyle(
+                              fontSize: FontSizes.m,
+                              fontWeight: FontWeight.w600,
+                              color: palette.ink,
                             ),
                           ),
-                          ends.first,
-                        ],
-                      ),
-                      ends.last,
-                    ],
-                  ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            from,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.end,
+                            style: TextStyle(fontSize: 12, color: palette.ink3),
+                          ),
+                        ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // + and the style button, while the chat's pages
+                            // show (design page 15; live.md, *A new page*), and
+                            // + while its threads' list does (navigation.md,
+                            // *Doors, menus and keys*, rule 3), coming and going
+                            // with them, their room opening and closing as they
+                            // do.
+                            GlideSize(
+                              alignment: Alignment.centerRight,
+                              child: AnimatedSwitcher(
+                                duration: motion.medium,
+                                switchInCurve: Motion.curve,
+                                switchOutCurve: Motion.reverseCurve,
+                                layoutBuilder: (current, previous) => Stack(
+                                  alignment: Alignment.centerRight,
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    for (final leaving in previous)
+                                      Positioned(right: 0, child: leaving),
+                                    ?current,
+                                  ],
+                                ),
+                                child: switch ((
+                                  shown.pagesShown,
+                                  threadsListed,
+                                )) {
+                                  (final chat?, _) => Padding(
+                                    key: const ValueKey(PanelKind.pages),
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      spacing: 8,
+                                      children: [
+                                        NewPageButton(chat: chat),
+                                        const PagesStyleButton(),
+                                      ],
+                                    ),
+                                  ),
+                                  (_, final chat?) => Padding(
+                                    key: const ValueKey(PanelKind.threads),
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: NewThreadButton(chat: chat),
+                                  ),
+                                  _ => const SizedBox.shrink(
+                                    key: ValueKey(false),
+                                  ),
+                                },
+                              ),
+                            ),
+                            ends.first,
+                          ],
+                        ),
+                        ends.last,
+                      ],
+                    ),
+            ),
           ),
         ),
       ),

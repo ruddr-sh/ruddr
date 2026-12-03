@@ -15,7 +15,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/machine_foot.dart';
 import 'package:ruddr_flutter/src/shell/on_its_way.dart';
 import 'package:ruddr_flutter/src/shell/out_of_reach.dart';
-import 'package:ruddr_flutter/src/shell/page_pane.dart' show PageBar;
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show PageHeadTitle;
 import 'package:ruddr_flutter/src/shell/project_work.dart';
 import 'package:ruddr_flutter/src/shell/status_bar.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
@@ -798,7 +798,7 @@ void main() {
 
           expect(
             (
-              version: inPage(find.text('v1')).evaluate().length,
+              version: inPageBar(find.text('v1')).evaluate().length,
               face: inPage(find.byType(OnItsWayFace)).evaluate().length,
             ),
             (version: 1, face: 0),
@@ -853,14 +853,14 @@ void main() {
           await tester.pump(const Duration(milliseconds: 600));
 
           Finder inBar(String text) => find.descendant(
-            of: find.byType(PageBar),
+            of: find.byType(PageHeadTitle),
             matching: find.text(text),
           );
           expect(
             (
               title: inBar('Decisions page').evaluate().length,
               chat: inBar('Design pages').evaluate().length,
-              version: inPage(find.text('v1')).evaluate().length,
+              version: inPageBar(find.text('v1')).evaluate().length,
               face: inPage(find.byType(OnItsWayFace)).evaluate().length,
             ),
             (title: 1, chat: 1, version: 1, face: 0),
@@ -888,7 +888,7 @@ void main() {
 
       expect(
         (
-          version: inPage(find.text('v1')).evaluate().length,
+          version: inPageBar(find.text('v1')).evaluate().length,
           face: inPage(find.byType(OnItsWayFace)).evaluate().length,
         ),
         (version: 1, face: 0),

@@ -261,7 +261,7 @@ void main() {
           await show(tester);
 
           expect(
-            tester.getBottomLeft(inPage(find.text('1'))).dy,
+            tester.getBottomLeft(inPageBar(find.text('1'))).dy,
             lessThanOrEqualTo(tester.getTopLeft(thePage).dy),
           );
         },
@@ -613,8 +613,8 @@ void main() {
 
       await openPageIn(tester);
 
-      expect(inPage(find.text('Threads')), findsNothing);
-      expect(inPage(find.text('1')), findsOneWidget);
+      expect(inPageBar(find.text('Threads')), findsNothing);
+      expect(inPageBar(find.text('1')), findsOneWidget);
     },
   );
 

@@ -26,6 +26,7 @@ import 'page_margin_test.dart' show n4Card;
 import 'page_one_margin_test.dart' show marginBackend, marginWeb;
 import 'page_resolve_note_test.dart' show resolveOf;
 import 'reopen_view_test.dart' show clickReopen;
+import 'up_one_level_test.dart' show pressEscape;
 
 // A chat's pages from its header (design page 9, The chat's pages;
 // navigation.md, One door per kind and Every list in three groups): Pages,
@@ -232,17 +233,24 @@ void main() {
           },
         );
 
-        testWidgets("then its bar has the back arrow to the chat's pages.", (
-          tester,
-        ) async {
-          await pick(tester);
+        testWidgets(
+          "then the panel's head holds no back arrow, the chat's Pages door being its way back (web-nav/p1 A).",
+          (tester) async {
+            await pick(tester);
 
-          expect(backToPages, findsOneWidget);
-        });
+            expect(
+              find.descendant(
+                of: find.byType(SidePanelView),
+                matching: find.bySemanticsLabel('Back to Pages'),
+              ),
+              findsNothing,
+            );
+          },
+        );
       });
 
       group(
-        'when Where things stand, picked from Pages, has its back arrow clicked,',
+        "when Where things stand, picked from Pages, and then the chat's Pages door is clicked,",
         () {
           Future<void> pickAndGoBack(WidgetTester tester) async {
             await startWithPage(tester, backend, web);
@@ -253,7 +261,7 @@ void main() {
               ),
             );
             await letPageSettle(tester);
-            await tester.tap(backToPages);
+            await tester.tap(pagesButton);
           }
 
           testWidgets("then the chat's pages show again in the page's place.", (
@@ -282,14 +290,14 @@ void main() {
       );
 
       testWidgets(
-        'when the decisions page opens from its card, at P9, and its back arrow goes up past the margin, '
+        "when the decisions page opens from its card, at P9, and the chat's Pages door is clicked, "
         "then Design pages' list takes the page's place (L60).",
         (tester) async {
           await startWithPage(tester, backend, web);
           await tester.tap(find.widgetWithText(Button, 'Open page'));
           await letPageSettle(tester);
 
-          await backFromQuestionToPages(tester);
+          await openPages(tester);
 
           expect(headingsAndRows(tester).take(4), [
             'WAITING ON YOU',
@@ -355,14 +363,13 @@ void main() {
           );
         });
 
-        testWidgets("when the line is clicked and then the page's back arrow, "
+        testWidgets("when the line is clicked and then the chat's Pages door, "
             "then Design pages' list takes the page's place.", (tester) async {
           await startWithPage(tester, backend, web);
           await tester.tap(find.text('Decisions page v2'));
           await letPageSettle(tester);
 
-          await tester.tap(backToPages);
-          await letPageSettle(tester);
+          await openPages(tester);
 
           expect(headingsAndRows(tester).take(4), [
             'WAITING ON YOU',
@@ -382,7 +389,7 @@ void main() {
         });
 
         testWidgets(
-          "when the decisions page opens from its card, at P9, Reopen is clicked, the app it starts comes up and the page's back arrow goes up past the margin, "
+          "when the decisions page opens from its card, at P9, Reopen is clicked, the app it starts comes up and the chat's Pages door is clicked, "
           "then Design pages' list takes the page's place.",
           (tester) async {
             await startWithPage(
@@ -403,7 +410,7 @@ void main() {
               web: FakePageWeb(),
             );
 
-            await backFromQuestionToPages(tester);
+            await openPages(tester);
 
             expect(headingsAndRows(tester).take(4), [
               'WAITING ON YOU',
@@ -417,7 +424,7 @@ void main() {
       });
 
       testWidgets(
-        "when herdr's Decisions view shows, P9's row is clicked and then the decisions page's back arrow goes up past the margin, "
+        "when herdr's Decisions view shows, P9's row is clicked and then Escape is pressed past the margin to the page, and once more, "
         "then Design pages' list takes the page's place, the panel's head naming herdr · Design pages (L62).",
         (tester) async {
           await startWithPage(tester, backend, web);
@@ -429,7 +436,9 @@ void main() {
           await tester.tap(inView(find.text('Decisions page P9')));
           await letPageSettle(tester);
 
-          await backFromQuestionToPages(tester);
+          await pressEscape(tester);
+          await pressEscape(tester);
+          await pressEscape(tester);
 
           expect(headingsAndRows(tester).take(4), [
             'WAITING ON YOU',
@@ -468,7 +477,7 @@ void main() {
 
   testWidgets(
     "Given Where things stand picked from Design pages' Pages, and reduced motion, "
-    'when its back arrow is clicked, '
+    "when the chat's Pages door is clicked, "
     'then the list shows whole at once.',
     (tester) async {
       setReducedMotion(tester);
@@ -479,7 +488,7 @@ void main() {
       );
       await letPageSettle(tester);
 
-      await tester.tap(backToPages);
+      await tester.tap(pagesButton);
       await tester.pump();
 
       expect(opacityOf(tester, pagesList), 1);
@@ -835,7 +844,7 @@ void main() {
   // keeps it no longer: its list reads what stands now (A138).
   testWidgets(
     "Given Design pages, archived, open with the decisions page at v1, P9 and P10 open, and n4 its agent's reply its last word, "
-    'when n4 is resolved from its card and Back to Pages is clicked twice, '
+    "when n4 is resolved from its card, Collapse clicked and the chat's Pages door, "
     'then the decisions page waits on you for its two questions alone.',
     (tester) async {
       final backend = marginBackend()
@@ -853,10 +862,14 @@ void main() {
       await letPageSettle(tester);
       await tester.tap(resolveOf(n4Card));
       await letPageSettle(tester);
-      await tester.tap(backToPages);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SidePanelView),
+          matching: find.bySemanticsLabel('Collapse'),
+        ),
+      );
       await letPageSettle(tester);
-      await tester.tap(backToPages);
-      await letPageSettle(tester);
+      await openPages(tester);
 
       expect(headingsAndRows(tester), [
         'WAITING ON YOU',
@@ -945,7 +958,7 @@ void main() {
 
   testWidgets(
     "Given Design pages holding the decisions page, at v2 with P9 open, the newest waiting on you there, and Where things stand, opened after it, its v2 earlier, with two notes open, "
-    "when Triage shows, P9 is clicked in the card beside Design pages' row, which opens the decisions page at P9, and then its back arrow goes up past the margin, "
+    "when Triage shows, P9 is clicked in the card beside Design pages' row, which opens the decisions page at P9, and then the chat's Pages door is clicked, "
     "then Design pages' list takes the page's place.",
     (tester) async {
       await startWithPage(
@@ -960,7 +973,7 @@ void main() {
       await tester.tap(inRowsCard(find.text(PagesPage.p9Question)));
       await letPageSettle(tester);
 
-      await backFromQuestionToPages(tester);
+      await openPages(tester);
 
       expect(headingsAndRows(tester).take(4), [
         'WAITING ON YOU',

@@ -16,8 +16,6 @@ import 'package:ruddr_flutter/src/model/page_changes.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_doors.dart';
 import 'package:ruddr_flutter/src/shell/chat_pages.dart';
-import 'package:ruddr_flutter/src/shell/decision_view.dart'
-    show BackButtonGhost;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/live_pages.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
@@ -874,7 +872,7 @@ Future<void> openPageExpanded(
 /// phone: by its words given the window, by its tip docked, where it shows
 /// its icon alone, and the margin's or the sheet's ‹ Threads stands after
 /// it.
-Finder get threadsButton => inPage(
+Finder get threadsButton => inPageBar(
   find.byWidgetPredicate(
     (widget) =>
         (widget is Tooltip && widget.message == 'Threads') ||
@@ -910,21 +908,15 @@ Finder get theMargin => inPage(find.bySemanticsLabel("The page's margin"));
 Finder inMargin(Finder finder) =>
     find.descendant(of: theMargin, matching: finder);
 
-/// The page bar's ‹, which leaves the page for the chat's pages from any
-/// depth, its tip saying where (L115); not the margin's own ‹, back to its
-/// threads.
-Finder get pageBarBack => find.descendant(
-  of: find.byType(PageBar),
-  matching: find.byType(BackButtonGhost),
+/// What [finder] finds in the page's bar: the panel's head on the desktop,
+/// whose row it is (live.md, *Round 2: the head beside the page*), and the
+/// phone's app bar in the page's pane.
+Finder inPageBar(Finder finder) => find.descendant(
+  of: find.byWidgetPredicate(
+    (widget) => widget is LiveHead || widget is PagePane,
+  ),
+  matching: finder,
 );
-
-/// Clicks the page bar's ‹ from a question in the margin, by its tip, Back
-/// to Pages, which leaves the page for the chat's pages at once (L115), and
-/// waits out what it moves.
-Future<void> backFromQuestionToPages(WidgetTester tester) async {
-  await tester.tap(backToPages);
-  await letPageSettle(tester);
-}
 
 /// A list in the page's pane, as the list of its questions and threads
 /// once lay over the page beside the margin: none does since A78.
@@ -934,7 +926,7 @@ Finder get listOverPage => inPage(find.byType(ListView));
 const wideWindow = Size(1920, 1080);
 
 /// The bar's Note, which turns note mode on and off.
-Finder get noteButton => inPage(find.text('Note'));
+Finder get noteButton => inPageBar(find.text('Note'));
 
 /// Clicks Threads, and waits out what it moves.
 Future<void> openThreads(WidgetTester tester) async {
@@ -978,9 +970,6 @@ List<String> pagesListed(WidgetTester tester) => [
     text.data ?? text.textSpan!.toPlainText(),
 ];
 
-/// The page's bar's back arrow, to the chat's pages, its tip saying so.
-Finder get backToPages => inPage(find.byTooltip('Back to Pages'));
-
 /// What [finder] finds in the page's pane.
 Finder inPage(Finder finder) =>
     find.descendant(of: find.byType(PagePane), matching: finder);
@@ -998,6 +987,11 @@ Finder get artifactLine => find.text(ClaudeArtifact.title);
 /// What [finder] finds in the web page's pane (L52).
 Finder inWebPage(Finder finder) =>
     find.descendant(of: find.byType(WebPagePane), matching: finder);
+
+/// What [finder] finds in a new page's options, over the page or the site
+/// in the side panel, and on the phone's screen of a new page.
+Finder inNewPageOptions(Finder finder) =>
+    find.descendant(of: find.byType(NewPageOptions), matching: finder);
 
 /// What [finder] finds in a live page's head, the panel's (L105).
 Finder inLiveHead(Finder finder) =>

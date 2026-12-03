@@ -78,7 +78,7 @@ void main() {
 
     testWidgets(
       "when Pages is clicked in its views and then Where things stand's row, "
-      'then Where things stand opens in the side panel, its bar going back to Pages.',
+      'then Where things stand opens in the side panel.',
       (tester) async {
         await showHerdr(tester);
 
@@ -95,7 +95,6 @@ void main() {
           tester.widget<PagePane>(find.byType(PagePane)).page,
           HerdrPages.state.id,
         );
-        expect(backToPages, findsOneWidget);
       },
     );
   });

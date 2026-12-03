@@ -20,6 +20,7 @@ import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/phone_decision.dart';
 import '../support/system.dart';
+import '../shell/up_one_level_test.dart' show pressEscape;
 
 /// Where the page's rules are in its window given the window, the sheet
 /// starting 98 in, as its still draws them: the first, and the third, the
@@ -516,8 +517,8 @@ Future<void> drawWeb(
   await decodeStill(tester);
 }
 
-/// Where things stand picked from Design pages' Pages: docked, its bar's
-/// back arrow to the list.
+/// Where things stand picked from Design pages' Pages: docked, its bar the
+/// panel's head (live.md, *Round 2: the head beside the page*).
 Future<void> drawPickedPage(WidgetTester tester, Brightness brightness) async {
   await drawChatPages(tester, brightness);
   await tester.tap(
@@ -528,10 +529,9 @@ Future<void> drawPickedPage(WidgetTester tester, Brightness brightness) async {
 }
 
 /// The decisions page opened from P9's row in herdr's Decisions view
-/// (L62): docked beside the view, P9's card in its margin, its bar's back
-/// arrow up to the margin's cards; or, once [back] has gone up past the
-/// margin and the page (A79), Design pages' list in its place, the panel's
-/// head naming Design pages.
+/// (L62): docked beside the view, P9's card in its margin; or, once [back]
+/// has gone up past the margin and the page by Escape (A79), Design pages'
+/// list in its place, the panel's head naming Design pages.
 Future<void> drawProjectPage(
   WidgetTester tester,
   Brightness brightness, {
@@ -551,7 +551,11 @@ Future<void> drawProjectPage(
   await showProject(tester, Projects.herdr.id, page: ProjectPage.decisions);
   await tester.tap(inView(find.text('Decisions page P9')));
   await letPageSettle(tester);
-  if (back) await backFromQuestionToPages(tester);
+  if (back) {
+    await pressEscape(tester);
+    await pressEscape(tester);
+    await pressEscape(tester);
+  }
   await decodeStill(tester);
 }
 
