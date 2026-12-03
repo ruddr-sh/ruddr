@@ -117,6 +117,13 @@ fields:
   ### from before it reads answeredAt, else createdAt. A member's row has
   ### its own. Null from a server before it.
   newsAt: DateTime?
+  ### When you last wrote in it (S292; shell.md, Focus's recent chats;
+  ### Chat.wroteAt), in UTC: your last message, typed, queued or held, as
+  ### the server took it, or your first, that started it. Its agent's
+  ### answer, another agent's message, its being made alone or brought in
+  ### never set it. Null before your first message, and from a server
+  ### before it.
+  wroteAt: DateTime?
   ### The role its agent started in, as `coordinator` (S85; picker.md, its
   ### avatar's tip); null for none.
   role: String?

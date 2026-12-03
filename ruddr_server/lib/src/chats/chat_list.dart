@@ -642,9 +642,10 @@ final class ChatList {
   }
 
   /// A chat row that changed outside the fleet: renamed (§19), seen
-  /// (S82), its news (S89), pausing, paused or resumed (§21), detached
-  /// from its team (S67), or a launch whose answer hc lost keeps its chat,
-  /// which then gets its terminal or ends (§12.3).
+  /// (S82), its news (S89) and when you wrote in it (S292), pausing,
+  /// paused or resumed (§21), detached from its team (S67), or a launch
+  /// whose answer hc lost keeps its chat, which then gets its terminal or
+  /// ends (§12.3).
   /// A deleted chat's row goes by [forgetChats], which [ChatDeletes] calls
   /// as it deletes it: taken as a change, it would come back.
   void _onChat(ChatChange change) {
@@ -677,6 +678,7 @@ final class ChatList {
           chat,
           forYouAt: agents.forYouAtOf(chatId),
         ),
+        wroteAt: chat.wroteAt,
         role: chat.role,
         runsOn: agents.runsOnOf(chatId),
         pick: agents.pickOf(chatId),
@@ -2054,6 +2056,7 @@ final class ChatList {
           chat,
           forYouAt: agents.forYouAtOf(chat.id!),
         ),
+        wroteAt: chat.wroteAt,
         role: chat.role,
         runsOn: agents.runsOnOf(chat.id!),
         pick: agents.pickOf(chat.id!),

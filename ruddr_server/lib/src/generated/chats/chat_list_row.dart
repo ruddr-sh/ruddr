@@ -67,6 +67,7 @@ abstract class ChatListRow
     this.seenAt,
     this.answeredAt,
     this.newsAt,
+    this.wroteAt,
     this.role,
     this.runsOn,
     this.pick,
@@ -126,6 +127,7 @@ abstract class ChatListRow
     DateTime? seenAt,
     DateTime? answeredAt,
     DateTime? newsAt,
+    DateTime? wroteAt,
     String? role,
     _iqoq7scq.RunsOn? runsOn,
     _iqoq7scq.RunsOn? pick,
@@ -255,6 +257,9 @@ abstract class ChatListRow
       newsAt: jsonSerialization['newsAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['newsAt']),
+      wroteAt: jsonSerialization['wroteAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['wroteAt']),
       role: jsonSerialization['role'] as String?,
       runsOn: jsonSerialization['runsOn'] == null
           ? null
@@ -467,6 +472,14 @@ abstract class ChatListRow
   /// its own. Null from a server before it.
   DateTime? newsAt;
 
+  /// When you last wrote in it (S292; shell.md, Focus's recent chats;
+  /// Chat.wroteAt), in UTC: your last message, typed, queued or held, as
+  /// the server took it, or your first, that started it. Its agent's
+  /// answer, another agent's message, its being made alone or brought in
+  /// never set it. Null before your first message, and from a server
+  /// before it.
+  DateTime? wroteAt;
+
   /// The role its agent started in, as `coordinator` (S85; picker.md, its
   /// avatar's tip); null for none.
   String? role;
@@ -627,6 +640,7 @@ abstract class ChatListRow
     DateTime? seenAt = const _is.$UndefinedDateTime(),
     DateTime? answeredAt = const _is.$UndefinedDateTime(),
     DateTime? newsAt = const _is.$UndefinedDateTime(),
+    DateTime? wroteAt = const _is.$UndefinedDateTime(),
     String? role,
     _iqoq7scq.RunsOn? runsOn = const _UndefinedChatListRow$runsOn(),
     _iqoq7scq.RunsOn? pick = const _UndefinedChatListRow$runsOn(),
@@ -692,6 +706,7 @@ abstract class ChatListRow
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (answeredAt != null) 'answeredAt': answeredAt?.toJson(),
       if (newsAt != null) 'newsAt': newsAt?.toJson(),
+      if (wroteAt != null) 'wroteAt': wroteAt?.toJson(),
       if (role != null) 'role': role,
       if (runsOn != null) 'runsOn': runsOn?.toJson(),
       if (pick != null) 'pick': pick?.toJson(),
@@ -758,6 +773,7 @@ abstract class ChatListRow
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (answeredAt != null) 'answeredAt': answeredAt?.toJson(),
       if (newsAt != null) 'newsAt': newsAt?.toJson(),
+      if (wroteAt != null) 'wroteAt': wroteAt?.toJson(),
       if (role != null) 'role': role,
       if (runsOn != null) 'runsOn': runsOn?.toJsonForProtocol(),
       if (pick != null) 'pick': pick?.toJsonForProtocol(),
@@ -853,6 +869,7 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? seenAt,
     DateTime? answeredAt,
     DateTime? newsAt,
+    DateTime? wroteAt,
     String? role,
     _iqoq7scq.RunsOn? runsOn,
     _iqoq7scq.RunsOn? pick,
@@ -910,6 +927,7 @@ class _ChatListRowImpl extends ChatListRow {
          seenAt: seenAt,
          answeredAt: answeredAt,
          newsAt: newsAt,
+         wroteAt: wroteAt,
          role: role,
          runsOn: runsOn,
          pick: pick,
@@ -974,6 +992,7 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? seenAt = const _is.$UndefinedDateTime(),
     DateTime? answeredAt = const _is.$UndefinedDateTime(),
     DateTime? newsAt = const _is.$UndefinedDateTime(),
+    DateTime? wroteAt = const _is.$UndefinedDateTime(),
     Object? role = _Undefined,
     _iqoq7scq.RunsOn? runsOn = const _UndefinedChatListRow$runsOn(),
     _iqoq7scq.RunsOn? pick = const _UndefinedChatListRow$runsOn(),
@@ -1065,6 +1084,7 @@ class _ChatListRowImpl extends ChatListRow {
           ? this.answeredAt
           : answeredAt,
       newsAt: newsAt is _is.UndefinedSentinel ? this.newsAt : newsAt,
+      wroteAt: wroteAt is _is.UndefinedSentinel ? this.wroteAt : wroteAt,
       role: role is String? ? role : this.role,
       runsOn: runsOn is _is.UndefinedSentinel
           ? this.runsOn?.copyWith()

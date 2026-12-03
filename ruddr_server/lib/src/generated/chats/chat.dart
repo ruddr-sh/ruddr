@@ -62,6 +62,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.pinnedAt,
     this.pinnedBy,
     this.subscriptionPickedAt,
+    this.wroteAt,
   }) : avatarSeed = avatarSeed ?? 'chat',
        draftVersion = draftVersion ?? 0,
        launchKept = launchKept ?? false;
@@ -107,6 +108,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? pinnedAt,
     String? pinnedBy,
     DateTime? subscriptionPickedAt,
+    DateTime? wroteAt,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -191,6 +193,9 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
           : _is.DateTimeJsonExtension.fromJson(
               jsonSerialization['subscriptionPickedAt'],
             ),
+      wroteAt: jsonSerialization['wroteAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['wroteAt']),
     );
   }
 
@@ -410,6 +415,13 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// or the pick was taken back. Last, as a migration adds its column.
   DateTime? subscriptionPickedAt;
 
+  /// When your last message in it went in (S292; ChatListRow.wroteAt), in
+  /// UTC: typed, queued or held, as the server took it (AgentService), or
+  /// as it was made with your first message as its task. Never set by its
+  /// being made alone, a session brought in or anything an agent writes;
+  /// null before your first. Last, as a migration adds its column.
+  DateTime? wroteAt;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -460,6 +472,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? pinnedAt = const _is.$UndefinedDateTime(),
     String? pinnedBy,
     DateTime? subscriptionPickedAt = const _is.$UndefinedDateTime(),
+    DateTime? wroteAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -509,6 +522,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (pinnedBy != null) 'pinnedBy': pinnedBy,
       if (subscriptionPickedAt != null)
         'subscriptionPickedAt': subscriptionPickedAt?.toJson(),
+      if (wroteAt != null) 'wroteAt': wroteAt?.toJson(),
     };
   }
 
@@ -619,6 +633,7 @@ class _ChatImpl extends Chat {
     DateTime? pinnedAt,
     String? pinnedBy,
     DateTime? subscriptionPickedAt,
+    DateTime? wroteAt,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -660,6 +675,7 @@ class _ChatImpl extends Chat {
          pinnedAt: pinnedAt,
          pinnedBy: pinnedBy,
          subscriptionPickedAt: subscriptionPickedAt,
+         wroteAt: wroteAt,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -710,6 +726,7 @@ class _ChatImpl extends Chat {
     DateTime? pinnedAt = const _is.$UndefinedDateTime(),
     Object? pinnedBy = _Undefined,
     DateTime? subscriptionPickedAt = const _is.$UndefinedDateTime(),
+    DateTime? wroteAt = const _is.$UndefinedDateTime(),
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -782,6 +799,7 @@ class _ChatImpl extends Chat {
       subscriptionPickedAt: subscriptionPickedAt is _is.UndefinedSentinel
           ? this.subscriptionPickedAt
           : subscriptionPickedAt,
+      wroteAt: wroteAt is _is.UndefinedSentinel ? this.wroteAt : wroteAt,
     );
   }
 }
@@ -1000,6 +1018,12 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
         table.subscriptionPickedAt,
         value,
       );
+
+  _is.ColumnValue<DateTime, DateTime> wroteAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.wroteAt,
+        value,
+      );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -1163,6 +1187,10 @@ class ChatTable extends _is.Table<int?> {
     );
     subscriptionPickedAt = _is.ColumnDateTime(
       'subscriptionPickedAt',
+      this,
+    );
+    wroteAt = _is.ColumnDateTime(
+      'wroteAt',
       this,
     );
   }
@@ -1378,6 +1406,13 @@ class ChatTable extends _is.Table<int?> {
   /// or the pick was taken back. Last, as a migration adds its column.
   late final _is.ColumnDateTime subscriptionPickedAt;
 
+  /// When your last message in it went in (S292; ChatListRow.wroteAt), in
+  /// UTC: typed, queued or held, as the server took it (AgentService), or
+  /// as it was made with your first message as its task. Never set by its
+  /// being made alone, a session brought in or anything an agent writes;
+  /// null before your first. Last, as a migration adds its column.
+  late final _is.ColumnDateTime wroteAt;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -1420,6 +1455,7 @@ class ChatTable extends _is.Table<int?> {
     pinnedAt,
     pinnedBy,
     subscriptionPickedAt,
+    wroteAt,
   ];
 }
 

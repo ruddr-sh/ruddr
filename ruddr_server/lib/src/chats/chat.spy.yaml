@@ -174,3 +174,9 @@ fields:
   ### its move meanwhile. Null for none: once its new process runs there,
   ### or the pick was taken back. Last, as a migration adds its column.
   subscriptionPickedAt: DateTime?
+  ### When your last message in it went in (S292; ChatListRow.wroteAt), in
+  ### UTC: typed, queued or held, as the server took it (AgentService), or
+  ### as it was made with your first message as its task. Never set by its
+  ### being made alone, a session brought in or anything an agent writes;
+  ### null before your first. Last, as a migration adds its column.
+  wroteAt: DateTime?, scope=serverOnly

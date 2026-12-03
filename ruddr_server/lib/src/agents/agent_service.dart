@@ -1520,11 +1520,14 @@ final class AgentService {
       >{};
 
   /// What shows of chat [chatId]'s record's move from [before] to [after]
-  /// (S168): its pause's line once paused, its end's, its resume's.
+  /// (S168): its pause's line once paused, its end's, its resume's, and
+  /// when you wrote in it, once it proves yours went in (S292).
   void _onMoved(int chatId, m.AgentRecord? before, m.AgentRecord after) {
     // A terminal it took, as its launch's, or its recovery's after a
     // restart, may have named its session already (S218).
     _keepNamed(chatId);
+    // Yours whose answer hc lost, once its transcript proves it (S292).
+    _proven(chatId, after);
     final was = before?.stand;
     final now = after.stand;
     // A block of its own: its screen tells whether it's a limit's (S219).
@@ -3011,24 +3014,35 @@ final class AgentService {
   /// knows it ([m.AgentRecord.atWork]; S211); false with no record.
   bool atWorkOf(int chatId) => _moves.recordOf(chatId)?.atWork ?? false;
 
-  /// Moves chat [chatId]'s own newsAt to [at], now when none is given
-  /// (S89; ChatListRow.newsAt), with no event for you: you sent it a
-  /// message, typed, queued or held, as the server took it (_tookYours;
-  /// L101), so its row moves once, with no dot and no call. The chat's
-  /// made with it (_launch), which is only where it begins in the order.
-  /// Its events for you are its record's, which [newsOf] reads with it.
+  /// Moves chat [chatId]'s own newsAt to [at] (S89; ChatListRow.newsAt),
+  /// with no event for you, and its wroteAt (S292; ChatListRow.wroteAt):
+  /// you sent it a message, typed, queued or held, which the server took
+  /// at [at], before hc's answer to its typing (_tookYours; L101), so its
+  /// row moves once, with no dot and no call; or one whose answer hc lost,
+  /// once its record proves it went in (_proveYours).
+  /// The chat's made with its newsAt (_launch), which is only where it
+  /// begins in the order, and with its wroteAt only when your first
+  /// message is its task. Its events for you are its record's, which
+  /// [newsOf] reads with it.
   ///
-  /// It moves only forward, from [newsOf]: news older than the chat's
-  /// last, its event's included, tells nothing. The chat row takes it at once, and every device's
-  /// rail is told; its column is written after, with the chat's answers
-  /// (answersRead), one write at a time. A chat that isn't this server's
-  /// is passed over.
-  void _news(int chatId, [DateTime? at]) {
+  /// Each moves only forward: news no newer than [newsOf], its event's
+  /// included, tells nothing, and wroteAt keeps a later one. The chat row
+  /// takes them at once, and every device's rail is told; their columns
+  /// are written after, with the chat's answers (answersRead), one write
+  /// at a time. A chat that isn't this server's is passed over.
+  void _news(int chatId, DateTime at) {
     final chat = _chats[chatId];
     if (chat == null) return;
-    final when = (at ?? _now()).toUtc();
-    if (!when.isAfter(newsOf(chat, forYouAt: forYouAtOf(chatId)))) return;
-    _announce(_chats[chatId] = chat.copyWith(newsAt: when));
+    final when = at.toUtc();
+    final news = when.isAfter(newsOf(chat, forYouAt: forYouAtOf(chatId)));
+    final wrote = chat.wroteAt == null || when.isAfter(chat.wroteAt!);
+    if (!news && !wrote) return;
+    _announce(
+      _chats[chatId] = chat.copyWith(
+        newsAt: news ? when : chat.newsAt,
+        wroteAt: wrote ? when : chat.wroteAt,
+      ),
+    );
     unawaited(
       _keepRead(chatId, news: true).catchError((Object error) {
         _log('could not keep chat $chatId\'s news: $error');
@@ -3036,8 +3050,45 @@ final class AgentService {
     );
   }
 
+  /// Waits for chat [chatId]'s record to prove its turn ask [ask] went in
+  /// (S292; S207): yours, typed as the server [took] it, whose answer hc
+  /// lost, which may or may not have reached its agent. Proven, it moves
+  /// the chat as [_news] does, [took] its time; closed unproven, it moves
+  /// nothing ([_proven]).
+  void _proveYours(int chatId, int ask, DateTime took) {
+    (_unproven[chatId] ??= {})[ask] = took;
+    if (_moves.recordOf(chatId) case final record?) _proven(chatId, record);
+  }
+
+  /// Your messages whose answer hc lost (S292), by chat: each one's turn
+  /// ask, by its id, with when the server took it, until its record proves
+  /// it went in or closes it ([_proveYours]). Kept in memory: a restart
+  /// lets them go.
+  final _unproven = <int, Map<int, DateTime>>{};
+
+  /// Moves chat [chatId] for each message of yours its [record] proves
+  /// went in since hc lost its answer ([_proveYours]): its line in
+  /// Claude's own queue, or taken into a turn, as its transcript tells
+  /// (S207). One its record closed unproven, or no longer holds, is let
+  /// go, moving nothing.
+  void _proven(int chatId, m.AgentRecord record) {
+    final unproven = _unproven[chatId];
+    if (unproven == null) return;
+    for (final MapEntry(key: id, value: took) in unproven.entries.toList()) {
+      final ask = record.asks.where((it) => it.id == id).firstOrNull;
+      if (ask != null && (ask.queuedAt != null || ask.takenAt != null)) {
+        _news(chatId, took);
+      } else if (ask != null && ask.open) {
+        continue;
+      }
+      unproven.remove(id);
+    }
+    if (unproven.isEmpty) _unproven.remove(chatId);
+  }
+
   /// Writes on chat [chatId]'s row what came of its answers, as
-  /// [answersRead] says, and its newsAt, as [_news] moved it, when [news].
+  /// [answersRead] says, and its newsAt and wroteAt, as [_news] moved them,
+  /// when [news].
   Future<void> _keepRead(
     int chatId, {
     DateTime? readTo,
@@ -3082,7 +3133,7 @@ final class AgentService {
           columns: (t) => [
             t.answersReadTo,
             t.answeredAt,
-            if (asked.news) t.newsAt,
+            if (asked.news) ...[t.newsAt, t.wroteAt],
           ],
         ),
       );
@@ -3339,12 +3390,13 @@ final class AgentService {
   Stream<int> get yoursIn => _yoursIn.stream;
 
   /// Clears [chatId]'s draft, tells [yoursIn], and moves its chat up once,
-  /// as it took yours: your message is news (L101; the owner, 2026-11-13:
-  /// "chats that I sent a message should sort up once"). One written in a
-  /// thread's box [keepsDraft], the chat's box's (S94).
-  void _tookYours(int chatId, {bool keepsDraft = false}) {
+  /// as it took yours [at]: your message is news (L101; the owner,
+  /// 2026-11-13: "chats that I sent a message should sort up once"), and
+  /// when you wrote in it (S292). One written in a thread's box
+  /// [keepsDraft], the chat's box's (S94).
+  void _tookYours(int chatId, DateTime at, {bool keepsDraft = false}) {
     if (!keepsDraft) _clearDraftFor(chatId);
-    _news(chatId);
+    _news(chatId, at);
     if (!_yoursIn.isClosed) _yoursIn.add(chatId);
   }
 
@@ -3883,6 +3935,13 @@ final class AgentService {
                 cwd: cwd,
                 projectId: projectId,
                 made: made,
+                // Your first message, its task, is the first you wrote in
+                // it (S292), as it's held for its agent below.
+                wrote:
+                    session == null &&
+                    taskFrom == null &&
+                    ((firstTask?.isNotEmpty ?? false) ||
+                        firstImages.isNotEmpty),
                 request: request,
                 fresh: fresh,
                 session: session,
@@ -4040,12 +4099,14 @@ final class AgentService {
   /// launch's until its shell reads it, and none from before runs now.
   Future<void> _sweepCredentials() async => _tokenFiles?.sweep(_log);
 
-  /// A new chat's row, as [_launch] inserts it.
+  /// A new chat's row, as [_launch] inserts it: one you [wrote] in, its
+  /// task your first message.
   Chat _newChat({
     required AgentKind kind,
     required String cwd,
     required int? projectId,
     required DateTime made,
+    required bool wrote,
     required LaunchRequest request,
     required _Coming? fresh,
     required String? session,
@@ -4066,6 +4127,8 @@ final class AgentService {
     createdAt: made,
     // Made or brought in, it has news for you (S89).
     newsAt: made.toUtc(),
+    // Made with your first message, you wrote in it then (S292).
+    wroteAt: wrote ? made.toUtc() : null,
     avatarSeed: switch (request.avatarSeed) {
       final seed? when seed.isNotEmpty => seed,
       _ => _drawSeed(),
@@ -5511,6 +5574,8 @@ final class AgentService {
   }) async {
     final tried = attempt ?? SendAttempt();
     final yours = caller == null;
+    // When the server took it, whatever hc's answer waits for (S292).
+    final took = _now();
     final text = withChips(chatId, given, chips);
     if (yours) {
       if (_programOf(chatId) case final program?) {
@@ -5597,9 +5662,10 @@ final class AgentService {
           caller: caller,
           interrupt: interrupt,
           attempt: tried,
+          took: took,
         );
       }
-      if (yours) _tookYours(chatId, keepsDraft: keepsDraft);
+      if (yours) _tookYours(chatId, took, keepsDraft: keepsDraft);
       return waits;
     } on Object {
       // Refused, it never went in: nothing it saved stays. A lost answer
@@ -5612,13 +5678,15 @@ final class AgentService {
   }
 
   /// What [moved], chat [chatId]'s message's move, asks of [message]: typed
-  /// now with its ask, or held. Returns whether it waits.
+  /// now with its ask, or held. The server [took] it then. Returns whether
+  /// it waits.
   Future<bool> _takeGiven(
     int chatId,
     String message,
     m.Moved moved, {
     required String? caller,
     required SendAttempt attempt,
+    required DateTime took,
     bool interrupt = false,
   }) async {
     for (final effect in moved.effects) {
@@ -5634,6 +5702,7 @@ final class AgentService {
             ask: ask,
             starting: moved.record.stand is m.Starting,
             attempt: attempt,
+            took: took,
           );
         case m.Hold():
           await _holdShown(
@@ -5659,6 +5728,9 @@ final class AgentService {
   /// call. With [interrupt], its stop key goes first. A send hc refuses, as
   /// for a blocked agent, is not sent, and fails with hc's reason. Its
   /// [attempt] tells whether hc may have typed it, as its answer was lost.
+  /// Yours whose answer hc lost fails too, but may have gone in: once its
+  /// record proves it did, its row tells you wrote in it as the server
+  /// [took] it ([_proveYours]; S292).
   Future<bool> _typeYours(
     int chatId,
     String terminal,
@@ -5667,6 +5739,7 @@ final class AgentService {
     required bool interrupt,
     required int? ask,
     required SendAttempt attempt,
+    required DateTime took,
     bool starting = false,
   }) async {
     // An agent that never reported may refuse it as still starting (§8.3):
@@ -5715,6 +5788,12 @@ final class AgentService {
     } on Object {
       if (!await refusedStarting) {
         if (place != null) _leave(place);
+        // The send fails, its draft kept; yours whose answer hc lost, which
+        // may have gone in as its lane took it (_inLane; S207), tells you
+        // wrote in it once its record proves it did (S292; [attempt]).
+        if (caller == null && ask != null && attempt.mayHaveGone) {
+          _proveYours(chatId, ask, took);
+        }
         rethrow;
       }
       // Still starting, whatever came since: it waits for its readiness.
@@ -6861,6 +6940,7 @@ final class AgentService {
       unawaited(_versionWrites.remove(chatId));
       _freshes.remove(chatId);
       _held.remove(chatId);
+      _unproven.remove(chatId);
       _settles.remove(chatId)?.cancel();
       _moves.forget(chatId);
       _owedBesides.remove(chatId);
