@@ -77,14 +77,15 @@ final class UnitWorld {
   /// Starts the services; [team] is the team's settings, team.yaml, when
   /// given, [gather] how long the coordinator's wakes wait for those that
   /// come with them, [now] the units' clock, the wall clock's unless
-  /// given, and [timers] their timers, held until the test fires them,
-  /// when given; the decisions run [git] with [gitEnvironment] too, as a
-  /// HeldGit's script and its folder (S131), and read a review's code in
-  /// [languages] (S162); a land runs [landGit], as a script that holds one
-  /// of its steps (S164), and reaches a checker's host with [landSsh], as a
-  /// stand-in's (S281); a land's git and its worktrees' run with [tools]
-  /// too, as `run` gives them the machine's (S303; ThisMachine
-  /// .toolEnvironment). The roles in [codex] run on Codex (S190).
+  /// given, and [timers] their timers and the wakes' (S297), held until
+  /// the test fires them, when given; the decisions run [git] with
+  /// [gitEnvironment] too, as a HeldGit's script and its folder (S131),
+  /// and read a review's code in [languages] (S162); a land runs
+  /// [landGit], as a script that holds one of its steps (S164), and
+  /// reaches a checker's host with [landSsh], as a stand-in's (S281); a
+  /// land's git and its worktrees' run with [tools] too, as `run` gives
+  /// them the machine's (S303; ThisMachine .toolEnvironment). The roles in
+  /// [codex] run on Codex (S190).
   static Future<UnitWorld> start(
     TestSessionBuilder sessionBuilder, {
     String? team,
@@ -284,6 +285,7 @@ final class UnitWorld {
       team: chats.team,
       units: units,
       now: _now,
+      timer: _timers?.create,
       log: logLines.add,
     );
     final decisions = DecisionService(

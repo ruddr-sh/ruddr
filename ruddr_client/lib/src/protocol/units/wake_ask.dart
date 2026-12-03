@@ -14,9 +14,10 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../units/wake_kind.dart' as _iiqwh2v0;
 
 /// An agent's ask to be woken (S157): once a land of a unit of its team
-/// ends, or another agent rests. It fires once, in the transaction of what
-/// fires it: its line is owed to the agent that asked as a unit's line is,
-/// and goes in once, typed as a line of a `<ruddr-watch>` message.
+/// ends, another agent rests, or a set time comes (S297). It fires once,
+/// in the transaction of what fires it: its line is owed to the agent that
+/// asked as a unit's line is, and goes in once, typed as a line of a
+/// `<ruddr-watch>` message.
 abstract class WakeAsk
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   WakeAsk._({
@@ -26,10 +27,12 @@ abstract class WakeAsk
     this.unitId,
     this.restChatId,
     required this.target,
+    this.wakesAt,
     required this.at,
     this.line,
     this.firedAt,
     this.toldAt,
+    this.droppedAt,
   });
 
   factory WakeAsk({
@@ -39,10 +42,12 @@ abstract class WakeAsk
     int? unitId,
     int? restChatId,
     required String target,
+    DateTime? wakesAt,
     required DateTime at,
     String? line,
     DateTime? firedAt,
     DateTime? toldAt,
+    DateTime? droppedAt,
   }) = _WakeAskImpl;
 
   factory WakeAsk.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -53,6 +58,9 @@ abstract class WakeAsk
       unitId: jsonSerialization['unitId'] as int?,
       restChatId: jsonSerialization['restChatId'] as int?,
       target: jsonSerialization['target'] as String,
+      wakesAt: jsonSerialization['wakesAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['wakesAt']),
       at: _isc.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
       line: jsonSerialization['line'] as String?,
       firedAt: jsonSerialization['firedAt'] == null
@@ -61,6 +69,9 @@ abstract class WakeAsk
       toldAt: jsonSerialization['toldAt'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['toldAt']),
+      droppedAt: jsonSerialization['droppedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['droppedAt']),
     );
   }
 
@@ -81,8 +92,11 @@ abstract class WakeAsk
   int? restChatId;
 
   /// What it waits for as the ask named it: the unit's name, as `S154`,
-  /// or the agent's, as `reviewer` or `chat:12`.
+  /// the agent's, as `reviewer` or `chat:12`, or the time's, as `11:00`.
   String target;
+
+  /// A time's: when it fires (S297).
+  DateTime? wakesAt;
 
   DateTime at;
 
@@ -95,6 +109,11 @@ abstract class WakeAsk
   /// When its line went in, typed and taken by hc; null while it's owed.
   DateTime? toldAt;
 
+  /// When its agent dropped it, before it fired (S297): it waits no more,
+  /// and its row stays, so a stall can name it as the wait that ended
+  /// then. Null for one never dropped.
+  DateTime? droppedAt;
+
   /// Returns a shallow copy of this [WakeAsk]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -105,10 +124,12 @@ abstract class WakeAsk
     int? unitId,
     int? restChatId,
     String? target,
+    DateTime? wakesAt = const _isc.$UndefinedDateTime(),
     DateTime? at,
     String? line,
     DateTime? firedAt = const _isc.$UndefinedDateTime(),
     DateTime? toldAt = const _isc.$UndefinedDateTime(),
+    DateTime? droppedAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -120,10 +141,12 @@ abstract class WakeAsk
       if (unitId != null) 'unitId': unitId,
       if (restChatId != null) 'restChatId': restChatId,
       'target': target,
+      if (wakesAt != null) 'wakesAt': wakesAt?.toJson(),
       'at': at.toJson(),
       if (line != null) 'line': line,
       if (firedAt != null) 'firedAt': firedAt?.toJson(),
       if (toldAt != null) 'toldAt': toldAt?.toJson(),
+      if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
     };
   }
 
@@ -137,10 +160,12 @@ abstract class WakeAsk
       if (unitId != null) 'unitId': unitId,
       if (restChatId != null) 'restChatId': restChatId,
       'target': target,
+      if (wakesAt != null) 'wakesAt': wakesAt?.toJson(),
       'at': at.toJson(),
       if (line != null) 'line': line,
       if (firedAt != null) 'firedAt': firedAt?.toJson(),
       if (toldAt != null) 'toldAt': toldAt?.toJson(),
+      if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
     };
   }
 
@@ -160,10 +185,12 @@ class _WakeAskImpl extends WakeAsk {
     int? unitId,
     int? restChatId,
     required String target,
+    DateTime? wakesAt,
     required DateTime at,
     String? line,
     DateTime? firedAt,
     DateTime? toldAt,
+    DateTime? droppedAt,
   }) : super._(
          id: id,
          chatId: chatId,
@@ -171,10 +198,12 @@ class _WakeAskImpl extends WakeAsk {
          unitId: unitId,
          restChatId: restChatId,
          target: target,
+         wakesAt: wakesAt,
          at: at,
          line: line,
          firedAt: firedAt,
          toldAt: toldAt,
+         droppedAt: droppedAt,
        );
 
   /// Returns a shallow copy of this [WakeAsk]
@@ -188,10 +217,12 @@ class _WakeAskImpl extends WakeAsk {
     Object? unitId = _Undefined,
     Object? restChatId = _Undefined,
     String? target,
+    DateTime? wakesAt = const _isc.$UndefinedDateTime(),
     DateTime? at,
     Object? line = _Undefined,
     DateTime? firedAt = const _isc.$UndefinedDateTime(),
     DateTime? toldAt = const _isc.$UndefinedDateTime(),
+    DateTime? droppedAt = const _isc.$UndefinedDateTime(),
   }) {
     return WakeAsk(
       id: id is int? ? id : this.id,
@@ -200,10 +231,14 @@ class _WakeAskImpl extends WakeAsk {
       unitId: unitId is int? ? unitId : this.unitId,
       restChatId: restChatId is int? ? restChatId : this.restChatId,
       target: target ?? this.target,
+      wakesAt: wakesAt is _isc.UndefinedSentinel ? this.wakesAt : wakesAt,
       at: at ?? this.at,
       line: line is String? ? line : this.line,
       firedAt: firedAt is _isc.UndefinedSentinel ? this.firedAt : firedAt,
       toldAt: toldAt is _isc.UndefinedSentinel ? this.toldAt : toldAt,
+      droppedAt: droppedAt is _isc.UndefinedSentinel
+          ? this.droppedAt
+          : droppedAt,
     );
   }
 }

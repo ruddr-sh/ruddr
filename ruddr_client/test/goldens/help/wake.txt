@@ -1,7 +1,9 @@
 No agent holds a call or a loop to wait: ask Ruddr to wake you, and
 it answers at once. It keeps each ask, and once it fires, its line
 comes typed into your chat, once, as a line of a `<ruddr-watch>`
-message, after a pause or a restart too. It never resumes you.
+message, after a pause or a restart too. It never resumes you. Until
+its line comes, your rest is a wait: no stall of yours wakes your
+coordinator.
 Usage:
   ruddr wake land <unit>
       Asks Ruddr to wake you once that unit of your team has landed or its
@@ -17,6 +19,13 @@ Usage:
       `wake w4 · reviewer rests`. Prints `w4 · wakes you once reviewer
       rests`, or, for one resting now, `reviewer rests now`, keeping
       nothing.
+  ruddr wake at <time>
+      Asks Ruddr to wake you at that time, such as when your usage limit
+      resets: a time of day, as 11:00, its next one, or a date and time,
+      as 2026-12-02T11:00, by Ruddr's clock unless it names its zone. Its
+      line comes typed into your chat, once, as `wake w5 · it's 11:00`.
+      Prints `w5 · wakes you at 11:00`, its date first for another
+      day's.
   ruddr wake list
       Lists your wakes that wait, oldest first, a line each as its ask
       printed it, or `no wakes asked`.

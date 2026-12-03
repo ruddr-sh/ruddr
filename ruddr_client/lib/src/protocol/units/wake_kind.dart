@@ -13,10 +13,11 @@
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 
 /// What an agent's ask to be woken waits for (S157): a unit's land to end,
-/// or another agent to rest.
+/// another agent to rest, or a set time to come (S297).
 enum WakeKind implements _isc.SerializableModel {
   land,
   rest,
+  time,
   unknown;
 
   static WakeKind fromJson(String name) {
@@ -25,6 +26,8 @@ enum WakeKind implements _isc.SerializableModel {
         return WakeKind.land;
       case 'rest':
         return WakeKind.rest;
+      case 'time':
+        return WakeKind.time;
       case 'unknown':
         return WakeKind.unknown;
       default:

@@ -4529,11 +4529,11 @@ class EndpointUnits extends _isc.EndpointRef {
 }
 
 /// `ruddr wake` (S157; protocol/p1 A): an agent's asks to be woken once a
-/// land of its team's unit ends, or another agent rests. Each call carries
-/// the calling agent's token, from its RUDDR_TOKEN, answers at once, and
-/// returns the CLI's line; a fired ask's line comes typed in, as a line of
-/// a `<ruddr-watch>` message. Errors are [AgentException]s, as [Wakes]
-/// says.
+/// land of its team's unit ends, another agent rests, or a set time comes
+/// (S297). Each call carries the calling agent's token, from its
+/// RUDDR_TOKEN, answers at once, and returns the CLI's line; a fired ask's
+/// line comes typed in, as a line of a `<ruddr-watch>` message. Errors are
+/// [AgentException]s, as [Wakes] says.
 /// {@category Endpoint}
 class EndpointWakes extends _isc.EndpointRef {
   EndpointWakes(_isc.EndpointCaller caller) : super(caller);
@@ -4564,6 +4564,19 @@ class EndpointWakes extends _isc.EndpointRef {
     {
       'token': token,
       'name': name,
+    },
+  );
+
+  /// `ruddr wake at <time>` ([Wakes.at]; S297).
+  _ida.Future<String> at(
+    String token,
+    String time,
+  ) => caller.callServerEndpoint<String>(
+    'wakes',
+    'at',
+    {
+      'token': token,
+      'time': time,
     },
   );
 

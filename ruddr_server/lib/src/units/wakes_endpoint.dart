@@ -4,11 +4,11 @@ import '../services.dart';
 import 'wakes.dart';
 
 /// `ruddr wake` (S157; protocol/p1 A): an agent's asks to be woken once a
-/// land of its team's unit ends, or another agent rests. Each call carries
-/// the calling agent's token, from its RUDDR_TOKEN, answers at once, and
-/// returns the CLI's line; a fired ask's line comes typed in, as a line of
-/// a `<ruddr-watch>` message. Errors are [AgentException]s, as [Wakes]
-/// says.
+/// land of its team's unit ends, another agent rests, or a set time comes
+/// (S297). Each call carries the calling agent's token, from its
+/// RUDDR_TOKEN, answers at once, and returns the CLI's line; a fired ask's
+/// line comes typed in, as a line of a `<ruddr-watch>` message. Errors are
+/// [AgentException]s, as [Wakes] says.
 class WakesEndpoint extends Endpoint {
   /// `ruddr wake land <unit>` ([Wakes.land]).
   Future<String> land(Session session, String token, String unit) =>
@@ -17,6 +17,10 @@ class WakesEndpoint extends Endpoint {
   /// `ruddr wake rest <name>` ([Wakes.rest]).
   Future<String> rest(Session session, String token, String name) =>
       RuddrServices.wakes.rest(token, name);
+
+  /// `ruddr wake at <time>` ([Wakes.at]; S297).
+  Future<String> at(Session session, String token, String time) =>
+      RuddrServices.wakes.at(token, time);
 
   /// `ruddr wake list` ([Wakes.list]).
   Future<String> list(Session session, String token) =>

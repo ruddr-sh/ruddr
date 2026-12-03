@@ -16,7 +16,9 @@ import 'support/unit_world.dart';
 /// The server keeps each ask and fires it once: its line is typed in as a
 /// line of a `<ruddr-watch>` message, once, after a pause or a restart too,
 /// a failed land's with its coordinator's wake. An ask for what already
-/// happened answers so and keeps nothing.
+/// happened answers so and keeps nothing. `ruddr wake at` asks for a set
+/// time, its next one for a time of day, in the zone a date and time
+/// names, and refuses one passed or one that doesn't exist (S297).
 void main() {
   withServerpod(
     'An agent\'s asks to be woken',
@@ -888,6 +890,109 @@ $projects''');
                     ],
                   );
                 },
+              );
+            },
+          );
+        },
+      );
+      group(
+        'Given a team, its member server-implementer, and the units\' clock held at 10:00 on 2 December 2026,',
+        () {
+          late UnitWorld world;
+          late Teammate implementer;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(
+              sessionBuilder,
+              team: quietTeam,
+              now: () => DateTime.utc(2026, 12, 2, 10),
+            );
+            final coordinator = await world.coordinator();
+            implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+          });
+
+          test(
+            'when it asks to be woken at 9:30, '
+            'then the ask prints a wake at tomorrow\'s 9:30, its date first.',
+            () async {
+              final printed = await world.wakes.at(implementer.token, '9:30');
+
+              expect(
+                printed,
+                matches(r'^w\d+ · wakes you at 2026-12-03 09:30$'),
+              );
+            },
+          );
+
+          test(
+            'when it asks to be woken at 25:00, '
+            'then it is refused, with how a time is named.',
+            () async {
+              final failure = await failureOf(
+                () => world.wakes.at(implementer.token, '25:00'),
+              );
+
+              expect(
+                failure,
+                agentError(
+                  AgentErrorKind.invalid,
+                  'no time 25:00: name a time of day, as 11:00, or a date and '
+                  'time, as 2026-12-02T11:00',
+                ),
+              );
+            },
+          );
+
+          test(
+            'when it asks to be woken at 2026-12-02T25:00, '
+            'then it is refused, with how a time is named, its hour rolled over to no other day.',
+            () async {
+              final failure = await failureOf(
+                () => world.wakes.at(implementer.token, '2026-12-02T25:00'),
+              );
+
+              expect(
+                failure,
+                agentError(
+                  AgentErrorKind.invalid,
+                  'no time 2026-12-02T25:00: name a time of day, as 11:00, or '
+                  'a date and time, as 2026-12-02T11:00',
+                ),
+              );
+            },
+          );
+
+          test(
+            'when it asks to be woken at 2026-12-02T12:00+01:00, '
+            'then the ask prints a wake at 11:00, by the units\' clock.',
+            () async {
+              final printed = await world.wakes.at(
+                implementer.token,
+                '2026-12-02T12:00+01:00',
+              );
+
+              expect(printed, matches(r'^w\d+ · wakes you at 11:00$'));
+            },
+          );
+
+          test(
+            'when it asks to be woken at 2026-12-01T11:00, '
+            'then it is refused: that time has passed.',
+            () async {
+              final failure = await failureOf(
+                () => world.wakes.at(implementer.token, '2026-12-01T11:00'),
+              );
+
+              expect(
+                failure,
+                agentError(
+                  AgentErrorKind.invalid,
+                  '2026-12-01T11:00 has passed',
+                ),
               );
             },
           );

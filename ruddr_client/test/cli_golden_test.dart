@@ -4730,6 +4730,42 @@ void main() {
   );
 
   test(
+    "Given a time to wait for, when wake at succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        ["wake", "at", "11:00"],
+        replies: ["w5 · wakes you at 11:00"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "w5 · wakes you at 11:00\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/wakes/at",
+            "body": {"token": "test-token", "time": "11:00"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given wake at without its time, when the command line is invalid, then the help of wake at is printed with exit code 2.",
+    () async {
+      final result = await cli.run(["wake", "at"], replies: []);
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("wake", "at"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
     "Given wakes that wait, when wake list succeeds, then its request and printed result match the golden.",
     () async {
       final result = await cli.run(

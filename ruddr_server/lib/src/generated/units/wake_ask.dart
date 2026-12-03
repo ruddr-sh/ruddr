@@ -15,9 +15,10 @@ import 'package:serverpod/serverpod.dart' as _is;
 import '../units/wake_kind.dart' as _iiqwh2v0;
 
 /// An agent's ask to be woken (S157): once a land of a unit of its team
-/// ends, or another agent rests. It fires once, in the transaction of what
-/// fires it: its line is owed to the agent that asked as a unit's line is,
-/// and goes in once, typed as a line of a `<ruddr-watch>` message.
+/// ends, another agent rests, or a set time comes (S297). It fires once,
+/// in the transaction of what fires it: its line is owed to the agent that
+/// asked as a unit's line is, and goes in once, typed as a line of a
+/// `<ruddr-watch>` message.
 abstract class WakeAsk
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
   WakeAsk._({
@@ -27,10 +28,12 @@ abstract class WakeAsk
     this.unitId,
     this.restChatId,
     required this.target,
+    this.wakesAt,
     required this.at,
     this.line,
     this.firedAt,
     this.toldAt,
+    this.droppedAt,
   });
 
   factory WakeAsk({
@@ -40,10 +43,12 @@ abstract class WakeAsk
     int? unitId,
     int? restChatId,
     required String target,
+    DateTime? wakesAt,
     required DateTime at,
     String? line,
     DateTime? firedAt,
     DateTime? toldAt,
+    DateTime? droppedAt,
   }) = _WakeAskImpl;
 
   factory WakeAsk.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -54,6 +59,9 @@ abstract class WakeAsk
       unitId: jsonSerialization['unitId'] as int?,
       restChatId: jsonSerialization['restChatId'] as int?,
       target: jsonSerialization['target'] as String,
+      wakesAt: jsonSerialization['wakesAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['wakesAt']),
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
       line: jsonSerialization['line'] as String?,
       firedAt: jsonSerialization['firedAt'] == null
@@ -62,6 +70,9 @@ abstract class WakeAsk
       toldAt: jsonSerialization['toldAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['toldAt']),
+      droppedAt: jsonSerialization['droppedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['droppedAt']),
     );
   }
 
@@ -84,8 +95,11 @@ abstract class WakeAsk
   int? restChatId;
 
   /// What it waits for as the ask named it: the unit's name, as `S154`,
-  /// or the agent's, as `reviewer` or `chat:12`.
+  /// the agent's, as `reviewer` or `chat:12`, or the time's, as `11:00`.
   String target;
+
+  /// A time's: when it fires (S297).
+  DateTime? wakesAt;
 
   DateTime at;
 
@@ -97,6 +111,11 @@ abstract class WakeAsk
 
   /// When its line went in, typed and taken by hc; null while it's owed.
   DateTime? toldAt;
+
+  /// When its agent dropped it, before it fired (S297): it waits no more,
+  /// and its row stays, so a stall can name it as the wait that ended
+  /// then. Null for one never dropped.
+  DateTime? droppedAt;
 
   @override
   _is.Table<int?> get table => t;
@@ -111,10 +130,12 @@ abstract class WakeAsk
     int? unitId,
     int? restChatId,
     String? target,
+    DateTime? wakesAt = const _is.$UndefinedDateTime(),
     DateTime? at,
     String? line,
     DateTime? firedAt = const _is.$UndefinedDateTime(),
     DateTime? toldAt = const _is.$UndefinedDateTime(),
+    DateTime? droppedAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -126,10 +147,12 @@ abstract class WakeAsk
       if (unitId != null) 'unitId': unitId,
       if (restChatId != null) 'restChatId': restChatId,
       'target': target,
+      if (wakesAt != null) 'wakesAt': wakesAt?.toJson(),
       'at': at.toJson(),
       if (line != null) 'line': line,
       if (firedAt != null) 'firedAt': firedAt?.toJson(),
       if (toldAt != null) 'toldAt': toldAt?.toJson(),
+      if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
     };
   }
 
@@ -143,10 +166,12 @@ abstract class WakeAsk
       if (unitId != null) 'unitId': unitId,
       if (restChatId != null) 'restChatId': restChatId,
       'target': target,
+      if (wakesAt != null) 'wakesAt': wakesAt?.toJson(),
       'at': at.toJson(),
       if (line != null) 'line': line,
       if (firedAt != null) 'firedAt': firedAt?.toJson(),
       if (toldAt != null) 'toldAt': toldAt?.toJson(),
+      if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
     };
   }
 
@@ -188,10 +213,12 @@ class _WakeAskImpl extends WakeAsk {
     int? unitId,
     int? restChatId,
     required String target,
+    DateTime? wakesAt,
     required DateTime at,
     String? line,
     DateTime? firedAt,
     DateTime? toldAt,
+    DateTime? droppedAt,
   }) : super._(
          id: id,
          chatId: chatId,
@@ -199,10 +226,12 @@ class _WakeAskImpl extends WakeAsk {
          unitId: unitId,
          restChatId: restChatId,
          target: target,
+         wakesAt: wakesAt,
          at: at,
          line: line,
          firedAt: firedAt,
          toldAt: toldAt,
+         droppedAt: droppedAt,
        );
 
   /// Returns a shallow copy of this [WakeAsk]
@@ -216,10 +245,12 @@ class _WakeAskImpl extends WakeAsk {
     Object? unitId = _Undefined,
     Object? restChatId = _Undefined,
     String? target,
+    DateTime? wakesAt = const _is.$UndefinedDateTime(),
     DateTime? at,
     Object? line = _Undefined,
     DateTime? firedAt = const _is.$UndefinedDateTime(),
     DateTime? toldAt = const _is.$UndefinedDateTime(),
+    DateTime? droppedAt = const _is.$UndefinedDateTime(),
   }) {
     return WakeAsk(
       id: id is int? ? id : this.id,
@@ -228,10 +259,14 @@ class _WakeAskImpl extends WakeAsk {
       unitId: unitId is int? ? unitId : this.unitId,
       restChatId: restChatId is int? ? restChatId : this.restChatId,
       target: target ?? this.target,
+      wakesAt: wakesAt is _is.UndefinedSentinel ? this.wakesAt : wakesAt,
       at: at ?? this.at,
       line: line is String? ? line : this.line,
       firedAt: firedAt is _is.UndefinedSentinel ? this.firedAt : firedAt,
       toldAt: toldAt is _is.UndefinedSentinel ? this.toldAt : toldAt,
+      droppedAt: droppedAt is _is.UndefinedSentinel
+          ? this.droppedAt
+          : droppedAt,
     );
   }
 }
@@ -266,6 +301,12 @@ class WakeAskUpdateTable extends _is.UpdateTable<WakeAskTable> {
     value,
   );
 
+  _is.ColumnValue<DateTime, DateTime> wakesAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.wakesAt,
+        value,
+      );
+
   _is.ColumnValue<DateTime, DateTime> at(DateTime value) => _is.ColumnValue(
     table.at,
     value,
@@ -285,6 +326,12 @@ class WakeAskUpdateTable extends _is.UpdateTable<WakeAskTable> {
   _is.ColumnValue<DateTime, DateTime> toldAt(DateTime? value) =>
       _is.ColumnValue(
         table.toldAt,
+        value,
+      );
+
+  _is.ColumnValue<DateTime, DateTime> droppedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.droppedAt,
         value,
       );
 }
@@ -313,6 +360,10 @@ class WakeAskTable extends _is.Table<int?> {
       'target',
       this,
     );
+    wakesAt = _is.ColumnDateTime(
+      'wakesAt',
+      this,
+    );
     at = _is.ColumnDateTime(
       'at',
       this,
@@ -327,6 +378,10 @@ class WakeAskTable extends _is.Table<int?> {
     );
     toldAt = _is.ColumnDateTime(
       'toldAt',
+      this,
+    );
+    droppedAt = _is.ColumnDateTime(
+      'droppedAt',
       this,
     );
   }
@@ -345,8 +400,11 @@ class WakeAskTable extends _is.Table<int?> {
   late final _is.ColumnInt restChatId;
 
   /// What it waits for as the ask named it: the unit's name, as `S154`,
-  /// or the agent's, as `reviewer` or `chat:12`.
+  /// the agent's, as `reviewer` or `chat:12`, or the time's, as `11:00`.
   late final _is.ColumnString target;
+
+  /// A time's: when it fires (S297).
+  late final _is.ColumnDateTime wakesAt;
 
   late final _is.ColumnDateTime at;
 
@@ -359,6 +417,11 @@ class WakeAskTable extends _is.Table<int?> {
   /// When its line went in, typed and taken by hc; null while it's owed.
   late final _is.ColumnDateTime toldAt;
 
+  /// When its agent dropped it, before it fired (S297): it waits no more,
+  /// and its row stays, so a stall can name it as the wait that ended
+  /// then. Null for one never dropped.
+  late final _is.ColumnDateTime droppedAt;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -367,10 +430,12 @@ class WakeAskTable extends _is.Table<int?> {
     unitId,
     restChatId,
     target,
+    wakesAt,
     at,
     line,
     firedAt,
     toldAt,
+    droppedAt,
   ];
 }
 

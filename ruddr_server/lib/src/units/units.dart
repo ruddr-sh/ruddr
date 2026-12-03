@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:math' show Random, max, min;
 
 import 'package:serverpod/serverpod.dart'
-    show ColumnSelections, Session, Transaction;
+    show ColumnOrderingOperations, ColumnSelections, Session, Transaction;
 
 import '../agents/agent_machine.dart' as m;
 import '../agents/agent_service.dart' show AgentService, WithSession;
@@ -206,8 +206,14 @@ final class Units implements OwedLines, TeamUnits {
   final _handing = <int>{};
   final _again = <int>{};
 
-  /// Since when each member chat rests, as last seen.
+  /// Since when each member chat rests with nothing of its own running in
+  /// the background, as last seen: its stall counts from then (S297, d1).
   final _restingSince = <int, DateTime>{};
+
+  /// The member chats seen waiting on what they recorded at the stall's
+  /// last look (S297): one that waits no more rests from then on, for its
+  /// stall.
+  final _waiting = <int>{};
 
   Timer? _stallTimer;
   final _subscriptions = <StreamSubscription<Object?>>[];
@@ -4899,7 +4905,10 @@ final class Units implements OwedLines, TeamUnits {
     if (_closed) return;
     final chat = agents.chat(chatId);
     if (chat == null || chat.coordinatorChatId == null) return;
-    if (_rests(chatId)) {
+    // Its own shells running count as work for its stall (S297, d1): a
+    // task's notice starts its next turn, and it rests from that turn's
+    // end.
+    if (_rests(chatId) && agents.backgroundRunning(chatId).isEmpty) {
       _restingSince.putIfAbsent(chatId, _now);
     } else {
       _restingSince.remove(chatId);
@@ -5184,7 +5193,11 @@ final class Units implements OwedLines, TeamUnits {
   // The stall.
 
   /// Times the next stall: a unit in a member's hand with no step while
-  /// the member rests, for the settings' stall.
+  /// the member rests, its own shells ended, and waits on nothing it
+  /// recorded, for the settings' stall (S297): a wake it asked, until its
+  /// line went in, its agent's open interruption, or its question or block
+  /// on the unit, while it waits on its coordinator. Once a wait ends, the
+  /// stall counts from then.
   void _armStall() {
     _stallTimer?.cancel();
     _stallTimer = null;
@@ -5193,18 +5206,28 @@ final class Units implements OwedLines, TeamUnits {
     if (stall == null) return;
     final now = _now();
     DateTime? soonest;
+    final looked = <int>{};
     for (final unit in _units.values) {
       if (unit.handedAt == null ||
           unit.stalledAt != null ||
           _asking.contains(unit.id)) {
         continue;
       }
-      final holder = _chatNamed(
+      final holderId = _chatNamed(
         unit.coordinatorChatId,
-        (unit.status == UnitStatus.review ? unit.reviewer : unit.member) ?? '',
-      );
-      final since = holder == null ? null : _restingSince[holder.id];
-      if (since == null) continue;
+        _holderOf(unit) ?? '',
+      )?.id;
+      if (holderId == null) continue;
+      if (looked.add(holderId)) {
+        if (_waitsOn(holderId)) {
+          _waiting.add(holderId);
+        } else if (_waiting.remove(holderId) &&
+            _restingSince.containsKey(holderId)) {
+          _restingSince[holderId] = now;
+        }
+      }
+      final since = _restingSince[holderId];
+      if (since == null || _waiting.contains(holderId)) continue;
       final from = since.isAfter(unit.steppedAt) ? since : unit.steppedAt;
       final due = from.add(stall);
       if (!due.isAfter(now)) {
@@ -5218,6 +5241,76 @@ final class Units implements OwedLines, TeamUnits {
     }
   }
 
+  /// A wake was asked, dropped or told (S297; [Wakes]): what a member's
+  /// stall waits on moved, so the next stall is timed again, from now for
+  /// one whose wait ended as it rests.
+  void wakesMoved() => _armStall();
+
+  /// Whether member chat [chatId] waits on what it recorded (S297): a wake
+  /// it asked, waiting or fired with its line still owed, or its agent's
+  /// own open interruption, which Ruddr tries again or which waits on you,
+  /// as its record holds it, a failed login's included. Its question or
+  /// block on its unit holds that unit alone ([_asking]).
+  bool _waitsOn(int chatId) =>
+      (wakes?.waitsFor(chatId) ?? false) ||
+      agents.recordOf(chatId)?.interruption != null;
+
+  /// What [unit]'s holder, chat [chatId], last waited on of the waits it
+  /// recorded that ended since [unit] was handed (S297), in the stall's
+  /// words: its wake, its line gone in or itself dropped then, asked before
+  /// [unit] came or after, or its question or block on [unit], answered
+  /// then; null for none. The one that ended last is the one it last
+  /// waited on.
+  Future<String?> _lastWaitOf(TeamUnit unit, int chatId) async {
+    final since = unit.handedAt!;
+    final holder = _holderOf(unit) ?? '';
+    final (wakes, asked, answered) = await withSession(
+      (session) async => (
+        await WakeAsk.db.find(
+          session,
+          where: (t) =>
+              t.chatId.equals(chatId) &
+              ((t.toldAt >= since) | (t.droppedAt >= since)),
+        ),
+        await UnitStep.db.findFirstRow(
+          session,
+          where: (t) =>
+              t.unitId.equals(unit.id!) &
+              t.kind.inSet({UnitStepKind.asked, UnitStepKind.blocked}) &
+              t.by.equals(holder) &
+              (t.at >= since),
+          orderBy: (t) => t.at.desc(),
+        ),
+        await UnitStep.db.findFirstRow(
+          session,
+          where: (t) =>
+              t.unitId.equals(unit.id!) &
+              t.kind.equals(UnitStepKind.answered) &
+              (t.at >= since),
+          orderBy: (t) => t.at.desc(),
+        ),
+      ),
+    );
+    final waits = <({DateTime at, String what})>[
+      for (final wake in wakes)
+        if (wake.toldAt ?? wake.droppedAt case final ended?)
+          (at: ended, what: '${Wakes.waitedOn(wake)}, by w${wake.id}'),
+      if (asked != null)
+        (
+          // Its answer ends it; one asked after the last answer waits
+          // still, and holds the unit ([_asking]).
+          at: switch (answered) {
+            final answer? when !answer.at.isBefore(asked.at) => answer.at,
+            _ => asked.at,
+          },
+          what: asked.kind == UnitStepKind.blocked
+              ? 'your answer to its block'
+              : 'your answer to its question',
+        ),
+    ]..sort((a, b) => b.at.compareTo(a.at));
+    return waits.firstOrNull?.what;
+  }
+
   Future<void> _stalled(TeamUnit unit, Duration stall) => _locked(() async {
     final current = _units[unit.id];
     if (current == null ||
@@ -5225,22 +5318,17 @@ final class Units implements OwedLines, TeamUnits {
         current.handedAt == null) {
       return;
     }
-    // What its holder left running, which a stall may only wait on (S239).
     final holder = _chatNamed(
       current.coordinatorChatId,
       _holderOf(current) ?? '',
     );
-    final shells = [
-      for (final shell in [
-        if (holder != null) ...agents.backgroundRunning(holder.id!),
-      ])
-        '`$shell`',
-    ];
-    final running = switch (shells) {
-      [] => '',
-      [final shell] => ', with its shell $shell still running',
-      _ => ', with its shells ${shells.join(', ')} still running',
-    };
+    // It still rests, and waits on nothing it recorded.
+    if (holder == null ||
+        !_restingSince.containsKey(holder.id) ||
+        _waitsOn(holder.id!)) {
+      return;
+    }
+    final last = await _lastWaitOf(current, holder.id!);
     await _write(
       current.copyWith(stalledAt: _now().toUtc()),
       steps: [_stepOf(UnitStepKind.stalled, 'ruddr')],
@@ -5248,7 +5336,8 @@ final class Units implements OwedLines, TeamUnits {
         _wakeOf(
           current,
           'unit ${current.name} stalls: ${_holderOf(current)} rests with no '
-          'step for ${_durationOf(stall)}$running',
+          'step for ${_durationOf(stall)}, waiting on nothing it recorded · '
+          '${last == null ? 'it recorded no wait for ${current.name}' : 'it last waited on $last'}',
         ),
       ],
     );
@@ -6127,6 +6216,7 @@ final class Units implements OwedLines, TeamUnits {
       for (final chatId in ids) {
         _gathers.remove(chatId)?.cancel();
         _restingSince.remove(chatId);
+        _waiting.remove(chatId);
         _handing.remove(chatId);
         _again.remove(chatId);
         final folder = Directory(files.folderOf(chatId));

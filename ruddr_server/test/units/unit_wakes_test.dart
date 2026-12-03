@@ -499,7 +499,8 @@ void main() {
               test('then the coordinator is woken with the stall.', () {
                 expect(wake, [
                   'unit S79 stalls: server-implementer rests with no step for '
-                      '1s',
+                      '1s, waiting on nothing it recorded · it recorded no '
+                      'wait for S79',
                 ]);
               });
 
@@ -509,73 +510,6 @@ void main() {
                   (UnitStepKind.stalled, 'ruddr'),
                 );
               });
-            },
-          );
-        },
-      );
-
-      group(
-        'Given settings whose stall is 1s, and S79 handed to its server-implementer, which runs `tail -f build.log` in the background as "Follow the build",',
-        () {
-          late UnitWorld world;
-          late Teammate coordinator;
-          late Teammate implementer;
-
-          setUpAll(() async {
-            world = await UnitWorld.start(
-              sessionBuilder,
-              team: quietTeam.replaceFirst('stall: never', 'stall: 1s'),
-            );
-            coordinator = await world.coordinator();
-            implementer = await world.member(
-              coordinator,
-              'implementer',
-              name: 'server-implementer',
-            );
-            await world.member(
-              coordinator,
-              'reviewer',
-              name: 'server-reviewer',
-            );
-            await world.units.add(
-              coordinator.token,
-              member: 'server-implementer',
-              brief: briefOf('S79', 'The first'),
-            );
-            await world.watchWith(implementer, 'unit S79 is yours');
-            await world.taskStarts(
-              implementer,
-              'build',
-              command: 'tail -f build.log',
-              description: 'Follow the build',
-            );
-            await until(
-              () => world.chats.agents
-                  .backgroundRunning(implementer.chatId)
-                  .isNotEmpty,
-              what: 'the implementer\'s record to hold its shell',
-            );
-          });
-
-          group(
-            'when the implementer ends its turn and rests with no step,',
-            () {
-              late List<String> wake;
-
-              setUpAll(() async {
-                await world.endTurn(implementer);
-                wake = await world.watchWith(coordinator, 'unit S79 stalls');
-              });
-
-              test(
-                'then the coordinator is woken with the stall, naming the shell still running.',
-                () {
-                  expect(wake, [
-                    'unit S79 stalls: server-implementer rests with no step for '
-                        '1s, with its shell `Follow the build` still running',
-                  ]);
-                },
-              );
             },
           );
         },

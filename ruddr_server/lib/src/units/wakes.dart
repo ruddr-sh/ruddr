@@ -12,16 +12,19 @@ import 'units.dart';
 /// call to wait, it asks the server, which keeps the ask in its database
 /// and fires it once. `ruddr wake land <unit>` waits for a land of that
 /// unit of its team to end, landed or failed; `ruddr wake rest <name>` for
-/// that agent's turn to end and it to rest.
+/// that agent's turn to end and it to rest; `ruddr wake at <time>` for a
+/// set time, such as a limit's reset (S297).
 ///
 /// A land's ask fires in the transaction of the unit's step that ends its
 /// land ([Units]): its landed step, or the coordinator's wake of a land
 /// that committed nothing. A rest's fires once its agent rests, as the
-/// units tell it ([Units.rests]). Either one's line is owed as a unit's
-/// is ([OwedLines]): typed in once, as a line of a `<ruddr-watch>`
+/// units tell it ([Units.rests]); a time's, once its time came, by its
+/// timer, or as the server starts past it. Each one's line is owed as a
+/// unit's is ([OwedLines]): typed in once, as a line of a `<ruddr-watch>`
 /// message, after a pause or a restart too, and never resuming its agent.
 /// One fired while the units gather its chat's wakes goes with them, in
-/// the same message.
+/// the same message. Until its line went in, it holds its agent's stall
+/// ([waitsFor]; S297).
 ///
 /// Every write goes under the units' lock ([Units.locked]), so an ask
 /// never comes between a land's check of its asks and its step.
@@ -31,8 +34,10 @@ final class Wakes implements OwedLines {
     required this.team,
     required this.units,
     DateTime Function()? now,
+    Timer Function(Duration duration, void Function() callback)? timer,
     void Function(String message)? log,
   }) : _now = now ?? DateTime.now,
+       _timer = timer ?? Timer.new,
        _log = log ?? ((_) {});
 
   final WithSession withSession;
@@ -45,6 +50,9 @@ final class Wakes implements OwedLines {
   final Units units;
 
   final DateTime Function() _now;
+
+  /// Makes the timer of the asks for a time: [Timer.new]'s unless given.
+  final Timer Function(Duration duration, void Function() callback) _timer;
   final void Function(String message) _log;
 
   AgentService get agents => team.agents;
@@ -66,6 +74,13 @@ final class Wakes implements OwedLines {
   /// Whether the last write of [_restsSeen] failed, logged once.
   var _firesFail = false;
 
+  /// What fires the soonest ask for a time that waits (S297).
+  Timer? _times;
+
+  /// Whether the last fire of the asks for a time failed, logged once:
+  /// they're fired again with the agents' next move ([_restMoved]).
+  var _timesFail = false;
+
   final _owed = StreamController<int>.broadcast(sync: true);
   final _subscriptions = <StreamSubscription<Object?>>[];
   var _closed = false;
@@ -78,7 +93,7 @@ final class Wakes implements OwedLines {
     final rows = await withSession(
       (session) => WakeAsk.db.find(
         session,
-        where: (t) => t.toldAt.equals(null),
+        where: (t) => t.toldAt.equals(null) & t.droppedAt.equals(null),
         orderBy: (t) => t.id,
       ),
     );
@@ -128,10 +143,15 @@ final class Wakes implements OwedLines {
     }) {
       if (owes(chatId) && !_owed.isClosed) _owed.add(chatId);
     }
+    // The asks for a time: one whose time passed while the server was
+    // down fires now.
+    _armTimes();
   }
 
   Future<void> close() async {
     _closed = true;
+    _times?.cancel();
+    _times = null;
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }
@@ -145,6 +165,7 @@ final class Wakes implements OwedLines {
     final ids = chatIds.toSet();
     return units.locked(() async {
       _asks.removeWhere((_, ask) => ids.contains(ask.chatId));
+      _armTimes();
     });
   }
 
@@ -184,7 +205,7 @@ final class Wakes implements OwedLines {
               at: _now().toUtc(),
             ),
           );
-          return '${_codeOf(ask)} · wakes you once ${_awaited(ask)}';
+          return '${_codeOf(ask)} · wakes you ${_awaited(ask)}';
       }
     });
   }
@@ -234,11 +255,132 @@ final class Wakes implements OwedLines {
             _firesFail = true;
           }
         }
-        return '${_codeOf(ask)} · wakes you once ${_awaited(ask)}';
+        return '${_codeOf(ask)} · wakes you ${_awaited(ask)}';
       } finally {
         _restsAsked.remove(targetId);
       }
     });
+  }
+
+  /// Asks the server to wake the caller at [time], as `ruddr wake at`
+  /// does (S297), such as at a limit's reset: a time of day, `11:00`, its
+  /// next one, today's or tomorrow's, or a date and time,
+  /// `2026-12-02T11:00`, by the server's clock unless it names its zone.
+  /// Returns the CLI's line, `w5 · wakes you at 11:00`, its date before
+  /// its time when it's another day's; its line comes as `wake w5 · it's
+  /// 11:00`.
+  ///
+  /// Throws [AgentException]: `unauthorized` as [land]; `invalid` for a
+  /// time it can't read, or one passed.
+  Future<String> at(String token, String time) async {
+    final caller = await team.callerOf(token);
+    return units.locked(() async {
+      final now = _now();
+      final when = _timeOf(time, now);
+      final ask = await _insert(
+        WakeAsk(
+          chatId: caller.id!,
+          kind: WakeKind.time,
+          target: _named(when, now),
+          wakesAt: when.toUtc(),
+          at: now.toUtc(),
+        ),
+      );
+      _armTimes();
+      // A wait of its: its stall waits too (S297).
+      units.wakesMoved();
+      return '${_codeOf(ask)} · wakes you ${_awaited(ask)}';
+    });
+  }
+
+  /// A time of day, `11:00` or `9:05`.
+  static final _clock = RegExp(r'^([01]?[0-9]|2[0-3]):([0-5][0-9])$');
+
+  /// A date and time, `2026-12-02T11:00` or with a space, its seconds
+  /// and its zone, `Z` or `+01:00`, if it names them.
+  static final _dateTime = RegExp(
+    r'^([0-9]{4})-([0-9]{2})-([0-9]{2})[t ]([0-9]{2}):([0-9]{2})'
+    r'(?::([0-9]{2}))?(z|([+-])([0-9]{2}):?([0-9]{2}))?$',
+    caseSensitive: false,
+  );
+
+  /// [time], as `ruddr wake at` names it, in [now]'s zone: a time of day's
+  /// next one after [now], or a date and time, which must come after it.
+  ///
+  /// Throws [AgentException] `invalid` for a time it can't read, or one
+  /// passed.
+  static DateTime _timeOf(String time, DateTime now) {
+    final text = time.trim();
+    DateTime made(int year, int month, int day, int hour, int minute) =>
+        now.isUtc
+        ? DateTime.utc(year, month, day, hour, minute)
+        : DateTime(year, month, day, hour, minute);
+    if (_clock.firstMatch(text) case final match?) {
+      final (hour, minute) = (int.parse(match[1]!), int.parse(match[2]!));
+      final today = made(now.year, now.month, now.day, hour, minute);
+      return today.isAfter(now)
+          ? today
+          : made(now.year, now.month, now.day + 1, hour, minute);
+    }
+    final at = _dateTimeOf(text, now);
+    if (at == null) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message:
+            'no time $time: name a time of day, as 11:00, or a date and '
+            'time, as 2026-12-02T11:00',
+      );
+    }
+    if (!at.isAfter(now)) {
+      throw AgentException(
+        kind: AgentErrorKind.invalid,
+        message: '$time has passed',
+      );
+    }
+    return at;
+  }
+
+  /// [text] as a date and time ([_dateTime]), in the zone it names, else
+  /// in [now]'s; null for one it can't read, or whose date or time doesn't
+  /// exist, as `2026-12-02T25:00` or `2026-02-30T11:00`, never another
+  /// time it rolls over to.
+  static DateTime? _dateTimeOf(String text, DateTime now) {
+    final match = _dateTime.firstMatch(text);
+    if (match == null) return null;
+    int part(int group) => int.parse(match[group] ?? '0');
+    final (year, month, day) = (part(1), part(2), part(3));
+    final (hour, minute, second) = (part(4), part(5), part(6));
+    final named = DateTime.utc(year, month, day, hour, minute, second);
+    if (named.year != year ||
+        named.month != month ||
+        named.day != day ||
+        named.hour != hour ||
+        named.minute != minute ||
+        named.second != second) {
+      return null;
+    }
+    final zone = match[7];
+    if (zone == null) {
+      return now.isUtc
+          ? named
+          : DateTime(year, month, day, hour, minute, second);
+    }
+    if (zone.toLowerCase() == 'z') return named;
+    final (hours, minutes) = (part(9), part(10));
+    if (hours > 23 || minutes > 59) return null;
+    final offset = Duration(hours: hours, minutes: minutes);
+    return match[8] == '+' ? named.subtract(offset) : named.add(offset);
+  }
+
+  /// [when], in [now]'s zone, as an ask for a time names it: `11:00` on
+  /// [now]'s day, else `2026-12-02 11:00`.
+  static String _named(DateTime when, DateTime now) {
+    final at = now.isUtc ? when.toUtc() : when.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final clock = '${two(at.hour)}:${two(at.minute)}';
+    return at.year == now.year && at.month == now.month && at.day == now.day
+        ? clock
+        : '${at.year}-${two(at.month)}-${two(at.day)} $clock';
   }
 
   /// The caller's asks that wait, oldest first, a line each as its ask
@@ -251,7 +393,7 @@ final class Wakes implements OwedLines {
     final waiting = [
       for (final ask in _asks.values)
         if (ask.chatId == caller.id && ask.firedAt == null)
-          '${_codeOf(ask)} · wakes you once ${_awaited(ask)}',
+          '${_codeOf(ask)} · wakes you ${_awaited(ask)}',
     ];
     return waiting.isEmpty ? 'no wakes asked' : waiting.join('\n');
   }
@@ -280,8 +422,19 @@ final class Wakes implements OwedLines {
           message: '$code fired already: $line',
         );
       }
-      await withSession((session) => WakeAsk.db.deleteRow(session, ask));
+      // Kept, dropped, as the wait a stall may name (S297).
+      await withSession(
+        (session) => WakeAsk.db.updateRow(
+          session,
+          ask.copyWith(droppedAt: _now().toUtc()),
+          columns: (t) => [t.droppedAt],
+        ),
+      );
       _asks.remove(ask.id);
+      _armTimes();
+      // Its wait ends: its stall counts from now, if it waits on no other
+      // (S297).
+      units.wakesMoved();
       return '$code · dropped';
     });
   }
@@ -300,11 +453,25 @@ final class Wakes implements OwedLines {
 
   static String _codeOf(WakeAsk ask) => 'w${ask.id}';
 
-  /// What [ask] waits for, as its line says it.
+  /// When [ask] wakes its agent, as its line says it: `once S154's land
+  /// ends`, `once reviewer rests`, `at 11:00`.
   static String _awaited(WakeAsk ask) => switch (ask.kind) {
-    WakeKind.land => '${ask.target}\'s land ends',
-    _ => '${ask.target} rests',
+    WakeKind.land => 'once ${ask.target}\'s land ends',
+    WakeKind.time => 'at ${ask.target}',
+    _ => 'once ${ask.target} rests',
   };
+
+  /// What [ask] waited on, as a stall names it (S297): `S154's land`,
+  /// `reviewer's rest`, `11:00`.
+  static String waitedOn(WakeAsk ask) => switch (ask.kind) {
+    WakeKind.land => '${ask.target}\'s land',
+    WakeKind.time => ask.target,
+    _ => '${ask.target}\'s rest',
+  };
+
+  /// Whether one of chat [chatId]'s asks holds its stall (S297): one that
+  /// waits, or fired with its line still owed to it.
+  bool waitsFor(int chatId) => _asks.values.any((ask) => ask.chatId == chatId);
 
   // The fires.
 
@@ -354,6 +521,7 @@ final class Wakes implements OwedLines {
   /// failed is written once the database takes it again.
   void _restMoved(int chatId) {
     if (_closed) return;
+    if (_timesFail) _armTimes();
     if (units.rests(chatId)) {
       if (_restsAsked.containsKey(chatId)) _restsAsked[chatId] = true;
       _restsSeen.addAll([
@@ -407,6 +575,71 @@ final class Wakes implements OwedLines {
     fired(woken);
   }
 
+  /// Times the soonest ask for a time that waits (S297); one whose time
+  /// came fires at once.
+  void _armTimes() {
+    _times?.cancel();
+    _times = null;
+    if (_closed) return;
+    DateTime? soonest;
+    for (final ask in _asks.values) {
+      final at = ask.wakesAt;
+      if (ask.firedAt != null || at == null) continue;
+      if (soonest == null || at.isBefore(soonest)) soonest = at;
+    }
+    if (soonest == null) return;
+    final wait = soonest.difference(_now());
+    _times = _timer(wait.isNegative ? Duration.zero : wait, () {
+      _times = null;
+      unawaited(
+        units
+            .locked(_fireTimes)
+            .then(
+              (_) {
+                _timesFail = false;
+                _armTimes();
+              },
+              onError: (Object error) {
+                // Once, until a fire goes through again.
+                if (!_timesFail) {
+                  _log('could not fire the wakes at a time: $error');
+                }
+                _timesFail = true;
+              },
+            ),
+      );
+    });
+  }
+
+  /// Fires the asks for a time whose time came, in one transaction. Called
+  /// under the units' lock.
+  Future<void> _fireTimes() async {
+    final now = _now();
+    final due = [
+      for (final ask in _asks.values)
+        if (ask.firedAt == null && ask.wakesAt != null)
+          if (!ask.wakesAt!.isAfter(now)) ask,
+    ];
+    if (due.isEmpty) return;
+    final at = now.toUtc();
+    final woken = await withSession(
+      (session) => session.db.transaction(
+        (transaction) async => [
+          for (final ask in due)
+            await WakeAsk.db.updateRow(
+              session,
+              ask.copyWith(
+                line: 'wake ${_codeOf(ask)} · it\'s ${ask.target}',
+                firedAt: at,
+              ),
+              transaction: transaction,
+            ),
+        ],
+      ),
+    );
+    fired(woken);
+  }
+
   // The lines.
 
   /// Chat [chatId]'s lines fired and not told, oldest first; none while
@@ -443,5 +676,7 @@ final class Wakes implements OwedLines {
       );
       _asks.remove(id);
     }
+    // Their waits ended: each one's stall counts from now (S297).
+    units.wakesMoved();
   });
 }

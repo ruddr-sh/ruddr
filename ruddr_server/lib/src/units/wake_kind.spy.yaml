@@ -1,9 +1,10 @@
 ### What an agent's ask to be woken waits for (S157): a unit's land to end,
-### or another agent to rest.
+### another agent to rest, or a set time to come (S297).
 enum: WakeKind
 serialized: byName
 default: unknown
 values:
   - land
   - rest
+  - time
   - unknown

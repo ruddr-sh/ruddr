@@ -29,6 +29,7 @@ Usage: ruddr <group> <command> …, a line each below.
   unit pass         Passes a unit you review: it's ready to land.
   wake land         Wakes you once a unit's land ends.
   wake rest         Wakes you once another agent rests.
+  wake at           Wakes you at a set time.
   wake list         Lists your wakes that wait.
   wake drop         Drops a wake that waits.
   decision open     Opens a decision or a check, or a question on a page.

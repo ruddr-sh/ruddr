@@ -24,7 +24,7 @@ void main() {
       });
 
       test(
-        'then the calls it names are each unit\'s, a member\'s and a reviewer\'s, and those its rules send to: a mail, a settle, a thread\'s reply, the asks to be woken, a page\'s open (L227) and a kit\'s page (S208).',
+        'then the calls it names are each unit\'s, a member\'s and a reviewer\'s, and those its rules send to: a mail, a settle, a thread\'s reply, the asks to be woken, at a time too (S297), a page\'s open (L227) and a kit\'s page (S208).',
         () {
           expect(callsIn(skill), {
             'unit next',
@@ -37,6 +37,7 @@ void main() {
             'thread reply',
             'wake land',
             'wake rest',
+            'wake at',
             'page open',
             'page new',
           });

@@ -76,7 +76,9 @@ const groupIntros = {
       'No agent holds a call or a loop to wait: ask Ruddr to wake you, and\n'
       'it answers at once. It keeps each ask, and once it fires, its line\n'
       'comes typed into your chat, once, as a line of a `<ruddr-watch>`\n'
-      'message, after a pause or a restart too. It never resumes you.',
+      'message, after a pause or a restart too. It never resumes you. Until\n'
+      'its line comes, your rest is a wait: no stall of yours wakes your\n'
+      'coordinator.',
   'decision':
       'The owner answers in Ruddr, in Needs you and Not blocking, not in your\n'
       'chat. A choice between ways to go is a decision; something for them to\n'
@@ -494,6 +496,19 @@ const commandHelps = [
       `wake w4 · reviewer rests`. Prints `w4 · wakes you once reviewer
       rests`, or, for one resting now, `reviewer rests now`, keeping
       nothing.''',
+  ),
+  CommandHelp(
+    'wake',
+    'at',
+    'Wakes you at a set time.',
+    '''
+  $cliName wake at <time>
+      Asks Ruddr to wake you at that time, such as when your usage limit
+      resets: a time of day, as 11:00, its next one, or a date and time,
+      as 2026-12-02T11:00, by Ruddr's clock unless it names its zone. Its
+      line comes typed into your chat, once, as `wake w5 · it's 11:00`.
+      Prints `w5 · wakes you at 11:00`, its date first for another
+      day's.''',
   ),
   CommandHelp('wake', 'list', 'Lists your wakes that wait.', '''
   $cliName wake list

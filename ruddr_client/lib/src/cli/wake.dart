@@ -1,8 +1,9 @@
 import 'arguments.dart';
 import 'command.dart';
 
-/// `ruddr wake`: your asks to be woken once a unit's land ends or another
-/// agent rests (S157): each answers at once, and its line comes typed in.
+/// `ruddr wake`: your asks to be woken once a unit's land ends, another
+/// agent rests (S157), or a set time comes (S297): each answers at once,
+/// and its line comes typed in.
 final class WakeCommand extends RuddrFamily {
   WakeCommand(super.context) {
     action(
@@ -14,6 +15,11 @@ final class WakeCommand extends RuddrFamily {
       'rest',
       const ArgumentShape(positional: ['name']),
       (client, token, args) => client.wakes.rest(token, args[0]),
+    );
+    action(
+      'at',
+      const ArgumentShape(positional: ['time']),
+      (client, token, args) => client.wakes.at(token, args[0]),
     );
     action(
       'list',

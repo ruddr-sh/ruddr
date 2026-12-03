@@ -9629,6 +9629,41 @@ class _WakesEndpoint {
     });
   }
 
+  _ida.Future<String> at(
+    _ist.TestSessionBuilder sessionBuilder,
+    String token,
+    String time,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'wakes',
+            method: 'at',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'wakes',
+          methodName: 'at',
+          parameters: _ist.testObjectToJson({
+            'token': token,
+            'time': time,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<String> list(
     _ist.TestSessionBuilder sessionBuilder,
     String token,

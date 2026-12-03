@@ -6448,11 +6448,6 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String?>(),
               nullable: true,
             ),
-            'out': _is.ParameterDescription(
-              name: 'out',
-              type: _is.getType<bool?>(),
-              nullable: true,
-            ),
           },
           call:
               (
@@ -6787,11 +6782,6 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
-            'alone': _is.ParameterDescription(
-              name: 'alone',
-              type: _is.getType<bool?>(),
-              nullable: true,
-            ),
           },
           call:
               (
@@ -6837,6 +6827,11 @@ class Endpoints extends _is.EndpointDispatch {
             'to': _is.ParameterDescription(
               name: 'to',
               type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'out': _is.ParameterDescription(
+              name: 'out',
+              type: _is.getType<bool?>(),
               nullable: true,
             ),
           },
@@ -7178,6 +7173,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'alone': _is.ParameterDescription(
+              name: 'alone',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -7269,6 +7269,30 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['token'],
                 params['name'],
+              ),
+        ),
+        'at': _is.MethodConnector(
+          name: 'at',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'time': _is.ParameterDescription(
+              name: 'time',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['wakes'] as _idkdk07p.WakesEndpoint).at(
+                session,
+                params['token'],
+                params['time'],
               ),
         ),
         'list': _is.MethodConnector(

@@ -29,8 +29,8 @@ when the owner asks for it by name: what a page holds stays on this machine.
   `ruddr agent send chat:<n> <<'MD'`.
 - What comes for you, a unit's step, a note, an answer, a member's ask, comes once, as a line of a
   `<ruddr-watch>` message typed into your chat.
-- Never hold a call or a loop to wait. Ask Ruddr to wake you once a unit's land ends or another
-  agent rests, `ruddr wake land <unit>` or `ruddr wake rest <name>`: its line comes as the rest do.
+- Never hold a call or a loop to wait. Ask Ruddr to wake you once a unit's land ends, an agent
+  rests or a time comes: `ruddr wake land <unit>`, `ruddr wake rest <name>`, `ruddr wake at <time>`.
 - A message tagged `[thread t4 · <topic>] <their words>` is the owner's in that thread: the turn
   it starts answers there. One that comes while you work on something else is the thread's:
   finish that work, then answer with `ruddr thread reply t4 <<'MD'`. Never write the tag yourself.

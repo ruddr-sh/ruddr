@@ -89,13 +89,13 @@ void main() {
             );
 
             test(
-              'then the skill it comes back with asks Ruddr to wake it once a unit\'s land ends or another agent rests, never a held call.',
+              'then the skill it comes back with asks Ruddr to wake it once a unit\'s land ends, an agent rests or a time comes, never a held call.',
               () {
                 expect(
                   skill,
                   contains(
-                    '- Never hold a call or a loop to wait. Ask Ruddr to wake you once a unit\'s land ends or another\n'
-                    '  agent rests, `ruddr wake land <unit>` or `ruddr wake rest <name>`: its line comes as the rest do.\n',
+                    '- Never hold a call or a loop to wait. Ask Ruddr to wake you once a unit\'s land ends, an agent\n'
+                    '  rests or a time comes: `ruddr wake land <unit>`, `ruddr wake rest <name>`, `ruddr wake at <time>`.\n',
                   ),
                 );
               },
