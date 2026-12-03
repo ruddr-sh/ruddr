@@ -45,7 +45,6 @@ import '../support/phone_decision_fixtures.dart';
 import '../support/quiet_fixtures.dart';
 import '../support/state_strip.dart';
 import 'call_toast_test.dart' show callIn, readSearchOnDesktop;
-import 'decisions_rail_test.dart' as rail show rowOf;
 import 'from_agents_test.dart' show lineOf;
 import 'need_card_test.dart' show restOn;
 import 'page_one_margin_test.dart' as margin show restOn;
@@ -686,28 +685,6 @@ void main() {
       expect(
         drawnMarks(tester, find.byType(StateHistory)),
         containsAllInOrder(markedBlocks),
-      );
-    },
-  );
-
-  testWidgets(
-    "Given P3, Search's decision, its question written with bold, code, a link, a list and a code block, "
-    'when the rail shows, '
-    "then Search's row of Needs you reads Decision and the question's first line with its marks.",
-    (tester) async {
-      setDesktopDrawingSize(tester);
-      await pumpApp(
-        tester,
-        backend: DecisionsPage.backend(
-          views: {DecisionsPage.search.id: markedQuestion},
-        ),
-      );
-
-      await readDecisions(tester);
-
-      expect(
-        drawnMarks(tester, rail.rowOf('Search · Larch')),
-        contains('Decision · $markedLine'),
       );
     },
   );

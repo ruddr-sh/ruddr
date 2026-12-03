@@ -20,7 +20,6 @@ import '../support/motion.dart';
 import '../support/phone_decision.dart';
 import '../support/phone_decision_fixtures.dart';
 import 'decisions_rail_test.dart' show rowsUnder;
-import 'needs_you_test.dart' show needOf;
 
 // A decision its agent withdrew, opened by mistake (S83's app half, A72):
 // it reads Withdrawn, with its reason and its time, in the side panel, its
@@ -132,12 +131,22 @@ void main() {
     });
 
     testWidgets('when its agent withdraws it at 14:33 with its reason, '
-        "then Design pages' row no longer names it.", (tester) async {
+        "then Design pages' row no longer counts it, gold 1 before.", (
+      tester,
+    ) async {
       await showDecision(tester, backend, DecisionsPage.p8.id);
+      final before = countsOn(tester, 'Design pages');
 
       await withdrawP8(tester, reason: p8Reason);
 
-      expect(needOf('Decision · ${DecisionsPage.p8Question}'), findsNothing);
+      expect(
+        (
+          before: before,
+          rows: chatRowOf('Design pages').evaluate().length,
+          after: countsOn(tester, 'Design pages'),
+        ),
+        (before: 'gold 1', rows: 1, after: ''),
+      );
     });
   });
 
@@ -243,7 +252,7 @@ void main() {
       await settle(tester);
 
       expect(rowsUnder(tester, 'NOT BLOCKING'), [
-        'Observações | 25 min | A check | ring 1',
+        'Observações | 25 min | Waiting for your answer. | ring 1',
       ]);
     },
   );

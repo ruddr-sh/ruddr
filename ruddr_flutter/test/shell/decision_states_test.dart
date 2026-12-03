@@ -8,7 +8,6 @@ import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/thread.dart' show YourImage;
 import 'package:ruddr_flutter/src/shell/decision_card.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
-import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/app.dart';
@@ -110,10 +109,6 @@ Future<void> openAgain(WidgetTester tester, DecisionId id) async {
   await tester.pump();
   await settle(tester);
 }
-
-/// The chat's row with a line that reads [line].
-Finder needOf(String line) =>
-    find.ancestor(of: find.text(line), matching: find.byType(ChatRow));
 
 void main() {
   group(
@@ -242,12 +237,22 @@ void main() {
       );
 
       testWidgets('when you answer A, '
-          "then Design pages' row no longer names it.", (tester) async {
+          "then Design pages' row no longer counts it, gold 1 before.", (
+        tester,
+      ) async {
         await showDecision(tester, backend, DecisionsPage.p8.id);
+        final before = countsOn(tester, 'Design pages');
 
         await answerA(tester);
 
-        expect(needOf('Decision · ${DecisionsPage.p8Question}'), findsNothing);
+        expect(
+          (
+            before: before,
+            rows: chatRowOf('Design pages').evaluate().length,
+            after: countsOn(tester, 'Design pages'),
+          ),
+          (before: 'gold 1', rows: 1, after: ''),
+        );
       });
 
       testWidgets('when you answer A, '

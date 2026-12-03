@@ -15,10 +15,7 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart' show NeedCard;
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart' show LensTabs;
-import 'package:ruddr_flutter/src/shell/rail_choices.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
-import 'package:ruddr_flutter/src/widgets/chips.dart';
-import 'package:ruddr_flutter/src/widgets/count_pill.dart';
 
 import '../support/app.dart';
 import '../support/builds.dart';
@@ -138,7 +135,7 @@ void main() {
     });
 
     testWidgets('when the desktop lists All, '
-        'then its row names its newest question, P3, at its news time.', (
+        'then its row reads its latest message, at its news time.', (
       tester,
     ) async {
       await pumpApp(
@@ -149,14 +146,14 @@ void main() {
       await readDecisions(tester);
 
       expect(rowReads(tester, 'Observações'), (
-        line: 'Decision · ${ObservacoesWaits.p3Question}',
+        line: 'Waiting for your answer.',
         time: '14:07',
       ));
     });
 
     testWidgets(
       'when the desktop lists Focus, '
-      'then its row names its newest question, P3, with how long it has waited.',
+      'then its row reads its latest message with how long its newest question, P3, has waited.',
       (tester) async {
         await pumpApp(
           tester,
@@ -168,7 +165,7 @@ void main() {
         await lookThrough(tester, 'Focus');
 
         expect(rowReads(tester, 'Observações'), (
-          line: 'Decision · ${ObservacoesWaits.p3Question}',
+          line: 'Waiting for your answer.',
           time: '19 min',
         ));
       },
@@ -342,79 +339,101 @@ void main() {
     },
   );
 
-  group(
-    'Given Retry fix asking to push, Design pages working with P8 waiting, Observações with two checks not blocking, '
-    'and Triage working,',
-    () {
-      testWidgets(
-        'when the desktop lists Focus, '
-        'then it lists Needs you, Not blocking, then Working and new, Design pages staying under Needs you as it works.',
-        (tester) async {
-          await pumpApp(
-            tester,
-            backend: _focusBackend(),
-            clock: drawingClock(),
-          );
-          await readDecisions(tester);
+  testWidgets(
+    'Given Retry fix asking to push since 14:00, and its question waiting on you since 14:25, '
+    'when the desktop lists Focus, '
+    "then its row names what it asks to run, the question's wait, the newest, its time.",
+    (tester) async {
+      final question = Decision(
+        id: const DecisionId(70),
+        project: Projects.pebbleSync.id,
+        topic: 'retry',
+        code: 'p1',
+        chat: ChatState.retryFix.id,
+        state: DecisionState.waiting,
+        kind: DecisionKind.one,
+        latestVersion: 1,
+        openedAt: DateTime(2026, 11, 6, 14, 25),
+      );
+      final retryFix = ChatState.retryFix.copyWith(
+        approvals: [
+          Approval(
+            id: 'push',
+            summary: 'git push origin fix/sync-retry',
+            requestedAt: DateTime(2026, 11, 6, 14),
+            tool: 'Bash',
+          ),
+        ],
+      );
+      await pumpApp(
+        tester,
+        backend: ObservacoesWaits.backend(
+          chats: [
+            for (final chat in ChatState.atRest)
+              chat.id == retryFix.id ? retryFix : chat,
+          ],
+          decisions: [question],
+        ),
+        clock: drawingClock(),
+      );
+      await readDecisions(tester);
 
-          await lookThrough(tester, 'Focus');
+      await lookThrough(tester, 'Focus');
 
-          expect(focusLines(tester), [
-            'Needs you',
-            'Retry fix',
-            'Design pages',
-            'Not blocking',
-            'Observações',
-            'Working and new',
-            'Triage',
-          ]);
-        },
+      expect(rowReads(tester, 'Retry fix'), (
+        line: 'Allow? · git push origin fix/sync-retry',
+        time: '6 min',
+      ));
+    },
+  );
+
+  testWidgets(
+    'Given Retry fix asking to run flutter test since 14:20, and to push since 14:25, '
+    'when the desktop lists All, '
+    "then its row names the push, the newest of what it asks to run.",
+    (tester) async {
+      final retryFix = ChatState.retryFix.copyWith(
+        approvals: [
+          Approval(
+            id: 'tests',
+            summary: 'flutter test',
+            requestedAt: DateTime(2026, 11, 6, 14, 20),
+            tool: 'Bash',
+          ),
+          Approval(
+            id: 'push',
+            summary: 'git push origin fix/sync-retry',
+            requestedAt: DateTime(2026, 11, 6, 14, 25),
+            tool: 'Bash',
+          ),
+        ],
+      );
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: [
+            for (final chat in ChatState.atRest)
+              chat.id == retryFix.id ? retryFix : chat,
+          ],
+        ),
+        clock: drawingClock(),
       );
 
-      testWidgets('when the desktop lists Focus, '
-          'then Observações reads what it goes on with, '
-          'and how long the newest has waited.', (tester) async {
+      expect(
+        rowReads(tester, 'Retry fix').line,
+        'Allow? · git push origin fix/sync-retry',
+      );
+    },
+  );
+
+  group('Given Retry fix asking to push, Design pages working with P8 waiting, Observações with two checks not blocking, '
+      'and Triage working,', () {
+    testWidgets(
+      'when the desktop lists Focus, '
+      'then it lists Needs you, Not blocking, then Working and new, Design pages staying under Needs you as it works.',
+      (tester) async {
         await pumpApp(tester, backend: _focusBackend(), clock: drawingClock());
         await readDecisions(tester);
-
-        await lookThrough(tester, 'Focus');
-
-        expect(rowReads(tester, 'Observações'), (
-          line: '2 checks',
-          time: '23 min',
-        ));
-      });
-
-      testWidgets('when the desktop lists All, '
-          "then Retry fix's row names what it asks to run.", (tester) async {
-        await pumpApp(tester, backend: _focusBackend(), clock: drawingClock());
-        await readDecisions(tester);
-
-        expect(
-          rowReads(tester, 'Retry fix').line,
-          'Allow? · git push origin fix/sync-retry',
-        );
-      });
-
-      testWidgets('when the desktop shows Chats, '
-          'then Focus counts the two things that need you, on gold.', (
-        tester,
-      ) async {
-        await pumpApp(tester, backend: _focusBackend(), clock: drawingClock());
-        await readDecisions(tester);
-
-        final badge = tester.widget<CountBadge>(
-          find.descendant(
-            of: find.byType(Tabs<ChatsLens>),
-            matching: find.byType(CountBadge),
-          ),
-        );
-        expect((count: badge.count, gold: badge.gold), (count: 2, gold: true));
-      });
-
-      testWidgets("when the phone's Home lists Focus, "
-          'then it lists the same parts, in the same order.', (tester) async {
-        await showHome(tester, _focusBackend());
 
         await lookThrough(tester, 'Focus');
 
@@ -427,9 +446,89 @@ void main() {
           'Working and new',
           'Triage',
         ]);
-      });
-    },
-  );
+      },
+    );
+
+    testWidgets('when the desktop lists Focus, '
+        'then Observações reads its latest message, '
+        'and how long the newest of its checks has waited.', (tester) async {
+      await pumpApp(tester, backend: _focusBackend(), clock: drawingClock());
+      await readDecisions(tester);
+
+      await lookThrough(tester, 'Focus');
+
+      expect(rowReads(tester, 'Observações'), (
+        line: 'Waiting for your answer.',
+        time: '23 min',
+      ));
+    });
+
+    testWidgets('when the desktop lists All, '
+        "then Retry fix's row names what it asks to run.", (tester) async {
+      await pumpApp(tester, backend: _focusBackend(), clock: drawingClock());
+      await readDecisions(tester);
+
+      expect(
+        rowReads(tester, 'Retry fix').line,
+        'Allow? · git push origin fix/sync-retry',
+      );
+    });
+
+    testWidgets('when the desktop shows Chats, '
+        'then its lenses read All and Focus, with no count.', (tester) async {
+      await pumpApp(tester, backend: _focusBackend(), clock: drawingClock());
+      await readDecisions(tester);
+
+      expect(lensWords(tester), ['All', 'Focus']);
+    });
+
+    testWidgets("when the phone's Home shows Chats, "
+        'then its lenses read All and Focus, with no count.', (tester) async {
+      await showHome(tester, _focusBackend());
+
+      expect(lensWords(tester), ['All', 'Focus']);
+    });
+
+    testWidgets(
+      "when the phone's Home lists Focus, "
+      "then its rows read their chats' own lines, Retry fix's Allow?, Design pages' and Observações' latest messages.",
+      (tester) async {
+        await showHome(tester, _focusBackend());
+
+        await lookThrough(tester, 'Focus');
+
+        expect(
+          (
+            retryFix: rowReads(tester, 'Retry fix').line,
+            designPages: rowReads(tester, 'Design pages').line,
+            observacoes: rowReads(tester, 'Observações').line,
+          ),
+          (
+            retryFix: 'Allow? · git push origin fix/sync-retry',
+            designPages: 'Drawing the Projects view.',
+            observacoes: 'Waiting for your answer.',
+          ),
+        );
+      },
+    );
+
+    testWidgets("when the phone's Home lists Focus, "
+        'then it lists the same parts, in the same order.', (tester) async {
+      await showHome(tester, _focusBackend());
+
+      await lookThrough(tester, 'Focus');
+
+      expect(focusLines(tester), [
+        'Needs you',
+        'Retry fix',
+        'Design pages',
+        'Not blocking',
+        'Observações',
+        'Working and new',
+        'Triage',
+      ]);
+    });
+  });
 
   group(
     'Given Triage at rest with a message you have not seen, under Focus,',
@@ -835,7 +934,7 @@ void main() {
   testWidgets(
     'Given the chats at rest, Triage working, the desktop listing All, '
     'when Triage writes a new line, '
-    "then Chats' lenses build nothing, their count the same.",
+    "then Chats' lenses build nothing.",
     (tester) async {
       setDesktopDrawingSize(tester);
       final backend = FakeBackend(

@@ -17,6 +17,7 @@ import '../support/app.dart';
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart' show foldShownAcross, wordsIn;
 import '../support/fixtures.dart';
+import '../support/focus.dart' show chatRowOf;
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/phone_decision.dart';
@@ -34,9 +35,8 @@ const aWords =
 const bWords =
     'Home, Needs you, GitHub and Machine, one tap apart from anywhere.';
 
-/// Design pages' row on Home, which names P13, the one thing that needs
-/// you there.
-final p13sRow = find.text('Decision · ${PhoneDecisionPage.p13Question}');
+/// Design pages' row on Home, where P13 waits on you.
+final p13sRow = chatRowOf('Design pages');
 
 /// Opens P13 over Design pages' chat as its call does, and lets it slide in.
 Future<void> callOpensP13(WidgetTester tester) => showOverChat(

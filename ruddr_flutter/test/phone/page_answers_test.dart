@@ -8,20 +8,13 @@ import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../shell/page_answers_test.dart'
-    show
-        actionOf,
-        anyEdit,
-        drawnWords,
-        editBox,
-        p9A,
-        p9Answered,
-        p9NeedsYou,
-        p9Of;
+    show actionOf, anyEdit, drawnWords, editBox, p9A, p9Answered, p9Of;
 import '../shell/page_docked_test.dart' show n4Row;
 import '../shell/page_margin_test.dart' show webWith;
 import '../shell/page_notes_test.dart' show inSendNotes, sendNotes;
 import '../shell/page_pane_test.dart' show threadOn;
 import '../support/app.dart';
+import '../support/focus.dart' show countsOn;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
@@ -226,15 +219,20 @@ void main() {
       );
 
       testWidgets(
-        'when you answer P9 with A on its screen, '
-        "then Design pages' row on Home no longer names it, where it did before.",
+        "when you answer P9 with A on its screen, and Android's Back then takes you back to Home, "
+        "then Design pages' row on Home no longer counts it, beside P8, where it did before.",
         (tester) async {
           await startOnPhone(tester, backend);
-          final before = p9NeedsYou();
+          final before = countsOn(tester, 'Design pages');
 
           await answerP9(tester, option: 'A', pages: 1);
+          await tester.binding.handlePopRoute();
+          await settle(tester);
 
-          expect((before: before, after: p9NeedsYou()), (before: 1, after: 0));
+          expect(
+            (before: before, after: countsOn(tester, 'Design pages')),
+            (before: 'gold 2', after: 'gold 1'),
+          );
         },
       );
 

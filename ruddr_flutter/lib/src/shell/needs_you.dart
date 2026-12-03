@@ -29,7 +29,6 @@ import 'open_item.dart';
 import 'page_card.dart' show openPageAt;
 import 'pages_state.dart';
 import 'project_work.dart' show workWaitsWords;
-import 'rail_choices.dart';
 import 'team.dart';
 import 'time.dart';
 
@@ -350,72 +349,6 @@ List<Need> _sorted(List<Need> needs, int Function(Need, Need) order) {
   return [for (final (_, need) in indexed) need];
 }
 
-/// What a chat's row says of [entry] when it is the oldest thing that
-/// needs you there (needs-you/p2 E): its kind, then its question, or its
-/// page's name and how many of its questions wait, as `Decision · Which
-/// bar?` or `Page · Design pages, 2 questions`. A question alone on its page
-/// stands as it is, as `Page · Which bar?`.
-String entryWords(NeedEntry entry) =>
-    '${entryKind(entry)} · ${entryWhat(entry)}';
-
-/// What [entry] is, as its row's line names it first ([entryWords]): its
-/// page's question or questions, a check, or a decision.
-String entryKind(NeedEntry entry) => switch (entry) {
-  NeedEntry(page: _?) => 'Page',
-  NeedEntry(
-    decision: ListedDecision(decision: Decision(kind: DecisionKind.check)),
-  ) =>
-    'Check',
-  _ => 'Decision',
-};
-
-/// What [entry] asks, after its kind ([entryWords]): its question, its page's
-/// one question, or its page's name and how many of its questions wait.
-String entryWhat(NeedEntry entry) => switch (entry) {
-  NeedEntry(page: _?, questions: [final one]) => one.question,
-  NeedEntry(:final page?, :final questions) =>
-    '${page.topicLabel}, ${questions.length} questions',
-  NeedEntry(:final decision?) => decision.question,
-  _ => '',
-};
-
-/// The question [entry]'s line ends in, as its bubble reads it (A69): its
-/// own, or its page's one question; null for a page's several.
-String? entryQuestion(NeedEntry entry) => switch (entry) {
-  NeedEntry(page: _?, questions: [final one]) => one.question,
-  NeedEntry(page: _?) => null,
-  NeedEntry(:final decision?) => decision.question,
-  _ => null,
-};
-
-/// What [entries], a chat's decisions and checks its agent goes on without,
-/// say it goes on with, as its row reads under Not blocking (round 2, rlist
-/// 3; A67b's answer 4): the options its decisions go on with, each once,
-/// then its checks, as `Goes on with A and B, and a check`, or its checks
-/// alone, as `2 checks`.
-String goesOnWordsOf(List<NeedEntry> entries) {
-  final decisions = [for (final entry in entries) ...entry.decisions];
-  final options = {
-    for (final decision in decisions)
-      if (decision.kind != DecisionKind.check) ?decision.goesOnWith,
-  }.toList();
-  final checks = decisions
-      .where((decision) => decision.kind == DecisionKind.check)
-      .length;
-  final checked = checks == 1 ? 'a check' : '$checks checks';
-  final goes = switch (options) {
-    [] => null,
-    [final one] => 'Goes on with $one',
-    [...final rest, final last] => 'Goes on with ${rest.join(', ')} and $last',
-  };
-  return switch ((goes, checks)) {
-    (null, 0) => 'Goes on without you',
-    (null, _) => checked[0].toUpperCase() + checked.substring(1),
-    (final goes?, 0) => goes,
-    (final goes?, _) => '$goes, and $checked',
-  };
-}
-
 /// Why [review] waits on you, as its row in Code's Work says it
 /// ([workWaitsWords]): its agent asks you to check its work, or answered
 /// your note.
@@ -458,19 +391,30 @@ class ChatWaits {
 
   bool get isEmpty => gold == 0 && ring == 0;
 
-  /// The newest thing that needs you, which its line names (the owner,
-  /// 2026-11-30: "Recent ones can be blocking current work"; L280): a stop
-  /// or an Allow? ([Need]), or a decision or a page's questions
-  /// ([NeedEntry]); one whose time isn't known after those whose is, and of
-  /// two as new, the first in shell.md's order. Null while nothing needs
-  /// you.
-  Object? get lead {
-    Object? newest;
+  /// The newest stop or Allow? of its team, which its line says in place
+  /// of its latest ([askWords]; the owner, 2026-12-01: its line stays its
+  /// chat's own; 2026-11-30: "Recent ones can be blocking current work",
+  /// L280); one whose time isn't known after those whose is, and of two as
+  /// new, the first in shell.md's order. Null while none holds its turn.
+  Need? get turn => _newest([for (final ask in asks) (ask, ask.since)]);
+
+  /// The newest thing that needs you, since when its row's time in Focus's
+  /// Needs you counts ([since]; L280): a stop or an Allow? ([Need]), or a
+  /// decision or a page's questions ([NeedEntry]); one whose time isn't
+  /// known after those whose is, and of two as new, the first in shell.md's
+  /// order. Null while nothing needs you.
+  Object? get lead => _newest<Object>([
+    if (turn case final ask?) (ask, ask.since),
+    if (needs.lastOrNull case final entry?) (entry, entry.since),
+  ]);
+
+  /// The newest of [waiting], each with since when it has waited: one
+  /// whose time isn't known after those whose is, and of two as new, the
+  /// first.
+  static T? _newest<T extends Object>(List<(T, DateTime?)> waiting) {
+    T? newest;
     DateTime? at;
-    for (final (each, since) in [
-      for (final ask in asks) (ask, ask.since),
-      if (needs.lastOrNull case final entry?) (entry, entry.since),
-    ]) {
+    for (final (each, since) in waiting) {
       if (newest == null ||
           (since != null && (at == null || since.isAfter(at)))) {
         (newest, at) = (each, since);
@@ -565,25 +509,6 @@ final chatWaitsProvider = Provider<Map<ChatId, ChatWaits>>(
     ref.watch(agentPagesProvider).value ?? const <AgentPage>[],
   ),
 );
-
-/// [focusCount] of the chats Chats lists, those the projects' filter hides
-/// left out, as Focus's tab shows it.
-final focusCountProvider = Provider<int>((ref) {
-  final choices = ref.watch(railChoicesProvider);
-  return focusCount([
-    for (final chat in ref.watch(chatsProvider).value ?? const <Chat>[])
-      if (choices.shows(chat)) chat,
-  ], ref.watch(chatWaitsProvider));
-});
-
-/// How many things need you in Focus, its lens's gold count
-/// (needs-you/p2 E, n15): the gold counts of the rows of [chats], those the
-/// list shows, as [waits] has them, but the archived, which Focus doesn't
-/// show.
-int focusCount(List<Chat> chats, Map<ChatId, ChatWaits> waits) => [
-  for (final chat in chats)
-    if (!chat.archived) waits[chat.id]?.gold ?? 0,
-].fold(0, (sum, gold) => sum + gold);
 
 /// What a chat's row, [row], says of [need], a stop or an Allow? of its
 /// team that needs you (needs-you/p2 E): `Stopped · ` and why, or

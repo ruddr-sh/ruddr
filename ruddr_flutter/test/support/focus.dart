@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart';
+import 'package:ruddr_flutter/src/shell/rail.dart' show LensTabs;
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/count_pill.dart';
 import 'package:ruddr_flutter/src/widgets/section_label.dart';
@@ -95,6 +96,15 @@ AvatarMark? dotOn(WidgetTester tester, String name) => tester
   // Its name, its counts, its time, then its line.
   return (line: texts.last, time: texts[texts.length - 2]);
 }
+
+/// What Chats' lenses read, from the left: each one's words, any count
+/// among them.
+List<String> lensWords(WidgetTester tester) => [
+  for (final text in tester.widgetList<Text>(
+    find.descendant(of: find.byType(LensTabs), matching: find.byType(Text)),
+  ))
+    text.data ?? text.textSpan!.toPlainText(),
+];
 
 /// Shows Chats through its lens named [lens], All or Focus, as a click on
 /// it does, and lets the list's rows glide to their places.

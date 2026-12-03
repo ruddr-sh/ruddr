@@ -11,11 +11,11 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/decision_thread.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
     show PageNoteShows;
-import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/app.dart';
 import '../support/decision_panel.dart' hide wordsIn;
+import '../support/focus.dart' show countsOn;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
@@ -109,18 +109,6 @@ Future<void> answerWithAll(
   await clickFoot(tester, 'Answer $options');
   await settle(tester);
 }
-
-/// The chats' rows whose line names the decisions page or P9's question,
-/// as the oldest thing that needs you there.
-int p9NeedsYou() => find
-    .descendant(
-      of: find.byType(ChatRow),
-      matching: find.textContaining(
-        RegExp('${PagesPage.p9Question}|Decisions page'),
-      ),
-    )
-    .evaluate()
-    .length;
 
 void main() {
   group(
@@ -257,19 +245,23 @@ void main() {
         },
       );
 
-      testWidgets('when P9 is answered with A in the panel, '
-          "then Design pages' row no longer names it, where it did before.", (
-        tester,
-      ) async {
-        await startWithPage(tester, backend, webWith());
-        final before = p9NeedsYou();
-        await openP9(tester);
+      testWidgets(
+        'when P9 is answered with A in the panel, '
+        "then Design pages' row no longer counts it, beside P8, where it did before.",
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          final before = countsOn(tester, 'Design pages');
+          await openP9(tester);
 
-        await answerWith(tester, title: p9A, option: 'A');
-        await letPageSettle(tester);
+          await answerWith(tester, title: p9A, option: 'A');
+          await letPageSettle(tester);
 
-        expect((before: before, after: p9NeedsYou()), (before: 1, after: 0));
-      });
+          expect(
+            (before: before, after: countsOn(tester, 'Design pages')),
+            (before: 'gold 2', after: 'gold 1'),
+          );
+        },
+      );
 
       testWidgets(
         "when n4's Edit is clicked given the window, its words changed to Only who opened it. and Enter pressed, "

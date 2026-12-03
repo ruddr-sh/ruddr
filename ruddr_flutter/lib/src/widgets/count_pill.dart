@@ -45,9 +45,8 @@ class CountPill extends StatelessWidget {
 }
 
 /// How many things wait on you (app.css's `.badge.sm`): on gold, with
-/// [gold], for what needs you, as a chat's row counts it and Chats' Focus
-/// sums it (needs-you/p2 E); else in a ring, for what goes on without you
-/// (`.badge.sm.hollow`).
+/// [gold], for what needs you, as a chat's row counts it (needs-you/p2
+/// E); else in a ring, for what goes on without you (`.badge.sm.hollow`).
 class CountBadge extends StatelessWidget {
   const CountBadge(this.count, {super.key, this.gold = false});
 

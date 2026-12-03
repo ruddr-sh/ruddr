@@ -718,10 +718,11 @@ Color rowRing(BuildContext context, {required bool ground}) {
   };
 }
 
-/// How a row of Chats' list reads (needs-you/p2 E): by its news, as in All
-/// and Focus's Working and new; or in Focus's Needs you, by how long what
-/// needs you has waited; or in its Not blocking, by how long the newest of
-/// what goes on without you has, and what it goes on with.
+/// How a row of Chats' list tells its time (needs-you/p2 E): by its news,
+/// as in All and Focus's Working and new; or in Focus's Needs you, by how
+/// long what needs you has waited; or in its Not blocking, by how long the
+/// newest of what goes on without you has. Its line is its chat's own in
+/// each ([ChatRow]; the owner, 2026-12-01).
 enum RowReads { news, needs, notBlocking }
 
 /// A chat in the list: its avatar, its name with its project muted, what
@@ -730,9 +731,12 @@ enum RowReads { news, needs, notBlocking }
 /// something for you ([newsAt]; chat-list/p3 A), a working agent's steps
 /// showing on its avatar alone, and its latest message muted, with the
 /// avatars of its team's working members under the time (the team state,
-/// note 1). While something needs you, its line names the oldest of it: a
-/// stop, an Allow?, a decision or a page's questions ([askWords],
-/// [entryWords]). In Focus's waiting parts it reads as [reads] says.
+/// note 1). Its line stays its chat's own whatever waits, in All and in
+/// Focus alike (the owner, 2026-12-01): the newest stop or Allow? holding
+/// its team's turn ([ChatWaits.turn], [askWords]), else its latest
+/// ([latestOf]); its decisions, a page's questions, checks and reviews
+/// stay in its counts and its card. In Focus's waiting parts its time
+/// reads as [reads] says.
 ///
 /// Tapping it opens its chat alone, its side panel as you left it, whatever
 /// waits ([openRowsChat]; needs-you/p4 A); on the phone, on its thread, the
@@ -761,7 +765,7 @@ class ChatRow extends HookConsumerWidget {
 
   final Chat chat;
 
-  /// How it reads, in Focus's parts.
+  /// How its time reads, in Focus's parts.
   final RowReads reads;
 
   /// How many working members' faces it shows at most, the ball that
@@ -1138,23 +1142,12 @@ class ChatRow extends HookConsumerWidget {
                                 padding: const EdgeInsets.only(top: 1),
                                 child: LineBox(
                                   fontSize: sizes.rowText,
-                                  child: switch ((reads, waits.lead)) {
-                                    // What it goes on with, in Focus's Not
-                                    // blocking; a review that waits adds
-                                    // no words, the line staying as it is
-                                    // (the owner, 2026-12-01; A188).
-                                    (RowReads.notBlocking, _)
-                                        when waits.notBlocking.any(
-                                          (entry) => entry.review == null,
-                                        ) =>
-                                      Text(
-                                        goesOnWordsOf(waits.notBlocking),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: lineStyle,
-                                      ),
-                                    // The newest thing that needs you.
-                                    (_, final Need need) => Text(
+                                  // Its chat's own line, whatever else
+                                  // waits (the owner, 2026-12-01): a stop
+                                  // or an Allow? holding its team's turn,
+                                  // the newest (L280), else its latest.
+                                  child: switch (waits.turn) {
+                                    final need? => Text(
                                       askWords(
                                         need,
                                         chat,
@@ -1166,23 +1159,7 @@ class ChatRow extends HookConsumerWidget {
                                       overflow: TextOverflow.ellipsis,
                                       style: lineStyle,
                                     ),
-                                    (_, final NeedEntry entry) =>
-                                      switch (entryQuestion(entry)) {
-                                        final question? => MessageLine(
-                                          question,
-                                          lead: '${entryKind(entry)} · ',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: lineStyle,
-                                        ),
-                                        null => Text(
-                                          entryWords(entry),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: lineStyle,
-                                        ),
-                                      },
-                                    _ => latestOf(
+                                    null => latestOf(
                                       chat,
                                       lineStyle,
                                       agent: ref.watch(

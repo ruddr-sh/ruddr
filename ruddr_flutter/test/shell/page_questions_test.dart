@@ -4,7 +4,6 @@ import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
-import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
@@ -13,10 +12,6 @@ import '../support/focus.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone_decision.dart';
-
-/// The chats' rows with a line that reads [line].
-Finder needOf(String line) =>
-    find.ancestor(of: find.text(line), matching: find.byType(ChatRow));
 
 void main() {
   group('Given P9 and P10 waiting on the decisions page, opened after P8,', () {
@@ -32,16 +27,6 @@ void main() {
         ],
       );
     });
-
-    testWidgets(
-      'when the desktop lists the chats, '
-      "then Design pages' row leads with the page, the newest there, and how many of its questions wait.",
-      (tester) async {
-        await startWithPage(tester, backend, FakePageWeb());
-
-        expect(needOf('Page · Decisions page, 2 questions'), findsOneWidget);
-      },
-    );
 
     testWidgets('when the desktop lists the chats, '
         "then Design pages' row counts the page once, beside P8.", (
@@ -72,14 +57,15 @@ void main() {
       },
     );
 
-    testWidgets('when the phone lists the chats, '
-        "then Design pages' row leads with the page, as the desktop's does.", (
-      tester,
-    ) async {
-      await showHome(tester, backend);
+    testWidgets(
+      'when the phone lists the chats, '
+      "then Design pages' row counts the page once, beside P8, as the desktop's does.",
+      (tester) async {
+        await showHome(tester, backend);
 
-      expect(needOf('Page · Decisions page, 2 questions'), findsOneWidget);
-    });
+        expect(countsOn(tester, 'Design pages'), 'gold 2');
+      },
+    );
   });
 
   group("Given the page's card in Design pages' chat,", () {

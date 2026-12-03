@@ -23,7 +23,6 @@ import 'chat_filter.dart';
 import 'chat_list.dart';
 import 'chat_menu.dart';
 import 'empty_states.dart';
-import 'needs_you.dart';
 import 'on_its_way.dart';
 import 'new_chat.dart';
 import 'new_project.dart';
@@ -287,9 +286,9 @@ class ViewLinks extends ConsumerWidget {
 
 /// Chats' lenses under its head (needs-you/p2 E, n13 and n15; the page's
 /// `.fbar`): All or Focus, side by side, filling the row, the chosen one
-/// raised, Focus's count gold while something needs you: how many things
-/// do in the chats the list shows, [chats] ([focusCount]). On the phone,
-/// at the thumb's height.
+/// raised, with no count beside either (the owner, 2026-12-01: "No need
+/// for the counter on the Focus tab label"). On the phone, at the thumb's
+/// height.
 class LensTabs extends ConsumerWidget {
   const LensTabs({super.key});
 
@@ -297,8 +296,6 @@ class LensTabs extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final sizes = Sizes.of(context);
     final lens = ref.watch(railChoicesProvider.select((rail) => rail.lens));
-    // Its count alone, so that a chat's new line builds neither tab.
-    final count = ref.watch(focusCountProvider);
     return Padding(
       padding: EdgeInsets.fromLTRB(
         sizes.divider.left,
@@ -313,7 +310,6 @@ class LensTabs extends ConsumerWidget {
           ChatsLens.all => 'All',
           ChatsLens.focus => 'Focus',
         },
-        countOf: (lens) => lens == ChatsLens.focus ? count : null,
         onChosen: ref.read(railChoicesProvider.notifier).look,
         fill: true,
         height: FormFactor.of(context) == FormFactor.phone ? 36 : 24,

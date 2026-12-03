@@ -79,7 +79,7 @@ void main() {
   testWidgets(
     "Given the card state, with Retry fix's Allow? and three decisions waiting since 10:24, 14:29 and 14:31, "
     'when Focus lists Needs you, '
-    "then it lists Retry fix's row and after it each chat's, the oldest first, each with its wait, its question and its count.",
+    "then it lists Retry fix's row and after it each chat's, the oldest first, each with its wait, its chat's own line and its count.",
     (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: DecisionsPage.backend());
@@ -89,9 +89,9 @@ void main() {
 
       expect(rowsUnder(tester, 'NEEDS YOU'), [
         'Retry fix | 6 min | Allow? · git push origin fix/sync-retry | gold 1',
-        'Brief | 4 h | Decision · Which next steps start now? | gold 1',
-        'Search | 2 min | Decision · Search: empty state | gold 1',
-        "Design pages | now | Decision · Where does the live app's window go? | gold 1",
+        'Brief | 4 h | PROTOTYPES.md is in, with three next steps. | gold 1',
+        'Search | 2 min | Two layouts are ready, captured at both widths in light and dark. | gold 1',
+        "Design pages | now | Two places for the live app's window, captured on both screens. | gold 1",
       ]);
     },
   );
@@ -118,14 +118,14 @@ void main() {
 
     expect(rowsUnder(tester, 'NEEDS YOU'), [
       'Search | 1 min | Stopped · Stopped on an error | gold 1',
-      "Design pages | now | Decision · Where does the live app's window go? | gold 1",
+      "Design pages | now | Two places for the live app's window, captured on both screens. | gold 1",
     ]);
   });
 
   testWidgets(
     "Given the card state, with Observações's question going on with A since 14:19 and its check since 14:06, "
     'when Focus lists Not blocking, '
-    "then it lists Observações's row, since its newest, with the option its agent goes on with and its check.",
+    "then it lists Observações's row, since its newest, with its chat's own line and its ring.",
     (tester) async {
       setDesktopDrawingSize(tester);
       await pumpApp(tester, backend: DecisionsPage.backend());
@@ -134,7 +134,7 @@ void main() {
       await lookThrough(tester, 'Focus');
 
       expect(rowsUnder(tester, 'NOT BLOCKING'), [
-        'Observações | 12 min | Goes on with A, and a check | ring 2',
+        'Observações | 12 min | Waiting for your answer. | ring 2',
       ]);
     },
   );
@@ -259,15 +259,17 @@ void main() {
       await lookThrough(tester, 'Focus');
 
       expect(rowsUnder(tester, 'NEEDS YOU'), [
-        'Brief | 4 h | Decision · Which next steps start now? | gold 1',
-        "Design pages |  | Decision · Where does the live app's window go? | gold 1",
+        'Brief | 4 h | PROTOTYPES.md is in, with three next steps. | gold 1',
+        "Design pages |  | Two places for the live app's window, captured on both screens. | gold 1",
       ]);
     },
   );
 
   testWidgets('Given P8 waiting, '
       'when its agent patches its question in v2, '
-      "then Design pages' row reads the new question.", (tester) async {
+      "then the card beside Design pages' row reads the new question.", (
+    tester,
+  ) async {
     setDesktopDrawingSize(tester);
     final backend = withDecisions([DecisionsPage.p8]);
     await pumpApp(tester, backend: backend);
@@ -288,9 +290,10 @@ void main() {
       ),
     );
     await readDecisions(tester);
+    await restOnRow(tester, 'Design pages');
 
     expect(
-      rowOf("Decision · Where does the live app's window dock?"),
+      inRowsCard(find.text("Where does the live app's window dock?")),
       findsOneWidget,
     );
   });
