@@ -51,6 +51,13 @@ void main() {
       return world.rowOf(chatId);
     }
 
+    /// The lines of S294's probe (test/contract/kits/README.md), written
+    /// up to [end], and those that carry no time.
+    List<String> pastedWatchesThrough(DateTime end) => [
+      for (final line in fixtureLines('claude/pasted_watches.jsonl'))
+        if (!entryTime(jsonObject(line)?['timestamp']).isAfter(end)) line,
+    ];
+
     group(
       'Given a live Claude chat whose only turn, ended at 09:00:06, was another agent\'s mail\'s, with its reply,',
       () {
@@ -580,6 +587,118 @@ void main() {
                 DateTime.utc(2026, 11, 26, 22, 44, 31),
                 'words.txt has 3 lines.',
               ),
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a live Claude chat whose transcript is S294\'s probe\'s up to its reply to the server\'s watch of one line, which Claude kept as typed, ended at 21:39:41.368, after your message\'s turn ended at 21:39:35.782,',
+      () {
+        late CompactionWorld world;
+        late AgentView agent;
+
+        setUp(() async {
+          world = await CompactionWorld.start(sessionBuilder);
+          (agent, _) = await chatIn(
+            world,
+            pastedWatchesThrough(DateTime.utc(2026, 12, 1, 21, 39, 41, 368)),
+            readTo: DateTime.utc(2026, 12, 1, 21, 39, 41, 368),
+          );
+        });
+
+        test(
+          'when its row is read, '
+          'then it answered you at 21:39:35.782 alone: the watch\'s turn is Ruddr\'s, as before Claude marked pastes.',
+          () {
+            expect(
+              world.rowOf(agent.chatId).answeredAt,
+              DateTime.utc(2026, 12, 1, 21, 39, 35, 782),
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a live Claude chat whose transcript is S294\'s probe\'s up to its reply to the server\'s watch of two lines, which Claude marked as a paste, ended at 21:39:47.022, after your message\'s turn ended at 21:39:35.782,',
+      () {
+        late CompactionWorld world;
+        late AgentView agent;
+
+        setUp(() async {
+          world = await CompactionWorld.start(sessionBuilder);
+          (agent, _) = await chatIn(
+            world,
+            pastedWatchesThrough(DateTime.utc(2026, 12, 1, 21, 39, 47, 22)),
+            readTo: DateTime.utc(2026, 12, 1, 21, 39, 47, 22),
+          );
+        });
+
+        test(
+          'when its row is read, '
+          'then it answered you at 21:39:35.782 alone: the pasted watch\'s turn is Ruddr\'s.',
+          () {
+            expect(
+              world.rowOf(agent.chatId).answeredAt,
+              DateTime.utc(2026, 12, 1, 21, 39, 35, 782),
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a live Claude chat whose transcript is S294\'s probe\'s up to its reply to your words of five lines, which Claude marked as a paste, ended at 21:39:53.108,',
+      () {
+        late CompactionWorld world;
+        late AgentView agent;
+
+        setUp(() async {
+          world = await CompactionWorld.start(sessionBuilder);
+          (agent, _) = await chatIn(
+            world,
+            pastedWatchesThrough(DateTime.utc(2026, 12, 1, 21, 39, 53, 108)),
+            readTo: DateTime.utc(2026, 12, 1, 21, 39, 53, 108),
+          );
+        });
+
+        test(
+          'when its row is read, '
+          'then it answered you at 21:39:53.108: your pasted words started your turn.',
+          () {
+            expect(
+              world.rowOf(agent.chatId).answeredAt,
+              DateTime.utc(2026, 12, 1, 21, 39, 53, 108),
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a live Claude chat whose transcript is S294\'s whole probe\'s: your story\'s turn ended at 21:40:03.581, and the server\'s watch of two lines, queued as a paste while it wrote and taken at that end, had its reply in a turn ended at 21:40:04.609,',
+      () {
+        late CompactionWorld world;
+        late AgentView agent;
+
+        setUp(() async {
+          world = await CompactionWorld.start(sessionBuilder);
+          (agent, _) = await chatIn(
+            world,
+            fixtureLines('claude/pasted_watches.jsonl'),
+            readTo: DateTime.utc(2026, 12, 1, 21, 40, 4, 609),
+          );
+        });
+
+        test(
+          'when its row is read, '
+          'then it answered you at 21:40:03.581 alone: the queued watch\'s turn is Ruddr\'s.',
+          () {
+            expect(
+              world.rowOf(agent.chatId).answeredAt,
+              DateTime.utc(2026, 12, 1, 21, 40, 3, 581),
             );
           },
         );

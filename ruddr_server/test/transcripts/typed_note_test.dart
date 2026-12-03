@@ -10,6 +10,7 @@ import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'
     show claudeEnqueue, claudePrompt;
+import 'support/fixtures.dart';
 
 /// The server types your notes and answers into an agent no watch of whose
 /// waits for them as one message, `<ruddr-watch>`, the lines a watch
@@ -105,6 +106,29 @@ void main() {
       final entry = claude.parse(claudePrompt(lineId, pasted, at));
 
       expect(entry, isA<Skipped>());
+    },
+  );
+
+  test(
+    'Given S294\'s probe of Claude 2.1.334, where hc typed the server\'s watch of two lines and Claude marked it as a paste, '
+    'when its user line is read, '
+    'then it starts a turn at 21:39:45.999 and draws nothing.',
+    () {
+      final line = fixtureLines('claude/pasted_watches.jsonl').singleWhere(
+        (line) =>
+            line.contains('"type":"user"') && line.contains('word: gamma.'),
+      );
+
+      final entry = claude.parse(line);
+
+      expect(
+        entry,
+        isA<Skipped>().having(
+          turnStartOf,
+          'its turn\'s start',
+          DateTime.utc(2026, 12, 1, 21, 39, 45, 999),
+        ),
+      );
     },
   );
 

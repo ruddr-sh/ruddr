@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart'
+    show entryTime, jsonObject;
 import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'
@@ -18,6 +21,7 @@ import '../chats/support/compaction_world.dart'
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
+import '../transcripts/support/fixtures.dart';
 import 'support/call_world.dart';
 
 /// One event for you, three uses (S211; shell.md, One event for you):
@@ -31,6 +35,23 @@ void main() {
     /// [agent]'s row on [world]'s rail now.
     ChatListRow rowOf(CallWorld world, AgentView agent) =>
         world.chats.list.rowOf(agent.chatId)!;
+
+    /// The lines of S294's probe (test/contract/kits/README.md) written
+    /// from [from] to [to], each [by] later.
+    List<String> pastedWatchesMoved(
+      DateTime from,
+      DateTime to,
+      Duration by,
+    ) => [
+      for (final line in fixtureLines('claude/pasted_watches.jsonl'))
+        if (jsonObject(line) case final event?)
+          if (entryTime(event['timestamp']) case final written
+              when !written.isBefore(from) && !written.isAfter(to))
+            jsonEncode({
+              ...event,
+              'timestamp': written.add(by).toIso8601String(),
+            }),
+    ];
 
     test(
       'Given the calls running, '
@@ -260,6 +281,46 @@ void main() {
 
           test(
             'then no call is made.',
+            () {
+              expect(made, isEmpty);
+            },
+          );
+
+          test(
+            'then its row\'s news is still its start, and it has no event for you.',
+            () {
+              final row = rowOf(world, agent);
+              expect((row.newsAt, row.forYouAt), (row.createdAt.toUtc(), null));
+            },
+          );
+        },
+      );
+
+      group(
+        'when the turn of the server\'s watch of two lines, which Claude marked as a paste, ends, as S294\'s probe recorded it from 21:39:45.998 to 21:39:47.022, moved to now, hc saying it\'s idle,',
+        () {
+          late List<Call> made;
+
+          setUp(() async {
+            final by = at.difference(
+              DateTime.utc(2026, 12, 1, 21, 39, 45, 998),
+            );
+            await world.write(
+              agent,
+              transcript,
+              pastedWatchesMoved(
+                DateTime.utc(2026, 12, 1, 21, 39, 45, 998),
+                DateTime.utc(2026, 12, 1, 21, 39, 47, 22),
+                by,
+              ),
+              end: DateTime.utc(2026, 12, 1, 21, 39, 47, 22).add(by),
+            );
+            await world.statusOf(agent, 'idle');
+            made = await world.made();
+          });
+
+          test(
+            'then no call is made: the watch\'s turn is Ruddr\'s.',
             () {
               expect(made, isEmpty);
             },
