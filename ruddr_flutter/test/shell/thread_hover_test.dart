@@ -353,7 +353,7 @@ void main() {
   testWidgets(
     'Given Design pages opened again from Sync v2, A context with no window whole in its card, read, in Answered, '
     'when a long reply of yours comes in it, '
-    'then its card keeps its place and its height in every frame.',
+    'then its card keeps its top in every frame, grown to hold it.',
     (tester) async {
       final backend = Threaded.backend();
       await startThreaded(tester, backend);
@@ -372,7 +372,13 @@ void main() {
         () => tester.getRect(cardOf(Threaded.context)),
       );
 
-      expect(drawn.toSet(), {stood});
+      expect(
+        (
+          moved: drawn.where((rect) => rect.top != stood.top).length,
+          grown: drawn.last.height > stood.height,
+        ),
+        (moved: 0, grown: true),
+      );
     },
   );
 

@@ -1170,9 +1170,9 @@ class _PhoneCards extends HookConsumerWidget {
 /// while you're in it, and on the desktop a click anywhere on it focused
 /// folds it, but on its box, a link or an icon ([CardClicks]; patches/c6,
 /// rule 5); [raised] alone, as the pointer rests on it, it rises over the
-/// others. Showing whole, its replies are read, and while it peeks or shows
-/// whole, a reply that comes in changes its dot, never its height (rule
-/// 11).
+/// others. Showing whole, its replies are read, and a reply that comes in
+/// grows it to hold it, the card you rest on or clicked staying where it
+/// stands (L310).
 ///
 /// In the chat's Threads, focusing it opens it in the side panel. Elsewhere,
 /// as in Files' margin (A118), [onFocus] focuses it and [onUnfocus] lets it

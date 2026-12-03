@@ -38,8 +38,9 @@ import 'thread_hover_test.dart' show showThreads;
 // elements' order as one opens; the wheel, or a touchpad, over a thread
 // taller than its room scrolls it alone, over its head too, never the
 // page; Resolved is a filter at the margin's head, and choosing one that
-// doesn't show the thread open folds it; and a reply that comes in while
-// you read changes no card's height or place.
+// doesn't show the thread open folds it; and a reply that comes in grows
+// its card whole, as a click opens it, never moving the card the pointer
+// rests on, nor the one you clicked (L310).
 
 /// Clicks the mouse at [at], once it's there, and lets what that moves
 /// end.
@@ -57,6 +58,16 @@ final n4Answer = PageEntry(
   id: 'n7',
   note: 'n4',
   words: 'And the phone shows it under the sheet.',
+);
+
+/// A long answer of Design pages' agent in A context with no window, after
+/// the reply it had.
+final longAnswer = AgentMessage(
+  id: 'thread:1:m3',
+  at: Threaded.at(15, 55),
+  text: [
+    for (var line = 1; line <= 12; line++) 'Line $line of the answer',
+  ].join('\n'),
 );
 
 /// The margin's filter's All.
@@ -316,39 +327,121 @@ void main() {
         expect(inMargin(find.text('No resolved threads')), findsOneWidget);
       });
 
+      // The owner, 2026-12-02: "When the answer comes, we want the card to
+      // expand as expected, so it is readable" (L310).
       testWidgets(
-        "when n4's card is clicked whole and its agent's reply comes in, "
-        'then its card keeps its height in every frame.',
+        "when n4's card is clicked whole and its agent's answer comes in, "
+        'then its card holds its whole thread, the answer uncut in it.',
         (tester) async {
           await show(tester);
           await tester.tap(n4Card);
           await letPageSettle(tester);
-          final tall = tester.getSize(n4Card).height;
 
-          backend.tellPage(
-            PagesPage.id,
-            AgentPageView(
-              page: PagesPage.id,
-              version: 1,
-              file: PagesPage.file,
-              thread: [
-                PagesPage.note,
-                PagesPage.reply,
-                PagesPage.addIt,
-                PagesPage.n4,
-                PagesPage.n4Reply,
-                n4Answer,
-              ],
-            ),
-          );
+          tellN4(backend, [n4Answer]);
           await deliver(tester);
-          final heights = await eachFrame(
+          await settle(tester);
+
+          expect(shownWhole(tester), (scrolls: false, answerUncut: true));
+        },
+      );
+
+      testWidgets(
+        "when n4's card is clicked whole and its agent's answer comes in, resolving n4, "
+        'then its card holds its whole thread, the answer uncut in it.',
+        (tester) async {
+          await show(tester);
+          await tester.tap(n4Card);
+          await letPageSettle(tester);
+
+          tellN4(backend, [
+            n4Answer,
+            PageEntry(
+              kind: PageEntryKind.resolve,
+              at: DateTime(2026, 11, 6, 14, 31),
+              note: 'n4',
+              upTo: 4,
+            ),
+          ]);
+          await deliver(tester);
+          await settle(tester);
+
+          expect(shownWhole(tester), (scrolls: false, answerUncut: true));
+        },
+      );
+
+      testWidgets(
+        "when n4's card is clicked whole, its agent's answer comes in, and its card is clicked folded and whole again, "
+        'then it stands as tall as the answer left it, its thread where it was.',
+        (tester) async {
+          await show(tester);
+          await tester.tap(n4Card);
+          await letPageSettle(tester);
+          tellN4(backend, [n4Answer]);
+          await deliver(tester);
+          await settle(tester);
+          final answered = (
+            tall: tester.getSize(n4Card).height,
+            at: n4Thread(tester).position.pixels,
+          );
+
+          await tester.tap(n4Head);
+          await tester.pump(kDoubleTapTimeout);
+          await letPageSettle(tester);
+          await tester.tap(n4Card);
+          await letPageSettle(tester);
+
+          expect((
+            tall: tester.getSize(n4Card).height,
+            at: n4Thread(tester).position.pixels,
+          ), answered);
+        },
+      );
+
+      // "What we don't want is it pushing off of the screen a card that my
+      // mouse is on or I have clicked" (the owner, 2026-12-02).
+      testWidgets(
+        "when n4's card is clicked whole, the pointer rests on n1's card under it, and n4's agent's answer comes in, "
+        "then n1's card stays where it stood in every frame.",
+        (tester) async {
+          await show(tester);
+          await tester.tap(n4Card);
+          await letPageSettle(tester);
+          await restOn(tester, n1Card);
+          await settle(tester);
+          final stood = tester.getTopLeft(n1Card);
+
+          tellN4(backend, [n4Answer]);
+          await deliver(tester);
+          final drawn = await eachFrame(
             tester,
             motionLimit,
-            () => tester.getSize(n4Card).height,
+            () => tester.getTopLeft(n1Card),
           );
 
-          expect(heights.toSet(), {tall});
+          expect(drawn.toSet(), {stood});
+        },
+      );
+
+      testWidgets(
+        "when n4's card is clicked whole, the pointer staying on it, and its agent's answer comes in, "
+        'then its top stays where it stood in every frame.',
+        (tester) async {
+          await show(tester);
+          final mouse = await mouseIn(tester);
+          await clickAt(tester, mouse, tester.getCenter(n4Card));
+          await tester.pump(kDoubleTapTimeout);
+          await settle(tester);
+          final stood = tester.getTopLeft(n4Card);
+
+          tellN4(backend, [n4Answer]);
+          await deliver(tester);
+          final drawn = await eachFrame(
+            tester,
+            motionLimit,
+            () => tester.getTopLeft(n4Card),
+          );
+
+          expect(drawn.toSet(), {stood});
         },
       );
     },
@@ -526,6 +619,91 @@ void main() {
   );
 
   group("Given Design pages' threads in the panel, on the desktop,", () {
+    testWidgets(
+      "when Done until Clear all's card is clicked whole and a long answer of its agent's comes in A context with no window, above it, "
+      "then Done until Clear all's card stays where it stood in every frame.",
+      (tester) async {
+        final backend = Threaded.backend();
+        await showThreads(tester, backend);
+        await tester.tap(cardOf(Threaded.done));
+        await settle(tester);
+        final stood = tester.getTopLeft(cardOf(Threaded.done));
+
+        backend
+          ..tellThread(Threaded.contextReplied)
+          ..writeToThread(Threaded.context.id, [longAnswer]);
+        await deliver(tester);
+        final drawn = await eachFrame(
+          tester,
+          motionLimit,
+          () => tester.getTopLeft(cardOf(Threaded.done)),
+        );
+
+        expect(drawn.toSet(), {stood});
+      },
+    );
+
+    // Nothing under the card you clicked or rest on moves as a card above it
+    // grows, and no gap opens under it (L310, round 1).
+    testWidgets(
+      "when Done until Clear all's card is clicked whole and a long answer of its agent's comes in A context with no window, above it, "
+      "then it and Pause beside the name's card, under it, stay where they stood in every frame.",
+      (tester) async {
+        final backend = Threaded.backend();
+        await showThreads(tester, backend);
+        await tester.tap(cardOf(Threaded.done));
+        await settle(tester);
+        final stood = (
+          done: tester.getTopLeft(cardOf(Threaded.done)).dy,
+          pause: tester.getTopLeft(cardOf(Threaded.pause)).dy,
+        );
+
+        backend
+          ..tellThread(Threaded.contextReplied)
+          ..writeToThread(Threaded.context.id, [longAnswer]);
+        await deliver(tester);
+        final drawn = await eachFrame(
+          tester,
+          motionLimit,
+          () => (
+            done: tester.getTopLeft(cardOf(Threaded.done)).dy,
+            pause: tester.getTopLeft(cardOf(Threaded.pause)).dy,
+          ),
+        );
+
+        expect(drawn.toSet(), {stood});
+      },
+    );
+
+    testWidgets(
+      "when the pointer rests on Done until Clear all's card and a long answer of its agent's comes in A context with no window, above it, "
+      "then it and Pause beside the name's card, under it, stay where they stood in every frame.",
+      (tester) async {
+        final backend = Threaded.backend();
+        await showThreads(tester, backend);
+        await restOn(tester, cardOf(Threaded.done));
+        final stood = (
+          done: tester.getTopLeft(cardOf(Threaded.done)).dy,
+          pause: tester.getTopLeft(cardOf(Threaded.pause)).dy,
+        );
+
+        backend
+          ..tellThread(Threaded.contextReplied)
+          ..writeToThread(Threaded.context.id, [longAnswer]);
+        await deliver(tester);
+        final drawn = await eachFrame(
+          tester,
+          motionLimit,
+          () => (
+            done: tester.getTopLeft(cardOf(Threaded.done)).dy,
+            pause: tester.getTopLeft(cardOf(Threaded.pause)).dy,
+          ),
+        );
+
+        expect(drawn.toSet(), {stood});
+      },
+    );
+
     testWidgets(
       'when its Resolved is chosen, '
       'then its four resolved threads stand under no head, the latest first.',
@@ -772,3 +950,39 @@ ScrollableState n4Thread(WidgetTester tester) => tester.state(
     matching: find.byType(Scrollable),
   ),
 );
+
+/// Tells the page's view with n4's thread grown by [after], past its reply,
+/// as the server tells it once n4's agent answers.
+void tellN4(FakeBackend backend, List<PageEntry> after) => backend.tellPage(
+  PagesPage.id,
+  AgentPageView(
+    page: PagesPage.id,
+    version: 1,
+    file: PagesPage.file,
+    thread: [
+      PagesPage.note,
+      PagesPage.reply,
+      PagesPage.addIt,
+      PagesPage.n4,
+      PagesPage.n4Reply,
+      ...after,
+    ],
+  ),
+);
+
+/// Whether n4's card's thread scrolls, rather than standing whole in it,
+/// and whether [n4Answer]'s words show uncut in its card.
+({bool scrolls, bool answerUncut}) shownWhole(WidgetTester tester) {
+  final thread = n4Thread(tester).position;
+  final answer = find
+      .descendant(
+        of: n4Card,
+        matching: find.textContaining(n4Answer.words!, findRichText: true),
+      )
+      .last;
+  final drawn = tester.getRect(answer);
+  return (
+    scrolls: thread.maxScrollExtent > thread.minScrollExtent,
+    answerUncut: uncutOf(tester, answer).intersect(drawn) == drawn,
+  );
+}

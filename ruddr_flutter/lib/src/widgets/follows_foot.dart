@@ -29,10 +29,10 @@ bool atFoot(ScrollMetrics metrics) => metrics.axisDirection == AxisDirection.up
 /// off it; scrolled up, the view stays where you are. What settles in as it
 /// opens, before anything came in, leaves it at its top, where it opened.
 /// In a phone's sheet that pulls up, it hands the sheet its pulls as the
-/// sheet's list does ([SheetPulls]; A96). With [holdsHeight], as a margin's
-/// card you read does, what comes in once it stands changes nothing of its
-/// height: it comes under its scroll, which follows it only at the foot
-/// (patches/c6, rule 11).
+/// sheet's list does ([SheetPulls]; A96). As tall as what it holds, within
+/// its room, it grows as something comes in, as tall as it opens with it,
+/// so that what came is read in it (the owner, 2026-12-02, L310); the
+/// margin keeps the card you rest on or clicked where it stands.
 ///
 /// Away from its foot, it shows the chat's To the latest at its foot's
 /// right ([JumpButton]; chat.md, *Scrolled up*): once the view has left the
@@ -49,12 +49,8 @@ class FollowsFoot extends StatefulWidget {
     this.calls = const {},
     this.padding,
     this.opensAtFoot = false,
-    this.holdsHeight = false,
     required this.child,
   });
-
-  /// Whether, once something comes in, it keeps the height it stood at.
-  final bool holdsHeight;
 
   /// How many entries its thread holds. Once that changes, it follows its
   /// foot from a view the thread doesn't fill yet too, as what came in
@@ -109,11 +105,6 @@ class _FollowsFootState extends State<FollowsFoot> {
   var _glideTo = 0.0;
   Future<void>? _glide;
 
-  /// How tall it stood as it last laid out, and the height it holds once
-  /// something came in, [FollowsFoot.holdsHeight].
-  double? _stood;
-  double? _held;
-
   late final _physics = _FootPhysics(() => _cameIn);
 
   /// The sheet it's in, and the scroll that hands it its pulls.
@@ -137,18 +128,7 @@ class _FollowsFootState extends State<FollowsFoot> {
   @override
   void didUpdateWidget(FollowsFoot oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.entries != oldWidget.entries) {
-      _cameIn = true;
-      // Only what comes in once it holds and shows something, never what
-      // it shows as it begins to, nor its first entries coming.
-      if (widget.holdsHeight &&
-          oldWidget.holdsHeight &&
-          oldWidget.entries > 0 &&
-          (_stood ?? 0) > 0) {
-        _held ??= _stood;
-      }
-    }
-    if (!widget.holdsHeight) _held = null;
+    if (widget.entries != oldWidget.entries) _cameIn = true;
   }
 
   @override
@@ -288,96 +268,33 @@ class _FollowsFootState extends State<FollowsFoot> {
         ),
       ),
     );
-    return _HeldHeight(
-      held: _held,
-      onLaid: (height) => _stood = height,
-      // Always in its stack, so that its view stays the one it was as To
-      // the latest comes, its place where you scrolled.
-      child: Stack(
-        fit: StackFit.passthrough,
-        children: [
-          view,
-          // At its foot's right, over what it holds, as the chat's waits
-          // over its composer (the chat page's `.jumps`); built once it
-          // first shows, fading as it comes and goes from then on.
-          if (_built)
-            Positioned(
-              right: _jumpInset,
-              bottom: _jumpInset,
-              child: JumpButton(
-                glyph: Glyphs.chevronsDown,
-                label: 'To the latest',
-                shown: shown,
-                dot: news,
-                onPressed: () => unawaited(_toTheLatest()),
-              ),
+    // Always in its stack, so that its view stays the one it was as To the
+    // latest comes, its place where you scrolled.
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        view,
+        // At its foot's right, over what it holds, as the chat's waits
+        // over its composer (the chat page's `.jumps`); built once it
+        // first shows, fading as it comes and goes from then on.
+        if (_built)
+          Positioned(
+            right: _jumpInset,
+            bottom: _jumpInset,
+            child: JumpButton(
+              glyph: Glyphs.chevronsDown,
+              label: 'To the latest',
+              shown: shown,
+              dot: news,
+              onPressed: () => unawaited(_toTheLatest()),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 
   /// How far in from its foot and its side To the latest stands.
   static const _jumpInset = 8.0;
-}
-
-/// [child], at most [held] tall when given, telling how tall it was laid
-/// out each time, [onLaid].
-class _HeldHeight extends SingleChildRenderObjectWidget {
-  const _HeldHeight({
-    required this.held,
-    required this.onLaid,
-    required super.child,
-  });
-
-  final double? held;
-  final ValueChanged<double> onLaid;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderHeldHeight(held, onLaid);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderHeldHeight renderObject,
-  ) {
-    renderObject
-      ..held = held
-      ..onLaid = onLaid;
-  }
-}
-
-class _RenderHeldHeight extends RenderProxyBox {
-  _RenderHeldHeight(this._held, this.onLaid);
-
-  double? _held;
-  set held(double? held) {
-    if (held == _held) return;
-    _held = held;
-    markNeedsLayout();
-  }
-
-  ValueChanged<double> onLaid;
-
-  @override
-  void performLayout() {
-    final held = _held;
-    final child = this.child!;
-    child.layout(
-      held == null
-          ? constraints
-          : constraints.copyWith(
-              maxHeight: math.max(
-                constraints.minHeight,
-                math.min(constraints.maxHeight, held),
-              ),
-            ),
-      parentUsesSize: true,
-    );
-    size = constraints.constrain(child.size);
-    onLaid(size.height);
-  }
 }
 
 /// The platform's scrolling, which, at the foot as what's in the view or the

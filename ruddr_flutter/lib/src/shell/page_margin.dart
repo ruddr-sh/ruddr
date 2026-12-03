@@ -1005,8 +1005,8 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
 /// read as it came whole, each version that answered it, and a field to
 /// answer while it [answers], as it shows rested on too, but for that field
 /// (L116: one card, never a second layout; L127). Showing whole, its
-/// replies are read, and a reply that comes in meanwhile changes its dot,
-/// never its height (patches/c6, rule 11). Focused, it stands out in its
+/// replies are read, and a reply that comes in meanwhile grows it to hold
+/// it, as your click opens it (L310). Focused, it stands out in its
 /// ring; [raised] alone, as the pointer rests on it, its shadow rises over
 /// the others, the cards beside it sliding aside as it opens (L113). A
 /// click anywhere on it calls [onFocus], and anywhere on it focused, on the

@@ -425,6 +425,71 @@ typedef _Folding = ({
   Map<String, Rect> stood,
 });
 
+/// Where the card you clicked, the one whole, stood as the margin last laid
+/// it out with none anchored under the pointer ([at]): its [key], where
+/// the rule put it, [laid], the [level] its element stood at then, null for
+/// one the page doesn't show, and the cards in their order, [keys]. While
+/// its element and the cards stay as they were, it stays where it stood, as
+/// one under the pointer does, and a card that grows around it, as an
+/// answer comes, grows away from it, the cards counted at the heights,
+/// [fit], they had as it was anchored, as the pointer's anchor counts them,
+/// so that nothing under it moves for what grew above it (the owner, 2026-12-02: "What we don't
+/// want is it pushing off of the screen a card that my mouse is on or I
+/// have clicked"; L310).
+///
+/// Once it has opened, a glide's time after it became whole and laid as
+/// tall twice running, its key is [stood]: an answer that grows it then,
+/// the pointer on it or not, grows it down from its top, within the room
+/// under it, its thread following its foot, rather than rising to fit, as
+/// it does as it opens (L310).
+class _Clicked {
+  ({
+    String key,
+    Rect laid,
+    double? level,
+    List<String> keys,
+    Map<String, double> fit,
+  })?
+  at;
+  String? stood;
+
+  /// The card whose opening glide's time has passed, and the one whole as
+  /// the margin last laid it out, with how tall.
+  String? _opened;
+  ({String key, double tall})? _last;
+  Timer? _opening;
+
+  /// [key]'s card became whole, or none is; one whole from the start
+  /// stands at once.
+  void opened(String? key, Duration glide) {
+    _opening?.cancel();
+    stood = null;
+    _opened = null;
+    if (key == null) return;
+    if (glide == Duration.zero) {
+      stood = _opened = key;
+      return;
+    }
+    _opening = Timer(glide, () => _opened = key);
+  }
+
+  /// The card whole, [key], was laid [tall]: once its glide's time has
+  /// passed, it stands as it lays out as tall as it did last.
+  void laid(String? key, double? tall) {
+    final last = _last;
+    if (key != null &&
+        key == _opened &&
+        last != null &&
+        last.key == key &&
+        last.tall == tall) {
+      stood = key;
+    }
+    _last = key == null || tall == null ? null : (key: key, tall: tall);
+  }
+
+  void dispose() => _opening?.cancel();
+}
+
 class _MarginCardsState extends State<MarginCards>
     with TickerProviderStateMixin {
   /// How far each pile has stepped from the cards nearest the view, a
@@ -445,6 +510,8 @@ class _MarginCardsState extends State<MarginCards>
   void initState() {
     super.initState();
     _piles.addListener(_toldRows);
+    // One whole as the margin comes stands whole from the start.
+    _clicked.opened(widget.whole, Duration.zero);
   }
 
   /// The glide of every card to where the rule puts it, once what it goes
@@ -486,6 +553,10 @@ class _MarginCardsState extends State<MarginCards>
   /// Where the rule puts each card, as the margin last laid them out,
   /// before any glide there.
   final _laid = <String, Rect>{};
+
+  /// Where the card you clicked stood as the margin last laid it out, with
+  /// none anchored under the pointer.
+  final _clicked = _Clicked();
 
   @override
   void didChangeDependencies() {
@@ -529,6 +600,9 @@ class _MarginCardsState extends State<MarginCards>
     if (oldWidget.whole case final folded? when folded != widget.whole) {
       _foldPeek(folded);
     }
+    if (widget.whole != oldWidget.whole) {
+      _clicked.opened(widget.whole, _moving.duration ?? Duration.zero);
+    }
     if (widget.whole case final opened? when opened != oldWidget.whole) {
       if (widget.onLevel != null &&
           !widget.pinned.contains(opened) &&
@@ -555,6 +629,7 @@ class _MarginCardsState extends State<MarginCards>
   void dispose() {
     _rest?.cancel();
     _levelling?.cancel();
+    _clicked.dispose();
     _moving.dispose();
     _topPile.dispose();
     _footPile.dispose();
@@ -962,6 +1037,7 @@ class _MarginCardsState extends State<MarginCards>
                   folding: _folding,
                   fit: _fit,
                   laid: _laid,
+                  clicked: _clicked,
                 ),
                 children: children,
               ),
@@ -1436,8 +1512,8 @@ class MarginThreadCard extends StatelessWidget {
 /// rules ([FollowsFoot]), opening at their foot and following what comes in
 /// there, holding still while you read up, To the latest marking what came
 /// that [calls] counts (threads.md, *One core*; L69; L171). Whole, it takes
-/// the room the margin gives it, and once it stands, a reply that comes
-/// changes its dot, never its height ([holdsHeight]; patches/c6, rule 11).
+/// the room the margin gives it, and a reply that comes grows it to hold
+/// it, as your click opens it (the owner, 2026-12-02; L310).
 /// Not [whole], it shows its first entry and its last, those between folded
 /// under N more ([MoreRow]), whose click is [onMore], and takes at most half
 /// the room the margin gives it, so that it stands under its group's head
@@ -1520,7 +1596,6 @@ class ThreadCardBody extends StatelessWidget {
             entries: entries.length,
             calls: calls,
             opensAtFoot: opensAtFoot,
-            holdsHeight: whole,
             padding: EdgeInsets.fromLTRB(left, _gap, right, _gap),
             // It rests on its newest entry as the chat does, so that what
             // comes at its foot opens there (motion.md, *The thread*).
@@ -2072,6 +2147,7 @@ class _MarginLayout extends MultiChildLayoutDelegate {
     required this.folding,
     required this.fit,
     required this.laid,
+    required this.clicked,
     this.whole,
     this.held = const {},
   }) : super(
@@ -2119,6 +2195,10 @@ class _MarginLayout extends MultiChildLayoutDelegate {
   /// lays out.
   final Map<String, Rect> laid;
 
+  /// Where the card [whole] stood as it last laid out with no card
+  /// [anchor]ed, written as it lays out.
+  final _Clicked clicked;
+
   final List<String> keys;
   final Set<String> pinned;
   final double? composerTop;
@@ -2147,11 +2227,32 @@ class _MarginLayout extends MultiChildLayoutDelegate {
       maxWidth: width,
       maxHeight: math.max(0, foot - _top),
     );
+    final clickedAnchor = this.anchor == null ? _clickedAnchor() : null;
+    final anchor = this.anchor ?? clickedAnchor;
+    // The card that stood whole, anchored open, grows down from its top,
+    // within the room under it, but never shorter than it stood (L310).
+    final grows = switch (anchor) {
+      (:final key, :final opened?, :final tall, top: _, pointer: _)
+          when key == clicked.stood && opened >= _top =>
+        (key: key, room: math.max(foot - opened, tall)),
+      _ => null,
+    };
     final sizes = {
       for (final key in keys)
-        if (hasChild(key)) key: layoutChild(key, constraints),
+        if (hasChild(key))
+          key: layoutChild(
+            key,
+            key == grows?.key
+                ? constraints.copyWith(
+                    maxHeight: math.min(constraints.maxHeight, grows!.room),
+                  )
+                : constraints,
+          ),
     };
-    final counted = fit ?? const {};
+    // Anchored, the cards count at the heights they had as it was anchored,
+    // so that what grows above the anchor moves no card under it.
+    final counted =
+        fit ?? (clickedAnchor == null ? null : clicked.at?.fit) ?? const {};
     double fits(String key) => counted[key] ?? sizes[key]!.height;
     final settled = _settled(sizes, foot, size.width, fits);
     final (:laid, :told, :atOnce) = switch (anchor) {
@@ -2190,6 +2291,23 @@ class _MarginLayout extends MultiChildLayoutDelegate {
       positionChild(key, at);
       drawn[key] = at & rect.size;
     }
+    clicked.laid(whole, laid[whole]?.height);
+    clicked.at = switch (whole) {
+      final key? when this.anchor == null && laid[key] != null => (
+        key: key,
+        laid: laid[key]!,
+        level: _levelOf(key),
+        keys: keys,
+        fit: switch ((clickedAnchor, clicked.at)) {
+          (_?, final at?) => at.fit,
+          _ => {
+            for (final MapEntry(:key, value: size) in sizes.entries)
+              key: size.height,
+          },
+        },
+      ),
+      _ => null,
+    };
     // Read as the line paints and as the piles' cards are cut, after this
     // layout.
     if (!mapEquals(drawn, cards.value)) cards.value = drawn;
@@ -2198,6 +2316,33 @@ class _MarginLayout extends MultiChildLayoutDelegate {
       ..clear()
       ..addAll(laid);
   }
+
+  /// The card you clicked, [whole], anchored where it stood as the margin
+  /// last laid it out, opened there, so that it grows down from its top, as
+  /// one opened under the pointer does: while its element stands where it
+  /// stood and the cards are the same, in the same order; none else, as
+  /// once the page scrolled, when it follows its element ([_Clicked]).
+  _Anchor? _clickedAnchor() {
+    final key = whole;
+    final stood = clicked.at;
+    if (key == null || stood == null || stood.key != key) return null;
+    if (stood.level != _levelOf(key) || !listEquals(stood.keys, keys)) {
+      return null;
+    }
+    final top = stood.laid.top;
+    return (
+      key: key,
+      top: top,
+      tall: stood.laid.height,
+      pointer: top,
+      opened: top,
+    );
+  }
+
+  /// Where [key]'s element stands down the margin; null for one the page
+  /// doesn't show, or not found.
+  double? _levelOf(String key) =>
+      pinned.contains(key) ? null : elementOf(key)?.top;
 
   /// The cards in their order and their piles, each as near its element as
   /// it can be, with none anchored: the places the rule gives them. What
