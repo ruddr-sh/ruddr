@@ -2866,8 +2866,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         review != null && ref.watch(pageViewProvider(widget.page)).hasValue;
     if (ready && (place.goes != _wentFor || widget.goes != _pageWentFor)) {
       final byPlace = place.goes != _wentFor;
-      // The code opening on the change in front of you goes to none.
-      final opening = _wentFor < 0;
+      // The code opening on the change in front of you goes to none: the
+      // review's own open, and a file's, a commit's or a lens's, which
+      // name no change, land on their first change left quietly, its gold
+      // bar marking it (review/p4 A; L284). Going to a change pulses it.
+      final opening = _wentFor < 0 || place.at == null;
       _wentFor = place.goes;
       _pageWentFor = widget.goes;
       WidgetsBinding.instance.addPostFrameCallback((_) {

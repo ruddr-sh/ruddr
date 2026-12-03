@@ -16,7 +16,7 @@ import '../support/review_fixtures.dart';
 import '../support/review_lists.dart' show reviewCommitOf;
 import '../support/reviews.dart';
 import '../support/system.dart';
-import 'review_code_test.dart' show keepFirst, pickFirst;
+import 'review_code_test.dart' show keepFirst, pickFirst, testFirst;
 import 'team_review_test.dart' show added, openTeamReview;
 
 // The review's details as page 4 drew them (A136; review-speed/p1 (6)): a
@@ -451,6 +451,66 @@ void main() {
       );
 
       expect(flashes, everyElement(0));
+    },
+  );
+
+  group(
+    "Given the picker's review given the window, none of its changes marked, its first change in front of you as the review opens,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = ReviewPage.backend());
+
+      testWidgets(
+        "when the picker's test is opened from the list and the frames pass as the code goes there, "
+        "then the code shows the test's first change, and its first line never flashes.",
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+
+          await tester.tap(inReviewList(find.text('picker_test.dart')));
+          final flashes = await flashesAsFramesPass(
+            tester,
+            testFirst,
+            frames: 16,
+            step: Motion.full.short ~/ 4,
+          );
+
+          expect(
+            (
+              shown: flashes.last != null,
+              flashed: flashes.any((flash) => (flash ?? 0) > 0),
+            ),
+            (shown: true, flashed: false),
+          );
+        },
+      );
+
+      testWidgets(
+        "when the picker's test and after it the picker are opened from the list, The change after is clicked, and the frames pass as the code goes on, "
+        "then the picker's second change's first line flashes once as the code lands and settles to no flash.",
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await tester.tap(inReviewList(find.text('picker_test.dart')));
+          await letPageSettle(tester);
+          await tester.tap(inReviewList(find.text('picker.dart')));
+          await letPageSettle(tester);
+
+          await tester.tap(inReview(find.bySemanticsLabel('The change after')));
+          final flashes = await flashesAsFramesPass(
+            tester,
+            keepFirst,
+            frames: 16,
+            step: Motion.full.short ~/ 4,
+          );
+
+          expect(
+            (once: flashesOnce(flashes), last: flashes.last),
+            (once: true, last: 0.0),
+          );
+        },
+      );
     },
   );
 
