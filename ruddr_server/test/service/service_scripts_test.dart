@@ -1926,6 +1926,79 @@ exec /usr/bin/mv "$@"
   );
 
   group(
+    "Given a service installed from a bundle whose reviewer names gpt-6.2-astra at xhigh, unedited since, and the checkout's reviewer, which names no model,",
+    () {
+      late _Scripts scripts;
+      late String newer;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'reviewer unedited');
+        scripts.shipRole('reviewer', _reviewerOnAstra);
+        await scripts.buildBundle('${scripts.root}/first');
+        await scripts.install('${scripts.root}/first');
+        scripts.shipRole('reviewer', _shippedReviewer);
+        newer = '${scripts.root}/newer';
+        await scripts.buildBundle(newer);
+      });
+
+      group("when the checkout's bundle is installed,", () {
+        late ProcessResult installed;
+
+        setUpAll(() async {
+          installed = await scripts.install(newer);
+        });
+
+        test("then your reviewer is the checkout's, with no model.", () {
+          final reviewer = File(
+            '${scripts.serviceDir}/roles/reviewer.md',
+          ).readAsStringSync();
+
+          expect(installed.exitCode, 0, reason: '${installed.stderr}');
+          expect(reviewer, _shippedReviewer);
+          expect(reviewer, isNot(contains('model:')));
+        });
+      });
+    },
+  );
+
+  group(
+    "Given a service installed from a bundle whose reviewer names gpt-6.2-astra at xhigh, your reviewer edited since to name gpt-6-astra, and the checkout's reviewer, which names no model,",
+    () {
+      late _Scripts scripts;
+      late String newer;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'reviewer edited');
+        scripts.shipRole('reviewer', _reviewerOnAstra);
+        await scripts.buildBundle('${scripts.root}/first');
+        await scripts.install('${scripts.root}/first');
+        File(
+          '${scripts.serviceDir}/roles/reviewer.md',
+        ).writeAsStringSync(_yourReviewer);
+        scripts.shipRole('reviewer', _shippedReviewer);
+        newer = '${scripts.root}/newer';
+        await scripts.buildBundle(newer);
+      });
+
+      group("when the checkout's bundle is installed,", () {
+        late ProcessResult installed;
+
+        setUpAll(() async {
+          installed = await scripts.install(newer);
+        });
+
+        test('then your reviewer stays as you edited it, on gpt-6-astra.', () {
+          expect(installed.exitCode, 0, reason: '${installed.stderr}');
+          expect(
+            File('${scripts.serviceDir}/roles/reviewer.md').readAsStringSync(),
+            _yourReviewer,
+          );
+        });
+      });
+    },
+  );
+
+  group(
     'Given a service installed from a bundle that ships coordinator 1 and reviewer 1, then an install of coordinator 2 and reviewer 2 whose copy of the reviewer failed, and a bundle that ships coordinator 3 and reviewer 3,',
     () {
       late _Scripts scripts;
@@ -4358,3 +4431,17 @@ exec /usr/bin/cp "$@"
     await Process.run('chmod', ['755', path]);
   }
 }
+
+/// The reviewer role as Ruddr shipped it until L275: on gpt-6.2-astra at
+/// xhigh.
+const _reviewerOnAstra =
+    '---\nagent: codex\nmodel: gpt-6.2-astra\neffort: xhigh\n---\n'
+    'You review the change named below.\n';
+
+/// Your reviewer, edited from the one shipped to run on gpt-6-astra.
+const _yourReviewer =
+    '---\nagent: codex\nmodel: gpt-6-astra\neffort: xhigh\n---\n'
+    'You review the change named below.\n';
+
+/// The reviewer role as the checkout ships it, in `roles/`.
+final _shippedReviewer = File('roles/reviewer.md').readAsStringSync();
