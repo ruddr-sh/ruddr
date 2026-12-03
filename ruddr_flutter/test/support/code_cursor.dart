@@ -419,12 +419,17 @@ Future<void> dragWords(
   await letPageSettle(tester);
 }
 
-/// Scrolls the wheel [count] notches down at [at], a frame apart, and
-/// waits out the glide.
-Future<void> scrollNotches(WidgetTester tester, Offset at, int count) async {
+/// Scrolls the wheel [count] notches down at [at], or [up], a frame
+/// apart, and waits out the glide.
+Future<void> scrollNotches(
+  WidgetTester tester,
+  Offset at,
+  int count, {
+  bool up = false,
+}) async {
   for (var notch = 0; notch < count; notch++) {
     tester.binding.handlePointerEvent(
-      PointerScrollEvent(position: at, scrollDelta: const Offset(0, 21)),
+      PointerScrollEvent(position: at, scrollDelta: Offset(0, up ? -21 : 21)),
     );
     await tester.pump(const Duration(milliseconds: 16));
   }

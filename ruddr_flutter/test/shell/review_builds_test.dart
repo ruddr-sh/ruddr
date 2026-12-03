@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show CodeSide;
+import 'package:ruddr_flutter/src/shell/on_its_way.dart' show WaitsFor;
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -13,6 +14,7 @@ import '../support/system.dart' show setReducedMotion;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import 'rail_glide_test.dart' show writeLines;
 import 'review_code_test.dart' show pickBox;
 import 'review_fold_test.dart' show theFold;
 import 'review_language_test.dart' show line42, openPicker;
@@ -254,6 +256,38 @@ void main() {
       );
     },
   );
+
+  testWidgets('Given the review docked beside Design pages, '
+      "when Design pages' agent writes three lines 600 ms apart, "
+      'then neither the review nor its wait builds for any of them.', (
+    tester,
+  ) async {
+    final backend = ReviewPage.backend();
+    await startWithReview(tester, backend);
+    await openReviewDocked(tester);
+
+    late List<WaitsFor> waits;
+    final review = await buildsOf<ReviewPane>(() async {
+      waits = await builtOf<WaitsFor>(
+        () => writeLines(
+          tester,
+          backend,
+          ReviewPage.chat.id,
+          lines: const ['Reading.', 'Testing.', 'Done.'],
+          apart: const Duration(milliseconds: 600),
+        ),
+      );
+    });
+    final itsWait = tester.widget<WaitsFor>(inReview(find.byType(WaitsFor)));
+
+    expect(
+      (
+        review: review,
+        wait: waits.where((each) => identical(each, itsWait)).length,
+      ),
+      (review: 0, wait: 0),
+    );
+  });
 }
 
 /// How many of the code's lines its view holds, with the room Flutter's

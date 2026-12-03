@@ -1391,6 +1391,44 @@ class Review implements ReviewHead {
         : (base: folder.base, head: folder.at);
   }
 
+  /// It with each of [before]'s files it holds the same in its place, and
+  /// [before]'s list of them while it holds them all: each snapshot and
+  /// head the server sends brings its files anew, and what the window
+  /// keeps by a file, as the colours its grammar read ([ChangesGrammar])
+  /// and the rows drawn of its lines, stands for the same file in the next
+  /// (A211). Sent with [sent], the files [before] was made from, as a
+  /// file's code comes with the list the server kept, it takes [before]'s
+  /// at once, compared already.
+  Review keepingFilesOf(Review? before, {List<ReviewFile>? sent}) {
+    if (before == null || identical(before, this)) return this;
+    if (identical(this.files, sent)) {
+      return identical(this.files, before.files)
+          ? this
+          : _with(files: before.files);
+    }
+    final had = {for (final file in before.files) file.path: file};
+    var kept = false;
+    final files = <ReviewFile>[];
+    for (final file in this.files) {
+      final was = had[file.path];
+      if (was != null && !identical(was, file) && was == file) {
+        kept = true;
+        files.add(was);
+      } else {
+        files.add(file);
+      }
+    }
+    if (!kept) return this;
+    // All of them, in the same order, as the list before them.
+    final all =
+        files.length == before.files.length &&
+        [
+          for (final (at, file) in files.indexed)
+            identical(file, before.files[at]),
+        ].every((same) => same);
+    return _with(files: all ? before.files : List.unmodifiable(files));
+  }
+
   /// It, read again, with the code [before] had while its base and head
   /// are the same, as a snapshot after a drop gives it, and the texts it
   /// had of the blobs its files still name; and the changes' lines and the

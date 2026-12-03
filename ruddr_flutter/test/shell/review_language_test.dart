@@ -13,14 +13,17 @@ import 'package:ruddr_flutter/src/model/review.dart'
         ReviewChange,
         ReviewFile,
         ReviewFileCode,
+        ReviewFileStatus,
         ReviewLine,
         ReviewLineKind;
-import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewHeadRow;
+import 'package:ruddr_flutter/src/shell/review_code.dart'
+    show ReviewHeadRow, ReviewLineRow;
 import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
 import 'package:ruddr_flutter/src/theme/highlight.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 
+import '../support/builds.dart';
 import '../support/code_cursor.dart' show pathBarIn;
 import '../support/captures.dart' show desktopDrawing;
 import '../support/motion.dart';
@@ -1246,6 +1249,68 @@ void main() {
       expect(
         (scrolls: scrolls > 0, inside: foot <= desktopDrawing.height),
         (scrolls: true, inside: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the review given the window, the picker picked, its lines coloured as Dart's grammar and its language read them, "
+    "when the server sends the review again with a file more, the picker's anew and the same, and the grammars' thread answers, "
+    "then the file more shows in its list, and none of the picker's lines builds again.",
+    (tester) async {
+      final backend = ReviewPage.backend(
+        review: ReviewPage.reviewOf().withCode(
+          ReviewPage.picker,
+          ReviewPage.pickerCode,
+        ),
+      );
+      await openPicker(tester, backend);
+      await codeThreadAnswered(tester);
+      await letPageSettle(tester);
+
+      final built = await buildsOf<ReviewLineRow>(() async {
+        backend.tellReview(
+          ReviewPage.reviewOf(
+            files: [
+              for (final file in ReviewPage.reviewOf().files)
+                file.withChanges(file.changes),
+              const ReviewFile(
+                path: ReviewPage.modelPicker,
+                status: ReviewFileStatus.added,
+                changes: [
+                  ReviewChange(
+                    id: 'c9',
+                    newStart: 1,
+                    newCount: 1,
+                    lines: [
+                      ReviewLine(
+                        kind: ReviewLineKind.added,
+                        newLine: 1,
+                        text: "import 'picker.dart';",
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ).withCode(ReviewPage.picker, ReviewPage.pickerCode),
+        );
+        await tester.pump();
+        await codeThreadAnswered(tester);
+        await letPageSettle(tester);
+      });
+
+      expect(
+        (
+          added: inReviewList(find.text('model_picker.dart')).evaluate().length,
+          coloured: colourOf(tester, codeTextOf(line12), 'final'),
+          built: built,
+        ),
+        (
+          added: 1,
+          coloured: codeColorOf(CodeKind.keyword, paletteOf(tester)),
+          built: 0,
+        ),
       );
     },
   );

@@ -5434,13 +5434,23 @@ class FakeBackend implements Backend {
     if (!sendsTexts || review == null) return;
     final file = review.fileAt(path);
     if (file == null || file.binary || file.folded) return;
-    final texts = {
-      for (final side in CodeSide.values)
-        if (_reviewFiles[(page, _pathAt(file, side), side)] case final lines?)
-          _blobOf(_pathAt(file, side), side): lines.join('\n'),
-    };
+    // Its texts joined only once, as the server reads a blob once: the
+    // code tells each file shown as each of its rows is built (A211).
     final sent = _textsSent[page] ??= {};
-    if (texts.keys.every(sent.containsKey)) return;
+    final sides = [
+      for (final side in CodeSide.values)
+        if (_reviewFiles.containsKey((page, _pathAt(file, side), side))) side,
+    ];
+    if (sides.every(
+      (side) => sent.containsKey(_blobOf(_pathAt(file, side), side)),
+    )) {
+      return;
+    }
+    final texts = {
+      for (final side in sides)
+        _blobOf(_pathAt(file, side), side):
+            _reviewFiles[(page, _pathAt(file, side), side)]!.join('\n'),
+    };
     Future<void> give() async {
       await reviewTextsHeld;
       sent.addAll(texts);
@@ -5600,6 +5610,12 @@ class FakeBackend implements Backend {
   /// server's snapshot of it comes.
   Future<void>? reviewsHeld;
 
+  /// Each review's lists of files sent naming their blobs, by the list each
+  /// was sent for: a review told again with the same files, as one whose
+  /// code came, is sent with the same, as the server keeps its list as a
+  /// file's code comes (A211).
+  final _filesNamed = <PageId, Expando<List<ReviewFile>>>{};
+
   /// [review] as the server sends it (S160, S202): each folded file's one
   /// change, as its fixture gives it, counting the lines it removes and
   /// adds and carrying none of them, as its fold reads them
@@ -5623,7 +5639,7 @@ class FakeBackend implements Backend {
       baseBranch: sent.baseBranch,
       base: sent.base,
       head: sent.head,
-      files: [
+      files: (_filesNamed[review.page] ??= Expando())[sent.files] ??= [
         for (final file in sent.files)
           ReviewFile(
             path: file.path,

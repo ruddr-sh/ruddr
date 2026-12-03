@@ -2,9 +2,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show CodePart, CodeSymbol;
+import 'package:ruddr_flutter/src/shell/code_path.dart' show CodePathBar;
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 
+import '../support/builds.dart';
 import '../support/code_cursor.dart';
 import '../support/images.dart' show fakeClipboard;
 import '../support/nested_code.dart';
@@ -155,6 +157,28 @@ void main() {
           NestedCode.line(4),
           NestedCode.line(5),
         ]);
+      },
+    );
+
+    testWidgets(
+      "when the code scrolls into note's body and back up to its top, "
+      'then the path bar reads Picker, pick, keep and note in the body, and Picker alone back at the top.',
+      (tester) async {
+        await showNested(tester, NestedCode.reviewBackend());
+
+        await scrollNotches(tester, tester.getCenter(reviewCode), 15);
+        final inBody = pathBarIn(tester).join(' › ');
+        await scrollNotches(tester, tester.getCenter(reviewCode), 15, up: true);
+        final atTop = pathBarIn(tester).join(' › ');
+
+        expect(
+          (inBody: inBody, atTop: atTop),
+          (
+            inBody:
+                'lib › src › nested › picker.dart › Picker › pick › keep › note',
+            atTop: 'lib › src › nested › picker.dart › Picker',
+          ),
+        );
       },
     );
 
@@ -815,6 +839,27 @@ void main() {
           await letPageSettle(tester);
 
           expect(definitionLines(tester), contains('@1 $declaration'));
+        },
+      );
+
+      testWidgets(
+        'when the code scrolls five notches into its body, '
+        "then its declaration stands kept over the code, and the path bar reads outer still, built for none of the lines that passed.",
+        (tester) async {
+          await showChanged(tester, backend(), 'outer.dart');
+
+          final builds = await buildsOf<CodePathBar>(
+            () => scrollNotches(tester, tester.getCenter(reviewCode), 5),
+          );
+
+          expect(
+            (
+              kept: keptIn(tester).join(),
+              bar: pathBarIn(tester).join(' › '),
+              builds: builds,
+            ),
+            (kept: declaration, bar: 'lib › outer.dart › outer', builds: 0),
+          );
         },
       );
 

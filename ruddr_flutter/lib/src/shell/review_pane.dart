@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -12,7 +13,7 @@ import 'package:positioned_sliver_list/positioned_sliver_list.dart'
 
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
-import '../model/chat.dart' show Chat;
+import '../model/chat.dart' show Chat, ChatId;
 import '../model/code_grammar.dart';
 import '../model/highlight.dart';
 import '../model/page.dart';
@@ -204,6 +205,21 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// The note whose folded line the pointer rests on, its lines ringed.
   final _rested = ValueNotifier<String?>(null);
+
+  /// The path bar as built last, and what it's built from: built again
+  /// once its file, its symbols or the review's files change, never for
+  /// each line the code's top passes on the way (A211); its files' tree
+  /// again only once the review's files or their end change.
+  ({
+    List<ReviewFile> files,
+    ReviewFile file,
+    CodeSide side,
+    List<CodeSymbol> declared,
+    List<CodeSymbol> symbols,
+    FilesTree tree,
+    Widget bar,
+  })?
+  _pathBar;
 
   /// The note whose thread stands open inline, the one the panel shows,
   /// given the window or docked; and the threads whose growth moves now, by
@@ -2072,20 +2088,23 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// What stands where [row]'s file's lines will come while they're on
   /// their way (S224): the line of what's on its way, with [ofChat]'s
   /// agent's face, or why they couldn't be read, which reads them again.
-  Widget _readingOf(CodeFileReading row, Review? review, Chat? ofChat) {
+  Widget _readingOf(CodeFileReading row, Review? review, ChatId? ofChat) {
     final path = row.file.path;
-    return ReviewFileReading(
-      chat: ofChat,
-      failed: switch (review?.linesFailed[path]) {
-        final error? => ViewFailed.of(
-          "Couldn't read its code",
-          error,
-          again: () => ref
-              .read(backendProvider)
-              .showReviewFile(widget.page, path, again: true),
-        ),
-        null => null,
-      },
+    return _WithChat(
+      ofChat,
+      (chat) => ReviewFileReading(
+        chat: chat,
+        failed: switch (review?.linesFailed[path]) {
+          final error? => ViewFailed.of(
+            "Couldn't read its code",
+            error,
+            again: () => ref
+                .read(backendProvider)
+                .showReviewFile(widget.page, path, again: true),
+          ),
+          null => null,
+        },
+      ),
     );
   }
 
@@ -2686,13 +2705,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final palette = Palette.of(context);
     final page = ref.watch(agentPageProvider(widget.page));
     // Its chat, whose agent's face stands where what it reads is on its way
-    // (loading.md).
-    final ofChat = ref.watch(
-      chatsProvider.select(
-        (chats) =>
-            chats.value?.where((each) => each.id == page?.chat).firstOrNull,
-      ),
-    );
+    // (loading.md): each wait watches it alone, so that what its agent
+    // writes builds nothing here (A211).
+    final ofChat = page?.chat;
     final reviewRead = ref.watch(reviewProvider(widget.page));
     final review = reviewRead.value;
     final notes =
@@ -3222,7 +3237,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                         // it comes.
                         _ when lensWait != null => KeyedSubtree(
                           key: const ValueKey(#lensWait),
-                          child: _LensWait(wait: lensWait, chat: ofChat),
+                          child: _WithChat(
+                            ofChat,
+                            (chat) => _LensWait(wait: lensWait, chat: chat),
+                          ),
                         ),
                         _ => code,
                       },
@@ -3428,10 +3446,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       children: [
                         barOf(),
                         Expanded(
-                          child: WaitsFor(
-                            wait: wait,
-                            chat: ofChat,
-                            builder: (_) => body,
+                          // Its chat watched only while the review waits,
+                          // for the face it draws (A211).
+                          child: _WithChat(
+                            wait == null ? null : ofChat,
+                            (chat) => WaitsFor(
+                              wait: wait,
+                              chat: chat,
+                              builder: (_) => body,
+                            ),
                           ),
                         ),
                       ],
@@ -3480,7 +3503,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   Widget _phoneView({
     required ViewWait? wait,
     required ViewWait? lensWait,
-    required Chat? ofChat,
+    required ChatId? ofChat,
     required AgentPage? page,
     required Review? review,
     required List<PageNote> notes,
@@ -3566,7 +3589,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               agent,
             ),
             // Its lens on its way (S224), as on the desktop.
-            _ when lensWait != null => _LensWait(wait: lensWait, chat: ofChat),
+            _ when lensWait != null => _WithChat(
+              ofChat,
+              (chat) => _LensWait(wait: lensWait, chat: chat),
+            ),
             _ => ListenableBuilder(
               listenable: _layout,
               builder: (context, _) => ReviewPhoneCode(
@@ -3635,6 +3661,38 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       ),
       PageQuestionShows() => null,
     };
+    // The list or the code, built here once for the wait over them, which
+    // builds again alone as its chat's agent writes (A211).
+    final phoneBody = AnimatedSwitcher(
+      duration: motion.medium,
+      switchInCurve: Motion.curve,
+      switchOutCurve: Motion.reverseCurve,
+      layoutBuilder: (current, previous) =>
+          Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      child: shows == null
+          ? KeyedSubtree(
+              key: const ValueKey('list'),
+              // A PR's Post review over its foot (round 2's `pfoot`).
+              child: review?.ofPull ?? false
+                  ? Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        list,
+                        Positioned(
+                          left: 12,
+                          right: 12,
+                          bottom: 12,
+                          child: PostReviewButton(
+                            page: widget.page,
+                            wide: true,
+                          ),
+                        ),
+                      ],
+                    )
+                  : list,
+            )
+          : KeyedSubtree(key: const ValueKey('code'), child: code),
+    );
     return PopScope(
       // Back steps down before it leaves ([_phoneBack]).
       canPop: !_listOpen && !_composing && shows == null,
@@ -3663,44 +3721,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       // desktop; then the list until a pick opens its code,
                       // the one cross-fading into the other (motion.md,
                       // *Phone*).
-                      WaitsFor(
-                        wait: wait,
-                        chat: ofChat,
-                        builder: (_) => AnimatedSwitcher(
-                          duration: motion.medium,
-                          switchInCurve: Motion.curve,
-                          switchOutCurve: Motion.reverseCurve,
-                          layoutBuilder: (current, previous) => Stack(
-                            fit: StackFit.expand,
-                            children: [...previous, ?current],
-                          ),
-                          child: shows == null
-                              ? KeyedSubtree(
-                                  key: const ValueKey('list'),
-                                  // A PR's Post review over its foot (round
-                                  // 2's `pfoot`).
-                                  child: review?.ofPull ?? false
-                                      ? Stack(
-                                          fit: StackFit.expand,
-                                          children: [
-                                            list,
-                                            Positioned(
-                                              left: 12,
-                                              right: 12,
-                                              bottom: 12,
-                                              child: PostReviewButton(
-                                                page: widget.page,
-                                                wide: true,
-                                              ),
-                                            ),
-                                          ],
-                                        )
-                                      : list,
-                                )
-                              : KeyedSubtree(
-                                  key: const ValueKey('code'),
-                                  child: code,
-                                ),
+                      // As on the desktop, its chat watched only while
+                      // the review waits (A211).
+                      _WithChat(
+                        wait == null ? null : ofChat,
+                        (chat) => WaitsFor(
+                          wait: wait,
+                          chat: chat,
+                          builder: (_) => phoneBody,
                         ),
                       ),
                       Positioned.fill(
@@ -3746,16 +3774,29 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (file == null) return const SizedBox.shrink();
     final side = where?.side ?? CodeSide.head;
     final declared = _symbolsOf(file, side);
+    final symbols = where == null
+        ? const <CodeSymbol>[]
+        : symbolsAround(declared, where.line, column: where.offset);
+    final was = _pathBar;
+    final sameFiles =
+        was != null && identical(was.files, review.files) && was.side == side;
+    if (sameFiles &&
+        identical(was.file, file) &&
+        identical(was.declared, declared) &&
+        listEquals(was.symbols, symbols)) {
+      return was.bar;
+    }
+    final tree = sameFiles
+        ? was.tree
+        : FilesTree.ofPaths([
+            for (final each in review.files) pathAt(each, side),
+          ]);
     final places = ref.read(reviewPlaceProvider(widget.page).notifier);
-    return CodePathBar(
+    final bar = CodePathBar(
       path: pathAt(file, side),
-      symbols: where == null
-          ? const []
-          : symbolsAround(declared, where.line, column: where.offset),
+      symbols: symbols,
       declared: declared,
-      tree: FilesTree.ofPaths([
-        for (final each in review.files) pathAt(each, side),
-      ]),
+      tree: tree,
       onFile: (path) {
         final picked = review.files
             .where((each) => pathAt(each, side) == path)
@@ -3769,6 +3810,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         offset: symbol.nameStart,
       )),
     );
+    _pathBar = (
+      files: review.files,
+      file: file,
+      side: side,
+      declared: declared,
+      symbols: symbols,
+      tree: tree,
+      bar: bar,
+    );
+    return bar;
   }
 
   /// Takes the code to the note the panel shows, as its row's pick and
@@ -4506,4 +4557,29 @@ class _CodeHead extends StatelessWidget {
 
   /// How tall it stands on the phone (round 2's `.phone .cd-h`).
   static const _phoneHeight = 36.0;
+}
+
+/// What [builder] builds with chat [id] as it is now, watched here alone,
+/// so that its news, as each line its agent writes, builds what shows its
+/// agent's face and nothing around it (A211); with none, nothing watched.
+class _WithChat extends ConsumerWidget {
+  const _WithChat(this.id, this.builder);
+
+  final ChatId? id;
+  final Widget Function(Chat? chat) builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final id = this.id;
+    return builder(
+      id == null
+          ? null
+          : ref.watch(
+              chatsProvider.select(
+                (chats) =>
+                    chats.value?.where((each) => each.id == id).firstOrNull,
+              ),
+            ),
+    );
+  }
 }

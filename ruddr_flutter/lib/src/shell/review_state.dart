@@ -54,16 +54,20 @@ final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>((
   // (review/p5 D; [reviewHoldProvider]); one of the version shown, as its
   // places or its lines read, goes in.
   final hold = ref.read(reviewHoldProvider(page).notifier);
-  String? shownVersion;
-  var shown = false;
-  void show(Review value) {
+  // The version shown last, whose files each next one keeps where they're
+  // the same, so that what the window holds of a file, as its colours,
+  // stands for it (A211); and the files it was made from, as sent.
+  Review? shown;
+  List<ReviewFile>? sentFiles;
+  void show(Review version, Review sent) {
     if (read.isClosed) return;
-    if (hold._holds && shown && value.version != shownVersion) {
-      return hold._waits(value);
+    final before = shown;
+    if (hold._holds && before != null && version.version != before.version) {
+      return hold._waits(version, sent);
     }
-    shown = true;
-    shownVersion = value.version;
-    read.add(value);
+    shown = version;
+    sentFiles = sent.files;
+    read.add(version);
   }
 
   hold._show = show;
@@ -76,19 +80,20 @@ final reviewProvider = StreamProvider.autoDispose.family<Review, PageId>((
         latest = value;
         reading = reading.then((_) async {
           if (!identical(latest, value)) return;
+          final version = value.keepingFilesOf(shown, sent: sentFiles);
           final files = [
-            for (final file in value.files)
+            for (final file in version.files)
               if (!file.generated) file,
           ];
           if (grammar.readsNow(files)) {
             await grammar.readFiles(files);
-            if (identical(latest, value)) show(value);
+            if (identical(latest, value)) show(version, value);
             return;
           }
           // Its lines bare first, as Files shows a long text (A134), and
           // the versions after it as they come, while their colours are
           // read.
-          show(value);
+          show(version, value);
           unawaited(
             grammar.readFiles(files).then((_) {
               if (ref.mounted) {
@@ -136,11 +141,13 @@ class ReviewHold extends Notifier<String?> {
   /// Whether what comes waits now.
   bool _holds = false;
 
-  /// The latest reading that came while it held, the one to go in.
-  Review? _waiting;
+  /// The latest reading that came while it held, the one to go in, with
+  /// what the server sent of it.
+  ({Review review, Review sent})? _waiting;
 
-  /// How the review open now shows a reading, once it goes in.
-  void Function(Review review)? _show;
+  /// How the review open now shows a reading, with what the server sent of
+  /// it, once it goes in.
+  void Function(Review review, Review sent)? _show;
 
   @override
   String? build() => null;
@@ -153,17 +160,18 @@ class ReviewHold extends Notifier<String?> {
     _holds = false;
     final waiting = _waiting;
     _waiting = null;
-    if (waiting != null) _show?.call(waiting);
+    if (waiting != null) _show?.call(waiting.review, waiting.sent);
     Future.microtask(() {
-      if (ref.mounted && state != _waiting?.version) {
-        state = _waiting?.version;
+      if (ref.mounted && state != _waiting?.review.version) {
+        state = _waiting?.review.version;
       }
     });
   }
 
-  /// [review] waits, in place of what waited before it.
-  void _waits(Review review) {
-    _waiting = review;
+  /// [review], read from what the server [sent], waits, in place of what
+  /// waited before it.
+  void _waits(Review review, Review sent) {
+    _waiting = (review: review, sent: sent);
     state = review.version;
   }
 }
