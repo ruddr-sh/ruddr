@@ -183,13 +183,18 @@ void main() {
 
   group('Given a changelog with 0.1.0, the app at 1.0.0+1 on 2 commits, '
       'and entry files for L80, a feat, and L81, a fix,', () {
+    late String first;
+    late String head;
+
     setUp(() async {
       write('CHANGELOG.md', '# Changelog\n\n## 0.1.0\n\n$adds79\n');
       write('ruddr_flutter/pubspec.yaml', 'name: app\nversion: 1.0.0+1\n');
       await commit(at: '2026-11-11T08:00:00Z');
+      first = await headCommit();
       write('changelog.d/20261111090000-L80.md', '- feat: Adds B.\n');
       write('changelog.d/20261112100000-L81.md', '- fix: Fixes C.\n');
       await commit(at: '2026-11-12T10:00:00Z');
+      head = await headCommit();
     });
 
     group('when they are collected with no version,', () {
@@ -200,12 +205,13 @@ void main() {
       });
 
       test(
-        'then the changelog gains 0.2.0 above 0.1.0, each entry naming its file.',
+        'then the changelog gains 0.2.0 above 0.1.0, naming HEAD\'s commit as the one it\'s installed from, each entry naming its file.',
         () {
           expect(
             read('CHANGELOG.md'),
             '# Changelog\n\n'
-            '## 0.2.0\n\n'
+            '## 0.2.0\n'
+            '<!-- at ${head.substring(0, 8)} -->\n\n'
             '- feat: Adds B. <!-- 20261111090000-L80.md -->\n'
             '- fix: Fixes C. <!-- 20261112100000-L81.md -->\n\n'
             '## 0.1.0\n\n$adds79\n',
@@ -227,6 +233,32 @@ void main() {
           'name: app\nversion: 1.0.0+1\n',
         );
       });
+    });
+
+    test(
+      'when they are collected at the first commit, '
+      'then 0.2.0 names the first commit as the one it\'s installed from.',
+      () async {
+        await changelog(['collect', '--at', first]);
+
+        expect(
+          read('CHANGELOG.md'),
+          startsWith(
+            '# Changelog\n\n## 0.2.0\n<!-- at ${first.substring(0, 8)} -->\n\n',
+          ),
+        );
+      },
+    );
+
+    test('when they are collected at a commit the repository doesn\'t have, '
+        'then collect refuses it, leaving the entry files.', () async {
+      final result = await changelog(['collect', '--at', 'beefbeef']);
+
+      expect(
+        (result.exitCode, result.stderr),
+        (1, '"beefbeef" is no commit of this repository.\n'),
+      );
+      expect(entryFiles(), ['20261111090000-L80.md', '20261112100000-L81.md']);
     });
 
     group('when they are collected as 0.1.0,', () {
@@ -304,12 +336,15 @@ void main() {
     "Given the app at 1.0.0+1, its first install at a commit with no entry, L80's feat and L81's fix landed after it, its second install at S89's feat, its third at L82's fix, and L83's feat landed after the third,",
     () {
       late String installs;
+      late String first;
+      late String second;
+      late String third;
 
       setUp(() async {
         write('ruddr_flutter/pubspec.yaml', 'name: app\nversion: 1.0.0+1\n');
         write('ruddr_flutter/lib/a.dart', '');
         await commit(at: '2026-11-12T09:00:00Z');
-        final first = await headCommit();
+        first = await headCommit();
         write('ruddr_flutter/lib/b.dart', '');
         write('changelog.d/20261112100000-L80.md', '- feat: Adds B.\n');
         await commit(at: '2026-11-12T10:00:00Z');
@@ -319,11 +354,11 @@ void main() {
         write('ruddr_server/lib/d.dart', '');
         write('changelog.d/20261112120000-S89.md', '- feat: Adds D.\n');
         await commit(at: '2026-11-12T12:00:00Z');
-        final second = await headCommit();
+        second = await headCommit();
         write('ruddr_flutter/lib/e.dart', '');
         write('changelog.d/20261112130000-L82.md', '- fix: Fixes E.\n');
         await commit(at: '2026-11-12T13:00:00Z');
-        final third = await headCommit();
+        third = await headCommit();
         write('ruddr_flutter/lib/f.dart', '');
         write('changelog.d/20261112140000-L83.md', '- feat: Adds F.\n');
         await commit(at: '2026-11-12T14:00:00Z');
@@ -341,18 +376,21 @@ void main() {
         });
 
         test(
-          "then it holds 0.2.1, 0.2.0 and 0.1.0, the newest first, the first install's naming it.",
+          "then it holds 0.2.1, 0.2.0 and 0.1.0, the newest first, each naming its install's commit, the first install's naming it.",
           () {
             expect(
               read('CHANGELOG.md'),
               '# Changelog\n\n'
-              '## 0.2.1\n\n'
+              '## 0.2.1\n'
+              '<!-- at ${third.substring(0, 8)} -->\n\n'
               '- fix: Fixes E. <!-- 20261112130000-L82.md -->\n\n'
-              '## 0.2.0\n\n'
+              '## 0.2.0\n'
+              '<!-- at ${second.substring(0, 8)} -->\n\n'
               '- feat: Adds B. <!-- 20261112100000-L80.md -->\n'
               '- fix: Fixes C. <!-- 20261112110000-L81.md -->\n'
               '- feat: Adds D. <!-- 20261112120000-S89.md -->\n\n'
-              '## 0.1.0\n\n'
+              '## 0.1.0\n'
+              '<!-- at ${first.substring(0, 8)} -->\n\n'
               'The first install of Ruddr.\n',
             );
           },
@@ -370,7 +408,8 @@ void main() {
         });
       });
 
-      group('when the changelog is rebuilt and the app\'s entries baked,', () {
+      group('when the changelog is rebuilt, each version naming its commit, '
+          'and the app\'s entries baked,', () {
         late ProcessResult result;
 
         setUp(() async {
@@ -398,6 +437,83 @@ void main() {
           );
         });
       });
+
+      group(
+        'and the changelog as rebuilt before versions named their commits, its files folded,',
+        () {
+          /// The changelog as L282's rebuild wrote it.
+          const unnamed =
+              '# Changelog\n\n'
+              '## 0.2.1\n\n'
+              '- fix: Fixes E. <!-- 20261112130000-L82.md -->\n\n'
+              '## 0.2.0\n\n'
+              '- feat: Adds B. <!-- 20261112100000-L80.md -->\n'
+              '- fix: Fixes C. <!-- 20261112110000-L81.md -->\n'
+              '- feat: Adds D. <!-- 20261112120000-S89.md -->\n\n'
+              '## 0.1.0\n\n'
+              'The first install of Ruddr.\n';
+
+          setUp(() {
+            write('CHANGELOG.md', unnamed);
+            for (final name in [
+              '20261112100000-L80.md',
+              '20261112110000-L81.md',
+              '20261112120000-S89.md',
+              '20261112130000-L82.md',
+            ]) {
+              File('${repo.path}/changelog.d/$name').deleteSync();
+            }
+          });
+
+          test(
+            'when the installs name each version\'s commit, '
+            'then each version names the install that brought it, 0.1.0 the first.',
+            () async {
+              await changelog(['installed', '--installs', installs]);
+
+              expect(
+                read('CHANGELOG.md'),
+                '# Changelog\n\n'
+                '## 0.2.1\n'
+                '<!-- at ${third.substring(0, 8)} -->\n\n'
+                '- fix: Fixes E. <!-- 20261112130000-L82.md -->\n\n'
+                '## 0.2.0\n'
+                '<!-- at ${second.substring(0, 8)} -->\n\n'
+                '- feat: Adds B. <!-- 20261112100000-L80.md -->\n'
+                '- fix: Fixes C. <!-- 20261112110000-L81.md -->\n'
+                '- feat: Adds D. <!-- 20261112120000-S89.md -->\n\n'
+                '## 0.1.0\n'
+                '<!-- at ${first.substring(0, 8)} -->\n\n'
+                'The first install of Ruddr.\n',
+              );
+            },
+          );
+
+          test(
+            'when installs that leave out the second name each version\'s commit, '
+            'then it refuses 0.2.1, which came with the third as 0.2.0 did, leaving the changelog as it was.',
+            () async {
+              File(installs).writeAsStringSync('$first\n$third\n');
+
+              final result = await changelog([
+                'installed',
+                '--installs',
+                installs,
+              ]);
+
+              expect(
+                (result.exitCode, result.stderr, read('CHANGELOG.md')),
+                (
+                  1,
+                  '0.2.1: no one install of $installs after the version '
+                      'before it brought its entries.\n',
+                  unnamed,
+                ),
+              );
+            },
+          );
+        },
+      );
 
       group('when the changelog is rebuilt twice,', () {
         late ProcessResult result;

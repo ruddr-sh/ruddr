@@ -102,7 +102,7 @@ Every install is a version (changelog/p4 D). Before an install builds, the pendi
 dart run tool/changelog.dart collect
 ```
 
-It takes the next version by semantic versioning from the version on top of `CHANGELOG.md` and the pending entries: a `feat` bumps the minor, fixes alone the patch, and a `BREAKING.` entry the major, or the minor while under 1.0.0; with no version yet, it is 0.1.0. `--version <version>` names it instead. It adds a `## <version>` section with the pending entries to the top of `CHANGELOG.md`, each on one line naming its file as a comment, `- fix: Fixes Y. <!-- 20261112190638-L81.md -->`, deletes the entry files, and prints the version and the build number, the commit count of `projects`, as `0.2.0+1212`. The install passes them to the build, as `flutter build … --build-name 0.2.0 --build-number 1212`, and leaves `ruddr_flutter/pubspec.yaml` as it is: a fold that touches only `changelog.d/` and `CHANGELOG.md` checks no part of the app in the land queue. The pubspec keeps the version the rebuild stamped, the base of a build run from the tree. The script refuses to run if any entry file is invalid, if there is none, or if the version already has a section, so nothing is lost or left behind. An install that brings no entry takes no version, though its build number still moves.
+It takes the next version by semantic versioning from the version on top of `CHANGELOG.md` and the pending entries: a `feat` bumps the minor, fixes alone the patch, and a `BREAKING.` entry the major, or the minor while under 1.0.0; with no version yet, it is 0.1.0. `--version <version>` names it instead. It adds a `## <version>` section with the pending entries to the top of `CHANGELOG.md`, its heading followed by the commit it is installed from as a comment of its first 8 characters, `<!-- at 1a2b3c4d -->`, HEAD's unless `--at <commit>` names another (L309: the last release is the newest version, which names the commit it was installed from), each entry on one line naming its file as a comment, `- fix: Fixes Y. <!-- 20261112190638-L81.md -->`, deletes the entry files, and prints the version and the build number, the commit count of `projects`, as `0.2.0+1212`. The install passes them to the build, as `flutter build … --build-name 0.2.0 --build-number 1212`, and leaves `ruddr_flutter/pubspec.yaml` as it is: a fold that touches only `changelog.d/` and `CHANGELOG.md` checks no part of the app in the land queue. The pubspec keeps the version the rebuild stamped, the base of a build run from the tree. The script refuses to run if any entry file is invalid, if there is none, or if the version already has a section, so nothing is lost or left behind. An install that brings no entry takes no version, though its build number still moves.
 
 `CHANGELOG.md` was built once from the installs before it (L282):
 
@@ -110,4 +110,12 @@ It takes the next version by semantic versioning from the version on top of `CHA
 dart run tool/changelog.dart rebuild --installs <file>
 ```
 
-`<file>` lists the installed commits in `projects`' history order, one a line, each starting with its commit. Each entry file goes to the first install whose history holds its landing, the commit `bake` finds for it; the first install is 0.1.0, and each later one that brought an entry the next version semantic versioning gives its entries. What landed after the last install stays pending. It refuses a `CHANGELOG.md` that has a version already.
+`<file>` lists the installed commits in `projects`' history order, one a line, each starting with its commit. Each entry file goes to the first install whose history holds its landing, the commit `bake` finds for it; the first install is 0.1.0, and each later one that brought an entry the next version semantic versioning gives its entries. What landed after the last install stays pending, and each version names its install's commit. It refuses a `CHANGELOG.md` that has a version already.
+
+The versions it wrote before they named their commits were named once from the same list (L309):
+
+```bash
+dart run tool/changelog.dart installed --installs <file>
+```
+
+Each version that names none takes the first install whose history holds the landings of all its entries, 0.1.0 the first install. It refuses, writing nothing, a version whose entries no one install after the version before it brought, so a list unlike the one the versions were built from names nothing. `bake` and What's new skip the line.

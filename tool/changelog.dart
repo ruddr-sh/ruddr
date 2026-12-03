@@ -12,10 +12,13 @@ import 'dart:io';
 /// - `check`: validates the names and contents of the pending entry files.
 /// - `preview`: prints the pending entries as they would be collected.
 /// - `collect`: moves the pending entries into `CHANGELOG.md` under the next
-///   version, which semver gives them unless named, deletes the entry files,
-///   and prints the version and the build number for the install's build.
+///   version, which semver gives them unless named, naming the commit it is
+///   installed from, deletes the entry files, and prints the version and the
+///   build number for the install's build.
 /// - `rebuild`: folds the entry files into a version per install, once,
 ///   from the list of the installed commits (L282).
+/// - `installed`: names under each version that names none the commit it
+///   was installed from, from the same list (L309).
 /// - `bake`: prints the entries of the app or the server as JSON, those of
 ///   `CHANGELOG.md`'s versions and the pending ones, each with its version
 ///   and the commit that landed it, for the app's What's new.
@@ -59,15 +62,20 @@ Commands:
       Validate the pending entry files in $_changelogDir.
   preview
       Print the pending entries as they would be collected.
-  collect [--version <version>]
+  collect [--version <version>] [--at <commit>]
       Move the pending entries into $_changelogFile under the next version,
-      semver's from them unless given, delete the entry files, and print
+      semver's from them unless given, under its heading the commit it is
+      installed from, HEAD unless given, delete the entry files, and print
       the version and the build number, as 0.2.0+812, for the install to
       pass to the build.
   rebuild --installs <file>
       Fold the entry files into a version per installed commit, the file's
       lines in history order, each starting with its commit; once, before
       $_changelogFile has any version.
+  installed --installs <file>
+      Name under each version of $_changelogFile that names none the commit
+      it was installed from: the first of the file's installs, as rebuild
+      reads them, that brought its entries.
   bake --for app|server [--out <file>]
       Print the entries of the app or the server as JSON, $_changelogFile's
       and the pending ones, the newest landing first, each with its version
@@ -98,11 +106,18 @@ final _commands = <String, _Command>{
   'check': _Command((_) => _check()),
   'preview': _Command((_) => _preview()),
   'collect': _Command(
-    (options) => _collect(version: options['version']?.single),
-    single: {'version'},
+    (options) => _collect(
+      version: options['version']?.single,
+      at: options['at']?.single,
+    ),
+    single: {'version', 'at'},
   ),
   'rebuild': _Command(
     (options) => _rebuild(installs: options['installs']?.single),
+    single: {'installs'},
+  ),
+  'installed': _Command(
+    (options) => _installed(installs: options['installs']?.single),
     single: {'installs'},
   ),
   'bake': _Command(
@@ -237,9 +252,12 @@ void _preview() {
   stdout.write(_buildSection('Unreleased', files));
 }
 
-Future<void> _collect({required String? version}) async {
+Future<void> _collect({required String? version, String? at}) async {
   final files = _loadEntryFiles();
   if (files.isEmpty) _fail('No pending changelog entries in $_changelogDir.');
+  final installed =
+      await _commitOf(at ?? 'HEAD') ??
+      _fail('"${at ?? 'HEAD'}" is no commit of this repository.');
 
   final sections = _readSections();
   final _Version next;
@@ -273,7 +291,7 @@ Future<void> _collect({required String? version}) async {
   changelog.writeAsStringSync(
     [
       if (head.trim().isNotEmpty) '${head.trimRight()}\n\n',
-      _sectionOf('$next', files),
+      _sectionOf('$next', files, at: installed),
       if (tail.isNotEmpty) '\n$tail\n',
     ].join(),
   );
@@ -308,29 +326,16 @@ Future<void> _rebuild({required String? installs}) async {
     );
   }
 
-  final listed = File(installs);
-  if (!listed.existsSync()) _fail('No file $installs.');
-  final commits = [
-    for (final line in listed.readAsLinesSync())
-      if (line.trim().isNotEmpty) line.trim().split(RegExp(r'\s+')).first,
-  ];
-  if (commits.isEmpty) _fail('No installed commits in $installs.');
-
-  // Each install's history, which holds what it brought and all before.
-  final histories = <Set<String>>[];
-  for (final commit in commits) {
-    final history = await _run('git', ['rev-list', '$commit^{commit}', '--']);
-    if (history == null) _fail('$commit is no commit of this repository.');
-    histories.add(const LineSplitter().convert(history).toSet());
-  }
+  final (:commits, :histories) = await _installsIn(installs);
 
   final brought = [for (final _ in commits) <_EntryFile>[]];
   final pending = <_EntryFile>[];
   for (final file in _loadEntryFiles()) {
-    final landing = await _landingOf(_basename(file.file), file.timestamp);
-    final install = landing == null
-        ? -1
-        : histories.indexWhere((history) => history.contains(landing.commit));
+    final install = await _installOf(
+      _basename(file.file),
+      file.timestamp,
+      histories,
+    );
     (install < 0 ? pending : brought[install]).add(file);
   }
 
@@ -342,7 +347,12 @@ Future<void> _rebuild({required String? installs}) async {
         ? _Version.first
         : _Version.after(version, files.expand((file) => file.entries));
     sections.add(
-      _sectionOf('$version', files, note: index == 0 ? _firstInstall : null),
+      _sectionOf(
+        '$version',
+        files,
+        note: index == 0 ? _firstInstall : null,
+        at: commits[index],
+      ),
     );
   }
   final build = await _buildNumber();
@@ -363,6 +373,102 @@ Future<void> _rebuild({required String? installs}) async {
     'pending in $_changelogDir.',
   );
 }
+
+/// Names under each version of the changelog that names none the commit it
+/// was installed from (L309; startup.md, *The wire only grows*), from
+/// [installs], the installed commits in history order as `rebuild` reads
+/// them: the first install whose history holds the landings of all its
+/// entries, as `rebuild` put them there; 0.1.0's the first install. Exits
+/// naming a version whose entries no single install brought, or that comes
+/// before an older one's, so no version names a commit it wasn't
+/// installed from.
+Future<void> _installed({required String? installs}) async {
+  if (installs == null) _fail('Pass --installs <file>.\n\n$_usage');
+  final sections = _readSections();
+  if (sections.isEmpty) _fail('$_changelogFile has no version to name.');
+  final (:commits, :histories) = await _installsIn(installs);
+
+  // Oldest first, each version's install after the one before it.
+  final named = <String, String>{};
+  var after = -1;
+  for (final section in sections.reversed) {
+    final brought = {
+      if (section.entries.isEmpty && after < 0) 0,
+      for (final source in section.sources)
+        await _installOf(source.name, source.timestamp, histories),
+    };
+    if (brought.length != 1 || brought.single <= after) {
+      _fail(
+        '${section.version}: no one install of $installs after the '
+        'version before it brought its entries.',
+      );
+    }
+    after = brought.single;
+    if (section.at == null) named[section.version] = commits[after];
+  }
+
+  final lines = File(_changelogFile).readAsLinesSync();
+  final written = <String>[];
+  for (final line in lines) {
+    written.add(line);
+    final heading = _sectionPattern.firstMatch(line);
+    if (named[heading?.group(1)] case final commit?) {
+      written.add(_installedLine(commit));
+    }
+  }
+  File(_changelogFile).writeAsStringSync('${written.join('\n')}\n');
+  stdout.writeln(
+    'Named the commit each of ${named.length} versions of $_changelogFile '
+    'was installed from; ${sections.length - named.length} named theirs '
+    'already.',
+  );
+}
+
+/// The installed commits [installs] lists, one a line in history order,
+/// each starting with its commit, as their full ids, with each one's
+/// history, which holds what it brought and all before.
+Future<({List<String> commits, List<Set<String>> histories})> _installsIn(
+  String installs,
+) async {
+  final listed = File(installs);
+  if (!listed.existsSync()) _fail('No file $installs.');
+  final commits = <String>[];
+  final histories = <Set<String>>[];
+  for (final line in listed.readAsLinesSync()) {
+    if (line.trim().isEmpty) continue;
+    final named = line.trim().split(RegExp(r'\s+')).first;
+    final commit =
+        await _commitOf(named) ??
+        _fail('$named is no commit of this repository.');
+    final history = await _run('git', ['rev-list', commit, '--']);
+    commits.add(commit);
+    histories.add(const LineSplitter().convert(history ?? '').toSet());
+  }
+  if (commits.isEmpty) _fail('No installed commits in $installs.');
+  return (commits: commits, histories: histories);
+}
+
+/// The first of the installs, by their [histories], that holds the
+/// landing of the entry file [name], of [timestamp]; -1 for one no install
+/// holds, or a file not committed.
+Future<int> _installOf(
+  String name,
+  String timestamp,
+  List<Set<String>> histories,
+) async {
+  final landing = await _landingOf(name, timestamp);
+  return landing == null
+      ? -1
+      : histories.indexWhere((history) => history.contains(landing.commit));
+}
+
+/// The full id of the commit [name] names; null for none.
+Future<String?> _commitOf(String name) =>
+    _run('git', ['rev-parse', '--verify', '-q', '$name^{commit}']);
+
+/// The line under a version's heading naming the [commit] it was installed
+/// from, by its first 8 characters (L309).
+String _installedLine(String commit) => '<!-- at ${commit.substring(0, 8)} -->';
 
 /// The line under 0.1.0, the first install, which no entry reached.
 const _firstInstall = 'The first install of Ruddr.';
@@ -549,22 +655,32 @@ String _buildSection(String version, List<_EntryFile> files) {
   return '## $version\n\n$entries\n';
 }
 
-/// The section of [version] in the changelog, holding [files]' entries in
-/// their order, each on one line, its file named after it as a comment,
-/// which `bake` finds its landing by; [note] above them, as a line of its
-/// own.
-String _sectionOf(String version, List<_EntryFile> files, {String? note}) {
+/// The section of [version] in the changelog, its heading followed by the
+/// commit it was installed from, [at], as a comment ([_installedLine]);
+/// holding [files]' entries in their order, each on one line, its file
+/// named after it as a comment, which `bake` finds its landing by; [note]
+/// above them, as a line of its own.
+String _sectionOf(
+  String version,
+  List<_EntryFile> files, {
+  String? note,
+  required String at,
+}) {
   final lines = [
     ?note,
     for (final file in files)
       for (final entry in file.entries)
         '- ${entry.type}: ${entry.text} <!-- ${_basename(file.file)} -->',
   ];
-  return '## $version\n\n${lines.join('\n')}\n';
+  return '## $version\n${_installedLine(at)}\n\n${lines.join('\n')}\n';
 }
 
 /// A version heading of the changelog.
 final _sectionPattern = RegExp(r'^## (\d+\.\d+\.\d+)\s*$');
+
+/// The line under a version's heading naming the commit it was installed
+/// from ([_installedLine]).
+final _installedPattern = RegExp(r'^<!-- at ([0-9a-f]{8}) -->$');
 
 /// An entry a version of the changelog holds, its file named after it.
 final _foldedPattern = RegExp(
@@ -582,6 +698,14 @@ List<_Section> _readSections() {
   for (final (index, line) in changelog.readAsLinesSync().indexed) {
     if (_sectionPattern.firstMatch(line) case final heading?) {
       sections.add(_Section(heading.group(1)!));
+      continue;
+    }
+    // The commit it was installed from, the line under its heading.
+    final named = sections.isEmpty
+        ? null
+        : _installedPattern.firstMatch(line.trim());
+    if (named != null) {
+      sections.last.at ??= named.group(1);
       continue;
     }
     if (sections.isEmpty || !line.startsWith('- ')) continue;
@@ -910,6 +1034,10 @@ class _Section {
   _Section(this.version);
 
   final String version;
+
+  /// The commit it was installed from, by its first 8 characters; null
+  /// for one that names none.
+  String? at;
   final entries = <({String file, String type, String text})>[];
 
   /// Its entries, by their files.
