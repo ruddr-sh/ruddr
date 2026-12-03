@@ -1,0 +1,20 @@
+### A code that pairs an app once (S269): its SHA-256 alone, never the
+### code. One the server pushed to a phone's push target, `device`, lasts
+### until it's claimed or the next push to that target replaces it; one a
+### paired app made lasts until `expiresAt`.
+class: PairingCode
+table: pairing_code
+fields:
+  ### The code's SHA-256, in hex.
+  codeHash: String
+  ### The push target it was pushed to (Device's id); null for one a paired
+  ### app made.
+  deviceId: int?
+  ### When it stops pairing; null for a pushed one.
+  expiresAt: DateTime?
+indexes:
+  pairing_code_hash_idx:
+    fields: codeHash
+    unique: true
+  pairing_code_device_idx:
+    fields: deviceId

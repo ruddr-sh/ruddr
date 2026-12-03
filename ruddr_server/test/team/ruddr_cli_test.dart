@@ -32,11 +32,14 @@ const appNote = r'''
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 
 Future<void> main(List<String> args) async {
   final [server, topic, code, pin, text, ...files] = args;
-  final client = Client(server);
+  // The app's calls carry its token (S269).
+  final client = Client(server)
+    ..authKeyProvider = PairedKey(Platform.environment['APP_TOKEN']);
   try {
     final snapshot = await client.decisions.watch().first;
     final row = snapshot.decisions!.lastWhere(
@@ -87,11 +90,16 @@ Future<void> main(List<String> args) async {
 /// on chat `<chat>`'s block `<block>`. Its arguments: the server, the
 /// chat, the block, the text.
 const appAsk = r'''
+import 'dart:io';
+
+import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 
 Future<void> main(List<String> args) async {
   final [server, chat, block, text] = args;
-  final client = Client(server);
+  // The app's calls carry its token (S269).
+  final client = Client(server)
+    ..authKeyProvider = PairedKey(Platform.environment['APP_TOKEN']);
   try {
     await client.state.ask(int.parse(chat), block, text);
   } finally {
@@ -227,9 +235,8 @@ void main() {
     return jsonDecode(body) as Map<String, Object?>;
   }
 
-  /// Asks [text] on chat [chatId]'s block [block], as the app does.
-  /// The app's process carries no agent's marker: only the app speaks for
-  /// you (SPEC §20), and a test run by an agent carries one.
+  /// Asks [text] on chat [chatId]'s block [block], as the app does, with
+  /// its token: only the app speaks for you (SPEC §20, S269).
   Future<void> askAsTheApp(int chatId, String block, String text) async {
     final result = await Process.run(
       Platform.resolvedExecutable,
@@ -241,7 +248,7 @@ void main() {
         block,
         text,
       ],
-      environment: {},
+      environment: {'APP_TOKEN': await server.appToken},
       includeParentEnvironment: false,
     );
     if (result.exitCode != 0) {
@@ -284,7 +291,7 @@ void main() {
     String text, {
     List<String> files = const [],
   }) async {
-    // The app's process: no agent's marker (SPEC §20).
+    // The app's process, with its token (SPEC §20, S269).
     final result = await Process.run(
       Platform.resolvedExecutable,
       [
@@ -297,7 +304,7 @@ void main() {
         text,
         ...files,
       ],
-      environment: {},
+      environment: {'APP_TOKEN': await server.appToken},
       includeParentEnvironment: false,
     );
     if (result.exitCode != 0) {

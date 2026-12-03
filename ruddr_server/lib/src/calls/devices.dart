@@ -8,11 +8,16 @@ final class Devices {
 
   final WithSession withSession;
 
-  /// Registers [fcmToken], a [platform] app's: one row per token, its
-  /// platform and time the latest registration's.
+  /// Registers [fcmToken], a [platform] app's, as the paired app
+  /// [pairedDeviceId] registers it (S269): one row per token, its platform,
+  /// time and paired app the latest registration's.
   ///
   /// Throws [AgentException] `invalid` for an empty token.
-  Future<void> register(DevicePlatform platform, String fcmToken) async {
+  Future<void> register(
+    DevicePlatform platform,
+    String fcmToken, {
+    int? pairedDeviceId,
+  }) async {
     final token = fcmToken.trim();
     if (token.isEmpty) {
       throw AgentException(
@@ -29,7 +34,11 @@ final class Devices {
       if (row == null) return false;
       await Device.db.updateRow(
         session,
-        row.copyWith(platform: platform, registeredAt: now),
+        row.copyWith(
+          platform: platform,
+          registeredAt: now,
+          pairedDeviceId: pairedDeviceId,
+        ),
       );
       return true;
     });
@@ -38,7 +47,12 @@ final class Devices {
       await withSession(
         (session) => Device.db.insertRow(
           session,
-          Device(platform: platform, fcmToken: token, registeredAt: now),
+          Device(
+            platform: platform,
+            fcmToken: token,
+            registeredAt: now,
+            pairedDeviceId: pairedDeviceId,
+          ),
         ),
       );
     } on Object {

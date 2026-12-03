@@ -113,9 +113,8 @@ enum CallPart {
   /// The database's sessions.
   database('database'),
 
-  /// Finding whether an agent's process made a call in your voice
-  /// (OwnerVoice.check): the socket tables, and the processes' when the
-  /// peer is the server's user's.
+  /// Finding whether a call in your voice carries a paired app's token
+  /// (OwnerVoice.check; S269).
   voice('voice check');
 
   const CallPart(this.label);

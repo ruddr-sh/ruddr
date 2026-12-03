@@ -1,0 +1,16 @@
+### Where an app stands with this server's pairing (S269; platform.md,
+### Answering as you): `paired`, the token it calls with is a paired app's;
+### else how it can pair. `open`: no app holds the open claim, which a
+### desktop takes at once. `waiting`: a phone whose code comes by a push.
+### `held`: another holds the claim it would make, the open claim for a
+### desktop, its push target for a phone: `ruddr pairing reset`, in your own
+### terminal, clears it.
+enum: PairingStand
+serialized: byName
+default: unknown
+values:
+  - paired
+  - open
+  - waiting
+  - held
+  - unknown

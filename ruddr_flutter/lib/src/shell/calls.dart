@@ -8,6 +8,8 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/call.dart';
 import '../model/chat.dart';
+import '../model/machine.dart';
+import '../model/pairing.dart';
 import '../phone/push.dart';
 import 'call_toast.dart';
 import 'chat_menu.dart';
@@ -15,10 +17,12 @@ import 'new_chat.dart';
 import 'note_toast.dart';
 import 'quick_note.dart' show QuickNoteKeptLayer;
 import 'mentions.dart' show chatNamesProvider;
+import 'machine_state.dart';
 import 'menu_toast.dart';
 import 'open_chat.dart';
 import 'open_item.dart';
 import 'pages_state.dart';
+import 'pairing_state.dart';
 import 'pc_presence.dart';
 import 'rail_state.dart';
 import 'system_notifications.dart';
@@ -254,8 +258,16 @@ void Function(Call) _useNotifications(
 void _usePush(WidgetRef ref, ObjectRef<DecisionShows> shows) {
   final push = ref.watch(pushProvider);
   final backend = ref.watch(backendProvider);
+  // Registering a push target is yours alone (S269): it goes once the phone
+  // is paired, and again as it pairs, which links its target to it.
+  final pairing = ref.watch(appPairingProvider);
+  // A server from before pairing takes it as it always did.
+  final registers = switch (pairing) {
+    AppPairing.paired || AppPairing.unknown => true,
+    AppPairing.waiting || AppPairing.held => false,
+  };
   useEffect(() {
-    if (push == null) return null;
+    if (push == null || !registers) return null;
     Future<void> register(String token) async {
       try {
         await backend.registerDevice(token);
@@ -267,8 +279,38 @@ void _usePush(WidgetRef ref, ObjectRef<DecisionShows> shows) {
     unawaited(() async {
       if (await push.token() case final token?) await register(token);
     }());
-    unawaited(push.askPermission());
     final tokens = push.tokens.listen((token) => unawaited(register(token)));
+    return () => unawaited(tokens.cancel());
+  }, [push, backend, registers]);
+  // Once the phone pairs, by its pushed code here or behind the app, it
+  // says so once, in the desktop's own toast (the pairing page, 10): the
+  // machine named as Machine's head names it, once it's read.
+  final paired = pairing == AppPairing.paired;
+  final machineRead = ref.watch(
+    machineProvider.select((machine) => machine.hasValue),
+  );
+  useEffect(() {
+    if (push == null || !paired || !machineRead) return null;
+    var gone = false;
+    unawaited(() async {
+      if (!await backend.pairedUntold() || gone) return;
+      // Shown while it's paired and the window is up, then noted: nothing
+      // waits between the two.
+      final machine = ref.read(machineProvider).value ?? const Machine();
+      ref
+          .read(menuToastProvider.notifier)
+          .show('Paired with ${machineName(machine)}');
+      await backend.pairedTold();
+    }());
+    return () => gone = true;
+  }, [push, backend, paired, machineRead]);
+  useEffect(() {
+    if (push == null) return null;
+    unawaited(push.askPermission());
+    // A pairing code pushed while the app is in front pairs it (S269).
+    final codes = push.codes.listen(
+      (code) => unawaited(backend.pairWith(code).catchError((Object _) {})),
+    );
     final taps = push.tapped.listen(
       (item) =>
           openItem(ref, item.chat, decision: item.decision, shows: shows.value),
@@ -281,7 +323,7 @@ void _usePush(WidgetRef ref, ObjectRef<DecisionShows> shows) {
       }()),
     );
     return () {
-      unawaited(tokens.cancel());
+      unawaited(codes.cancel());
       unawaited(taps.cancel());
       unawaited(gone.cancel());
     };

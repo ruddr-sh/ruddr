@@ -24,8 +24,10 @@ import 'support/fake_terminals.dart';
 /// A refusal prints `<kind>: <message>`.
 const imageCalls = r'''
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 
 /// A PNG of 20 MB: its first bytes, then zeros.
@@ -33,7 +35,9 @@ final png = Uint8List(20 * 1024 * 1024)
   ..setAll(0, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
 
 Future<void> main(List<String> args) async {
-  final client = Client(args[0]);
+  // The app's calls carry its token (S269); another process's, none.
+  final client = Client(args[0])
+    ..authKeyProvider = PairedKey(Platform.environment['APP_TOKEN']);
   try {
     switch (args[1]) {
       case 'launch' || 'launch-with-image':
@@ -91,11 +95,11 @@ void main() {
       late int chat;
       late String agent;
 
-      /// The script's line for [args], run as the app, or, with
-      /// [environment], as that process.
+      /// The script's line for [args], run as the app, with its token, or,
+      /// with [environment], as that process, which carries none.
       Future<String> call(
         List<String> args, {
-        Map<String, String> environment = const {},
+        Map<String, String>? environment,
       }) async {
         final client = '${Directory.current.parent.path}/ruddr_client';
         final result = await Process.run(
@@ -106,7 +110,7 @@ void main() {
             'http://127.0.0.1:${server.port}/',
             ...args,
           ],
-          environment: environment,
+          environment: environment ?? {'APP_TOKEN': await server.appToken},
           includeParentEnvironment: false,
           stdoutEncoding: utf8,
         );
@@ -172,13 +176,16 @@ void main() {
             );
           });
 
-          test('then it is refused as the owner\'s voice.', () {
-            expect(
-              answer,
-              'unauthorized: that\'s the owner\'s voice: use '
-              '`ruddr agent send chat:<n>`',
-            );
-          });
+          test(
+            'then it is refused, as a call with no key, saying this app is older than its server.',
+            () {
+              expect(
+                answer,
+                'unauthorized: this app is older than its server: update it '
+                'to answer as you',
+              );
+            },
+          );
         },
       );
     },

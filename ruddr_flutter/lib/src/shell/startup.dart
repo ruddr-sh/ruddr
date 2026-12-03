@@ -5,10 +5,12 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../backend/reach.dart';
+import '../model/pairing.dart';
 import '../widgets/buttons.dart';
 import 'machine_state.dart';
 import 'on_its_way.dart';
 import 'out_of_reach.dart';
+import 'pairing_state.dart';
 import 'wsl.dart';
 
 // What isn't running, brought back from the window's foot (startup.md;
@@ -366,6 +368,19 @@ final class FootCoreMissing extends FootLine {
   bool get painted => true;
 }
 
+/// Another holds this app's claim (S269; the pairing page, 12): the words
+/// name `ruddr pairing reset`, which you run in your own terminal, with
+/// nothing to click. The figures are as current as ever.
+final class FootUnpaired extends FootLine {
+  const FootUnpaired();
+
+  @override
+  bool get painted => true;
+
+  @override
+  bool get dimmed => false;
+}
+
 /// What the status bar's start says now; none for the bar as always. A
 /// step, and the ask whether WSL runs, show nothing for their first
 /// [onItsWayAfter], so one that's quicker never flickers (loading.md);
@@ -377,6 +392,7 @@ FootLine? useFootLine(WidgetRef ref) {
   final core = ref.watch(
     machineProvider.select((machine) => machine.value?.coreAnswers),
   );
+  final unpaired = ref.watch(appPairingProvider) == AppPairing.held;
   final step = useOnItsWay(switch (startup) {
     StartupOnItsWay(:final step) => step,
     _ => null,
@@ -394,6 +410,8 @@ FootLine? useFootLine(WidgetRef ref) {
     StartupIdle() =>
       reach.lost
           ? FootUnreached(reach)
+          : unpaired
+          ? const FootUnpaired()
           : core == false
           ? const FootCoreMissing()
           : null,
@@ -445,6 +463,10 @@ class FootLineView extends ConsumerWidget {
         detail: why ?? 'start it',
         tip: "Start hc's core",
         onTap: startup.startCore,
+      ),
+      FootUnpaired() => const FootWords(
+        words: unpairedWords,
+        detail: unpairedDetail,
       ),
     };
   }

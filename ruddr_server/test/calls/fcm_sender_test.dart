@@ -98,6 +98,55 @@ void main() {
           });
         });
 
+        group('when a pairing code is pushed to "phone-1" (S269),', () {
+          late bool took;
+
+          setUp(() async {
+            final phone = (await devices.all()).firstWhere(
+              (device) => device.fcmToken == 'phone-1',
+            );
+            took = await sender.pushPairing(phone, 'CODE-FOR-PHONE-1');
+          });
+
+          test(
+            'then "phone-1" alone gets one high-priority data message of type pairing, with its code.',
+            () {
+              expect(
+                [for (final send in fake.sent) send.message],
+                [
+                  {
+                    'token': 'phone-1',
+                    'data': {'type': 'pairing', 'code': 'CODE-FOR-PHONE-1'},
+                    'android': {'priority': 'high'},
+                  },
+                ],
+              );
+            },
+          );
+
+          test('then it says FCM took it.', () {
+            expect(took, isTrue);
+          });
+
+          test('then nothing is logged.', () {
+            expect(log, isEmpty);
+          });
+        });
+
+        test(
+          'when FCM refuses a pairing code pushed to "phone-1" (S269), then the log names a pairing code, never the code.',
+          () async {
+            fake.answer('phone-1', [const FcmAnswer(400, body: '{}')]);
+            final phone = (await devices.all()).firstWhere(
+              (device) => device.fcmToken == 'phone-1',
+            );
+
+            await sender.pushPairing(phone, 'CODE-FOR-PHONE-1');
+
+            expect(log, ['FCM refused a pairing code (400): {}']);
+          },
+        );
+
         test(
           'when an approval call on chat 3 is pushed after a stopped one on chat 4, '
           'then Google is asked for a token once.',

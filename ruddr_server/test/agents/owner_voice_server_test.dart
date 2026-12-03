@@ -10,21 +10,27 @@ import '../server_start_test.dart' show StartedServer;
 
 /// Each call that speaks or answers for the owner, made by a script on
 /// ruddr_client against the server given first, with ids no chat or
-/// decision has, as an agent's own script would on the app's client: a
+/// decision has, carrying the token `APP_TOKEN` names, if any (S269), as an
+/// agent's own script would on the app's client, or the app itself: a
 /// message, keys, a launch's first task, an Allow, a decision's note and
 /// answer, a page's note and write, how and when a page's notes go and a
 /// waiting one's delete (S81) and edit (S136), a question on the state, a new project and
 /// a project's colour (S106), a watch of a chat's live terminal, which
 /// shows whatever its agent saw (S142), and a note posted as an issue
-/// (S150). Then a launch
+/// (S150), and a phone's push target and a code that pairs another device
+/// (S269). Then a launch
 /// with no task and a read of the server's changes (S90), which speak for
 /// no one. One line each:
 /// `<call> ok`, or `<call> <kind>: <message>` for a refusal.
 const ownerCalls = r'''
+import 'dart:io';
+
+import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 
 Future<void> main(List<String> args) async {
-  final client = Client(args.first);
+  final client = Client(args.first)
+    ..authKeyProvider = PairedKey(Platform.environment['APP_TOKEN']);
   Future<void> call(String name, Future<Object?> Function() run) async {
     try {
       await run();
@@ -132,6 +138,11 @@ Future<void> main(List<String> args) async {
       ),
     );
     await call(
+      'devices.register',
+      () => client.devices.register(DevicePlatform.android, 'phone-s269'),
+    );
+    await call('pairing.code', () => client.pairing.code());
+    await call(
       'agents.launch with no task',
       () => client.agents.launch(
         LaunchRequest(kind: AgentKind.claude, cwd: '/s71-none'),
@@ -175,12 +186,15 @@ const spoken = [
   'agents.resumeAllInterrupted',
   'agents.updateAll',
   'notes.postIssue',
+  'devices.register',
+  'pairing.code',
 ];
 
 /// Only the app speaks for the owner (SPEC §20, Only the app speaks for
-/// you): against the server on the port it bound, each call that speaks or
-/// answers for the owner is refused to a process carrying `RUDDR_AGENT`,
-/// the connection's peer on this machine, and goes on for the app's.
+/// you; S269): against the server on the port it bound, each call that
+/// speaks or answers for the owner goes on only with the token of the app
+/// paired with it, and is refused without it, an agent's process's or any
+/// other's.
 void main() {
   final client = '${Directory.current.parent.path}/ruddr_client';
   late StartedServer server;
@@ -234,26 +248,34 @@ void main() {
     };
   }
 
+  /// Each owner's call's line in [answers], by call.
+  Map<String, String?> spokenIn(Map<String, String> answers) => {
+    for (final name in spoken) name: answers[name],
+  };
+
+  /// Each call that speaks for the owner refused with [words].
+  Map<String, String> refusedAll(String words) => {
+    for (final name in spoken) name: 'unauthorized: $words',
+  };
+
   group(
-    'Given the server, when a process carrying RUDDR_AGENT=1, an agent\'s, makes each call that speaks for the owner, a launch with no task and a read of the server\'s changes,',
+    'Given the server with your app paired, when a process carrying RUDDR_AGENT=1, an agent\'s, with no token, makes each call that speaks for the owner, a launch with no task and a read of the server\'s changes,',
     () {
       late Map<String, String> answers;
 
       setUpAll(() async {
+        await server.appToken;
         answers = await callsWith({'RUDDR_AGENT': '1'});
       });
 
       test(
-        'then each call that speaks for the owner is refused as the owner\'s voice, naming `ruddr agent send chat:<n>`.',
+        'then each call that speaks for the owner is refused, saying this app is older than its server.',
         () {
           expect(
-            {for (final name in spoken) name: answers[name]},
-            {
-              for (final name in spoken)
-                name:
-                    'unauthorized: that\'s the owner\'s voice: use '
-                    '`ruddr agent send chat:<n>`',
-            },
+            spokenIn(answers),
+            refusedAll(
+              'this app is older than its server: update it to answer as you',
+            ),
           );
         },
       );
@@ -275,7 +297,58 @@ void main() {
   );
 
   group(
-    'Given the server, with Codex\'s account holding no reset and its week 80% used, when a process with no agent\'s marker, as the app, makes the same calls,',
+    'Given the server with your app paired, when a process with no agent\'s marker and no token, as an app from before pairing, makes the same calls,',
+    () {
+      late Map<String, String> answers;
+
+      setUpAll(() async {
+        await server.appToken;
+        answers = await callsWith({});
+      });
+
+      test(
+        'then each call that speaks for the owner is refused, saying this app is older than its server.',
+        () {
+          expect(
+            spokenIn(answers),
+            refusedAll(
+              'this app is older than its server: update it to answer as you',
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the server with your app paired, when a process carrying RUDDR_AGENT=1 and a token no app was given makes the same calls,',
+    () {
+      late Map<String, String> answers;
+
+      setUpAll(() async {
+        await server.appToken;
+        answers = await callsWith({
+          'RUDDR_AGENT': '1',
+          'APP_TOKEN': 'bm8tYXBwLXdhcy1naXZlbi10aGlzLXRva2VuLWV2ZXIh',
+        });
+      });
+
+      test(
+        'then each call that speaks for the owner is refused as the owner\'s voice, naming `ruddr agent send chat:<n>`.',
+        () {
+          expect(
+            spokenIn(answers),
+            refusedAll(
+              'that\'s the owner\'s voice: use `ruddr agent send chat:<n>`',
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the server with your app paired, and Codex\'s account holding no reset and its week 80% used, when your app makes the same calls with its token,',
     () {
       late Map<String, String> answers;
 
@@ -290,7 +363,7 @@ void main() {
           },
           resetsLeft: 0,
         );
-        answers = await callsWith({});
+        answers = await callsWith({'APP_TOKEN': await server.appToken});
       });
 
       test('then none is refused as the owner\'s voice.', () {
@@ -332,6 +405,10 @@ void main() {
           );
         },
       );
+
+      test('then its phone\'s push target is registered.', () {
+        expect(answers['devices.register'], 'ok');
+      });
     },
   );
 }

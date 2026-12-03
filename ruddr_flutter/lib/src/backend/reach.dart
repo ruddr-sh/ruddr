@@ -76,15 +76,28 @@ class Reach extends ValueNotifier<ServerReach> {
     if (_waiting.remove(stream) != null && value.lost) _tell();
   }
 
+  /// How many times a stream that dropped heard the server again, as each
+  /// does once the server is back from a restart, such as its update's:
+  /// what a watch a server from before it ended opens again by.
+  final heardAgain = ValueNotifier(0);
+
   /// [stream] heard the server: it is reached, and every stream still
   /// waiting opens again at once.
   void answered(Object stream) {
     _heard = _now;
-    _dropped.remove(stream);
+    final dropped = _dropped.remove(stream) != null;
     _waiting.remove(stream);
-    if (!value.lost) return;
-    value = const ServerReach.reached();
-    tryNow();
+    if (value.lost) {
+      value = const ServerReach.reached();
+      tryNow();
+    }
+    if (dropped) heardAgain.value++;
+  }
+
+  @override
+  void dispose() {
+    heardAgain.dispose();
+    super.dispose();
   }
 
   /// [stream] ended, waiting no more.

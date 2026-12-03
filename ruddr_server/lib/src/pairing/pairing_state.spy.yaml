@@ -1,0 +1,4 @@
+### Where an app stands with this server's pairing (S269), for its watch.
+class: PairingState
+fields:
+  stand: PairingStand

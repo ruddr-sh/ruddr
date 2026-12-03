@@ -97,6 +97,8 @@ import 'package:ruddr_client/src/protocol/pages/page_notes.dart' as _i8wvsg95;
 import 'package:ruddr_client/src/protocol/pages/page_view_event.dart'
     as _immulhsm;
 import 'package:ruddr_client/src/protocol/pages/pages_style.dart' as _i2mgvgpu;
+import 'package:ruddr_client/src/protocol/pairing/pairing_state.dart'
+    as _iqrc1nbe;
 import 'package:ruddr_client/src/protocol/projects/artifacts_event.dart'
     as _inw4y115;
 import 'package:ruddr_client/src/protocol/projects/note_view.dart' as _i0459iad;
@@ -841,7 +843,9 @@ class EndpointDevices extends _isc.EndpointRef {
   String get name => 'devices';
 
   /// Registers a push target: [fcmToken], the phone app's FCM token, on
-  /// [platform]. Registering a token again keeps one row for it.
+  /// [platform]. Registering a token again keeps one row for it. Yours
+  /// alone (S269): a phone's pairing code is pushed to its target, so only
+  /// a paired app's call registers one.
   _ida.Future<void> register(
     _iqu4gab7.DevicePlatform platform,
     String fcmToken,
@@ -2631,6 +2635,66 @@ class EndpointPages extends _isc.EndpointRef {
       'note': note,
     },
   );
+}
+
+/// Pairing the apps that answer as you (S269; platform.md, *Answering as
+/// you*): each gets its own token here, which every call in your voice
+/// carries. Errors are [AgentException]s.
+/// {@category Endpoint}
+class EndpointPairing extends _isc.EndpointRef {
+  EndpointPairing(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'pairing';
+
+  /// Pairs the app on [platform] that calls: with [code], one a paired app
+  /// made or the server pushed to it; with none, the first to claim while no
+  /// app holds the open claim. Returns its token, this once, for it to keep
+  /// in its own keychain and send with each call.
+  _ida.Future<String> claim(
+    _iqu4gab7.DevicePlatform platform,
+    String? code,
+  ) => caller.callServerEndpoint<String>(
+    'pairing',
+    'claim',
+    {
+      'platform': platform,
+      'code': code,
+    },
+  );
+
+  /// A code that pairs another device once within 5 minutes, as `8Q3-M7T`,
+  /// for a paired app to show. Yours alone: only a paired app's call makes
+  /// one.
+  _ida.Future<String> code() => caller.callServerEndpoint<String>(
+    'pairing',
+    'code',
+    {},
+  );
+
+  /// Clears every pairing (`ruddr pairing reset`, in your own terminal):
+  /// each app paired is refused in your voice, its streams closed, until it
+  /// pairs again; the open claim is free, so your app claims it at once,
+  /// and your phone is pushed a fresh code. Prints the line the command
+  /// prints.
+  _ida.Future<String> reset() => caller.callServerEndpoint<String>(
+    'pairing',
+    'reset',
+    {},
+  );
+
+  /// Where the calling app stands with the pairing, then again each time
+  /// that changes: a phone names [pushTarget], its FCM token.
+  _ida.Stream<_iqrc1nbe.PairingState> watch(String? pushTarget) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_iqrc1nbe.PairingState>,
+        _iqrc1nbe.PairingState
+      >(
+        'pairing',
+        'watch',
+        {'pushTarget': pushTarget},
+        {},
+      );
 }
 
 /// Your notes on a project (SPEC §19; shell.md, Notes stay plain): a title
@@ -4672,6 +4736,7 @@ class Client extends _isc.ServerpodClientShared {
     machine = EndpointMachine(this);
     ruddr = EndpointRuddr(this);
     pages = EndpointPages(this);
+    pairing = EndpointPairing(this);
     notes = EndpointNotes(this);
     projects = EndpointProjects(this);
     reviews = EndpointReviews(this);
@@ -4709,6 +4774,8 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointPages pages;
 
+  late final EndpointPairing pairing;
+
   late final EndpointNotes notes;
 
   late final EndpointProjects projects;
@@ -4742,6 +4809,7 @@ class Client extends _isc.ServerpodClientShared {
     'machine': machine,
     'ruddr': ruddr,
     'pages': pages,
+    'pairing': pairing,
     'notes': notes,
     'projects': projects,
     'reviews': reviews,

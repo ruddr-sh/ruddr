@@ -9,10 +9,13 @@ import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/machine.dart';
+import '../model/pairing.dart';
 import '../shell/interrupted.dart';
 import '../shell/machine_panel.dart';
 import '../shell/machine_state.dart';
+import '../shell/on_its_way.dart';
 import '../shell/out_of_reach.dart';
+import '../shell/pairing_state.dart';
 import '../shell/pause_all.dart';
 import '../shell/providers_panel.dart';
 import '../shell/time.dart';
@@ -40,7 +43,7 @@ import '../widgets/whole_pixels.dart';
 /// of its own over them, opening and folding there (the owner's answer on
 /// A86, 1). So do the agents interrupted, and the next try (S146), a tap on
 /// them opening Pause all's panel at them.
-class MachineFoot extends ConsumerWidget {
+class MachineFoot extends HookConsumerWidget {
   const MachineFoot({super.key});
 
   @override
@@ -48,16 +51,29 @@ class MachineFoot extends ConsumerWidget {
     final palette = Palette.of(context);
     // While the server can't be reached, the foot is painted and says so in
     // place of the figures, which are from before (loading.md); so it does
-    // while the server answers and hc's core doesn't, with nothing to tap:
-    // the desktop's foot starts it (design page 41, What holds for all).
+    // while another holds this app's claim (S269; the pairing page, 12),
+    // and while the server answers and hc's core doesn't, with nothing to
+    // tap: the desktop's foot starts it (design page 41, What holds for
+    // all).
     final reach = ref.watch(serverReachProvider);
+    final pairing = ref.watch(appPairingProvider);
+    final unpaired = !reach.lost && pairing == AppPairing.held;
     final coreMissing =
         !reach.lost &&
+        !unpaired &&
         ref.watch(
               machineProvider.select((machine) => machine.value?.coreAnswers),
             ) ==
             false;
-    final paint = reach.lost || coreMissing
+    // While its pushed code is on its way, the phone says so in their
+    // place, as every wait does once it has held (loading.md), the machine
+    // named as Machine's head names it (S269).
+    final pairingWith = useOnItsWay(
+      !reach.lost && pairing == AppPairing.waiting
+          ? machineName(ref.watch(machineProvider).value ?? const Machine())
+          : null,
+    );
+    final paint = reach.lost || unpaired || coreMissing
         ? unreachedPaint(palette, palette.page)
         : null;
     return Container(
@@ -74,7 +90,17 @@ class MachineFoot extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: reach.lost
                   ? UnreachedFoot(reach: reach)
+                  : unpaired
+                  ? const PhoneFootWords(
+                      words: unpairedWords,
+                      detail: unpairedDetail,
+                    )
                   : const PhoneFootWords(words: "hc's core isn't running"),
+            )
+          : pairingWith != null
+          ? Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: OnItsWayLine(what: 'Pairing with $pairingWith'),
             )
           : PauseAllPopovers(
               builder: (context, pulls) => _PauseAllFoot(

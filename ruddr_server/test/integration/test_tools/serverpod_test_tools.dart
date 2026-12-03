@@ -103,6 +103,8 @@ import 'package:ruddr_server/src/generated/pages/page_notes.dart' as _if0v2oxw;
 import 'package:ruddr_server/src/generated/pages/page_view_event.dart'
     as _im05syic;
 import 'package:ruddr_server/src/generated/pages/pages_style.dart' as _izv4c110;
+import 'package:ruddr_server/src/generated/pairing/pairing_state.dart'
+    as _ispte4hx;
 import 'package:ruddr_server/src/generated/projects/artifacts_event.dart'
     as _i45toe5o;
 import 'package:ruddr_server/src/generated/projects/note_view.dart'
@@ -339,6 +341,8 @@ class TestEndpoints {
 
   late final _PagesEndpoint pages;
 
+  late final _PairingEndpoint pairing;
+
   late final _NotesEndpoint notes;
 
   late final _ProjectsEndpoint projects;
@@ -414,6 +418,10 @@ class _InternalTestEndpoints extends TestEndpoints
       serializationManager,
     );
     pages = _PagesEndpoint(
+      endpoints,
+      serializationManager,
+    );
+    pairing = _PairingEndpoint(
       endpoints,
       serializationManager,
     );
@@ -5565,6 +5573,141 @@ class _PagesEndpoint {
         await _localUniqueSession.close();
       }
     });
+  }
+}
+
+class _PairingEndpoint {
+  _PairingEndpoint(
+    this._endpointDispatch,
+    this._serializationManager,
+  );
+
+  final _is.EndpointDispatch _endpointDispatch;
+
+  final _is.SerializationManager _serializationManager;
+
+  _ida.Future<String> claim(
+    _ist.TestSessionBuilder sessionBuilder,
+    _i1330vsi.DevicePlatform platform,
+    String? code,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pairing',
+            method: 'claim',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pairing',
+          methodName: 'claim',
+          parameters: _ist.testObjectToJson({
+            'platform': platform,
+            'code': code,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<String> code(_ist.TestSessionBuilder sessionBuilder) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pairing',
+            method: 'code',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pairing',
+          methodName: 'code',
+          parameters: _ist.testObjectToJson({}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<String> reset(_ist.TestSessionBuilder sessionBuilder) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pairing',
+            method: 'reset',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pairing',
+          methodName: 'reset',
+          parameters: _ist.testObjectToJson({}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Stream<_ispte4hx.PairingState> watch(
+    _ist.TestSessionBuilder sessionBuilder,
+    String? pushTarget,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_ispte4hx.PairingState>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'pairing',
+              method: 'watch',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'pairing',
+              methodName: 'watch',
+              arguments: {'pushTarget': pushTarget},
+              requestedInputStreams: [],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
   }
 }
 

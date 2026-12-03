@@ -217,6 +217,11 @@ import 'pages/page_view_event.dart' as _ifc85y26;
 import 'pages/page_view_event_kind.dart' as _iz9rjmps;
 import 'pages/pages_style.dart' as _iv05v7cv;
 import 'pages/pages_style_choice.dart' as _ixninb5k;
+import 'pairing/paired_device.dart' as _irn7o6bo;
+import 'pairing/pairing_code.dart' as _iohucy14;
+import 'pairing/pairing_stand.dart' as _i9k9qys9;
+import 'pairing/pairing_state.dart' as _iyyqlhox;
+import 'pairing/pairing_way.dart' as _i0skrqit;
 import 'projects/artifacts_event.dart' as _i3vc1mrf;
 import 'projects/artifacts_event_kind.dart' as _ild5ak9t;
 import 'projects/folder_work_kind.dart' as _i36s2wkv;
@@ -513,6 +518,11 @@ export 'pages/page_view_event.dart';
 export 'pages/page_view_event_kind.dart';
 export 'pages/pages_style.dart';
 export 'pages/pages_style_choice.dart';
+export 'pairing/paired_device.dart';
+export 'pairing/pairing_code.dart';
+export 'pairing/pairing_stand.dart';
+export 'pairing/pairing_state.dart';
+export 'pairing/pairing_way.dart';
 export 'projects/artifacts_event.dart';
 export 'projects/artifacts_event_kind.dart';
 export 'projects/folder_work_kind.dart';
@@ -823,6 +833,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iz9rjmps.PageViewEventKind>,
           _is.getType<_iv05v7cv.PagesStyle>,
           _is.getType<_ixninb5k.PagesStyleChoice>,
+          _is.getType<_irn7o6bo.PairedDevice>,
+          _is.getType<_iohucy14.PairingCode>,
+          _is.getType<_i9k9qys9.PairingStand>,
+          _is.getType<_iyyqlhox.PairingState>,
+          _is.getType<_i0skrqit.PairingWay>,
           _is.getType<_i3vc1mrf.ArtifactsEvent>,
           _is.getType<_ild5ak9t.ArtifactsEventKind>,
           _is.getType<_i36s2wkv.FolderWorkKind>,
@@ -1119,6 +1134,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iz9rjmps.PageViewEventKind?>,
           _is.getType<_iv05v7cv.PagesStyle?>,
           _is.getType<_ixninb5k.PagesStyleChoice?>,
+          _is.getType<_irn7o6bo.PairedDevice?>,
+          _is.getType<_iohucy14.PairingCode?>,
+          _is.getType<_i9k9qys9.PairingStand?>,
+          _is.getType<_iyyqlhox.PairingState?>,
+          _is.getType<_i0skrqit.PairingWay?>,
           _is.getType<_i3vc1mrf.ArtifactsEvent?>,
           _is.getType<_ild5ak9t.ArtifactsEventKind?>,
           _is.getType<_i36s2wkv.FolderWorkKind?>,
@@ -1570,6 +1590,11 @@ class Protocol extends _is.DatabaseSerializationManager
           'PageViewEventKind',
           'PagesStyle',
           'PagesStyleChoice',
+          'PairedDevice',
+          'PairingCode',
+          'PairingStand',
+          'PairingState',
+          'PairingWay',
           'ArtifactsEvent',
           'ArtifactsEventKind',
           'FolderWorkKind',
@@ -3467,6 +3492,12 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: false,
           dartType: 'DateTime',
         ),
+        _isp.ColumnDefinition(
+          name: 'pairedDeviceId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
       ],
       foreignKeys: [],
       indexes: [
@@ -4009,6 +4040,125 @@ class Protocol extends _is.DatabaseSerializationManager
           ],
           type: 'btree',
           isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'paired_device',
+      dartName: 'PairedDevice',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'tokenHash',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'way',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:PairingWay',
+        ),
+        _isp.ColumnDefinition(
+          name: 'platform',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'protocol:DevicePlatform',
+        ),
+        _isp.ColumnDefinition(
+          name: 'pairedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'paired_device_token_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'tokenHash',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+      ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'pairing_code',
+      dartName: 'PairingCode',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'codeHash',
+          columnType: _isp.ColumnType.text,
+          isNullable: false,
+          dartType: 'String',
+        ),
+        _isp.ColumnDefinition(
+          name: 'deviceId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'expiresAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [
+        _isp.IndexDefinition(
+          indexName: 'pairing_code_hash_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'codeHash',
+            ),
+          ],
+          type: 'btree',
+          isUnique: true,
+          isPrimary: false,
+        ),
+        _isp.IndexDefinition(
+          indexName: 'pairing_code_device_idx',
+          tableSpace: null,
+          elements: [
+            _isp.IndexElementDefinition(
+              type: _isp.IndexElementDefinitionType.column,
+              definition: 'deviceId',
+            ),
+          ],
+          type: 'btree',
+          isUnique: false,
           isPrimary: false,
         ),
       ],
@@ -6640,6 +6790,21 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ixninb5k.PagesStyleChoice) {
       return _ixninb5k.PagesStyleChoice.fromJson(data) as T;
     }
+    if (t == _irn7o6bo.PairedDevice) {
+      return _irn7o6bo.PairedDevice.fromJson(data) as T;
+    }
+    if (t == _iohucy14.PairingCode) {
+      return _iohucy14.PairingCode.fromJson(data) as T;
+    }
+    if (t == _i9k9qys9.PairingStand) {
+      return _i9k9qys9.PairingStand.fromJson(data) as T;
+    }
+    if (t == _iyyqlhox.PairingState) {
+      return _iyyqlhox.PairingState.fromJson(data) as T;
+    }
+    if (t == _i0skrqit.PairingWay) {
+      return _i0skrqit.PairingWay.fromJson(data) as T;
+    }
     if (t == _i3vc1mrf.ArtifactsEvent) {
       return _i3vc1mrf.ArtifactsEvent.fromJson(data) as T;
     }
@@ -7603,6 +7768,21 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_ixninb5k.PagesStyleChoice?>()) {
       return (data != null ? _ixninb5k.PagesStyleChoice.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_irn7o6bo.PairedDevice?>()) {
+      return (data != null ? _irn7o6bo.PairedDevice.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iohucy14.PairingCode?>()) {
+      return (data != null ? _iohucy14.PairingCode.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i9k9qys9.PairingStand?>()) {
+      return (data != null ? _i9k9qys9.PairingStand.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iyyqlhox.PairingState?>()) {
+      return (data != null ? _iyyqlhox.PairingState.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i0skrqit.PairingWay?>()) {
+      return (data != null ? _i0skrqit.PairingWay.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_i3vc1mrf.ArtifactsEvent?>()) {
       return (data != null ? _i3vc1mrf.ArtifactsEvent.fromJson(data) : null)
@@ -9232,6 +9412,11 @@ class Protocol extends _is.DatabaseSerializationManager
       _iz9rjmps.PageViewEventKind => 'PageViewEventKind',
       _iv05v7cv.PagesStyle => 'PagesStyle',
       _ixninb5k.PagesStyleChoice => 'PagesStyleChoice',
+      _irn7o6bo.PairedDevice => 'PairedDevice',
+      _iohucy14.PairingCode => 'PairingCode',
+      _i9k9qys9.PairingStand => 'PairingStand',
+      _iyyqlhox.PairingState => 'PairingState',
+      _i0skrqit.PairingWay => 'PairingWay',
       _i3vc1mrf.ArtifactsEvent => 'ArtifactsEvent',
       _ild5ak9t.ArtifactsEventKind => 'ArtifactsEventKind',
       _i36s2wkv.FolderWorkKind => 'FolderWorkKind',
@@ -9705,6 +9890,16 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'PagesStyle';
       case _ixninb5k.PagesStyleChoice():
         return 'PagesStyleChoice';
+      case _irn7o6bo.PairedDevice():
+        return 'PairedDevice';
+      case _iohucy14.PairingCode():
+        return 'PairingCode';
+      case _i9k9qys9.PairingStand():
+        return 'PairingStand';
+      case _iyyqlhox.PairingState():
+        return 'PairingState';
+      case _i0skrqit.PairingWay():
+        return 'PairingWay';
       case _i3vc1mrf.ArtifactsEvent():
         return 'ArtifactsEvent';
       case _ild5ak9t.ArtifactsEventKind():
@@ -10474,6 +10669,21 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'PagesStyleChoice') {
       return deserialize<_ixninb5k.PagesStyleChoice>(data['data']);
     }
+    if (dataClassName == 'PairedDevice') {
+      return deserialize<_irn7o6bo.PairedDevice>(data['data']);
+    }
+    if (dataClassName == 'PairingCode') {
+      return deserialize<_iohucy14.PairingCode>(data['data']);
+    }
+    if (dataClassName == 'PairingStand') {
+      return deserialize<_i9k9qys9.PairingStand>(data['data']);
+    }
+    if (dataClassName == 'PairingState') {
+      return deserialize<_iyyqlhox.PairingState>(data['data']);
+    }
+    if (dataClassName == 'PairingWay') {
+      return deserialize<_i0skrqit.PairingWay>(data['data']);
+    }
     if (dataClassName == 'ArtifactsEvent') {
       return deserialize<_i3vc1mrf.ArtifactsEvent>(data['data']);
     }
@@ -10935,6 +11145,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return _ig0e5iww.Page.t;
       case _ixninb5k.PagesStyleChoice:
         return _ixninb5k.PagesStyleChoice.t;
+      case _irn7o6bo.PairedDevice:
+        return _irn7o6bo.PairedDevice.t;
+      case _iohucy14.PairingCode:
+        return _iohucy14.PairingCode.t;
       case _iiahb00e.Note:
         return _iiahb00e.Note.t;
       case _il77500d.Project:

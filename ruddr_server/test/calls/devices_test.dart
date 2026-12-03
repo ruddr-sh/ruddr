@@ -1,4 +1,5 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/pairing/pairing.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
@@ -102,6 +103,30 @@ void main() {
               [('later-1', DevicePlatform.unknown)],
             );
           });
+        },
+      );
+
+      test(
+        'when your phone, paired as app 7, registers the token "phone-1", then its target is held by app 7 (S269).',
+        () async {
+          await endpoints.devices.register(
+            sessionBuilder.copyWith(
+              authentication: AuthenticationOverride.authenticationInfo('7', {
+                Pairing.owner,
+              }),
+            ),
+            DevicePlatform.android,
+            'phone-1',
+          );
+
+          final devices = await Device.db.find(sessionBuilder.build());
+          expect(
+            [
+              for (final device in devices)
+                (device.fcmToken, device.pairedDeviceId),
+            ],
+            [('phone-1', 7)],
+          );
         },
       );
 

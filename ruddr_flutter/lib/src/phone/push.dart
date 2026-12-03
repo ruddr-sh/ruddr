@@ -6,11 +6,13 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import '../backend/backend.dart';
 import '../backend/server_address.dart';
 import '../backend/server_api.dart';
 import '../backend/server_backend.dart';
+import '../backend/token_keep.dart';
 import '../model/call.dart';
 import '../shell/system_notifications.dart' show notifiedTitle;
 
@@ -34,6 +36,10 @@ abstract interface class Push {
   /// The item of each call FCM says stopped waiting on you while the app
   /// is in front (S112), whose notification goes.
   Stream<CallItem> get gone;
+
+  /// Each pairing code the server pushes the phone while the app is in
+  /// front (S269), which pairs it.
+  Stream<String> get codes;
 
   /// The calls' notifications showing now.
   Future<List<PushedCall>> showing();
@@ -92,6 +98,13 @@ String payloadOf(CallItem item, DateTime posted) =>
   }
   return null;
 }
+
+/// The code a pairing push carries (S269): the data of type `pairing`,
+/// which the server pushes the phone alone. Null for any other message.
+String? pairingCodeOf(Map<String, Object?> data) => switch (data) {
+  {'type': 'pairing', 'code': final String code} when code.isNotEmpty => code,
+  _ => null,
+};
 
 /// The item a call's gone names (S112): the data of its push, with
 /// `gone: "1"`, once the call stopped waiting on you. Null for a call's
@@ -211,6 +224,26 @@ final class CallNotifications {
 /// as its stream shows the call there, and takes a gone's down ([Push.gone]).
 @pragma('vm:entry-point')
 Future<void> onPushBehind(RemoteMessage message) async {
+  // A pairing code (S269) pairs the phone here, its token kept in its
+  // keychain, where the app finds it as it starts or as its watch says.
+  if (pairingCodeOf(message.data) case final code?) {
+    ClientApi? api;
+    try {
+      api = ClientApi.at(
+        serverAddress(
+          defined: const String.fromEnvironment('RUDDR_SERVER'),
+          platform: defaultTargetPlatform,
+          debug: kDebugMode,
+        ),
+      );
+      await pairBehind(code, api: api, keep: KeychainTokens());
+    } catch (_) {
+      // The next code, pushed at the server's next start, pairs it.
+    } finally {
+      api?.client.close();
+    }
+    return;
+  }
   if (goneOf(message.data) case final gone?) {
     final notifications = CallNotifications(FlutterLocalNotificationsPlugin());
     await notifications.start();
@@ -229,7 +262,7 @@ Future<void> onPushBehind(RemoteMessage message) async {
         debug: kDebugMode,
       ),
     );
-    call = await readCallWithin(ServerBackend(api), item);
+    call = await readCallBehind(item, api: api, keep: KeychainTokens());
   } catch (_) {
     // A build with no server it may reach posts the kind alone.
   } finally {
@@ -240,17 +273,74 @@ Future<void> onPushBehind(RemoteMessage message) async {
   await notifications.post(item, call, posted: DateTime.now());
 }
 
+/// [item]'s call, read behind the app as [readCallWithin] reads it, its
+/// read carrying the token [keep] holds, as every call of the app does
+/// (S269).
+Future<Call?> readCallBehind(
+  CallItem item, {
+  required ServerApi api,
+  required TokenKeep keep,
+}) {
+  api.pairedTokenLoading = keep.read();
+  return readCallWithin(ServerBackend(api), item);
+}
+
+/// Pairs the phone behind the app with [code], the one its server pushed
+/// it (S269): its token kept in [keep], then the app in front, while it
+/// runs, told ([KeptBehind]), as its watch may have said its push target
+/// held before the token was kept.
+Future<void> pairBehind(
+  String code, {
+  required ServerApi api,
+  required TokenKeep keep,
+}) async {
+  final token = await api.claimPairing(wire.DevicePlatform.android, code);
+  await keep.write(token);
+  KeptBehind.tell();
+}
+
+/// Events told to whoever listens, and, while none does, kept for the next
+/// to listen, in order: as the tap that started the app, or a pairing code
+/// FCM brought before the window listened.
+final class HeldUntilHeard<T> {
+  final _out = StreamController<T>.broadcast();
+  final _held = <T>[];
+
+  /// Tells [event] to whoever listens, else keeps it.
+  void add(T event) {
+    if (_out.hasListener) {
+      _out.add(event);
+    } else {
+      _held.add(event);
+    }
+  }
+
+  /// What [add] tells: first what it kept, which the first to listen
+  /// takes, then each event as it comes.
+  Stream<T> get stream => Stream.multi((listener) {
+    for (final event in _held) {
+      listener.add(event);
+    }
+    _held.clear();
+    final heard = _out.stream.listen(listener.add);
+    listener.onCancel = heard.cancel;
+  });
+}
+
 /// The phone's push through FlutterFire and flutter_local_notifications.
 final class FirebasePush implements Push {
   FirebasePush._(this._notifications);
 
   final CallNotifications _notifications;
-  final _tapped = StreamController<CallItem>.broadcast();
+
+  /// What was tapped, as the tap that started the app, before anything
+  /// listened too.
+  final _tapped = HeldUntilHeard<CallItem>();
   final _gone = StreamController<CallItem>.broadcast();
 
-  /// What was tapped before anything listened, as the tap that started the
-  /// app.
-  final _waiting = <CallItem>[];
+  /// The pairing codes FCM brought in front, as one the server pushed as
+  /// the app opened, before the window listened too.
+  final _codes = HeldUntilHeard<String>();
 
   /// The notifications already opened, by what they keep: Android gives the
   /// one that started the app both to the tap's callback and as its launch.
@@ -271,6 +361,7 @@ final class FirebasePush implements Push {
     );
     FirebaseMessaging.onMessage.listen((message) {
       if (goneOf(message.data) case final gone?) push._gone.add(gone);
+      if (pairingCodeOf(message.data) case final code?) push._codes.add(code);
     });
     await push._notifications.start(onTap: push._open);
     if (await push._notifications.launchTap() case final tap?) {
@@ -284,11 +375,7 @@ final class FirebasePush implements Push {
     if (payload == null || !_opened.add(payload)) return;
     final pushed = pushedOf(payload);
     if (pushed == null) return;
-    if (_tapped.hasListener) {
-      _tapped.add(pushed.item);
-    } else {
-      _waiting.add(pushed.item);
-    }
+    _tapped.add(pushed.item);
   }
 
   // The server sends to FCM's registration token, HTTP v1's `token` (S51),
@@ -312,17 +399,13 @@ final class FirebasePush implements Push {
   Future<void> askPermission() => _notifications.askPermission();
 
   @override
-  Stream<CallItem> get tapped => Stream.multi((listener) {
-    for (final item in _waiting) {
-      listener.add(item);
-    }
-    _waiting.clear();
-    final heard = _tapped.stream.listen(listener.add);
-    listener.onCancel = heard.cancel;
-  });
+  Stream<CallItem> get tapped => _tapped.stream;
 
   @override
   Stream<CallItem> get gone => _gone.stream;
+
+  @override
+  Stream<String> get codes => _codes.stream;
 
   @override
   Future<List<PushedCall>> showing() => _notifications.showing();

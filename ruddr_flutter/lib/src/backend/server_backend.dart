@@ -20,6 +20,7 @@ import '../model/links.dart';
 import '../model/live_terminal.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
+import '../model/pairing.dart';
 import '../model/project.dart';
 import '../model/project_kept.dart';
 import '../model/review.dart';
@@ -33,6 +34,7 @@ import 'keyed_reads.dart';
 import 'reach.dart';
 import 'reconnecting.dart';
 import 'server_api.dart';
+import 'token_keep.dart';
 import 'wire.dart';
 
 /// The backend over the app's server (SPEC §12.3): the rail's rows, each in
@@ -3019,6 +3021,254 @@ final class ServerBackend implements Backend {
   @override
   Future<void> registerDevice(String token) =>
       _api.registerDevice(devicePlatformOf(defaultTargetPlatform), token);
+
+  @override
+  final ValueNotifier<AppPairing> pairing = ValueNotifier(AppPairing.unknown);
+
+  /// Where this app keeps its token; none before [startPairing].
+  TokenKeep? _keep;
+
+  /// The token its calls and streams carry now; none while it holds none.
+  String? _token;
+
+  /// What this app runs on, as it claims.
+  var _platform = wire.DevicePlatform.unknown;
+
+  /// Whether it's a phone's, which pairs by its push, never by the open
+  /// claim.
+  var _phone = false;
+
+  /// The phone's push target, its FCM token, which it names as it
+  /// watches, asked at each opening; none for a desktop.
+  Future<String?> Function()? _pushTarget;
+
+  /// The watch of where this app stands, opened again with each new
+  /// token, as a stream carries the token it opened with.
+  StreamSubscription<wire.PairingState?>? _pairingWatch;
+
+  /// How many times the watch was opened anew: what an older one says, or
+  /// what was read for it, is dropped once a newer one opens.
+  var _watches = 0;
+
+  /// The push target the watch named as it last opened; none on a desktop,
+  /// or on a phone FCM gave none yet.
+  String? _named;
+
+  /// Whether it's claiming the open claim now.
+  var _claiming = false;
+
+  /// What opens the watch again once the server is heard after a drop,
+  /// while the watch is over, as one a server from before pairing ended.
+  VoidCallback? _watchWhenBack;
+
+  /// What tells it of a token kept behind it, as the phone's push handler
+  /// keeps one.
+  StreamSubscription<void>? _keptBehind;
+
+  /// What tells it of each push target FCM gives the phone after the
+  /// first.
+  StreamSubscription<String>? _newTargets;
+
+  /// Starts this app's pairing (S269; platform.md, *Answering as you*):
+  /// every call and stream carries the token [keep] holds, and it watches
+  /// where this app stands. A desktop app on [platform] takes the open
+  /// claim while it's free, as after the update, with nothing to ask; a
+  /// phone, which names its [pushTarget], waits for the code the server
+  /// pushes it, and watches again with each target FCM gives it later,
+  /// [pushTargets]. A token the server no longer takes, as after a reset,
+  /// is forgotten. Each event of [keptBehind] says a token was kept behind
+  /// the app, as the phone's push handler keeps one, which it takes up.
+  Future<void> startPairing({
+    required TokenKeep keep,
+    required TargetPlatform platform,
+    required bool phone,
+    Future<String?> Function()? pushTarget,
+    Stream<String>? pushTargets,
+    Stream<void>? keptBehind,
+  }) async {
+    _keep = keep;
+    // As the server names it, as a device registers (S272).
+    _platform = devicePlatformOf(platform);
+    _phone = phone;
+    _pushTarget = pushTarget;
+    final listened = [_keptBehind, _newTargets];
+    // Listened to before the keychain is read: a token kept behind the app
+    // after that read is told.
+    _keptBehind = keptBehind?.listen((_) => unawaited(_takeUpKept()));
+    _newTargets = pushTargets?.listen((_) => unawaited(_watchPairing()));
+    // Every call and stream waits for the keychain's read, before anything
+    // here waits: none goes out without the key this app has.
+    final kept = keep.read().then<String?>(
+      (token) => token,
+      onError: (Object _) => null,
+    );
+    _api.pairedTokenLoading = kept;
+    for (final before in listened) {
+      await before?.cancel();
+    }
+    final token = await kept;
+    // A token taken up meanwhile, kept behind the app, opened the watch
+    // already, and is newer than this read.
+    if (_watches > 0) return;
+    _useToken(token);
+    await _watchPairing();
+  }
+
+  void _useToken(String? token) {
+    _token = token;
+    _api.pairedToken = token;
+  }
+
+  Future<void> _watchPairing() async {
+    final watch = ++_watches;
+    _stopWatchingWhenBack();
+    await _pairingWatch?.cancel();
+    if (watch != _watches) return;
+    _pairingWatch =
+        reconnecting<wire.PairingState?>(
+          // A phone asks FCM for its target at each opening: one it had
+          // none for as it started names the one FCM has since.
+          () => _phone
+              ? Stream.fromFuture(
+                  _pushTarget?.call() ?? Future<String?>.value(),
+                ).asyncExpand((target) {
+                  _named = target;
+                  return _api.watchPairing(target);
+                })
+              : _api.watchPairing(null),
+          wait: wait,
+          last: (state) => state == null,
+          reach: reach,
+        ).listen(
+          (state) => unawaited(_heardPairing(state, watch)),
+          onError: (Object _) {},
+          // Ended by a server from before pairing, or by its refusal: the
+          // watch opens again once the server is back after a drop, as from
+          // its update's restart, which claims the open claim then.
+          onDone: _watchWhenServerBack,
+        );
+  }
+
+  void _watchWhenServerBack() {
+    _stopWatchingWhenBack();
+    void back() {
+      _stopWatchingWhenBack();
+      unawaited(_watchPairing());
+    }
+
+    _watchWhenBack = back;
+    reach.heardAgain.addListener(back);
+  }
+
+  void _stopWatchingWhenBack() {
+    if (_watchWhenBack case final back?) {
+      reach.heardAgain.removeListener(back);
+    }
+    _watchWhenBack = null;
+  }
+
+  /// Takes up a token kept since it last read its keychain, as the phone's
+  /// push handler keeps one behind the app: the watch opens again with it.
+  /// Whether there was one.
+  Future<bool> _takeUpKept() async {
+    final kept = await _keep?.read();
+    if (kept == null || kept == _token) return false;
+    _useToken(kept);
+    await _watchPairing();
+    return true;
+  }
+
+  /// Takes in what the server says of where this app stands, on the
+  /// [watch]th opening of its watch: nothing once a newer one opened.
+  Future<void> _heardPairing(wire.PairingState? state, int watch) async {
+    bool newer() => watch != _watches;
+    if (newer()) return;
+    switch (state?.stand) {
+      case null || wire.PairingStand.unknown:
+        // A server from before pairing takes what you send as it did.
+        pairing.value = AppPairing.unknown;
+      case wire.PairingStand.paired:
+        pairing.value = AppPairing.paired;
+      case final stand:
+        // Its own claim, under way, opens the watch again once it's done.
+        if (_claiming) return;
+        // A token kept since this watch opened, as the phone's push handler
+        // keeps one behind the app, pairs it.
+        if (await _takeUpKept() || newer()) return;
+        await _forgetToken();
+        if (stand == wire.PairingStand.open && !_phone) {
+          await _claimOpen();
+        } else {
+          // A phone that named no target, FCM having none yet, is told
+          // only of the open claim, which isn't its own: it waits.
+          pairing.value =
+              stand == wire.PairingStand.held && (!_phone || _named != null)
+              ? AppPairing.held
+              : AppPairing.waiting;
+        }
+    }
+  }
+
+  /// Takes the open claim, as the desktop app after the update or a reset:
+  /// its token kept, and the watch opened again with it. One that another
+  /// took first is held, as the watch then says.
+  Future<void> _claimOpen() async {
+    final keep = _keep;
+    if (keep == null || _claiming) return;
+    _claiming = true;
+    try {
+      final token = await _api.claimPairing(_platform, null);
+      await keep.write(token);
+      // The desktop says nothing of it (the pairing page, 9).
+      await keep.tell();
+      _useToken(token);
+    } on wire.AgentException {
+      // Another holds it: the watch says so.
+    } catch (_) {
+      // The server went: the watch, opened again, says where it stands.
+    } finally {
+      _claiming = false;
+    }
+    await _watchPairing();
+  }
+
+  /// Forgets a token the server no longer takes.
+  Future<void> _forgetToken() async {
+    if (_token == null) return;
+    await _keep?.clear();
+    _useToken(null);
+  }
+
+  @override
+  Future<void> pairWith(String code) async {
+    // While it claims, what the watch says is its own claim's doing: it
+    // shows no reset line.
+    _claiming = true;
+    final String token;
+    try {
+      token = await _api.claimPairing(_platform, code);
+      // Its calls carry the token at once; the keychain keeps it after.
+      _useToken(token);
+    } on wire.AgentException catch (error) {
+      throw refusedOf(error);
+    } finally {
+      _claiming = false;
+      // Opened again, with the token it got, or, refused, to say where it
+      // stands: what the watch said while it claimed is dropped.
+      await _watchPairing();
+    }
+    await _keep?.write(token);
+  }
+
+  @override
+  Future<bool> pairedUntold() async {
+    final keep = _keep;
+    if (keep == null || await keep.read() == null) return false;
+    return !await keep.told();
+  }
+
+  @override
+  Future<void> pairedTold() async => _keep?.tell();
 
   @override
   Future<ServerChanges> serverChanges() async =>

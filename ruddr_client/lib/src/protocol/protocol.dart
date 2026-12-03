@@ -204,6 +204,11 @@ import 'pages/page_version.dart' as _i3e0tjjv;
 import 'pages/page_view_event.dart' as _ifc85y26;
 import 'pages/page_view_event_kind.dart' as _iz9rjmps;
 import 'pages/pages_style.dart' as _iv05v7cv;
+import 'pairing/paired_device.dart' as _irn7o6bo;
+import 'pairing/pairing_code.dart' as _iohucy14;
+import 'pairing/pairing_stand.dart' as _i9k9qys9;
+import 'pairing/pairing_state.dart' as _iyyqlhox;
+import 'pairing/pairing_way.dart' as _i0skrqit;
 import 'projects/artifacts_event.dart' as _i3vc1mrf;
 import 'projects/artifacts_event_kind.dart' as _ild5ak9t;
 import 'projects/folder_work_kind.dart' as _i36s2wkv;
@@ -474,6 +479,11 @@ export 'pages/page_version.dart';
 export 'pages/page_view_event.dart';
 export 'pages/page_view_event_kind.dart';
 export 'pages/pages_style.dart';
+export 'pairing/paired_device.dart';
+export 'pairing/pairing_code.dart';
+export 'pairing/pairing_stand.dart';
+export 'pairing/pairing_state.dart';
+export 'pairing/pairing_way.dart';
 export 'projects/artifacts_event.dart';
 export 'projects/artifacts_event_kind.dart';
 export 'projects/folder_work_kind.dart';
@@ -759,6 +769,11 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ifc85y26.PageViewEvent>,
           _isc.getType<_iz9rjmps.PageViewEventKind>,
           _isc.getType<_iv05v7cv.PagesStyle>,
+          _isc.getType<_irn7o6bo.PairedDevice>,
+          _isc.getType<_iohucy14.PairingCode>,
+          _isc.getType<_i9k9qys9.PairingStand>,
+          _isc.getType<_iyyqlhox.PairingState>,
+          _isc.getType<_i0skrqit.PairingWay>,
           _isc.getType<_i3vc1mrf.ArtifactsEvent>,
           _isc.getType<_ild5ak9t.ArtifactsEventKind>,
           _isc.getType<_i36s2wkv.FolderWorkKind>,
@@ -1029,6 +1044,11 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ifc85y26.PageViewEvent?>,
           _isc.getType<_iz9rjmps.PageViewEventKind?>,
           _isc.getType<_iv05v7cv.PagesStyle?>,
+          _isc.getType<_irn7o6bo.PairedDevice?>,
+          _isc.getType<_iohucy14.PairingCode?>,
+          _isc.getType<_i9k9qys9.PairingStand?>,
+          _isc.getType<_iyyqlhox.PairingState?>,
+          _isc.getType<_i0skrqit.PairingWay?>,
           _isc.getType<_i3vc1mrf.ArtifactsEvent?>,
           _isc.getType<_ild5ak9t.ArtifactsEventKind?>,
           _isc.getType<_i36s2wkv.FolderWorkKind?>,
@@ -1445,6 +1465,11 @@ class Protocol extends _isc.SerializationManager
           'PageViewEvent',
           'PageViewEventKind',
           'PagesStyle',
+          'PairedDevice',
+          'PairingCode',
+          'PairingStand',
+          'PairingState',
+          'PairingWay',
           'ArtifactsEvent',
           'ArtifactsEventKind',
           'FolderWorkKind',
@@ -2045,6 +2070,21 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _iv05v7cv.PagesStyle) {
       return _iv05v7cv.PagesStyle.fromJson(data) as T;
+    }
+    if (t == _irn7o6bo.PairedDevice) {
+      return _irn7o6bo.PairedDevice.fromJson(data) as T;
+    }
+    if (t == _iohucy14.PairingCode) {
+      return _iohucy14.PairingCode.fromJson(data) as T;
+    }
+    if (t == _i9k9qys9.PairingStand) {
+      return _i9k9qys9.PairingStand.fromJson(data) as T;
+    }
+    if (t == _iyyqlhox.PairingState) {
+      return _iyyqlhox.PairingState.fromJson(data) as T;
+    }
+    if (t == _i0skrqit.PairingWay) {
+      return _i0skrqit.PairingWay.fromJson(data) as T;
     }
     if (t == _i3vc1mrf.ArtifactsEvent) {
       return _i3vc1mrf.ArtifactsEvent.fromJson(data) as T;
@@ -2924,6 +2964,21 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_iv05v7cv.PagesStyle?>()) {
       return (data != null ? _iv05v7cv.PagesStyle.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_irn7o6bo.PairedDevice?>()) {
+      return (data != null ? _irn7o6bo.PairedDevice.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iohucy14.PairingCode?>()) {
+      return (data != null ? _iohucy14.PairingCode.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i9k9qys9.PairingStand?>()) {
+      return (data != null ? _i9k9qys9.PairingStand.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iyyqlhox.PairingState?>()) {
+      return (data != null ? _iyyqlhox.PairingState.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i0skrqit.PairingWay?>()) {
+      return (data != null ? _i0skrqit.PairingWay.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_i3vc1mrf.ArtifactsEvent?>()) {
       return (data != null ? _i3vc1mrf.ArtifactsEvent.fromJson(data) : null)
@@ -4418,6 +4473,11 @@ class Protocol extends _isc.SerializationManager
       _ifc85y26.PageViewEvent => 'PageViewEvent',
       _iz9rjmps.PageViewEventKind => 'PageViewEventKind',
       _iv05v7cv.PagesStyle => 'PagesStyle',
+      _irn7o6bo.PairedDevice => 'PairedDevice',
+      _iohucy14.PairingCode => 'PairingCode',
+      _i9k9qys9.PairingStand => 'PairingStand',
+      _iyyqlhox.PairingState => 'PairingState',
+      _i0skrqit.PairingWay => 'PairingWay',
       _i3vc1mrf.ArtifactsEvent => 'ArtifactsEvent',
       _ild5ak9t.ArtifactsEventKind => 'ArtifactsEventKind',
       _i36s2wkv.FolderWorkKind => 'FolderWorkKind',
@@ -4854,6 +4914,16 @@ class Protocol extends _isc.SerializationManager
         return 'PageViewEventKind';
       case _iv05v7cv.PagesStyle():
         return 'PagesStyle';
+      case _irn7o6bo.PairedDevice():
+        return 'PairedDevice';
+      case _iohucy14.PairingCode():
+        return 'PairingCode';
+      case _i9k9qys9.PairingStand():
+        return 'PairingStand';
+      case _iyyqlhox.PairingState():
+        return 'PairingState';
+      case _i0skrqit.PairingWay():
+        return 'PairingWay';
       case _i3vc1mrf.ArtifactsEvent():
         return 'ArtifactsEvent';
       case _ild5ak9t.ArtifactsEventKind():
@@ -5555,6 +5625,21 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'PagesStyle') {
       return deserialize<_iv05v7cv.PagesStyle>(data['data']);
+    }
+    if (dataClassName == 'PairedDevice') {
+      return deserialize<_irn7o6bo.PairedDevice>(data['data']);
+    }
+    if (dataClassName == 'PairingCode') {
+      return deserialize<_iohucy14.PairingCode>(data['data']);
+    }
+    if (dataClassName == 'PairingStand') {
+      return deserialize<_i9k9qys9.PairingStand>(data['data']);
+    }
+    if (dataClassName == 'PairingState') {
+      return deserialize<_iyyqlhox.PairingState>(data['data']);
+    }
+    if (dataClassName == 'PairingWay') {
+      return deserialize<_i0skrqit.PairingWay>(data['data']);
     }
     if (dataClassName == 'ArtifactsEvent') {
       return deserialize<_i3vc1mrf.ArtifactsEvent>(data['data']);

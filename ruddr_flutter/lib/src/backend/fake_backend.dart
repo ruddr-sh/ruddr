@@ -5,7 +5,8 @@ import 'dart:typed_data';
 import 'dart:ui' show Color;
 
 import 'package:clock/clock.dart';
-import 'package:flutter/foundation.dart' show SynchronousFuture, listEquals;
+import 'package:flutter/foundation.dart'
+    show SynchronousFuture, ValueNotifier, listEquals;
 import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewSummaryPath;
 
@@ -23,6 +24,7 @@ import '../model/links.dart';
 import '../model/live_terminal.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
+import '../model/pairing.dart';
 import '../model/project.dart';
 import '../model/project_kept.dart';
 import '../model/review.dart';
@@ -7241,8 +7243,49 @@ class FakeBackend implements Backend {
   /// Each push token registered, in order.
   final devices = <String>[];
 
+  /// Registers [token], as a paired app's, or a server's from before
+  /// pairing; refused, as the server refuses it, while this app is unpaired
+  /// (S269).
   @override
-  Future<void> registerDevice(String token) async => devices.add(token);
+  Future<void> registerDevice(String token) async {
+    if (pairing.value case AppPairing.waiting || AppPairing.held) {
+      throw const Refused(
+        'that\'s the owner\'s voice: use `ruddr agent send chat:<n>`',
+      );
+    }
+    devices.add(token);
+  }
+
+  /// Where this app stands with the server's pairing (S269): paired, as an
+  /// app already is, unless a test sets another.
+  @override
+  final ValueNotifier<AppPairing> pairing = ValueNotifier(AppPairing.paired);
+
+  /// Each code [pairWith] was given, in order: each pairs the app.
+  final pairedWith = <String>[];
+
+  /// Whether you were told this app paired.
+  var toldPaired = true;
+
+  /// What noting you were told waits for, as a keychain's write; none to
+  /// note it at once.
+  Future<void>? noting;
+
+  @override
+  Future<void> pairWith(String code) async {
+    pairedWith.add(code);
+    toldPaired = false;
+    pairing.value = AppPairing.paired;
+  }
+
+  @override
+  Future<bool> pairedUntold() async => !toldPaired;
+
+  @override
+  Future<void> pairedTold() async {
+    await noting;
+    toldPaired = true;
+  }
 
   /// What the server runs, its build and its changes, which
   /// [serverChanges] gives; null for a server older than them.

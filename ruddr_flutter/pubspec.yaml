@@ -57,6 +57,11 @@ dependencies:
   flutter_inappwebview_android: 1.1.3
   flutter_inappwebview_macos: 1.1.2
   flutter_inappwebview_windows: 0.6.0
+  # The token this app was given at pairing (S269; platform.md, *Answering
+  # as you*), in its own keychain: Android's Keystore, the Mac's Keychain,
+  # Windows' Credential Manager, Linux's Secret Service. Pinned, as it holds
+  # what answers as you.
+  flutter_secure_storage: 11.2.0
   # A project's colour (agents.md, *A project of your own*; A94): the last
   # swatch's colour area and hue slider, pure Dart. Pinned, as it draws
   # what you pick.

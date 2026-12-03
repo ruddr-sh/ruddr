@@ -30,9 +30,10 @@ String topHelp() => [
   '`$cliName <group> --help` prints a group\'s commands in full, and',
   '`$cliName <group> <command> --help` one command\'s.',
   for (final help in commandHelps) '  ${help.call.padRight(18)}${help.line}',
-  'Only an agent the app started can call, but for savings: it carries',
-  'RUDDR_TOKEN. The server is RUDDR_SERVER, else this machine\'s, at the',
-  'port it wrote in its data folder, else http://localhost:8740/.',
+  'Only an agent the app started can call, but for savings and the',
+  'owner\'s pairing reset: it carries RUDDR_TOKEN. The server is',
+  'RUDDR_SERVER, else this machine\'s, at the port it wrote in its data',
+  'folder, else http://localhost:8740/.',
 ].join('\n');
 
 /// What `ruddr <group> --help` prints: its intro, then each of its
@@ -865,6 +866,19 @@ const commandHelps = [
       the Markdown you pipe in, under the block. Prints `<id> · q<n>`. Each
       question is typed into your chat once, as `<id> question q1 · “…”`,
       a line of a `<ruddr-watch>` message.''',
+  ),
+  CommandHelp(
+    'pairing',
+    'reset',
+    'The owner\'s alone: clears every app\'s pairing.',
+    '''
+  $cliName pairing reset
+      The owner's alone, in their own terminal, never an agent's: when
+      another took this server's first pairing before their app did, their
+      app says it isn't paired and names this. It clears every pairing:
+      each app is refused in the owner's voice until it pairs again, the
+      desktop's as it connects, the phone's by a push. Prints how many apps
+      it unpaired. It needs no RUDDR_TOKEN.''',
   ),
   CommandHelp(
     null,

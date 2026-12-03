@@ -38,8 +38,8 @@ final class CliContext {
       text.endsWith('\n') ? text.substring(0, text.length - 1) : text;
 
   /// Calls the server with [request], which carries the agent's token;
-  /// with [tokenless], a read-only call that is the owner's too (S87),
-  /// it goes without one.
+  /// with [tokenless], a call that is the owner's too, as a read-only one
+  /// (S87) or the pairing's reset (S269), it goes without one.
   Future<int> invoke(
     Future<String> Function(Client client, String token) request, {
     Duration? timeout,
@@ -96,7 +96,8 @@ abstract class RuddrFamily extends BetterCommand<OptionDefinition, int> {
   final CliContext context;
 
   /// Adds the action [name]; with [shown], one whose line, once it goes
-  /// through, ends with [onTheirScreen].
+  /// through, ends with [onTheirScreen]; with [tokenless], one that calls
+  /// without RUDDR_TOKEN, as [CliContext.invoke] says.
   void action(
     String name,
     ArgumentShape shape,
@@ -104,6 +105,7 @@ abstract class RuddrFamily extends BetterCommand<OptionDefinition, int> {
     bool hidden = false,
     bool sending = false,
     bool shown = false,
+    bool tokenless = false,
     Duration? Function(CliArguments)? timeout,
   }) {
     addSubcommand(
@@ -117,6 +119,7 @@ abstract class RuddrFamily extends BetterCommand<OptionDefinition, int> {
             : request,
         hidden: hidden,
         sending: sending,
+        tokenless: tokenless,
         timeout: timeout,
       ),
     );

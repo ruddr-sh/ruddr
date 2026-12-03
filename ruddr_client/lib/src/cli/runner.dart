@@ -11,6 +11,7 @@ import 'decision.dart';
 import 'hook.dart';
 import 'note.dart';
 import 'page.dart';
+import 'pairing.dart';
 import 'review.dart';
 import 'savings.dart';
 import 'state.dart';
@@ -42,6 +43,7 @@ final class RuddrCommandRunner
       StateCommand(context),
       UnitCommand(context),
       WakeCommand(context),
+      PairingCommand(context),
       savingsCommand(context),
       HookCommand(context),
     ]);

@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'dart:typed_data';
 import 'dart:ui' show Color;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../model/agents.dart';
@@ -19,6 +20,7 @@ import '../model/links.dart';
 import '../model/live_terminal.dart';
 import '../model/machine.dart';
 import '../model/page.dart';
+import '../model/pairing.dart';
 import '../model/project.dart';
 import '../model/project_kept.dart';
 import '../model/review.dart';
@@ -1231,6 +1233,22 @@ abstract interface class Backend {
   /// Registers the phone's FCM [token] as a push target, on the platform
   /// the app runs on; registering it again keeps one.
   Future<void> registerDevice(String token);
+
+  /// Where this app stands with its server's pairing (S269; platform.md,
+  /// *Answering as you*): what you send in your voice is taken only with
+  /// the token it was given at pairing.
+  ValueListenable<AppPairing> get pairing;
+
+  /// Pairs this app with [code], the one its server pushed to the phone
+  /// (S269). A code the server refuses is [Refused].
+  Future<void> pairWith(String code);
+
+  /// Whether this app paired since you were last told it did, which the
+  /// phone says once (S269).
+  Future<bool> pairedUntold();
+
+  /// Notes that you were told this app paired.
+  Future<void> pairedTold();
 
   /// The server's build and its changes, as its install baked them (S90,
   /// `changes.list`). Throws for a server older than them, which can't say.

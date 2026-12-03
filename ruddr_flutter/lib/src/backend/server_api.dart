@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
 import 'server_address.dart';
@@ -783,13 +784,34 @@ abstract interface class ServerApi {
   /// `devices.register(platform, fcmToken)`.
   Future<void> registerDevice(wire.DevicePlatform platform, String fcmToken);
 
+  /// `pairing.claim(platform, code)` (S269): this app's token, this once,
+  /// with [code], or with none as the open claim.
+  Future<String> claimPairing(wire.DevicePlatform platform, String? code);
+
+  /// `pairing.watch(pushTarget)` (S269): where this app stands with the
+  /// pairing, then each change; a phone names [pushTarget], its FCM token.
+  /// A server from before pairing has none: its stream says null, and
+  /// ends.
+  Stream<wire.PairingState?> watchPairing(String? pushTarget);
+
+  /// The token each call and stream carries from now on (S269), the one
+  /// this app was given at pairing; none to carry none.
+  set pairedToken(String? token);
+
+  /// The token [loading] gives, as the app reads it from its keychain as
+  /// it starts (S269): each call and stream till then waits for it, so
+  /// none that speaks as you goes out before its key.
+  set pairedTokenLoading(Future<String?> loading);
+
   /// `changes.list()`: the server's build and its changes (S90).
   Future<wire.ServerChanges> changes();
 }
 
 /// The server's endpoints through its generated client.
 class ClientApi implements ServerApi {
-  ClientApi(wire.Client client) : _client = client, _local = null;
+  ClientApi(wire.Client client) : _client = client, _local = null {
+    client.authKeyProvider = _key;
+  }
 
   /// The client of the server at [uri], such as `http://localhost:8740/`.
   ClientApi.at(Uri uri) : this(wire.Client(uri.toString()));
@@ -800,10 +822,21 @@ class ClientApi implements ServerApi {
   /// calls and streams after the look go where it found it.
   ClientApi.local(LocalServer local)
     : _local = local,
-      _client = wire.Client('${local.address}');
+      _client = wire.Client('${local.address}') {
+    _client.authKeyProvider = _key;
+  }
 
   final LocalServer? _local;
   wire.Client _client;
+
+  /// The token every client it makes carries (S269).
+  final _key = PairedKey();
+
+  @override
+  set pairedToken(String? token) => _key.token = token;
+
+  @override
+  set pairedTokenLoading(Future<String?> loading) => _key.loading = loading;
 
   /// The client its calls go through: for this machine's server, the one
   /// where it was last found, the one before closed once it moved.
@@ -811,7 +844,7 @@ class ClientApi implements ServerApi {
     final local = _local;
     if (local != null && _client.host != '${local.address}') {
       final before = _client;
-      _client = wire.Client('${local.address}');
+      _client = wire.Client('${local.address}')..authKeyProvider = _key;
       before.close();
     }
     return _client;
@@ -1778,6 +1811,32 @@ class ClientApi implements ServerApi {
   @override
   Future<void> registerDevice(wire.DevicePlatform platform, String fcmToken) =>
       client.devices.register(platform, fcmToken);
+
+  @override
+  Future<String> claimPairing(wire.DevicePlatform platform, String? code) =>
+      client.pairing.claim(platform, code);
+
+  @override
+  Stream<wire.PairingState?> watchPairing(String? pushTarget) =>
+      _watched<wire.PairingState>(
+        () => client.pairing.watch(pushTarget),
+      ).transform(
+        // From the client's states to the app's, where none is an old
+        // server's: the stream the client gives holds states alone.
+        StreamTransformer<wire.PairingState, wire.PairingState?>.fromHandlers(
+          handleData: (state, sink) => sink.add(state),
+          handleError: (error, stack, sink) {
+            // A server from before pairing, which has no such call.
+            if (error is wire.ServerpodClientNotFound) {
+              sink
+                ..add(null)
+                ..close();
+            } else {
+              sink.addError(error, stack);
+            }
+          },
+        ),
+      );
 
   @override
   Future<wire.ServerChanges> changes() => client.changes.list();

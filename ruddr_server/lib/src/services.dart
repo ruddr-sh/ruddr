@@ -23,6 +23,7 @@ import 'machine/machine_service.dart';
 import 'machine/plan_questions.dart';
 import 'machine/status_lines.dart';
 import 'machine/subscriptions.dart';
+import 'pairing/pairing.dart';
 import 'projects/project_renames.dart';
 import 'projects/project_service.dart';
 import 'roles/roles.dart';
@@ -353,6 +354,18 @@ abstract final class RuddrServices {
       _devices ?? (throw StateError('the devices are not set up'));
 
   static set devices(Devices? devices) => _devices = devices;
+
+  static Pairing? _pairing;
+
+  /// The apps paired to answer as you (S269). Throws [StateError] before
+  /// `run` set it up.
+  static Pairing get pairing =>
+      _pairing ?? (throw StateError('the pairing is not set up'));
+
+  static set pairing(Pairing? pairing) => _pairing = pairing;
+
+  /// The pairing when `run` set it up; none before.
+  static Pairing? get pairingIfSet => _pairing;
 
   static CallService? _calls;
 

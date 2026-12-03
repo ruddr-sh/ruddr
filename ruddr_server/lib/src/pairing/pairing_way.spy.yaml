@@ -1,0 +1,12 @@
+### How an app was paired (S269; platform.md, Answering as you): `open`, the
+### first app to claim with no code while no app had, a desktop's; `pushed`,
+### a phone by the code the server pushed to it alone; `code`, by a code a
+### paired app made.
+enum: PairingWay
+serialized: byName
+default: unknown
+values:
+  - open
+  - pushed
+  - code
+  - unknown

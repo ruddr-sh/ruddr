@@ -8,6 +8,10 @@ fields:
   fcmToken: String
   ### When it last registered.
   registeredAt: DateTime
+  ### The paired app that registered it (PairedDevice's id, S269); null for
+  ### one registered before any pairing, or before the pairing was reset,
+  ### which the server pushes a pairing code to.
+  pairedDeviceId: int?
 indexes:
   device_token_idx:
     fields: fcmToken

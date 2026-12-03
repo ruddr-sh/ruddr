@@ -217,6 +217,15 @@ class FakePush implements Push {
   @override
   Stream<CallItem> get gone => _gone.stream;
 
+  final _codes = StreamController<String>.broadcast();
+
+  @override
+  Stream<String> get codes => _codes.stream;
+
+  /// Gives the app in front [code], a pairing code its server pushed
+  /// (S269).
+  void pushCode(String code) => _codes.add(code);
+
   /// Tells the app in front that [item]'s call stopped waiting on you, as
   /// FCM does with its gone.
   void tellGone(CallItem item) => _gone.add(item);

@@ -58,6 +58,7 @@ import '../files/files_endpoint.dart' as _idx8vriz;
 import '../machine/machine_endpoint.dart' as _ir192hjv;
 import '../machine/ruddr_endpoint.dart' as _io2crpkn;
 import '../pages/pages_endpoint.dart' as _i9w6z8f8;
+import '../pairing/pairing_endpoint.dart' as _iku2870h;
 import '../projects/notes_endpoint.dart' as _ihmy47b3;
 import '../projects/projects_endpoint.dart' as _ip2j6v1h;
 import '../reviews/reviews_endpoint.dart' as _iiv23w4j;
@@ -148,6 +149,12 @@ class Endpoints extends _is.EndpointDispatch {
         ..initialize(
           server,
           'pages',
+          null,
+        ),
+      'pairing': _iku2870h.PairingEndpoint()
+        ..initialize(
+          server,
+          'pairing',
           null,
         ),
       'notes': _ihmy47b3.NotesEndpoint()
@@ -3975,6 +3982,78 @@ class Endpoints extends _is.EndpointDispatch {
                 session,
                 params['pageId'],
                 params['version'],
+              ),
+        ),
+      },
+    );
+    connectors['pairing'] = _is.EndpointConnector(
+      name: 'pairing',
+      endpoint: endpoints['pairing']!,
+      methodConnectors: {
+        'claim': _is.MethodConnector(
+          name: 'claim',
+          params: {
+            'platform': _is.ParameterDescription(
+              name: 'platform',
+              type: _is.getType<_i1330vsi.DevicePlatform>(),
+              nullable: false,
+            ),
+            'code': _is.ParameterDescription(
+              name: 'code',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pairing'] as _iku2870h.PairingEndpoint).claim(
+                    session,
+                    params['platform'],
+                    params['code'],
+                  ),
+        ),
+        'code': _is.MethodConnector(
+          name: 'code',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pairing'] as _iku2870h.PairingEndpoint)
+                  .code(session),
+        ),
+        'reset': _is.MethodConnector(
+          name: 'reset',
+          params: {},
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pairing'] as _iku2870h.PairingEndpoint)
+                  .reset(session),
+        ),
+        'watch': _is.MethodStreamConnector(
+          name: 'watch',
+          params: {
+            'pushTarget': _is.ParameterDescription(
+              name: 'pushTarget',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['pairing'] as _iku2870h.PairingEndpoint).watch(
+                session,
+                params['pushTarget'],
               ),
         ),
       },

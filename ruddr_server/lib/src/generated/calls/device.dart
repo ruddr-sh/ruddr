@@ -23,6 +23,7 @@ abstract class Device implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required this.platform,
     required this.fcmToken,
     required this.registeredAt,
+    this.pairedDeviceId,
   });
 
   factory Device({
@@ -30,6 +31,7 @@ abstract class Device implements _is.TableRow<int?>, _is.ProtocolSerialization {
     required _i8jthai3.DevicePlatform platform,
     required String fcmToken,
     required DateTime registeredAt,
+    int? pairedDeviceId,
   }) = _DeviceImpl;
 
   factory Device.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -42,6 +44,7 @@ abstract class Device implements _is.TableRow<int?>, _is.ProtocolSerialization {
       registeredAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['registeredAt'],
       ),
+      pairedDeviceId: jsonSerialization['pairedDeviceId'] as int?,
     );
   }
 
@@ -59,6 +62,11 @@ abstract class Device implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// When it last registered.
   DateTime registeredAt;
 
+  /// The paired app that registered it (PairedDevice's id, S269); null for
+  /// one registered before any pairing, or before the pairing was reset,
+  /// which the server pushes a pairing code to.
+  int? pairedDeviceId;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -70,6 +78,7 @@ abstract class Device implements _is.TableRow<int?>, _is.ProtocolSerialization {
     _i8jthai3.DevicePlatform? platform,
     String? fcmToken,
     DateTime? registeredAt,
+    int? pairedDeviceId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -79,6 +88,7 @@ abstract class Device implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'platform': platform.toJson(),
       'fcmToken': fcmToken,
       'registeredAt': registeredAt.toJson(),
+      if (pairedDeviceId != null) 'pairedDeviceId': pairedDeviceId,
     };
   }
 
@@ -90,6 +100,7 @@ abstract class Device implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'platform': platform.toJson(),
       'fcmToken': fcmToken,
       'registeredAt': registeredAt.toJson(),
+      if (pairedDeviceId != null) 'pairedDeviceId': pairedDeviceId,
     };
   }
 
@@ -129,11 +140,13 @@ class _DeviceImpl extends Device {
     required _i8jthai3.DevicePlatform platform,
     required String fcmToken,
     required DateTime registeredAt,
+    int? pairedDeviceId,
   }) : super._(
          id: id,
          platform: platform,
          fcmToken: fcmToken,
          registeredAt: registeredAt,
+         pairedDeviceId: pairedDeviceId,
        );
 
   /// Returns a shallow copy of this [Device]
@@ -145,12 +158,16 @@ class _DeviceImpl extends Device {
     _i8jthai3.DevicePlatform? platform,
     String? fcmToken,
     DateTime? registeredAt,
+    Object? pairedDeviceId = _Undefined,
   }) {
     return Device(
       id: id is int? ? id : this.id,
       platform: platform ?? this.platform,
       fcmToken: fcmToken ?? this.fcmToken,
       registeredAt: registeredAt ?? this.registeredAt,
+      pairedDeviceId: pairedDeviceId is int?
+          ? pairedDeviceId
+          : this.pairedDeviceId,
     );
   }
 }
@@ -175,6 +192,11 @@ class DeviceUpdateTable extends _is.UpdateTable<DeviceTable> {
         table.registeredAt,
         value,
       );
+
+  _is.ColumnValue<int, int> pairedDeviceId(int? value) => _is.ColumnValue(
+    table.pairedDeviceId,
+    value,
+  );
 }
 
 class DeviceTable extends _is.Table<int?> {
@@ -193,6 +215,10 @@ class DeviceTable extends _is.Table<int?> {
       'registeredAt',
       this,
     );
+    pairedDeviceId = _is.ColumnInt(
+      'pairedDeviceId',
+      this,
+    );
   }
 
   late final DeviceUpdateTable updateTable;
@@ -204,12 +230,18 @@ class DeviceTable extends _is.Table<int?> {
   /// When it last registered.
   late final _is.ColumnDateTime registeredAt;
 
+  /// The paired app that registered it (PairedDevice's id, S269); null for
+  /// one registered before any pairing, or before the pairing was reset,
+  /// which the server pushes a pairing code to.
+  late final _is.ColumnInt pairedDeviceId;
+
   @override
   List<_is.Column> get columns => [
     id,
     platform,
     fcmToken,
     registeredAt,
+    pairedDeviceId,
   ];
 }
 

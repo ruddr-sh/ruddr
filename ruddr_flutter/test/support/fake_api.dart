@@ -2477,6 +2477,65 @@ class FakeApi implements ServerApi {
     String fcmToken,
   ) async => calls.add(['registerDevice', platform, fcmToken]);
 
+  /// The token each call carries, as the backend last set it (S269).
+  @override
+  String? pairedToken;
+
+  /// The token the app was loading as it last started, which becomes
+  /// [pairedToken] once it's read.
+  Future<String?>? pairedTokenRead;
+
+  @override
+  set pairedTokenLoading(Future<String?> loading) {
+    pairedTokenRead = loading;
+    unawaited(
+      loading.then(
+        (token) => pairedToken = token,
+        onError: (Object _) => pairedToken = null,
+      ),
+    );
+  }
+
+  /// Each opening of the pairing's watch, in order: the push target it
+  /// named, the token it carried, and the stream the test drives.
+  final pairingWatches =
+      <
+        ({
+          String? target,
+          String? token,
+          StreamController<wire.PairingState?> states,
+        })
+      >[];
+
+  /// What each `pairing.claim` answers, in order: a token, a future of one
+  /// the test answers later, or the [wire.AgentException] it's refused
+  /// with.
+  final claimAnswers = <Object>[];
+
+  @override
+  Future<String> claimPairing(
+    wire.DevicePlatform platform,
+    String? code,
+  ) async {
+    calls.add(['claimPairing', platform, code]);
+    final answer = claimAnswers.removeAt(0);
+    if (answer is wire.AgentException) throw answer;
+    // One the test answers later, as a server slow to.
+    if (answer is Future<String>) return answer;
+    return answer as String;
+  }
+
+  @override
+  Stream<wire.PairingState?> watchPairing(String? pushTarget) {
+    final states = StreamController<wire.PairingState?>();
+    pairingWatches.add((
+      target: pushTarget,
+      token: pairedToken,
+      states: states,
+    ));
+    return states.stream;
+  }
+
   /// What `changes.list` answers: the server's build and its changes.
   var serverChanges = wire.ServerChanges(build: '', changes: []);
 
@@ -2542,6 +2601,13 @@ class FakeApi implements ServerApi {
       if (stream.isClosed) continue;
       stream.addError(const wire.WebSocketClosedException());
       await stream.close();
+    }
+    // The pairing's watches the app still listens to.
+    for (final watch in pairingWatches) {
+      final states = watch.states;
+      if (states.isClosed || !states.hasListener) continue;
+      states.addError(const wire.WebSocketClosedException());
+      await states.close();
     }
   }
 }

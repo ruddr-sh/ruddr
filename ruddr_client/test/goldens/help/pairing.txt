@@ -1,0 +1,8 @@
+Usage:
+  ruddr pairing reset
+      The owner's alone, in their own terminal, never an agent's: when
+      another took this server's first pairing before their app did, their
+      app says it isn't paired and names this. It clears every pairing:
+      each app is refused in the owner's voice until it pairs again, the
+      desktop's as it connects, the phone's by a push. Prints how many apps
+      it unpaired. It needs no RUDDR_TOKEN.

@@ -373,6 +373,20 @@ class StartedServer {
       '${listener.address.address}:${listener.port}',
   ];
 
+  Future<String>? _appToken;
+
+  /// The token of the app paired with it as yours is after the update
+  /// (S269): the open claim, taken at the first ask, for each call a test
+  /// makes in your voice, as the app.
+  Future<String> get appToken => _appToken ??= () async {
+    final client = Client('http://127.0.0.1:$port/');
+    try {
+      return await client.pairing.claim(DevicePlatform.windows, null);
+    } finally {
+      client.close();
+    }
+  }();
+
   /// Stops the process this server started, by its pid, then removes its
   /// scratch directory.
   Future<void> stop() async {

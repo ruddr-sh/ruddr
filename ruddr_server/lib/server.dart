@@ -28,6 +28,7 @@ import 'src/backups/backups.dart';
 import 'src/calls/call_service.dart';
 import 'src/calls/devices.dart';
 import 'src/calls/fcm_sender.dart';
+import 'src/pairing/pairing.dart';
 import 'src/changes/baked_changes.dart';
 import 'src/chats/auto_resume.dart';
 import 'src/chats/chat_deletes.dart';
@@ -156,6 +157,9 @@ Future<Serverpod> run(List<String> args) async {
     Protocol(),
     _TimedEndpoints(callTimes),
     serverDirectory: Directory(thisMachine.dataFolder),
+    // A call in your voice carries a paired app's token (S269).
+    authenticationHandler: (session, token) async =>
+        RuddrServices.pairingIfSet?.authenticate(session, token),
     configOverride: (config) => switch (thisMachine.port) {
       final port? => config.copyWith(
         apiServer: config.apiServer.withResolvedPort(port),
@@ -844,6 +848,13 @@ Future<Serverpod> run(List<String> args) async {
           accountPath: FcmSender.defaultAccountPath(home),
           log: (message) => stderr.writeln('calls: $message'),
         );
+  // The apps that answer as you, each by its own token (S269): a phone's
+  // pairing code goes by the same push.
+  final pairing = RuddrServices.pairing = Pairing(
+    withSession: withSession,
+    pushCode: sender?.pushPairing,
+    log: (message) => stderr.writeln('pairing: $message'),
+  );
   final calls = RuddrServices.calls = CallService(
     withSession: withSession,
     agents: agents,
@@ -1123,6 +1134,9 @@ Future<Serverpod> run(List<String> args) async {
   unawaited(machine.readUnread());
   unawaited(units.follow());
   unawaited(wakes.follow());
+  // Each phone no paired app registered, as yours from before pairing,
+  // is pushed a fresh code (S269).
+  unawaited(pairing.pushCodes());
   await history.start();
   return pod;
 }
@@ -1153,6 +1167,7 @@ final class _RuddrPod extends Serverpod {
     super.serializationManager,
     super.endpoints, {
     super.serverDirectory,
+    super.authenticationHandler,
     super.configOverride,
   });
 

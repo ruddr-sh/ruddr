@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -10,6 +11,7 @@ import 'src/backend/backend.dart';
 import 'src/backend/server_address.dart';
 import 'src/backend/server_api.dart';
 import 'src/backend/server_backend.dart';
+import 'src/backend/token_keep.dart';
 import 'src/phone/push.dart';
 import 'src/shell/bar_windows.dart';
 import 'src/shell/changes_state.dart';
@@ -129,14 +131,32 @@ Future<void> main(List<String> args) async {
     now: DateTime.now(),
     platform: defaultTargetPlatform,
   );
+  final backend = ServerBackend(
+    local == null ? ClientApi.at(server) : ClientApi.local(local),
+  );
+  // What you send in your voice carries the token this app was given at
+  // pairing (S269): a desktop app takes the open claim after the update, a
+  // phone the code its server pushes it, and each keeps its token in its
+  // own keychain.
+  final phone = switch (defaultTargetPlatform) {
+    TargetPlatform.android || TargetPlatform.iOS => true,
+    _ => false,
+  };
+  unawaited(
+    backend.startPairing(
+      keep: KeychainTokens(),
+      platform: defaultTargetPlatform,
+      phone: phone,
+      pushTarget: push?.token,
+      pushTargets: push?.tokens,
+      // The phone's push handler pairs it behind the app, and says so.
+      keptBehind: phone ? KeptBehind.heard() : null,
+    ),
+  );
   runApp(
     ProviderScope(
       overrides: [
-        backendProvider.overrideWithValue(
-          ServerBackend(
-            local == null ? ClientApi.at(server) : ClientApi.local(local),
-          ),
-        ),
+        backendProvider.overrideWithValue(backend),
         // Where the server is, which says whether it is on a tailnet when
         // it can't be reached (loading.md).
         serverAddressProvider.overrideWithValue(local == null ? server : null),

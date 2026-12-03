@@ -23,6 +23,7 @@ abstract class Device
     required this.platform,
     required this.fcmToken,
     required this.registeredAt,
+    this.pairedDeviceId,
   });
 
   factory Device({
@@ -30,6 +31,7 @@ abstract class Device
     required _i8jthai3.DevicePlatform platform,
     required String fcmToken,
     required DateTime registeredAt,
+    int? pairedDeviceId,
   }) = _DeviceImpl;
 
   factory Device.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -42,6 +44,7 @@ abstract class Device
       registeredAt: _isc.DateTimeJsonExtension.fromJson(
         jsonSerialization['registeredAt'],
       ),
+      pairedDeviceId: jsonSerialization['pairedDeviceId'] as int?,
     );
   }
 
@@ -57,6 +60,11 @@ abstract class Device
   /// When it last registered.
   DateTime registeredAt;
 
+  /// The paired app that registered it (PairedDevice's id, S269); null for
+  /// one registered before any pairing, or before the pairing was reset,
+  /// which the server pushes a pairing code to.
+  int? pairedDeviceId;
+
   /// Returns a shallow copy of this [Device]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -65,6 +73,7 @@ abstract class Device
     _i8jthai3.DevicePlatform? platform,
     String? fcmToken,
     DateTime? registeredAt,
+    int? pairedDeviceId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -74,6 +83,7 @@ abstract class Device
       'platform': platform.toJson(),
       'fcmToken': fcmToken,
       'registeredAt': registeredAt.toJson(),
+      if (pairedDeviceId != null) 'pairedDeviceId': pairedDeviceId,
     };
   }
 
@@ -85,6 +95,7 @@ abstract class Device
       'platform': platform.toJson(),
       'fcmToken': fcmToken,
       'registeredAt': registeredAt.toJson(),
+      if (pairedDeviceId != null) 'pairedDeviceId': pairedDeviceId,
     };
   }
 
@@ -102,11 +113,13 @@ class _DeviceImpl extends Device {
     required _i8jthai3.DevicePlatform platform,
     required String fcmToken,
     required DateTime registeredAt,
+    int? pairedDeviceId,
   }) : super._(
          id: id,
          platform: platform,
          fcmToken: fcmToken,
          registeredAt: registeredAt,
+         pairedDeviceId: pairedDeviceId,
        );
 
   /// Returns a shallow copy of this [Device]
@@ -118,12 +131,16 @@ class _DeviceImpl extends Device {
     _i8jthai3.DevicePlatform? platform,
     String? fcmToken,
     DateTime? registeredAt,
+    Object? pairedDeviceId = _Undefined,
   }) {
     return Device(
       id: id is int? ? id : this.id,
       platform: platform ?? this.platform,
       fcmToken: fcmToken ?? this.fcmToken,
       registeredAt: registeredAt ?? this.registeredAt,
+      pairedDeviceId: pairedDeviceId is int?
+          ? pairedDeviceId
+          : this.pairedDeviceId,
     );
   }
 }

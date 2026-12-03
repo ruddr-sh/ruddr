@@ -30,6 +30,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 
 String lineOf(TerminalEvent event) => switch (event.kind) {
@@ -45,7 +46,9 @@ String lineOf(TerminalEvent event) => switch (event.kind) {
 };
 
 Future<void> main(List<String> args) async {
-  final client = Client(args[0]);
+  // The app's calls carry its token (S269).
+  final client = Client(args[0])
+    ..authKeyProvider = PairedKey(Platform.environment['APP_TOKEN']);
   try {
     switch (args[1]) {
       case 'launch':
@@ -112,8 +115,8 @@ void main() {
       late String client;
       late int chat;
 
-      /// The script's run for [args], as the app.
-      Future<Process> start(List<String> args) => Process.start(
+      /// The script's run for [args], as the app, with its token.
+      Future<Process> start(List<String> args) async => Process.start(
         Platform.resolvedExecutable,
         [
           '--packages=$client/.dart_tool/package_config.json',
@@ -121,7 +124,7 @@ void main() {
           'http://127.0.0.1:${server.port}/',
           ...args,
         ],
-        environment: const {},
+        environment: {'APP_TOKEN': await server.appToken},
         includeParentEnvironment: false,
       );
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/phone/push.dart';
@@ -12,6 +13,7 @@ import 'package:ruddr_flutter/src/shell/phone_decision.dart';
 import '../support/app.dart';
 import '../support/calls.dart';
 import '../support/decision_fixtures.dart';
+import '../support/fake_api.dart';
 import '../support/fixtures.dart';
 import '../support/phone.dart';
 
@@ -280,6 +282,21 @@ void main() {
     expect((read, call), (true, null));
   });
 
+  test('Given the phone\'s keychain holding "stored-token", '
+      "when the phone reads Search's decision's call behind the app, "
+      'then its read waits for "stored-token" from the keychain.', () async {
+    final api = FakeApi();
+
+    await readCallBehind(
+      CallsPage.searchDecision.item,
+      api: api,
+      keep: MemoryTokens('stored-token'),
+    );
+    final carried = await api.pairedTokenRead;
+
+    expect(carried, 'stored-token');
+  });
+
   test("Given Search's decision's call read from the server, "
       'when its notification is written, '
       'then it reads its chat and kind over its title.', () {
@@ -315,5 +332,42 @@ void main() {
     final pushed = pushedOf('{"type":"decision","chatId":"2"}');
 
     expect(pushed, isNull);
+  });
+
+  group('Given a pairing code "C1" FCM brought before anything listened,', () {
+    late HeldUntilHeard<String> codes;
+
+    setUp(() {
+      codes = HeldUntilHeard<String>()..add('C1');
+    });
+
+    test('when the window listens, then it hears "C1".', () async {
+      final heard = <String>[];
+      final listening = codes.stream.listen(heard.add);
+      addTearDown(listening.cancel);
+      await pumpEventQueue();
+
+      expect(heard, ['C1']);
+    });
+  });
+
+  group("Given a push's data (S269),", () {
+    test('when it is a pairing code\'s, then its code is read.', () {
+      expect(pairingCodeOf({'type': 'pairing', 'code': 'C1'}), 'C1');
+    });
+
+    test('when it is a call\'s, then it holds no pairing code.', () {
+      expect(
+        pairingCodeOf({'type': 'decision', 'chatId': '4', 'code': 'C1'}),
+        isNull,
+      );
+    });
+
+    test(
+      'when it is a pairing code\'s with an empty code, then it holds none.',
+      () {
+        expect(pairingCodeOf({'type': 'pairing', 'code': ''}), isNull);
+      },
+    );
   });
 }

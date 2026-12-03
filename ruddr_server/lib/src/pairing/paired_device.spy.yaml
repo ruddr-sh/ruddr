@@ -1,0 +1,18 @@
+### An app paired with this server (S269; platform.md, Answering as you):
+### the SHA-256 of the token it was given at pairing, never the token, which
+### the app keeps in its own keychain and sends with each call. A call in
+### your voice is taken only with a token one of these rows holds.
+class: PairedDevice
+table: paired_device
+fields:
+  ### Its token's SHA-256, in hex.
+  tokenHash: String
+  ### How it was paired.
+  way: PairingWay
+  ### What its app runs on, as it said when it claimed.
+  platform: DevicePlatform
+  pairedAt: DateTime
+indexes:
+  paired_device_token_idx:
+    fields: tokenHash
+    unique: true

@@ -153,6 +153,11 @@ pages:
   - edit:
   - seen:
   - read:
+pairing:
+  - claim:
+  - code:
+  - reset:
+  - watch:
 notes:
   - list:
   - save:

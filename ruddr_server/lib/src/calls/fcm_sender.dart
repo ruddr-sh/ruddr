@@ -86,6 +86,22 @@ final class FcmSender {
   Future<void> gone(PushData data, List<int> reached) =>
       _inTurn(() => _sendAll(data, gone: true, to: reached.toSet()));
 
+  /// Pushes [code], a pairing code (S269), to [device]'s phone alone, after
+  /// the pushes before it: a data message of type `pairing`, which its app
+  /// claims with. Whether FCM took it.
+  Future<bool> pushPairing(Device device, String code) => _inTurn(() async {
+    if (_closed) return false;
+    final sending = await _clientNow();
+    if (sending == null) return false;
+    return _send(
+      sending.client,
+      sending.project,
+      device.fcmToken,
+      {'type': 'pairing', 'code': code},
+      what: 'a pairing code',
+    );
+  });
+
   /// Runs [send] after the sends before it.
   Future<T> _inTurn<T>(Future<T> Function() send) {
     final sent = _pushing.then((_) => send());
@@ -101,17 +117,8 @@ final class FcmSender {
     Set<int>? to,
   }) async {
     if (_closed) return const [];
-    final account = await _accountNow();
-    if (account == null) return const [];
-    final AutoRefreshingAuthClient client;
-    try {
-      client = await account.client;
-    } on Object catch (error) {
-      // The next push asks again.
-      if (identical(_account, account)) _account = null;
-      _log('could not get FCM\'s token for $accountPath: $error');
-      return const [];
-    }
+    final sending = await _clientNow();
+    if (sending == null) return const [];
     final List<Device> targets;
     try {
       targets = [
@@ -124,12 +131,42 @@ final class FcmSender {
     }
     final took = await Future.wait([
       for (final device in targets)
-        _send(client, account.project, device.fcmToken, data, gone: gone),
+        _send(
+          sending.client,
+          sending.project,
+          device.fcmToken,
+          {
+            'type': data.type.name,
+            'chatId': ?data.chatId?.toString(),
+            'decisionId': ?data.decisionId?.toString(),
+            'approvalId': ?data.approvalId,
+            if (gone) 'gone': '1',
+          },
+          what: gone
+              ? 'a ${data.type.name} call\'s gone'
+              : 'a ${data.type.name} call',
+        ),
     ]);
     return [
       for (final (index, device) in targets.indexed)
         if (took[index]) device.id!,
     ];
+  }
+
+  /// The client FCM's sends go through now, and its project; null when
+  /// there's none, logged.
+  Future<({AutoRefreshingAuthClient client, String project})?>
+  _clientNow() async {
+    final account = await _accountNow();
+    if (account == null) return null;
+    try {
+      return (client: await account.client, project: account.project);
+    } on Object catch (error) {
+      // The next push asks again.
+      if (identical(_account, account)) _account = null;
+      _log('could not get FCM\'s token for $accountPath: $error');
+      return null;
+    }
   }
 
   /// The account the file at [accountPath] holds now, its client kept while
@@ -187,26 +224,21 @@ final class FcmSender {
     return null;
   }
 
-  /// Sends [data], or its [gone], to the device of [token], as
-  /// [project]'s; returns whether FCM took it.
+  /// Sends [data], a data message's, to the device of [token], as
+  /// [project]'s; returns whether FCM took it. Its log names it as [what],
+  /// never by its data.
   Future<bool> _send(
     http.Client client,
     String project,
     String token,
-    PushData data, {
-    required bool gone,
+    Map<String, String> data, {
+    required String what,
   }) async {
     final body = jsonEncode({
       'message': {
         'token': token,
         // FCM takes only strings in a data message.
-        'data': {
-          'type': data.type.name,
-          'chatId': ?data.chatId?.toString(),
-          'decisionId': ?data.decisionId?.toString(),
-          'approvalId': ?data.approvalId,
-          if (gone) 'gone': '1',
-        },
+        'data': data,
         'android': {'priority': 'high'},
       },
     });
@@ -214,9 +246,6 @@ final class FcmSender {
       'fcm.googleapis.com',
       '/v1/projects/$project/messages:send',
     );
-    final what = gone
-        ? 'a ${data.type.name} call\'s gone'
-        : 'a ${data.type.name} call';
     for (var retry = 0; ; retry++) {
       final http.Response response;
       try {
