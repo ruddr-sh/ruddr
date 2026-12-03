@@ -86,6 +86,14 @@ abstract final class PullReview {
     github: github ?? githubOf(),
   );
 
+  /// The PR's review once an agent pushed a third commit to its branch.
+  static Review atThird() => ReviewPage.atThird(
+    source: ReviewSource.pr,
+    url: url,
+    title: title,
+    github: githubOf(),
+  );
+
   /// Your review's summary's thread, begun with Draft comment, and the
   /// summary its agent drafted there.
   static final summaryAsked = PageEntry(

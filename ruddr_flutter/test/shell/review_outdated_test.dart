@@ -1,7 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:flutter/widgets.dart' show Scrollable, ScrollableState, Size;
+import 'package:flutter/widgets.dart'
+    show Offset, Scrollable, ScrollableState, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
@@ -20,6 +21,7 @@ import '../support/pages.dart';
 import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/threads.dart' show iconNamed;
 import 'review_notes_test.dart' show standsBetween;
 
 // A review's threads on lines a later commit moved past (A196; review.md,
@@ -215,30 +217,31 @@ void main() {
       });
 
       testWidgets(
-        "when an agent's third commit pushes its lines down to 44, and Threads is then clicked in its list, outside its card, "
-        'then its card stands under line 44, the code where it stood.',
+        "when an agent's third commit pushes its lines down to 44, and line 42 is then clicked in the code, outside its card, "
+        'then its thread stands folded under line 44, no card drawn.',
         (tester) async {
           await startWithReview(tester, backend, size: short);
           await openReviewExpanded(tester);
           await clickRowInThreads(tester, 'Line 41  picker.dart');
           backend.tellReview(pushedTo44());
           await settle(tester);
-          final stood = codeScrollOf(tester).pixels;
 
-          await tester.tap(threadsKey);
-          await letPageSettle(tester);
+          // At its words' start, beside the pill over the code's foot.
+          await tester.tapAt(
+            tester.getTopLeft(codeLine(line42)) + const Offset(150, 8),
+          );
+          await settle(tester);
 
           expect(
             (
+              cards: card.evaluate().length,
               under:
                   tester.getRect(codeLine(line44)).bottom <=
-                      tester.getTopLeft(card).dy &&
-                  tester.getTopLeft(card).dy <
-                      tester.getRect(codeLine(line44)).bottom +
-                          tester.getRect(codeLine(line44)).height,
-              code: codeScrollOf(tester).pixels,
+                      tester.getTopLeft(folded).dy &&
+                  tester.getBottomLeft(folded).dy <=
+                      tester.getTopLeft(line45).dy,
             ),
-            (under: true, code: stood),
+            (cards: 0, under: true),
           );
         },
       );
@@ -401,7 +404,7 @@ void main() {
 
       testWidgets(
         "when an agent's third commit pushes its lines down to 44, and the chat's composer is then clicked, "
-        'then its card names its lines on picker.dart 44.',
+        'then its card still names its lines on picker.dart 41.',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewDocked(tester);
@@ -419,7 +422,7 @@ void main() {
           await tester.tap(composerField.hitTestable());
           await letPageSettle(tester);
 
-          expect(cardOn(44), findsOneWidget);
+          expect(cardOn(41), findsOneWidget);
         },
       );
     },
@@ -499,8 +502,40 @@ void main() {
       );
 
       testWidgets(
-        "when an agent's third commit renames the picker to the settings' picker, and Threads is then clicked in its list, outside its card, "
-        "then its card stands open under the settings' picker's pile.",
+        "when an agent's third commit renames the picker to the settings' picker, "
+        "then its card stands open in the picker's pile, a commit waiting.",
+        (tester) async {
+          await startWithReview(tester, backend, size: short);
+          await openReviewExpanded(tester);
+          await clickRowInThreads(tester, 'Line 12  picker.dart');
+
+          backend.tellReview(
+            ReviewPage.atThird(
+              files: [
+                ReviewPage.pickerRenamed,
+                ...ReviewPage.reviewOf().files.skip(1),
+              ],
+              places: {'n1': (path: null, side: CodeSide.head)},
+            ),
+          );
+          await settle(tester);
+
+          expect(
+            (
+              inPile: tester.getTopLeft(card).dy >= tester.getRect(pile).bottom,
+              settings: inReview(
+                find.text('settings_picker.dart'),
+              ).evaluate().length,
+              waits: find.textContaining('a commit waits').evaluate().length,
+            ),
+            (inPile: true, settings: 0, waits: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        "when an agent's third commit renames the picker to the settings' picker, its card's head is then clicked, folding it, and the code taken to its foot, "
+        "then its pile stands folded under the settings' picker, no card drawn.",
         (tester) async {
           await startWithReview(tester, backend, size: short);
           await openReviewExpanded(tester);
@@ -516,23 +551,70 @@ void main() {
           );
           await settle(tester);
 
-          await tester.tap(threadsKey);
-          await letPageSettle(tester);
+          await tester.tap(
+            find.descendant(of: card, matching: find.byType(CardOn)),
+          );
+          await settle(tester);
+          await takeCodeToFoot(tester);
 
+          final settings = inReview(find.text('settings_picker.dart')).first;
           expect(
-            tester.getTopLeft(card).dy >= tester.getRect(pile).bottom,
-            isTrue,
+            (
+              under:
+                  tester.getTopLeft(pile).dy >= tester.getRect(settings).bottom,
+              cards: card.evaluate().length,
+            ),
+            (under: true, cards: 0),
           );
         },
       );
 
       testWidgets(
-        "when Files is clicked in its list, outside its card, and an agent's third commit then removes the picker, "
+        "when an agent's third commit renames the picker to the settings' picker, the panel is then closed, and the review opened again, "
+        "then the settings' picker's foot holds its pile, folded.",
+        (tester) async {
+          await startWithReview(tester, backend, size: short);
+          await openReviewExpanded(tester);
+          await clickRowInThreads(tester, 'Line 12  picker.dart');
+          backend.tellReview(
+            ReviewPage.atThird(
+              files: [
+                ReviewPage.pickerRenamed,
+                ...ReviewPage.reviewOf().files.skip(1),
+              ],
+              places: {'n1': (path: null, side: CodeSide.head)},
+            ),
+          );
+          await settle(tester);
+
+          await tester.tap(iconNamed('Close the panel'));
+          await letPageSettle(tester);
+          await openReviewExpanded(tester);
+          await settle(tester);
+
+          final settings = inReview(find.text('settings_picker.dart')).first;
+          expect(
+            (
+              under:
+                  tester.getTopLeft(pile).dy >= tester.getRect(settings).bottom,
+              cards: card.evaluate().length,
+            ),
+            (under: true, cards: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when its card's head is clicked, folding it, Files is clicked in its list, and an agent's third commit then removes the picker, "
         'then its list stays on Files.',
         (tester) async {
           await startWithReview(tester, backend, size: short);
           await openReviewExpanded(tester);
           await clickRowInThreads(tester, 'Line 12  picker.dart');
+          await tester.tap(
+            find.descendant(of: card, matching: find.byType(CardOn)),
+          );
+          await letPageSettle(tester);
           await tester.tap(inReviewList(find.text('Files')));
           await letPageSettle(tester);
 
@@ -552,13 +634,15 @@ void main() {
       );
 
       testWidgets(
-        "when Files is clicked in its list, outside its card, an agent's third commit then removes the picker, and Threads is clicked, "
+        "when its card's head is clicked, folding it, an agent's third commit then removes the picker, and its row is clicked again in Threads, "
         'then its card stands open under its row in Threads, quoting its line 12 as the first commit wrote it.',
         (tester) async {
           await startWithReview(tester, backend, size: short);
           await openReviewExpanded(tester);
           await clickRowInThreads(tester, 'Line 12  picker.dart');
-          await tester.tap(inReviewList(find.text('Files')));
+          await tester.tap(
+            find.descendant(of: card, matching: find.byType(CardOn)),
+          );
           await letPageSettle(tester);
           backend.tellReview(
             ReviewPage.atThird(
@@ -571,7 +655,7 @@ void main() {
           );
           await settle(tester);
 
-          await showThreads(tester);
+          await clickRowInThreads(tester, 'Line 12  picker.dart');
 
           expect(cardUnderRow(tester, 'Line 12  picker.dart'), (
             under: true,
@@ -584,7 +668,7 @@ void main() {
 
   testWidgets(
     "Given the review given a window 480 tall, twelve threads on the picker's test before your note on the picker's line 12 as its first commit wrote it, which the second changed since, and its thread open from its row in Threads, "
-    "when Files is clicked in its list, an agent's third commit then removes the picker, Threads is clicked, and the list taken to show half its card under its row and its row clicked, "
+    "when its card's head is clicked, folding it, an agent's third commit then removes the picker, its row is clicked again in Threads, and the list taken to its foot, then to show half its card under its row, and its row clicked, "
     'then its card stands whole in the list, under its row.',
     (tester) async {
       final note = ReviewPage.changedNote;
@@ -617,9 +701,9 @@ void main() {
       await takeListToItsFoot(tester, listScroll);
       await tester.tap(row);
       await letPageSettle(tester);
-      tester.state<ScrollableState>(listScroll).position.jumpTo(0);
-      await tester.pump();
-      await tester.tap(inReviewList(find.text('Files')));
+      await tester.tap(
+        find.descendant(of: card, matching: find.byType(CardOn)),
+      );
       await letPageSettle(tester);
       backend.tellReview(
         ReviewPage.atThird(
@@ -632,7 +716,9 @@ void main() {
       );
       await settle(tester);
 
-      await showThreads(tester);
+      await takeListToItsFoot(tester, listScroll);
+      await tester.tap(row);
+      await letPageSettle(tester);
       await takeListToItsFoot(tester, listScroll);
       final position = tester.state<ScrollableState>(listScroll).position;
       position.jumpTo(

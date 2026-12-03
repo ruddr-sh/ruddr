@@ -4846,6 +4846,11 @@ class FakeBackend implements Backend {
   /// takes them, when set, as over a slow connection.
   Future<void>? notedAfter;
 
+  /// What a page's watchers wait for before they hear of a note or words
+  /// the server took, when set, the server's answer coming first, as its
+  /// stream can lag its answer; a page read again has them at once.
+  Future<void>? notesHeardAfter;
+
   @override
   Future<PageEntry> noteOnPage(
     PageId id, {
@@ -4959,7 +4964,13 @@ class FakeBackend implements Backend {
     final number = _nextOnPage(id, view);
     final entry = made(number);
     pageNotes.add((id, entry));
-    tellPage(id, view.gained(entry));
+    final gained = view.gained(entry);
+    if (notesHeardAfter case final heard?) {
+      _pageViews[id] = gained;
+      unawaited(heard.then((_) => tellPage(id, gained)));
+    } else {
+      tellPage(id, gained);
+    }
     if (!page.waits(number)) {
       write(page.chat, [_lineOf(page, entry, entry.at)]);
       _giveOwed(page.chat);

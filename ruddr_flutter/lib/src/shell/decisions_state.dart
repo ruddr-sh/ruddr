@@ -21,6 +21,7 @@ import 'project_decisions.dart' show chatDecisionsProvider;
 import 'files_state.dart' show filesPlaceProvider, FilesOf;
 import 'project_work.dart' show CodeShows, codeShowsProvider;
 import 'rail_state.dart';
+import 'review_state.dart' show reviewCardProvider, ReviewThreadCard;
 
 // What the window keeps of the decisions (decisions.md): each one's view,
 // read as its panel or its row needs it, the side panel that shows one, and
@@ -1184,15 +1185,32 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// the window already (A156): a review is never a page. In a chat's
   /// panel, its ‹ goes back to the chat's work; in a project's Code's, to
   /// Code's Work under it; in another view's, to its own chat's work.
-  void openReview(PageId review, {PageShows shows = const PageList()}) =>
-      _panel = state._showing(
-        kind: PanelKind.code,
-        code: state.code._reviewing(
-          review,
-          of: _codeOf(state, ref.read(agentPageProvider(review))?.chat),
-          shows: shows,
-        ),
-      );
+  /// A note it names is your pick of its thread, whose card opens
+  /// ([reviewCardProvider]; A213).
+  void openReview(PageId review, {PageShows shows = const PageList()}) {
+    _panel = state._showing(
+      kind: PanelKind.code,
+      code: state.code._reviewing(
+        review,
+        of: _codeOf(state, ref.read(agentPageProvider(review))?.chat),
+        shows: shows,
+      ),
+    );
+    if (shows case PageNoteShows(:final note)) {
+      ref
+          .read(reviewCardProvider(review).notifier)
+          .open(ReviewThreadCard(note));
+    }
+  }
+
+  /// Closes the card open in the review the panel holds, as the review
+  /// goes from it (A213; review.md, *The thread you're in holds still*:
+  /// closing the review takes you out of its thread).
+  void _closeReviewCard() {
+    if (state.code.review case final review?) {
+      ref.read(reviewCardProvider(review).notifier).close();
+    }
+  }
 
   /// The chat whose work a review in the panel goes back to, as [owner]'s
   /// panel is, the review's own chat [chat]'s in a view's: none in a
@@ -1215,6 +1233,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// its Code shows its Work under it, as its ‹ says, for the panel to
   /// close on.
   bool backToCode() {
+    _closeReviewCard();
     final chat = state.code.of;
     if (chat == null) {
       if (ref.read(panelOwnerProvider) case (
@@ -1486,6 +1505,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     if (state.reviewPageShown case final review?) {
       if (shows is PageList) {
         _panel = state._showing(code: state.code._with(reviewShows: shows));
+        ref.read(reviewCardProvider(review).notifier).close();
         return;
       }
       return openReview(review, shows: shows);
@@ -1501,10 +1521,20 @@ class SidePanelNotifier extends Notifier<SidePanel> {
 
   /// Shows what [shows] names beside the page where the page is, without
   /// taking it anywhere (L47): a note's card in the margin, focused level
-  /// with its element, or none focused.
+  /// with its element, or none focused. Beside a review, a note is your
+  /// pick of its thread, whose card opens, and the list closes the card
+  /// open ([reviewCardProvider]; A213).
   void focusOnPage(PageShows shows) {
-    if (state.reviewPageShown != null) {
+    if (state.reviewPageShown case final review?) {
       _panel = state._showing(code: state.code._with(reviewShows: shows));
+      final cards = ref.read(reviewCardProvider(review).notifier);
+      switch (shows) {
+        case PageNoteShows(:final note):
+          cards.open(ReviewThreadCard(note));
+        case PageList():
+          cards.close();
+        default:
+      }
       return;
     }
     if (state.agentPage == null) return;
@@ -1527,8 +1557,9 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// Puts the page's threads away, giving the page its width back, as
   /// Threads again or Escape does: nothing on the page stays focused.
   void closePageThreads() {
-    if (state.reviewPageShown != null) {
+    if (state.reviewPageShown case final review?) {
       if (!state.code.reviewThreads) return;
+      ref.read(reviewCardProvider(review).notifier).close();
       _panel = state._showing(
         code: state.code._with(
           reviewThreads: false,
@@ -1555,7 +1586,10 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   void choose(PanelKind kind) => _panel = state._showing(kind: kind);
 
   /// Closes the panel, docked again for the next one it shows.
-  void close() => _panel = const SidePanel();
+  void close() {
+    _closeReviewCard();
+    _panel = const SidePanel();
+  }
 
   /// Holds [chat]'s review under Code while the server opens it (A132,
   /// A156): its agent's face where it will stand, given the window when

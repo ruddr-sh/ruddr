@@ -668,14 +668,23 @@ abstract final class ReviewPage {
 
   /// The review once the third commit landed, its head, as [files] say it
   /// changed the branch, or with its files as they were; each note where
-  /// the server [places] it there (S284).
+  /// the server [places] it there (S284); a PR's, as [source], [url],
+  /// [title] and [github] say it is.
   static Review atThird({
     List<ReviewFile>? files,
     Map<String, ReviewNotePlace> places = const {},
+    ReviewSource source = ReviewSource.branch,
+    String? url,
+    String? title,
+    ReviewGitHub? github,
   }) {
     final old = reviewOf();
     return Review(
       page: id,
+      source: source,
+      url: url,
+      title: title,
+      github: github,
       branch: old.branch,
       baseBranch: old.baseBranch,
       base: base,
