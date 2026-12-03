@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
+
+import '../agents/taught_skills.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
@@ -95,6 +99,44 @@ final class ClaudeChoices implements ChoicesReader {
       (model: _reply?.model, effort: _reply?.effort, permissionMode: _mode);
 }
 
+/// What begins the text of a skill Claude Code loaded, before the skill's
+/// folder (S289, read on Claude Code 2.1.333): this mark and the folder
+/// on its first line, a blank line, then the skill's body, its file after
+/// its front matter.
+const skillFolderMark = 'Base directory for this skill: ';
+
+/// The skill whose text, as Claude Code loaded it, is [text]: its folder,
+/// and the hash of its body, trimmed (TaughtSkills.hashOf), as
+/// TaughtSkills.bodyOf reads its file; null for a text that is no skill's.
+({String folder, String hash})? heldSkillOf(String text) {
+  if (!text.startsWith(skillFolderMark)) return null;
+  final end = text.indexOf('\n');
+  final folder = text
+      .substring(skillFolderMark.length, end < 0 ? text.length : end)
+      .trim();
+  if (folder.isEmpty) return null;
+  final body = end < 0 ? '' : text.substring(end).trim();
+  return (folder: folder, hash: TaughtSkills.hashOf(body));
+}
+
+/// The name Claude's Skill tool loads the skill in [folder] by,
+/// `<plugin>:<skill>` (S289, read on Claude Code 2.1.333): its plugin's
+/// manifest's name, the plugin's folder two up from the skill's, and the
+/// skill's folder's; null for a manifest that names none. A manifest it
+/// can't read throws.
+Future<String?> pluginSkillNameOf(String folder) async {
+  final skill = Directory(folder);
+  final manifest = jsonDecode(
+    await File(
+      '${skill.parent.parent.path}/.claude-plugin/plugin.json',
+    ).readAsString(),
+  );
+  if (manifest case {'name': final String plugin}) {
+    return '$plugin:${folder.substring(folder.lastIndexOf('/') + 1)}';
+  }
+  return null;
+}
+
 /// The background tasks a Claude agent started that haven't ended, as its
 /// transcript at [path] tells (SPEC §8.6; S39's probe on Claude Code
 /// 2.1.319, S39b's on 2.1.321, S58's on 2.1.322): a Bash call run in the
@@ -108,6 +150,17 @@ final class ClaudeChoices implements ChoicesReader {
 /// (toolSummary), and its time the call's: the call is among the agent's
 /// newest Bash calls when its result names the task, at once for one run in
 /// the background, and once Ctrl+B sends a running one there.
+///
+/// The same read tells the skills its session holds (S289), as Claude Code
+/// 2.1.333 writes them: a skill it loads, by its Skill tool or a slash
+/// command, is a meta user line whose text is the skill's
+/// ([heldSkillOf]), and a compaction puts the copies it holds back in an
+/// `invoked_skills` attachment, each skill's `content` that same text. The
+/// newest of each skill's, by its folder, is the one it holds, held since
+/// the line it first came in; a subagent's is its own. And so do the
+/// lines that told it a skill changed since it loaded it (TaughtSkills
+/// .changedLine): the server's typed note's, as Claude took it, at rest
+/// or mid-turn, its paste marks put back as sent (sentText).
 final class BackgroundTasks extends BackgroundReader {
   BackgroundTasks(String path) : super(path, _TaskScan());
 }
@@ -124,6 +177,18 @@ final class _TaskScan extends TranscriptScan {
   /// The ids of the agent's TaskStop calls whose result hasn't come yet.
   final _stops = <String>{};
 
+  /// The skills the session holds, by their folders: each one's hash,
+  /// and the place of the line it came to hold that copy at.
+  final _skills = <String, ({String hash, int at})>{};
+
+  /// The skills the server's typed notes told the session changed, by
+  /// their names: the place of the newest line that told it.
+  final _told = <String, int>{};
+
+  /// The place of the next line the skills' reads take: the order of the
+  /// lines they read.
+  var _place = 0;
+
   static final _taskId = RegExp(r'<task-id>([^<]+)</task-id>');
 
   static final _needles = ScanNeedles([
@@ -132,10 +197,15 @@ final class _TaskScan extends TranscriptScan {
     '<task-notification>',
     '"TaskStop"',
     '"task_id"',
+    skillFolderMark,
+    TaughtSkills.changedMark,
   ]);
 
   @override
   Iterable<BackgroundCommand> get commands => _running.values;
+
+  @override
+  SkillsHeld get skillsHeld => (held: _skills, told: _told);
 
   @override
   ScanNeedles get needles => _needles;
@@ -147,9 +217,15 @@ final class _TaskScan extends TranscriptScan {
     final ends = line.contains('<task-notification>');
     final stops = line.contains('"TaskStop"');
     final stopped = _stops.isNotEmpty && line.contains('"task_id"');
-    if (!calls && !starts && !ends && !stops && !stopped) return;
+    final loads = line.contains(skillFolderMark);
+    final tells = line.contains(TaughtSkills.changedMark);
+    if (!calls && !starts && !ends && !stops && !stopped && !loads && !tells) {
+      return;
+    }
     final json = jsonObject(line);
     if (json == null) return;
+    if (loads) _readSkills(json);
+    if (tells) _readTold(json);
     if ((calls || stops) && json['type'] == 'assistant') {
       for (final block in _blocksOf(json)) {
         switch (block) {
@@ -211,6 +287,88 @@ final class _TaskScan extends TranscriptScan {
     if (!taken) return;
     for (final match in _taskId.allMatches(line)) {
       _running.remove(match[1]);
+    }
+  }
+
+  /// Keeps the skills [json] holds, as [BackgroundTasks] reads them: a
+  /// meta user line's text, or each of an `invoked_skills` attachment's;
+  /// none of a subagent's line.
+  void _readSkills(Map<String, Object?> json) {
+    if (json['isSidechain'] == true) return;
+    final texts = switch (json) {
+      {
+        'type': 'user',
+        'isMeta': true,
+        'message': {'content': final Object? content},
+      } =>
+        switch (content) {
+          final String text => [text],
+          final List<Object?> blocks => [
+            for (final block in blocks)
+              if (block case {'type': 'text', 'text': final String text}) text,
+          ],
+          _ => const <String>[],
+        },
+      {
+        'type': 'attachment',
+        'attachment': {
+          'type': 'invoked_skills',
+          'skills': final List<Object?> skills,
+        },
+      } =>
+        [
+          for (final skill in skills)
+            if (skill case {'content': final String text}) text,
+        ],
+      _ => const <String>[],
+    };
+    for (final text in texts) {
+      if (heldSkillOf(text) case (:final folder, :final hash)) {
+        final place = _place++;
+        // A compaction's put back of the copy it holds is that copy still.
+        if (_skills[folder]?.hash != hash) {
+          _skills[folder] = (hash: hash, at: place);
+        }
+      }
+    }
+  }
+
+  /// Keeps the skills [json] told the session changed: the lines of the
+  /// server's typed note (typedNote) in it, whole or joined to your words
+  /// (joinedNote), as Claude took it: a user line's text, or a queued
+  /// command's; none of a subagent's line, or of a tool's result.
+  void _readTold(Map<String, Object?> json) {
+    if (json['isSidechain'] == true) return;
+    final content = switch (json) {
+      {'type': 'user'} when json['isMeta'] != true => switch (json['message']) {
+        {'content': final Object? content} => content,
+        _ => null,
+      },
+      {
+        'type': 'attachment',
+        'attachment': {
+          'type': 'queued_command',
+          'prompt': final Object? prompt,
+        },
+      } =>
+        prompt,
+      _ => null,
+    };
+    final texts = switch (content) {
+      final String text => [text],
+      final List<Object?> blocks => [
+        for (final block in blocks)
+          if (block case {'type': 'text', 'text': final String text}) text,
+      ],
+      _ => const <String>[],
+    };
+    for (final text in texts) {
+      final sent = sentText(text);
+      final note = isTypedNote(sent) ? sent : joinedNote(sent)?.note;
+      if (note == null) continue;
+      for (final skill in TaughtSkills.changedIn(note)) {
+        _told[skill] = _place++;
+      }
     }
   }
 

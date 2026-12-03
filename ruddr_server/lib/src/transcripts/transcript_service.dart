@@ -339,9 +339,30 @@ final class TranscriptService {
   Future<List<BackgroundCommand>> backgroundCommands(int chatId) async =>
       await _backgroundOf(chatId)?.running() ?? const [];
 
+  /// The skills chat [chatId]'s live agent's session holds, and the lines
+  /// that told it they changed since, as its current transcript tells
+  /// (S289; BackgroundReader.skillsHeld). None with no live agent, or one
+  /// with no transcript yet.
+  Future<SkillsHeld> skillsHeld(int chatId) async =>
+      await _backgroundOf(chatId)?.skillsHeld() ??
+      (
+        held: const <String, ({String hash, int at})>{},
+        told: const <String, int>{},
+      );
+
+  /// The name chat [chatId]'s agent loads the skill of Ruddr's in [folder]
+  /// by, its program's (S289; AgentProgram.skillNameOf); null for a chat
+  /// it doesn't know, an agent that loads no skill by name, and a plugin
+  /// whose files name none. A file it can't read throws.
+  Future<String?> skillNameOf(int chatId, String folder) async {
+    final chat = chatOf(chatId);
+    if (chat == null) return null;
+    return await programOf(chat.agentKind)?.skillNameOf(folder);
+  }
+
   /// The reader of chat [chatId]'s current transcript's background
-  /// commands; a new one for a new transcript, as a `/clear` or a resume
-  /// starts, so the last one's go with it.
+  /// commands and skills held; a new one for a new transcript, as a
+  /// `/clear` or a resume starts, so the last one's go with it.
   BackgroundReader? _backgroundOf(int chatId) {
     final chat = chatOf(chatId);
     final path = _terminalOf(

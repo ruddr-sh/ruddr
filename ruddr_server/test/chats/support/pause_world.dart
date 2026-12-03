@@ -18,6 +18,8 @@ import 'package:ruddr_server/src/chats/picks.dart';
 import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/chats/pauses.dart';
 import 'package:ruddr_server/src/chats/relaunches.dart';
+import 'package:ruddr_server/src/chats/skill_lines.dart';
+import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
@@ -57,6 +59,8 @@ final class PauseWorld {
     this.compactor,
     this.pauses,
     this.relaunches,
+    this.skills,
+    this.decisions,
     this.picks,
     this.versionMoves,
     this.versions,
@@ -76,7 +80,11 @@ final class PauseWorld {
   /// [relaunching], agents launched under an older launch follow the
   /// launch now (SPEC §8.6), as the server's do, and so do agents whose
   /// role's keys changed (S121), looked at as [roles] writes them, at a
-  /// turn's end, and at each of [roleLooks], none unless given;
+  /// turn's end, and at each of [roleLooks], none unless given; and a
+  /// Claude whose session holds a skill of [hooksDirectory]'s that changed
+  /// since it loaded it is owed its line (S289; [skills]); with
+  /// [decisions] too, the decisions' service types it in, as the server's
+  /// does;
   /// [backgroundRunning] tells
   /// them whether a chat's agent's background task runs, its record's by
   /// default. With [waitForCore] false, startup can finish while hc is
@@ -137,6 +145,7 @@ final class PauseWorld {
     Map<AgentKind, String> homes = const {},
     LaunchPaths launchPaths = const LaunchPaths(),
     Future<void>? Function(int chatId)? tailPace,
+    bool decisions = false,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -228,6 +237,17 @@ final class PauseWorld {
       now: pausesNow,
       logLine: logLines.add,
     );
+    final skills = relaunching
+        ? (SkillLines(hooksDirectory: hooksDirectory, log: logLines.add)
+            ..held = transcripts.skillsHeld
+            ..nameOf = transcripts.skillNameOf)
+        : null;
+    final decisionsFolder = decisions
+        ? await Directory.systemTemp.createTemp('decisions.')
+        : null;
+    if (decisionsFolder != null) {
+      addTearDown(() => decisionsFolder.delete(recursive: true));
+    }
     final world = PauseWorld._(
       hc,
       fakes,
@@ -245,9 +265,21 @@ final class PauseWorld {
               backgroundRunning: backgroundRunning,
               rolesWritten: roles?.written,
               roleLooks: roleLooks,
+              skills: skills,
               logLine: logLines.add,
             )
           : null,
+      skills,
+      decisionsFolder == null
+          ? null
+          : DecisionService(
+              directory: decisionsFolder.path,
+              withSession: withSession,
+              team: team,
+              agents: agents,
+              skills: skills,
+              log: logLines.add,
+            ),
       picking == null
           ? null
           : Picks(
@@ -280,6 +312,8 @@ final class PauseWorld {
     addTearDown(starts.close);
     transcripts.start();
     await log.start();
+    // Before the agents, as the server starts them.
+    await world.decisions?.start();
     await agents.start();
     // In the background, as `run` has it (S256).
     unawaited(team.settleNames());
@@ -318,6 +352,15 @@ final class PauseWorld {
   /// The relaunches, when the world was started with them.
   final Relaunches? relaunches;
 
+  /// The lines owed to sessions whose skills changed since they loaded
+  /// them (S289), looked at with the relaunches, when the world was
+  /// started with them.
+  final SkillLines? skills;
+
+  /// The decisions' service, which types into each agent the lines it is
+  /// owed, when the world was started with it.
+  final DecisionService? decisions;
+
   /// Your picks typed in, when the world was started with them (S85).
   final Picks? picks;
 
@@ -341,6 +384,8 @@ final class PauseWorld {
     _closed = true;
     await versionMoves?.close();
     await relaunches?.close();
+    await skills?.close();
+    await decisions?.close();
     await pauses.close();
     await compactor.close();
     await list.close();

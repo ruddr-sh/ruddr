@@ -156,6 +156,9 @@ final class ClaudeProgram extends AgentProgram {
   BackgroundReader backgroundReaderOf(String path) => BackgroundTasks(path);
 
   @override
+  Future<String?> skillNameOf(String folder) => pluginSkillNameOf(folder);
+
+  @override
   bool get marksCompactionTrigger => true;
 
   /// Its `cleanupPeriodDays` (ClaudeHistory).

@@ -102,6 +102,7 @@ final class DecisionService {
     this.teamUnits,
     this.freshes,
     this.wakes,
+    this.skills,
     this.images,
     this.pictures,
     this.git = 'git',
@@ -165,13 +166,18 @@ final class DecisionService {
   /// owed as your notes are; none without it.
   final OwedLines? wakes;
 
+  /// The lines owed to the sessions whose skills changed since they loaded
+  /// them (S289; SkillLines), as your notes are; none without it.
+  final OwedLines? skills;
+
   /// The sources of lines owed beside your notes: [asks], [units],
-  /// [freshes] and [wakes].
+  /// [freshes], [wakes] and [skills].
   late final List<OwedLines> _lineSources = [
     ?asks,
     ?units,
     ?freshes,
     ?wakes,
+    ?skills,
   ];
 
   /// The chats' images (S72): your notes' and answers' images, and your

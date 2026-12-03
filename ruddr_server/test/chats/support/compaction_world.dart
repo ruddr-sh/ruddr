@@ -600,6 +600,58 @@ String claudeTaskNotice(
   'turnOrigin': 'task_notification',
 });
 
+/// The skill in [folder] loaded by Claude's Skill tool, its [body] as its
+/// file had it then, as Claude Code 2.1.333 writes it (S289): a meta user
+/// line, after the tool's result, whose text names the folder first.
+String claudeSkillLoad(
+  String id,
+  DateTime at, {
+  required String folder,
+  required String body,
+}) => jsonEncode({
+  'type': 'user',
+  'uuid': id,
+  'timestamp': at.toUtc().toIso8601String(),
+  'isSidechain': false,
+  'isMeta': true,
+  'turnCompanion': true,
+  'sourceToolUseID': 'toolu_$id',
+  'message': {
+    'role': 'user',
+    'content': [
+      {
+        'type': 'text',
+        'text': 'Base directory for this skill: $folder\n\n$body',
+      },
+    ],
+  },
+});
+
+/// The skills a compaction of Claude's puts back, as Claude Code 2.1.333
+/// writes them (S289): an `invoked_skills` attachment, each skill by its
+/// [skills]' name, its folder and its body as the session held it.
+String claudeSkillsPutBack(
+  String id,
+  DateTime at,
+  List<({String name, String folder, String body})> skills,
+) => jsonEncode({
+  'type': 'attachment',
+  'uuid': id,
+  'timestamp': at.toUtc().toIso8601String(),
+  'isSidechain': false,
+  'attachment': {
+    'type': 'invoked_skills',
+    'skills': [
+      for (final (:name, :folder, :body) in skills)
+        {
+          'name': name,
+          'path': 'plugin:$name',
+          'content': 'Base directory for this skill: $folder\n\n$body',
+        },
+    ],
+  },
+});
+
 /// The first line of Codex's session [id], as it began at [at]: its
 /// metadata, which shows nothing in the chat.
 String codexSessionMeta(String id, DateTime at) => jsonEncode({

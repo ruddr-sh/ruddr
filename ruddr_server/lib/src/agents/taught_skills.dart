@@ -42,16 +42,32 @@ final class TaughtSkills {
   /// it applies stays with it.
   static String sectionOf(String skill) {
     final lines = const LineSplitter().convert(skill);
-    if (lines.firstOrNull != '---') return skill.trim();
-    final end = lines.indexOf('---', 1);
-    if (end < 0) return skill.trim();
+    final end = _frontEnd(lines);
+    if (end == null) return skill.trim();
     String? field(String name) => lines
         .sublist(1, end)
         .where((line) => line.startsWith('$name:'))
         .map((line) => line.substring(name.length + 1).trim())
         .firstOrNull;
-    final body = lines.sublist(end + 1).join('\n').trim();
-    return '## ${field('name')}: ${field('description')}\n\n$body';
+    return '## ${field('name')}: ${field('description')}\n\n'
+        '${bodyOf(skill)}';
+  }
+
+  /// A skill file's body, after its front matter, trimmed: what Claude
+  /// loads of it under its folder's line (S289; heldSkillOf).
+  static String bodyOf(String skill) {
+    final lines = const LineSplitter().convert(skill);
+    final end = _frontEnd(lines);
+    if (end == null) return skill.trim();
+    return lines.sublist(end + 1).join('\n').trim();
+  }
+
+  /// The index of the line that ends [lines]' front matter; null for a
+  /// file with none.
+  static int? _frontEnd(List<String> lines) {
+    if (lines.firstOrNull != '---') return null;
+    final end = lines.indexOf('---', 1);
+    return end < 0 ? null : end;
   }
 
   /// The skills' text for a chat's agent: the `ruddr` skill's section, then
@@ -62,4 +78,25 @@ final class TaughtSkills {
   /// The hash a chat keeps of the skills' [text] its session holds.
   static String hashOf(String text) =>
       sha256.convert(utf8.encode(text)).toString();
+
+  /// The line that tells a session Ruddr's skill [skill], as the Skill
+  /// tool names it, changed since it loaded it (S289; SkillLines).
+  static String changedLine(String skill) =>
+      'Ruddr\'s `$skill` skill changed since you loaded it: load it again '
+      'with the Skill tool.';
+
+  /// What each [changedLine] holds: a transcript's line that holds none
+  /// tells no skill changed.
+  static const changedMark = 'skill changed since you loaded it';
+
+  /// The skills [text] tells changed, by their names: each of its lines
+  /// that is a [changedLine].
+  static Iterable<String> changedIn(String text) =>
+      _changed.allMatches(text).map((line) => line[1]!);
+
+  static final _changed = RegExp(
+    r"^Ruddr's `([^`\n]+)` skill changed since you loaded it: load it again "
+    r'with the Skill tool\.$',
+    multiLine: true,
+  );
 }

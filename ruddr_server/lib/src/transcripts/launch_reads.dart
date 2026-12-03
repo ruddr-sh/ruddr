@@ -104,10 +104,23 @@ DateTime? jsonTimeOf(Map<String, Object?>? json) =>
 /// call was made.
 typedef BackgroundCommand = ({String command, DateTime since});
 
+/// The skills an agent's session holds as it loaded them, and the lines
+/// that told it they changed since, as its transcript tells (S289):
+/// [held], each skill's folder, with the hash of its body
+/// (TaughtSkills.hashOf) and the place of the line where the session came
+/// to hold that copy; [told], each skill the server's typed note told it
+/// changed (TaughtSkills.changedLine), by its name, with the place of the
+/// newest such line. A later line has a higher place.
+typedef SkillsHeld = ({
+  Map<String, ({String hash, int at})> held,
+  Map<String, int> told,
+});
+
 /// The commands an agent left running in the background, as its transcript
 /// at [path] tells, by its program's reader (S180): Claude's background
-/// tasks, Codex's commands that outlived their exec call.
-/// Read as the file grows, each read going on from where the last stopped,
+/// tasks, Codex's commands that outlived their exec call; and, in the same
+/// read, the skills its session holds, Claude's (S289). Read as the file
+/// grows, each read going on from where the last stopped,
 /// a line still being written read whole the next time; reads run one at a
 /// time.
 ///
@@ -130,10 +143,25 @@ abstract base class BackgroundReader {
   Future<void> _reading = Future.value();
 
   /// The ones running now, oldest first, by the transcript as it is now.
-  Future<List<BackgroundCommand>> running() {
+  Future<List<BackgroundCommand>> running() =>
+      _readNow().then((_) => List.unmodifiable(_scan.commands));
+
+  /// The skills the agent's session holds, and the lines that told it they
+  /// changed, by the transcript as it is now (S289; TranscriptScan
+  /// .skillsHeld).
+  Future<SkillsHeld> skillsHeld() => _readNow().then((_) {
+    final (:held, :told) = _scan.skillsHeld;
+    return (
+      held: Map<String, ({String hash, int at})>.unmodifiable(held),
+      told: Map<String, int>.unmodifiable(told),
+    );
+  });
+
+  /// Reads on, after the reads before it.
+  Future<void> _readNow() {
     final read = _reading.then((_) => _readOn());
     _reading = read.then<void>((_) {}, onError: (Object _) {});
-    return read.then((_) => List.unmodifiable(_scan.commands));
+    return read;
   }
 
   Future<void> _readOn() async {
@@ -230,6 +258,11 @@ abstract base class TranscriptScan {
 
   /// The ones running, oldest first.
   Iterable<BackgroundCommand> get commands;
+
+  /// The skills the agent's session holds, and the lines that told it they
+  /// changed (S289), as the lines read so far tell; none for an agent whose
+  /// transcript tells none, as Ruddr types its skills to Codex (S45).
+  SkillsHeld get skillsHeld => (held: const {}, told: const {});
 
   /// What a line holds when it may tell [read] anything: none of the
   /// others is read.

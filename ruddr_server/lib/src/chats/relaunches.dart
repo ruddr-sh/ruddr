@@ -5,6 +5,7 @@ import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
 import 'compactions.dart';
+import 'skill_lines.dart';
 
 /// Agents follow the launch (SPEC §8.6): each live agent launched under an
 /// older launch than the server's is relaunched under this one at its next
@@ -41,6 +42,11 @@ import 'compactions.dart';
 /// then; one whose role says otherwise by then, or that fails to
 /// start, is typed its skills (AgentService.skillsInstead). Looked at
 /// too as it starts to wait.
+///
+/// At an idle moment with nothing to relaunch, a Claude whose session
+/// holds a skill of Ruddr's that changed since it loaded it is owed a line
+/// saying so ([skills], S289): a relaunch resumes it with the copy it
+/// loaded, which only loading the skill again replaces.
 final class Relaunches {
   Relaunches({
     required this.agents,
@@ -48,6 +54,7 @@ final class Relaunches {
     Future<bool> Function(int chatId)? backgroundRunning,
     this.rolesWritten,
     Stream<Object?>? roleLooks,
+    this.skills,
     void Function(String message)? logLine,
   }) : roleLooks =
            roleLooks ?? Stream<Object?>.periodic(const Duration(minutes: 1)),
@@ -78,6 +85,11 @@ final class Relaunches {
   /// given, so a hand edit of a role's file, or the installer's hook in
   /// Codex's home, reaches its resting agents within one.
   final Stream<Object?> roleLooks;
+
+  /// The lines owed to sessions whose skills changed since they loaded
+  /// them (S289): each chat with nothing to relaunch is looked at for them
+  /// at its idle moment; none without it.
+  final SkillLines? skills;
   final void Function(String message) _logLine;
 
   /// The chats looked at now: one look at a time each; and those that
@@ -231,7 +243,8 @@ final class Relaunches {
   /// (S95), nor one whose record has it asked already. Its role's file
   /// is read only at an idle moment. One waiting for its fresh start
   /// (S125) starts fresh then instead ([_startFresh]), its wait logged
-  /// once.
+  /// once. One with nothing to relaunch has its skills looked at then
+  /// ([_lookAtSkills], S289).
   Future<void> _consider(int chatId) async {
     if (agents.rowOf(chatId)?.inPauseAll ?? false) return;
     if (agents.recordOf(chatId)?.choices.relaunch != null) return;
@@ -248,7 +261,9 @@ final class Relaunches {
     try {
       // A fresh start takes the launch now too.
       if (fresh) return await _startFresh(chatId);
-      if (!behind && !await agents.leftOutChanged(chatId)) return;
+      if (!behind && !await agents.leftOutChanged(chatId)) {
+        return await _lookAtSkills(chatId);
+      }
       if (!_ready(chatId)) {
         // Its turn ended, but a member of its team is away.
         if (compactor.settled(chatId)) {
@@ -306,6 +321,20 @@ final class Relaunches {
       _toldWaiting.remove(chatId);
       agents.skillsInstead(chatId, error: error);
     }
+  }
+
+  /// Looks at the skills chat [chatId]'s session holds ([skills], S289),
+  /// at its idle moment with nothing to relaunch: its turn ended, nothing
+  /// waits on it ([Compactor.settled]), and nothing it started still runs,
+  /// as its record holds it.
+  Future<void> _lookAtSkills(int chatId) async {
+    final skills = this.skills;
+    if (skills == null ||
+        !compactor.settled(chatId) ||
+        agents.backgroundRunning(chatId).isNotEmpty) {
+      return;
+    }
+    await skills.look(chatId);
   }
 
   /// Whether chat [chatId]'s agent may be relaunched now, but for its

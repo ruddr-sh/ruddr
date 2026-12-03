@@ -43,6 +43,7 @@ import 'src/chats/history_expiry.dart';
 import 'src/chats/pauses.dart';
 import 'src/chats/picks.dart';
 import 'src/chats/relaunches.dart';
+import 'src/chats/skill_lines.dart';
 import 'src/decisions/decision_service.dart';
 import 'src/files/files_service.dart';
 import 'src/former_migrations.dart';
@@ -433,6 +434,13 @@ Future<Serverpod> run(List<String> args) async {
     agents: agents,
     log: (message) => stderr.writeln('asks: $message'),
   );
+  // A running Claude told a skill of Ruddr's changed since it loaded it
+  // (S289): looked at at its idle moment with the relaunches, its line
+  // owed as your notes are, from the skills its transcript holds.
+  final skillLines = SkillLines(
+    hooksDirectory: '${pod.serverDirectory.path}/hooks',
+    log: (message) => stderr.writeln('skills: $message'),
+  );
   // In the data directory, beside the roles: the service's own folder, or
   // the checkout's for a development run (README).
   final decisions = RuddrServices.decisions = DecisionService(
@@ -449,6 +457,8 @@ Future<Serverpod> run(List<String> args) async {
     freshes: FreshLines(agents),
     // An agent's asks to be woken, once fired (S157).
     wakes: wakes,
+    // A skill changed since a session loaded it (S289).
+    skills: skillLines,
     // Your notes' images, with their chat's (S84).
     images: images,
     // A review's git runs as yours does too (S303), its worktrees' and
@@ -665,6 +675,10 @@ Future<Serverpod> run(List<String> args) async {
   );
   // A chat's review reads its folders from its work (S130).
   decisions.chatWork = transcripts.work;
+  // The skills a session holds, as its transcript tells (S289).
+  skillLines
+    ..held = transcripts.skillsHeld
+    ..nameOf = transcripts.skillNameOf;
   // What was left going or typed settles against the transcript (§21).
   agents.readTranscript = transcripts.page;
   agents.readNotes = transcripts.notesSince;
@@ -938,6 +952,7 @@ Future<Serverpod> run(List<String> args) async {
     agents: agents,
     compactor: compactor,
     rolesWritten: roles.written,
+    skills: skillLines,
     logLine: (message) => stderr.writeln('relaunch: $message'),
   );
   // An agent on an older Claude Code or Codex than the one installed

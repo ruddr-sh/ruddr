@@ -4,8 +4,9 @@ typedef OwedLine = ({int id, DateTime at, String line});
 
 /// A source of lines a chat's agent is owed beside your notes and answers
 /// (decisions.md): a member's asks, to its coordinator (S55), a unit's
-/// steps, to its members and its coordinator (S79), and the wakes agents
-/// asked for (S157). Each line goes once, with your notes: typed in as a
+/// steps, to its members and its coordinator (S79), the wakes agents
+/// asked for (S157), and a skill changed since a session loaded it
+/// (S289). Each line goes once, with your notes: typed in as a
 /// line of the `<ruddr-watch>` message (DecisionService).
 abstract interface class OwedLines {
   /// The chats owed a new line, as it comes: it's typed in.

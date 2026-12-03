@@ -159,6 +159,12 @@ abstract base class AgentProgram {
   /// (StartsFresh.onSkillsChange). Claude's plugins teach it.
   bool get takesSkillsAsText => false;
 
+  /// The name its Skill tool loads the skill in [folder] by, a skill of
+  /// one of Ruddr's plugins, as the plugin's files tell (S289;
+  /// SkillLines); null for an agent that loads no skill by name, and for a
+  /// plugin whose files name none. A file it can't read throws.
+  Future<String?> skillNameOf(String folder) async => null;
+
   /// Whether its role's body reaches it as text typed into its session,
   /// its first message, and again after each summary, its own or Ruddr's
   /// (other-agents/p8 B), as Cursor's, which takes no instructions of its
