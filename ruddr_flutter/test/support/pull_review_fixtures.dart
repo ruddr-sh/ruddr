@@ -71,10 +71,14 @@ abstract final class PullReview {
   );
 
   /// Its own parts as gh read them, with [pending], your review begun on
-  /// GitHub, when given.
-  static ReviewGitHub githubOf({ReviewPending? pending}) => ReviewGitHub(
+  /// GitHub, when given, and its [threads] on GitHub, tvaldez's alone
+  /// unless given.
+  static ReviewGitHub githubOf({
+    ReviewPending? pending,
+    List<ReviewGitHubThread>? threads,
+  }) => ReviewGitHub(
     talk: [description, push, review, comment, forcePush],
-    threads: [thread],
+    threads: threads ?? [thread],
     pending: pending,
   );
 
@@ -86,12 +90,18 @@ abstract final class PullReview {
     github: github ?? githubOf(),
   );
 
-  /// The PR's review once an agent pushed a third commit to its branch.
-  static Review atThird() => ReviewPage.atThird(
+  /// The PR's review read before gh reads its own parts, as a server just
+  /// started sends it first.
+  static Review beforeGitHub() =>
+      ReviewPage.reviewOf(source: ReviewSource.pr, url: url, title: title);
+
+  /// The PR's review once an agent pushed a third commit to its branch,
+  /// its own parts as [github] gives them.
+  static Review atThird({ReviewGitHub? github}) => ReviewPage.atThird(
     source: ReviewSource.pr,
     url: url,
     title: title,
-    github: githubOf(),
+    github: github ?? githubOf(),
   );
 
   /// Your review's summary's thread, begun with Draft comment, and the

@@ -28,6 +28,7 @@ class MessageFrame extends StatefulWidget {
     required this.text,
     this.ring,
     this.onReply,
+    this.actions = const [],
     this.copyGround,
     required this.child,
   });
@@ -41,6 +42,10 @@ class MessageFrame extends StatefulWidget {
   /// beside its Copy as Copy shows (threads.md; the coordinator's p3);
   /// none where it can't, as in a thread's own messages.
   final VoidCallback? onReply;
+
+  /// Its other actions, each before its Copy and shown as its Copy shows,
+  /// as a GitHub comment's Ask about it (review.md, *A GitHub thread*).
+  final List<MessageAction> actions;
 
   /// What its Copy copies.
   final String text;
@@ -168,6 +173,20 @@ class MessageFrameState extends State<MessageFrame>
                   mainAxisSize: MainAxisSize.min,
                   spacing: phone ? 6 : 2,
                   children: [
+                    for (final action in widget.actions)
+                      Tip(
+                        tip: action.label,
+                        excludeFromSemantics: true,
+                        child: CopyButton.action(
+                          glyph: action.glyph,
+                          label: action.label,
+                          onPressed: action.onPressed,
+                          shown: copying,
+                          chip: phone,
+                          group: this,
+                          onHover: (over) => setState(() => _overCopy = over),
+                        ),
+                      ),
                     Tip(
                       tip: 'Copy',
                       excludeFromSemantics: true,
@@ -211,6 +230,22 @@ class MessageFrameState extends State<MessageFrame>
   /// How far its Copy floats from its time (the chat page's `.cpy`, past the
   /// time's own room).
   static const _apart = 4.0;
+}
+
+/// One of a message's actions beside its Copy ([MessageFrame.actions]):
+/// its [glyph], what it does, [label], its tip and what screen readers say,
+/// and what a press does.
+@immutable
+class MessageAction {
+  const MessageAction({
+    required this.glyph,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final GlyphData glyph;
+  final String label;
+  final VoidCallback onPressed;
 }
 
 /// [child], a message's whole row in the [MessageFrame] around it, as the

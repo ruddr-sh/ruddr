@@ -81,6 +81,11 @@ import 'list_groups.dart' show Standing;
 import 'pages_state.dart';
 import 'queue_link.dart';
 import 'review_code.dart' show ReviewPeekLine, quotesItsLines, threadFoldHeight;
+import 'review_conversation.dart' show DraftChip;
+import 'review_threads.dart';
+import 'message_frame.dart' show MessageAction;
+import '../widgets/github_face.dart';
+import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 import 'review_state.dart';
 import 'side_panel.dart';
 import 'side_widths.dart';
@@ -94,13 +99,15 @@ import 'window_frame.dart';
 import '../widgets/unselected.dart';
 import 'read_selection.dart';
 import '../widgets/primary_key.dart';
-import 'composer.dart' show BoxLook, BoxPlace, BoxSend, MessageBox;
+import 'composer.dart'
+    show BoxLook, BoxPlace, BoxSend, MessageBox, composerDraftsProvider;
 
 part 'page_bar.dart';
 part 'page_threads.dart';
 part 'page_sheet.dart';
 part 'page_margin.dart';
 part 'page_thread_line.dart';
+part 'page_github.dart';
 
 /// A page its agent draws, under the side panel's Pages (decisions.md,
 /// *A page in the app*; the decisions page's group 4): its bar, with its

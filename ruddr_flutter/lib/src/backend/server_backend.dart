@@ -2487,6 +2487,51 @@ final class ServerBackend implements Backend {
   Future<PageEntry> askReviewSummary(PageId page, String words) =>
       _takenOnPage(() => _api.askReviewSummary(page.value, words));
 
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<PageEntry> noteOnGitHub(
+    PageId page,
+    int thread,
+    String words, {
+    required bool draft,
+    List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
+  }) => _takenOnPage(
+    () => _api.noteOnGitHub(
+      page.value,
+      thread,
+      words,
+      draft,
+      images: _noteImagesOf(images),
+      chips: wireChipsOf(chips),
+    ),
+  );
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<PageEntry> askDraft(PageId page, String note, String words) =>
+      _takenOnPage(() => _api.askDraft(page.value, note, words));
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<PageEntry> editDraft(PageId page, String note, String words) =>
+      _takenOnPage(() => _api.editDraft(page.value, note, words));
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<PageEntry> makeItTheDraft(PageId page, String answer) =>
+      _takenOnPage(() => _api.makeDraft(page.value, answer));
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<PageEntry> resolveHere(PageId page, int thread) =>
+      _takenOnPage(() => _api.resolveHere(page.value, thread));
+
+  /// The server's refusal comes as [Refused], in its words.
+  @override
+  Future<PageEntry> discardDraft(PageId page, String note) =>
+      _takenOnPage(() => _api.discardDraft(page.value, note));
+
   /// The server's refusal, as GitHub off or unread, comes as [Refused], in
   /// its words.
   @override

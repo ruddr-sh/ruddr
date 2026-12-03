@@ -164,6 +164,61 @@ void main() {
     );
   });
 
+  group(
+    "Given the server watching PR #212's review, you as you-there on GitHub,",
+    () {
+      late FakeApi api;
+      late Heard<Review> reviews;
+
+      setUp(() async {
+        api = FakeApi();
+        reviews = Heard(backendOver(api).watchReview(const PageId(reviewPage)));
+        await pumpEventQueue();
+      });
+
+      test(
+        'when its snapshot comes with your login and a thread outdated, written on lines 10 to 11, '
+        'then the app has your login, and the thread on lines 10 to 11 as written, outdated.',
+        () async {
+          final github = githubBy('fxschwartz')
+            ..login = 'you-there'
+            ..threads = [
+              wire.ReviewGitHubThread(
+                id: 501,
+                path: picker,
+                originalLine: 11,
+                originalStartLine: 10,
+                side: wire.ReviewSide.head,
+                commit: first,
+                outdated: true,
+                resolved: false,
+                comments: [],
+              ),
+            ];
+          api.reviewStreams[reviewPage]!.last.add(
+            wire.ReviewEvent(
+              kind: wire.ReviewEventKind.snapshot,
+              view: viewAt(first),
+              state: stateAt(first),
+              github: github,
+            ),
+          );
+          final review = await reviews.next;
+          final thread = review.github!.threads.single;
+
+          expect(
+            (
+              login: review.github!.login,
+              written: (thread.originalStartLine, thread.originalLine),
+              outdated: thread.outdated,
+            ),
+            (login: 'you-there', written: (10, 11), outdated: true),
+          );
+        },
+      );
+    },
+  );
+
   group("Given the server holding PR #212's review,", () {
     late FakeApi api;
     late Backend backend;
@@ -289,6 +344,75 @@ void main() {
       },
     );
   });
+
+  group(
+    "Given the server holding PR #212's review and tvaldez's thread on its lines,",
+    () {
+      late FakeApi api;
+      late Backend backend;
+
+      setUp(() {
+        api = FakeApi();
+        backend = backendOver(api);
+      });
+
+      test(
+        'when Draft comment is clicked in the thread with your words, '
+        "then the server's noteOnGitHub takes them in thread 501 as Draft comment.",
+        () async {
+          await backend.noteOnGitHub(
+            const PageId(reviewPage),
+            501,
+            'Say it keeps nothing',
+            draft: true,
+          );
+
+          expect(api.calls.single, [
+            'noteOnGitHub',
+            reviewPage,
+            501,
+            'Say it keeps nothing',
+            true,
+          ]);
+        },
+      );
+
+      test("when Draft comment is clicked in your note n3's thread, "
+          "then the server's askDraft takes your words in it.", () async {
+        await backend.askDraft(const PageId(reviewPage), 'n3', 'Say why');
+
+        expect(api.calls.single, ['askDraft', reviewPage, 'n3', 'Say why']);
+      });
+
+      test("when you send your edit of note n3's draft, "
+          "then the server's editDraft takes its words.", () async {
+        await backend.editDraft(const PageId(reviewPage), 'n3', 'Kept once.');
+
+        expect(api.calls.single, ['editDraft', reviewPage, 'n3', 'Kept once.']);
+      });
+
+      test("when you discard note n3's draft, "
+          "then the server's discardDraft takes it.", () async {
+        await backend.discardDraft(const PageId(reviewPage), 'n3');
+
+        expect(api.calls.single, ['discardDraft', reviewPage, 'n3']);
+      });
+
+      test("when Make it the draft is clicked on its agent's answer n4, "
+          "then the server's makeDraft takes the answer.", () async {
+        await backend.makeItTheDraft(const PageId(reviewPage), 'n4');
+
+        expect(api.calls.single, ['makeDraft', reviewPage, 'n4']);
+      });
+
+      test('when Resolve is clicked on the thread, '
+          "then the server's resolveHere takes thread 501.", () async {
+        await backend.resolveHere(const PageId(reviewPage), 501);
+
+        expect(api.calls.single, ['resolveHere', reviewPage, 501]);
+      });
+    },
+  );
 
   test("Given a draft its agent made in note n3's thread, "
       'when the app reads its entry, '

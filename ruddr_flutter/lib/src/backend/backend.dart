@@ -922,6 +922,53 @@ abstract interface class Backend {
   /// review. Returns its entry, which the page's thread gains too.
   Future<PageEntry> askReviewSummary(PageId page, String words);
 
+  /// Your [words] in GitHub's thread [thread] of PR review [page], by its
+  /// first comment's id, with the [images] and the [chips] they carry, as
+  /// [writeInPageNote] takes them (S258's `reviews.noteOnGitHub`): your
+  /// first there begins your note in it, quoting its comments for its
+  /// agent; with [draft], it's Draft comment, asking the agent for your
+  /// reply, which [words] may leave blank. Returns its entry, which the
+  /// page's thread gains too. One the server refuses is [Refused].
+  Future<PageEntry> noteOnGitHub(
+    PageId page,
+    int thread,
+    String words, {
+    required bool draft,
+    List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
+  });
+
+  /// Draft comment in note [note]'s thread of PR review [page] (S258's
+  /// `reviews.askDraft`): your [words], which may be none, asking its agent
+  /// for your words on GitHub, on your note's lines or in GitHub's thread
+  /// your note is in. Returns its entry, which the page's thread gains too.
+  Future<PageEntry> askDraft(PageId page, String note, String words);
+
+  /// Your edit of the draft in note [note]'s thread of PR review [page]
+  /// (S258's `reviews.editDraft`): [words] in its place, a draft marked
+  /// yours, which Post review sends as it does the agent's. Returns its
+  /// entry, which the page's thread gains too.
+  Future<PageEntry> editDraft(PageId page, String note, String words);
+
+  /// Make it the draft, on the agent's answer [answer], by its id, in PR
+  /// review [page] (S304's `reviews.makeDraft`): its words become the draft
+  /// of the thread it's in, the agent still its author. Returns its entry,
+  /// which the page's thread gains too.
+  Future<PageEntry> makeItTheDraft(PageId page, String answer);
+
+  /// Your discard of the draft in note [note]'s thread of PR review [page]
+  /// (S258's `reviews.discardDraft`): it never reaches GitHub. Returns its
+  /// entry, which the page's thread gains too.
+  Future<PageEntry> discardDraft(PageId page, String note);
+
+  /// Resolve on GitHub's thread [thread] of PR review [page], by its first
+  /// comment's id (S304's `reviews.resolveHere`): it resolves here your
+  /// note in it, begun with no
+  /// words when there's none yet, waking no agent, and leaves GitHub's
+  /// thread as it is. Returns the resolve, which the page's thread gains
+  /// too, after the note it begins.
+  Future<PageEntry> resolveHere(PageId page, int thread);
+
   /// Post's sheet of PR review [page] (S258's `reviews.postSheet`), read
   /// again from GitHub as it opens: what Post sends, in order, as whom.
   Future<ReviewPostSheet> reviewPostSheet(PageId page);

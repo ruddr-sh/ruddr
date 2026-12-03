@@ -625,17 +625,16 @@ class SheetThread extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final panel = ref.read(sidePanelProvider.notifier);
     final view = ref.watch(pageViewProvider(page)).value;
-    final reading = ref.watch(pageReadingProvider(page));
     final notes = view?.notes ?? const <PageNote>[];
     final found = notes.where((each) => each.id == note).firstOrNull;
     final unread = _useReplies(ref, page, found, shows: true, active: active);
-    // The open threads in page order, as the list has them, which ‹ and ›
-    // step through.
-    final open = [
-      for (final each in notesInPageOrder(notes, reading))
-        if (each.open) each.id,
-    ];
-    final at = open.indexOf(note);
+    // The open threads as the list has them, which ‹ and › step through, a
+    // PR's review's on GitHub among them (A197).
+    final open = [for (final each in sheetThreadsOf(ref, page).open) each];
+    final at = open.indexWhere((each) => each.note?.id == note);
+    // Your note on a PR's lines holds a draft for GitHub, as its card in
+    // the margin does ([_NoteBody]).
+    final drafts = found != null && _holdsDraft(ref, page, found);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -648,8 +647,9 @@ class SheetThread extends HookConsumerWidget {
             0 => 'Resolved',
             final version => 'Resolved in v$version',
           },
-          onStep: (by) =>
-              panel.showOnPage(PageNoteShows(open[(at + by) % open.length])),
+          onStep: (by) => panel.showOnPage(
+            PageNoteShows(sheetKeyOf(open[(at + by) % open.length])),
+          ),
         ),
         const SizedBox(height: _sheetGap),
         if (found != null) ...[
@@ -671,6 +671,7 @@ class SheetThread extends HookConsumerWidget {
                   page: page,
                   note: found,
                   unread: unread,
+                  drafts: drafts,
                   onShowVersion: onShowVersion,
                 ),
               ),
@@ -681,7 +682,14 @@ class SheetThread extends HookConsumerWidget {
             const SizedBox(height: 8),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: _onSheetSide),
-              child: _NoteField(page: page, note: found.id, open: found.open),
+              child: _NoteField(
+                page: page,
+                box: noteBoxOf(page, found),
+                note: found.id,
+                open: found.open,
+                drafts: drafts,
+                draft: drafts ? _draftIn(found)?.id : null,
+              ),
             ),
           ],
         ],
@@ -997,21 +1005,69 @@ class _Dropped extends HookConsumerWidget {
 /// thread's box takes them, which open the note again once resolved, kept
 /// for the note while the app runs; Enter sends on the desktop. Under it,
 /// why the last didn't go, when it didn't.
-class _NoteField extends HookWidget {
+///
+/// In GitHub's thread of a PR's review, [github] (A197; review.md, *A
+/// GitHub thread*), your first words begin your [note] in it, the box
+/// keeping its words by the thread's key until they do. Where its thread
+/// holds a draft for GitHub, GitHub's or one on your note's lines, Draft
+/// comment stands under it ([DraftCommentChip]), Drafted once a draft
+/// stands, [draft]: the words in the box go with it, asking the agent
+/// for your words on GitHub. Once Edit put a draft's words in it, its Send
+/// keeps them as your edit of the draft, until they go or you empty it
+/// ([threadBoxesProvider]).
+class _NoteField extends HookConsumerWidget {
   const _NoteField({
     required this.page,
+    required this.box,
     required this.note,
     required this.open,
+    this.github,
+    this.drafts = false,
+    this.draft,
   });
 
   final PageId page;
-  final String note;
+
+  /// The key its words are kept by: its thread's, [noteBoxOf] or
+  /// [threadBoxOf], one for each thread wherever its card stands.
+  final Object box;
+
+  /// Its note, as `n3`; none for GitHub's thread with no words of yours in
+  /// it yet.
+  final String? note;
   final bool open;
 
+  /// GitHub's thread it's in, by its first comment's id.
+  final int? github;
+
+  /// Whether its thread holds a draft for GitHub, where Draft comment
+  /// stands under it.
+  final bool drafts;
+
+  /// The draft for GitHub that stands in its thread, by its entry's id;
+  /// none before it's asked for, or once it went.
+  final String? draft;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final refusal = useState<String?>(null);
+    final github = this.github;
+    final note = this.note;
+    final key = box;
+    final ask = ref.watch(threadBoxesProvider.select((all) => all[key]));
+    final draft = this.draft;
+    // Its Send keeps your edit of the draft you clicked Edit on while that
+    // draft stands, and goes to its agent otherwise.
+    final editsDraft = note != null && draft != null && ask?.edits == draft;
+    // Emptied, it no longer edits its thread's draft.
+    ref.listen(
+      composerDraftsProvider.select((all) => (all[key] ?? '').trim().isEmpty),
+      (_, empty) {
+        if (empty) ref.read(threadBoxesProvider.notifier).doneEditing(key);
+      },
+    );
+    final backend = ref.read(backendProvider);
     final refused = switch (refusal.value) {
       final reason? => Padding(
         padding: const EdgeInsets.only(top: 6),
@@ -1030,37 +1086,104 @@ class _NoteField extends HookWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Consumer(
-          builder: (context, ref, _) => MessageBox(
-            draft: replyDraft(page, note),
-            look: BoxLook.card,
-            send: BoxSend.whileWritten,
-            growsUp: false,
-            hint: open ? 'Reply…' : 'Write here and the note opens again',
-            // For the page's chat's agent (shortcuts.md, *Whose lists*).
-            lists: listsForChat(
-              ref,
-              ref.watch(agentPageProvider(page).select((row) => row?.chat)),
-            ),
-            onSend: (words, images, chips) async {
-              refusal.value = null;
-              final kept = trimmedWithChips(words, chips);
-              await ref
-                  .read(backendProvider)
-                  .writeInPageNote(
-                    page,
-                    note,
-                    kept.text,
-                    images: images,
-                    chips: kept.chips,
-                  );
-            },
-            onNotSent: (reason) {
-              if (context.mounted) refusal.value = reason;
-            },
+        MessageBox(
+          draft: key,
+          look: BoxLook.card,
+          send: BoxSend.whileWritten,
+          growsUp: false,
+          typeIn: ask?.typeIn,
+          hint: open ? 'Reply…' : 'Write here and the note opens again',
+          // For the page's chat's agent (shortcuts.md, *Whose lists*).
+          lists: listsForChat(
+            ref,
+            ref.watch(agentPageProvider(page).select((row) => row?.chat)),
           ),
+          onSend: (words, images, chips) async {
+            refusal.value = null;
+            final kept = trimmedWithChips(words, chips);
+            if (editsDraft) {
+              final boxes = ref.read(threadBoxesProvider.notifier);
+              try {
+                await backend.editDraft(page, note, kept.text);
+              } catch (_) {
+                // Its words come back to the box ([MessageBox.onSend]),
+                // still your edit of the draft.
+                boxes.editsAgain(key, draft);
+                rethrow;
+              }
+              boxes.doneEditing(key);
+            } else if (note == null && github != null) {
+              await backend.noteOnGitHub(
+                page,
+                github,
+                kept.text,
+                draft: false,
+                images: images,
+                chips: kept.chips,
+              );
+            } else {
+              await backend.writeInPageNote(
+                page,
+                note ?? '',
+                kept.text,
+                images: images,
+                chips: kept.chips,
+              );
+            }
+          },
+          onNotSent: (reason) {
+            if (context.mounted) refusal.value = reason;
+          },
         ),
         ?refused,
+        if (drafts)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: DraftCommentChip(
+              drafted: draft != null,
+              onAsk: () async {
+                refusal.value = null;
+                // Its words go as you click, as Send's do, so what you
+                // write while the server takes them stays in the box.
+                final composer = ref.read(composerDraftsProvider.notifier);
+                final words = (ref.read(composerDraftsProvider)[key] ?? '')
+                    .trim();
+                composer.sent(key);
+                try {
+                  if (note == null && github != null) {
+                    await backend.noteOnGitHub(
+                      page,
+                      github,
+                      words,
+                      draft: true,
+                    );
+                  } else if (note != null) {
+                    await backend.askDraft(page, note, words);
+                  }
+                } catch (error, stack) {
+                  // Back ahead of what you wrote since, as a message that
+                  // didn't go ([ComposerDrafts.restore]).
+                  composer.restore(key, words);
+                  if (context.mounted) {
+                    refusal.value = switch (error) {
+                      Refused(:final reason) => reason,
+                      _ => "the server didn't take it",
+                    };
+                  }
+                  if (error is! Refused) {
+                    FlutterError.reportError(
+                      FlutterErrorDetails(
+                        exception: error,
+                        stack: stack,
+                        library: 'ruddr',
+                        context: ErrorDescription('while asking for a draft'),
+                      ),
+                    );
+                  }
+                }
+              },
+            ),
+          ),
       ],
     );
   }

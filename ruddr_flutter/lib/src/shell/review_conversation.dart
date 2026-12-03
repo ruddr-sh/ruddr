@@ -35,7 +35,7 @@ const conversationWidth = 760.0;
 /// box (review.md, *Note*: "its thread stands at the top of Conversation");
 /// then its items, oldest first, on one line ([ReviewTalkItem]); then your
 /// review ([YourReviewCard]). A review's link to one of GitHub's threads
-/// takes the code to its lines, [onThread]. It scrolls as every list does,
+/// opens it, [onThread] (A197). It scrolls as every list does,
 /// its wheel gliding, built only as far as it shows, what comes opening in
 /// at its place and what goes folding away (motion.md, *Lists*). Each of
 /// [top] needs a key of its own.
@@ -317,13 +317,14 @@ class ReviewTalkItem extends HookConsumerWidget {
                         ),
                         child: DecisionText(body),
                       ),
+                    // Each opens its thread, outdated ones in their
+                    // file's pile (A197).
                     for (final thread in threads)
                       ThreadLink(
                         thread: thread,
                         onTap: switch (onThread) {
-                          final onThread? when thread.line != null =>
-                            () => onThread(thread),
-                          _ => null,
+                          final onThread? => () => onThread(thread),
+                          null => null,
                         },
                       ),
                   ],
@@ -359,8 +360,7 @@ class _Tag extends StatelessWidget {
 /// A review's link to one of its threads on lines in Conversation (round
 /// 4's `.cnv-ln`): its lines, then its file's name and its first comment's
 /// words, cut short, and Resolved at its end once GitHub resolved it
-/// (S258's ruling). A click, [onTap], takes the code there; none for one
-/// whose lines the head no longer has.
+/// (S258's ruling). A click, [onTap], opens its thread (A197).
 class ThreadLink extends StatelessWidget {
   const ThreadLink({super.key, required this.thread, this.onTap});
 

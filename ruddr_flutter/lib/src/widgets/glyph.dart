@@ -988,6 +988,41 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-pr` (round 4 of design page 4): a pull request, its branch going
+  /// back into its base, as a GitHub thread's head and its folded line.
+  static const pullRequest = GlyphData([
+    CircleMark(4.5, 3.7, 1.6, stroke: 1.3),
+    CircleMark(4.5, 12.3, 1.6, stroke: 1.3),
+    CircleMark(11.5, 12.3, 1.6, stroke: 1.3),
+    PathMark(
+      'M4.5 5.3v5.4M11.5 10.7V6.4a1.9 1.9 0 0 0-1.9-1.9H7.4M8.9 3l-1.5 1.5'
+      'L8.9 6',
+      stroke: 1.3,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-quote` (round 2 of design page 4): two quotation marks, a GitHub
+  /// comment's Ask about it.
+  static const quote = GlyphData([
+    PathMark(
+      'M3 12.5V9.2C3 6.6 4.2 5 6.4 4.4M3 9.2h3.2v3.3H3zM9.4 12.5V9.2'
+      'c0-2.6 1.2-4.2 3.4-4.8M9.4 9.2h3.2v3.3H9.4z',
+      stroke: 1.3,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-edit` (round 4 of design page 4): a pencil, a draft's Edit.
+  static const edit = GlyphData([
+    PathMark(
+      'M10.4 2.8l2.8 2.8-7.1 7.1H3.3V9.9z',
+      stroke: 1.3,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-thread` (design page 9's): a bubble of words, its corners round,
   /// as a page's Threads and a thread in its list.
   static const thread = GlyphData([

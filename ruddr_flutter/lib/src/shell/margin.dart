@@ -1111,9 +1111,21 @@ class AgentNote extends StatelessWidget {
     this.stamp,
     this.name,
     this.detail,
+    this.avatar,
+    this.mark,
   });
 
   final Chat? chat;
+
+  /// The face that leads its words in [chat]'s place, as a person's from
+  /// GitHub (review.md, *Threads inline*: "people from GitHub keep their
+  /// own faces").
+  final Widget? avatar;
+
+  /// What stands after its name and when, as a GitHub comment's on GitHub
+  /// (round 4's `.gh-on`).
+  final Widget? mark;
+
   final DateTime at;
   final DateTime now;
   final Widget child;
@@ -1139,13 +1151,20 @@ class AgentNote extends StatelessWidget {
       ].join(' · '),
       style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
     );
+    final mark = this.mark;
+    final named = switch (stamp) {
+      final stamp? => KeyedSubtree(key: stamp, child: head),
+      null => head,
+    };
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 8,
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 2),
-          child: chat == null
+          child: avatar != null
+              ? SizedBox.square(dimension: 16, child: avatar)
+              : chat == null
               ? const SizedBox.square(dimension: 16)
               : Avatar(
                   seed: chat.avatarSeed,
@@ -1159,10 +1178,17 @@ class AgentNote extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 2,
             children: [
-              switch (stamp) {
-                final stamp? => KeyedSubtree(key: stamp, child: head),
-                null => head,
-              },
+              if (mark == null)
+                named
+              else
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    Flexible(child: named),
+                    mark,
+                  ],
+                ),
               DefaultTextStyle.merge(
                 style: TextStyle(
                   fontSize: 13,

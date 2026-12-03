@@ -1156,27 +1156,58 @@ class _NoteBody extends HookConsumerWidget {
   final VoidCallback onShowVersion;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ThreadCardBody(
-    padding: ThreadCardBody.notePadding,
-    head: _NoteHead(page: page, note: note),
-    onHead: onHead,
-    entries: [
-      if (_quotesItsLines(ref, page, note))
-        _LinesAsTheyWere(key: const ValueKey('as they were'), note: note),
-      ..._usePageEntries(
-        ref,
-        page,
-        note,
-        unread: unread,
-        onShowVersion: onShowVersion,
-      ),
-    ],
-    calls: _callsIn(note),
-    box: answers && !note.finding
-        ? _NoteField(page: page, note: note.id, open: note.open)
-        : null,
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final drafts = _holdsDraft(ref, page, note);
+    final draft = drafts ? _draftIn(note) : null;
+    return ThreadCardBody(
+      padding: ThreadCardBody.notePadding,
+      head: _NoteHead(page: page, note: note),
+      onHead: onHead,
+      entries: [
+        if (_quotesItsLines(ref, page, note))
+          _LinesAsTheyWere(key: const ValueKey('as they were'), note: note),
+        ..._usePageEntries(
+          ref,
+          page,
+          note,
+          unread: unread,
+          onShowVersion: onShowVersion,
+          drafts: drafts,
+        ),
+        if (draft != null)
+          ThreadDraft(
+            key: const ValueKey('draft'),
+            page: page,
+            note: note,
+            draft: draft,
+            box: noteBoxOf(page, note),
+          ),
+      ],
+      calls: _callsIn(note),
+      box: answers && !note.finding
+          ? _NoteField(
+              page: page,
+              box: noteBoxOf(page, note),
+              note: note.id,
+              open: note.open,
+              drafts: drafts,
+              draft: draft?.id,
+            )
+          : null,
+    );
+  }
 }
+
+/// Whether [note]'s thread, on [page], holds a draft for GitHub (S258;
+/// A197): your note on a PR's review's lines, whose card has Draft comment
+/// under its box, as GitHub's threads' cards do ([GitHubThreadCard]);
+/// never one on the review itself.
+bool _holdsDraft(WidgetRef ref, PageId page, PageNote note) =>
+    reviewDraftKindOf(note.first) == ReviewDraftKind.line &&
+    (ref.watch(agentPageProvider(page))?.review ?? false) &&
+    ref.watch(
+      reviewProvider(page).select((review) => review.value?.ofPull ?? false),
+    );
 
 /// Whether [entry], in a note's thread, calls you, as an agent's message
 /// does in a chat's ([callsYou]): its agent's reply, or a reviewer's
@@ -1379,6 +1410,7 @@ class _CardThread extends HookConsumerWidget {
     required this.note,
     required this.unread,
     required this.onShowVersion,
+    this.drafts = false,
   });
 
   final PageId page;
@@ -1389,8 +1421,13 @@ class _CardThread extends HookConsumerWidget {
 
   final VoidCallback onShowVersion;
 
+  /// Whether its thread holds a draft for GitHub (A197), which stands at
+  /// its foot ([ThreadDraft]), as on its card in the margin ([_NoteBody]).
+  final bool drafts;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final draft = drafts ? _draftIn(note) : null;
     return GlideColumn(
       gap: 8,
       children: [
@@ -1403,7 +1440,16 @@ class _CardThread extends HookConsumerWidget {
           note,
           unread: unread,
           onShowVersion: onShowVersion,
+          drafts: drafts,
         ),
+        if (draft != null)
+          ThreadDraft(
+            key: const ValueKey('draft'),
+            page: page,
+            note: note,
+            draft: draft,
+            box: noteBoxOf(page, note),
+          ),
       ],
     );
   }
@@ -1430,13 +1476,21 @@ bool _quotesItsLines(WidgetRef ref, PageId page, PageNote note) =>
 /// that answered it, and what resolved it. Each message is drawn as the
 /// chat's in a thread ([ThreadNote]; threads.md, *One core*; A187), with
 /// its Copy and its words the chat's; what joins no thread stands as
-/// nothing in its place, one widget for each entry.
+/// nothing in its place, one widget for each entry. In a PR's review
+/// (S258; A197), Draft comment with no words of yours says you asked for a
+/// draft, and each post of a draft says it's on GitHub, a click opening
+/// its page there; the draft itself stands at the thread's foot
+/// ([ThreadDraft]), and a note with no words, as Resolve begins one in
+/// GitHub's thread, stands as nothing. Where its thread holds a draft for
+/// GitHub, [drafts], each of its agent's replies has Make it the draft
+/// beside its Copy.
 List<Widget> _usePageEntries(
   WidgetRef ref,
   PageId page,
   PageNote note, {
   required Set<String> unread,
   required VoidCallback onShowVersion,
+  bool drafts = false,
 }) {
   final panel = ref.read(sidePanelProvider.notifier);
   final row = ref.watch(agentPageProvider(page));
@@ -1486,151 +1540,212 @@ List<Widget> _usePageEntries(
     for (var at = 0; at + 1 < entries.length; at++)
       if (queued(entries[at]) && queued(entries[at + 1])) entries[at],
   };
+  // A PR's review's drafts for GitHub (S258) stand at the thread's foot,
+  // the latest alone ([ThreadDraft]); your note with no words at all, as
+  // Resolve begins one in GitHub's thread (S304), says nothing.
+  bool drawn(PageEntry entry) => switch (entry.kind) {
+    PageEntryKind.draft || PageEntryKind.discard => false,
+    PageEntryKind.note || PageEntryKind.write =>
+      (entry.words ?? '').trim().isNotEmpty ||
+          entry.images.isNotEmpty ||
+          entry.asksDraft,
+    _ => true,
+  };
   return [
     for (final entry in entries)
-      KeyedSubtree(
-        key: ValueKey((entry.kind, entry.id, entry.at)),
-        child: switch (entry.kind) {
-          // Waiting for Send notes, dimmed, saying so, with Delete
-          // (S81).
-          PageEntryKind.note || PageEntryKind.write => WaitingToSend(
-            waits: row?.waits(entryNumberOf(entry.id)) ?? false,
-            // Then Queued until its agent is given it (L96).
-            queued: queued(entry) ? queuedLabel(chat) : null,
-            saysQueued: !sharing.contains(entry),
-            onDelete: () => unawaited(_deleteIn(ref, page, entry.id)),
-            // Its words back in the box, in their bubble's place, with
-            // its images (S136).
-            edit: switch (entry.id) {
-              final id? => (
-                draft: ('page note edit', page, id),
-                words: entry.words ?? '',
-                chips: entry.chips,
-                images: switch (row?.chat) {
-                  final chat? => () => keptImagesOf(
-                    ref.read(backendProvider),
-                    chat,
-                    entry.images,
-                  ),
-                  // Never while it waits, which its row says.
-                  null => null,
-                },
-                keep: (words, images, chips) => ref
-                    .read(backendProvider)
-                    .editPageNote(
-                      page,
-                      id,
-                      words,
-                      images: images,
-                      chips: chips,
-                    ),
-                shows: (box) => box,
-                // As its note's box lists, for the page's chat.
-                lists: listsForChat(ref, row?.chat),
+      if (drawn(entry))
+        KeyedSubtree(
+          key: ValueKey((entry.kind, entry.id, entry.at)),
+          child: switch (entry.kind) {
+            // Draft comment with no words of yours (A197).
+            PageEntryKind.note || PageEntryKind.write
+                when entry.asksDraft &&
+                    (entry.words ?? '').trim().isEmpty &&
+                    entry.images.isEmpty =>
+              WaitingToSend(
+                waits: row?.waits(entryNumberOf(entry.id)) ?? false,
+                queued: queued(entry) ? queuedLabel(chat) : null,
+                saysQueued: !sharing.contains(entry),
+                onDelete: () => unawaited(_deleteIn(ref, page, entry.id)),
+                child: const InfoLineRow(
+                  glyph: Glyphs.pullRequest,
+                  what: 'You asked for a draft',
+                ),
               ),
-              null => null,
-            },
-            // As a message of yours in a chat's thread is drawn, its
-            // images under its words (S84; AGENTS.md, Code: one core),
-            // read once its row names the chat that keeps them.
-            child: ThreadNote(
+            // Waiting for Send notes, dimmed, saying so, with Delete
+            // (S81).
+            PageEntryKind.note || PageEntryKind.write => WaitingToSend(
+              waits: row?.waits(entryNumberOf(entry.id)) ?? false,
+              // Then Queued until its agent is given it (L96).
+              queued: queued(entry) ? queuedLabel(chat) : null,
+              saysQueued: !sharing.contains(entry),
+              onDelete: () => unawaited(_deleteIn(ref, page, entry.id)),
+              // Its words back in the box, in their bubble's place, with
+              // its images (S136).
+              edit: switch (entry.id) {
+                final id? => (
+                  draft: ('page note edit', page, id),
+                  words: entry.words ?? '',
+                  chips: entry.chips,
+                  images: switch (row?.chat) {
+                    final chat? => () => keptImagesOf(
+                      ref.read(backendProvider),
+                      chat,
+                      entry.images,
+                    ),
+                    // Never while it waits, which its row says.
+                    null => null,
+                  },
+                  keep: (words, images, chips) => ref
+                      .read(backendProvider)
+                      .editPageNote(
+                        page,
+                        id,
+                        words,
+                        images: images,
+                        chips: chips,
+                      ),
+                  shows: (box) => box,
+                  // As its note's box lists, for the page's chat.
+                  lists: listsForChat(ref, row?.chat),
+                ),
+                null => null,
+              },
+              // As a message of yours in a chat's thread is drawn, its
+              // images under its words (S84; AGENTS.md, Code: one core),
+              // read once its row names the chat that keeps them.
+              child: ThreadNote(
+                chat: row?.chat,
+                bubble: Bubble([
+                  YourMessage(
+                    id: entry.id ?? '',
+                    at: entry.at,
+                    // The skills and files you picked in it as its
+                    // agent gets them, which your words draw back as
+                    // their chips (A175).
+                    text: writtenFor(
+                      entry.words ?? '',
+                      entry.chips,
+                      ref.watch(agentProvider(chat?.kind ?? AgentKind.unknown)),
+                    ),
+                    images: entry.images,
+                  ),
+                ]),
+                face: chat,
+                now: now,
+              ),
+            ),
+            PageEntryKind.reply => ThreadNote(
               chat: row?.chat,
               bubble: Bubble([
-                YourMessage(
+                AgentMessage(
                   id: entry.id ?? '',
                   at: entry.at,
-                  // The skills and files you picked in it as its
-                  // agent gets them, which your words draw back as
-                  // their chips (A175).
-                  text: writtenFor(
-                    entry.words ?? '',
-                    entry.chips,
-                    ref.watch(agentProvider(chat?.kind ?? AgentKind.unknown)),
-                  ),
-                  images: entry.images,
+                  text: entry.words ?? '',
                 ),
               ]),
               face: chat,
               now: now,
+              unread: unread.contains(entry.id),
+              // Its words as the thread's draft for GitHub, the agent still
+              // their author (S304; A197).
+              actions: [
+                if (drafts)
+                  if (entry.id case final answer?)
+                    MessageAction(
+                      glyph: Glyphs.pullRequest,
+                      label: 'Make it the draft',
+                      onPressed: () => unawaited(
+                        _reported(
+                          ref
+                              .read(backendProvider)
+                              .makeItTheDraft(page, answer),
+                          'while making an answer the draft',
+                        ),
+                      ),
+                    ),
+              ],
             ),
-          ),
-          PageEntryKind.reply => ThreadNote(
-            chat: row?.chat,
-            bubble: Bubble([
-              AgentMessage(
-                id: entry.id ?? '',
-                at: entry.at,
-                text: entry.words ?? '',
-              ),
-            ]),
-            face: chat,
-            now: now,
-            unread: unread.contains(entry.id),
-          ),
-          // A finding resolves as its unit passes, or once a later
-          // round came (S131).
-          PageEntryKind.resolve => InfoLineRow(
-            glyph: Glyphs.check,
-            what: switch ((note.first, unit)) {
-              (_, UnitStatus.passed) => 'Passed',
-              (PageEntry(kind: PageEntryKind.finding, :final round?), _?) =>
-                'Fixed in round ${round + 1}',
-              _ => 'Resolved',
-            },
-          ),
-          // A unit's reviewer's finding (S131): its name and round
-          // over its words, its face its chat's in the team.
-          PageEntryKind.finding => ThreadNote(
-            chat: row?.chat,
-            bubble: Bubble([
-              AgentMessage(
-                id: entry.id ?? '',
-                at: entry.at,
-                text: entry.words ?? '',
-              ),
-            ]),
-            face: reviewer,
-            name: entry.by,
-            detail: switch (entry.round) {
-              final round? => 'round $round',
-              null => null,
-            },
-            now: now,
-          ),
-          // Your reads join no thread, and its view's keeps no
-          // delete, no send and no edit ([AgentPageView.gained]).
-          // A drop, a coming back, a move or a review's commit is the
-          // page's, no note's.
-          PageEntryKind.read ||
-          PageEntryKind.delete ||
-          PageEntryKind.send ||
-          PageEntryKind.edit ||
-          PageEntryKind.drop ||
-          PageEntryKind.commit ||
-          PageEntryKind.back ||
-          PageEntryKind.move ||
-          // A PR's review's drafts for GitHub (S258) are drawn with
-          // GitHub's threads (A197).
-          PageEntryKind.draft ||
-          PageEntryKind.discard ||
-          PageEntryKind.posted => const SizedBox.shrink(),
-          PageEntryKind.version => _VersionEntry(
-            page: page,
-            entry: entry,
-            latest: entry.version == latest,
-            onShow: () {
-              final opened = _firstOpened(ref, row, entry);
-              if (opened != null) {
-                panel.showOnPage(PageQuestionShows(opened));
-              } else {
-                onShowVersion();
-              }
-            },
-          ),
-        },
-      ),
+            // A finding resolves as its unit passes, or once a later
+            // round came (S131).
+            PageEntryKind.resolve => InfoLineRow(
+              glyph: Glyphs.check,
+              what: switch ((note.first, unit)) {
+                (_, UnitStatus.passed) => 'Passed',
+                (PageEntry(kind: PageEntryKind.finding, :final round?), _?) =>
+                  'Fixed in round ${round + 1}',
+                _ => 'Resolved',
+              },
+            ),
+            // A unit's reviewer's finding (S131): its name and round
+            // over its words, its face its chat's in the team.
+            PageEntryKind.finding => ThreadNote(
+              chat: row?.chat,
+              bubble: Bubble([
+                AgentMessage(
+                  id: entry.id ?? '',
+                  at: entry.at,
+                  text: entry.words ?? '',
+                ),
+              ]),
+              face: reviewer,
+              name: entry.by,
+              detail: switch (entry.round) {
+                final round? => 'round $round',
+                null => null,
+              },
+              now: now,
+            ),
+            // Your reads join no thread, and its view's keeps no
+            // delete, no send and no edit ([AgentPageView.gained]).
+            // A drop, a coming back, a move or a review's commit is the
+            // page's, no note's.
+            PageEntryKind.read ||
+            PageEntryKind.delete ||
+            PageEntryKind.send ||
+            PageEntryKind.edit ||
+            PageEntryKind.drop ||
+            PageEntryKind.commit ||
+            PageEntryKind.back ||
+            PageEntryKind.move ||
+            PageEntryKind.draft ||
+            PageEntryKind.discard => const SizedBox.shrink(),
+            // Post review sent its draft (S258): it's on GitHub now, a click
+            // opening its page there (A197).
+            PageEntryKind.posted => InfoLineRow(
+              glyph: Glyphs.pullRequest,
+              what: _postedLabel,
+              link: entry.url == null ? null : _postedLabel,
+              onLink: switch (entry.url) {
+                final url? => () => unawaited(
+                  ref.read(launchLinkProvider)(
+                    Uri.parse(url),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                ),
+                null => null,
+              },
+            ),
+            PageEntryKind.version => _VersionEntry(
+              page: page,
+              entry: entry,
+              latest: entry.version == latest,
+              onShow: () {
+                final opened = _firstOpened(ref, row, entry);
+                if (opened != null) {
+                  panel.showOnPage(PageQuestionShows(opened));
+                } else {
+                  onShowVersion();
+                }
+              },
+            ),
+          },
+        ),
   ];
 }
+
+/// What a draft Post review sent says in its thread (A197).
+const _postedLabel = 'Posted on GitHub';
 
 /// A new note's card in the margin, focused, level with what you clicked
 /// (design page 9, *A new note*), or, not [boxed], the new note on the

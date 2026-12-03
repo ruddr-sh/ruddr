@@ -1,0 +1,251 @@
+import 'package:flutter/foundation.dart';
+
+import '../model/page.dart';
+import '../model/review.dart';
+import 'list_groups.dart' show Standing;
+import 'pages_state.dart' show noteStandingOf;
+import 'review_code.dart'
+    show CodeLines, codeLinesOf, opensUnderItsRow, outdatedFileOf, pathAt;
+
+// A review's threads as the review shows them (A197; review.md, *A GitHub
+// thread*): your notes, each by its number, and a PR's threads of GitHub's,
+// each with your note in it once your first words there began one.
+
+/// The key GitHub's thread [id], by its first comment's id, goes by among a
+/// review's threads, where your notes go by their numbers: `gh501`.
+String gitHubThreadKey(int id) => 'gh$id';
+
+/// Whether [key] is GitHub's thread's ([gitHubThreadKey]), not your note's
+/// number, `n4`.
+bool isGitHubThreadKey(String key) => key.startsWith('gh');
+
+/// One of a review's threads (A197): one of your notes, or one of GitHub's
+/// on a PR's lines, with [note], your note in it, once your first words
+/// there began it. Each goes by its [key]: your note in GitHub's thread by
+/// that thread's, even while the review hasn't read GitHub's thread, as
+/// before GitHub's part comes or once reading it failed, when it stands as
+/// a note of yours.
+@immutable
+class ReviewThread {
+  const ReviewThread.ofNote(PageNote this.note) : github = null;
+
+  const ReviewThread.ofGitHub(ReviewGitHubThread this.github, {this.note});
+
+  /// Your note: the thread itself, or your words in GitHub's.
+  final PageNote? note;
+
+  /// GitHub's thread, for one of GitHub's.
+  final ReviewGitHubThread? github;
+
+  /// What it goes by: GitHub's thread's key, else its note's number.
+  String get key => switch ((github, note)) {
+    (final github?, _) => gitHubThreadKey(github.id),
+    (null, PageNote(first: PageEntry(github: final id?))) => gitHubThreadKey(
+      id,
+    ),
+    (null, final note) => note!.id,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReviewThread && other.note == note && other.github == github;
+
+  @override
+  int get hashCode => Object.hash(note, github);
+}
+
+/// [review]'s threads (A197): each of your [notes] but those in GitHub's
+/// threads the review read, in their order, then GitHub's threads of a
+/// PR's, in GitHub's order, each with your note in it. Your note in one
+/// the review hasn't read stands as a note of yours, so that none goes
+/// while GitHub's part is on its way or couldn't be read.
+List<ReviewThread> reviewThreadsOf(Review? review, List<PageNote> notes) {
+  final github = review?.github?.threads ?? const <ReviewGitHubThread>[];
+  final read = {for (final thread in github) thread.id};
+  final inGitHub = <int?, PageNote>{
+    for (final note in notes) note.first.github: note,
+  };
+  return [
+    for (final note in notes)
+      if (!read.contains(note.first.github)) ReviewThread.ofNote(note),
+    for (final thread in github)
+      ReviewThread.ofGitHub(thread, note: inGitHub[thread.id]),
+  ];
+}
+
+/// The thread of [threads] that [key] names: by its key, or by the number
+/// of your note in it, as a chat's line names GitHub's thread by it.
+ReviewThread? reviewThreadNamed(List<ReviewThread> threads, String? key) {
+  if (key == null) return null;
+  for (final thread in threads) {
+    if (thread.key == key || thread.note?.id == key) return thread;
+  }
+  return null;
+}
+
+/// The lines GitHub's [thread] stands on at the PR's head; none for one
+/// outdated, or on the whole file.
+CodeLines? _gitHubLinesOf(ReviewGitHubThread thread) {
+  final line = thread.line;
+  if (thread.outdated || line == null) return null;
+  return (
+    file: thread.path,
+    first: thread.startLine ?? line,
+    last: line,
+    side: thread.side,
+  );
+}
+
+/// The lines [thread] is on now, at an end of [review]: your note's as
+/// placed ([codeLinesOf]); GitHub's where GitHub places it at the head;
+/// none for one outdated, on no lines or on the whole file.
+CodeLines? reviewThreadLinesOf(ReviewThread thread, Review? review) =>
+    switch (thread) {
+      ReviewThread(github: final github?) => _gitHubLinesOf(github),
+      ReviewThread(:final note?) => codeLinesOf(note, review),
+      _ => null,
+    };
+
+/// Whether [thread] is outdated: your note's as the server read it (S284),
+/// GitHub's as GitHub does, its lines changed since.
+bool reviewThreadOutdated(ReviewThread thread, Review? review) =>
+    switch (thread) {
+      ReviewThread(github: final github?) => github.outdated,
+      ReviewThread(:final note?) => review?.state.outdated(note.id) ?? false,
+      _ => false,
+    };
+
+/// The file of [review] whose foot [thread] piles at (A196; review.md, *A
+/// GitHub thread*): your note's outdated ([outdatedFileOf]); GitHub's
+/// outdated, or on the whole file, its own while the head holds its text.
+/// None for one on lines, or whose file left the head or the review.
+ReviewFile? reviewThreadPileOf(ReviewThread thread, Review? review) {
+  if (review == null) return null;
+  final github = thread.github;
+  if (github == null) {
+    final note = thread.note;
+    return note == null ? null : outdatedFileOf(note, review);
+  }
+  if (_gitHubLinesOf(github) != null) return null;
+  return review.files
+      .where(
+        (each) =>
+            (each.path == github.path || each.from == github.path) &&
+            each.status != ReviewFileStatus.removed &&
+            !each.binary,
+      )
+      .firstOrNull;
+}
+
+/// Whether [thread] opens under its row in Threads (A196): your note's as
+/// [opensUnderItsRow] has it; GitHub's with no file to pile at, or whose
+/// lines are in no file of the review.
+bool reviewThreadOpensUnderItsRow(ReviewThread thread, Review? review) {
+  final github = thread.github;
+  if (github == null) {
+    final note = thread.note;
+    return note != null && opensUnderItsRow(note, review);
+  }
+  if (review == null) return false;
+  return switch (_gitHubLinesOf(github)) {
+    (:final file, :final side, first: _, last: _) => !review.files.any(
+      (each) => pathAt(each, side) == file,
+    ),
+    null => reviewThreadPileOf(thread, review) == null,
+  };
+}
+
+/// The lines [thread] names as written: your note's path's, GitHub's at the
+/// commit its first comment was written on; none for one on no lines.
+CodeLines? reviewThreadWrittenOf(ReviewThread thread) {
+  final github = thread.github;
+  if (github != null) {
+    final line = github.originalLine ?? github.line;
+    if (line == null) return null;
+    return (
+      file: github.path,
+      first: github.originalStartLine ?? github.startLine ?? line,
+      last: line,
+      side: github.side,
+    );
+  }
+  return switch (reviewLinesOf(thread.note?.path ?? '')) {
+    (:final file, :final first, :final last) => (
+      file: file,
+      first: first,
+      last: last,
+      side: CodeSide.head,
+    ),
+    null => null,
+  };
+}
+
+/// Who wrote last in [thread] (review/A197's ruling): a GitHub comment's
+/// author, you by [login], or your note's entries, your words or the
+/// agent's, a draft its agent wrote included; null for no word at all.
+({DateTime at, bool yours})? _lastWordIn(
+  ReviewThread thread,
+  ReviewGitHub? of,
+) {
+  ({DateTime at, bool yours})? last;
+  void heard(DateTime at, bool yours) {
+    if (last == null || !at.isBefore(last!.at)) last = (at: at, yours: yours);
+  }
+
+  for (final comment in thread.github?.comments ?? const []) {
+    heard(comment.at, of?.isYou(comment.who) ?? false);
+  }
+  for (final entry in thread.note?.thread ?? const <PageEntry>[]) {
+    switch (entry.kind) {
+      case PageEntryKind.note || PageEntryKind.write:
+        heard(entry.at, true);
+      case PageEntryKind.reply:
+        heard(entry.at, false);
+      case PageEntryKind.draft:
+        heard(entry.at, entry.byYou);
+      default:
+        break;
+    }
+  }
+  return last;
+}
+
+/// Whether [thread] is open: your note's while it is; GitHub's until
+/// GitHub resolves it, or your Resolve here, which holds until a comment
+/// on GitHub comes after it (A197's ruling).
+bool reviewThreadOpen(ReviewThread thread) {
+  final github = thread.github;
+  final note = thread.note;
+  if (github == null) return note?.open ?? false;
+  if (github.resolved) return false;
+  if (note == null || note.open) return true;
+  final resolved = note.thread
+      .where((entry) => entry.kind == PageEntryKind.resolve)
+      .lastOrNull
+      ?.at;
+  return resolved != null &&
+      github.comments.any((comment) => comment.at.isAfter(resolved));
+}
+
+/// Where [thread] stands in Threads on [page], its row (A197's ruling):
+/// your note's as [noteStandingOf] has it; GitHub's resolved, here or on
+/// GitHub, settled; else by its last word, of GitHub's comments and its
+/// note's entries together: waiting on you while someone else's is last,
+/// as long as yours wait to be sent, else answered. [of] tells your
+/// comments on GitHub from others'.
+Standing reviewThreadStandingOf(
+  ReviewThread thread,
+  AgentPage? page,
+  ReviewGitHub? of,
+) {
+  final note = thread.note;
+  if (thread.github == null) {
+    return note == null ? Standing.settled : noteStandingOf(note, page);
+  }
+  if (!reviewThreadOpen(thread)) return Standing.settled;
+  final last = _lastWordIn(thread, of);
+  if (last == null || !last.yours) return Standing.waiting;
+  return note != null && page != null && note.waitsOn(page)
+      ? Standing.waiting
+      : Standing.answered;
+}

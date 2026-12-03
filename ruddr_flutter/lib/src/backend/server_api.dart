@@ -540,6 +540,32 @@ abstract interface class ServerApi {
   /// `reviews.askSummary(pageId, text)` (S258).
   Future<wire.PageEntry> askReviewSummary(int pageId, String text);
 
+  /// `reviews.noteOnGitHub(pageId, thread, text, draft, images: images,
+  /// chips: chips)` (S258).
+  Future<wire.PageEntry> noteOnGitHub(
+    int pageId,
+    int thread,
+    String text,
+    bool draft, {
+    List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
+  });
+
+  /// `reviews.askDraft(pageId, note, text)` (S258).
+  Future<wire.PageEntry> askDraft(int pageId, String note, String text);
+
+  /// `reviews.editDraft(pageId, note, text)` (S258).
+  Future<wire.PageEntry> editDraft(int pageId, String note, String text);
+
+  /// `reviews.discardDraft(pageId, note)` (S258).
+  Future<wire.PageEntry> discardDraft(int pageId, String note);
+
+  /// `reviews.makeDraft(pageId, answer)` (S304).
+  Future<wire.PageEntry> makeDraft(int pageId, String answer);
+
+  /// `reviews.resolveHere(pageId, thread)` (S304).
+  Future<wire.PageEntry> resolveHere(int pageId, int thread);
+
   /// `reviews.postSheet(pageId)` (S258).
   Future<wire.ReviewPostSheet> reviewPostSheet(int pageId);
 
@@ -1515,6 +1541,43 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.PageEntry> askReviewSummary(int pageId, String text) =>
       client.reviews.askSummary(pageId, text);
+
+  @override
+  Future<wire.PageEntry> noteOnGitHub(
+    int pageId,
+    int thread,
+    String text,
+    bool draft, {
+    List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
+  }) => client.reviews.noteOnGitHub(
+    pageId,
+    thread,
+    text,
+    draft,
+    images: images,
+    chips: chips,
+  );
+
+  @override
+  Future<wire.PageEntry> askDraft(int pageId, String note, String text) =>
+      client.reviews.askDraft(pageId, note, text);
+
+  @override
+  Future<wire.PageEntry> editDraft(int pageId, String note, String text) =>
+      client.reviews.editDraft(pageId, note, text);
+
+  @override
+  Future<wire.PageEntry> discardDraft(int pageId, String note) =>
+      client.reviews.discardDraft(pageId, note);
+
+  @override
+  Future<wire.PageEntry> makeDraft(int pageId, String answer) =>
+      client.reviews.makeDraft(pageId, answer);
+
+  @override
+  Future<wire.PageEntry> resolveHere(int pageId, int thread) =>
+      client.reviews.resolveHere(pageId, thread);
 
   @override
   Future<wire.ReviewPostSheet> reviewPostSheet(int pageId) =>

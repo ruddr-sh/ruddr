@@ -1196,14 +1196,15 @@ void main() {
   );
 
   group(
-    "Given the PR's review given the window, and your note on lines 42 to 43 open from its row in Threads,",
+    "Given the PR's review given the window, no thread on GitHub, and your note on lines 42 to 43 open from its row in Threads,",
     () {
+      final noThreads = PullReview.githubOf(threads: const []);
       late FakeBackend backend;
 
       setUp(
         () => backend = ReviewPage.backend(
           view: ReviewPage.viewOf([ReviewPage.note]),
-          review: PullReview.reviewOf(),
+          review: PullReview.reviewOf(github: noThreads),
         ),
       );
 
@@ -1217,7 +1218,7 @@ void main() {
 
           await tester.tap(conversationRow);
           await tester.pump();
-          backend.tellReview(PullReview.atThird());
+          backend.tellReview(PullReview.atThird(github: noThreads));
           await settle(tester);
           await clickRowInThreads(tester, 'Lines 42–43  picker.dart');
 

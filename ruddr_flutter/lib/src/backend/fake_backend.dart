@@ -6325,6 +6325,234 @@ class FakeBackend implements Backend {
     );
   }
 
+  /// Your note in GitHub's thread [thread] of page [page]'s view, the one
+  /// your first words there began (S258); none before them.
+  PageNote? _noteInGitHubThread(PageId page, int thread) => _pageViews[page]
+      ?.notes
+      .where((note) => note.first.github == thread)
+      .firstOrNull;
+
+  /// Takes your words in GitHub's thread [thread] of PR review [page] as the
+  /// server's `reviews.noteOnGitHub` does (S258): your first there begins
+  /// your note in it, on its file and lines, quoting its comments; later
+  /// ones are writes in it. Blank words with no image are refused, but for
+  /// Draft comment, [draft], as is a thread the review hasn't.
+  @override
+  Future<PageEntry> noteOnGitHub(
+    PageId page,
+    int thread,
+    String words, {
+    required bool draft,
+    List<YourImage> images = const [],
+    List<MessageChip> chips = const [],
+  }) {
+    if (chips.isNotEmpty) chipsSent.add((page, chips));
+    final kept = trimmedWithChips(words, chips);
+    if (kept.text.isEmpty && images.isEmpty && !draft) {
+      throw const Refused('a note needs its text');
+    }
+    final on = reviewOf(page)?.github?.threadOf(thread);
+    if (on == null) throw Refused('the review has no GitHub thread $thread');
+    final standing = _noteInGitHubThread(page, thread);
+    return _takeOnPage(
+      page,
+      (number) => PageEntry(
+        kind: standing == null ? PageEntryKind.note : PageEntryKind.write,
+        at: _clock.now(),
+        id: 'n$number',
+        note: standing?.id ?? 'n$number',
+        words: kept.text,
+        images: _keptOnPage(page, images),
+        chips: kept.chips,
+        path: standing == null ? _linesOfGitHub(on) : null,
+        text: standing == null
+            ? [
+                for (final comment in on.comments)
+                  '@${comment.who}: ${comment.body}',
+              ].join('\n')
+            : null,
+        github: standing == null ? thread : null,
+        asksDraft: draft,
+      ),
+    );
+  }
+
+  /// The lines GitHub's [thread] is on, as a note in it names them: its
+  /// file alone for one on the whole file, or outdated.
+  static String _linesOfGitHub(ReviewGitHubThread thread) =>
+      switch ((thread.line, thread.startLine)) {
+        (null, _) => thread.path,
+        (final line?, final start?) when start != line =>
+          '${thread.path}:$start-$line',
+        (final line?, _) => '${thread.path}:$line',
+      };
+
+  /// Each Draft comment in a note's thread, as `reviews.askDraft` took it
+  /// (S258): Draft comment asks it for your words on GitHub.
+  @override
+  Future<PageEntry> askDraft(PageId page, String note, String words) {
+    final kept = words.trim();
+    return _takeOnPage(
+      page,
+      (number) => PageEntry(
+        kind: PageEntryKind.write,
+        at: _clock.now(),
+        id: 'n$number',
+        note: note,
+        words: kept,
+        asksDraft: true,
+      ),
+    );
+  }
+
+  /// The drafts its agent wrote, and your edits of them, in the order they
+  /// came, by their pages ([editDraft], [makeItTheDraft], [draftInPageNote]).
+  final reviewDrafts = <(PageId, PageEntry)>[];
+
+  /// Each draft discarded, by its page and its note (S258).
+  final reviewDraftsDiscarded = <(PageId, String)>[];
+
+  /// Each GitHub thread resolved here, by its page and its first comment's
+  /// id (S304).
+  final reviewThreadsResolved = <(PageId, int)>[];
+
+  /// Writes [words] as the draft in note [note]'s thread of page [id], its
+  /// agent's ([byYou] for your edit), as `ruddr review draft` does (S258):
+  /// its view's thread gains it. Returns it.
+  PageEntry draftInPageNote(
+    PageId id,
+    String note,
+    String words, {
+    bool byYou = false,
+  }) {
+    final view = _pageViews[id]!;
+    final entry = PageEntry(
+      kind: PageEntryKind.draft,
+      at: _clock.now(),
+      id: 'n${_nextOnPage(id, view)}',
+      note: note,
+      words: words,
+      byYou: byYou,
+    );
+    reviewDrafts.add((id, entry));
+    tellPage(id, view.gained(entry));
+    return entry;
+  }
+
+  /// Posts the draft in note [note]'s thread of page [id] as Post review
+  /// does (S258): its view's thread gains the post, with GitHub's page of
+  /// it, [url], and the draft it sent.
+  void postedInPageNote(PageId id, String note, {required String url}) {
+    final view = _pageViews[id]!;
+    tellPage(
+      id,
+      view.gained(
+        PageEntry(
+          kind: PageEntryKind.posted,
+          at: _clock.now(),
+          note: note,
+          url: url,
+          sent: reviewDraftsOf(view.thread)[note]?.id,
+        ),
+      ),
+    );
+  }
+
+  /// Takes your edit of the draft in note [note]'s thread as the server's
+  /// `reviews.editDraft` does (S258): blank words are refused.
+  @override
+  Future<PageEntry> editDraft(PageId page, String note, String words) async {
+    await notedAfter;
+    if (pageRefusals[page] case final reason?) throw Refused(reason);
+    if (words.trim().isEmpty) {
+      throw const Refused('a draft needs its words: discard it instead');
+    }
+    return draftInPageNote(page, note, words.trim(), byYou: true);
+  }
+
+  /// Takes Make it the draft as the server's `reviews.makeDraft` does
+  /// (S304): the agent's answer [answer]'s words become the draft of the
+  /// note's thread it's in, the agent still its author. One that isn't its
+  /// agent's answer is refused.
+  @override
+  Future<PageEntry> makeItTheDraft(PageId page, String answer) async {
+    await notedAfter;
+    final reply = _pageViews[page]?.thread
+        .where(
+          (entry) => entry.kind == PageEntryKind.reply && entry.id == answer,
+        )
+        .firstOrNull;
+    final note = reply?.note;
+    if (reply == null || note == null) {
+      throw Refused('$answer is no reply of its agent\'s');
+    }
+    return draftInPageNote(page, note, reply.words ?? '');
+  }
+
+  /// Takes your discard of the draft in note [note]'s thread as the
+  /// server's `reviews.discardDraft` does (S258): one with no draft is
+  /// refused.
+  @override
+  Future<PageEntry> discardDraft(PageId page, String note) async {
+    await notedAfter;
+    final view = _pageViews[page];
+    if (view == null || !reviewDraftsOf(view.thread).containsKey(note)) {
+      throw Refused('$note holds no draft');
+    }
+    reviewDraftsDiscarded.add((page, note));
+    final entry = PageEntry(
+      kind: PageEntryKind.discard,
+      at: _clock.now(),
+      note: note,
+    );
+    tellPage(page, view.gained(entry));
+    return entry;
+  }
+
+  /// Resolves GitHub's thread [thread] of PR review [page] here as the
+  /// server does (S304): the note in it, begun first with no words of
+  /// yours when there's none, which wakes no agent and waits for no Send
+  /// notes; GitHub's thread stays as it is.
+  @override
+  Future<PageEntry> resolveHere(PageId page, int thread) async {
+    reviewThreadsResolved.add((page, thread));
+    await notedAfter;
+    final on = reviewOf(page)?.github?.threadOf(thread);
+    final view = _pageViews[page];
+    if (on == null || view == null) {
+      throw Refused('the review has no GitHub thread $thread');
+    }
+    var standing = _noteInGitHubThread(page, thread);
+    if (standing == null) {
+      final number = _nextOnPage(page, view);
+      final begun = PageEntry(
+        kind: PageEntryKind.note,
+        at: _clock.now(),
+        id: 'n$number',
+        note: 'n$number',
+        words: '',
+        path: _linesOfGitHub(on),
+        github: thread,
+      );
+      tellPage(page, view.gained(begun));
+      standing = _noteInGitHubThread(page, thread)!;
+    }
+    final now = _pageViews[page]!;
+    final entry = PageEntry(
+      kind: PageEntryKind.resolve,
+      at: _clock.now(),
+      note: standing.id,
+      upTo: standing.thread.fold<int>(
+        0,
+        (last, each) =>
+            each.yours ? math.max(last, entryNumberOf(each.id)) : last,
+      ),
+      byYou: true,
+    );
+    tellPage(page, now.gained(entry));
+    return entry;
+  }
+
   @override
   Future<ReviewPostSheet> reviewPostSheet(PageId page) async {
     reviewPostSheetReads[page] = (reviewPostSheetReads[page] ?? 0) + 1;

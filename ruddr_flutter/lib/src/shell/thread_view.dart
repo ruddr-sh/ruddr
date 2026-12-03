@@ -1832,8 +1832,10 @@ class BubbleView extends StatefulWidget {
     this.line,
     this.look = BubbleLook.chat,
     this.face,
+    this.avatar,
     this.name,
     this.detail,
+    this.mark,
     this.unread = false,
   });
 
@@ -1842,6 +1844,12 @@ class BubbleView extends StatefulWidget {
 
   /// The chat whose agent's face leads the agent's words as a note.
   final Chat? face;
+
+  /// As a note, the face that leads its words in [face]'s place, as a
+  /// person's from GitHub ([AgentNote.avatar]); and what stands after its
+  /// name and when ([AgentNote.mark]).
+  final Widget? avatar;
+  final Widget? mark;
 
   /// As a note, what names the agent, as a unit's reviewer by its name in
   /// its team, else [face]'s; what follows its name, as a finding's round;
@@ -2062,6 +2070,8 @@ class _BubbleViewState extends State<BubbleView> {
           )
         : AgentNote(
             chat: widget.face,
+            avatar: widget.avatar,
+            mark: widget.mark,
             name: widget.name,
             detail: widget.detail,
             at: bubble.blocks.last.at,
@@ -2266,6 +2276,9 @@ class ThreadNote extends ConsumerWidget {
     this.name,
     this.detail,
     this.unread = false,
+    this.avatar,
+    this.mark,
+    this.actions = const [],
   });
 
   /// The chat that keeps its images and takes what it queued: null while
@@ -2296,6 +2309,16 @@ class ThreadNote extends ConsumerWidget {
   final String? detail;
   final bool unread;
 
+  /// The face that leads its words in [face]'s place, as a person's from
+  /// GitHub, and what stands after its name and when ([BubbleView.avatar],
+  /// [BubbleView.mark]).
+  final Widget? avatar;
+  final Widget? mark;
+
+  /// Its actions before its Copy ([MessageFrame.actions]), as a GitHub
+  /// comment's Ask about it.
+  final List<MessageAction> actions;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final chat = this.chat;
@@ -2303,6 +2326,7 @@ class ThreadNote extends ConsumerWidget {
       text: [for (final block in bubble.blocks) _textOf(block)].join('\n\n'),
       // Yours has no bubble for a tap's mark to ring but its words' box.
       ring: bubble.yours ? BorderRadius.circular(Radii.control) : null,
+      actions: actions,
       copyGround: Palette.of(context).page,
       child: BubbleView(
         chat: chat,
@@ -2312,6 +2336,8 @@ class ThreadNote extends ConsumerWidget {
         drawnAs: drawnAs,
         look: BubbleLook.note,
         face: face,
+        avatar: avatar,
+        mark: mark,
         name: name,
         detail: detail,
         unread: unread,

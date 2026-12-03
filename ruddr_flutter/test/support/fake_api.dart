@@ -1817,6 +1817,84 @@ class FakeApi implements ServerApi {
   }
 
   @override
+  Future<wire.PageEntry> noteOnGitHub(
+    int pageId,
+    int thread,
+    String text,
+    bool draft, {
+    List<wire.ChatImage>? images,
+    List<wire.MessageChip>? chips,
+  }) async {
+    calls.add(['noteOnGitHub', pageId, thread, text, draft]);
+    return wire.PageEntry(
+      id: 'n1',
+      kind: wire.PageEntryKind.note,
+      at: DateTime.utc(2026, 12, 1),
+      text: text,
+      github: thread,
+      draft: draft,
+    );
+  }
+
+  @override
+  Future<wire.PageEntry> askDraft(int pageId, String note, String text) async {
+    calls.add(['askDraft', pageId, note, text]);
+    return wire.PageEntry(
+      id: 'n2',
+      kind: wire.PageEntryKind.write,
+      at: DateTime.utc(2026, 12, 1),
+      note: note,
+      text: text,
+      draft: true,
+    );
+  }
+
+  @override
+  Future<wire.PageEntry> editDraft(int pageId, String note, String text) async {
+    calls.add(['editDraft', pageId, note, text]);
+    return wire.PageEntry(
+      id: 'n2',
+      kind: wire.PageEntryKind.draft,
+      at: DateTime.utc(2026, 12, 1),
+      note: note,
+      text: text,
+    );
+  }
+
+  @override
+  Future<wire.PageEntry> makeDraft(int pageId, String answer) async {
+    calls.add(['makeDraft', pageId, answer]);
+    return wire.PageEntry(
+      id: 'n3',
+      kind: wire.PageEntryKind.draft,
+      at: DateTime.utc(2026, 12, 1),
+      note: 'n1',
+      text: 'drafted',
+    );
+  }
+
+  @override
+  Future<wire.PageEntry> resolveHere(int pageId, int thread) async {
+    calls.add(['resolveHere', pageId, thread]);
+    return wire.PageEntry(
+      kind: wire.PageEntryKind.resolve,
+      at: DateTime.utc(2026, 12, 1),
+      note: 'n1',
+      yours: true,
+    );
+  }
+
+  @override
+  Future<wire.PageEntry> discardDraft(int pageId, String note) async {
+    calls.add(['discardDraft', pageId, note]);
+    return wire.PageEntry(
+      kind: wire.PageEntryKind.discard,
+      at: DateTime.utc(2026, 12, 1),
+      note: note,
+    );
+  }
+
+  @override
   Future<wire.ReviewPostSheet> reviewPostSheet(int pageId) async {
     calls.add(['reviewPostSheet', pageId]);
     return reviewPostSheets[pageId] ??

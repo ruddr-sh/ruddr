@@ -161,6 +161,8 @@ class ReviewGitHubThread {
     required this.commit,
     this.line,
     this.startLine,
+    this.originalLine,
+    this.originalStartLine,
     this.outdated = false,
     this.resolved = false,
     this.comments = const [],
@@ -177,6 +179,11 @@ class ReviewGitHubThread {
   /// the whole file.
   final int? line;
   final int? startLine;
+
+  /// Its lines where it was written, at [commit]: its last, and its first
+  /// when it spans several; none for one on the whole file.
+  final int? originalLine;
+  final int? originalStartLine;
   final CodeSide side;
 
   /// The commit its first comment was written on.
@@ -198,6 +205,8 @@ class ReviewGitHubThread {
       other.path == path &&
       other.line == line &&
       other.startLine == startLine &&
+      other.originalLine == originalLine &&
+      other.originalStartLine == originalStartLine &&
       other.side == side &&
       other.commit == commit &&
       other.outdated == outdated &&
@@ -210,6 +219,8 @@ class ReviewGitHubThread {
     path,
     line,
     startLine,
+    originalLine,
+    originalStartLine,
     side,
     commit,
     outdated,
@@ -321,6 +332,7 @@ class ReviewGitHub {
     this.talk = const [],
     this.threads = const [],
     this.pending,
+    this.login,
   });
 
   /// Conversation, oldest first, its description first.
@@ -331,6 +343,14 @@ class ReviewGitHub {
 
   /// Your review begun on GitHub and not submitted; none for none.
   final ReviewPending? pending;
+
+  /// Your login on GitHub (S304), which tells your comments from others':
+  /// none while the server hasn't said it.
+  final String? login;
+
+  /// Whether [who], a login on GitHub, is you ([login]), as GitHub matches
+  /// logins, whatever their case.
+  bool isYou(String who) => login?.toLowerCase() == who.toLowerCase();
 
   /// Its thread whose first comment is [id]; none for one it hasn't.
   ReviewGitHubThread? threadOf(int id) =>
@@ -351,11 +371,16 @@ class ReviewGitHub {
       other is ReviewGitHub &&
       listEquals(other.talk, talk) &&
       listEquals(other.threads, threads) &&
-      other.pending == pending;
+      other.pending == pending &&
+      other.login == login;
 
   @override
-  int get hashCode =>
-      Object.hash(Object.hashAll(talk), Object.hashAll(threads), pending);
+  int get hashCode => Object.hash(
+    Object.hashAll(talk),
+    Object.hashAll(threads),
+    pending,
+    login,
+  );
 }
 
 /// Your verdict on a PR, as Post review sends it (github.md, *What Post

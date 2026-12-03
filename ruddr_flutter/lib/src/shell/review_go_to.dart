@@ -22,10 +22,9 @@ import 'files_view.dart' show useSettled;
 import 'find_field.dart' show FindField;
 import 'list_groups.dart' show Standing;
 import 'message_text.dart' show messageLineSpans;
-import 'pages_state.dart'
-    show agentPageProvider, noteStandingOf, pageViewProvider;
-import 'review_code.dart' show codeLinesOf;
+import 'pages_state.dart' show agentPageProvider, pageViewProvider;
 import 'review_state.dart' show reviewProvider;
+import 'review_threads.dart';
 import 'window_keys.dart' show Keys;
 
 // Go to (A155; review.md, *Round 4*: Go to; round 4's `goto`, pin 11):
@@ -56,11 +55,12 @@ final class GoToFile extends GoToPick {
   final String path;
 }
 
-/// A thread on the review's lines, which opens inline at them.
+/// A thread on the review's lines, your note's or GitHub's (A197), by its
+/// key ([ReviewThread.key]), which opens inline at them.
 final class GoToThread extends GoToPick {
-  const GoToThread(this.note);
+  const GoToThread(this.thread);
 
-  final PageNote note;
+  final String thread;
 }
 
 /// A line of a file holding your words, # first: where it is, as a
@@ -498,10 +498,13 @@ class ReviewGoTo extends HookConsumerWidget {
   }
 
   /// The review's threads on lines whose file's name or words hold
-  /// [words], open ones first, then resolved ones, each as Threads' row
-  /// names it: its lines and its file, one outdated its lines as written,
-  /// marked so (A196), over its words as its bubble reads them, never their
-  /// marks ([messageLineSpans]).
+  /// [words], your notes' and a PR's of GitHub's (A197), open ones first,
+  /// then resolved ones, each as Threads' row names it: its lines and its
+  /// file, one outdated its lines as written, marked so (A196), GitHub's on
+  /// the whole file The file, over its words as its bubble reads them,
+  /// never their marks ([messageLineSpans]): GitHub's first comment's, its
+  /// author's before them, or your note's in it where they hold [words]
+  /// and GitHub's don't; else your note's.
   List<GoToEntry> _threadsFound(
     WidgetRef ref,
     Review review,
@@ -512,66 +515,101 @@ class ReviewGoTo extends HookConsumerWidget {
         ref.watch(pageViewProvider(review.page)).value?.notes ??
         const <PageNote>[];
     final page = ref.watch(agentPageProvider(review.page));
-    final found = <(PageNote, _Named, List<TextSpan>, List<int>, List<int>)>[];
-    for (final note in notes) {
-      final _Named? lines = switch (codeLinesOf(note, review)) {
+    final found =
+        <(ReviewThread, _Named, List<TextSpan>, List<int>, List<int>)>[];
+    for (final thread in reviewThreadsOf(review, notes)) {
+      final outdated = reviewThreadOutdated(thread, review);
+      final _Named? lines = switch (reviewThreadLinesOf(thread, review)) {
         (:final file, :final first, :final last, side: _) => (
           file: file,
           first: first,
           last: last,
           outdated: false,
         ),
-        null when review.state.outdated(note.id) => switch (reviewLinesOf(
-          note.path,
-        )) {
-          (:final file, :final first, :final last) => (
-            file: file,
-            first: first,
-            last: last,
-            outdated: true,
-          ),
-          null => null,
-        },
+        null when outdated || thread.github != null =>
+          switch (reviewThreadWrittenOf(thread)) {
+            (:final file, :final first, :final last, side: _) => (
+              file: file,
+              first: first,
+              last: last,
+              outdated: outdated,
+            ),
+            // GitHub's on the whole file.
+            null => switch (thread.github) {
+              final github? => (
+                file: github.path,
+                first: 0,
+                last: 0,
+                outdated: false,
+              ),
+              null => null,
+            },
+          },
         null => null,
       };
       if (lines == null) continue;
       final file = lines.file.split('/').last;
-      final said = messageLineSpans(
-        note.words,
-        palette: palette,
-        fontSize: FontSizes.s,
-      );
+      // Its words: GitHub's first comment, its author's before it, then
+      // your note's, each as its bubble reads it; the first that holds
+      // what you typed shows, else the first.
+      final saids = [
+        for (final each in [
+          if (thread.github?.comments.firstOrNull case final first?)
+            '${first.who}: ${first.body}',
+          ?thread.note?.words,
+        ])
+          messageLineSpans(each, palette: palette, fontSize: FontSizes.s),
+      ];
       final inName = matchedIn(file, words);
-      final inWords = inName == null
-          ? _wordsIn([for (final run in said) run.text ?? ''].join(), words)
-          : null;
+      var said = saids.firstOrNull ?? const <TextSpan>[];
+      List<int>? inWords;
+      if (inName == null) {
+        for (final each in saids) {
+          inWords = _wordsIn(
+            [for (final run in each) run.text ?? ''].join(),
+            words,
+          );
+          if (inWords == null) continue;
+          said = each;
+          break;
+        }
+      }
       if (inName == null && inWords == null) continue;
-      found.add((note, lines, said, inName ?? const [], inWords ?? const []));
+      found.add((thread, lines, said, inName ?? const [], inWords ?? const []));
     }
     // Open ones first, in their own order.
-    found.sort(
-      (a, b) => (noteStandingOf(a.$1, page) == Standing.settled ? 1 : 0)
-          .compareTo(noteStandingOf(b.$1, page) == Standing.settled ? 1 : 0),
-    );
+    int settled(ReviewThread thread) =>
+        reviewThreadStandingOf(thread, page, review.github) == Standing.settled
+        ? 1
+        : 0;
+    found.sort((a, b) => settled(a.$1).compareTo(settled(b.$1)));
     final entries = <GoToEntry>[];
-    for (final (note, lines, said, inName, inWords) in found.take(
+    for (final (thread, lines, said, inName, inWords) in found.take(
       mostThreads,
     )) {
-      final at = lines.first == lines.last
-          ? 'Line ${lines.first}'
-          : 'Lines ${lines.first}–${lines.last}';
+      final at = switch (lines) {
+        (first: 0, last: 0, file: _, outdated: _) => 'The file',
+        (:final first, :final last, file: _, outdated: _) when first == last =>
+          'Line $first',
+        (:final first, :final last, file: _, outdated: _) =>
+          'Lines $first–$last',
+      };
       final file = lines.file.split('/').last;
       entries.add(
         GoToEntry(
-          lead: Glyph(Glyphs.thread, size: 14, color: palette.ink3),
+          lead: Glyph(
+            thread.github == null ? Glyphs.thread : Glyphs.pullRequest,
+            size: 14,
+            color: palette.ink3,
+          ),
           name: [at, file, if (lines.outdated) 'outdated'].join(' · '),
           marks: [for (final each in inName) '$at · '.length + each],
           nameMono: false,
           what: '',
           said: said,
           whatMarks: inWords,
-          where: note.open ? '' : 'Resolved',
-          pick: GoToThread(note),
+          where: reviewThreadOpen(thread) ? '' : 'Resolved',
+          pick: GoToThread(thread.key),
         ),
       );
     }
@@ -697,7 +735,7 @@ class GoToEntry {
       'symbol ${symbol.place.place.path}:${symbol.place.place.line} '
           '${symbol.name}',
     GoToFile(:final path) => 'file $path',
-    GoToThread(:final note) => 'thread ${note.id}',
+    GoToThread(:final thread) => 'thread $thread',
     GoToLine(:final place) => 'line ${place.path}:${place.line}',
     null => 'key ${keys?.join(' ')} $what',
   };

@@ -963,6 +963,8 @@ ReviewGitHub reviewGitHubOf(wire.ReviewGitHub github) => ReviewGitHub(
         path: thread.path,
         line: thread.line,
         startLine: thread.startLine,
+        originalLine: thread.originalLine,
+        originalStartLine: thread.originalStartLine,
         side: codeSideOf(thread.side),
         commit: thread.commit,
         outdated: thread.outdated,
@@ -989,6 +991,7 @@ ReviewGitHub reviewGitHubOf(wire.ReviewGitHub github) => ReviewGitHub(
     ),
     null => null,
   },
+  login: github.login,
 );
 
 /// A comment on lines Post review sends, as the app draws it (S258).

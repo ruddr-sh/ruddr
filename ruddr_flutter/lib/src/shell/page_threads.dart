@@ -99,7 +99,6 @@ class PageThreadList extends HookConsumerWidget {
     final palette = Palette.of(context);
     final panel = ref.read(sidePanelProvider.notifier);
     final reading = ref.watch(pageReadingProvider(page));
-    final view = ref.watch(pageViewProvider(page)).value;
     final resolvedOpen = useState(false);
     final own = useWheelGlideController();
     final scroll = _InPageSheet.scrollOf(context) ?? own;
@@ -151,16 +150,10 @@ class PageThreadList extends HookConsumerWidget {
     );
     final leaving = useLeavingQuestions(questions);
     final fresh = useFreshQuestions(settled);
-    final notes = notesInPageOrder(view?.notes ?? const [], reading);
-    final threads = [
-      for (final note in notes)
-        if (note.open) note,
-    ];
-    final resolved = [
-      for (final note in notes)
-        if (!note.open) note,
-    ];
     final row = ref.watch(agentPageProvider(page));
+    // Its threads as ‹ and › step through them, a PR's review's on GitHub
+    // among them (A197).
+    final (:open, :resolved, :resolvedOnGitHub) = sheetThreadsOf(ref, page);
     Widget rowOf(PageNote note) => _ListRow(
       key: ValueKey(note.id),
       glyph: Glyphs.thread,
@@ -174,6 +167,24 @@ class PageThreadList extends HookConsumerWidget {
       },
       faded: !note.open || reading.gone(note.id),
       onTap: () => panel.showOnPage(PageNoteShows(note.id)),
+    );
+    // GitHub's thread on a PR's lines: its first comment, its author's
+    // before it, and its file and lines (A197).
+    Widget gitHubRowOf(ReviewThread thread) => _ListRow(
+      key: ValueKey(thread.key),
+      glyph: Glyphs.pullRequest,
+      text: switch (thread.github?.comments.firstOrNull) {
+        final first? => '${first.who}: ${first.body}',
+        null => '',
+      },
+      stands: switch (thread.note) {
+        final note? => standsOf(note, row),
+        null => '',
+      },
+      unread: thread.note?.unread ?? false,
+      on: '${thread.github!.path.split('/').last} ${gitHubLinesLabel(thread)}',
+      faded: !reviewThreadOpen(thread),
+      onTap: () => panel.showOnPage(PageNoteShows(thread.key)),
     );
     Widget questionRowOf(Decision question) => switch (pageStandsOf(
       question,
@@ -230,7 +241,7 @@ class PageThreadList extends HookConsumerWidget {
               children: [
                 _SheetTitleRow(
                   page: row,
-                  count: threads.length,
+                  count: open.length,
                   toSend: ref.watch(pageNotesToSendProvider(page)),
                 ),
                 if (questions.isNotEmpty || leaving.leaving.isNotEmpty) ...[
@@ -276,14 +287,14 @@ class PageThreadList extends HookConsumerWidget {
                   ? Fold(cutsOpen: false, child: newNote)
                   : _Section(
                       label: 'Threads',
-                      count: threads.isEmpty
+                      count: open.isEmpty
                           ? '0'
-                          : '${threads.length}, in page order',
+                          : '${open.length}, in page order',
                     ),
             ),
             SliverList.list(
               children: [
-                if (threads.isEmpty && !noting)
+                if (open.isEmpty && !noting)
                   Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
@@ -301,18 +312,30 @@ class PageThreadList extends HookConsumerWidget {
                 if (row?.review ?? false) ...[
                   for (final group in [Standing.waiting, Standing.answered])
                     if ([
-                          for (final note in threads)
-                            if (noteStandingOf(note, row) == group) note,
+                          for (final each in open)
+                            if (each.group == group)
+                              switch (each) {
+                                (thread: final thread?, note: _, group: _) =>
+                                  gitHubRowOf(thread),
+                                (thread: null, :final note, group: _) => rowOf(
+                                  note!,
+                                ),
+                              },
                         ]
                         case final held when held.isNotEmpty) ...[
                       _Section(label: group.label, count: '${held.length}'),
-                      for (final note in held) rowOf(note),
+                      ...held,
                     ],
                 ] else
-                  for (final note in threads) rowOf(note),
-                if (resolved.isNotEmpty || settled.isNotEmpty) ...[
+                  for (final each in open) rowOf(each.note!),
+                if (resolved.isNotEmpty ||
+                    resolvedOnGitHub.isNotEmpty ||
+                    settled.isNotEmpty) ...[
                   ResolvedRow(
-                    count: settled.length + resolved.length,
+                    count:
+                        settled.length +
+                        resolved.length +
+                        resolvedOnGitHub.length,
                     open: resolvedOpen.value,
                     onTap: () => resolvedOpen.value = !resolvedOpen.value,
                   ),
@@ -332,6 +355,8 @@ class PageThreadList extends HookConsumerWidget {
                                   child: questionRowOf(question),
                                 ),
                               for (final note in resolved) rowOf(note),
+                              for (final thread in resolvedOnGitHub)
+                                gitHubRowOf(thread),
                             ],
                           )
                         : null,
@@ -345,6 +370,74 @@ class PageThreadList extends HookConsumerWidget {
     );
   }
 }
+
+/// One of a page's open threads as its sheet's list shows it: your [note],
+/// or GitHub's [thread] on a PR's lines with your note in it (A197); in a
+/// review, under where it stands, [group].
+typedef SheetListed = ({Standing? group, PageNote? note, ReviewThread? thread});
+
+/// [page]'s threads as its sheet's list holds them (A197): your notes in
+/// page order, but those in a GitHub thread a PR's review read, which
+/// stand with it, and the review's threads on GitHub. Its [open] ones in
+/// the order the list shows them, which ‹ and › step through: in a review,
+/// those waiting on you, then those answered, your notes first in each,
+/// then GitHub's; elsewhere in page order. Then its [resolved] notes and
+/// GitHub's threads it resolved, [resolvedOnGitHub].
+({
+  List<SheetListed> open,
+  List<PageNote> resolved,
+  List<ReviewThread> resolvedOnGitHub,
+})
+sheetThreadsOf(WidgetRef ref, PageId page) {
+  final reading = ref.watch(pageReadingProvider(page));
+  final view = ref.watch(pageViewProvider(page)).value;
+  final row = ref.watch(agentPageProvider(page));
+  final review = row?.review ?? false
+      ? ref.watch(reviewProvider(page)).value
+      : null;
+  final gitHub = [
+    for (final thread in reviewThreadsOf(review, view?.notes ?? const []))
+      if (thread.github != null) thread,
+  ];
+  // Your notes, but those in a GitHub thread the review read, which stand
+  // with it.
+  final inGitHub = {for (final thread in gitHub) thread.note?.id};
+  final notes = [
+    for (final note in notesInPageOrder(view?.notes ?? const [], reading))
+      if (!inGitHub.contains(note.id)) note,
+  ];
+  final List<SheetListed> open = row?.review ?? false
+      ? [
+          for (final group in [Standing.waiting, Standing.answered]) ...[
+            for (final note in notes)
+              if (note.open && noteStandingOf(note, row) == group)
+                (group: group, note: note, thread: null),
+            for (final thread in gitHub)
+              if (reviewThreadOpen(thread) &&
+                  reviewThreadStandingOf(thread, row, review?.github) == group)
+                (group: group, note: thread.note, thread: thread),
+          ],
+        ]
+      : [
+          for (final note in notes)
+            if (note.open) (group: null, note: note, thread: null),
+        ];
+  return (
+    open: open,
+    resolved: [
+      for (final note in notes)
+        if (!note.open) note,
+    ],
+    resolvedOnGitHub: [
+      for (final thread in gitHub)
+        if (!reviewThreadOpen(thread)) thread,
+    ],
+  );
+}
+
+/// The key a thread [listed] in the sheet's list opens by: GitHub's
+/// thread's ([ReviewThread.key]), else your note's number.
+String sheetKeyOf(SheetListed listed) => listed.thread?.key ?? listed.note!.id;
 
 /// What page [page]'s threads wait for before they can say how many there
 /// are: its view, read with its notes ([pageViewProvider]), on its way or
