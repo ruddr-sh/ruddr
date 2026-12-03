@@ -15,6 +15,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
+import '../widgets/beam.dart' show AvatarPalettes;
 import '../widgets/count_pill.dart';
 import '../widgets/floating.dart';
 import '../widgets/fold.dart';
@@ -763,6 +764,11 @@ class ChatRow extends HookConsumerWidget {
   /// How it reads, in Focus's parts.
   final RowReads reads;
 
+  /// How many working members' faces it shows at most, the ball that
+  /// holds the rest among them (shell.md, *A row shows up to nine working
+  /// members' faces*).
+  static const mostFaces = 9;
+
   /// How long the pointer rests on a row with counts before its card shows.
   static const cardRest = Duration(milliseconds: 300);
 
@@ -1191,13 +1197,18 @@ class ChatRow extends HookConsumerWidget {
                                   },
                                 ),
                               ),
-                              // Its working members (app.css's `.lrow .lm`).
+                              // Its working members (app.css's `.lrow .lm`),
+                              // up to nine of them, then eight and a ball for
+                              // the rest (shell.md, *A row shows up to nine
+                              // working members' faces*).
                               Align(
                                 alignment: Alignment.centerRight,
                                 child: TeamAvatars(
                                   members: working,
                                   ring: ring,
                                   dimRest: false,
+                                  most: ChatRow.mostFaces,
+                                  ball: AvatarPalettes.dotOf(chat.palette),
                                 ),
                               ),
                             ],

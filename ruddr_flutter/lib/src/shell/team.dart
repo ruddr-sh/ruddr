@@ -175,7 +175,11 @@ class OpenTeamStrip extends Notifier<ChatId?> {
 /// With [onTap], a click on one opens it, as a block's members do (the
 /// state's blocks). With [fitSize], where the room is short of them, each
 /// is [fitSize] across and they stack as close as fills it, as a long
-/// team's faces do in the phone's doors row (page 21, A long team).
+/// team's faces do in the phone's doors row (page 21, A long team). With
+/// [most], past that many it shows one fewer, then a ball in [ball]'s
+/// colour holding +N for the rest, moving while any of them works, as a
+/// chat's row does (shell.md, *A row shows up to nine working members'
+/// faces*).
 class TeamAvatars extends StatefulWidget {
   const TeamAvatars({
     super.key,
@@ -186,9 +190,18 @@ class TeamAvatars extends StatefulWidget {
     this.size = 16,
     this.over = 4,
     this.fitSize,
+    this.most,
+    this.ball,
   });
 
   final List<Chat> members;
+
+  /// How many faces it shows at most, the ball among them, if it has a
+  /// most.
+  final int? most;
+
+  /// The colour of the ball that holds those past [most]: their project's.
+  final Color? ball;
 
   /// The ground they sit on (app.css's `--ring`).
   final Color ring;
@@ -211,13 +224,21 @@ class TeamAvatars extends StatefulWidget {
   State<TeamAvatars> createState() => _TeamAvatarsState();
 }
 
-/// One of a team's avatars, and how far it has opened in: whole once it
-/// has, and back to nothing as it folds away.
+/// One of a team's avatars, or the ball that holds the rest, and how far it
+/// has opened in: whole once it has, and back to nothing as it folds away.
 final class _Mini {
   _Mini(this.member, {required TickerProvider vsync, required double open})
     : controller = AnimationController(vsync: vsync, value: open);
 
-  Chat member;
+  /// Its member; null for the ball.
+  Chat? member;
+
+  /// What the ball holds, as of the last members it held, which it keeps
+  /// as it folds away.
+  ({String label, bool working}) rest = (label: '', working: false);
+
+  /// What tells it from the others: its member's id, or the ball's.
+  Object? get id => member?.id ?? #rest;
   final AnimationController controller;
   late final CurvedAnimation open = Motion.curved(controller);
 
@@ -234,10 +255,29 @@ class _TeamAvatarsState extends State<TeamAvatars>
     with TickerProviderStateMixin {
   /// The avatars on show, those on their way out included.
   late var _minis = [
-    for (final member in widget.members) _mini(member, open: 1),
+    for (final member in _shown) _mini(member, open: 1)..rest = _rest,
   ];
 
-  _Mini _mini(Chat member, {required double open}) {
+  /// The members whose faces show, then null for the ball, when there are
+  /// more of them than [TeamAvatars.most].
+  List<Chat?> get _shown {
+    final most = widget.most;
+    final members = widget.members;
+    if (most == null || members.length <= most) return members;
+    return [...members.take(most - 1), null];
+  }
+
+  /// What the ball holds: how many it stands for, and whether any of them
+  /// works.
+  ({String label, bool working}) get _rest {
+    final rest = widget.members.skip((widget.most ?? 1) - 1);
+    return (
+      label: '+${rest.length}',
+      working: rest.any((member) => member.works),
+    );
+  }
+
+  _Mini _mini(Chat? member, {required double open}) {
     final mini = _Mini(member, vsync: this, open: open);
     mini.controller.addStatusListener((status) {
       if (status.isDismissed && mini.leaving && mounted) {
@@ -257,23 +297,29 @@ class _TeamAvatarsState extends State<TeamAvatars>
   @override
   void didUpdateWidget(TeamAvatars oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final had = {for (final mini in _minis) mini.member.id: mini};
-    final stays = {for (final member in widget.members) member.id};
+    final had = {for (final mini in _minis) mini.id: mini};
+    final shown = _shown;
+    final stays = {for (final member in shown) member?.id ?? #rest};
     // Each member in its order, and each that left where it was: after the
     // one it came after.
     final next = [
-      for (final member in widget.members)
-        (had[member.id] ?? _mini(member, open: 0))..member = member,
+      for (final member in shown)
+        (had[member?.id ?? #rest] ?? _mini(member, open: 0))..member = member,
     ];
+    if (shown.contains(null)) {
+      for (final mini in next) {
+        if (mini.member == null) mini.rest = _rest;
+      }
+    }
     for (final (index, mini) in _minis.indexed) {
-      if (stays.contains(mini.member.id)) continue;
+      if (stays.contains(mini.id)) continue;
       next.insert(index == 0 ? 0 : next.indexOf(_minis[index - 1]) + 1, mini);
     }
     _minis = next;
     final duration = Motion.of(context).medium;
     for (final mini in [..._minis]) {
       mini.controller.duration = duration;
-      if (!stays.contains(mini.member.id)) {
+      if (!stays.contains(mini.id)) {
         if (mini.leaving) continue;
         mini.leaving = true;
         mini.controller.reverse();
@@ -309,7 +355,7 @@ class _TeamAvatarsState extends State<TeamAvatars>
     // row that makes room for it reads where it is going (NameAndDoors).
     return _Widest(
       width: _across(
-        widget.members.length.toDouble(),
+        _shown.length.toDouble(),
         widget.size,
         widget.size - widget.over,
       ),
@@ -341,15 +387,27 @@ class _TeamAvatarsState extends State<TeamAvatars>
         final onTap = widget.onTap;
         for (final mini in _minis) {
           final open = mini.open.value;
-          final Widget avatar = MemberAvatar(
-            member: mini.member,
-            ring: widget.ring,
-            dim: widget.dimRest,
-            size: size,
-          );
+          final member = mini.member;
+          final ball = widget.ball ?? Palette.of(context).ink3;
+          final Widget avatar = member == null
+              ? Avatar(
+                  seed: '${mini.rest.label} more',
+                  colors: [ball],
+                  size: size,
+                  working: mini.rest.working,
+                  ring: widget.ring,
+                  ringed: true,
+                  ball: (label: mini.rest.label, colour: ball),
+                )
+              : MemberAvatar(
+                  member: member,
+                  ring: widget.ring,
+                  dim: widget.dimRest,
+                  size: size,
+                );
           placed.add(
             Positioned(
-              key: ValueKey(mini.member.id),
+              key: ValueKey(mini.id),
               left: left,
               top: 0,
               child: ClipRect(
@@ -357,11 +415,11 @@ class _TeamAvatarsState extends State<TeamAvatars>
                 child: Align(
                   alignment: Alignment.centerLeft,
                   widthFactor: open,
-                  child: onTap == null
+                  child: onTap == null || member == null
                       ? avatar
                       : GestureDetector(
                           behavior: HitTestBehavior.opaque,
-                          onTap: () => onTap(mini.member),
+                          onTap: () => onTap(member),
                           child: MouseRegion(
                             cursor: SystemMouseCursors.click,
                             child: avatar,

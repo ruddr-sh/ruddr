@@ -45,9 +45,16 @@ class Avatar extends StatefulWidget {
     this.ring,
     this.ringed = false,
     this.dim = false,
+    this.ball,
   });
 
   final String seed;
+
+  /// What it draws in place of its face, if anything: a ball of its
+  /// colour holding its label, as the rest of a row's working members are
+  /// (shell.md, *A row shows up to nine working members' faces*). It moves
+  /// as a face does, from its [seed], and never glances.
+  final ({String label, Color colour})? ball;
 
   /// Its project's colours, from [AvatarPalettes].
   final List<Color> colors;
@@ -306,16 +313,40 @@ class _AvatarState extends State<Avatar> {
                   ? [BoxShadow(color: ground, spreadRadius: 1.5)]
                   : null,
             ),
-            child: CustomPaint(
-              painter: _AvatarPainter(
-                beam: beam,
-                look: _look,
-                round: Motion.of(context).look,
-                moves: moves,
-                quiet: widget.quiet,
-                ink: palette.ink3,
+            child: switch (widget.ball) {
+              (:final label, :final colour) => DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: colour,
+                ),
+                child: Center(
+                  // White and bold, half as tall as the ball (design page
+                  // 51's `.lm .ball`).
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    softWrap: false,
+                    textScaler: TextScaler.noScaling,
+                    style: TextStyle(
+                      color: const Color(0xFFFFFFFF),
+                      fontSize: widget.size / 2,
+                      fontWeight: FontWeight.w700,
+                      height: 1,
+                    ),
+                  ),
+                ),
               ),
-            ),
+              null => CustomPaint(
+                painter: _AvatarPainter(
+                  beam: beam,
+                  look: _look,
+                  round: Motion.of(context).look,
+                  moves: moves,
+                  quiet: widget.quiet,
+                  ink: palette.ink3,
+                ),
+              ),
+            },
           ),
         ),
       ),
