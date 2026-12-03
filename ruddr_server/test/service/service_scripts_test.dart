@@ -244,6 +244,7 @@ WantedBy=default.target
                     'commit': server,
                     'at': '2026-11-12T10:00:00.000Z',
                     'only': null,
+                    'version': null,
                   },
                 ],
               },
