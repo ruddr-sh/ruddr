@@ -350,6 +350,10 @@ class CodeSideways extends StatelessWidget {
   );
 }
 
+/// The sideways scroll's viewport. As every viewport does, it counts one
+/// level deeper what scrolls inside it, the code's list down, so that the
+/// bar across its foot hears its own scroll alone, never how far down the
+/// code stands (L294).
 class _SidewaysPort extends SingleChildRenderObjectWidget {
   const _SidewaysPort({
     required this.position,
@@ -359,6 +363,9 @@ class _SidewaysPort extends SingleChildRenderObjectWidget {
 
   final ViewportOffset position;
   final double width;
+
+  @override
+  SingleChildRenderObjectElement createElement() => _SidewaysPortElement(this);
 
   @override
   _RenderSidewaysPort createRenderObject(BuildContext context) =>
@@ -373,6 +380,11 @@ class _SidewaysPort extends SingleChildRenderObjectWidget {
       ..position = position
       ..width = width;
   }
+}
+
+class _SidewaysPortElement extends SingleChildRenderObjectElement
+    with NotifiableElementMixin, ViewportElementMixin {
+  _SidewaysPortElement(_SidewaysPort super.widget);
 }
 
 /// Lays [child] out where it stands, and tells its scroll how far it
