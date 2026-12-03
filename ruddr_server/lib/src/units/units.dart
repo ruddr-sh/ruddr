@@ -1249,10 +1249,7 @@ final class Units implements OwedLines, TeamUnits {
         'patch ${files.patchOf(shown.coordinatorChatId, shown.name, shown.round)} '
             '· sha256 $sha',
       'steps:',
-      for (final step in steps)
-        '  ${_timeOf(step.at)} ${step.kind.name} by ${step.by}'
-            '${step.round > 0 ? ', round ${step.round}' : ''}'
-            '${step.text == null ? '' : ': ${step.text!.split('\n').first}'}',
+      for (final step in steps) ..._stepLinesOf(step),
       '',
       brief?.trimRight() ??
           '(its brief is gone: ${files.briefOf(shown.coordinatorChatId, shown.name)})',
@@ -6116,6 +6113,30 @@ final class Units implements OwedLines, TeamUnits {
             if (step.text case final text? when text.startsWith(_ruledFix))
               (round: step.round + 1, ruling: text.substring(_ruledFix.length)),
       ];
+
+  /// [step]'s lines in `ruddr unit show`: its time, kind, who and round,
+  /// then its text. A question, blocking or not, and its answer print
+  /// whole, indented under that line (L307): the member and its reviewer
+  /// agree on the map a question holds. Any other step gives its text's
+  /// first line on its own line.
+  List<String> _stepLinesOf(UnitStep step) {
+    final head =
+        '  ${_timeOf(step.at)} ${step.kind.name} by ${step.by}'
+        '${step.round > 0 ? ', round ${step.round}' : ''}';
+    final text = step.text;
+    if (text == null) return [head];
+    if (step.kind
+        case UnitStepKind.asked ||
+            UnitStepKind.blocked ||
+            UnitStepKind.answered) {
+      return [
+        '$head:',
+        for (final line in text.trim().split('\n'))
+          line.trim().isEmpty ? '' : '    $line',
+      ];
+    }
+    return ['$head: ${text.split('\n').first}'];
+  }
 
   /// [unit]'s first line: its name, title, status and people.
   String _headOf(TeamUnit unit) => [
