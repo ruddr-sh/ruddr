@@ -1376,8 +1376,7 @@ ReviewState reviewStateOf(wire.ReviewState state) {
 /// [row] of a project's work as its Code lists it (S130): null for a kind
 /// the app doesn't know yet; one of a group it doesn't know stands to
 /// review. Why it waits comes with S131, as a review's page says it too
-/// ([workWaitsOf]; A188); whether a team's units have landed isn't read
-/// yet.
+/// ([workWaitsOf]; A188).
 WorkRow? workRowOf(wire.WorkRow row) {
   final kind = switch (row.kind) {
     wire.WorkRowKind.chat => WorkKind.chat,
