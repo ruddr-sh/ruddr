@@ -10,7 +10,8 @@
 include: package:flutter_lints/flutter.yaml
 
 analyzer:
-  # The forked WebView plugin keeps its own code as 0.6.0 wrote it (L45).
+  # The forked packages keep their own code as their release wrote it: the
+  # WebView plugin's 0.6.0 (L45), xterm's 4.0.0 (L295).
   exclude:
     - third_party/**
 

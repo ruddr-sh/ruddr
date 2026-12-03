@@ -81,6 +81,12 @@ dependency_overrides:
   # The Android part as the app forks it (L56; its FORK.md): built on AGP 9.
   flutter_inappwebview_android:
     path: third_party/flutter_inappwebview_android
+  # xterm 4.0.0 as the app fixes it (L295; its FORK.md): a CSI with a
+  # private prefix, as `>4;2m` sets the keyboard's modifyOtherKeys, never
+  # runs as SGR, and a colon's sub-parameters stay with their parameter.
+  # 4.0.0 is its newest release.
+  xterm:
+    path: third_party/xterm
 
 dev_dependencies:
   flutter_test:

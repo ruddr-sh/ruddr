@@ -16,7 +16,8 @@ import 'screen_box_captures_test.dart'
 
 // Captures of the agent's terminal filling the chat (A173; design page 38,
 // sections 1 to 3 and 6), for the coordinator to hold to the drawings: the
-// desktop alone and with the phone open too, a short session fitting its
+// desktop alone and with the phone open too, its keys taken there too, the
+// narrow line over the keys note (L295), a short session fitting its
 // content, hc's history scrolled back into, edge to edge, and on the phone,
 // the narrow line over the keys note.
 
@@ -67,6 +68,31 @@ void main() {
       await settle(tester);
 
       final size = await captureWindow(tester, 'terminal-phone-too');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given Retry fix's screen open on the desktop, a phone's view 56 by 40 watching its terminal too, its keys taken, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      final backend = retryFix();
+      await showDesktopScreen(tester, backend);
+      final phone = backend
+          .terminal(
+            ChatState.retryFix.id,
+            Stream.value(const TerminalViewSized(cols: 56, rows: 40)),
+          )
+          .listen((_) {});
+      addTearDown(phone.cancel);
+      await settle(tester);
+      await tester.tapAt(terminalShows(tester, find.byType(ScreenView)).center);
+      await tester.pump(kDoubleTapTimeout);
+      await settle(tester);
+
+      final size = await captureWindow(tester, 'terminal-narrow-keys');
 
       expect(size, desktopDrawing);
     },
