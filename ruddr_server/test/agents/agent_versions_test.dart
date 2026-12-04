@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_versions.dart';
@@ -180,7 +181,7 @@ void main() {
   );
 
   group(
-    'Given claude a program whose --version never ends, and codex printing "codex-cli 0.169.0", each found on the shell\'s PATH,',
+    'Given claude a program whose --version never ends, and codex printing "codex-cli 0.169.0", each found on the shell\'s PATH, which holds them alone,',
     () {
       late List<String> shell;
       late File claudePid;
@@ -188,29 +189,12 @@ void main() {
       setUp(() async {
         final folder = await scratchFolder();
         claudePid = File('${folder.path}/claude.pid');
-        final claude = File('${folder.path}/claude')
-          ..writeAsStringSync(
-            '#!/bin/sh\necho \$\$ > "${claudePid.path}"\nexec sleep 600\n',
-          );
-        final codex = File('${folder.path}/codex')
-          ..writeAsStringSync('#!/bin/sh\necho "codex-cli 0.169.0"\n');
-        for (final program in [claude, codex]) {
-          await Process.run('chmod', ['+x', program.path]);
-        }
-        shell = [
-          '/bin/sh',
-          '-c',
-          'PATH="${folder.path}:\$PATH" exec "\$0" "\$@"',
-        ];
-        // The program this test started, by its own pid, should it stay.
-        addTearDown(() {
-          if (claudePid.existsSync()) {
-            Process.killPid(
-              int.parse(claudePid.readAsStringSync().trim()),
-              ProcessSignal.sigkill,
-            );
-          }
-        });
+        shell = await _shellFinding(
+          folder,
+          claude: _neverEnding(claudePid),
+          codex: '#!/bin/sh\necho "codex-cli 0.169.0"\n',
+        );
+        addTearDown(() => _stopStandIn(claudePid));
       });
 
       /// Whether the process [pid] names, once it's written, still runs.
@@ -273,6 +257,124 @@ void main() {
     },
   );
 
+  group(
+    'Given claude a program whose --version never ends, held once the shell has made its pid file and before it writes it, as a check killed there leaves the file, and codex printing "codex-cli 0.169.0", each found on the shell\'s PATH, which holds them alone,',
+    () {
+      late List<String> shell;
+      late File claudePid;
+
+      setUp(() async {
+        final folder = await scratchFolder();
+        claudePid = File('${folder.path}/claude.pid');
+        // A fifo no test writes: its read waits for good.
+        final gate = '${folder.path}/gate';
+        final made = await Process.run('mkfifo', [gate]);
+        if (made.exitCode != 0) throw StateError('${made.stderr}');
+        shell = await _shellFinding(
+          folder,
+          claude:
+              '#!/bin/sh\nexec 3> "${claudePid.path}"\nread -r held < "$gate"\n'
+              'echo \$\$ >&3\nexec /bin/sleep 600\n',
+          codex: '#!/bin/sh\necho "codex-cli 0.169.0"\n',
+        );
+        addTearDown(() => _stopStandIn(claudePid));
+      });
+
+      test(
+        'when the versions close once claude\'s check has made its pid file, '
+        'then the read ends, the file still empty.',
+        () async {
+          final versions = AgentVersions(shell: shell);
+          final reading = versions.read();
+          await until(
+            () => claudePid.existsSync(),
+            what: 'claude\'s check to make its pid file',
+          );
+
+          await versions.close();
+          await reading;
+
+          expect(claudePid.readAsStringSync(), '');
+        },
+      );
+    },
+  );
+
+  group(
+    'Given claude\'s stand-in that never ends, started through the shell, its pid written in its file,',
+    () {
+      late File claudePid;
+      late Process standIn;
+
+      setUp(() async {
+        final folder = await scratchFolder();
+        claudePid = File('${folder.path}/claude.pid');
+        final shell = await _shellFinding(
+          folder,
+          claude: _neverEnding(claudePid),
+          codex: '#!/bin/sh\necho "codex-cli 0.169.0"\n',
+        );
+        standIn = await Process.start(shell.first, [
+          ...shell.skip(1),
+          'claude',
+          '--version',
+        ]);
+        addTearDown(() => standIn.kill(ProcessSignal.sigkill));
+        await until(
+          () =>
+              claudePid.existsSync() &&
+              claudePid.readAsStringSync().trim() == '${standIn.pid}',
+          what: 'the stand-in\'s pid',
+        );
+      });
+
+      test(
+        'when the teardown stops claude\'s stand-in by that file, and the test then ends it with SIGTERM, '
+        'then it ended by the teardown\'s SIGKILL.',
+        () async {
+          await _stopStandIn(claudePid);
+          standIn.kill(ProcessSignal.sigterm);
+          final ended = await standIn.exitCode.timeout(hangAfter);
+
+          expect(ended, -ProcessSignal.sigkill.signalNumber);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a process the test started that isn\'t claude\'s stand-in, never ending, on the same PATH, its pid in claude\'s pid file, as a pid the system gave another since,',
+    () {
+      late File claudePid;
+      late Process other;
+
+      setUp(() async {
+        final folder = await scratchFolder();
+        claudePid = File('${folder.path}/claude.pid');
+        other = await Process.start(
+          '/bin/sleep',
+          ['600'],
+          environment: {'PATH': folder.path},
+          includeParentEnvironment: false,
+        );
+        addTearDown(() => other.kill(ProcessSignal.sigkill));
+        claudePid.writeAsStringSync('${other.pid}\n');
+      });
+
+      test(
+        'when the teardown stops claude\'s stand-in by that file, and the test then ends that process with SIGTERM, '
+        'then it ended by that SIGTERM: the teardown spared it.',
+        () async {
+          await _stopStandIn(claudePid);
+          other.kill(ProcessSignal.sigterm);
+          final ended = await other.exitCode.timeout(hangAfter);
+
+          expect(ended, -ProcessSignal.sigterm.signalNumber);
+        },
+      );
+    },
+  );
+
   test(
     'Given the versions 2.1.330, 2.2.0 and 0.169.0, '
     'when each is compared with the one it would move from, '
@@ -289,4 +391,57 @@ void main() {
       );
     },
   );
+}
+
+/// The shell a check runs through, as hc's login shell would run it, with
+/// [folder] alone on its PATH, where it writes the programs `claude` and
+/// `codex`, the scripts [claude] and [codex]: no program installed here,
+/// such as Antigravity's `agy`, is found (AGENTS.md, hc).
+Future<List<String>> _shellFinding(
+  Directory folder, {
+  required String claude,
+  required String codex,
+}) async {
+  for (final MapEntry(key: name, value: script) in {
+    'claude': claude,
+    'codex': codex,
+  }.entries) {
+    final program = File('${folder.path}/$name')..writeAsStringSync(script);
+    await Process.run('chmod', ['+x', program.path]);
+  }
+  return ['/bin/sh', '-c', 'PATH="${folder.path}" exec "\$0" "\$@"'];
+}
+
+/// A stand-in claude whose `--version` never ends: it writes its pid in
+/// [pidFile] and sleeps on, with STAND_IN naming [pidFile] among its
+/// variables from its start, its sleep's too (S327), so the pid in that
+/// file is known for its while it runs ([_stopStandIn]).
+String _neverEnding(File pidFile) =>
+    '#!/bin/sh\nSTAND_IN="${pidFile.path}" exec /bin/sh -c '
+    '\'echo \$\$ > "\$STAND_IN"; exec /bin/sleep 600\'\n';
+
+/// Kills, should it stay, the stand-in claude that wrote its pid in
+/// [pidFile] (S327): none when the file is empty, as a check killed
+/// between the shell's making it and its echo leaves it, and none once
+/// that pid is no longer the stand-in's, whose STAND_IN names [pidFile]
+/// ([_neverEnding]), as when it ended and the system gave its pid to
+/// another process. A pid that ends and is given again between the read
+/// and the kill isn't caught: the pid counter would have to come round,
+/// and dart:io signals by pid alone.
+Future<void> _stopStandIn(File pidFile) async {
+  final pid = int.tryParse(
+    pidFile.existsSync() ? pidFile.readAsStringSync().trim() : '',
+  );
+  if (pid == null) return;
+  final List<int> variables;
+  try {
+    variables = await File('/proc/$pid/environ').readAsBytes();
+  } on FileSystemException {
+    return; // It ended, or it isn't ours to read.
+  }
+  // Any process's bytes, read as they come.
+  final entries = utf8.decode(variables, allowMalformed: true).split('\x00');
+  if (entries.contains('STAND_IN=${pidFile.path}')) {
+    Process.killPid(pid, ProcessSignal.sigkill);
+  }
 }
