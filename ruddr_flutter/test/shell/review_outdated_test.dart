@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/shell/code_layout.dart' show CodeThreadBox;
 import 'package:ruddr_flutter/src/shell/decision_thread.dart' show CardOn;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard, NoteFold;
 import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewPeekLine;
+import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/app.dart' show composerField;
 import '../support/go_to.dart';
@@ -19,6 +20,7 @@ import '../support/keys.dart' show pressKey;
 import '../support/motion.dart' show midMotion, motionLimit, settle;
 import '../support/pages.dart';
 import '../support/pull_review_fixtures.dart';
+import '../support/review_details.dart' show flashesAsFramesPass, flashesOnce;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/threads.dart' show iconNamed;
@@ -148,6 +150,31 @@ void main() {
               inView: tester.getRect(reviewCode).overlaps(tester.getRect(card)),
             ),
             (between: true, inView: true),
+          );
+        },
+      );
+
+      // motion.md, *The review*: going to a change pulses it, as a GitHub
+      // thread's jump does (review/p4 A; L315).
+      testWidgets(
+        'when Threads and its row are clicked in its list, and the frames pass as the code goes there, '
+        'then line 41 flashes once as the code lands and settles to no flash.',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewExpanded(tester);
+          await showThreads(tester);
+
+          await tester.tap(inReviewList(find.text('Line 41  picker.dart')));
+          final flashes = await flashesAsFramesPass(
+            tester,
+            line41,
+            frames: 24,
+            step: Motion.full.short ~/ 4,
+          );
+
+          expect(
+            (once: flashesOnce(flashes), last: flashes.last),
+            (once: true, last: 0.0),
           );
         },
       );

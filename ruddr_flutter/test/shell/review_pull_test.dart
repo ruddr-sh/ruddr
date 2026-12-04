@@ -8,11 +8,13 @@ import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard;
 import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewProgress;
 import 'package:ruddr_flutter/src/shell/review_post.dart' show PostReviewSheet;
+import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/pages.dart' show letPageSettle;
 import '../support/pull_review_fixtures.dart';
 import '../support/pull_reviews.dart';
+import '../support/review_details.dart' show flashesAsFramesPass, flashesOnce;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import 'review_itself_test.dart' show cardInList, itselfLine, openItsThread;
@@ -117,6 +119,33 @@ void main() {
             line: codeLine('    if (model == state) return;').evaluate().length,
           ),
           (conversation: 0, line: 1),
+        );
+      },
+    );
+
+    testWidgets(
+      "when tvaldez's link to lines 42 to 43 is clicked in Conversation, and the frames pass as the code goes there, "
+      "then the picker's line 42 flashes once as the code lands and settles to no flash.",
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        await openConversation(tester);
+
+        await tester.tap(
+          inConversation(
+            find.textContaining('Lines 42–43', findRichText: true),
+          ),
+        );
+        final flashes = await flashesAsFramesPass(
+          tester,
+          '    if (model == state) return;',
+          frames: 24,
+          step: Motion.full.short ~/ 4,
+        );
+
+        expect(
+          (once: flashesOnce(flashes), last: flashes.last),
+          (once: true, last: 0.0),
         );
       },
     );

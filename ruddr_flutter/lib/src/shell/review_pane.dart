@@ -3153,7 +3153,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       // The code opening on the change in front of you goes to none: the
       // review's own open, and a file's, a commit's or a lens's, which
       // name no change, land on their first change left quietly, its gold
-      // bar marking it (review/p4 A; L284). Going to a change pulses it.
+      // bar marking it (review/p4 A; L284). Going to a change pulses it,
+      // and so does the panel's pick of a thread going to its lines.
       final opening = _wentFor < 0 || place.at == null;
       _wentFor = place.goes;
       _pageWentFor = widget.goes;
@@ -4118,19 +4119,25 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     return bar;
   }
 
-  /// Takes the code to the note the panel shows, as its pick asks (A196):
-  /// to its lines ([_goToLines]), to its file's pile, opened, or, its file
-  /// gone from the review, the list to Threads, where it stands under its
-  /// row.
+  /// Takes the code to the note the panel shows, as its pick asks (A196),
+  /// a note's row's or one of GitHub's: to its lines ([_goToLines]),
+  /// pulsing them as it lands (motion.md, *The review*: going to a change
+  /// pulses it), to its file's pile, opened, or, its file gone from the
+  /// review, the list to Threads, where it stands under its row.
   void _goToShownNote() {
     if (widget.shows case PageNoteShows(:final note)) {
-      _goToNote(note, again: _goToShownNote);
+      _goToNote(note, again: _goToShownNote, pulses: true);
     }
   }
 
   /// Takes the code to [note]'s thread, wherever it stands, as
-  /// [_goToShownNote] does, [again] going on once the file it's in shows.
-  void _goToNote(String note, {required VoidCallback again}) {
+  /// [_goToShownNote] does, [again] going on once the file it's in shows,
+  /// its lines pulsing as it lands on them when [pulses] says.
+  void _goToNote(
+    String note, {
+    required VoidCallback again,
+    bool pulses = false,
+  }) {
     final found = _threadNamed(note);
     final review = ref.read(reviewProvider(widget.page)).value;
     // One outdated piles at its file's foot, which the code goes to, its
@@ -4144,7 +4151,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (!_phone && _underItsRow(note)) return _showUnderItsRow();
     final lines = found == null ? null : reviewThreadLinesOf(found, review);
     if (lines == null || review == null) return;
-    _goToLines(lines, again: again, toFile: true, toThread: true);
+    _goToLines(
+      lines,
+      again: again,
+      pulses: pulses,
+      toFile: true,
+      toThread: true,
+    );
   }
 
   /// Takes the code to the pile of outdated threads at [file]'s foot
