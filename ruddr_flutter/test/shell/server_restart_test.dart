@@ -243,6 +243,76 @@ void main() {
     },
   );
 
+  group(
+    'Given Main on Ultra with 46% of its week left, and Second on Max out of its week until Sun 02:31 with no reading of it,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(
+          machine: PlansDrawn.machineWith([
+            PlansDrawn.mainWith(weekUsed: 54),
+            PlansDrawn.secondReading(
+              plan: SubscriptionPlan.max,
+              back: PlansDrawn.secondResets,
+              windows: const [],
+            ),
+          ]),
+        );
+      });
+
+      testWidgets(
+        "when Second's week comes back before its usage is read, the server's next reading holding no limit of it and none of its windows, "
+        "then the status bar's Claude reads Main's 46% with Main's reset in 2d 22h.",
+        (tester) async {
+          await showDesktop(tester, backend);
+
+          await tellMachine(
+            tester,
+            backend,
+            PlansDrawn.machineWith([
+              PlansDrawn.mainWith(weekUsed: 54),
+              PlansDrawn.secondReading(
+                plan: SubscriptionPlan.max,
+                back: null,
+                windows: const [],
+              ),
+            ]),
+          );
+
+          expect(barWords(tester).sublist(0, 2), ['46%', '2d 22h']);
+        },
+      );
+
+      testWidgets(
+        "when Second's week comes back before its usage is read, the server's next reading holding no limit of it and none of its windows, and you click Claude, "
+        "then the week reads Main's 46% left in all, Second standing out of it.",
+        (tester) async {
+          await showDesktop(tester, backend);
+
+          await tellMachine(
+            tester,
+            backend,
+            PlansDrawn.machineWith([
+              PlansDrawn.mainWith(weekUsed: 54),
+              PlansDrawn.secondReading(
+                plan: SubscriptionPlan.max,
+                back: null,
+                windows: const [],
+              ),
+            ]),
+          );
+          await openProvidersPanel(tester, claudeMark);
+
+          expect(
+            wordsOfVendor(tester, 'Claude'),
+            containsAllInOrder(['Week', '46% left', 'in all']),
+          );
+        },
+      );
+    },
+  );
+
   test(
     "Given Backup's week read at 42% at 09:00, with room, "
     "when the server, back from a restart, reads the machine with Backup's windows unread, but out until Friday 09:00 as its records keep, "

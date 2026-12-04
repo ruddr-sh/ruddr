@@ -32,18 +32,9 @@ final machineProvider = StreamProvider<Machine>((ref) {
 /// for the windows it has. The server keeps them with their time, as it
 /// read them.
 Machine standing(Machine machine) {
-  final failedAt = {
-    for (final reading in machine.providers)
-      if (reading.state == ProviderReadState.failed)
-        reading.vendor: reading.failedAt,
-  };
+  final failedAt = _failedAt(machine);
   if (failedAt.isEmpty) return machine;
-  bool stands(UsageWindow window) =>
-      !failedAt.containsKey(window.vendor) ||
-      switch ((window.readAt, failedAt[window.vendor])) {
-        (final read?, final since?) => read.isAfter(since),
-        _ => false,
-      };
+  bool stands(UsageWindow window) => _stands(failedAt, window);
   final remaining = [
     for (final window in machine.remaining)
       if (stands(window)) window,
@@ -83,6 +74,25 @@ Machine standing(Machine machine) {
     subscriptions: subscriptions,
   );
 }
+
+/// When each agent whose account's last read failed failed, by its kind
+/// (S286), as [machine]'s readings say it.
+Map<AgentKind, DateTime?> _failedAt(Machine machine) => {
+  for (final reading in machine.providers)
+    if (reading.state == ProviderReadState.failed)
+      reading.vendor: reading.failedAt,
+};
+
+/// Whether [window] stands ([standing]) while the accounts in [failedAt]
+/// failed their last read ([_failedAt]): its own account's didn't, or it
+/// was read since. Whatever stands for none read since, with no time of
+/// its own, doesn't.
+bool _stands(Map<AgentKind, DateTime?> failedAt, UsageWindow window) =>
+    !failedAt.containsKey(window.vendor) ||
+    switch ((window.readAt, failedAt[window.vendor])) {
+      (final read?, final since?) => read.isAfter(since),
+      _ => false,
+    };
 
 /// A figure's level, by its fixed levels (shell.md, *Machine colours, in
 /// the panel only*): green, orange or red. Only the Machine panel colours by
@@ -445,16 +455,15 @@ List<BarWindow> _leading(List<(BarWindow, UsageWindowKind, int?)> windows) {
 
 /// When what the status bar says of the vendors next changes after [now]:
 /// as one of the minutes left to a reset it may show goes down by one, of
-/// the machine's windows or of any subscription's.
-DateTime? barResetChange(Machine machine, DateTime now) => nextResetChange(
-  Machine(
-    remaining: [
-      ...machine.remaining,
-      for (final each in machine.subscriptions) ...each.windows,
-    ],
-  ),
-  now,
-);
+/// the machine's windows or of any subscription's, or to the return of one
+/// out of its week, which the combined week counts as its reset (A220).
+DateTime? barResetChange(Machine machine, DateTime now) => _nextMinuteChange([
+  for (final window in machine.remaining) window.resetsAt,
+  for (final each in machine.subscriptions) ...[
+    for (final window in each.windows) window.resetsAt,
+    each.weekOutUntil,
+  ],
+], now);
 
 /// [subscription]'s windows as Providers lists them when it's opened per
 /// subscription, as [windowsOf] lists an agent's.
@@ -584,13 +593,19 @@ class CombinedWindow {
 /// - the five hours only while every subscription with its week left has
 ///   five hours of its own, as read since a failed read or before it
 ///   ([Subscription.stale]), combining those read since alone;
-/// - then the week, and each other window, as a model's own, combining
-///   each subscription that read it.
+/// - then the week, combining each subscription that read it and each out
+///   of it;
+/// - then each other window, as a model's own, combining each subscription
+///   that read it.
 ///
 /// Each subscription's part of a bar is its plan's week ([Subscription.weeks]),
 /// filled by what's left of its own window. One out of its week counts none
-/// until it resets, in the windows it has; one that hasn't read a window
-/// stands out of it.
+/// until it resets, in the windows it has, and in the week's whether it read
+/// it or not, its reset there its return, as Providers says it, whatever its
+/// reading names (A220): the week stands while one is out of it, though none
+/// read it, unless its account's last read failed, which says it's not
+/// reported ([notReported]). One that hasn't read a window stands out of
+/// it.
 List<CombinedWindow> combinedOf(Machine machine) {
   final subscriptions = machine.subscriptions;
   bool hasWeek(Subscription each) => each.weekOutUntil == null;
@@ -605,6 +620,13 @@ List<CombinedWindow> combinedOf(Machine machine) {
       named.putIfAbsent(name, () => window);
     }
   }
+  // The week none read, as every row, stands through the failed-read
+  // check ([standing]): never while its account's read failed (A198).
+  if (subscriptions.any((each) => !hasWeek(each)) &&
+      !named.values.any((window) => window.kind == UsageWindowKind.week) &&
+      _stands(_failedAt(machine), _unreadWeek)) {
+    named[windowNameOf(_unreadWeek)] = _unreadWeek;
+  }
   bool ofKind(UsageWindow window, UsageWindowKind kind) => window.kind == kind;
   final withWeek = subscriptions.where(hasWeek);
   final on = newChatsOn(machine);
@@ -613,6 +635,7 @@ List<CombinedWindow> combinedOf(Machine machine) {
     UsageWindow first, {
     required UsageWindow? Function(Subscription each) windowOf,
     required bool Function(Subscription each) out,
+    DateTime? Function(Subscription each)? backOf,
   }) => _combine(
     subscriptions,
     name,
@@ -622,6 +645,7 @@ List<CombinedWindow> combinedOf(Machine machine) {
     on: on,
     windowOf: windowOf,
     out: out,
+    backOf: backOf,
   );
   // Whether it has window [name], read since its account's read failed
   // or before it (S286): a stale window still says it has it.
@@ -652,13 +676,20 @@ List<CombinedWindow> combinedOf(Machine machine) {
             first,
             windowOf: (each) => windowOf(each, name),
             out: (each) => !hasWeek(each),
+            // Out of its week, it counts none in the week's bar whether it
+            // read it or not, back once its week is (A220).
+            backOf: kinds.contains(UsageWindowKind.week)
+                ? (each) => each.weekOutUntil
+                : null,
           ),
   ];
 }
 
 /// Window [name] across [subscriptions]: each that takes part, the one
 /// [windowOf] gives, filling its plan's part of the bar with what's left of
-/// it, or none while it's [out]; the rest standing out of it.
+/// it, or none while it's [out]; one [out] that [backOf] says is back at a
+/// time, taking its part with none left whether it has one to give or not,
+/// and resetting then, whatever its own names; the rest standing out of it.
 CombinedWindow _combine(
   List<Subscription> subscriptions,
   String name,
@@ -668,11 +699,16 @@ CombinedWindow _combine(
   required Subscription? on,
   required UsageWindow? Function(Subscription each) windowOf,
   required bool Function(Subscription each) out,
+  DateTime? Function(Subscription each)? backOf,
 }) {
   final windows = [for (final each in subscriptions) windowOf(each)];
+  final backs = [
+    for (final each in subscriptions) out(each) ? backOf?.call(each) : null,
+  ];
   final lefts = [
     for (final (index, each) in subscriptions.indexed)
       switch (windows[index]) {
+        null when backs[index] != null => 0.0,
         null => null,
         _ when out(each) => 0.0,
         final window => (100 - window.usedPercent).clamp(0.0, 100.0),
@@ -705,7 +741,10 @@ CombinedWindow _combine(
     left: whole == 0
         ? const Figure(null)
         : _leftFigure((inAll / whole + 1e-9).floor()),
-    resets: [for (final window in windows) ?window?.resetsAt],
+    resets: [
+      for (final (index, window) in windows.indexed)
+        ?(backs[index] ?? window?.resetsAt),
+    ],
     on: on?.name,
     onWindow: onTakes ? windows[onIndex] : null,
     onFrom: onTakes
@@ -714,6 +753,16 @@ CombinedWindow _combine(
     onShare: onTakes ? on!.weeks / whole : 0,
   );
 }
+
+/// The week as Claude's combined row names it while no subscription read
+/// one ([combinedOf]): its kind and length alone, by which [windowNameOf]
+/// and [lengthWords] say it, as a read week with no name of its own.
+const _unreadWeek = UsageWindow(
+  vendor: AgentKind.claude,
+  kind: UsageWindowKind.week,
+  usedPercent: 0,
+  minutes: WindowLength.week,
+);
 
 /// The first of [times] after [now]; none with none.
 DateTime? _firstAfter(List<DateTime> times, DateTime now) {
@@ -928,7 +977,9 @@ String _windowWords(BarWindow window) => switch ((window.own, window.length)) {
 /// at [now] once it has two or more (the providers page's `#bar`), from [read], its reading
 /// in all ([barReadingOf]): how many, the week left in all, and when each
 /// one's week resets, the next first, as "Claude, 2 subscriptions: 33% of
-/// the week left in all · Second's resets Sun 01:00, Main's Mon 11:00".
+/// the week left in all · Second's resets Sun 01:00, Main's Mon 11:00"; one
+/// out of its week, when it's back, as Providers says it, whatever its
+/// reading names (A220).
 String combinedTip(
   Machine machine,
   BarReading read,
@@ -938,10 +989,11 @@ String combinedTip(
   final week = read.lead?.left.shown;
   final resets = [
     for (final each in machine.subscriptions)
-      if (each.windows
-              .where((window) => window.kind == UsageWindowKind.week)
-              .firstOrNull
-              ?.resetsAt
+      if (each.weekOutUntil ??
+              each.windows
+                  .where((window) => window.kind == UsageWindowKind.week)
+                  .firstOrNull
+                  ?.resetsAt
           case final at? when at.isAfter(now))
         (each.name, at),
   ]..sort((a, b) => a.$2.compareTo(b.$2));
@@ -1255,12 +1307,18 @@ String? resetWords(DateTime? resetsAt, DateTime now) {
 
 /// When what [resetLabel] says of any of [machine]'s windows next changes
 /// after [now]: as one's minutes left, rounded up, go down by one.
-DateTime? nextResetChange(Machine machine, DateTime now) {
+DateTime? nextResetChange(Machine machine, DateTime now) => _nextMinuteChange([
+  for (final window in machine.remaining) window.resetsAt,
+], now);
+
+/// When what [resetLabel] says of any of [times] next changes after [now]:
+/// as the minutes left to one, rounded up, go down by one.
+DateTime? _nextMinuteChange(Iterable<DateTime?> times, DateTime now) {
   DateTime? next;
-  for (final window in machine.remaining) {
-    final minutes = _minutesTo(window.resetsAt, now);
+  for (final time in times) {
+    final minutes = _minutesTo(time, now);
     if (minutes == null) continue;
-    final at = window.resetsAt!.subtract(Duration(minutes: minutes - 1));
+    final at = time!.subtract(Duration(minutes: minutes - 1));
     if (next == null || at.isBefore(next)) next = at;
   }
   return next;

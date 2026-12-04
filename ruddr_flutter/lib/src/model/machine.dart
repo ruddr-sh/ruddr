@@ -106,7 +106,8 @@ class Machine {
   /// read, how its usage stands while it hasn't read that, and a
   /// subscription's windows it hasn't read yet. What it says of
   /// its own state, its VM, whether hc's core answers and why Windows'
-  /// figures stopped, and which subscriptions there are, stand as given.
+  /// figures stopped, which subscriptions there are and until when each is
+  /// out ([Subscription.readAs]), stand as given.
   Machine over(Machine? last) {
     if (last == null) return this;
     final windows = windowsStopped == null;
@@ -330,9 +331,11 @@ class Subscription {
   final DateTime? readAt;
 
   /// It with what [was], the same subscription as last read, read of it
-  /// where it has none: its windows, when, and until when it's out, as a
-  /// reading that hasn't read it yet keeps them (S301; [Machine.over]); a
-  /// limit it holds, as the server's own records keep one, stands.
+  /// where it has none: its windows and when, as a reading that hasn't read
+  /// it yet keeps them (S301; [Machine.over]). Until when it's out stands
+  /// as the server sends it, held or not: the server keeps its limits in
+  /// its own records, so one it no longer sends has ended, never unread
+  /// (A220).
   Subscription readAs(Subscription was) => Subscription(
     name: name,
     id: id,
@@ -341,8 +344,8 @@ class Subscription {
     readAt: readAt ?? was.readAt,
     chats: chats,
     tokenEnds: tokenEnds,
-    outUntil: outUntil ?? was.outUntil,
-    weekOutUntil: weekOutUntil ?? was.weekOutUntil,
+    outUntil: outUntil,
+    weekOutUntil: weekOutUntil,
     startsNew: startsNew,
     plan: plan,
     stale: stale,

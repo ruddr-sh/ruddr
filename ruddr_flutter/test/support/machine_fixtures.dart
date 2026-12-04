@@ -456,6 +456,33 @@ abstract final class PlansDrawn {
     startsNew: on,
   );
 
+  /// Main, the stored login on Ultra, with no reading of any window yet,
+  /// new chats starting on it (A220).
+  static const mainUnread = Subscription(
+    name: 'Main',
+    login: true,
+    plan: SubscriptionPlan.ultra,
+    startsNew: true,
+  );
+
+  /// Second, the subscription with id 1, on [plan], with [windows] as its
+  /// reading, none after a restart that forgot it (A220): out of its week
+  /// until [back], or in it while that's null; no chat on it.
+  static Subscription secondReading({
+    required SubscriptionPlan plan,
+    required DateTime? back,
+    required List<UsageWindow> windows,
+  }) => Subscription(
+    name: 'Second',
+    id: 1,
+    plan: plan,
+    windows: windows,
+    readAt: windows.isEmpty ? null : readAt,
+    tokenEnds: now.add(const Duration(days: 365)),
+    outUntil: back,
+    weekOutUntil: back,
+  );
+
   /// After the move (`#folded`'s "After it"): Main out of its week, and
   /// Second with 91% of its five hours and 99% of its week left.
   static final after = [

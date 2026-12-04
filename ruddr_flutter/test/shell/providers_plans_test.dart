@@ -423,6 +423,290 @@ void main() {
   );
 
   group(
+    "Given Main on Ultra with 46% of its week left, and Second on Max out of its week until Sun 02:31 with no reading of it, as after a restart that forgot it,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(
+          machine: PlansDrawn.machineWith([
+            PlansDrawn.mainWith(weekUsed: 54),
+            PlansDrawn.secondReading(
+              plan: SubscriptionPlan.max,
+              back: PlansDrawn.secondResets,
+              windows: const [],
+            ),
+          ]),
+        );
+      });
+
+      testWidgets(
+        'when you click Claude, '
+        "then the week reads 30% left in all, Main's 46% weighed as Ultra beside Second's none as Max, with Second back Sun 02:31.",
+        (tester) async {
+          await showDesktop(tester, backend);
+
+          await openProvidersPanel(tester, claudeMark);
+
+          expect(
+            wordsOfVendor(tester, 'Claude'),
+            containsAllInOrder(['Week', '30% left', 'Second back Sun 02:31']),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you click Claude, '
+        "then the week's bar fills Main's part alone, its 46% of Ultra's 10 weeks of the 15 both plans hold.",
+        (tester) async {
+          await showDesktop(tester, backend);
+
+          await openProvidersPanel(tester, claudeMark);
+
+          final (:fill, :track) = fillOf(tester, barBeside(tester, '30% left'));
+          expect(
+            fill.width / track.width,
+            moreOrLessEquals(.46 * 10 / 15, epsilon: .005),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the window opens, '
+        "then the status bar's Claude reads the week's 30% in all, with Second's return in 1d 12h.",
+        (tester) async {
+          await showDesktop(tester, backend);
+
+          expect(barWords(tester).sublist(0, 2), ['30%', '1d 12h']);
+        },
+      );
+
+      testWidgets(
+        "when you rest the pointer on the status bar's Claude, "
+        "then its tip says Claude's 2 subscriptions have 30% of the week left in all, Second's week back Sun 02:31 and Main's resetting Mon 12:31.",
+        (tester) async {
+          await showDesktop(tester, backend);
+
+          await restOn(tester, barFigure(claudeMark));
+
+          expect(
+            tipSays(
+              barFigure(claudeMark),
+              "Claude, 2 subscriptions: 30% of the week left in all · Second's resets Sun 02:31, Main's Mon 12:31",
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets('when Home opens on the phone, '
+          "then its foot's Claude reads the week's 30% in all.", (
+        tester,
+      ) async {
+        await showPhone(tester, backend);
+
+        expect(footWords(tester).first, '30%');
+      });
+    },
+  );
+
+  group(
+    'Given Main on Ultra with 46% of its week left, and Second on Max in its week with no reading of it,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(
+          machine: PlansDrawn.machineWith([
+            PlansDrawn.mainWith(weekUsed: 54),
+            PlansDrawn.secondReading(
+              plan: SubscriptionPlan.max,
+              back: null,
+              windows: const [],
+            ),
+          ]),
+        );
+      });
+
+      testWidgets(
+        'when you click Claude, '
+        "then the week reads Main's 46% left in all, Second standing out of it.",
+        (tester) async {
+          await showDesktop(tester, backend);
+
+          await openProvidersPanel(tester, claudeMark);
+
+          expect(
+            wordsOfVendor(tester, 'Claude'),
+            containsAllInOrder(['Week', '46% left', 'in all']),
+          );
+        },
+      );
+
+      testWidgets(
+        'when the window opens, '
+        "then the status bar's Claude reads Main's 46% with Main's reset in 2d 22h.",
+        (tester) async {
+          await showDesktop(tester, backend);
+
+          expect(barWords(tester).sublist(0, 2), ['46%', '2d 22h']);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Main on Ultra with no reading yet, and Second on Max out of its week until Sun 02:31 with no reading of it,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(
+          machine: PlansDrawn.machineWith([
+            PlansDrawn.mainUnread,
+            PlansDrawn.secondReading(
+              plan: SubscriptionPlan.max,
+              back: PlansDrawn.secondResets,
+              windows: const [],
+            ),
+          ]),
+        );
+      });
+
+      testWidgets(
+        'when the window opens, '
+        "then the status bar's Claude reads the week's 0% in all, with Second's return in 1d 12h.",
+        (tester) async {
+          await showDesktop(tester, backend);
+
+          expect(barWords(tester).sublist(0, 2), ['0%', '1d 12h']);
+        },
+      );
+
+      testWidgets('when you click Claude, '
+          'then the week reads 0% left in all, with Second back Sun 02:31.', (
+        tester,
+      ) async {
+        await showDesktop(tester, backend);
+
+        await openProvidersPanel(tester, claudeMark);
+
+        expect(
+          wordsOfVendor(tester, 'Claude'),
+          containsAllInOrder(['Week', '0% left', 'Second back Sun 02:31']),
+        );
+      });
+    },
+  );
+
+  testWidgets(
+    'Given Main on Ultra with 46% of its week left, and Second on Max out of its week until Sun 02:31, its week read with none used and no reset, as a reading past its reset is sent, '
+    'when the window opens, '
+    "then the status bar's Claude reads the week's 30% in all, with Second's return in 1d 12h.",
+    (tester) async {
+      final backend = FakeBackend(
+        machine: PlansDrawn.machineWith([
+          PlansDrawn.mainWith(weekUsed: 54),
+          PlansDrawn.secondReading(
+            plan: SubscriptionPlan.max,
+            back: PlansDrawn.secondResets,
+            windows: [
+              UsageWindow(
+                vendor: AgentKind.claude,
+                kind: UsageWindowKind.week,
+                usedPercent: 0,
+                minutes: WindowLength.week,
+                readAt: PlansDrawn.readAt,
+              ),
+            ],
+          ),
+        ]),
+      );
+
+      await showDesktop(tester, backend);
+
+      expect(barWords(tester).sublist(0, 2), ['30%', '1d 12h']);
+    },
+  );
+
+  testWidgets(
+    'Given Main on Ultra with 46% of its week left, and Second on Max out of its week for 1m 20s more with no reading of it, '
+    'when the window opens and 21 seconds pass with no new reading, '
+    "then the status bar's Claude counts Second's return down to 1m.",
+    (tester) async {
+      final backend = FakeBackend(
+        machine: PlansDrawn.machineWith([
+          PlansDrawn.mainWith(weekUsed: 54),
+          PlansDrawn.secondReading(
+            plan: SubscriptionPlan.max,
+            back: PlansDrawn.now.add(const Duration(minutes: 1, seconds: 20)),
+            windows: const [],
+          ),
+        ]),
+      );
+
+      await showDesktop(tester, backend);
+      await tester.pump(const Duration(seconds: 21));
+
+      expect(barWords(tester).sublist(0, 2), ['30%', '1m']);
+    },
+  );
+
+  group(
+    'Given Main on Ultra with 46% of its week left, and Second on Max out of its week for 95 seconds more, its week read all used and resetting in 50 seconds, as a limit it met keeps it out past its reading\'s reset,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = FakeBackend(
+          machine: PlansDrawn.machineWith([
+            PlansDrawn.mainWith(weekUsed: 54),
+            PlansDrawn.secondReading(
+              plan: SubscriptionPlan.max,
+              back: PlansDrawn.now.add(const Duration(seconds: 95)),
+              windows: [
+                PlansDrawn.window(
+                  UsageWindowKind.week,
+                  100,
+                  PlansDrawn.now.add(const Duration(seconds: 50)),
+                ),
+              ],
+            ),
+          ]),
+        );
+      });
+
+      testWidgets(
+        'when the window opens, '
+        "then the status bar's Claude counts down to Second's return in 2m, as Providers says it.",
+        (tester) async {
+          await showDesktop(tester, backend);
+
+          expect(barWords(tester).sublist(0, 2), ['30%', '2m']);
+        },
+      );
+
+      testWidgets(
+        "when you rest the pointer on the status bar's Claude, "
+        "then its tip says Second's week resets at its return, 14:32, then Main's Mon 12:31.",
+        (tester) async {
+          await showDesktop(tester, backend);
+
+          await restOn(tester, barFigure(claudeMark));
+
+          expect(
+            tipSays(
+              barFigure(claudeMark),
+              "Claude, 2 subscriptions: 30% of the week left in all · Second's resets 14:32, Main's Mon 12:31",
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+    },
+  );
+
+  group(
     "Given the providers page's subscriptions after the move, Second on Max, and the server holding its answer to the first plan set on Second's row,",
     () {
       late HoldsFirstPlan backend;

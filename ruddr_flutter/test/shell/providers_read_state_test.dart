@@ -537,6 +537,80 @@ void main() {
   );
 
   group(
+    "Given Claude's Main and Second, its account read failed 30 seconds before, after Main's week and Fable's were read a minute before, and Second out of its week until Sun 02:31 with no reading of it,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        final main = PlansDrawn.mainWith(weekUsed: 54);
+        backend = FakeBackend(
+          machine: claudeAs(
+            ProviderReading(
+              vendor: AgentKind.claude,
+              readAt: PlansDrawn.readAt,
+              state: ProviderReadState.failed,
+              failure: "Main's usage didn't answer within 30 s",
+              failedAt: PlansDrawn.now.subtract(const Duration(seconds: 30)),
+            ),
+            subscriptions: [
+              main,
+              PlansDrawn.secondReading(
+                plan: SubscriptionPlan.max,
+                windows: const [],
+                back: PlansDrawn.secondResets,
+              ),
+            ],
+            windows: main.windows,
+          ),
+        );
+      });
+
+      testWidgets(
+        'when you click Claude, '
+        "then Providers reads Claude not reported, with no row, Second's week among them.",
+        (tester) async {
+          await showDesktop(tester, backend);
+
+          await openProvidersPanel(tester, claudeMark);
+
+          expect(claudesWords(tester), [
+            'Claude',
+            '2 subscriptions · not reported',
+            'Main · 8 chats',
+            'Second · none until Sun 02:31',
+          ]);
+        },
+      );
+
+      testWidgets('when the window opens, '
+          "then the status bar's Claude reads – before Codex's figures.", (
+        tester,
+      ) async {
+        await showDesktop(tester, backend);
+
+        expect(barWords(tester).sublist(0, 2), ['–', '68%']);
+      });
+
+      testWidgets(
+        'when the window opens, '
+        "then the status bar's Claude has the tip \"Claude: not reported · Main's usage didn't answer within 30 s\".",
+        (tester) async {
+          await showDesktop(tester, backend);
+
+          expect(
+            onBar(
+              tipped(
+                "Claude: not reported · Main's usage didn't answer within 30 s",
+              ),
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+    },
+  );
+
+  group(
     "Given Claude's Main and Second, each with its 5 h and week and room, Main's and its Fable's read 17 minutes before, its account read failed 8 minutes before, and Second's read since, 2 minutes before, with 77% of its 5 h left and 81% of its week,",
     () {
       late FakeBackend backend;
