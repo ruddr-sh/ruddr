@@ -1209,12 +1209,11 @@ packages:
   xterm2:
     dependency: "direct main"
     description:
-      path: "."
-      ref: "591e7e4876059187f4322b815c3e2863726e5fdb"
-      resolved-ref: "591e7e4876059187f4322b815c3e2863726e5fdb"
-      url: "https://github.com/marcelomendoncasoares/xterm2.git"
-    source: git
-    version: "5.5.0"
+      name: xterm2
+      sha256: "712b3a75685fee29a7f536f8cff51dc2558c279a804ab4e4ca94a7fa02b1f7d4"
+      url: "https://pub.dev"
+    source: hosted
+    version: "5.6.0"
   xterm2_core:
     dependency: transitive
     description:
