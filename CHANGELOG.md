@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.189.1
+<!-- at 9dbbb548 -->
+
+- fix: Keeps a Codex session open elsewhere, as in Codex Desktop, waiting to come in until you close it there, where another process ending as Ruddr looked could bring it in at once. <!-- 20261203201559-S320.md -->
+
 ## 0.189.0
 <!-- at edcdde8b -->
 
