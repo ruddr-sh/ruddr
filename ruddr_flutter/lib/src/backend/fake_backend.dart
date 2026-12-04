@@ -7332,13 +7332,7 @@ class FakeBackend implements Backend {
       ],
       providers: [
         for (final reading in _machine.providers)
-          reading.vendor == agent
-              ? ProviderReading(
-                  vendor: reading.vendor,
-                  readAt: reading.readAt,
-                  resetsLeft: left - 1,
-                )
-              : reading,
+          reading.vendor == agent ? reading.withResets(left - 1) : reading,
       ],
     );
   }

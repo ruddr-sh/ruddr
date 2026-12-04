@@ -542,6 +542,54 @@ void main() {
     });
 
     test(
+      "when a reading comes with Claude read, Cursor's last read failed at 14:29 in its reader's words, and Antigravity not on this machine, "
+      "then the machine says Claude's read, Cursor's failed, why and since 14:29, and Antigravity isn't here.",
+      () async {
+        final failedAt = DateTime.utc(2026, 11, 6, 14, 29);
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              providers: [
+                wire.ProviderReading(
+                  vendor: wire.AgentKind.claude,
+                  state: wire.ProviderReadState.read,
+                ),
+                wire.ProviderReading(
+                  vendor: wire.AgentKind.cursor,
+                  state: wire.ProviderReadState.failed,
+                  failure:
+                      "Cursor's usage answered in a form Ruddr doesn't read",
+                  failedAt: failedAt,
+                ),
+                wire.ProviderReading(
+                  vendor: wire.AgentKind.antigravity,
+                  state: wire.ProviderReadState.notHere,
+                ),
+              ],
+            ),
+          ),
+        );
+
+        expect(
+          [
+            for (final each in machines.said.single.providers)
+              (each.vendor.name, each.state, each.failure, each.failedAt),
+          ],
+          [
+            ('claude', ProviderReadState.read, null, null),
+            (
+              'cursor',
+              ProviderReadState.failed,
+              "Cursor's usage answered in a form Ruddr doesn't read",
+              failedAt,
+            ),
+            ('antigravity', ProviderReadState.notHere, null, null),
+          ],
+        );
+      },
+    );
+
+    test(
       "when a reading comes from a server before S270, its JSON with CPU at 48.2% and nothing of Windows' figures stopping, "
       "then the machine reads CPU at 48.2%, saying they didn't stop.",
       () async {

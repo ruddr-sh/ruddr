@@ -1695,13 +1695,23 @@ DiskReading diskReadingOf(wire.DiskReading disk) => DiskReading(
 );
 
 /// [reading] as Providers shows it, whatever its agent (other-agents.md,
-/// *Usage, read alike*), or null for one that names none.
+/// *Usage, read alike*), how its usage stands with it (S285, S286), or null
+/// for one that names none. A state the app doesn't know reads as none, as
+/// not read yet (SPEC §12.1).
 ProviderReading? providerReadingOf(wire.ProviderReading reading) =>
     switch (reading.vendor) {
       final vendor? => ProviderReading(
         vendor: kindOf(vendor),
         readAt: reading.readAt,
         resetsLeft: reading.resetsLeft,
+        state: switch (reading.state) {
+          wire.ProviderReadState.read => ProviderReadState.read,
+          wire.ProviderReadState.failed => ProviderReadState.failed,
+          wire.ProviderReadState.notHere => ProviderReadState.notHere,
+          wire.ProviderReadState.unknown || null => null,
+        },
+        failure: reading.failure,
+        failedAt: reading.failedAt,
       ),
       null => null,
     };

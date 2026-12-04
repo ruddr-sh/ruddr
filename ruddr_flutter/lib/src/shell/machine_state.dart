@@ -10,11 +10,74 @@ import '../model/machine.dart';
 import 'time.dart';
 
 /// The machine as the server read it last (SPEC §23), the last reading
-/// standing while its stream opens again after a drop. Until the first
-/// reading comes, it has no figure.
+/// standing while its stream opens again after a drop, each of its windows
+/// as it stands ([standing]). Until the first reading comes, it has no
+/// figure.
 final machineProvider = StreamProvider<Machine>(
-  (ref) => ref.watch(backendProvider).watchMachine(),
+  (ref) => ref.watch(backendProvider).watchMachine().map(standing),
 );
+
+/// [machine] with the windows that stand (S286; other-agents.md, *Usage,
+/// read alike*): an agent whose account's last read failed keeps those read
+/// since it alone, of its own and of each subscription's, so that a failed
+/// read hides nothing fresh and nothing it may have left stale shows, in
+/// Providers, on the status bar or on the phone's foot; and it reads as
+/// read when the newest of them was (machine.md, *Providers*), never when
+/// one it hides was. A subscription keeps the others apart, as [stale],
+/// for the windows it has. The server keeps them with their time, as it
+/// read them.
+Machine standing(Machine machine) {
+  final failedAt = {
+    for (final reading in machine.providers)
+      if (reading.state == ProviderReadState.failed)
+        reading.vendor: reading.failedAt,
+  };
+  if (failedAt.isEmpty) return machine;
+  bool stands(UsageWindow window) =>
+      !failedAt.containsKey(window.vendor) ||
+      switch ((window.readAt, failedAt[window.vendor])) {
+        (final read?, final since?) => read.isAfter(since),
+        _ => false,
+      };
+  final remaining = [
+    for (final window in machine.remaining)
+      if (stands(window)) window,
+  ];
+  final subscriptions = [
+    for (final subscription in machine.subscriptions)
+      subscription.withWindows(
+        [
+          for (final window in subscription.windows)
+            if (stands(window)) window,
+        ],
+        stale: [
+          for (final window in subscription.windows)
+            if (!stands(window)) window,
+        ],
+      ),
+  ];
+  DateTime? newestOf(AgentKind vendor) =>
+      [
+        for (final window in [
+          ...remaining,
+          for (final subscription in subscriptions) ...subscription.windows,
+        ])
+          if (window.vendor == vendor) ?window.readAt,
+      ].fold(
+        null,
+        (newest, at) => newest == null || at.isAfter(newest) ? at : newest,
+      );
+  return machine.copyWith(
+    remaining: remaining,
+    providers: [
+      for (final reading in machine.providers)
+        failedAt.containsKey(reading.vendor)
+            ? reading.withReadAt(newestOf(reading.vendor))
+            : reading,
+    ],
+    subscriptions: subscriptions,
+  );
+}
 
 /// A figure's level, by its fixed levels (shell.md, *Machine colours, in
 /// the panel only*): green, orange or red. Only the Machine panel colours by
@@ -108,15 +171,22 @@ int gigabytes(int bytes) => (bytes / (1 << 30)).round();
 /// read alike*), in the registry's order ([Agents]): each it lists, whether
 /// or not it was read yet, then any other whose windows or reading the
 /// server sent, as it sent them, an agent the app has never heard of
-/// among them.
+/// among them; but none the server says isn't on this machine (S285).
 List<AgentKind> agentsShown(Machine machine, Agents agents) {
   final listed = agents.kinds;
+  final notHere = {
+    for (final reading in machine.providers)
+      if (reading.state == ProviderReadState.notHere) reading.vendor,
+  };
   return [
-    ...listed,
-    ...{
-      for (final window in machine.remaining) window.vendor,
-      for (final reading in machine.providers) reading.vendor,
-    }.where((kind) => !listed.contains(kind)),
+    for (final kind in [
+      ...listed,
+      ...{
+        for (final window in machine.remaining) window.vendor,
+        for (final reading in machine.providers) reading.vendor,
+      }.where((kind) => !listed.contains(kind)),
+    ])
+      if (!notHere.contains(kind)) kind,
   ];
 }
 
@@ -173,6 +243,22 @@ List<(String, UsageWindow)> windowsOf(Machine machine, AgentKind agent) =>
       for (final window in machine.remaining)
         if (window.vendor == agent) window,
     ]);
+
+/// Why [agent]'s account's last read failed, in its reader's words, while
+/// it has (S285): what the tip of its head in Providers says.
+String? readFailureOf(Machine machine, AgentKind agent) {
+  final reading = providerOf(machine, agent);
+  return reading?.state == ProviderReadState.failed ? reading?.failure : null;
+}
+
+/// Whether Providers and the status bar say [agent] is not reported
+/// (other-agents.md, *Usage, read alike*): its account's last read failed,
+/// and none of its windows stands ([standing]), so it has no row, combined
+/// across its subscriptions or not. [read] is the bar's reading of
+/// [agent], when it has it ([barReadingOf]), which it reads once.
+bool notReported(Machine machine, AgentDescriptor agent, {BarReading? read}) =>
+    providerOf(machine, agent.kind)?.state == ProviderReadState.failed &&
+    (read ?? barReadingOf(machine, agent)).windows.isEmpty;
 
 /// [windows], each by its name, in their order; a later one of a name an
 /// earlier one has stands under it, as one row has one name.
@@ -491,7 +577,8 @@ class CombinedWindow {
 /// The windows across the subscriptions (subscriptions.md, *Providers*),
 /// each by its name, as the subscriptions read them, Main's first:
 /// - the five hours only while every subscription with its week left has
-///   five hours of its own, combining those alone;
+///   five hours of its own, as read since a failed read or before it
+///   ([Subscription.stale]), combining those read since alone;
 /// - then the week, and each other window, as a model's own, combining
 ///   each subscription that read it.
 ///
@@ -531,11 +618,16 @@ List<CombinedWindow> combinedOf(Machine machine) {
     windowOf: windowOf,
     out: out,
   );
+  // Whether it has window [name], read since its account's read failed
+  // or before it (S286): a stale window still says it has it.
+  bool has(Subscription each, String name) =>
+      windowOf(each, name) != null ||
+      each.stale.any((window) => windowNameOf(window) == name);
   return [
     for (final MapEntry(key: name, value: first) in named.entries)
       if (ofKind(first, UsageWindowKind.fiveHours) &&
           withWeek.isNotEmpty &&
-          withWeek.every((each) => windowOf(each, name) != null))
+          withWeek.every((each) => has(each, name)))
         combine(
           name,
           first,
@@ -707,12 +799,21 @@ String gapLabel(Duration span) {
 }
 
 /// What Providers says of when [vendor] was read at [now], as "read 2 min
-/// ago"; "no reading yet" before it was.
-String readLabel(Machine machine, AgentKind vendor, DateTime now) =>
-    switch (providerOf(machine, vendor)?.readAt) {
-      final at? => 'read ${spanLabel(now.difference(at))} ago',
-      null => 'no reading yet',
-    };
+/// ago"; "not reported" while its read failed with no window read since
+/// ([notReported], from [read], the bar's reading of it, when given); "no
+/// reading yet" before it was.
+String readLabel(
+  Machine machine,
+  AgentDescriptor vendor,
+  DateTime now, {
+  BarReading? read,
+}) {
+  if (notReported(machine, vendor, read: read)) return 'not reported';
+  return switch (providerOf(machine, vendor.kind)?.readAt) {
+    final at? => 'read ${spanLabel(now.difference(at))} ago',
+    null => 'no reading yet',
+  };
+}
 
 /// Whether every one of [vendor]'s windows reads 100% left, as Codex's do
 /// after a reset, a reset spending one for nothing (n6); not while none
@@ -769,10 +870,12 @@ String stoppedWords(String why) => '$windowsStopped · $why';
 /// What the status bar's [vendor] says of itself at [now], as its tip, by
 /// its descriptor's name (A147): what's left of the window that leads it
 /// and when it resets, as "39% of the week left" or "62% of Auto's month
-/// left", then each other window of its own name, as a model's; with its
-/// subscriptions combined ([combines]), as [combinedTip] says it. [read] is
-/// the bar's reading of [vendor], when it has it, which its figures show
-/// ([barReadingOf]): the tip reads the same, folded once.
+/// left", then each other window of its own name, as a model's; not
+/// reported ([notReported]), with why, as "Cursor: not reported · didn't
+/// answer", combined or not; else with its subscriptions combined
+/// ([combines]), as [combinedTip] says it. [read] is the bar's reading of
+/// [vendor], when it has it, which its figures show ([barReadingOf]): the
+/// tip reads the same, folded once.
 String vendorTip(
   Machine machine,
   AgentDescriptor vendor,
@@ -780,6 +883,12 @@ String vendorTip(
   BarReading? read,
 }) {
   final bar = read ?? barReadingOf(machine, vendor);
+  if (notReported(machine, vendor, read: bar)) {
+    return [
+      '${vendor.name}: not reported',
+      ?readFailureOf(machine, vendor.kind),
+    ].join(' · ');
+  }
   if (combines(machine, vendor)) {
     return combinedTip(machine, bar, vendor, now);
   }

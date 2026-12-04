@@ -129,11 +129,19 @@ class Machine {
 }
 
 /// What the server last heard of a vendor (S145; machine.md, *Providers*):
-/// when its newest windows were read, from any of its sources, and the
-/// resets Codex's account holds.
+/// when its newest windows were read, from any of its sources, the resets
+/// Codex's account holds, and how its usage stands (S285): read, failed,
+/// why and since when (S286), or not on this machine.
 @immutable
 class ProviderReading {
-  const ProviderReading({required this.vendor, this.readAt, this.resetsLeft});
+  const ProviderReading({
+    required this.vendor,
+    this.readAt,
+    this.resetsLeft,
+    this.state,
+    this.failure,
+    this.failedAt,
+  });
 
   final AgentKind vendor;
 
@@ -145,16 +153,58 @@ class ProviderReading {
   /// Claude, or before Codex's account was read.
   final int? resetsLeft;
 
+  /// How its usage stands (S285; other-agents.md, *Usage, read alike*);
+  /// null before it was read, and from a server before S285.
+  final ProviderReadState? state;
+
+  /// Why its account's last read failed, in its reader's words, and when
+  /// (S286), while its [state] is [ProviderReadState.failed]: the windows
+  /// read since stand, those read before don't. Null otherwise.
+  final String? failure;
+  final DateTime? failedAt;
+
+  /// It read at [readAt], as the windows that stand after a failed read
+  /// were (S286); the rest as it was.
+  ProviderReading withReadAt(DateTime? readAt) => ProviderReading(
+    vendor: vendor,
+    readAt: readAt,
+    resetsLeft: resetsLeft,
+    state: state,
+    failure: failure,
+    failedAt: failedAt,
+  );
+
+  /// It with [resetsLeft] as given, as a reset spends one; the rest as it
+  /// was.
+  ProviderReading withResets(int resetsLeft) => ProviderReading(
+    vendor: vendor,
+    readAt: readAt,
+    resetsLeft: resetsLeft,
+    state: state,
+    failure: failure,
+    failedAt: failedAt,
+  );
+
   @override
   bool operator ==(Object other) =>
       other is ProviderReading &&
       other.vendor == vendor &&
       other.readAt == readAt &&
-      other.resetsLeft == resetsLeft;
+      other.resetsLeft == resetsLeft &&
+      other.state == state &&
+      other.failure == failure &&
+      other.failedAt == failedAt;
 
   @override
-  int get hashCode => Object.hash(vendor, readAt, resetsLeft);
+  int get hashCode =>
+      Object.hash(vendor, readAt, resetsLeft, state, failure, failedAt);
 }
+
+/// How an agent's usage stands (S285; other-agents.md, *Usage, read
+/// alike*): read; its account's last read failed, until one works again;
+/// or its command isn't on this machine, which Providers and the status
+/// bar leave out.
+enum ProviderReadState { read, failed, notHere }
 
 /// A Claude subscription's plan (S222; subscriptions.md, *Providers*), and
 /// its week in Pro's: what its part of Claude's combined bar weighs. This is
@@ -191,6 +241,7 @@ class Subscription {
     this.weekOutUntil,
     this.startsNew = false,
     this.plan,
+    this.stale = const [],
   });
 
   /// Its name, as Main or Second.
@@ -235,9 +286,34 @@ class Subscription {
   /// it; null while unset, or one this app doesn't know.
   final SubscriptionPlan? plan;
 
+  /// Its windows read before its agent's account's last read failed
+  /// (S286), out of [windows]: no figure counts them, but they still say
+  /// which windows it has, as its 5 hours. None while no read failed.
+  final List<UsageWindow> stale;
+
   /// What its week weighs in Claude's combined one, in Pro's: its plan's,
   /// and Pro's until its plan is set.
   int get weeks => (plan ?? SubscriptionPlan.pro).weeks;
+
+  /// It with [windows] as given, and [stale] those a failed read left
+  /// stale (S286); the rest as it was.
+  Subscription withWindows(
+    List<UsageWindow> windows, {
+    List<UsageWindow> stale = const [],
+  }) => Subscription(
+    name: name,
+    id: id,
+    login: login,
+    windows: windows,
+    readAt: readAt,
+    chats: chats,
+    tokenEnds: tokenEnds,
+    outUntil: outUntil,
+    weekOutUntil: weekOutUntil,
+    startsNew: startsNew,
+    plan: plan,
+    stale: stale,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -252,7 +328,8 @@ class Subscription {
       other.chats == chats &&
       other.tokenEnds == tokenEnds &&
       other.outUntil == outUntil &&
-      other.weekOutUntil == weekOutUntil;
+      other.weekOutUntil == weekOutUntil &&
+      listEquals(other.stale, stale);
 
   @override
   int get hashCode => Object.hash(
@@ -267,6 +344,7 @@ class Subscription {
     weekOutUntil,
     startsNew,
     plan,
+    Object.hashAll(stale),
   );
 }
 

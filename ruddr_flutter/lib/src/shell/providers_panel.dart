@@ -235,10 +235,19 @@ class _Vendor extends HookConsumerWidget {
     final sheet = Popover.inSheet(context);
     final kind = vendor.kind;
     final resetting = vendor.can.contains(AgentCan.resets);
-    final resets = resetting ? providerOf(machine, kind)?.resetsLeft : null;
+    final bar = barReadingOf(machine, vendor);
+    // Not reported, it has no row, its resets' neither (A198).
+    final unreported = notReported(machine, vendor, read: bar);
+    final resets = resetting && !unreported
+        ? providerOf(machine, kind)?.resetsLeft
+        : null;
     final subscribing = subscribes(vendor);
     final combined = combines(machine, vendor);
-    final read = readLabel(machine, kind, now);
+    final read = readLabel(machine, vendor, now, read: bar);
+    // While its read failed, its head's tip says why, whether or not a
+    // window was read since, on the phone too, where a long press shows it
+    // (A198).
+    final why = readFailureOf(machine, kind);
     final count = machine.subscriptions.length;
     // Its windows move by your Reset now, where its account holds resets;
     // any other reading came on its own (A135's ruling).
@@ -255,7 +264,6 @@ class _Vendor extends HookConsumerWidget {
     // Each window's eye puts its figure on the status bar or takes it off
     // (other-agents.md, *Usage, read alike*); the phone's foot shows each
     // agent's leading window alone, so its sheet has none.
-    final bar = barReadingOf(machine, vendor);
     final hidden = ref.watch(barWindowsHiddenProvider);
     ({bool shown, VoidCallback onToggle})? eyeOf(String name) {
       if (sheet) return null;
@@ -268,6 +276,16 @@ class _Vendor extends HookConsumerWidget {
       );
     }
 
+    final readWords = Text(
+      combined ? '$count subscriptions · $read' : read,
+      textAlign: TextAlign.right,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: sheet ? FontSizes.s : FontSizes.xs,
+        color: palette.ink3,
+      ),
+    );
     final head = Row(
       spacing: 8,
       children: [
@@ -280,16 +298,12 @@ class _Vendor extends HookConsumerWidget {
           ),
         ),
         Expanded(
-          child: Text(
-            combined ? '$count subscriptions · $read' : read,
-            textAlign: TextAlign.right,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: sheet ? FontSizes.s : FontSizes.xs,
-              color: palette.ink3,
-            ),
-          ),
+          child: why == null
+              ? readWords
+              : Align(
+                  alignment: Alignment.centerRight,
+                  child: Tip(tip: why, onPhone: true, child: readWords),
+                ),
         ),
         // Add a subscription, its words in its tip (the providers page's
         // `#plus`), as every icon button's label is (L270).
