@@ -35,7 +35,7 @@ void main() {
           await world.pages.create(coordinator.token, topic: 'lands');
           await world.pages.open(
             coordinator.token,
-            file: '$repository/lands.html',
+            file: '$repository/.ruddr/pages/lands.html',
             topic: 'lands',
           );
           pageId = (await world.pageRowsOf(coordinator)).single.id!;
@@ -79,7 +79,7 @@ void main() {
           await world.pages.create(coordinator.token, topic: 'lands');
           await world.pages.open(
             coordinator.token,
-            file: '$repository/lands.html',
+            file: '$repository/.ruddr/pages/lands.html',
             topic: 'lands',
           );
           pageId = (await world.pageRowsOf(coordinator)).single.id!;
@@ -203,7 +203,7 @@ void main() {
           );
           addTearDown(() => folder.delete(recursive: true));
           await File(
-            '$repository/lands.html',
+            '$repository/.ruddr/pages/lands.html',
           ).copy('${folder.path}/lands.html');
           final server = await _filesOf(folder.path);
           addTearDown(() => server.close(force: true));

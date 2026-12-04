@@ -11,14 +11,16 @@ import 'package:test/test.dart';
 /// skill for a chat's own agent only.
 void main() {
   /// The ruddr skill's Pages section (L227; pages.md, *Ruddr pages first*),
-  /// HTML from the kit by `ruddr page new` (S208).
+  /// HTML from the kit by `ruddr page new` (S208), a page's file in
+  /// `.ruddr/pages/` (S305).
   const pagesSection =
       '## Pages\n'
       '\n'
-      'A page for the owner is a Ruddr page, on its chat: Markdown for words and tables\n'
-      '(`ruddr page open notes.md --topic <topic>`), drawn in the app\'s look; HTML from the kit for\n'
-      'anything drawn (`ruddr page new <topic>`). Make another kind, a claude.ai artifact or a file, only\n'
-      'when the owner asks for it by name: what a page holds stays on this machine.\n';
+      'A page for the owner is a Ruddr page, on its chat, its file in `.ruddr/pages/` at the repo root\n'
+      'unless the project keeps its own: Markdown for words and tables (`ruddr page open`), in the app\'s\n'
+      'look; HTML from the kit for anything drawn (`ruddr page new`). Make another kind, a claude.ai\n'
+      'artifact or a file, only when the owner asks for it by name: what a page holds stays on this\n'
+      'machine.\n';
 
   test(
     'Given a skill file named quiet, its description and its body, '

@@ -248,75 +248,63 @@ void main() {
     },
   );
 
-  test(
-    'Given Codex for chat 3 leaving out the skill dataviz alone, '
-    'when its recipe is built, '
-    'then argv ends turning dataviz off in its skills config.',
-    () {
-      final recipe = LaunchRecipe.forAgent(
-        kind: AgentKind.codex,
-        chatId: 3,
-        hooksDirectory: '/srv/ruddr/hooks',
-        leftOut: const LeftOut(skills: ['dataviz']),
-      );
+  test('Given Codex for chat 3 leaving out the skill dataviz alone, '
+      'when its recipe is built, '
+      'then argv ends turning dataviz off in its skills config.', () {
+    final recipe = LaunchRecipe.forAgent(
+      kind: AgentKind.codex,
+      chatId: 3,
+      hooksDirectory: '/srv/ruddr/hooks',
+      leftOut: const LeftOut(skills: ['dataviz']),
+    );
 
-      expect(recipe.argv.sublist(7), [
-        '-c',
-        'skills.config=[{name="dataviz",enabled=false}]',
-      ]);
-    },
-  );
+    expect(recipe.argv.sublist(7), [
+      '-c',
+      'skills.config=[{name="dataviz",enabled=false}]',
+    ]);
+  });
 
-  test(
-    'Given Codex for chat 3 leaving out the connectors alone, '
-    'when its recipe is built, '
-    'then argv ends turning its apps off.',
-    () {
-      final recipe = LaunchRecipe.forAgent(
-        kind: AgentKind.codex,
-        chatId: 3,
-        hooksDirectory: '/srv/ruddr/hooks',
-        leftOut: const LeftOut(connectors: true),
-      );
+  test('Given Codex for chat 3 leaving out the connectors alone, '
+      'when its recipe is built, '
+      'then argv ends turning its apps off.', () {
+    final recipe = LaunchRecipe.forAgent(
+      kind: AgentKind.codex,
+      chatId: 3,
+      hooksDirectory: '/srv/ruddr/hooks',
+      leftOut: const LeftOut(connectors: true),
+    );
 
-      expect(recipe.argv.sublist(7), ['-c', 'features.apps=false']);
-    },
-  );
+    expect(recipe.argv.sublist(7), ['-c', 'features.apps=false']);
+  });
 
-  test(
-    'Given Codex for chat 3 leaving out the feature plugins alone, '
-    'when its recipe is built, '
-    'then argv ends turning plugins off.',
-    () {
-      final recipe = LaunchRecipe.forAgent(
-        kind: AgentKind.codex,
-        chatId: 3,
-        hooksDirectory: '/srv/ruddr/hooks',
-        leftOut: const LeftOut(features: ['plugins']),
-      );
+  test('Given Codex for chat 3 leaving out the feature plugins alone, '
+      'when its recipe is built, '
+      'then argv ends turning plugins off.', () {
+    final recipe = LaunchRecipe.forAgent(
+      kind: AgentKind.codex,
+      chatId: 3,
+      hooksDirectory: '/srv/ruddr/hooks',
+      leftOut: const LeftOut(features: ['plugins']),
+    );
 
-      expect(recipe.argv.sublist(7), ['-c', 'features.plugins=false']);
-    },
-  );
+    expect(recipe.argv.sublist(7), ['-c', 'features.plugins=false']);
+  });
 
-  test(
-    'Given Codex for chat 3 leaving out a skill named my "best" skill, '
-    'when its recipe is built, '
-    'then its skills config names it as a TOML string.',
-    () {
-      final recipe = LaunchRecipe.forAgent(
-        kind: AgentKind.codex,
-        chatId: 3,
-        hooksDirectory: '/srv/ruddr/hooks',
-        leftOut: const LeftOut(skills: ['my "best" skill']),
-      );
+  test('Given Codex for chat 3 leaving out a skill named my "best" skill, '
+      'when its recipe is built, '
+      'then its skills config names it as a TOML string.', () {
+    final recipe = LaunchRecipe.forAgent(
+      kind: AgentKind.codex,
+      chatId: 3,
+      hooksDirectory: '/srv/ruddr/hooks',
+      leftOut: const LeftOut(skills: ['my "best" skill']),
+    );
 
-      expect(
-        recipe.argv.last,
-        r'skills.config=[{name="my \"best\" skill",enabled=false}]',
-      );
-    },
-  );
+    expect(
+      recipe.argv.last,
+      r'skills.config=[{name="my \"best\" skill",enabled=false}]',
+    );
+  });
 
   test(
     'Given Codex for chat 3 on gpt-6-luna at high effort with approval never, resuming thread t-124, in a role that leaves out nothing, '
@@ -358,9 +346,9 @@ void main() {
   );
 
   test(
-    'Given launch 31 (S297), '
+    'Given launch 32 (S305), '
     'when its recipes are built for Claude and Codex with all they take, '
-    'then their variables, flags, Claude\'s settings file and its plugins\' files are launch 31\'s, so a change to them bumps the version.',
+    'then their variables, flags, Claude\'s settings file and its plugins\' files are launch 32\'s, so a change to them bumps the version.',
     () {
       LaunchRecipe recipeOf(AgentKind kind) => LaunchRecipe.forAgent(
         kind: kind,
@@ -399,7 +387,7 @@ void main() {
           hashOf('hooks/quiet/skills/quiet/SKILL.md'),
         ],
         [
-          31,
+          32,
           ['RUDDR_AGENT', 'RUDDR_HOOKS', 'RUDDR_TOKEN'],
           [
             '--settings',
@@ -424,7 +412,7 @@ void main() {
           ],
           '3401ccf622cc60b896b98e5e4ebb0bd872b91c71ecb759dddae5e2b4f25b8a3c',
           'e4346694bfd641dd3482bb50994d72bc6cc05acecef3c4374655813897c6c1d7',
-          'd16e05bbb560e42cea565f501e428352bd165d875dea810a5a74ff1b819be9b4',
+          '34e519fb569fdac84ded668d3b031e271ea3aade2b6c1aabc4bd3d0dbea2664a',
           'd4e074bd37cd0a2f9a6fcdb00d3accb33722fe02150bf93ed97d4c02cebc0ba5',
           '02b42ccb561604827ca884c739ba8a5c67e665f2a675ccce0297f16099591150',
         ],
@@ -432,43 +420,37 @@ void main() {
     },
   );
 
-  test(
-    'Given Claude in the permission mode plan, '
-    'when its recipe is built, '
-    'then argv names the mode after the model.',
-    () {
-      final recipe = LaunchRecipe.forAgent(
-        kind: AgentKind.claude,
-        chatId: 12,
-        hooksDirectory: '/srv/ruddr/hooks',
-        model: 'haiku',
-        permissionMode: 'plan',
-      );
+  test('Given Claude in the permission mode plan, '
+      'when its recipe is built, '
+      'then argv names the mode after the model.', () {
+    final recipe = LaunchRecipe.forAgent(
+      kind: AgentKind.claude,
+      chatId: 12,
+      hooksDirectory: '/srv/ruddr/hooks',
+      model: 'haiku',
+      permissionMode: 'plan',
+    );
 
-      expect(recipe.argv.sublist(8), [
-        '--model',
-        'haiku',
-        '--permission-mode',
-        'plan',
-      ]);
-    },
-  );
+    expect(recipe.argv.sublist(8), [
+      '--model',
+      'haiku',
+      '--permission-mode',
+      'plan',
+    ]);
+  });
 
-  test(
-    'Given Codex with the approval policy never, '
-    'when its recipe is built, '
-    'then argv names it with -a.',
-    () {
-      final recipe = LaunchRecipe.forAgent(
-        kind: AgentKind.codex,
-        chatId: 3,
-        hooksDirectory: '/srv/ruddr/hooks',
-        permissionMode: 'never',
-      );
+  test('Given Codex with the approval policy never, '
+      'when its recipe is built, '
+      'then argv names it with -a.', () {
+    final recipe = LaunchRecipe.forAgent(
+      kind: AgentKind.codex,
+      chatId: 3,
+      hooksDirectory: '/srv/ruddr/hooks',
+      permissionMode: 'never',
+    );
 
-      expect(recipe.argv.sublist(7), ['-a', 'never']);
-    },
-  );
+    expect(recipe.argv.sublist(7), ['-a', 'never']);
+  });
 
   test(
     'Given the command line hc kept of Claude launched with --model opus --effort max, '
@@ -597,17 +579,11 @@ void main() {
     },
   );
 
-  test(
-    'Given a terminal labelled with launch 1, '
-    'when its version is read, '
-    'then it is 1, token or not.',
-    () {
-      expect(
-        LaunchRecipe.versionOf({'ruddr.launch': '1'}, hasToken: false),
-        1,
-      );
-    },
-  );
+  test('Given a terminal labelled with launch 1, '
+      'when its version is read, '
+      'then it is 1, token or not.', () {
+    expect(LaunchRecipe.versionOf({'ruddr.launch': '1'}, hasToken: false), 1);
+  });
 
   test(
     'Given a terminal from before the version label, whose launch gave a token, '
@@ -618,14 +594,11 @@ void main() {
     },
   );
 
-  test(
-    'Given a terminal from before the version label and the token, '
-    'when its version is read, '
-    'then it is 0.',
-    () {
-      expect(LaunchRecipe.versionOf({'app': 'ruddr'}, hasToken: false), 0);
-    },
-  );
+  test('Given a terminal from before the version label and the token, '
+      'when its version is read, '
+      'then it is 0.', () {
+    expect(LaunchRecipe.versionOf({'app': 'ruddr'}, hasToken: false), 0);
+  });
 
   test(
     'Given Codex for chat 3 with no model, '
@@ -650,35 +623,29 @@ void main() {
     },
   );
 
-  test(
-    'Given Codex with the model gpt-6-luna, '
-    'when its recipe is built, '
-    'then argv ends with the model.',
-    () {
-      final recipe = LaunchRecipe.forAgent(
-        kind: AgentKind.codex,
+  test('Given Codex with the model gpt-6-luna, '
+      'when its recipe is built, '
+      'then argv ends with the model.', () {
+    final recipe = LaunchRecipe.forAgent(
+      kind: AgentKind.codex,
+      chatId: 3,
+      hooksDirectory: '/srv/ruddr/hooks',
+      model: 'gpt-6-luna',
+    );
+
+    expect(recipe.argv.sublist(7), ['-m', 'gpt-6-luna']);
+  });
+
+  test('Given an unknown agent kind, '
+      'when its recipe is built, '
+      'then it is refused.', () {
+    expect(
+      () => LaunchRecipe.forAgent(
+        kind: AgentKind.unknown,
         chatId: 3,
         hooksDirectory: '/srv/ruddr/hooks',
-        model: 'gpt-6-luna',
-      );
-
-      expect(recipe.argv.sublist(7), ['-m', 'gpt-6-luna']);
-    },
-  );
-
-  test(
-    'Given an unknown agent kind, '
-    'when its recipe is built, '
-    'then it is refused.',
-    () {
-      expect(
-        () => LaunchRecipe.forAgent(
-          kind: AgentKind.unknown,
-          chatId: 3,
-          hooksDirectory: '/srv/ruddr/hooks',
-        ),
-        throwsArgumentError,
-      );
-    },
-  );
+      ),
+      throwsArgumentError,
+    );
+  });
 }

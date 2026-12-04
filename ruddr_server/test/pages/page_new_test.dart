@@ -6,12 +6,14 @@ import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../reviews/support/review_repos.dart' show gitIn;
 import '../team/support/team_support.dart';
 
 /// `ruddr page new` (S208; pages.md, *Ruddr pages first, in the app's
-/// look*, The kit): a page from the kit's template in the agent's folder,
-/// its base baked in ahead of the kit's live link; and `ruddr page open`'s
-/// line for an HTML page that links no kit.
+/// look*, The kit): a page from the kit's template in `.ruddr/pages/` of
+/// the agent's repository, which its status doesn't list (S305), its base
+/// baked in ahead of the kit's live link; and `ruddr page open`'s line for
+/// an HTML page that links no kit.
 void main() {
   withServerpod('A page from the kit', (sessionBuilder, endpoints) {
     group(
@@ -33,6 +35,7 @@ void main() {
         group('when it starts a page on "lands-today" with page new,', () {
           late String line;
           late String written;
+          late String status;
 
           setUpAll(() async {
             line = await world.pages.create(
@@ -40,16 +43,25 @@ void main() {
               topic: 'lands-today',
             );
             written = await File(
-              '$repository/lands-today.html',
+              '$repository/.ruddr/pages/lands-today.html',
             ).readAsString();
+            status = await gitIn(repository, [
+              'status',
+              '--porcelain',
+              '--untracked-files=all',
+            ]);
           });
 
           test(
-            'then it prints the path of lands-today.html in its folder.',
+            'then it prints the path of lands-today.html in the repository\'s .ruddr/pages/.',
             () {
-              expect(line, '$repository/lands-today.html');
+              expect(line, '$repository/.ruddr/pages/lands-today.html');
             },
           );
+
+          test('then the repository\'s git status lists nothing new.', () {
+            expect(status, '');
+          });
 
           test(
             'then lands-today.html is titled "Lands today" under "app · Nov 26 · v1".',
@@ -122,9 +134,13 @@ void main() {
           );
         });
 
-        group('and its own triage.html, "<p>Mine</p>", in its folder,', () {
+        group('and its own .ruddr/pages/triage.html, "<p>Mine</p>",', () {
           setUpAll(() async {
-            await writeIn(repository, 'triage.html', '<p>Mine</p>');
+            await writeIn(
+              repository,
+              '.ruddr/pages/triage.html',
+              '<p>Mine</p>',
+            );
           });
 
           group('when it starts a page on "triage" with page new,', () {
@@ -135,7 +151,9 @@ void main() {
               refusal = await world.pages
                   .create(coordinator.token, topic: 'triage')
                   .then<Object?>((_) => null, onError: (Object error) => error);
-              kept = await File('$repository/triage.html').readAsString();
+              kept = await File(
+                '$repository/.ruddr/pages/triage.html',
+              ).readAsString();
             });
 
             test(
@@ -148,14 +166,14 @@ void main() {
                   ),
                   (
                     AgentErrorKind.invalid,
-                    '$repository/triage.html is there already: '
+                    '$repository/.ruddr/pages/triage.html is there already: '
                         '`ruddr page open` puts it on your chat',
                   ),
                 );
               },
             );
 
-            test('then its own triage.html stays as it was.', () {
+            test('then its own .ruddr/pages/triage.html stays as it was.', () {
               expect(kept, '<p>Mine</p>');
             });
           });
@@ -172,7 +190,7 @@ void main() {
             expect(
               (
                 (refusal as AgentException?)?.kind,
-                await File('$repository/Lands.html').exists(),
+                await File('$repository/.ruddr/pages/Lands.html').exists(),
               ),
               (AgentErrorKind.invalid, false),
             );
@@ -182,7 +200,7 @@ void main() {
     );
 
     group(
-      'Given a coordinator in the git repository "app" with lands.html from page new,',
+      'Given a coordinator in the git repository "app" with .ruddr/pages/lands.html from page new,',
       () {
         late DecisionWorld world;
         late String repository;
@@ -202,7 +220,7 @@ void main() {
           setUpAll(() async {
             line = await world.pages.open(
               coordinator.token,
-              file: '$repository/lands.html',
+              file: '$repository/.ruddr/pages/lands.html',
               topic: 'lands',
             );
             final row = (await world.pageRowsOf(coordinator)).single;
@@ -217,12 +235,12 @@ void main() {
           );
 
           test(
-            'then v1 keeps lands.html alone, with no copy of the kit and nothing missing.',
+            'then v1 keeps .ruddr/pages/lands.html alone, with no copy of the kit and nothing missing.',
             () {
               expect(
                 [version.files, version.missing],
                 [
-                  ['lands.html'],
+                  ['.ruddr/pages/lands.html'],
                   [],
                 ],
               );

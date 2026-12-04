@@ -21,6 +21,8 @@ import '../languages/languages.dart';
 import '../projects/project_feed.dart';
 import '../projects/project_pages.dart';
 import '../projects/project_service.dart';
+import '../projects/repositories.dart';
+import '../projects/ruddr_folder.dart';
 import '../pages/markdown_page.dart';
 import '../pages/page_pictures.dart';
 import '../kept_by_size.dart';

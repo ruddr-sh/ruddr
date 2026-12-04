@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../generated/protocol.dart';
 import '../projects/folder_work.dart';
+import '../projects/ruddr_folder.dart';
 import 'patch_apply.dart';
 
 /// What git said when a unit's patches didn't apply, or its worktree
@@ -19,7 +20,8 @@ final class ReviewWorktreeException implements Exception {
 /// The worktrees a unit is reviewed in (S79; design page 10, the handing
 /// on): `<repository>/.ruddr/review-<unit>`, inside the coordinator's main
 /// repository, where a Codex reviewer's sandbox writes too, and kept out of
-/// its status by the repository's `info/exclude`. Each review makes it, or
+/// its status by the repository's `info/exclude`, as a page's file in it
+/// is ([RuddrFolder.keepOutOfStatus]). Each review makes it, or
 /// resets it, detached at the coordinator's HEAD, and applies the unit's
 /// patches on it in order: the one it's built over first, then its own. A
 /// land's worktree, `land-<key>`, is made the same way at its branch's
@@ -45,7 +47,7 @@ final class ReviewWorktrees {
   Future<void> _last = Future.value();
 
   /// The folder that holds the review worktrees of [cwd]'s repository.
-  static const folder = '.ruddr';
+  static const folder = RuddrFolder.name;
 
   /// The commit [cwd]'s HEAD is at.
   ///
@@ -292,7 +294,7 @@ final class ReviewWorktrees {
     bool index = false,
   }) async {
     final (:repository, :common) = await _repositoryOf(cwd);
-    await _exclude(common);
+    await RuddrFolder.keepOutOfStatus(common);
     final path = '$repository/$folder/$name';
     if (await Directory(path).exists()) {
       for (final args in [
@@ -392,19 +394,6 @@ final class ReviewWorktrees {
     }
     final path = (common.stdout as String).trim();
     return (repository: Directory(path).parent.path, common: path);
-  }
-
-  /// Keeps [folder] out of the status of the repository whose common git
-  /// folder is [common], in its `info/exclude`.
-  Future<void> _exclude(String common) async {
-    const line = '/$folder/';
-    final exclude = File('$common/info/exclude');
-    final text = await exclude.exists() ? await exclude.readAsString() : '';
-    if (text.split('\n').contains(line)) return;
-    await exclude.parent.create(recursive: true);
-    await exclude.writeAsString(
-      '${text.isEmpty || text.endsWith('\n') ? text : '$text\n'}$line\n',
-    );
   }
 
   /// [run], once git's work before it ended, counted in [cwd] as [what]

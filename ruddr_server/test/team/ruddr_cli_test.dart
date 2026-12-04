@@ -1798,7 +1798,7 @@ void main() {
 
       test(
         'when its agent runs `page new lands` in its folder, '
-        'then it prints the path of lands.html in its folder, and exits 0 (S208).',
+        'then it prints the path of lands.html in the repository\'s .ruddr/pages/, and exits 0 (S208, S305).',
         () async {
           final started = await ruddr(
             ['page', 'new', 'lands'],
@@ -1808,7 +1808,7 @@ void main() {
 
           expect(
             (started.stdout, started.exitCode),
-            ('$repository/lands.html\n', 0),
+            ('$repository/.ruddr/pages/lands.html\n', 0),
           );
         },
       );
