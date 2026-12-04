@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/executables.dart' show writeExecutable;
 import 'support/land_gates.dart';
 import 'support/land_pool.dart';
 import 'support/stand_in_hosts.dart';
@@ -277,9 +278,10 @@ projects:
           setUpAll(() async {
             hosts = await StandInHosts.make();
             home = await hosts.host('mac-host', load: '3.50', free: 6000);
-            final mark = File('$home/mark.sh');
-            await mark.writeAsString('#!/bin/sh\ntouch "$home/mark.txt"\n');
-            await Process.run('chmod', ['+x', mark.path]);
+            writeExecutable(
+              '$home/mark.sh',
+              '#!/bin/sh\ntouch "$home/mark.txt"\n',
+            );
             pool = await LandPool.start(
               sessionBuilder,
               landSsh: hosts.ssh,

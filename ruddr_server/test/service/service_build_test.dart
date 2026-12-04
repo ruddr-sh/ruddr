@@ -9,6 +9,8 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 
+import '../support/executables.dart' show writeExecutable;
+
 /// The real `tool/install_service.sh` from this checkout, building the
 /// server's bundle for production and installing it into scratch XDG folders
 /// with fakes for `systemctl` and `loginctl`, and a stand-in for hc, which
@@ -28,20 +30,21 @@ void main() {
       root = await Directory.systemTemp.createTemp('service.');
       addTearDown(() => root.delete(recursive: true));
       final bin = await Directory('${root.path}/bin').create();
-      final systemctl = File('${bin.path}/systemctl');
-      await systemctl.writeAsString('#!/bin/sh\nexit 0\n');
-      await Process.run('chmod', ['755', systemctl.path]);
+      final systemctl = writeExecutable(
+        '${bin.path}/systemctl',
+        '#!/bin/sh\nexit 0\n',
+      );
       // Lingering, as the install asks, is on already: it turns none on.
-      final loginctl = File('${bin.path}/loginctl');
-      await loginctl.writeAsString('#!/bin/sh\necho yes\n');
-      await Process.run('chmod', ['755', loginctl.path]);
+      final loginctl = writeExecutable(
+        '${bin.path}/loginctl',
+        '#!/bin/sh\necho yes\n',
+      );
       // hc, as the install's check finds it, logs what it's asked to do,
       // whatever environment it runs in.
-      hc = File('${bin.path}/hc');
-      await hc.writeAsString(
+      hc = writeExecutable(
+        '${bin.path}/hc',
         "#!/bin/sh\nprintf '%s\\n' \"\$*\" >> '${root.path}/hc.log'\n",
       );
-      await Process.run('chmod', ['755', hc.path]);
       final installed = await Process.run(
         'tool/install_service.sh',
         [],

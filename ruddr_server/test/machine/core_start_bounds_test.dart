@@ -5,6 +5,7 @@ import 'package:ruddr_server/src/machine/core_start.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
+import '../support/executables.dart' show writeExecutable;
 import 'support/core_starts.dart';
 import 'support/scratch_session.dart';
 
@@ -25,8 +26,7 @@ void main() {
         session = await ScratchSession.make();
         addTearDown(session.stop);
         final ours = await Directory('${session.root}/server-path').create();
-        await File('${ours.path}/busctl').writeAsString('#!/bin/sh\nexit 0\n');
-        await Process.run('chmod', ['755', '${ours.path}/busctl']);
+        writeExecutable('${ours.path}/busctl', '#!/bin/sh\nexit 0\n');
         start = CoreStart(
           script: shippedStart,
           hc: ScratchSession.hc,
@@ -86,10 +86,7 @@ void main() {
         session = await ScratchSession.make();
         addTearDown(session.stop);
         final ours = await Directory('${session.root}/server-path').create();
-        await File(
-          '${ours.path}/uname',
-        ).writeAsString('#!/bin/sh\necho Darwin\n');
-        await Process.run('chmod', ['755', '${ours.path}/uname']);
+        writeExecutable('${ours.path}/uname', '#!/bin/sh\necho Darwin\n');
         start = CoreStart(
           script: shippedStart,
           hc: ScratchSession.hc,
@@ -138,14 +135,13 @@ void main() {
         final made = await Process.run('mkfifo', [gate]);
         if (made.exitCode != 0) throw StateError('${made.stderr}');
         helper = File('${folder.path}/helper.pid');
-        final script = File('${folder.path}/start-core.sh');
-        await script.writeAsString(
+        final script = writeExecutable(
+          '${folder.path}/start-core.sh',
           '#!/bin/sh\n'
-          "cat '$gate' &\n"
-          "printf '%s\\n' \"\$!\" > '${helper.path}'\n"
-          'wait\n',
+              "cat '$gate' &\n"
+              "printf '%s\\n' \"\$!\" > '${helper.path}'\n"
+              'wait\n',
         );
-        await Process.run('chmod', ['755', script.path]);
         // The helper reads the gate until a writer comes: one that opens it
         // and goes lets it end; one still reading it then is stopped by its
         // pid.
@@ -219,28 +215,23 @@ void main() {
         final gate = '$root/gate';
         final made = await Process.run('mkfifo', [gate]);
         if (made.exitCode != 0) throw StateError('${made.stderr}');
-        await File('$root/busctl').writeAsString('#!/bin/sh\nexit 0\n');
+        writeExecutable('$root/busctl', '#!/bin/sh\nexit 0\n');
         // Your login shell, as sh: your profile puts the fakes first.
-        final login = File('$root/login');
-        await login.writeAsString(
+        final login = writeExecutable(
+          '$root/login',
           '#!/bin/sh\n'
-          "export PATH='$root:/usr/bin:/bin'\n"
-          'shift\n'
-          'exec /bin/sh "\$@"\n',
+              "export PATH='$root:/usr/bin:/bin'\n"
+              'shift\n'
+              'exec /bin/sh "\$@"\n',
         );
         pid = File('$root/hc.pid');
         hc = '$root/fake-hc';
-        await File(hc).writeAsString(
+        writeExecutable(
+          hc,
           '#!/bin/sh\n'
           "printf '%s\\n' \"\$\$\" > '${pid.path}'\n"
           "IFS= read -r go < '$gate'\n",
         );
-        await Process.run('chmod', [
-          '755',
-          '$root/busctl',
-          login.path,
-          hc,
-        ]);
         // Its hc reads the gate until a writer comes: one that opens it and
         // goes lets it end; one still reading it then is stopped by its pid.
         addTearDown(() async {

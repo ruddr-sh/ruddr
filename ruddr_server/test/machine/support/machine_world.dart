@@ -21,6 +21,7 @@ import '../../agents/support/fake_terminals.dart';
 import '../../agents/support/timer_gate.dart';
 import '../../hc/support/fake_core.dart';
 import '../../hc/support/waits.dart';
+import '../../support/executables.dart' show writeExecutable;
 
 const gib = 1024 * 1024 * 1024;
 const mib = 1024 * 1024;
@@ -581,11 +582,7 @@ bool get windowsPowerShell => File(MachineService.powershell).existsSync();
 /// at [drive] ([WslDistro.powershellOn]): a shell script running [script]
 /// whatever it is given, as the loop's command runs it.
 Future<void> powershellStandIn(String drive, String script) async {
-  final file = File(WslDistro.powershellOn(drive));
-  await file.parent.create(recursive: true);
-  await file.writeAsString('#!/bin/sh\n$script\n');
-  final made = await Process.run('chmod', ['+x', file.path]);
-  if (made.exitCode != 0) throw StateError('${made.stderr}');
+  writeExecutable(WslDistro.powershellOn(drive), '#!/bin/sh\n$script\n');
 }
 
 /// What Windows' PowerShell writes to `$out`, a string of its own, running

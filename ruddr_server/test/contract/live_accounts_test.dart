@@ -4,6 +4,7 @@ import 'package:test/test.dart';
 
 import '../../tool/live/accounts.dart';
 import '../../tool/live/agents.dart';
+import '../support/executables.dart' show writeExecutable;
 
 /// A live run's account reads of Antigravity (S259, round 2): every agy
 /// the run starts runs in a home whose update it checked just now, as
@@ -19,22 +20,20 @@ void main() {
       final scratch = await Directory.systemTemp.createTemp('live-accounts.');
       addTearDown(() => scratch.delete(recursive: true));
       final noted = '${scratch.path}/noted';
-      final agy = File('${scratch.path}/bin/agy');
-      await agy.create(recursive: true);
-      await agy.writeAsString(
+      final agy = writeExecutable(
+        '${scratch.path}/bin/agy',
         '#!/bin/sh\n'
-        'if [ -f "\$HOME/.gemini/antigravity-cli/last_check.timestamp" ]; then\n'
-        '  echo checked >> \'$noted\'\n'
-        'else\n'
-        '  echo unchecked >> \'$noted\'\n'
-        'fi\n'
-        'if [ "\$1" = models ]; then\n'
-        '  printf \'gemini-4-hydrogen-low\\tHydrogen (low)\\n\'\n'
-        '  exit 0\n'
-        'fi\n'
-        'echo \'{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[]}}}\'\n',
+            'if [ -f "\$HOME/.gemini/antigravity-cli/last_check.timestamp" ]; then\n'
+            '  echo checked >> \'$noted\'\n'
+            'else\n'
+            '  echo unchecked >> \'$noted\'\n'
+            'fi\n'
+            'if [ "\$1" = models ]; then\n'
+            '  printf \'gemini-4-hydrogen-low\\tHydrogen (low)\\n\'\n'
+            '  exit 0\n'
+            'fi\n'
+            'echo \'{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[]}}}\'\n',
       );
-      await Process.run('chmod', ['+x', agy.path]);
       final home = '${scratch.path}/logged-in';
       antigravityChecked(home);
 

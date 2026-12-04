@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import '../../support/executables.dart' show writeExecutable;
+
 /// Writes `claude` into [folder]'s `bin`, a stand-in of Claude at its own
 /// trust dialog (S226, S234, S246), and returns its path. It answers
 /// `--version` with [version]; any other run reports itself blocked on a
@@ -25,12 +27,10 @@ Future<String> trustClaude(
   await drawn.writeAsString(
     screen.replaceAll(drawnIn, '@FOLDER@').replaceAll('\n', '\r\n'),
   );
-  final claude = File('$folder/bin/claude');
-  await claude.create(recursive: true);
   // Its options are the lines of the block its pointer is in, each
   // without its pointer and indent, and its pointer's line is where it
   // starts.
-  await claude.writeAsString('''
+  final claude = writeExecutable('$folder/bin/claude', '''
 #!/bin/sh
 [ "\$1" = --version ] && echo "$version (Claude Code)" && exit 0
 echo "\$PWD" >> '$folder/ran'
@@ -65,6 +65,5 @@ echo "\$chosen" >> '$folder/chosen'
 printf '\\033]7501;state=idle:app=claude\\007'
 exec cat >/dev/null
 ''');
-  await Process.run('chmod', ['+x', claude.path]);
   return claude.path;
 }

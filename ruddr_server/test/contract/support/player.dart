@@ -5,6 +5,7 @@ import 'package:hc_client/testing.dart' show ScratchCore;
 import 'package:ruddr_server/src/transcripts/session_starts.dart';
 
 import '../../agents/support/fake_terminals.dart';
+import '../../support/executables.dart' show writeExecutable;
 import 'kit.dart';
 
 /// The one player every agent's recordings play through (S179;
@@ -269,16 +270,13 @@ final class Player {
     String name,
     String recording,
   ) async {
-    final file = File('$folder/$name');
-    await file.writeAsString(
+    return writeExecutable(
+      '$folder/$name',
       '#!/bin/sh\n'
-      'exec \'${Platform.resolvedExecutable}\' '
-      '\'${Directory.current.path}/test/contract/support/play_terminal.dart\' '
-      '\'${kit.path(recording)}\' "\$@"\n',
-    );
-    final made = await Process.run('chmod', ['+x', file.path]);
-    if (made.exitCode != 0) throw StateError('chmod: ${made.stderr}');
-    return file.path;
+          'exec \'${Platform.resolvedExecutable}\' '
+          '\'${Directory.current.path}/test/contract/support/play_terminal.dart\' '
+          '\'${kit.path(recording)}\' "\$@"\n',
+    ).path;
   }
 
   /// [program] as a program of its own in [folder], named [name], for a
@@ -289,14 +287,11 @@ final class Player {
     String recording, {
     String? notes,
   }) async {
-    final file = File('$folder/$name');
-    await file.writeAsString(
+    return writeExecutable(
+      '$folder/$name',
       '#!/bin/sh\n'
-      'exec ${[for (final word in program(recording, notes: notes)) "'$word'"].join(' ')}\n',
-    );
-    final made = await Process.run('chmod', ['+x', file.path]);
-    if (made.exitCode != 0) throw StateError('chmod: ${made.stderr}');
-    return file.path;
+          'exec ${[for (final word in program(recording, notes: notes)) "'$word'"].join(' ')}\n',
+    ).path;
   }
 
   /// The agent's CLI [name] on [core]'s login shells' PATH, played from

@@ -12,6 +12,7 @@ import 'hc/support/waits.dart';
 import 'support/server_process.dart';
 import 'support/tools_here.dart';
 import 'reviews/support/review_repos.dart';
+import 'support/executables.dart' show copyExecutable;
 import 'team/support/team_support.dart';
 
 void main() {
@@ -319,8 +320,7 @@ class StartedServer {
       if (hooks.isNotEmpty) {
         await Directory('${directory.path}/hooks').create();
         for (final MapEntry(key: name, value: source) in hooks.entries) {
-          await File(source).copy('${directory.path}/hooks/$name');
-          await Process.run('chmod', ['755', '${directory.path}/hooks/$name']);
+          copyExecutable(source, '${directory.path}/hooks/$name');
         }
       }
 

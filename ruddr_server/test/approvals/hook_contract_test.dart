@@ -9,6 +9,7 @@ import 'package:test/test.dart';
 
 import '../cursor/support/hook_run.dart' show macSystem;
 import '../hc/support/waits.dart';
+import '../support/executables.dart' show copyExecutable, writeExecutable;
 
 void main() {
   group(
@@ -587,12 +588,11 @@ class HookHarness {
     final hooks = await Directory(
       "${root.path}/hooks with spaces and 'quotes'",
     ).create();
-    final script = await File(
-      'hooks/on-permission.sh',
-    ).copy('${hooks.path}/on-permission.sh');
-    final sessionScript = await File(
+    copyExecutable('hooks/on-permission.sh', '${hooks.path}/on-permission.sh');
+    copyExecutable(
       'hooks/on-session-start.sh',
-    ).copy('${hooks.path}/on-session-start.sh');
+      '${hooks.path}/on-session-start.sh',
+    );
     await File('hooks/json.sh').copy('${hooks.path}/json.sh');
     final settings =
         jsonDecode(await File('hooks/claude-settings.json').readAsString())
@@ -604,8 +604,7 @@ class HookHarness {
         (settings['hooks']['SessionStart'][0]['hooks'][0] as Map)
             .cast<String, dynamic>();
     final bin = await Directory('${root.path}/bin').create();
-    final fake = File('${bin.path}/fake');
-    await fake.writeAsString(r'''#!/usr/bin/python3
+    final fake = writeExecutable('${bin.path}/fake', r'''#!/usr/bin/python3
 import json
 import os
 from pathlib import Path
@@ -654,12 +653,6 @@ else:
         print(json.dumps({'labels': labels}))
     file.write_text(json.dumps(labels))
 ''');
-    await Process.run('/bin/chmod', [
-      '+x',
-      script.path,
-      sessionScript.path,
-      fake.path,
-    ]);
     for (final name in ['hc', 'date', 'sleep']) {
       await Link('${bin.path}/$name').create(fake.path);
     }

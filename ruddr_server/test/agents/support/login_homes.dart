@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../../support/executables.dart' show writeExecutable;
+
 /// The full path of the shell [name], as `command -v` finds it on this
 /// machine; null where it isn't installed.
 String? installedShell(String name) {
@@ -193,8 +195,6 @@ final class LoginHome {
   ].join('\n');
 
   static Future<void> _write(String path, String text) async {
-    await File(path).create(recursive: true);
-    await File(path).writeAsString(text);
-    await Process.run('/bin/chmod', ['+x', path]);
+    writeExecutable(path, text);
   }
 }

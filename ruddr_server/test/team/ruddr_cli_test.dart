@@ -13,6 +13,7 @@ import '../decisions/support/ask_hook.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../server_start_test.dart' show StartedServer;
+import '../support/executables.dart' show writeExecutable;
 import 'support/team_support.dart' show gitRepository;
 
 /// Where the live app's window goes: options A, the recommendation, and B.
@@ -1223,13 +1224,13 @@ void main() {
         final folder = await Directory.systemTemp.createTemp('status-line.');
         addTearDown(() => folder.delete(recursive: true));
         cli = '${folder.path}/ruddr';
-        await File(cli).writeAsString(
+        writeExecutable(
+          cli,
           '#!/bin/sh\n'
           'exec ${Platform.resolvedExecutable} '
           '--packages=$client/.dart_tool/package_config.json '
           '$client/bin/ruddr.dart "\$@"\n',
         );
-        await Process.run('/bin/chmod', ['+x', cli]);
       });
 
       group(

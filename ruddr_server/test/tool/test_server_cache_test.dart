@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
+import '../support/executables.dart' show writeExecutable;
 
 void main() {
   late _Project project;
@@ -256,9 +257,7 @@ class _Project {
   }
 
   Future<void> _executable(String path, String content) async {
-    await file(path).writeAsString(content);
-    final result = await Process.run('chmod', ['755', file(path).path]);
-    if (result.exitCode != 0) throw StateError('${result.stderr}');
+    writeExecutable(file(path).path, content);
   }
 
   Future<void> source(String value) =>

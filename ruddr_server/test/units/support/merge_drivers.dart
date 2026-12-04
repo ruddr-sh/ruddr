@@ -4,6 +4,7 @@ import 'package:ruddr_server/src/machine/this_machine.dart';
 
 import '../../chats/support/chat_world.dart' show scratchGit;
 import '../../machine/support/scratch_machine.dart';
+import '../../support/executables.dart' show writeExecutable;
 
 /// What a land's git runs with of the machine's (S303;
 /// ThisMachine.toolEnvironment), as the server finds it in a scratch
@@ -58,10 +59,7 @@ mv "$2.left" "$2"
 ''');
 
 Future<void> _program(String path, String script) async {
-  await File(path).create(recursive: true);
-  await File(path).writeAsString(script);
-  final made = await Process.run('chmod', ['755', path]);
-  if (made.exitCode != 0) throw StateError('${made.stderr}');
+  writeExecutable(path, script);
 }
 
 /// Merges the files of [repository] that [files] matches, as `*` or

@@ -8,6 +8,7 @@ import '../chats/support/pause_world.dart';
 import '../cursor/support/hook_run.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/executables.dart' show copyExecutable, writeExecutable;
 
 /// An agent the server launched before S268 takes its new SessionStart
 /// hook with no restart (SPEC §8.6): its launch's settings run the hook
@@ -33,13 +34,12 @@ void main() {
             await File(
               'hooks/claude-settings.json',
             ).copy('${hooks.path}/claude-settings.json');
-            final before = File('${hooks.path}/on-session-start.sh');
-            await before.writeAsString(
+            writeExecutable(
+              '${hooks.path}/on-session-start.sh',
               '#!/bin/sh\n'
-              'cat >/dev/null\n'
-              'hc label "\$HC_TERMINAL_ID" ruddr.before-s268=1\n',
+                  'cat >/dev/null\n'
+                  'hc label "\$HC_TERMINAL_ID" ruddr.before-s268=1\n',
             );
-            await Process.run('/bin/chmod', ['+x', before.path]);
             world = await PauseWorld.start(builder, hooksDirectory: hooks.path);
             agent = await world.launch();
             environment = [
@@ -60,8 +60,10 @@ void main() {
 
               setUpAll(() async {
                 for (final name in ['on-session-start.sh', 'json.sh']) {
-                  final next = File('${hooks.path}/$name.next');
-                  await File('hooks/$name').copy(next.path);
+                  final next = copyExecutable(
+                    'hooks/$name',
+                    '${hooks.path}/$name.next',
+                  );
                   await next.rename('${hooks.path}/$name');
                 }
                 final run = await HookRun.create(asOnAMac: true);

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
+import '../support/executables.dart' show writeExecutable;
 import 'support/kit.dart';
 import 'support/trust_claude.dart';
 
@@ -24,14 +25,12 @@ void main() {
       '${scratch.path}/kits',
     ]);
     if (copied.exitCode != 0) throw StateError('cp: ${copied.stderr}');
-    final claude = File('${scratch.path}/bin/claude');
-    await claude.create(recursive: true);
-    await claude.writeAsString(
+    writeExecutable(
+      '${scratch.path}/bin/claude',
       '#!/bin/sh\n'
-      '[ "\$1" = --version ] && echo "$version (Claude Code)" && exit 0\n'
-      'exit 1\n',
+          '[ "\$1" = --version ] && echo "$version (Claude Code)" && exit 0\n'
+          'exit 1\n',
     );
-    await Process.run('chmod', ['+x', claude.path]);
     return Directory('${scratch.path}/kits');
   }
 

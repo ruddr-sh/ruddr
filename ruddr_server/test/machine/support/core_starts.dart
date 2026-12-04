@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../../server_start_test.dart' show StartedServer;
+import '../../support/executables.dart' show writeExecutable;
 import 'scratch_session.dart';
 
 /// The start of hc's core as it ships, `hooks/start-core.sh`.
@@ -10,11 +11,11 @@ String get shippedStart => '${Directory.current.path}/hooks/start-core.sh';
 /// with `--without-unit` (S232): a test's scratch core, which no systemd
 /// user manager serves, is started anyway. The server never passes it.
 Future<String> startWithoutUnit(String path) async {
-  await File(path).writeAsString(
+  writeExecutable(
+    path,
     '#!/bin/sh\n'
     "exec '$shippedStart' --without-unit \"\$@\"\n",
   );
-  await Process.run('chmod', ['755', path]);
   return path;
 }
 

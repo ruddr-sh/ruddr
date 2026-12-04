@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/executables.dart' show writeExecutable;
 import '../team/support/team_support.dart';
 import 'support/found_world.dart';
 
@@ -402,12 +403,11 @@ Future<({String path, File calls})> _notingGit() async {
   final folder = await Directory.systemTemp.createTemp('git.');
   addTearDown(() => folder.delete(recursive: true));
   final calls = File('${folder.path}/calls');
-  final git = File('${folder.path}/git');
-  await git.writeAsString(
+  final git = writeExecutable(
+    '${folder.path}/git',
     '#!/bin/sh\n'
-    'printf \'%s %s\\n\' "\$2" "\$3" >> \'${calls.path}\'\n'
-    'exec git "\$@"\n',
+        'printf \'%s %s\\n\' "\$2" "\$3" >> \'${calls.path}\'\n'
+        'exec git "\$@"\n',
   );
-  await Process.run('chmod', ['+x', git.path]);
   return (path: git.path, calls: calls);
 }

@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../languages/support/fake_languages.dart';
 import '../reviews/support/review_repos.dart';
+import '../support/executables.dart' show writeExecutable;
 import '../team/support/team_support.dart';
 import 'support/files_world.dart';
 
@@ -206,9 +207,6 @@ void main() {
 
 /// A program at [path] holding [script], its folders made; its path.
 Future<String> _program(String path, String script) async {
-  await File(path).create(recursive: true);
-  await File(path).writeAsString(script);
-  final made = await Process.run('chmod', ['755', path]);
-  if (made.exitCode != 0) throw StateError('${made.stderr}');
+  writeExecutable(path, script);
   return path;
 }

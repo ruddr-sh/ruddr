@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/executables.dart' show writeExecutable;
 import '../team/support/team_support.dart';
 import 'support/land_gates.dart';
 import 'support/unit_world.dart';
@@ -1228,18 +1229,16 @@ projects:
 
           setUpAll(() async {
             gate = await gatedFolder();
-            final git = File('$gate/git');
-            await git.writeAsString(
+            final git = writeExecutable(
+              '$gate/git',
               '#!/bin/sh\n'
-              'case " \$* " in *"/.ruddr/land-"*" diff --cached --name-only --no-renames "*)\n'
-              '  if [ ! -e $gate/held ]; then\n'
-              '    touch $gate/held; read go < $gate/gate\n'
-              '  fi;;\n'
-              'esac\n'
-              'exec git "\$@"\n',
+                  'case " \$* " in *"/.ruddr/land-"*" diff --cached --name-only --no-renames "*)\n'
+                  '  if [ ! -e $gate/held ]; then\n'
+                  '    touch $gate/held; read go < $gate/gate\n'
+                  '  fi;;\n'
+                  'esac\n'
+                  'exec git "\$@"\n',
             );
-            final made = await Process.run('chmod', ['+x', git.path]);
-            if (made.exitCode != 0) throw StateError('${made.stderr}');
             world = await UnitWorld.start(
               sessionBuilder,
               team: quietTeam,

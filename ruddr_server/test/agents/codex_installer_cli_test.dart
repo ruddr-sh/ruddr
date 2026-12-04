@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/codex/codex_hooks.dart';
 import 'package:test/test.dart';
 
+import '../support/executables.dart' show copyExecutable, writeExecutable;
 import '../support/installer_run.dart' show filesIn;
 import '../support/server_process.dart' show compiledServer;
 
@@ -492,11 +493,10 @@ const _sessionStart =
 /// `$HOME/input.json` and prints [says].
 Future<void> _writeHook(String folder, String says) async {
   await Directory(folder).create(recursive: true);
-  final hook = File('$folder/on-session-start.sh');
-  await hook.writeAsString(
+  writeExecutable(
+    '$folder/on-session-start.sh',
     '#!/bin/sh\ncat > "\$HOME/input.json"\nprintf \'%s\\n\' "$says"\n',
   );
-  await Process.run('/bin/chmod', ['+x', hook.path]);
 }
 
 typedef _Run = ({int exitCode, String stdout, String stderr});
@@ -523,7 +523,8 @@ Future<_Run> _runHook(String command, Map<String, String> environment) async {
 
 /// The installer of this checkout, compiled once for the tests that run it
 /// (S306; [compiledServer]), its bundle copied into the checkout's folder
-/// [app]: its executable's path there.
+/// [app] by a child, never run while it's written (S329;
+/// [copyExecutable]): its executable's path there.
 Future<String> _installerIn(String app) async {
   final executable = await compiledServer(
     target: 'bin/install_codex_hooks.dart',
@@ -533,10 +534,9 @@ Future<String> _installerIn(String app) async {
   for (final folder in ['bin', 'lib']) {
     final from = Directory('$bundle/$folder');
     if (!await from.exists()) continue;
-    await Directory('$app/$folder').create(recursive: true);
     await for (final file in from.list()) {
       if (file is! File) continue;
-      await file.copy('$app/$folder/${file.uri.pathSegments.last}');
+      copyExecutable(file.path, '$app/$folder/${file.uri.pathSegments.last}');
     }
   }
   return '$app/bin/${executable.split('/').last}';
@@ -566,11 +566,10 @@ Future<ProcessResult> _install(
 /// starts, and does nothing else. Returns [folder].
 Future<String> _markingCodex(String folder) async {
   await Directory(folder).create(recursive: true);
-  final codex = File('$folder/codex');
-  await codex.writeAsString(
+  writeExecutable(
+    '$folder/codex',
     '#!/bin/sh\n: > "\$CODEX_HOME/codex-started"\n',
   );
-  await Process.run('/bin/chmod', ['+x', codex.path]);
   return folder;
 }
 
@@ -582,8 +581,7 @@ Future<String> _markingCodex(String folder) async {
 /// request in `writes.jsonl`. Returns [folder].
 Future<String> _fakeCodex(String folder) async {
   await Directory(folder).create(recursive: true);
-  final codex = File('$folder/codex');
-  await codex.writeAsString(r'''#!/usr/bin/python3
+  writeExecutable('$folder/codex', r'''#!/usr/bin/python3
 import json
 import os
 import re
@@ -642,7 +640,6 @@ for line in sys.stdin:
         continue
     print(json.dumps({'id': message['id'], 'result': result}), flush=True)
 ''');
-  await Process.run('/bin/chmod', ['+x', codex.path]);
   return folder;
 }
 

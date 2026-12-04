@@ -9,6 +9,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../machine/support/machine_world.dart';
 import '../machine/support/processes.dart';
 import '../projects/support/folders.dart';
+import '../support/executables.dart' show writeExecutable;
 import '../team/support/team_support.dart';
 import 'support/unit_world.dart';
 
@@ -42,11 +43,10 @@ void main() {
           scripts = await scratchFolder('land');
           final gate = await Process.run('mkfifo', ['$scripts/gate']);
           if (gate.exitCode != 0) throw StateError('${gate.stderr}');
-          final flutter = File('$scripts/flutter');
-          await flutter.writeAsString(
+          writeExecutable(
+            '$scripts/flutter',
             '#!/bin/sh\ntouch "$scripts/started"\nread go < "$scripts/gate"\n',
           );
-          await Process.run('chmod', ['+x', flutter.path]);
           await File(world.teamYaml).writeAsString('''
 $quietTeam
 projects:

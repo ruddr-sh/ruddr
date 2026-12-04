@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../hc/support/waits.dart';
+import 'executables.dart' show writeExecutable;
 
 /// The server the tests run as a process: one executable compiled from the
 /// current sources by `tool/test_server.sh`, reused by every test until the
@@ -236,14 +237,14 @@ Future<ShellStart> startToShell(
   final shell = File('$directory/login-shell');
   final written = File('$directory/login-shell.env');
   final pid = File('$directory/login-shell.pid');
-  await shell.writeAsString(
+  writeExecutable(
+    shell.path,
     '#!/bin/sh\n'
     'echo \$\$ > "${pid.path}"\n'
     'env > "${written.path}.part"\n'
     'mv "${written.path}.part" "${written.path}"\n'
     'exec sleep 60\n',
   );
-  await Process.run('chmod', ['+x', shell.path]);
   final started = await Process.start(
     server,
     arguments,

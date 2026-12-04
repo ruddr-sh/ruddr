@@ -6,6 +6,8 @@ import 'package:crypto/crypto.dart';
 import 'package:ruddr_server/src/github/github_client.dart';
 import 'package:test/test.dart';
 
+import '../../support/executables.dart' show writeExecutable;
+
 /// A request the fake GitHub got: its method, its path with its query, its
 /// headers, their names in lower case, and its body as it came.
 typedef GitHubRequest = ({
@@ -671,9 +673,7 @@ final class FakeGh {
     final folder = await Directory.systemTemp.createTemp('fake-gh.');
     addTearDown(() => folder.delete(recursive: true));
     final gh = FakeGh._(folder.path);
-    await File(gh.path).writeAsString(_script);
-    final chmod = await Process.run('chmod', ['755', gh.path]);
-    if (chmod.exitCode != 0) throw StateError('chmod: ${chmod.stderr}');
+    writeExecutable(gh.path, _script);
     await gh.setToken(token);
     return gh;
   }

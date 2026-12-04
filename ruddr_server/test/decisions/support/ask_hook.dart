@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import '../../cursor/support/hook_run.dart' show macSystem;
+import '../../support/executables.dart' show copyExecutable, writeExecutable;
 
 /// One call of `ruddr` the hook made: its arguments, what it piped in, and
 /// the token it carried.
@@ -78,28 +79,19 @@ sys.exit($exitCode)
     final root = await Directory.systemTemp.createTemp('ask-hook.');
     addTearDown(() => root.delete(recursive: true));
     final hooks = await Directory('${root.path}/hooks with spaces').create();
-    for (final name in [
-      'claude-settings.json',
-      'on-ask.sh',
-      'on-artifact.sh',
-      'json.sh',
-      'cli.sh',
-    ]) {
+    for (final name in ['claude-settings.json', 'json.sh', 'cli.sh']) {
       await File('hooks/$name').copy('${hooks.path}/$name');
     }
-    await Process.run('/bin/chmod', [
-      '+x',
-      '${hooks.path}/on-ask.sh',
-      '${hooks.path}/on-artifact.sh',
-    ]);
+    for (final name in ['on-ask.sh', 'on-artifact.sh']) {
+      copyExecutable('hooks/$name', '${hooks.path}/$name');
+    }
     await Directory('${root.path}/bin').create();
     await macSystem('${root.path}/system');
     return AskHook._(root.path, hooks.path);
   }
 
   Future<void> _writeCli(String script) async {
-    await File('$root/bin/ruddr').writeAsString(script);
-    await Process.run('/bin/chmod', ['+x', '$root/bin/ruddr']);
+    writeExecutable('$root/bin/ruddr', script);
   }
 
   /// The PreToolUse entries of the settings at [settings], else of the

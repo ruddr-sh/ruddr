@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../../support/executables.dart' show writeExecutable;
+
 /// A stand-in for Orca's CLI, as `orca worktree list --json` answers:
 /// [worktrees], each a folder as Orca names it and its display name, as
 /// its linked worktrees, and [mains] as main ones, their repositories' own
@@ -113,9 +115,5 @@ Future<String> _folder(String? folder) async {
 
 /// An executable `orca` in [folder] that runs [body].
 Future<String> _script(String folder, String body) async {
-  final orca = File('$folder/orca');
-  await orca.writeAsString('#!/bin/sh\n$body\n');
-  final made = await Process.run('chmod', ['+x', orca.path]);
-  if (made.exitCode != 0) throw StateError('${made.stderr}');
-  return orca.path;
+  return writeExecutable('$folder/orca', '#!/bin/sh\n$body\n').path;
 }

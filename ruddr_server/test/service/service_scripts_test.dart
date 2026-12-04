@@ -6,6 +6,7 @@ import 'package:ruddr_server/src/machine/this_machine.dart';
 import 'package:test/test.dart';
 
 import '../backups/support/backup_world.dart' show makeDatabase, rowsOf;
+import '../support/executables.dart' show copyExecutable, writeExecutable;
 
 /// tool/build_bundle.sh, tool/install.sh and tool/uninstall.sh (S138), and
 /// tool/install_service.sh and tool/remove_service.sh, the developer's way
@@ -2596,12 +2597,12 @@ fi
           folder: () async => '${scripts.root}/backups',
           now: () => DateTime.utc(2026, 11, 23, 10),
         ).take())!;
-        await File('${scripts.root}/fakes/mv').writeAsString(
+        writeExecutable(
+          '${scripts.root}/fakes/mv',
           '#!/bin/sh\n'
-          'if [ "\$1" = "${scripts.serviceDir}/ruddr.db" ]; then exit 1; fi\n'
-          'exec /bin/mv "\$@"\n',
+              'if [ "\$1" = "${scripts.serviceDir}/ruddr.db" ]; then exit 1; fi\n'
+              'exec /bin/mv "\$@"\n',
         );
-        await Process.run('chmod', ['755', '${scripts.root}/fakes/mv']);
         scripts.clearCalls();
       });
 
@@ -2688,12 +2689,12 @@ fi
           now: () => DateTime.utc(2026, 11, 23, 10),
         ).take())!;
         unreachable = '${scripts.root}/fakes/systemctl without bus';
-        await File(unreachable).writeAsString(
+        writeExecutable(
+          unreachable,
           '#!/bin/sh\n'
           'echo "Failed to connect to bus: No medium found" >&2\n'
           'exit 1\n',
         );
-        await Process.run('chmod', ['755', unreachable]);
       });
 
       group('when the restore.sh beside the database is run with the backup,', () {
@@ -3772,8 +3773,7 @@ final class _Scripts {
       'remove_service.sh',
       'cursor_sdk.sh',
     ]) {
-      await File('tool/$script').copy('$source/tool/$script');
-      await Process.run('chmod', ['755', '$source/tool/$script']);
+      copyExecutable('tool/$script', '$source/tool/$script');
     }
     await File(
       'config/production.yaml',
@@ -3789,13 +3789,9 @@ final class _Scripts {
     await File(
       '$source/hooks/claude-settings.json',
     ).writeAsString('{"hooks": {}}\n');
-    await File(
-      '$source/hooks/on-permission.sh',
-    ).writeAsString('#!/bin/sh\nexit 0\n');
-    await Process.run('chmod', ['755', '$source/hooks/on-permission.sh']);
+    writeExecutable('$source/hooks/on-permission.sh', '#!/bin/sh\nexit 0\n');
     // The start of hc's core the install runs (S232), as it ships.
-    await File('hooks/start-core.sh').copy('$source/hooks/start-core.sh');
-    await Process.run('chmod', ['755', '$source/hooks/start-core.sh']);
+    copyExecutable('hooks/start-core.sh', '$source/hooks/start-core.sh');
     // Cursor's reader and the lock of the SDK it runs on, which the fake
     // npm installs as `npm ci` does.
     await File('$source/cursor/reader.mjs').writeAsString('// reads\n');
@@ -4231,11 +4227,10 @@ exit 1
 
   /// Puts the stand-in for [tool] in [programs], as its installer would.
   Future<void> has(String tool) async {
-    await Directory(programs).create(recursive: true);
-    await File(
+    copyExecutable(
       '$root/fakes/programs/${tool == 'hc' ? 'hc' : 'any'}',
-    ).copy('$programs/$tool');
-    await Process.run('chmod', ['755', '$programs/$tool']);
+      '$programs/$tool',
+    );
   }
 
   List<String> curlCalls() => _lines('$root/curl.log');
@@ -4428,8 +4423,7 @@ exec /usr/bin/cp "$@"
   }
 
   static Future<void> _script(String path, String text) async {
-    await File(path).writeAsString(text);
-    await Process.run('chmod', ['755', path]);
+    writeExecutable(path, text);
   }
 }
 

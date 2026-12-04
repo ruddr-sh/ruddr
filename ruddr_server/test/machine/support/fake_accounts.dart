@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../../support/executables.dart' show writeExecutable;
+
 /// The accounts' stand-in, which stays for the failures no live run can
 /// produce, and only for them (S179; test/contract/kits/README.md, What
 /// stays a stand-in): everything a live run can produce is a recording in
@@ -46,14 +48,11 @@ final class FakeAccounts {
   /// by its path, as `codex`: a script running [codex] with what it is
   /// given.
   Future<String> codexProgram() async {
-    final program = File('$folder/codex');
-    await program.writeAsString(
+    return writeExecutable(
+      '$folder/codex',
       '#!/bin/sh\n'
-      'exec ${[for (final word in codex) "'$word'"].join(' ')} "\$@"\n',
-    );
-    final made = await Process.run('chmod', ['+x', program.path]);
-    if (made.exitCode != 0) throw StateError('chmod: ${made.stderr}');
-    return program.path;
+          'exec ${[for (final word in codex) "'$word'"].join(' ')} "\$@"\n',
+    ).path;
   }
 
   /// Codex's account holds [rateLimits] and [resetsLeft] resets, for a

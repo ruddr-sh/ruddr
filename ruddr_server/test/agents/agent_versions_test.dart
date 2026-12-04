@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 import '../chats/support/fake_clock.dart';
 import '../chats/support/installed_programs.dart';
 import '../hc/support/waits.dart';
+import '../support/executables.dart' show writeExecutable;
 import '../transcripts/support/fixtures.dart';
 
 /// The versions of Claude Code and Codex installed (S147; agents.md, Onto a
@@ -406,8 +407,7 @@ Future<List<String>> _shellFinding(
     'claude': claude,
     'codex': codex,
   }.entries) {
-    final program = File('${folder.path}/$name')..writeAsStringSync(script);
-    await Process.run('chmod', ['+x', program.path]);
+    writeExecutable('${folder.path}/$name', script);
   }
   return ['/bin/sh', '-c', 'PATH="${folder.path}" exec "\$0" "\$@"'];
 }

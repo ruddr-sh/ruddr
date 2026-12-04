@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../../support/executables.dart' show writeExecutable;
 import 'cursor_kit.dart';
 
 /// The fake `hc` and `ruddr` of [HookRun] and the launch's
@@ -127,14 +128,13 @@ Future<void> cursorNodeIn(String folder, {bool readsNothing = false}) async {
       ? r'''case " $* " in *" --follow "*) printf '%s\n' "$@" > "$PROBE_ROOT/follower" ;; esac
     exit 0'''
       : "exec '$node' \"\$@\"";
-  final script = await File('$folder/node').writeAsString('''#!/bin/sh
+  writeExecutable('$folder/node', '''#!/bin/sh
 case " \$* " in
   *"/reader.mjs "*)
     $reader ;;
 esac
 exec '$node' --import '${clock.uri}' "\$@"
 ''');
-  await Process.run('/bin/chmod', ['+x', script.path]);
 }
 
 /// hc's events for terminal [terminal], as `hc events --json --terminal`
@@ -194,13 +194,9 @@ final class HookRun {
     final commands = '${root.path}/${commandsOnPath ? 'bin' : 'given'}';
     await Directory('${root.path}/bin').create();
     await Directory(commands).create(recursive: true);
-    final hc = File('$commands/hc');
-    await hc.writeAsString(fakeCommands);
-    final ruddr = File('$commands/ruddr');
-    await ruddr.writeAsString(fakeCommands);
-    final date = File('${root.path}/bin/date');
-    await date.writeAsString(asOnAMac ? macDate : fakeDate);
-    await Process.run('/bin/chmod', ['+x', hc.path, ruddr.path, date.path]);
+    writeExecutable('$commands/hc', fakeCommands);
+    writeExecutable('$commands/ruddr', fakeCommands);
+    writeExecutable('${root.path}/bin/date', asOnAMac ? macDate : fakeDate);
     if (asOnAMac) await macSystem('${root.path}/system');
     if (cursor) {
       final installed = await Directory(

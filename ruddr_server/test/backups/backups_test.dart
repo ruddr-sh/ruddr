@@ -12,6 +12,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/executables.dart' show writeExecutable;
 import '../support/server_process.dart' show compiledServer;
 import 'support/backup_world.dart';
 
@@ -949,12 +950,11 @@ Future<bool> takeEmptyingAsTarRuns({
   );
   final scripts = await scratchFolder('checkpoint');
   final marker = '$scripts/emptied';
-  final checkpoint = File('$scripts/checkpoint.sh');
-  await checkpoint.writeAsString(
+  final checkpoint = writeExecutable(
+    '$scripts/checkpoint.sh',
     '#!/bin/sh\n'
-    'if [ ! -e "$marker" ]; then : > "$marker"; : > "$emptied"; fi\n',
+        'if [ ! -e "$marker" ]; then : > "$marker"; : > "$emptied"; fi\n',
   );
-  await Process.run('chmod', ['755', checkpoint.path]);
   await Process.run(
     program,
     [data, database, folder, at],

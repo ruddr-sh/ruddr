@@ -9,6 +9,7 @@ import '../chats/support/chat_world.dart' show scratchGit;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../projects/support/folders.dart';
+import '../support/executables.dart' show writeExecutable;
 import '../team/support/team_support.dart';
 import 'support/land_gates.dart';
 import 'support/unit_world.dart';
@@ -1046,13 +1047,13 @@ projects:
           setUpAll(() async {
             scripts = await gatedFolder();
             final git = '$scripts/git';
-            await File(git).writeAsString(
+            writeExecutable(
+              git,
               '#!/bin/sh\n'
               'case " \$* " in *" update-index "*) '
               'touch $scripts/held; read go < $scripts/gate;; esac\n'
               'exec git "\$@"\n',
             );
-            await Process.run('chmod', ['+x', git]);
             world = await UnitWorld.start(
               sessionBuilder,
               team: quietTeam,
@@ -1826,13 +1827,13 @@ projects:
           setUpAll(() async {
             scripts = await gatedFolder();
             final git = '$scripts/git';
-            await File(git).writeAsString(
+            writeExecutable(
+              git,
               '#!/bin/sh\n'
               'case " \$* " in *" update-index "*) '
               'touch $scripts/held; read go < $scripts/gate;; esac\n'
               'exec git "\$@"\n',
             );
-            await Process.run('chmod', ['+x', git]);
             world = await UnitWorld.start(
               sessionBuilder,
               team: quietTeam,
@@ -2057,14 +2058,14 @@ projects:
             scripts = await gatedFolder();
             final repository = world.repositoryOf(coordinator);
             final hook = '$repository/.git/hooks/post-checkout';
-            await File(hook).writeAsString(
+            writeExecutable(
+              hook,
               '#!/bin/sh\n'
               'case "\$PWD" in */.ruddr/land-*)\n'
               '  touch $scripts/held\n'
               '  read go < $scripts/gate\n'
               ';; esac\n',
             );
-            await Process.run('chmod', ['+x', hook]);
             await world.units.land(coordinator.token, [
               'S80',
             ], message: 'feat: Add S80');
@@ -2312,13 +2313,13 @@ projects:
             coordinator = team.coordinator;
             final repository = world.repositoryOf(coordinator);
             hook = '$repository/.git/hooks/post-checkout';
-            await File(hook).writeAsString(
+            writeExecutable(
+              hook,
               '#!/bin/sh\n'
               'case "\$PWD" in */.ruddr/land-*)\n'
               '  echo changed > notes.txt\n'
               ';; esac\n',
             );
-            await Process.run('chmod', ['+x', hook]);
             await world.units.land(coordinator.token, [
               'S80',
             ], message: 'feat: Add S80');

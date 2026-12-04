@@ -10,6 +10,7 @@ import '../../tool/live/agents.dart';
 import '../../tool/live/probe_core.dart';
 import '../../tool/live/session.dart';
 import '../../tool/live/shape.dart';
+import '../support/executables.dart' show writeExecutable;
 import 'support/kit.dart';
 import 'support/trust_claude.dart';
 
@@ -33,11 +34,11 @@ void main() {
           ('${scratch.path}/project/node_modules/.bin', '0.170.1'),
           ('$home/.local/bin', '0.171.2'),
         ]) {
-          final codex = File('$folder/codex');
-          await codex.create(recursive: true);
           // Its version, written where the test reads it once it runs.
-          await codex.writeAsString('#!/bin/sh\necho $version > \'$ran\'\n');
-          await Process.run('chmod', ['+x', codex.path]);
+          writeExecutable(
+            '$folder/codex',
+            '#!/bin/sh\necho $version > \'$ran\'\n',
+          );
         }
         cli = Kit.resolve(
           'codex',
@@ -102,15 +103,14 @@ void main() {
         scratch = await Directory.systemTemp.createTemp('probe-script.');
         hooks = '${scratch.path}/hooks';
         ran = '${scratch.path}/ran';
-        final cursor = File('${scratch.path}/bin/cursor-agent');
-        await cursor.create(recursive: true);
-        await cursor.writeAsString('#!/bin/sh\nexit 0\n');
-        final launch = File('$hooks/cursor/launch.sh');
-        await launch.create(recursive: true);
-        await launch.writeAsString(
+        writeExecutable(
+          '${scratch.path}/bin/cursor-agent',
+          '#!/bin/sh\nexit 0\n',
+        );
+        writeExecutable(
+          '$hooks/cursor/launch.sh',
           '#!/bin/sh\nprintf \'%s\\n\' "\$RUDDR_CURSOR_CLI" "\$@" > \'$ran\'\n',
         );
-        await Process.run('chmod', ['+x', cursor.path, launch.path]);
         cli = Kit.resolve(
           'cursor-agent',
           path: '${scratch.path}/bin',
@@ -186,10 +186,7 @@ void main() {
 
       setUpAll(() async {
         scratch = await Directory.systemTemp.createTemp('probe-launch.');
-        final claude = File('${scratch.path}/bin/claude');
-        await claude.create(recursive: true);
-        await claude.writeAsString('#!/bin/sh\nexec cat\n');
-        await Process.run('chmod', ['+x', claude.path]);
+        writeExecutable('${scratch.path}/bin/claude', '#!/bin/sh\nexec cat\n');
         cli = Kit.resolve(
           'claude',
           path: '${scratch.path}/bin',

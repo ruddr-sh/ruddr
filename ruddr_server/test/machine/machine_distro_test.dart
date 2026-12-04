@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../reviews/support/review_repos.dart';
 import '../server_start_test.dart' show StartedServer;
+import '../support/executables.dart' show writeExecutable;
 import '../support/tools_here.dart';
 import '../team/support/team_support.dart';
 
@@ -49,13 +50,12 @@ void main() {
   Future<String> wslpathNaming(String root) async {
     final folder = await Directory.systemTemp.createTemp('wslpath.');
     addTearDown(() => folder.delete(recursive: true));
-    final script = File('${folder.path}/wslpath');
-    await script.writeAsString(
+    writeExecutable(
+      '${folder.path}/wslpath',
       '#!/bin/sh\n'
-      '[ "\$1 \$2" = "-w /" ] || exit 1\n'
-      "printf '%s\\n' '$root'\n",
+          '[ "\$1 \$2" = "-w /" ] || exit 1\n'
+          "printf '%s\\n' '$root'\n",
     );
-    await Process.run('chmod', ['+x', script.path]);
     return folder.path;
   }
 

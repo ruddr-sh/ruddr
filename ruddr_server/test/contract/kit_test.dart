@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
+import '../support/executables.dart' show writeExecutable;
 import 'support/kit.dart';
 
 /// What a kit holds to (S179; other-agents.md, Contract tests): a recording
@@ -152,10 +153,7 @@ void main() {
 
   /// A codex in [folder] that says it's [version].
   Future<void> codexIn(String folder, String version) async {
-    final codex = File('$folder/codex');
-    await codex.create(recursive: true);
-    await codex.writeAsString('#!/bin/sh\necho codex-cli $version\n');
-    await Process.run('chmod', ['+x', codex.path]);
+    writeExecutable('$folder/codex', '#!/bin/sh\necho codex-cli $version\n');
   }
 
   test(
@@ -214,13 +212,10 @@ void main() {
   /// An agy in [folder] that says it's [version], and leaves a file `ran`
   /// beside it each time it runs.
   Future<String> agyIn(String folder, String version) async {
-    final agy = File('$folder/agy');
-    await agy.create(recursive: true);
-    await agy.writeAsString(
+    return writeExecutable(
+      '$folder/agy',
       '#!/bin/sh\ntouch "\$(dirname "\$0")/ran"\necho $version\n',
-    );
-    await Process.run('chmod', ['+x', agy.path]);
-    return agy.path;
+    ).path;
   }
 
   group(

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../../projects/support/folders.dart';
+import '../../support/executables.dart' show writeExecutable;
 
 // Other machines a checker checks on (S281), stood in for on this one
 // (mechanics only): a stand-in `ssh` that reaches each host as a folder of
@@ -113,9 +114,7 @@ final class StandInHosts {
   /// Makes the stand-in `ssh` and its scratch folder.
   static Future<StandInHosts> make() async {
     final folder = await scratchFolder('hosts');
-    final ssh = File('$folder/ssh');
-    await ssh.writeAsString(_standInSsh);
-    await _executable(ssh.path);
+    writeExecutable('$folder/ssh', _standInSsh);
     return StandInHosts._(folder);
   }
 
@@ -140,8 +139,7 @@ final class StandInHosts {
       ('sysctl', _sysctl),
       ('vm_stat', _vmStat),
     ]) {
-      await File('$host/bin/$tool').writeAsString(text);
-      await _executable('$host/bin/$tool');
+      writeExecutable('$host/bin/$tool', text);
     }
     await File('$host/shell').writeAsString('$shell\n');
     await File('$host/load').writeAsString('$load\n');
@@ -176,11 +174,6 @@ final class StandInHosts {
     final pid = (await File('$folder/$name/run.pid').readAsString()).trim();
     await Process.run('kill', ['-KILL', pid]);
   }
-
-  static Future<void> _executable(String path) async {
-    final made = await Process.run('chmod', ['+x', path]);
-    if (made.exitCode != 0) throw StateError('${made.stderr}');
-  }
 }
 
 /// A stand-in guard, `guard.sh` in [scripts] (mechanics only): it notes
@@ -188,14 +181,12 @@ final class StandInHosts {
 /// [scripts]' `guarded`, then runs its command, as a guard does, its
 /// output to its log, its first argument.
 Future<void> writeStandInGuard(String scripts) async {
-  final guard = File('$scripts/guard.sh');
-  await guard.writeAsString(r'''#!/bin/bash
+  writeExecutable('$scripts/guard.sh', r'''#!/bin/bash
 log=$1
 shift
 echo "${GUARD_PROFILE:--} $(pwd -P)" >> "$(dirname "$0")/guarded"
 "$@" > "$log" 2>&1
 ''');
-  await StandInHosts._executable(guard.path);
 }
 
 /// The lines the stand-in guard in [scripts] noted, one a run, in their

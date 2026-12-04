@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:hc_client/testing.dart' show ScratchCore;
 
+import '../../support/executables.dart' show writeExecutable;
+
 /// A stand-in for an agent that reports nothing, as one stuck on a
 /// dialog, named [name] on [core]'s login shells' PATH: the scratch HOME's
 /// `.profile` puts `$HOME/bin` first, as the owner's puts `~/.local/bin`
@@ -13,7 +15,5 @@ Future<void> installSilentAgent(ScratchCore core, String name) async {
   await File('${core.home}/.profile').writeAsString(
     'PATH="\$HOME/bin:${File(core.hcBinary).parent.path}:\$PATH"\n',
   );
-  final agent = File('${bin.path}/$name');
-  await agent.writeAsString('#!/bin/sh\nexec sleep 300\n');
-  await Process.run('chmod', ['+x', agent.path]);
+  writeExecutable('${bin.path}/$name', '#!/bin/sh\nexec sleep 300\n');
 }

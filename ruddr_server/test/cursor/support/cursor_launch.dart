@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../../support/executables.dart' show writeExecutable;
 import 'hook_run.dart';
 
 /// The real `hooks/cursor/launch.sh`, run as a Cursor agent's terminal runs
@@ -25,8 +26,7 @@ final class CursorLaunch {
     final root = await Directory.systemTemp.createTemp('cursor-launch.');
     addTearDown(() => root.delete(recursive: true));
     final bin = await Directory('${root.path}/bin').create();
-    final cli = File('${bin.path}/cursor-agent');
-    await cli.writeAsString(r'''#!/bin/sh
+    writeExecutable('${bin.path}/cursor-agent', r'''#!/bin/sh
 if [ "$1" = status ]; then
   if [ -e "$PROBE_ROOT/logged-out" ]; then
     echo 'Not logged in'
@@ -46,20 +46,13 @@ for arg in "$@"; do
 done
 /bin/cp "$XDG_STATE_HOME/ruddr/cursor/$chat.jsonl" "$PROBE_ROOT/started-with" || true
 ''');
-    final hc = File('${bin.path}/hc');
-    await hc.writeAsString(fakeCommands);
+    writeExecutable('${bin.path}/hc', fakeCommands);
     await cursorNodeIn(bin.path, readsNothing: !reads);
-    final tty = File('${bin.path}/tty');
-    await tty.writeAsString('#!/bin/sh\necho "\$PROBE_ROOT/terminal"\n');
-    final date = File('${bin.path}/date');
-    await date.writeAsString(macDate);
-    await Process.run('/bin/chmod', [
-      '+x',
-      cli.path,
-      hc.path,
-      tty.path,
-      date.path,
-    ]);
+    writeExecutable(
+      '${bin.path}/tty',
+      '#!/bin/sh\necho "\$PROBE_ROOT/terminal"\n',
+    );
+    writeExecutable('${bin.path}/date', macDate);
     await macSystem('${root.path}/system');
     return CursorLaunch._(root.path);
   }
