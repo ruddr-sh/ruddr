@@ -3,10 +3,8 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/shell/menu_toast.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
-import 'package:ruddr_flutter/src/widgets/toast.dart';
 
 import '../support/app.dart' show showChat;
 import '../support/calls.dart' show containerOf;
@@ -22,14 +20,6 @@ import '../support/reviews.dart';
 // its base, the server's words in a toast before that; opened by its agent,
 // its card in the chat; and the chat's lines of a commit landing and of
 // your notes sent, each opening the review there.
-
-/// The toast of a Review the server refused, and what [finder] finds in it.
-Finder get reviewToast => find.descendant(
-  of: find.byType(MenuToastLayer),
-  matching: find.byType(ToastBody),
-);
-Finder inReviewToast(Finder finder) =>
-    find.descendant(of: reviewToast, matching: finder);
 
 void main() {
   group(
@@ -98,10 +88,10 @@ void main() {
 
       expect(
         (
-          head: inReviewToast(
+          head: inMenuToast(
             find.text('No review of Design pages yet'),
           ).evaluate().length,
-          why: inReviewToast(
+          why: inMenuToast(
             find.text(
               'its branch has no commit beyond main yet: a review opens once '
               'it has one',

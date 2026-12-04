@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/backend.dart' show Refused;
 import '../backend/keyed_reads.dart';
 
 /// What you asked of each thing, by its key [K], kept from your ask until
@@ -11,7 +12,8 @@ import '../backend/keyed_reads.dart';
 /// (KeptPauses), a model or an effort (KeptPicks); of a subscription, its
 /// plan (KeptPlans), until the reading after the answer ([answered]). From
 /// then on, what the server tells says the rest. An earlier ask's answer
-/// leaves a later one, and a refusal is reported.
+/// leaves a later one, and a refusal is reported, and said where [refused]
+/// says it.
 abstract class KeptAsks<K, T> extends Notifier<Map<K, T>> {
   /// The latest ask of each key's on its way (SPEC §12.5): only its answer
   /// takes back what it keeps.
@@ -58,6 +60,7 @@ abstract class KeptAsks<K, T> extends Notifier<Map<K, T>> {
       // A refusal changed nothing on the server, which tells nothing new.
       onError: (Object error, StackTrace stack) {
         if (lands()) drop(key);
+        if (error is Refused) refused(key, error);
         FlutterError.reportError(
           FlutterErrorDetails(
             exception: error,
@@ -86,6 +89,11 @@ abstract class KeptAsks<K, T> extends Notifier<Map<K, T>> {
   /// keeps it until that comes, and then [drop]s it, as [KeptPlans] does.
   @protected
   void answered(K key) => drop(key);
+
+  /// What the server's [refusal] of [key]'s ask shows, besides its report:
+  /// nothing, unless a kind of ask says it on screen, as [KeptPauses] does.
+  @protected
+  void refused(K key, Refused refusal) {}
 
   /// Lets go of what [key] keeps, so that what the server tells shows.
   @protected

@@ -549,24 +549,45 @@ class FakeApi implements ServerApi {
       calls.add(['cancel', chatId, messageId]);
 
   @override
-  Future<void> pause(int chatId) async => calls.add(['pause', chatId]);
+  Future<void> pause(int chatId) async {
+    calls.add(['pause', chatId]);
+    if (chatMenuRefusal case final refusal?) throw refusal;
+  }
+
+  /// What a Pause, a Start fresh, its Undo, an Archive, a Reopen and a
+  /// Delete the server refuses throw, as the server's refusal; none while
+  /// null.
+  wire.AgentException? chatMenuRefusal;
 
   @override
-  Future<void> startFresh(int chatId) async =>
-      calls.add(['startFresh', chatId]);
+  Future<void> startFresh(int chatId) async {
+    calls.add(['startFresh', chatId]);
+    if (chatMenuRefusal case final refusal?) throw refusal;
+  }
 
   @override
-  Future<void> undoFresh(int chatId) async => calls.add(['undoFresh', chatId]);
+  Future<void> undoFresh(int chatId) async {
+    calls.add(['undoFresh', chatId]);
+    if (chatMenuRefusal case final refusal?) throw refusal;
+  }
 
   @override
-  Future<void> archive(int chatId) async => calls.add(['archive', chatId]);
+  Future<void> archive(int chatId) async {
+    calls.add(['archive', chatId]);
+    if (chatMenuRefusal case final refusal?) throw refusal;
+  }
 
   @override
-  Future<void> reopen(int chatId) async => calls.add(['reopen', chatId]);
+  Future<void> reopen(int chatId) async {
+    calls.add(['reopen', chatId]);
+    if (chatMenuRefusal case final refusal?) throw refusal;
+  }
 
   @override
-  Future<void> deleteChat(int chatId) async =>
-      calls.add(['deleteChat', chatId]);
+  Future<void> deleteChat(int chatId) async {
+    calls.add(['deleteChat', chatId]);
+    if (chatMenuRefusal case final refusal?) throw refusal;
+  }
 
   /// What [watchFound]'s snapshot holds: Bring in's list.
   var foundRepositories = <wire.FoundRepository>[];

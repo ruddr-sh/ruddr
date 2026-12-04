@@ -84,7 +84,8 @@ class FreshToast extends Notifier<({ChatId chat, int shown})?> {
   }
 }
 
-/// What a chat's menu asks of the server, each refusal reported.
+/// What a chat's menu asks of the server, each refusal said in the menu's
+/// toast and reported.
 final chatActionsProvider = Provider<ChatActions>(ChatActions.new);
 
 class ChatActions {
@@ -95,6 +96,7 @@ class ChatActions {
   /// A new session in [chat], its name, face, place and role kept; its
   /// toast shows once the server has started it.
   void startFresh(ChatId chat) => _ask(
+    chat,
     (backend) => backend.startFresh(chat),
     'while starting a chat fresh',
     then: () => _ref.read(freshToastProvider.notifier).show(chat),
@@ -105,6 +107,7 @@ class ChatActions {
   void undoFresh(ChatId chat) {
     _ref.read(freshToastProvider.notifier).hide(chat);
     _ask(
+      chat,
       (backend) => backend.undoFresh(chat),
       "while undoing a chat's fresh start",
     );
@@ -112,15 +115,18 @@ class ChatActions {
 
   /// Archives [chat], its agent paused, a coordinator's members with it.
   void archive(ChatId chat) =>
-      _ask((backend) => backend.archive(chat), 'while archiving a chat');
+      _ask(chat, (backend) => backend.archive(chat), 'while archiving a chat');
 
   /// Reopens archived [chat], resuming its session.
   void reopen(ChatId chat) =>
-      _ask((backend) => backend.reopen(chat), 'while reopening a chat');
+      _ask(chat, (backend) => backend.reopen(chat), 'while reopening a chat');
 
   /// Has Ruddr forget [chat], a coordinator's members with it.
-  void delete(ChatId chat) =>
-      _ask((backend) => backend.deleteChat(chat), 'while deleting a chat');
+  void delete(ChatId chat) => _ask(
+    chat,
+    (backend) => backend.deleteChat(chat),
+    'while deleting a chat',
+  );
 
   /// New thread (threads.md, *Threads is the chat's third door*; L162):
   /// shows [chat], then its Threads at the list, as its door opens it, the
@@ -215,7 +221,7 @@ class ChatActions {
         .reviewOnItsWay(chat, expand: expand);
     bool lands({PageId? page}) =>
         _ref.read(sidePanelProvider.notifier).reviewLands(asked, page: page);
-    _ask((backend) async {
+    _ask(chat, (backend) async {
       final PageId page;
       try {
         page = await open(backend);
@@ -260,6 +266,7 @@ class ChatActions {
   /// Roles and teams, while it shows, lists it once it's written, and New
   /// team's From as it opens.
   void saveAsTemplate(ChatId chat, String name, TemplatePlace place) => _ask(
+    chat,
     (backend) => backend.saveTeamFrom(chat, name, place),
     'while saving a team as a template',
     then: () => _ref.read(rolesViewProvider.notifier).reread(),
@@ -281,21 +288,31 @@ class ChatActions {
     }
   }
 
+  /// Asks the server [call] for [chat], then [then] once it's done. One it
+  /// refuses says why in the menu's toast, in the server's words, under
+  /// [chat]'s name as its row has it (L320); every failure, a refusal too,
+  /// goes to the error log, as [doing].
   void _ask(
+    ChatId chat,
     Future<void> Function(Backend backend) call,
     String doing, {
     VoidCallback? then,
   }) => unawaited(
     call(_ref.read(backendProvider)).then(
       (_) => then?.call(),
-      onError: (Object error, StackTrace stack) => FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription(doing),
-        ),
-      ),
+      onError: (Object error, StackTrace stack) {
+        if (error is Refused) {
+          _ref.read(menuToastProvider.notifier).showRefused(chat, error);
+        }
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'ruddr',
+            context: ErrorDescription(doing),
+          ),
+        );
+      },
     ),
   );
 }

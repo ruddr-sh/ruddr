@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/backend/wire.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
@@ -135,4 +136,71 @@ void main() {
       ]);
     });
   });
+
+  group(
+    "Given Search listed, the server refusing what its menu asks with \"Search's agent has reported no session yet: start it fresh once it has\",",
+    () {
+      late FakeApi api;
+      late ServerBackend backend;
+
+      setUp(() async {
+        api = FakeApi()
+          ..chatMenuRefusal = wire.AgentException(
+            kind: wire.AgentErrorKind.running,
+            message:
+                "Search's agent has reported no session yet: start it fresh "
+                'once it has',
+          );
+        backend = backendOver(api);
+        heard(backend.watchChats());
+        await pumpEventQueue();
+        await api.list(snapshotOf([searchRow()]));
+      });
+
+      test('when you start it fresh, '
+          "then the refusal comes in the server's words.", () async {
+        final refusal = await backend
+            .startFresh(ChatState.search.id)
+            .then<Object?>((_) => null, onError: (Object error) => error);
+
+        expect(
+          switch (refusal) {
+            Refused(:final reason) => reason,
+            _ => refusal,
+          },
+          "Search's agent has reported no session yet: start it fresh once it has",
+        );
+      });
+
+      test('when you pause it, '
+          "then the refusal comes in the server's words.", () async {
+        final refusal = await backend
+            .pause(ChatState.search.id)
+            .then<Object?>((_) => null, onError: (Object error) => error);
+
+        expect(
+          switch (refusal) {
+            Refused(:final reason) => reason,
+            _ => refusal,
+          },
+          "Search's agent has reported no session yet: start it fresh once it has",
+        );
+      });
+
+      test('when you undo its fresh start, '
+          "then the refusal comes in the server's words.", () async {
+        final refusal = await backend
+            .undoFresh(ChatState.search.id)
+            .then<Object?>((_) => null, onError: (Object error) => error);
+
+        expect(
+          switch (refusal) {
+            Refused(:final reason) => reason,
+            _ => refusal,
+          },
+          "Search's agent has reported no session yet: start it fresh once it has",
+        );
+      });
+    },
+  );
 }

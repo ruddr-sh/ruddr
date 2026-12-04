@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/backend.dart';
+import '../model/chat.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../widgets/toast.dart';
 import 'chat_menu.dart';
+import 'team.dart';
 
 /// What a chat's menu says it did, or why it didn't, while its toast shows
 /// (A101, A119): its head, the line under it when it has one, and how many
@@ -23,6 +26,24 @@ class MenuToast extends Notifier<({String head, String? line, int shown})?> {
   /// Shows [head], with [line] under it.
   void show(String head, {String? line}) =>
       state = (head: head, line: line, shown: ++_shown);
+
+  /// Says [refusal]'s words, as the server gave them, under [chat]'s name
+  /// as its row has it; alone, once the chat is gone (L320).
+  void showRefused(ChatId chat, Refused refusal) {
+    final chats = ref.read(chatsProvider).value;
+    Chat? named(ChatId id) => chats?.where((each) => each.id == id).firstOrNull;
+    final refused = named(chat);
+    final coordinator = switch (refused?.coordinator) {
+      final id? => named(id),
+      null => null,
+    };
+    switch (refused) {
+      case final refused?:
+        show(teamNameOf(refused, coordinator), line: refusal.reason);
+      case null:
+        show(refusal.reason);
+    }
+  }
 
   /// Takes the toast down once its time is up.
   void gone(int shown) {

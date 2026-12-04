@@ -1119,32 +1119,41 @@ final class ServerBackend implements Backend {
       _api.setAutoCompact(chat.value, on);
 
   /// Answered once the pause is under way: the rows say the rest (SPEC §21).
+  /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<void> pause(ChatId chat) => _api.pause(chat.value);
+  Future<void> pause(ChatId chat) => _refusedIn(() => _api.pause(chat.value));
 
   /// Its agent comes with the rows, which name its terminal once it joins.
+  /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<void> resume(ChatId chat) async {
-    await _api.resume(chat.value);
-  }
+  Future<void> resume(ChatId chat) => _refusedIn(() => _api.resume(chat.value));
 
   /// Answered once the new agent is in: its line comes with the thread.
+  /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<void> startFresh(ChatId chat) => _api.startFresh(chat.value);
+  Future<void> startFresh(ChatId chat) =>
+      _refusedIn(() => _api.startFresh(chat.value));
 
+  /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<void> undoFresh(ChatId chat) => _api.undoFresh(chat.value);
+  Future<void> undoFresh(ChatId chat) =>
+      _refusedIn(() => _api.undoFresh(chat.value));
 
-  /// Answered once its pauses are under way: the rows say the rest.
+  /// Answered once its pauses are under way: the rows say the rest. The
+  /// server's refusal comes as [Refused], in its words.
   @override
-  Future<void> archive(ChatId chat) => _api.archive(chat.value);
+  Future<void> archive(ChatId chat) =>
+      _refusedIn(() => _api.archive(chat.value));
 
+  /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<void> reopen(ChatId chat) => _api.reopen(chat.value);
+  Future<void> reopen(ChatId chat) => _refusedIn(() => _api.reopen(chat.value));
 
-  /// Answered once it's forgotten: its row goes from the list.
+  /// Answered once it's forgotten: its row goes from the list. The server's
+  /// refusal comes as [Refused], in its words.
   @override
-  Future<void> deleteChat(ChatId chat) => _api.deleteChat(chat.value);
+  Future<void> deleteChat(ChatId chat) =>
+      _refusedIn(() => _api.deleteChat(chat.value));
 
   /// Each list the server tells, its snapshot's and each change's alike,
   /// all of it each time, and the last again once the read the watch
@@ -1514,13 +1523,16 @@ final class ServerBackend implements Backend {
     ),
   );
 
+  /// The server's refusal comes as [Refused], in its words.
   @override
   Future<TeamTemplate> saveTeamFrom(
     ChatId coordinator,
     String name,
     TemplatePlace place,
   ) async => teamTemplateOf(
-    await _api.saveTeamFrom(coordinator.value, name, wirePlaceOf(place)),
+    await _refusedIn(
+      () => _api.saveTeamFrom(coordinator.value, name, wirePlaceOf(place)),
+    ),
   );
 
   @override

@@ -2960,6 +2960,7 @@ class FakeBackend implements Backend {
   @override
   Future<void> pause(ChatId chat) async {
     pauses.add(chat);
+    if (chatMenuRefusal case final refusal?) throw refusal;
     _pause(chat);
     if (pausesWait.isNotEmpty) await pausesWait.removeAt(0);
   }
@@ -3000,6 +3001,7 @@ class FakeBackend implements Backend {
   @override
   Future<void> resume(ChatId chat) async {
     resumes.add(chat);
+    if (chatMenuRefusal case final refusal?) throw refusal;
     _resume(chat);
     if (resumesWait.isNotEmpty) await resumesWait.removeAt(0);
   }
@@ -3039,8 +3041,9 @@ class FakeBackend implements Backend {
   final reopens = <ChatId>[];
   final deletes = <ChatId>[];
 
-  /// What a Start fresh, an Archive, a Reopen and a Delete the server
-  /// refuses throw, as the server's refusal; null while it takes them.
+  /// What a Start fresh, an Archive, a Reopen, a Delete, a Pause and a
+  /// Resume the server refuses throw, as the server's refusal; null while
+  /// it takes them.
   Object? chatMenuRefusal;
 
   /// The session each chat's latest Start fresh left, which Undo resumes:

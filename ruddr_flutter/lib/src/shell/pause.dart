@@ -13,6 +13,7 @@ import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
 import 'kept_asks.dart';
+import 'menu_toast.dart';
 import 'queue_link.dart';
 import 'team.dart';
 import 'thread_state.dart';
@@ -84,7 +85,8 @@ String heldLabel(Chat? agent) => switch (agent) {
 /// from the request until paused, and resuming from Resume's mark until a
 /// terminal joins (SPEC §21). An answer can come before the row that says
 /// so, which then shows a moment late; a pause that can't finish leaves the
-/// row as it was, and Pause shows again. A refusal is reported.
+/// row as it was, and Pause shows again. A refusal is reported, and says why
+/// in the menu's toast, in the server's words (L320).
 final keptPausesProvider = NotifierProvider<KeptPauses, Map<ChatId, bool>>(
   KeptPauses.new,
 );
@@ -107,6 +109,10 @@ class KeptPauses extends KeptAsks<ChatId, bool> {
   );
 
   static const _doing = "while pausing or resuming a chat's agent";
+
+  @override
+  void refused(ChatId key, Refused refusal) =>
+      ref.read(menuToastProvider.notifier).showRefused(key, refusal);
 }
 
 /// What Pause offers for a chat, as its header's Pause and its menu show it.

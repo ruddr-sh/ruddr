@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/chat_menu.dart';
+import 'package:ruddr_flutter/src/shell/menu_toast.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart';
@@ -201,6 +202,17 @@ Finder get freshToast => find.descendant(
 /// Finds what [finder] finds in the toast of a chat started fresh.
 Finder inFreshToast(Finder finder) =>
     find.descendant(of: freshToast, matching: finder);
+
+/// The toast of words a chat's menu leaves, as a refusal's, while it
+/// shows.
+Finder get menuToast => find.descendant(
+  of: find.byType(MenuToastLayer),
+  matching: find.byType(ToastBody),
+);
+
+/// Finds what [finder] finds in the toast of words a chat's menu leaves.
+Finder inMenuToast(Finder finder) =>
+    find.descendant(of: menuToast, matching: finder);
 
 /// The Overview's row of the chat named [name].
 Finder overviewRowOf(String name) => find.byWidgetPredicate(

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/chat_menu.dart';
@@ -558,6 +559,113 @@ void main() {
         ),
         (refused: true, toasts: 0),
       );
+    },
+  );
+
+  group(
+    "Given design page 17's chats, Triage open, the server refusing what its menu asks with \"Triage's agent has reported no session yet: start it fresh once it has\",",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = AgentsPage.backend()
+          ..chatMenuRefusal = const Refused(
+            "Triage's agent has reported no session yet: start it fresh once "
+            'it has',
+          ),
+      );
+
+      testWidgets(
+        'when you choose Start fresh in ⋯, '
+        "then a toast says Triage, with the server's words, and no fresh start's toast shows.",
+        (tester) async {
+          await showAgentsPage(tester, backend, chat: AgentsPage.triage.id);
+
+          await chooseInHeader(tester, 'Start fresh');
+          tester.takeException();
+
+          expect(
+            (
+              head: inMenuToast(find.text('Triage')).evaluate().length,
+              words: inMenuToast(
+                find.text(
+                  "Triage's agent has reported no session yet: start it fresh once it has",
+                ),
+              ).evaluate().length,
+              fresh: freshToast.evaluate().length,
+            ),
+            (head: 1, words: 1, fresh: 0),
+          );
+        },
+      );
+
+      testWidgets('when you choose Pause in ⋯, '
+          "then a toast says Triage, with the server's words.", (tester) async {
+        await showAgentsPage(tester, backend, chat: AgentsPage.triage.id);
+
+        await chooseInHeader(tester, 'Pause');
+        tester.takeException();
+
+        expect(
+          (
+            head: inMenuToast(find.text('Triage')).evaluate().length,
+            words: inMenuToast(
+              find.text(
+                "Triage's agent has reported no session yet: start it fresh once it has",
+              ),
+            ).evaluate().length,
+          ),
+          (head: 1, words: 1),
+        );
+      });
+
+      testWidgets('when you choose Start fresh in ⋯, '
+          "then the error log keeps the server's words.", (tester) async {
+        await showAgentsPage(tester, backend, chat: AgentsPage.triage.id);
+
+        await chooseInHeader(tester, 'Start fresh');
+        final logged = tester.takeException();
+
+        expect(
+          switch (logged) {
+            Refused(:final reason) => reason,
+            _ => logged,
+          },
+          "Triage's agent has reported no session yet: start it fresh once it has",
+        );
+      });
+    },
+  );
+
+  group(
+    "Given design page 17's chats, Triage open and started fresh from ⋯, the server then refusing what its menu asks with \"Triage's earlier session is gone\",",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = AgentsPage.backend());
+
+      testWidgets('when you click Undo on its toast, '
+          "then a toast says Triage, with the server's words.", (tester) async {
+        await showAgentsPage(tester, backend, chat: AgentsPage.triage.id);
+        await chooseInHeader(tester, 'Start fresh');
+        backend.chatMenuRefusal = const Refused(
+          "Triage's earlier session is gone",
+        );
+
+        await tester.tap(inFreshToast(find.text('Undo')));
+        await settle(tester);
+        tester.takeException();
+
+        expect(
+          (
+            head: inMenuToast(find.text('Triage')).evaluate().length,
+            words: inMenuToast(
+              find.text("Triage's earlier session is gone"),
+            ).evaluate().length,
+          ),
+          (head: 1, words: 1),
+        );
+      });
     },
   );
 
