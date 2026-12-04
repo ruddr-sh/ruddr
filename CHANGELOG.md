@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.195.1
+<!-- at 23ca8b2f -->
+
+- fix: Keeps each subscription's last windows, Main's too, across a server restart, so Providers and the combined Claude bar show what they showed before it until a newer reading. <!-- 20261203155819-S315.md -->
+- fix: Delete's words read white on the light theme's red, where black words read poorly <!-- 20261203205300-L329.md -->
+
 ## 0.195.0
 <!-- at 5b8a5939 -->
 
