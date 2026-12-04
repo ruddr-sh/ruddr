@@ -24,6 +24,7 @@ class Palette extends ThemeExtension<Palette> {
     required this.accentSoft,
     required this.flash,
     required this.negative,
+    required this.onNegative,
     required this.negativeSoft,
     required this.positive,
     required this.positiveSoft,
@@ -65,6 +66,7 @@ class Palette extends ThemeExtension<Palette> {
     accentSoft: const Color.fromRGBO(247, 164, 0, .16),
     flash: const Color.fromRGBO(255, 223, 0, .55),
     negative: const Color(0xFFB3261E),
+    onNegative: const Color(0xFFFFFFFF),
     negativeSoft: const Color.fromRGBO(179, 38, 30, .09),
     positive: const Color(0xFF3FA45F),
     positiveSoft: const Color.fromRGBO(63, 164, 95, .14),
@@ -109,6 +111,7 @@ class Palette extends ThemeExtension<Palette> {
     accentSoft: const Color.fromRGBO(247, 164, 0, .13),
     flash: const Color.fromRGBO(255, 223, 0, .3),
     negative: const Color(0xFFFF8A7A),
+    onNegative: const Color(0xFF191A1E),
     negativeSoft: const Color.fromRGBO(255, 138, 122, .12),
     positive: const Color(0xFF5CC27E),
     positiveSoft: const Color.fromRGBO(92, 194, 126, .14),
@@ -188,6 +191,11 @@ class Palette extends ThemeExtension<Palette> {
 
   /// Failures.
   final Color negative;
+
+  /// What stands on the negative, such as Delete's words: white on the light
+  /// theme's red, where the accent's dark ink reads 2.7:1, and that ink on
+  /// the dark theme's (design page 59, L329).
+  final Color onNegative;
   final Color negativeSoft;
 
   /// Done.
@@ -257,6 +265,7 @@ class Palette extends ThemeExtension<Palette> {
     Color? accentSoft,
     Color? flash,
     Color? negative,
+    Color? onNegative,
     Color? negativeSoft,
     Color? positive,
     Color? positiveSoft,
@@ -297,6 +306,7 @@ class Palette extends ThemeExtension<Palette> {
       accentSoft: accentSoft ?? this.accentSoft,
       flash: flash ?? this.flash,
       negative: negative ?? this.negative,
+      onNegative: onNegative ?? this.onNegative,
       negativeSoft: negativeSoft ?? this.negativeSoft,
       positive: positive ?? this.positive,
       positiveSoft: positiveSoft ?? this.positiveSoft,
@@ -344,6 +354,7 @@ class Palette extends ThemeExtension<Palette> {
       accentSoft: mix(accentSoft, other.accentSoft),
       flash: mix(flash, other.flash),
       negative: mix(negative, other.negative),
+      onNegative: mix(onNegative, other.onNegative),
       negativeSoft: mix(negativeSoft, other.negativeSoft),
       positive: mix(positive, other.positive),
       positiveSoft: mix(positiveSoft, other.positiveSoft),

@@ -199,6 +199,7 @@ class TokenSheet extends StatelessWidget {
                     palette.accentSoft,
                     palette.flash,
                     palette.negative,
+                    palette.onNegative,
                     palette.negativeSoft,
                     palette.positive,
                     palette.positiveSoft,

@@ -233,4 +233,67 @@ void main() {
       expect(faceOf(tester, buttonSaying('Send')), inkFace(Palette.light));
     },
   );
+
+  // L329: Delete's words take the negative's own ink (design page 59,
+  // *Colours on the buttons*).
+
+  testWidgets(
+    'Given Delete, a negative button, in the light theme, '
+    'when it is drawn, '
+    "then its words read at least 4.5:1 on its ground, WCAG's least for text.",
+    (tester) async {
+      await tester.pumpWidget(
+        onPage(AppTheme.light, [
+          Button(label: 'Delete', look: ButtonLook.negative, onPressed: () {}),
+        ]),
+      );
+
+      final face = faceOf(tester, buttonSaying('Delete'));
+      expect(contrastOf(face.words!, face.ground!), greaterThanOrEqualTo(4.5));
+    },
+  );
+
+  testWidgets(
+    'Given Delete, a negative button, in the dark theme, '
+    'when it is drawn, '
+    "then its words read at least 4.5:1 on its ground, WCAG's least for text.",
+    (tester) async {
+      await tester.pumpWidget(
+        onPage(AppTheme.dark, [
+          Button(label: 'Delete', look: ButtonLook.negative, onPressed: () {}),
+        ]),
+      );
+
+      final face = faceOf(tester, buttonSaying('Delete'));
+      expect(contrastOf(face.words!, face.ground!), greaterThanOrEqualTo(4.5));
+    },
+  );
+
+  testWidgets(
+    'Given Delete, a negative button, a third of its hold filled, in the light theme, '
+    'when it is drawn, '
+    "then its fill reads on the negative in its words' tint, and the rest stays the negative.",
+    (tester) async {
+      await tester.pumpWidget(
+        onPage(AppTheme.light, [
+          Button(
+            label: 'Delete',
+            look: ButtonLook.negative,
+            fill: 1 / 3,
+            onPressed: () {},
+          ),
+        ]),
+      );
+
+      final palette = Palette.light;
+      final words = faceOf(tester, buttonSaying('Delete')).words!;
+      expect(holdGroundOf(tester, buttonSaying('Delete')), (
+        filled: Color.alphaBlend(
+          words.withValues(alpha: .22),
+          palette.negative,
+        ),
+        rest: palette.negative,
+      ));
+    },
+  );
 }

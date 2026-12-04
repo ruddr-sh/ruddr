@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
@@ -75,3 +77,10 @@ ButtonFace inkFace(Palette palette) =>
 /// words in the ink drawn on it, its corners a control's.
 ButtonFace goldFace(Palette palette) =>
     (ground: palette.accent, words: palette.onAccent, round: false);
+
+/// How [words] read on [ground], as WCAG 2's contrast ratio: from 1, the
+/// same, to 21, black on white.
+double contrastOf(Color words, Color ground) {
+  final (a, b) = (words.computeLuminance(), ground.computeLuminance());
+  return (max(a, b) + .05) / (min(a, b) + .05);
+}

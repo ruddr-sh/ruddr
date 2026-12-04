@@ -453,14 +453,14 @@ class _ButtonState extends State<Button> {
       ButtonLook.negative => (
         palette.negative,
         Color.lerp(palette.negative, palette.ink, .12)!,
-        palette.onAccent,
+        palette.onNegative,
       ),
     };
     // What stands on a ground of its own, the accent's, the ink's or the
     // negative's, takes the tint of its words for its hold, its detail and
     // its keys.
     final grounded = switch (widget.look) {
-      ButtonLook.primary || ButtonLook.ink => true,
+      ButtonLook.primary || ButtonLook.ink || ButtonLook.negative => true,
       _ => false,
     };
     final fill = widget.fill.clamp(0.0, 1.0);

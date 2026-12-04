@@ -19,7 +19,7 @@ abstract final class AppTheme {
         secondary: palette.accent,
         onSecondary: palette.onAccent,
         error: palette.negative,
-        onError: palette.page,
+        onError: palette.onNegative,
         surface: palette.page,
         onSurface: palette.ink,
       ),
