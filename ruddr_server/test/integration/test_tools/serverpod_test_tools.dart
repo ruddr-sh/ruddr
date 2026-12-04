@@ -6345,6 +6345,41 @@ class _ReviewsEndpoint {
     });
   }
 
+  _ida.Future<String> closeFor(
+    _ist.TestSessionBuilder sessionBuilder,
+    String token,
+    String topic,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'closeFor',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'closeFor',
+          parameters: _ist.testObjectToJson({
+            'token': token,
+            'topic': topic,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Stream<_i3i4obnl.WorkEvent> work(
     _ist.TestSessionBuilder sessionBuilder,
     int projectId,

@@ -1,0 +1,13 @@
+### How a review closed (S291; review.md, A PR's review closes with its
+### PR): its head followed no more, Work's row of it under Reviewed while
+### it holds your notes.
+enum: ReviewClose
+serialized: byName
+default: unknown
+values:
+  ### Its PR merged, as gh's read found it.
+  - merged
+  ### Its PR closed unmerged, as gh's read found it; or its agent closed
+  ### it, a branch's review that's done (`ruddr review close`).
+  - closed
+  - unknown

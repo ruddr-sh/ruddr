@@ -316,11 +316,12 @@ final class PageService {
   /// Opens the page on [topic] on [caller]'s chat, as `ruddr page open`
   /// and `ruddr review open` do (S115): [fresh] makes it when the topic has
   /// none and returns its line; one it has, once [check] took it, is the
-  /// same page, which comes back when its agent dropped it ([_bringBack])
-  /// and moves to the caller's chat when another holds it ([_moveTo]),
-  /// once what goes into that chat went in. Each passes the row it's at
-  /// after to [taken] when given. Returns the CLI's line: [line]'s of the
-  /// page, with `· back` and `· moved here` as they happened.
+  /// same page, which comes back when its agent dropped it, or a review's
+  /// when it closed (S291; [_bringBack]), and moves to the caller's chat
+  /// when another holds it ([_moveTo]), once what goes into that chat went
+  /// in. Each passes the row it's at after to [taken] when given. Returns
+  /// the CLI's line: [line]'s of the page, with `· back` and `· moved here`
+  /// as they happened.
   Future<String> _openOrTake(
     _Caller caller,
     String topic, {
@@ -335,7 +336,9 @@ final class PageService {
         final held = _pageOf(caller.projectId, topic);
         if (held == null) return fresh();
         check(held);
-        final back = held.droppedAt != null;
+        // A review closed comes back as a dropped page does (S291).
+        final back =
+            held.droppedAt != null || _decisions.reviews._isClosed(held.id!);
         if (held.chatId == caller.chatId) {
           if (back) await _bringBack(held);
           await taken?.call(_rows[held.id]!);
@@ -496,18 +499,18 @@ final class PageService {
     return moved;
   }
 
-  /// Brings [row], a page its agent dropped, back on the chat that holds
-  /// it, as an open of it does (S83): an entry of its thread, whose line
-  /// comes into the chat as its drop's did, then its row no longer
-  /// dropped, every device told. The questions its drop withdrew stay
-  /// withdrawn.
+  /// Brings [row], a page its agent dropped, or a review that closed
+  /// (S291), back on the chat that holds it, as an open of it does (S83):
+  /// an entry of its thread, whose line comes into the chat as its drop's
+  /// did, then its row no longer dropped, every device told. The questions
+  /// its drop withdrew stay withdrawn.
   Future<void> _bringBack(Page row) async {
     final back = await _addToThread(row, {'kind': 'back'});
     await _update(row.copyWith(droppedAt: null), (t) => [t.droppedAt]);
-    // Back on its chat, it's an event for you (S89, S211).
+    // Back on its chat, it's an event for you (S89, S211). A review's head
+    // is followed again by its open (S115), once it took its PR's close
+    // (S291; ReviewService._openOn).
     unawaited(_decisions.agents?.forYou(row.chatId, ForYouKind.page, back.at));
-    // A review's head is followed again (S115).
-    if (row.kind == PageKind.review) _decisions.reviews._follow(row.id!);
   }
 
   /// Ends the caller's page's round on [topic], as `ruddr page publish`
@@ -711,20 +714,7 @@ final class PageService {
     final caller = await _decisions._callerOf(token);
     return _decisions._write(() async {
       final row = _heldBy(caller, topic);
-      final questions = [
-        for (final question in _decisions._rows.values.toList())
-          if (_isQuestionOf(question, row) &&
-              (question.state == DecisionState.waiting ||
-                  question.state == DecisionState.notBlocking))
-            question,
-      ];
-      final thread = await _threadOf(row);
-      final awaiting = [
-        for (final note in _awaitingIn(row, thread)) '$topic/$note',
-      ];
-      final unsent = [
-        for (final note in _unsentIn(row, thread)) '$topic/$note',
-      ];
+      final questions = _openQuestionsOf(row);
       for (final question in questions) {
         final id = DecisionService._idOf(question);
         final thread = await _decisions._threadOf(question);
@@ -734,22 +724,9 @@ final class PageService {
             'never withdrawn; settle it, then drop the page',
           );
         }
-        if (question.waitsOn == DecisionWaitsOn.agent) awaiting.add(id);
-        if (_questionWaits(question, _decisions._lastNoted[question.id] ?? 0)) {
-          unsent.add(id);
-        }
       }
-      if (awaiting.isNotEmpty || unsent.isNotEmpty) {
-        throw DecisionService._invalid(
-          [
-            if (awaiting.isNotEmpty)
-              'the owner\'s notes on $topic wait for your answer: '
-                  '${awaiting.join(', ')}',
-            if (unsent.isNotEmpty)
-              'the owner\'s notes on $topic wait to be sent to you: '
-                  '${unsent.join(', ')}',
-          ].join('; '),
-        );
+      if (await _waitingOn(row, questions) case final waiting?) {
+        throw DecisionService._invalid(waiting);
       }
       for (final question in questions) {
         await _decisions._withdraw(question);
@@ -769,6 +746,88 @@ final class PageService {
         if (codes.isNotEmpty) 'withdrew ${codes.join(' ')}',
       ].join(' · ');
     });
+  }
+
+  /// [row]'s open questions, waiting for you or not blocking.
+  List<Decision> _openQuestionsOf(Page row) => [
+    for (final question in _decisions._rows.values.toList())
+      if (_isQuestionOf(question, row) &&
+          (question.state == DecisionState.waiting ||
+              question.state == DecisionState.notBlocking))
+        question,
+  ];
+
+  /// Why [row] can't leave its chat yet, as a drop ([drop]) or a review's
+  /// close ([_closeReview]) can't: your notes on it and on its open
+  /// [questions] that wait for its agent's answer ([_awaitingIn], a
+  /// question waiting on its agent), or, on a page whose notes go
+  /// together, to be sent ([_unsentIn], [_questionWaits]), by their ids;
+  /// null for none.
+  Future<String?> _waitingOn(Page row, List<Decision> questions) async {
+    final topic = row.topic;
+    final thread = await _threadOf(row);
+    final awaiting = [
+      for (final note in _awaitingIn(row, thread)) '$topic/$note',
+    ];
+    final unsent = [
+      for (final note in _unsentIn(row, thread)) '$topic/$note',
+    ];
+    for (final question in questions) {
+      final id = DecisionService._idOf(question);
+      if (question.waitsOn == DecisionWaitsOn.agent) awaiting.add(id);
+      if (_questionWaits(question, _decisions._lastNoted[question.id] ?? 0)) {
+        unsent.add(id);
+      }
+    }
+    if (awaiting.isEmpty && unsent.isEmpty) return null;
+    return [
+      if (awaiting.isNotEmpty)
+        'the owner\'s notes on $topic wait for your answer: '
+            '${awaiting.join(', ')}',
+      if (unsent.isNotEmpty)
+        'the owner\'s notes on $topic wait to be sent to you: '
+            '${unsent.join(', ')}',
+    ].join('; ');
+  }
+
+  /// Closes review [row] as [how] says (S291; review.md, A PR's review
+  /// closes with its PR), its PR's [url] when its PR's close closed it: an
+  /// entry of its thread, whose line comes into the chat as a drop's does,
+  /// and, with none of your notes on it, its row dropped, every device
+  /// told, so it leaves Code and Work as a dropped page does. Its notes
+  /// stay either way, and so do its questions. Nothing is written while
+  /// your words on it wait ([_waitingOn]): returns why, else null. Else
+  /// [closing], its review's own close, runs first, so whoever sees its
+  /// entry sees it closed (S291). Runs in the decisions' write.
+  Future<String?> _closeReview(
+    Page row,
+    ReviewClose how, {
+    String? url,
+    required Future<void> Function() closing,
+  }) async {
+    if (await _waitingOn(row, _openQuestionsOf(row)) case final waiting?) {
+      return waiting;
+    }
+    await closing();
+    final thread = await _threadOf(row);
+    final gone = _deletedIn(thread);
+    final noted = thread.any(
+      (entry) =>
+          entry['kind'] == 'note' &&
+          entry['id'] is String &&
+          !gone.contains(entry['id']),
+    );
+    final closed = await _addToThread(row, {
+      'kind': 'close',
+      'text': how.name,
+      'url': ?url,
+      // What [_droppedIn] reads back.
+      if (!noted) 'dropped': true,
+    });
+    if (!noted) {
+      await _update(row.copyWith(droppedAt: closed.at), (t) => [t.droppedAt]);
+    }
+    return null;
   }
 
   /// Answers [note], as `decisions/n3`, in its thread on the caller's page
@@ -1853,14 +1912,25 @@ final class PageService {
         note,
   ];
 
-  /// When [thread]'s page was dropped, its last drop, while no coming back
-  /// followed it (S83); else null.
+  /// When [thread]'s page was dropped, its last drop, or a review's close
+  /// that dropped it, with none of your notes on it (S291; [_closeReview]),
+  /// while no coming back followed it (S83); else null.
   static DateTime? _droppedIn(List<Map<String, Object?>> thread) {
     final last = thread
-        .where((entry) => entry['kind'] == 'drop' || entry['kind'] == 'back')
+        .where(
+          (entry) =>
+              entry['kind'] == 'drop' ||
+              entry['kind'] == 'back' ||
+              entry['kind'] == 'close',
+        )
         .lastOrNull;
     return switch (last) {
-      {'kind': 'drop', 'at': final String at} => DateTime.parse(at),
+      {'kind': 'drop', 'at': final String at} ||
+      {
+        'kind': 'close',
+        'dropped': true,
+        'at': final String at,
+      } => DateTime.parse(at),
       _ => null,
     };
   }
@@ -2243,8 +2313,9 @@ final class PageService {
   /// time it was sent, for a note or write that waited (S81): your note's,
   /// your write's, a version's, its drop's or its coming back's (S83), or
   /// the move's that brought it there, on its card (S114), or a review's
-  /// new head's (S115), the [nth] of its kind in the thread, since the chat
-  /// took it; none for a reply, a resolve, or what came before.
+  /// new head's (S115), a folder's that joined it (S130) or its close's
+  /// (S291), the [nth] of its kind in the thread, since the chat took it;
+  /// none for a reply, a resolve, or what came before.
   static ChatItem? _lineOf(
     Page row,
     PageEntry entry, {
@@ -2258,7 +2329,8 @@ final class PageService {
       PageEntryKind.back ||
       PageEntryKind.move ||
       PageEntryKind.commit ||
-      PageEntryKind.folder =>
+      PageEntryKind.folder ||
+      PageEntryKind.close =>
         nth == 1 ? entry.kind.name : '${entry.kind.name}$nth',
       _ => null,
     };
@@ -2355,14 +2427,15 @@ final class PageService {
           !givesNothing;
       final waits = yours && _waits(row, _numberOf(added.id));
       if (!waits && !givesNothing) {
-        // A drop's, a coming back's, a move's or a commit's line is the nth
-        // of its kind.
+        // A drop's, a coming back's, a move's, a commit's, a folder's or a
+        // close's line is the nth of its kind.
         final nth = switch (added.kind) {
           PageEntryKind.drop ||
           PageEntryKind.back ||
           PageEntryKind.move ||
           PageEntryKind.commit ||
-          PageEntryKind.folder => await _nthOfKind(row, stored, index),
+          PageEntryKind.folder ||
+          PageEntryKind.close => await _nthOfKind(row, stored, index),
           _ => 1,
         };
         if (_lineOf(row, added, nth: nth) case final line?) {

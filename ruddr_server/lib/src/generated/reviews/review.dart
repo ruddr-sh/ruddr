@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../reviews/review_close.dart' as _ih3kk91s;
 import '../reviews/review_source.dart' as _ip9be2jv;
 
 /// A review's row (S115; SPEC §27; review.md, Built in Ruddr), beside its
@@ -41,6 +42,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.seenAt,
     this.askedAt,
     this.openedAt,
+    this.closed,
+    this.pullClosedAt,
   });
 
   factory Review({
@@ -62,6 +65,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? seenAt,
     DateTime? askedAt,
     DateTime? openedAt,
+    _ih3kk91s.ReviewClose? closed,
+    DateTime? pullClosedAt,
   }) = _ReviewImpl;
 
   factory Review.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -92,6 +97,16 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
       openedAt: jsonSerialization['openedAt'] == null
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['openedAt']),
+      closed: jsonSerialization['closed'] == null
+          ? null
+          : _ih3kk91s.ReviewClose.fromJson(
+              (jsonSerialization['closed'] as String),
+            ),
+      pullClosedAt: jsonSerialization['pullClosedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(
+              jsonSerialization['pullClosedAt'],
+            ),
     );
   }
 
@@ -173,6 +188,20 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// agent asked (S130); null for never.
   DateTime? openedAt;
 
+  /// How it closed (S291; review.md, A PR's review closes with its PR):
+  /// its PR merged or closed, as gh's read found it, or its agent closed
+  /// it (`ruddr review close`); null while open. Its head is followed no
+  /// more; with your notes on it, Work's row of it stands under Reviewed,
+  /// marked so, else its page was dropped. An open brings it back.
+  _ih3kk91s.ReviewClose? closed;
+
+  /// When its PR closed, merged or not, as GitHub has it (`closed_at`),
+  /// the last close it took (S291): as that close closed it, or as an
+  /// open brought it back, or opened it, with its PR closed already. A
+  /// read that finds its PR closed at that time closes it no more. Null
+  /// for none.
+  DateTime? pullClosedAt;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -198,6 +227,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? seenAt = const _is.$UndefinedDateTime(),
     DateTime? askedAt = const _is.$UndefinedDateTime(),
     DateTime? openedAt = const _is.$UndefinedDateTime(),
+    _ih3kk91s.ReviewClose? closed,
+    DateTime? pullClosedAt = const _is.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -221,6 +252,8 @@ abstract class Review implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (askedAt != null) 'askedAt': askedAt?.toJson(),
       if (openedAt != null) 'openedAt': openedAt?.toJson(),
+      if (closed != null) 'closed': closed?.toJson(),
+      if (pullClosedAt != null) 'pullClosedAt': pullClosedAt?.toJson(),
     };
   }
 
@@ -279,6 +312,8 @@ class _ReviewImpl extends Review {
     DateTime? seenAt,
     DateTime? askedAt,
     DateTime? openedAt,
+    _ih3kk91s.ReviewClose? closed,
+    DateTime? pullClosedAt,
   }) : super._(
          id: id,
          pageId: pageId,
@@ -298,6 +333,8 @@ class _ReviewImpl extends Review {
          seenAt: seenAt,
          askedAt: askedAt,
          openedAt: openedAt,
+         closed: closed,
+         pullClosedAt: pullClosedAt,
        );
 
   /// Returns a shallow copy of this [Review]
@@ -323,6 +360,8 @@ class _ReviewImpl extends Review {
     DateTime? seenAt = const _is.$UndefinedDateTime(),
     DateTime? askedAt = const _is.$UndefinedDateTime(),
     DateTime? openedAt = const _is.$UndefinedDateTime(),
+    Object? closed = _Undefined,
+    DateTime? pullClosedAt = const _is.$UndefinedDateTime(),
   }) {
     return Review(
       id: id is int? ? id : this.id,
@@ -343,6 +382,10 @@ class _ReviewImpl extends Review {
       seenAt: seenAt is _is.UndefinedSentinel ? this.seenAt : seenAt,
       askedAt: askedAt is _is.UndefinedSentinel ? this.askedAt : askedAt,
       openedAt: openedAt is _is.UndefinedSentinel ? this.openedAt : openedAt,
+      closed: closed is _ih3kk91s.ReviewClose? ? closed : this.closed,
+      pullClosedAt: pullClosedAt is _is.UndefinedSentinel
+          ? this.pullClosedAt
+          : pullClosedAt,
     );
   }
 }
@@ -439,6 +482,19 @@ class ReviewUpdateTable extends _is.UpdateTable<ReviewTable> {
         table.openedAt,
         value,
       );
+
+  _is.ColumnValue<_ih3kk91s.ReviewClose, _ih3kk91s.ReviewClose> closed(
+    _ih3kk91s.ReviewClose? value,
+  ) => _is.ColumnValue(
+    table.closed,
+    value,
+  );
+
+  _is.ColumnValue<DateTime, DateTime> pullClosedAt(DateTime? value) =>
+      _is.ColumnValue(
+        table.pullClosedAt,
+        value,
+      );
 }
 
 class ReviewTable extends _is.Table<int?> {
@@ -511,6 +567,15 @@ class ReviewTable extends _is.Table<int?> {
     );
     openedAt = _is.ColumnDateTime(
       'openedAt',
+      this,
+    );
+    closed = _is.ColumnEnum(
+      'closed',
+      this,
+      _is.EnumSerialization.byName,
+    );
+    pullClosedAt = _is.ColumnDateTime(
+      'pullClosedAt',
       this,
     );
   }
@@ -588,6 +653,20 @@ class ReviewTable extends _is.Table<int?> {
   /// agent asked (S130); null for never.
   late final _is.ColumnDateTime openedAt;
 
+  /// How it closed (S291; review.md, A PR's review closes with its PR):
+  /// its PR merged or closed, as gh's read found it, or its agent closed
+  /// it (`ruddr review close`); null while open. Its head is followed no
+  /// more; with your notes on it, Work's row of it stands under Reviewed,
+  /// marked so, else its page was dropped. An open brings it back.
+  late final _is.ColumnEnum<_ih3kk91s.ReviewClose> closed;
+
+  /// When its PR closed, merged or not, as GitHub has it (`closed_at`),
+  /// the last close it took (S291): as that close closed it, or as an
+  /// open brought it back, or opened it, with its PR closed already. A
+  /// read that finds its PR closed at that time closes it no more. Null
+  /// for none.
+  late final _is.ColumnDateTime pullClosedAt;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -608,6 +687,8 @@ class ReviewTable extends _is.Table<int?> {
     seenAt,
     askedAt,
     openedAt,
+    closed,
+    pullClosedAt,
   ];
 }
 

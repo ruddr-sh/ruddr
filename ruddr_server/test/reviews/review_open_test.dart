@@ -52,7 +52,7 @@ void main() {
                 ],
               ],
               [
-                'review-picker · review',
+                'review-picker · review · close it with ruddr review close review-picker once its work is done',
                 [('review-picker', PageKind.review, first.chatId)],
               ],
             );
@@ -77,7 +77,7 @@ void main() {
                   [for (final page in pages) page.chatId],
                 ],
                 [
-                  'review-picker · review',
+                  'review-picker · review · close it with ruddr review close review-picker once its work is done',
                   [first.chatId],
                 ],
               );
@@ -98,7 +98,7 @@ void main() {
                   [for (final page in pages) (page.topic, page.chatId)],
                 ],
                 [
-                  'review-picker-2 · review',
+                  'review-picker-2 · review · close it with ruddr review close review-picker-2 once its work is done',
                   [
                     ('review-picker', first.chatId),
                     ('review-picker-2', second.chatId),

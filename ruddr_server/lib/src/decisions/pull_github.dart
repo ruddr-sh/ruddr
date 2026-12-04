@@ -109,6 +109,8 @@ final class _PullGitHub {
   /// and your review begun on GitHub, each conditionally, with your login
   /// (S304), and tells every device once any moved. A thread's resolved
   /// state is read again only after a read of the comments that changed.
+  /// None of a closed review's, its PR's a click away on GitHub (S291,
+  /// review/p7 A): a read under way as it closes tells nothing.
   Future<void> _readNow(int pageId) async {
     final github = _decisions.github;
     final row = _reviews._rows[pageId];
@@ -116,6 +118,7 @@ final class _PullGitHub {
     if (github == null ||
         row == null ||
         row.source != ReviewSource.pr ||
+        row.closed != null ||
         pull == null) {
       return;
     }
@@ -164,7 +167,7 @@ final class _PullGitHub {
       return;
     }
     _read[pageId] = now;
-    if (_reviews._closed) return;
+    if (_reviews._closed || _reviews._isClosed(pageId)) return;
     _reviews._tell(
       pageId,
       ReviewEvent(kind: ReviewEventKind.github, github: now),
@@ -815,6 +818,25 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
     return null;
   }
 
+  /// Throws [AgentException] `invalid` once review [pageId] closed with its
+  /// PR, its PR merged or closed (S291, review/p7 A): it keeps its threads,
+  /// your drafts among them, not its code, so Post reads nothing of it and
+  /// sends nothing, whether its sheet was read before it closed or after.
+  /// Its words name how its PR went and link it on GitHub.
+  void _refuseClosed(int pageId) {
+    final row = _reviews._rows[pageId];
+    final how = switch (row?.closed) {
+      null => null,
+      ReviewClose.merged => 'merged',
+      _ => 'closed',
+    };
+    if (how == null) return;
+    throw DecisionService._invalid(
+      'the PR is $how, so its review closed and Post sends nothing: see it '
+      'on GitHub at ${row!.url}',
+    );
+  }
+
   /// Review [pageId]'s row, a PR's review's.
   ///
   /// Throws [AgentException]: `notFound` for no such review; `invalid` for
@@ -836,8 +858,9 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
   /// head.
   ///
   /// Throws [AgentException]: `notFound` for no such review; `invalid` for
-  /// a review of no PR; `unavailable` with GitHub off on this server;
-  /// `failed` with what GitHub said when it can't be read.
+  /// a review of no PR, or one closed with its PR ([_refuseClosed]);
+  /// `unavailable` with GitHub off on this server; `failed` with what
+  /// GitHub said when it can't be read.
   Future<ReviewPostSheet> sheet(int pageId) async =>
       (await _sheetRead(pageId)).sheet;
 
@@ -850,9 +873,10 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
   /// is under way answers as that one does, so nothing goes twice.
   ///
   /// Throws [AgentException] as [sheet] does, and: `invalid` for no
-  /// verdict, a sheet that moved since [stamp], a draft whose lines moved,
-  /// or nothing to send; `failed` with what GitHub said when it didn't take
-  /// a part, naming what went before it.
+  /// verdict, a review that closed while its sheet was read, a sheet that
+  /// moved since [stamp], a draft whose lines moved, or nothing to send;
+  /// `failed` with what GitHub said when it didn't take a part, naming what
+  /// went before it.
   Future<ReviewPosted> post(
     int pageId,
     ReviewVerdict verdict,
@@ -882,6 +906,8 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
     };
     final (:sheet, :summaryNote, :yours, :comments, :drafted) =
         await _sheetRead(pageId);
+    // Closed while its sheet was read, it sends nothing (S291).
+    _refuseClosed(pageId);
     if (_movedSince(stamp, sheet.stamp) case final moved?) {
       throw DecisionService._invalid('$moved: Post sent nothing');
     }
@@ -1219,6 +1245,7 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
   _sheetRead(int pageId) async {
     await _decisions._read.future;
     final row = _pullReviewOf(pageId);
+    _refuseClosed(pageId);
     final github =
         _decisions.github ??
         (throw AgentException(

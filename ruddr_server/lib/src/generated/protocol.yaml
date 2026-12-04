@@ -179,6 +179,7 @@ projects:
 reviews:
   - open:
   - openFor:
+  - closeFor:
   - work:
   - get:
   - mark:

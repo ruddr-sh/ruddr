@@ -151,7 +151,7 @@ void main() {
                       ],
                     ],
                     [
-                      'review-sync · review',
+                      'review-sync · review · close it with ruddr review close review-sync once its work is done',
                       [('review-sync', PageKind.review, coordinator.chatId)],
                     ],
                   );
@@ -443,7 +443,7 @@ void main() {
                   [for (final page in pages) (page.topic, page.chatId)],
                 ],
                 [
-                  'review-pebble-sync · review',
+                  'review-pebble-sync · review · close it with ruddr review close review-pebble-sync once its work is done',
                   [('review-pebble-sync', first.chatId)],
                 ],
               );
@@ -471,7 +471,7 @@ void main() {
                   [for (final page in pages) (page.topic, page.chatId)],
                 ],
                 [
-                  'review-pebble-sync · review · moved here',
+                  'review-pebble-sync · review · moved here · close it with ruddr review close review-pebble-sync once its work is done',
                   [('review-pebble-sync', second.chatId)],
                 ],
               );
@@ -588,7 +588,11 @@ void main() {
 
               expect(
                 (line, view.source, view.branch),
-                ('review-picker · review', ReviewSource.branch, 'picker'),
+                (
+                  'review-picker · review · close it with ruddr review close review-picker once its work is done',
+                  ReviewSource.branch,
+                  'picker',
+                ),
               );
             },
           );

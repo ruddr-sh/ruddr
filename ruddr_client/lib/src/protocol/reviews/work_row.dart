@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../reviews/review_close.dart' as _ih3kk91s;
 import '../reviews/review_group.dart' as _ida7mh3n;
 import '../reviews/work_folder.dart' as _il8ungrm;
 import '../reviews/work_row_kind.dart' as _ir59cfv2;
@@ -37,6 +38,7 @@ abstract class WorkRow
     this.at,
     required this.group,
     this.waits,
+    this.closed,
   });
 
   factory WorkRow({
@@ -54,6 +56,7 @@ abstract class WorkRow
     DateTime? at,
     required _ida7mh3n.ReviewGroup group,
     _i1bp5t7n.WorkWaits? waits,
+    _ih3kk91s.ReviewClose? closed,
   }) = _WorkRowImpl;
 
   factory WorkRow.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -87,6 +90,11 @@ abstract class WorkRow
           ? null
           : _i1bp5t7n.WorkWaits.fromJson(
               (jsonSerialization['waits'] as String),
+            ),
+      closed: jsonSerialization['closed'] == null
+          ? null
+          : _ih3kk91s.ReviewClose.fromJson(
+              (jsonSerialization['closed'] as String),
             ),
     );
   }
@@ -137,6 +145,11 @@ abstract class WorkRow
   /// that doesn't.
   _i1bp5t7n.WorkWaits? waits;
 
+  /// How its review closed (S291; review.md, A PR's review closes with
+  /// its PR): merged or closed, the row standing under Reviewed for your
+  /// notes on it; null for one open.
+  _ih3kk91s.ReviewClose? closed;
+
   /// Returns a shallow copy of this [WorkRow]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -155,6 +168,7 @@ abstract class WorkRow
     DateTime? at = const _isc.$UndefinedDateTime(),
     _ida7mh3n.ReviewGroup? group,
     _i1bp5t7n.WorkWaits? waits,
+    _ih3kk91s.ReviewClose? closed,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -174,6 +188,7 @@ abstract class WorkRow
       if (at != null) 'at': at?.toJson(),
       'group': group.toJson(),
       if (waits != null) 'waits': waits?.toJson(),
+      if (closed != null) 'closed': closed?.toJson(),
     };
   }
 
@@ -195,6 +210,7 @@ abstract class WorkRow
       if (at != null) 'at': at?.toJson(),
       'group': group.toJson(),
       if (waits != null) 'waits': waits?.toJson(),
+      if (closed != null) 'closed': closed?.toJson(),
     };
   }
 
@@ -222,6 +238,7 @@ class _WorkRowImpl extends WorkRow {
     DateTime? at,
     required _ida7mh3n.ReviewGroup group,
     _i1bp5t7n.WorkWaits? waits,
+    _ih3kk91s.ReviewClose? closed,
   }) : super._(
          key: key,
          kind: kind,
@@ -237,6 +254,7 @@ class _WorkRowImpl extends WorkRow {
          at: at,
          group: group,
          waits: waits,
+         closed: closed,
        );
 
   /// Returns a shallow copy of this [WorkRow]
@@ -258,6 +276,7 @@ class _WorkRowImpl extends WorkRow {
     DateTime? at = const _isc.$UndefinedDateTime(),
     _ida7mh3n.ReviewGroup? group,
     Object? waits = _Undefined,
+    Object? closed = _Undefined,
   }) {
     return WorkRow(
       key: key ?? this.key,
@@ -274,6 +293,7 @@ class _WorkRowImpl extends WorkRow {
       at: at is _isc.UndefinedSentinel ? this.at : at,
       group: group ?? this.group,
       waits: waits is _i1bp5t7n.WorkWaits? ? waits : this.waits,
+      closed: closed is _ih3kk91s.ReviewClose? ? closed : this.closed,
     );
   }
 }

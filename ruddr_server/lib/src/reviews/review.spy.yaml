@@ -63,6 +63,18 @@ fields:
   ### When you last opened it (`reviews.get`), or had it open as its
   ### agent asked (S130); null for never.
   openedAt: DateTime?
+  ### How it closed (S291; review.md, A PR's review closes with its PR):
+  ### its PR merged or closed, as gh's read found it, or its agent closed
+  ### it (`ruddr review close`); null while open. Its head is followed no
+  ### more; with your notes on it, Work's row of it stands under Reviewed,
+  ### marked so, else its page was dropped. An open brings it back.
+  closed: ReviewClose?
+  ### When its PR closed, merged or not, as GitHub has it (`closed_at`),
+  ### the last close it took (S291): as that close closed it, or as an
+  ### open brought it back, or opened it, with its PR closed already. A
+  ### read that finds its PR closed at that time closes it no more. Null
+  ### for none.
+  pullClosedAt: DateTime?
 indexes:
   review_page_idx:
     fields: pageId

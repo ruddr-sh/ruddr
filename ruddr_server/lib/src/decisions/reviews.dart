@@ -393,13 +393,16 @@ final class ReviewService {
     ];
   }
 
-  /// Follows the head of each review its chat holds, once the rows were
-  /// read: each reads its head as it starts, as it may have moved while
-  /// the server was stopped.
+  /// Follows the head of each review its chat holds, not closed (S291),
+  /// once the rows were read: each reads its head as it starts, as it may
+  /// have moved while the server was stopped.
   void _start() {
     _cleared = _clearLeftovers();
     for (final pageId in _rows.keys.toList()) {
-      if (_pages._rows[pageId]?.droppedAt == null) _follow(pageId);
+      if (_pages._rows[pageId]?.droppedAt == null &&
+          _rows[pageId]?.closed == null) {
+        _follow(pageId);
+      }
     }
     if (_decisions.agents case final agents?) {
       for (final chat in agents.chats.values) {
@@ -471,9 +474,10 @@ final class ReviewService {
   /// [openForChat]; with [branch] or [repo], of that local branch
   /// ([_openLocal]; S283), the CLI's folder [cwd] where a path is read
   /// from. Returns the CLI's line, as `review-picker · review`, with
-  /// `· back` or `· moved here` as `ruddr page open` says them. Its agent
-  /// asked you to look at it (S130): it waits on you until you open it,
-  /// unless a device has it open.
+  /// `· back` or `· moved here` as `ruddr page open` says them; a
+  /// branch's ends with how to close it, which no PR's close does for it
+  /// (S291; [closeFor]). Its agent asked you to look at it (S130): it
+  /// waits on you until you open it, unless a device has it open.
   ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` as [openForChat], for a [url] of no PR, a server that
@@ -514,7 +518,8 @@ final class ReviewService {
         : pull.isEmpty
         ? await _openBranch(caller)
         : await _openPull(caller, pull);
-    if (_pages._pageOf(caller.projectId, opened.topic)?.id case final pageId?) {
+    final pageId = _pages._pageOf(caller.projectId, opened.topic)?.id;
+    if (pageId != null) {
       await _inReview(pageId, () async {
         final row = _rows[pageId];
         if (row == null) return;
@@ -526,6 +531,10 @@ final class ReviewService {
         );
         _workMoved(pageId);
       });
+    }
+    if (_rows[pageId]?.source case ReviewSource.branch || ReviewSource.local) {
+      return '${opened.line} · close it with ruddr review close '
+          '${opened.topic} once its work is done';
     }
     return opened.line;
   }
@@ -737,6 +746,8 @@ final class ReviewService {
         worktree: worktree,
         base: base,
         head: head,
+        // A PR closed already closes its review no more (S291).
+        pullClosedAt: pull.closed?.at,
       ),
       same: (held) async => held.url == address.url,
     );
@@ -998,8 +1009,10 @@ final class ReviewService {
   /// Opens [review] under [topic] on [caller]'s chat, as a page's open
   /// does ([PageService._openOrTake]): a new page and its row, with a
   /// chat's work's [folders] beside it; else the topic's review, when
-  /// [same] says it's this one, brought back or, a PR's, moved here. Its
-  /// head is followed, and read once more.
+  /// [same] says it's this one, brought back or, a PR's, moved here. One
+  /// brought back, dropped or closed, is open again (S291), and takes its
+  /// PR's close as [review] read it, so a PR closed already closes it no
+  /// more. Its head is followed, and read once more.
   Future<({String topic, String line})> _openOn(
     _Caller caller,
     String topic,
@@ -1011,6 +1024,9 @@ final class ReviewService {
     // Read before the decisions' write, which never waits on git.
     final held = _pages._pageOf(caller.projectId, topic);
     final heldReview = held == null ? null : _rows[held.id];
+    final away =
+        heldReview != null &&
+        (held!.droppedAt != null || heldReview.closed != null);
     if (heldReview != null && !await same(heldReview)) {
       throw DecisionService._invalid(
         '$topic is another review\'s, of ${heldReview.url ?? heldReview.branch}: '
@@ -1065,8 +1081,186 @@ final class ReviewService {
       taken: (_) async {},
     );
     final page = _pages._pageOf(caller.projectId, topic)!;
-    _follow(page.id!);
+    final pageId = page.id!;
+    if (away) {
+      await _inReview(pageId, () async {
+        final row = _rows[pageId];
+        if (row == null) return;
+        _rows[pageId] = await _updated(
+          row.copyWith(closed: null, pullClosedAt: review.pullClosedAt),
+          (t) => [t.closed, t.pullClosedAt],
+        );
+        // Open again, its code is read live again (review/p7 A): a
+        // branch's where its head stands now, before Work reads its row.
+        await _readAgain(pageId);
+        if (row.source != ReviewSource.pr) {
+          try {
+            await _readHead(pageId);
+          } on Object catch (error) {
+            _decisions._log('could not read review $pageId\'s head: $error');
+          }
+        }
+        _workMoved(pageId);
+      });
+    }
+    _follow(pageId);
     return (topic: topic, line: line);
+  }
+
+  /// Whether review [pageId] closed (S291).
+  bool _isClosed(int pageId) => _rows[pageId]?.closed != null;
+
+  /// Whether [folders], a chat's work's as read now, are each as its
+  /// review [pageId] held it as it closed (S291): its head, and what
+  /// wasn't committed. The work a closed review held is done, merged or
+  /// landed however its branch went in, and only what moved since is new.
+  bool _heldAtClose(int pageId, List<ReviewFolder> folders) {
+    if (!_isClosed(pageId)) return false;
+    final held = {
+      for (final folder in _folders[pageId] ?? const <ReviewFolder>[])
+        (folder.folder, folder.head, folder.uncommitted),
+    };
+    return folders.every(
+      (folder) =>
+          held.contains((folder.folder, folder.head, folder.uncommitted)),
+    );
+  }
+
+  /// Closes the caller's review on [topic], as `ruddr review close` does
+  /// (S291; review.md, A PR's review closes with its PR: "An agent closes
+  /// a branch's review that's done"): a branch's that's done, its chat's
+  /// work or a local branch's (S283), by the rule a PR's close closes its
+  /// review by ([_closeOn]), its rows alone, with no read of its checkout,
+  /// which may be gone (review/p7 A): a chat's work's folders, as its
+  /// follow last read them, are what its work was ([_heldAtClose]). Returns
+  /// the CLI's line, `<topic> · closed`.
+  ///
+  /// Throws [AgentException]: `unauthorized` for a [token] of no live
+  /// chat; `notFound` for no page on [topic]; `invalid` for a page of no
+  /// branch's review, as a PR's, which closes with its PR, one another chat
+  /// holds, one dropped or closed already, or while the owner's notes on
+  /// it wait for your answer, or to be sent, as `ruddr page drop` refuses.
+  Future<String> closeFor(String token, String topic) async {
+    final caller = await _decisions._callerOf(token);
+    await _decisions._read.future;
+    final pageId = _pages._heldBy(caller, topic).id!;
+    final source = _rows[pageId]?.source;
+    switch (source) {
+      case ReviewSource.branch || ReviewSource.local:
+        break;
+      case ReviewSource.pr:
+        throw DecisionService._invalid(
+          '$topic is a PR\'s review: it closes with its PR, once the PR '
+          'merges or closes',
+        );
+      case null:
+        throw DecisionService._invalid(
+          '$topic is no review: `ruddr page drop` takes a page off your chat',
+        );
+      case _:
+        throw DecisionService._invalid(
+          '$topic is no branch\'s review: `ruddr review close` closes a '
+          'branch\'s',
+        );
+    }
+    return _inReview(pageId, () async {
+      if (_isClosed(pageId)) {
+        throw DecisionService._invalid(
+          '$topic is closed already: `ruddr review open` brings it back',
+        );
+      }
+      final waiting = await _closeOn(
+        pageId,
+        ReviewClose.closed,
+        held: () => _pages._heldBy(caller, topic),
+      );
+      if (waiting != null) throw DecisionService._invalid(waiting);
+      return '$topic · closed';
+    });
+  }
+
+  /// Closes review [pageId] as [how] says (S291;
+  /// [PageService._closeReview]): its thread's entry, its line in the
+  /// chat, and, with none of your notes on it, its page dropped; then its
+  /// row's close, with [pullClosedAt], its PR's close it took, when given;
+  /// its head followed no more, it's read again as closed, its threads
+  /// alone, for the devices that follow it ([_readAgain]), and its row of
+  /// Work read again. Its rows alone change: no git, nor its checkout,
+  /// which may be gone (review/p7 A). [url] is
+  /// its PR's, when its PR's close closed it. The page is [held]'s when
+  /// given, as the caller's chat holds it, else its row as it is; one
+  /// dropped, or closed, closes no more. Runs in its review's work.
+  /// Returns why it can't while your words on it wait, with nothing
+  /// written; else null.
+  Future<String?> _closeOn(
+    int pageId,
+    ReviewClose how, {
+    String? url,
+    DateTime? pullClosedAt,
+    Page Function()? held,
+  }) async {
+    final waiting = await _decisions._write(() async {
+      final page = held == null ? _pages._rows[pageId] : held();
+      final row = _rows[pageId];
+      if (_closed ||
+          page == null ||
+          row == null ||
+          page.droppedAt != null ||
+          row.closed != null) {
+        return null;
+      }
+      // Its row closed before its thread's entry is written, so whoever
+      // sees that entry finds it closed: Post refuses it (S291).
+      if (await _pages._closeReview(
+            page,
+            how,
+            url: url,
+            closing: () async {
+              _rows[pageId] = await _updated(
+                row.copyWith(
+                  closed: how,
+                  pullClosedAt: pullClosedAt ?? row.pullClosedAt,
+                ),
+                (t) => [t.closed, t.pullClosedAt],
+              );
+            },
+          )
+          case final waiting?) {
+        return waiting;
+      }
+      // Its head is followed no more, as a dropped one's (S115).
+      unawaited(_unfollow(pageId));
+      return null;
+    });
+    if (waiting == null) {
+      await _readAgain(pageId);
+      _workMoved(pageId);
+    }
+    return waiting;
+  }
+
+  /// Review [pageId] read again as it is now, open or closed (S291): what
+  /// was read of it before is read no more, and the devices that follow it
+  /// get the new read, as a head's move tells them. A closed one's read is
+  /// its threads alone, with no git ([_sourcesOf]). None when nothing read
+  /// it since the server started; a read that fails leaves none, logged,
+  /// for the next to read anew.
+  Future<void> _readAgain(int pageId) async {
+    if (!_read.containsKey(pageId)) return;
+    try {
+      final reviewed = _read[pageId] = await _compute(pageId);
+      _tell(
+        pageId,
+        ReviewEvent(
+          kind: ReviewEventKind.head,
+          view: reviewed.view,
+          state: await _stateOf(pageId),
+        ),
+      );
+    } on Object catch (error) {
+      _read.remove(pageId);
+      _decisions._log('could not read review $pageId again: $error');
+    }
   }
 
   /// Review [pageId] as the app draws it, as `reviews.get` streams it: a
@@ -1113,8 +1307,11 @@ final class ReviewService {
             );
             if (cancelled) return;
             // A PR's own parts as last read (S258), taken as it follows
-            // what's read after them.
-            controller.add(switch (_github.readOf(pageId)) {
+            // what's read after them; none of a closed one's, its threads
+            // alone (S291, review/p7 A), its PR's a click away on GitHub.
+            controller.add(switch (row.closed == null
+                ? _github.readOf(pageId)
+                : null) {
               final github? => snapshot.copyWith(github: github),
               null => snapshot,
             });
@@ -1125,7 +1322,9 @@ final class ReviewService {
             viewing = true;
             _viewers[pageId] = (_viewers[pageId] ?? 0) + 1;
             _readNotes(pageId);
-            if (row.source == ReviewSource.pr) _github.read(pageId);
+            if (row.source == ReviewSource.pr && row.closed == null) {
+              _github.read(pageId);
+            }
           });
         } on Object catch (error, stack) {
           controller.addError(error, stack);
@@ -1456,7 +1655,7 @@ final class ReviewService {
     _findAheads,
     none: const [],
     (cancel) async {
-      await _reviewOf(pageId);
+      await _codeReviewOf(pageId);
       final asked = words.trim();
       if (asked.isEmpty) return const [];
       // The read as it stands, as [texts] takes it; read first when there's
@@ -1668,8 +1867,10 @@ final class ReviewService {
     bool marked,
     FutureOr<List<String>> Function(_ReadReview read) changesOf,
   ) async {
-    await _reviewOf(pageId);
+    await _codeReviewOf(pageId);
     await _inReview(pageId, () async {
+      // One that closed while it waited has no code to mark (S291).
+      _refuseClosed(pageId);
       final read = await _readOf(pageId);
       final changes = _withSameIn(read, await changesOf(read));
       final now = _decisions._now().toUtc();
@@ -2244,11 +2445,18 @@ final class ReviewService {
   /// Reads review [pageId]'s head and base, and takes them when either
   /// moved ([_headIs]): its PR through gh, fetched, its base retargeted to
   /// another branch or moved under it; a chat's work's folders read again
-  /// ([_readFolders]).
+  /// ([_readFolders]). A PR found merged or closed since its review last
+  /// took a close closes it (S291; [_closeOn]), once its head is taken,
+  /// unless your words on it wait: then it goes on following its head, and
+  /// a later read closes it, once they no longer do.
   Future<void> _readHead(int pageId) async {
     final row = _rows[pageId];
     final page = _pages._rows[pageId];
-    if (_closed || row == null || page == null || page.droppedAt != null) {
+    if (_closed ||
+        row == null ||
+        page == null ||
+        page.droppedAt != null ||
+        row.closed != null) {
       return;
     }
     if (row.source == ReviewSource.team) return _readTeam(pageId);
@@ -2258,13 +2466,21 @@ final class ReviewService {
     final read = await _pullHead(row);
     // Its own parts too, while a device follows it (S258).
     if (_viewers.containsKey(pageId)) _github.read(pageId);
-    if (read == null ||
-        (read.head == row.head &&
-            read.base == row.base &&
-            read.baseBranch == row.baseBranch)) {
-      return;
+    if (read == null) return;
+    if (read.head != row.head ||
+        read.base != row.base ||
+        read.baseBranch != row.baseBranch) {
+      await _headIs(pageId, read.head, baseBranch: read.baseBranch);
     }
-    return _headIs(pageId, read.head, baseBranch: read.baseBranch);
+    // Closed at the head it last read (S291).
+    if (read.closed case final closed?) {
+      await _closeOn(
+        pageId,
+        closed.how,
+        url: row.url,
+        pullClosedAt: closed.at,
+      );
+    }
   }
 
   /// Reads review [pageId]'s chat's work's folders again ([_foldersOf]) and
@@ -3532,7 +3748,7 @@ final class ReviewService {
   /// Throws [AgentException]: `notFound` for no such review; `invalid` for
   /// a file it doesn't hold.
   Future<ReviewCode?> code(int pageId, String path) async {
-    await _reviewOf(pageId);
+    await _codeReviewOf(pageId);
     final read = await _inReview(pageId, () => _readOf(pageId));
     final file = read.view.files.where((file) => file.path == path).firstOrNull;
     if (file == null) {
@@ -3591,7 +3807,7 @@ final class ReviewService {
   ///
   /// Throws [AgentException] `notFound` for no such review.
   Future<ReviewBlame?> blame(int pageId, String path) async {
-    await _reviewOf(pageId);
+    await _codeReviewOf(pageId);
     final found = _sourceFor(pageId, path);
     if (found == null) {
       return ReviewBlame(path: path, commits: const [], lines: const []);
@@ -3632,7 +3848,7 @@ final class ReviewService {
   ///
   /// Throws [AgentException] `notFound` for no such review.
   Future<List<ReviewText>> texts(int pageId, List<String> blobs) async {
-    await _reviewOf(pageId);
+    await _codeReviewOf(pageId);
     // The read as it stands, never waiting behind the review's other work,
     // as its counts; read first when there's none yet.
     final read =
@@ -3657,6 +3873,7 @@ final class ReviewService {
       return const [];
     }
     // In the order asked, as [BlobTexts.textsOf] gives them.
+    _refuseClosed(pageId);
     return [
       for (final MapEntry(key: blob, value: text) in texts.entries)
         ReviewText(blob: blob, text: text),
@@ -3892,7 +4109,7 @@ final class ReviewService {
   /// Throws [AgentException]: `notFound` for no such review; `invalid` for
   /// a file it doesn't hold, or one git can't read.
   Future<ReviewChanges?> changes(int pageId, String path) async {
-    await _reviewOf(pageId);
+    await _codeReviewOf(pageId);
     final read =
         _read[pageId] ??
         await _inReview<_ReadReview>(pageId, () => _readOf(pageId));
@@ -3937,7 +4154,7 @@ final class ReviewService {
     int pageId,
     List<String> commits,
   ) async {
-    await _reviewOf(pageId);
+    await _codeReviewOf(pageId);
     final read =
         _read[pageId] ??
         await _inReview<_ReadReview>(pageId, () => _readOf(pageId));
@@ -3987,6 +4204,7 @@ final class ReviewService {
       throw DecisionService._invalid('the review can\'t be read: $error');
     }
     if (unread.isNotEmpty) _lensesRead(pageId, read);
+    _refuseClosed(pageId);
     return answered;
   }
 
@@ -4435,7 +4653,7 @@ final class ReviewService {
     int from,
     int to,
   ) async {
-    await _reviewOf(pageId);
+    await _codeReviewOf(pageId);
     if (side == ReviewSide.unknown) {
       throw DecisionService._invalid('a review\'s end is its base or its head');
     }
@@ -4459,6 +4677,8 @@ final class ReviewService {
     final atBase = side == ReviewSide.base;
     final commit = atBase ? source.base : source.at;
     final text = (await _textAt(source, commit, local))?.text;
+    // Begun open, it's dropped once the review closed (S291).
+    _refuseClosed(pageId);
     if (text == null) {
       throw DecisionService._invalid(
         '$path isn\'t a file at the review\'s ${side.name}, ${_short(commit)}',
@@ -4500,6 +4720,7 @@ final class ReviewService {
         at.end();
       }
     }
+    _refuseClosed(pageId);
     return ReviewLines(
       base: source.base,
       head: source.at,
@@ -4534,7 +4755,7 @@ final class ReviewService {
     required Future<R> Function(_Source source, _Folders folders, T answer)
     then,
   }) async {
-    await _reviewOf(pageId);
+    await _codeReviewOf(pageId);
     final atBase = side == ReviewSide.base;
     final named = atBase
         ? _read[pageId]?.view.files
@@ -4922,7 +5143,7 @@ final class ReviewService {
     String commit, {
     String? path,
   }) async {
-    await _reviewOf(pageId);
+    await _codeReviewOf(pageId);
     final read = await _inReview(pageId, () => _readOf(pageId));
     final found =
         _commitAmong([
@@ -5011,6 +5232,7 @@ final class ReviewService {
                 ),
         );
       }
+      _refuseClosed(pageId);
       return ReviewCommitDiff(
         key: found.key ?? found.sha,
         sha: found.sha,
@@ -5624,6 +5846,27 @@ final class ReviewService {
     return row;
   }
 
+  /// Review [pageId]'s row, for a read of its code: refused once it closed
+  /// (S291, review/p7 A), as it keeps its threads, not its code.
+  ///
+  /// Throws [AgentException]: `notFound` for no such review; `invalid` for
+  /// a closed one.
+  Future<Review> _codeReviewOf(int pageId) async {
+    final row = await _reviewOf(pageId);
+    _refuseClosed(pageId);
+    return row;
+  }
+
+  /// Throws [AgentException] `invalid` once review [pageId] closed: a read
+  /// of its code begun before it closed is dropped as it ends (S291).
+  void _refuseClosed(int pageId) {
+    if (!_isClosed(pageId)) return;
+    throw DecisionService._invalid(
+      'review $pageId is closed: it keeps its threads, not its code; '
+      '`ruddr review open` brings its code back',
+    );
+  }
+
   /// Review [pageId] as last read, read now when it wasn't since the
   /// server started.
   Future<_ReadReview> _readOf(int pageId) async =>
@@ -5637,9 +5880,13 @@ final class ReviewService {
   /// by its name, read in its coordinator's folder, its code in its
   /// worktree (S131). With none left, the
   /// one it started in, as its row mirrors it ([_readFolders]), not shown,
-  /// where its code is read.
+  /// where its code is read. None for a closed one: it keeps its threads,
+  /// not its code (S291, review/p7 A), so nothing of it reads git, and
+  /// a reader of its code finds none, as a read begun before it closed
+  /// does as it ends ([_sourceNow]).
   List<_Source> _sourcesOf(int pageId) {
     final row = _rows[pageId]!;
+    if (row.closed != null) return const [];
     // A local branch's (S283): where it's checked out, with what isn't
     // committed there, else the server's clone, its head in its worktree.
     if (row.source == ReviewSource.pr || row.source == ReviewSource.local) {
@@ -5727,7 +5974,7 @@ final class ReviewService {
   /// Throws [AgentException]: `notFound` for no such review; `invalid` for
   /// a key of none of its folders.
   Future<String> codeFolderOf(int pageId, String key) async {
-    await _reviewOf(pageId);
+    await _codeReviewOf(pageId);
     final source = _sourceNow(pageId, key);
     if (source == null) {
       throw DecisionService._invalid('review $pageId has no folder "$key"');
@@ -5897,8 +6144,10 @@ final class ReviewService {
   /// the folder its files' paths run from, a chat's or a team's, the one it
   /// started in, a PR's worktree at its head, or a local branch's worktree
   /// or its clone's at its head (S283), and the WSL distro the server runs
-  /// in; neither when that folder isn't there.
+  /// in; neither when that folder isn't there, nor for a closed review,
+  /// which has no code (S291).
   Future<({String? path, String? wslDistro})> _whereOf(Review row) async {
+    if (row.closed != null) return (path: null, wslDistro: null);
     final folder = switch (row.source) {
       ReviewSource.pr => row.worktree,
       // A local branch's worktree, or its clone's at its head (S283).
@@ -6366,6 +6615,11 @@ final class ReviewService {
       removed += counted.removed;
     }
 
+    // A closed review keeps its threads, not its code (S291, review/p7
+    // A): no files, nothing left to mark, only why it waits on you.
+    if (_isClosed(pageId)) {
+      return (files: 0, added: 0, removed: 0, left: false, waits: waits);
+    }
     if (_read[pageId] case final read?) {
       final state = await _stateOf(pageId);
       // By its changes' counts, as its list holds none of their lines
@@ -6711,7 +6965,13 @@ final class ReviewService {
   /// lens's read is.
   void _readNotes(int pageId) {
     final read = _read[pageId];
-    if (_closed || read == null || !_viewers.containsKey(pageId)) return;
+    // A closed review's notes are read of nothing but its thread (S291).
+    if (_closed ||
+        read == null ||
+        !_viewers.containsKey(pageId) ||
+        _isClosed(pageId)) {
+      return;
+    }
     final sources = _sourcesOf(pageId);
     unawaited(
       _notesRead
@@ -7080,13 +7340,15 @@ final class ReviewService {
   /// you to look (`ruddr review open`) later than you last opened it, from
   /// its ask; else a note holds its agent's answer you haven't read, its
   /// lines in the review now or not, or one on the review itself (S206),
-  /// from the oldest such answer. Null while nothing waits, and for a page
-  /// with no review.
+  /// from the oldest such answer. A closed one's threads alone, as its ask
+  /// was to look at code it no longer holds (S291, review/p7 A). Null while
+  /// nothing waits, and for a page with no review.
   Future<_Waits?> _waitsOf(Page page) async {
     final review = _rows[page.id];
     if (review == null) return null;
     if (review.askedAt case final asked?
-        when review.openedAt == null || asked.isAfter(review.openedAt!)) {
+        when review.closed == null &&
+            (review.openedAt == null || asked.isAfter(review.openedAt!))) {
       return (why: WorkWaits.ask, since: asked);
     }
     final thread = await _pages._threadOf(page);
@@ -7257,8 +7519,20 @@ final class ReviewService {
   /// base's side as one at the base is, is carried to the base, by what
   /// the base changed since its commit (L147). One not read over its
   /// folder's base and head yet, and one in none of the review's folders,
-  /// has no place.
+  /// has no place. A closed review's are each outdated (S291).
   List<ReviewNoteLines> _placesOf(int pageId, List<_LinesNote> notes) {
+    // A closed review's, each as an outdated one is (L294), its lines'
+    // text as its note keeps it: it has no code to place them in (S291).
+    if (_rows[pageId] case final row? when row.closed != null) {
+      return [
+        for (final note in notes)
+          ReviewNoteLines(
+            note: note.id,
+            path: null,
+            side: note.address == row.base ? ReviewSide.base : ReviewSide.head,
+          ),
+      ];
+    }
     final known = _carried[pageId] ?? const <String, _Carried>{};
     ReviewNoteLines written(_LinesNote note, ReviewSide side) =>
         ReviewNoteLines(
@@ -7426,7 +7700,8 @@ final class ReviewService {
       'refs/ruddr/pull/${address.number}/base';
 
   /// The PR at [address] as gh reads it: its head, its base branch and
-  /// its repository's clone URL, and its title.
+  /// its repository's clone URL, its title, and, once it merged or closed,
+  /// how and when (S291).
   ///
   /// Throws [AgentException] `invalid` with no GitHub, or what GitHub
   /// said.
@@ -7453,6 +7728,15 @@ final class ReviewService {
         baseRef: base['ref'] as String,
         cloneUrl: repository['clone_url'] as String,
         title: pull['title'] as String?,
+        closed: switch (pull) {
+          {'state': 'closed', 'closed_at': final String at} => (
+            how: pull['merged_at'] is String || pull['merged'] == true
+                ? ReviewClose.merged
+                : ReviewClose.closed,
+            at: DateTime.parse(at).toUtc(),
+          ),
+          _ => null,
+        },
         changed: read.changed,
         description: (
           who: switch (author) {
@@ -7510,10 +7794,12 @@ final class ReviewService {
   /// GitHub can't be read. Its head and base branch are fetched each time
   /// the PR changed, as a new head or a retarget does, or its base
   /// branch's tip on GitHub isn't the one fetched last, as when it took
-  /// some of the PR's commits.
-  Future<({String head, String baseBranch, String base})?> _pullHead(
-    Review row,
-  ) async {
+  /// some of the PR's commits. A PR merged or closed since [row] last took
+  /// a close (S291; [Review.pullClosedAt]) gives that close too, with
+  /// [row]'s own head and base when its head can't be fetched, as once its
+  /// branches are gone.
+  Future<({String head, String baseBranch, String base, _PullClose? closed})?>
+  _pullHead(Review row) async {
     final address = _addressOf(row.url!)!;
     final _Pull pull;
     try {
@@ -7532,6 +7818,12 @@ final class ReviewService {
         if (_pages._rows[row.pageId] case final page?) await _pages._told(page);
       });
     }
+    final closed = switch (pull.closed) {
+      final closed?
+          when row.pullClosedAt?.isAtSameMomentAs(closed.at) != true =>
+        closed,
+      _ => null,
+    };
     // A PR's own read leaves its base branch's moves out: its tip is read
     // too, as GitHub has it now.
     final tip = await _branchTipOf(address, pull.baseRef);
@@ -7545,18 +7837,30 @@ final class ReviewService {
       final base =
           await _git.mergeBase(row.folder, _baseRef(address), row.head) ??
           row.base;
-      return (head: row.head, baseBranch: row.baseBranch, base: base);
+      return (
+        head: row.head,
+        baseBranch: row.baseBranch,
+        base: base,
+        closed: closed,
+      );
     }
     final String head;
     try {
       head = await _fetched(row.folder, pull);
     } on AgentException catch (error) {
       _decisions._log('review ${row.pageId}: ${error.message}');
-      return null;
+      return closed == null
+          ? null
+          : (
+              head: row.head,
+              baseBranch: row.baseBranch,
+              base: row.base,
+              closed: closed,
+            );
     }
     final base =
         await _git.mergeBase(row.folder, _baseRef(address), head) ?? row.base;
-    return (head: head, baseBranch: pull.baseRef, base: base);
+    return (head: head, baseBranch: pull.baseRef, base: base, closed: closed);
   }
 
   /// The commit [address]'s repository's branch [branch] is at, as gh
@@ -7902,9 +8206,14 @@ typedef _Pull = ({
   String baseRef,
   String cloneUrl,
   String? title,
+  _PullClose? closed,
   bool changed,
   _PullDescription description,
 });
+
+/// A PR's close as gh reads it (S291): merged or closed, and when, as
+/// GitHub's `closed_at` has it.
+typedef _PullClose = ({ReviewClose how, DateTime at});
 
 /// A PR's description (S258): its author's login and face, when it was
 /// opened, its Markdown and its page on GitHub, each as gh gave it.

@@ -194,4 +194,44 @@ void main() {
       });
     },
   );
+
+  test(
+    "Given a review's topic, "
+    "when review close is called with it, "
+    "then its request carries it and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        ["review", "close", "review-picker"],
+        replies: ["review-picker · closed"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "review-picker · closed\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/reviews/closeFor",
+            "body": {"token": "test-token", "topic": "review-picker"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given no topic, "
+    "when review close is called, "
+    "then the help of review close is printed with exit code 2 and nothing is sent.",
+    () async {
+      final result = await cli.run(["review", "close"], replies: []);
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("review", "close"),
+        "requests": [],
+      });
+    },
+  );
 }

@@ -10,15 +10,16 @@ import '../decisions/support/decision_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../languages/support/fake_languages.dart';
-import '../team/support/team_support.dart' show gitRepository;
+import '../team/support/team_support.dart'
+    show Teammate, agentError, failureOf, gitRepository;
 import 'support/review_repos.dart';
 
 /// A read of a review's file that waited while its head or base moved
 /// (L152; review.md, Built in Ruddr; SPEC §27): it never puts its older
 /// text in the head's folder, where the current head's documents resolve
 /// through it, and its older base's folder never takes the current
-/// base's away. Here the language is sled, served by the tests' fake
-/// server.
+/// base's away; nor, begun on the open review, answers once it closed
+/// (S291). Here the language is sled, served by the tests' fake server.
 void main() {
   withServerpod('A read the review moved under', (sessionBuilder, _) {
     /// The tokens of [lines] as (line, start, kind).
@@ -439,6 +440,76 @@ void main() {
               () {
                 expect(places, isEmpty);
               },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the review of the branch "shift" of a coordinator\'s work, whose commit makes "slow" in lib/b.sled return 2, sled served by the fake server, and git holding a read of lib/b.sled at the head,',
+      () {
+        late HeldGit git;
+        late DecisionWorld world;
+        late Teammate coordinator;
+        late int pageId;
+        late String shift;
+
+        setUp(() async {
+          final scratch = await Directory.systemTemp.createTemp('sled.');
+          addTearDown(() => scratch.delete(recursive: true));
+          git = await HeldGit.make();
+          world = await DecisionWorld.start(
+            sessionBuilder,
+            languages: Languages([sledLanguage('${scratch.path}/server.log')]),
+            git: git.git,
+            gitEnvironment: git.environment,
+          );
+          final repository = await gitRepository(name: 'sled');
+          await commitChanges(
+            repository,
+            'chore: Lay the sled out',
+            branch: 'main',
+            at: '2026-11-15T08:00:00Z',
+            files: {'lib/b.sled': 'fn slow(grip) {\n  return 1\n}\n'},
+          );
+          shift = await commitChanges(
+            repository,
+            'feat: Return 2',
+            branch: 'shift',
+            at: '2026-11-15T09:00:00Z',
+            files: {'lib/b.sled': 'fn slow(grip) {\n  return 2\n}\n'},
+          );
+          coordinator = await world.coordinatorInRepository(repository);
+          pageId = (await world.reviews.openForChat(coordinator.chatId)).id!;
+          await git.holdListing(shift);
+        });
+
+        test(
+          'when the app asks for lib/b.sled\'s line 1 at the head, its read held at git, its agent runs `ruddr review close review-shift`, and the held read goes on, '
+          'then it\'s refused: the review closed while it read, and keeps its threads, not its code.',
+          () async {
+            final asked = failureOf(
+              () => world.reviews.lines(
+                pageId,
+                'lib/b.sled',
+                ReviewSide.head,
+                1,
+                1,
+              ),
+            );
+            await until(() => git.held, what: 'the line\'s read held');
+            await world.reviews.closeFor(coordinator.token, 'review-shift');
+            await git.release();
+            final failure = await asked;
+
+            expect(
+              failure,
+              agentError(
+                AgentErrorKind.invalid,
+                'review $pageId is closed: it keeps its threads, not its '
+                'code; `ruddr review open` brings its code back',
+              ),
             );
           },
         );

@@ -100,6 +100,14 @@ enum PageEntryKind implements _isc.SerializableModel {
   /// `github`, a reply's own id, or for a comment on lines or your
   /// summary, the id of the review it went in; its page in `url`.
   posted,
+
+  /// A review's close (S291; review.md, A PR's review closes with its
+  /// PR): its PR merged or closed, as gh's read found it, its URL in
+  /// `url`, or its agent closed it (`ruddr review close`), with none; how
+  /// in `text`, `merged` or `closed`. Its line comes into the chat at its
+  /// time, as `#191 merged: its review closed`. With none of your notes
+  /// on the review, its page was dropped too.
+  close,
   unknown;
 
   static PageEntryKind fromJson(String name) {
@@ -140,6 +148,8 @@ enum PageEntryKind implements _isc.SerializableModel {
         return PageEntryKind.discard;
       case 'posted':
         return PageEntryKind.posted;
+      case 'close':
+        return PageEntryKind.close;
       case 'unknown':
         return PageEntryKind.unknown;
       default:

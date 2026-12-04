@@ -245,6 +245,7 @@ import 'reviews/review_blame.dart' as _iky56yb7;
 import 'reviews/review_blame_commit.dart' as _i4a9wbs7;
 import 'reviews/review_change.dart' as _ilnq2her;
 import 'reviews/review_changes.dart' as _i5ivrqxz;
+import 'reviews/review_close.dart' as _iv3tka8d;
 import 'reviews/review_code.dart' as _ioo9tun8;
 import 'reviews/review_code_part.dart' as _iv26w7fn;
 import 'reviews/review_commit.dart' as _i1gvg0tt;
@@ -549,6 +550,7 @@ export 'reviews/review_blame.dart';
 export 'reviews/review_blame_commit.dart';
 export 'reviews/review_change.dart';
 export 'reviews/review_changes.dart';
+export 'reviews/review_close.dart';
 export 'reviews/review_code.dart';
 export 'reviews/review_code_part.dart';
 export 'reviews/review_commit.dart';
@@ -867,6 +869,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i4a9wbs7.ReviewBlameCommit>,
           _is.getType<_ilnq2her.ReviewChange>,
           _is.getType<_i5ivrqxz.ReviewChanges>,
+          _is.getType<_iv3tka8d.ReviewClose>,
           _is.getType<_ioo9tun8.ReviewCode>,
           _is.getType<_iv26w7fn.ReviewCodePart>,
           _is.getType<_i1gvg0tt.ReviewCommit>,
@@ -1171,6 +1174,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i4a9wbs7.ReviewBlameCommit?>,
           _is.getType<_ilnq2her.ReviewChange?>,
           _is.getType<_i5ivrqxz.ReviewChanges?>,
+          _is.getType<_iv3tka8d.ReviewClose?>,
           _is.getType<_ioo9tun8.ReviewCode?>,
           _is.getType<_iv26w7fn.ReviewCodePart?>,
           _is.getType<_i1gvg0tt.ReviewCommit?>,
@@ -1632,6 +1636,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ReviewBlameCommit',
           'ReviewChange',
           'ReviewChanges',
+          'ReviewClose',
           'ReviewCode',
           'ReviewCodePart',
           'ReviewCommit',
@@ -4376,6 +4381,18 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: true,
           dartType: 'DateTime?',
         ),
+        _isp.ColumnDefinition(
+          name: 'closed',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'protocol:ReviewClose?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'pullClosedAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: true,
+          dartType: 'DateTime?',
+        ),
       ],
       foreignKeys: [],
       indexes: [
@@ -6922,6 +6939,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i5ivrqxz.ReviewChanges) {
       return _i5ivrqxz.ReviewChanges.fromJson(data) as T;
     }
+    if (t == _iv3tka8d.ReviewClose) {
+      return _iv3tka8d.ReviewClose.fromJson(data) as T;
+    }
     if (t == _ioo9tun8.ReviewCode) {
       return _ioo9tun8.ReviewCode.fromJson(data) as T;
     }
@@ -7920,6 +7940,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_i5ivrqxz.ReviewChanges?>()) {
       return (data != null ? _i5ivrqxz.ReviewChanges.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_iv3tka8d.ReviewClose?>()) {
+      return (data != null ? _iv3tka8d.ReviewClose.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_ioo9tun8.ReviewCode?>()) {
       return (data != null ? _ioo9tun8.ReviewCode.fromJson(data) : null) as T;
@@ -9521,6 +9544,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i4a9wbs7.ReviewBlameCommit => 'ReviewBlameCommit',
       _ilnq2her.ReviewChange => 'ReviewChange',
       _i5ivrqxz.ReviewChanges => 'ReviewChanges',
+      _iv3tka8d.ReviewClose => 'ReviewClose',
       _ioo9tun8.ReviewCode => 'ReviewCode',
       _iv26w7fn.ReviewCodePart => 'ReviewCodePart',
       _i1gvg0tt.ReviewCommit => 'ReviewCommit',
@@ -10030,6 +10054,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ReviewChange';
       case _i5ivrqxz.ReviewChanges():
         return 'ReviewChanges';
+      case _iv3tka8d.ReviewClose():
+        return 'ReviewClose';
       case _ioo9tun8.ReviewCode():
         return 'ReviewCode';
       case _iv26w7fn.ReviewCodePart():
@@ -10842,6 +10868,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ReviewChanges') {
       return deserialize<_i5ivrqxz.ReviewChanges>(data['data']);
+    }
+    if (dataClassName == 'ReviewClose') {
+      return deserialize<_iv3tka8d.ReviewClose>(data['data']);
     }
     if (dataClassName == 'ReviewCode') {
       return deserialize<_ioo9tun8.ReviewCode>(data['data']);

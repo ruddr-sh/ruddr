@@ -106,7 +106,10 @@ void main() {
           });
 
           test('then it prints the review of its first folder\'s branch.', () {
-            expect(line, 'review-picker · review');
+            expect(
+              line,
+              'review-picker · review · close it with ruddr review close review-picker once its work is done',
+            );
           });
 
           test(
@@ -360,7 +363,7 @@ void main() {
                 ],
               ],
               [
-                'review-picker · review',
+                'review-picker · review · close it with ruddr review close review-picker once its work is done',
                 [('lib/sled.dart', true)],
               ],
             );
@@ -501,7 +504,7 @@ void main() {
                 ],
               ],
               [
-                'review-picker · review',
+                'review-picker · review · close it with ruddr review close review-picker once its work is done',
                 [
                   [
                     'Not committed',

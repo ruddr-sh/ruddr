@@ -20,6 +20,9 @@ final class PullOnGitHub {
     required this.first,
     required this.main,
     required this.commits,
+    required this.shape,
+    required this.checkout,
+    required this.bare,
   });
 
   final DecisionWorld world;
@@ -30,10 +33,18 @@ final class PullOnGitHub {
 
   /// Main's commit, and the branch's, oldest first.
   final String main;
+
+  /// The PR's repository, its branch "brakes" checked out, and the bare
+  /// one GitHub clones it from, where its head is pushed (S291).
+  final String checkout;
+  final String bare;
   final List<String> commits;
 
   /// The PR's head: the branch's last commit.
   String get head => commits.last;
+
+  /// The PR as GitHub gives it while it's open.
+  final Map<String, Object?> shape;
 
   /// Its review's page, once [open] opened it.
   late final int pageId;
@@ -47,6 +58,22 @@ final class PullOnGitHub {
 
   /// Its review's topic.
   static const topic = 'pr-rocket-sled-7';
+
+  /// The PR closed on GitHub at [at], [merged] or not, at its [head] when
+  /// given, else at its first, as gh reads it from then on (S291).
+  void closeOnGitHub({
+    required DateTime at,
+    required bool merged,
+    String? head,
+  }) => github.put('$api/pulls/$number', {
+    ...shape,
+    if (head != null)
+      'head': {...shape['head']! as Map<String, Object?>, 'sha': head},
+    'state': 'closed',
+    'closed_at': gitHubTime(at),
+    'merged_at': merged ? gitHubTime(at) : null,
+    'merged': merged,
+  }, modified: at);
 
   /// Opens its review with `ruddr review open`, on [first]'s chat.
   Future<void> open() async {
@@ -70,8 +97,9 @@ final class PullOnGitHub {
 /// [PullOnGitHub] by [author], described [description], whose branch's
 /// [commits] each change lib/sled.dart's lines as their map says, over
 /// those before them, written an hour apart from 09:00 on 2026-11-29;
-/// its decisions typing your notes into the agents with [typesNotes]; gh
-/// signed in as [login].
+/// its decisions typing your notes into the agents with [typesNotes], and
+/// reading the PR again every [pullEvery] when given; gh signed in as
+/// [login].
 Future<PullOnGitHub> pullOnGitHub(
   TestSessionBuilder sessionBuilder, {
   required String author,
@@ -79,6 +107,7 @@ Future<PullOnGitHub> pullOnGitHub(
   required List<({String message, Map<int, String> lines})> commits,
   bool typesNotes = false,
   String login = 'you',
+  Duration? pullEvery,
 }) async {
   final repository = await gitRepository(name: 'rocket-sled');
   final main = await commitChanges(
@@ -111,24 +140,21 @@ Future<PullOnGitHub> pullOnGitHub(
   final github = await FakeGitHub.start(token: 'gho_reviews', login: login);
   final modified = DateTime.utc(2026, 11, 29, 9);
   const api = PullOnGitHub.api;
+  final shape = pullShape(
+    repository: PullOnGitHub.repository,
+    number: PullOnGitHub.number,
+    title: 'Tune the sled\'s brakes',
+    author: author,
+    at: DateTime.utc(2026, 11, 29, 8, 30),
+    body: description,
+    head: shas.last,
+    headRef: 'brakes',
+    base: main,
+    baseRef: 'main',
+    cloneUrl: bare,
+  );
   github
-    ..put(
-      '$api/pulls/7',
-      pullShape(
-        repository: PullOnGitHub.repository,
-        number: PullOnGitHub.number,
-        title: 'Tune the sled\'s brakes',
-        author: author,
-        at: DateTime.utc(2026, 11, 29, 8, 30),
-        body: description,
-        head: shas.last,
-        headRef: 'brakes',
-        base: main,
-        baseRef: 'main',
-        cloneUrl: bare,
-      ),
-      modified: modified,
-    )
+    ..put('$api/pulls/7', shape, modified: modified)
     ..putList('$api/pulls/7/commits', [
       for (final (index, sha) in shas.indexed)
         pullCommitShape(
@@ -146,6 +172,7 @@ Future<PullOnGitHub> pullOnGitHub(
     sessionBuilder,
     github: clientOf(github, gh, now: DateTime.now, log: <String>[]),
     typesNotes: typesNotes,
+    pullEvery: pullEvery,
   );
   return PullOnGitHub._(
     world: world,
@@ -153,5 +180,8 @@ Future<PullOnGitHub> pullOnGitHub(
     first: await world.coordinatorOf('desk'),
     main: main,
     commits: shas,
+    shape: shape,
+    checkout: repository,
+    bare: bare,
   );
 }

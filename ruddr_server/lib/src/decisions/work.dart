@@ -604,7 +604,9 @@ final class _WorkRows {
   }
 
   /// The row of [chat]'s work, or its team's ([_teamRow]); null for a
-  /// chat with no review whose folders hold none of its work.
+  /// chat with no review whose folders hold none of its work, or whose
+  /// review closed holding them as they are (S291;
+  /// [ReviewService._heldAtClose]).
   Future<WorkRow?> _chatRow(Chat chat) async {
     final chatId = chat.id!;
     final members = _membersOf(chatId);
@@ -648,6 +650,8 @@ final class _WorkRows {
       anchor: anchor,
       read: seen,
     );
+    // Its review closed, its work done, until a folder moves (S291).
+    if (pageId != null && _reviews._heldAtClose(pageId, folders)) return null;
     var files = 0;
     var added = 0;
     var removed = 0;
@@ -869,7 +873,11 @@ final class _WorkRows {
   /// its files and their lines, generated code's left out, and its group.
   /// Waiting on you, as its review's page says it too
   /// ([ReviewService._waitsOf]); To review, a change you haven't marked, or
-  /// a commit since your review; Reviewed, else.
+  /// a commit since your review; Reviewed, else. A review that closed, its
+  /// row kept for your notes on it, is Reviewed whatever waits, marked
+  /// with its close, and carries why its threads wait on you, as a dot on
+  /// one with a thread for you (S291; review.md, A PR's review closes with
+  /// its PR).
   WorkRow _rowOf({
     required String key,
     required WorkRowKind kind,
@@ -882,8 +890,11 @@ final class _WorkRows {
     required _WorkCount count,
     required DateTime? at,
   }) {
+    final closed = _reviews._rows[pageId]?.closed;
     final waits = count.waits?.why;
-    final group = waits != null
+    final group = closed != null
+        ? ReviewGroup.reviewed
+        : waits != null
         ? ReviewGroup.waitingOnYou
         : count.left
         ? ReviewGroup.toReview
@@ -903,6 +914,7 @@ final class _WorkRows {
       at: at,
       group: group,
       waits: waits,
+      closed: closed,
     );
   }
 

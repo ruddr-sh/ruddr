@@ -610,7 +610,9 @@ _Drawn _drawnOf(ChatItem item) => switch (item.kind) {
           PageEntryKind.move ||
           // A review branch's commit, its line in the chat's run (SPEC §26;
           // wire.dart, itemOf).
-          PageEntryKind.commit,
+          PageEntryKind.commit ||
+          // A review's close (S291), Ruddr's line in the run as its drop's.
+          PageEntryKind.close,
     ) =>
       _Drawn.line,
     _ => _Drawn.none,

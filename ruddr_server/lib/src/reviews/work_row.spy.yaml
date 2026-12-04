@@ -35,3 +35,7 @@ fields:
   ### its review, else a note's answer you haven't read; null for a row
   ### that doesn't.
   waits: WorkWaits?
+  ### How its review closed (S291; review.md, A PR's review closes with
+  ### its PR): merged or closed, the row standing under Reviewed for your
+  ### notes on it; null for one open.
+  closed: ReviewClose?

@@ -51,6 +51,7 @@ Usage: ruddr <group> <command> …, a line each below.
   note draft        Drafts the owner's reply for GitHub.
   note resolve      Resolves a note with no change.
   review open       Opens a review of a branch or a PR on your chat.
+  review close      Closes your review of a branch that's done.
   thread open       Starts a thread in your chat on a topic.
   thread reply      Answers in a thread of your chat.
   thread resolve    Resolves a thread of your chat.

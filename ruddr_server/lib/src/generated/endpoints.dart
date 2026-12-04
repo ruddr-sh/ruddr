@@ -4476,6 +4476,31 @@ class Endpoints extends _is.EndpointDispatch {
                     base: params['base'],
                   ),
         ),
+        'closeFor': _is.MethodConnector(
+          name: 'closeFor',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'topic': _is.ParameterDescription(
+              name: 'topic',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).closeFor(
+                    session,
+                    params['token'],
+                    params['topic'],
+                  ),
+        ),
         'mark': _is.MethodConnector(
           name: 'mark',
           params: {

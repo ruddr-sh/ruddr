@@ -8,9 +8,9 @@ Usage:
       Opens a review on your chat, a page of it: of the PR at the URL, or
       with none of your branch against your repository's default branch,
       once it has a commit beyond it. Prints `<topic> · review`, as
-      `review-picker` or `pr-rocket-sled-7`; opening it again brings it
-      back. The owner's notes on its lines come as a page's notes do, on
-      lines at a commit:
+      `review-picker` or `pr-rocket-sled-7`, a branch's ending with how
+      to close it; opening it again brings it back. The owner's notes on
+      its lines come as a page's notes do, on lines at a commit:
       `review-picker page note n3 on lib/picker.dart:58-60 at 74271bd · “…”`,
       and one on the review itself, for what belongs to no line, before
       them: `review-picker page note n4 on the review · “…”`.
@@ -24,3 +24,16 @@ Usage:
       your repository's default branch, as for your own branch. The same
       call brings it back, from another chat too; a --base replaces the one
       it had. Nothing is pushed, and nothing is written in that repository.
+      A PR's review closes once the PR merges or closes; `review close`
+      closes a branch's, a local one's too.
+  ruddr review close <topic>
+      Closes your chat's review on <topic>, of a branch, once its work is
+      done, merged or landed, as a PR's review closes with its PR: its head
+      is followed no more, and a line in your chat says so. With the
+      owner's notes on it, it stays in their reach, under Reviewed, its
+      threads alone, not its code; with none, it leaves their lists. Its
+      notes stay either way, and it needs nothing of its checkout, which
+      can go before or after. Refused for a PR's review, which closes with
+      its PR alone, and while the owner's notes on it wait for your answer:
+      answer first. Opening it again brings it back, its code read again.
+      Prints `<topic> · closed`.

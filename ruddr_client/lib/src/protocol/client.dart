@@ -2989,6 +2989,22 @@ class EndpointReviews extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr review close <topic>`: closes the caller's review on [topic],
+  /// a branch's that's done, as a PR's closes with its PR (S291; review.md,
+  /// A PR's review closes with its PR). Returns the CLI's line, as
+  /// `review-picker · closed`.
+  _ida.Future<String> closeFor(
+    String token,
+    String topic,
+  ) => caller.callServerEndpoint<String>(
+    'reviews',
+    'closeFor',
+    {
+      'token': token,
+      'topic': topic,
+    },
+  );
+
   /// Project [projectId]'s work, as Code's Work lists it (S130): a
   /// snapshot of its rows, a chat's work, a team's or a PR's review each,
   /// then each row as it changes or goes.

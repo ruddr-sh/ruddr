@@ -44,6 +44,12 @@ final class ReviewCommand extends RuddrFamily {
         );
       },
     );
+    // A branch's review that's done, as a PR's closes with its PR (S291).
+    action(
+      'close',
+      const ArgumentShape(positional: ['topic']),
+      (client, token, args) => client.reviews.closeFor(token, args[0]),
+    );
   }
 
   @override

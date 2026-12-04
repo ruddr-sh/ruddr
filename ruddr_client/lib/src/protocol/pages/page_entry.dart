@@ -173,7 +173,8 @@ abstract class PageEntry
   String? address;
 
   /// Your words in a note or a write, as you wrote them, or a reply's
-  /// Markdown.
+  /// Markdown. A close's (S291): how its review closed, `merged` or
+  /// `closed` (ReviewClose).
   String? text;
 
   /// The skills and files you picked in a note's or a write's [text]
@@ -236,7 +237,9 @@ abstract class PageEntry
   /// or your summary went in.
   int? github;
 
-  /// A posted's (S258): the page on GitHub of what it sent.
+  /// A posted's (S258): the page on GitHub of what it sent. A close's
+  /// (S291): its PR's, when its PR's close closed the review; null for
+  /// its agent's.
   String? url;
 
   /// A posted's (S258): the id of the draft it sent, so a draft written

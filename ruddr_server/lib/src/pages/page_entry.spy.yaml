@@ -31,7 +31,8 @@ fields:
   ### (S115).
   address: String?
   ### Your words in a note or a write, as you wrote them, or a reply's
-  ### Markdown.
+  ### Markdown. A close's (S291): how its review closed, `merged` or
+  ### `closed` (ReviewClose).
   text: String?
   ### The skills and files you picked in a note's or a write's [text]
   ### (S230; shortcuts.md, What the agent gets), as you picked them, an
@@ -80,7 +81,9 @@ fields:
   ### draft, a reply's own id, or the id of the review a comment on lines
   ### or your summary went in.
   github: int?
-  ### A posted's (S258): the page on GitHub of what it sent.
+  ### A posted's (S258): the page on GitHub of what it sent. A close's
+  ### (S291): its PR's, when its PR's close closed the review; null for
+  ### its agent's.
   url: String?
   ### A posted's (S258): the id of the draft it sent, so a draft written
   ### in its note's thread while it went stays the thread's draft.
