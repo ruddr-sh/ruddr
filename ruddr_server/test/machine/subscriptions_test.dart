@@ -1,17 +1,21 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
+import 'package:ruddr_server/src/machine/usage_reading.dart';
 import 'package:test/test.dart';
 
 import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/given_accounts.dart';
 import 'support/subscriptions.dart';
 
 /// Claude's subscriptions kept (S203; subscriptions.md, One setup): Main,
 /// the stored login, with no row, and each other one by its name and
 /// token, checked as it's added, its end a year on; never its token in a
-/// log.
+/// log. Each one's newest windows are kept with its record, Main's on its
+/// own one (S315), and nothing older replaces them.
 void main() {
   final added = DateTime.utc(2026, 11, 25, 8);
+  final weekResets = DateTime.utc(2026, 12, 9, 8);
   const token = 'sk-ant-oat01-second-made-up';
 
   withServerpod('Claude\'s subscriptions kept', (builder, _) {
@@ -332,6 +336,85 @@ void main() {
             expect(
               [refused, for (final row in again.all) (row.name, row.plan)],
               [AgentErrorKind.invalid, ('Second', SubscriptionPlan.pro)],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Second kept, its windows kept as read at 10:25, its week 30% used,',
+      () {
+        late Subscriptions subscriptions;
+        late int second;
+
+        setUp(() async {
+          subscriptions = await keptSubscriptions(builder, now: () => added);
+          second = (await subscriptions.add('Second', token)).id!;
+          await subscriptions.keepWindows(
+            second,
+            UsageReading(DateTime.utc(2026, 12, 3, 10, 25), [
+              weekWindow(used: 30, resetsAt: weekResets),
+            ]),
+          );
+        });
+
+        test(
+          'when windows read at 10:10, its week 20% used, are kept for it, '
+          'then the store read again holds those read at 10:25.',
+          () async {
+            await subscriptions.keepWindows(
+              second,
+              UsageReading(DateTime.utc(2026, 12, 3, 10, 10), [
+                weekWindow(used: 20, resetsAt: weekResets),
+              ]),
+            );
+            final kept = (await keptAgain(builder)).windowsOf(second)!;
+
+            expect(
+              [kept.at, for (final window in kept.windows) window.usedPercent],
+              [DateTime.utc(2026, 12, 3, 10, 25), 30.0],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Main\'s windows kept as read at 10:00, its week 40% used,',
+      () {
+        late Subscriptions subscriptions;
+
+        setUp(() async {
+          subscriptions = await keptSubscriptions(builder, now: () => added);
+          await subscriptions.keepWindows(
+            null,
+            UsageReading(DateTime.utc(2026, 12, 3, 10), [
+              weekWindow(used: 40, resetsAt: weekResets),
+            ]),
+          );
+        });
+
+        test(
+          'when windows read at 10:20, its week 54% used, are kept for Main, '
+          'then the store read again holds those, on Main\'s one record.',
+          () async {
+            await subscriptions.keepWindows(
+              null,
+              UsageReading(DateTime.utc(2026, 12, 3, 10, 20), [
+                weekWindow(used: 54, resetsAt: weekResets),
+              ]),
+            );
+            final kept = (await keptAgain(builder)).windowsOf(null)!;
+            final records = await MainReading.db.count(builder.build());
+
+            expect(
+              [
+                kept.at,
+                for (final window in kept.windows) window.usedPercent,
+                records,
+              ],
+              [DateTime.utc(2026, 12, 3, 10, 20), 54.0, 1],
             );
           },
         );

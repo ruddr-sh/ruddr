@@ -199,6 +199,7 @@ import 'machine/machine_holder.dart' as _ittzhzmj;
 import 'machine/machine_holder_kind.dart' as _i9zybpsg;
 import 'machine/machine_part.dart' as _injglmo5;
 import 'machine/machine_part_kind.dart' as _izts1xe1;
+import 'machine/main_reading.dart' as _izoc0qqm;
 import 'machine/project_disk.dart' as _i6czu3bj;
 import 'machine/provider_read_state.dart' as _ijnubevn;
 import 'machine/provider_reading.dart' as _inj1xnrb;
@@ -504,6 +505,7 @@ export 'machine/machine_holder.dart';
 export 'machine/machine_holder_kind.dart';
 export 'machine/machine_part.dart';
 export 'machine/machine_part_kind.dart';
+export 'machine/main_reading.dart';
 export 'machine/project_disk.dart';
 export 'machine/provider_read_state.dart';
 export 'machine/provider_reading.dart';
@@ -823,6 +825,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i9zybpsg.MachineHolderKind>,
           _is.getType<_injglmo5.MachinePart>,
           _is.getType<_izts1xe1.MachinePartKind>,
+          _is.getType<_izoc0qqm.MainReading>,
           _is.getType<_i6czu3bj.ProjectDisk>,
           _is.getType<_ijnubevn.ProviderReadState>,
           _is.getType<_inj1xnrb.ProviderReading>,
@@ -1128,6 +1131,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i9zybpsg.MachineHolderKind?>,
           _is.getType<_injglmo5.MachinePart?>,
           _is.getType<_izts1xe1.MachinePartKind?>,
+          _is.getType<_izoc0qqm.MainReading?>,
           _is.getType<_i6czu3bj.ProjectDisk?>,
           _is.getType<_ijnubevn.ProviderReadState?>,
           _is.getType<_inj1xnrb.ProviderReading?>,
@@ -1590,6 +1594,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'MachineHolderKind',
           'MachinePart',
           'MachinePartKind',
+          'MainReading',
           'ProjectDisk',
           'ProviderReadState',
           'ProviderReading',
@@ -3649,6 +3654,36 @@ class Protocol extends _is.DatabaseSerializationManager
           isPrimary: false,
         ),
       ],
+      managed: true,
+    ),
+    _isp.TableDefinition(
+      name: 'main_reading',
+      dartName: 'MainReading',
+      schema: 'public',
+      module: 'ruddr',
+      columns: [
+        _isp.ColumnDefinition(
+          name: 'id',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: false,
+          dartType: 'int?',
+          columnDefault: 'serial',
+        ),
+        _isp.ColumnDefinition(
+          name: 'windows',
+          columnType: _isp.ColumnType.json,
+          isNullable: false,
+          dartType: 'List<protocol:UsageWindow>',
+        ),
+        _isp.ColumnDefinition(
+          name: 'readAt',
+          columnType: _isp.ColumnType.timestampWithoutTimeZone,
+          isNullable: false,
+          dartType: 'DateTime',
+        ),
+      ],
+      foreignKeys: [],
+      indexes: [],
       managed: true,
     ),
     _isp.TableDefinition(
@@ -6801,6 +6836,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _izts1xe1.MachinePartKind) {
       return _izts1xe1.MachinePartKind.fromJson(data) as T;
     }
+    if (t == _izoc0qqm.MainReading) {
+      return _izoc0qqm.MainReading.fromJson(data) as T;
+    }
     if (t == _i6czu3bj.ProjectDisk) {
       return _i6czu3bj.ProjectDisk.fromJson(data) as T;
     }
@@ -7779,6 +7817,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_izts1xe1.MachinePartKind?>()) {
       return (data != null ? _izts1xe1.MachinePartKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_izoc0qqm.MainReading?>()) {
+      return (data != null ? _izoc0qqm.MainReading.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_i6czu3bj.ProjectDisk?>()) {
       return (data != null ? _i6czu3bj.ProjectDisk.fromJson(data) : null) as T;
@@ -9498,6 +9539,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _i9zybpsg.MachineHolderKind => 'MachineHolderKind',
       _injglmo5.MachinePart => 'MachinePart',
       _izts1xe1.MachinePartKind => 'MachinePartKind',
+      _izoc0qqm.MainReading => 'MainReading',
       _i6czu3bj.ProjectDisk => 'ProjectDisk',
       _ijnubevn.ProviderReadState => 'ProviderReadState',
       _inj1xnrb.ProviderReading => 'ProviderReading',
@@ -9962,6 +10004,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'MachinePart';
       case _izts1xe1.MachinePartKind():
         return 'MachinePartKind';
+      case _izoc0qqm.MainReading():
+        return 'MainReading';
       case _i6czu3bj.ProjectDisk():
         return 'ProjectDisk';
       case _ijnubevn.ProviderReadState():
@@ -10731,6 +10775,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (dataClassName == 'MachinePartKind') {
       return deserialize<_izts1xe1.MachinePartKind>(data['data']);
     }
+    if (dataClassName == 'MainReading') {
+      return deserialize<_izoc0qqm.MainReading>(data['data']);
+    }
     if (dataClassName == 'ProjectDisk') {
       return deserialize<_i6czu3bj.ProjectDisk>(data['data']);
     }
@@ -11267,6 +11314,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return _ismbzuvx.Decision.t;
       case _irm063l2.ClaudeSubscription:
         return _irm063l2.ClaudeSubscription.t;
+      case _izoc0qqm.MainReading:
+        return _izoc0qqm.MainReading.t;
       case _ie5ocawp.SubscriptionLimit:
         return _ie5ocawp.SubscriptionLimit.t;
       case _ig0e5iww.Page:

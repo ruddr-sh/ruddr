@@ -2,7 +2,6 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/subscription_limits.dart';
 import 'package:ruddr_server/src/machine/subscription_room.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
-import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
 
 import '../chats/support/fake_clock.dart';
@@ -25,21 +24,6 @@ void main() {
   withServerpod(
     'What ran out, kept',
     (builder, _) {
-      /// The store `run` keeps what ran out in, on [builder]'s database,
-      /// emptied before and after the test or group.
-      Future<SubscriptionLimits> keptLimits() async {
-        Future<void> cleared() => SubscriptionLimit.db.deleteWhere(
-          builder.build(),
-          where: (t) => t.id.notEquals(null),
-        );
-        await cleared();
-        addTearDown(cleared);
-        return SubscriptionLimits(
-          withSession: <T>(Future<T> Function(Session session) action) =>
-              action(builder.build()),
-        );
-      }
-
       group(
         'Given a machine that kept Main\'s week out until Nov 30 at 14:00, and Second\'s five hours out with no reset known until 09:41, then stopped,',
         () {
@@ -48,7 +32,7 @@ void main() {
           late int second;
 
           setUpAll(() async {
-            limits = await keptLimits();
+            limits = await keptLimits(builder);
             subscriptions = await keptSubscriptions(builder, now: () => now);
             second = (await subscriptions.add('Second', 'second-token')).id!;
             final before = await MachineWorld.start(
@@ -123,7 +107,7 @@ void main() {
           late int second;
 
           setUpAll(() async {
-            limits = await keptLimits();
+            limits = await keptLimits(builder);
             subscriptions = await keptSubscriptions(builder, now: () => now);
             second = (await subscriptions.add('Second', 'second-token')).id!;
             final before = await MachineWorld.start(
@@ -186,7 +170,7 @@ void main() {
           late LimitReport report;
 
           setUpAll(() async {
-            limits = await keptLimits();
+            limits = await keptLimits(builder);
             subscriptions = await keptSubscriptions(builder, now: () => now);
             second = (await subscriptions.add('Second', 'second-token')).id!;
             before = await MachineWorld.start(
@@ -262,7 +246,7 @@ void main() {
           late LimitReport later;
 
           setUpAll(() async {
-            limits = await keptLimits();
+            limits = await keptLimits(builder);
             subscriptions = await keptSubscriptions(builder, now: () => now);
             second = (await subscriptions.add('Second', 'second-token')).id!;
             before = await MachineWorld.start(
@@ -338,7 +322,7 @@ void main() {
 
           setUpAll(() async {
             clock = FakeClock(DateTime.utc(2026, 11, 27, 9));
-            limits = await keptLimits();
+            limits = await keptLimits(builder);
             subscriptions = await keptSubscriptions(builder, now: clock.now);
             second = (await subscriptions.add('Second', 'second-token')).id!;
             before = await MachineWorld.start(

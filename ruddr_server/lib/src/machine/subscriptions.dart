@@ -6,6 +6,7 @@ import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
 import '../serial.dart';
 import 'provider_accounts.dart' show ProviderAccounts, TokenCheck;
+import 'usage_reading.dart';
 
 /// Claude's subscriptions (S203; subscriptions.md, One setup): Main, the
 /// stored login, which has no row, and each other one added with its
@@ -16,8 +17,11 @@ import 'provider_accounts.dart' show ProviderAccounts, TokenCheck;
 /// A token is checked once, as it's added ([check]), and kept in the
 /// database alone: never sent, logged or put in a mail. Its windows come
 /// from status lines alone (S223): its chats', or the machine's read with
-/// no message (TokenReads), never its check's turn, and none are kept on
-/// its row (ClaudeSubscription.windows, from L222, is no longer read).
+/// no message (TokenReads), never its check's turn.
+///
+/// Each subscription's newest windows are kept with its record (S315;
+/// [keepWindows]), so a restart reads them back: another's on its row
+/// (ClaudeSubscription.windows), Main's on its own one (MainReading).
 /// Each is held in memory from [start] on, for the launches to read with
 /// nothing awaited.
 /// One removed keeps its row, its token gone, so its id is never
@@ -56,6 +60,10 @@ final class Subscriptions {
   /// The subscriptions other than Main kept now, by id, as the database
   /// holds them.
   final _rows = <int, ClaudeSubscription>{};
+
+  /// Main's record (S315): its windows as last kept; null for none kept.
+  MainReading? _main;
+
   final _changes = StreamController<void>.broadcast();
   final _serial = Serial();
 
@@ -71,18 +79,72 @@ final class Subscriptions {
   /// A change: one added, removed, or given its plan.
   Stream<void> get changes => _changes.stream;
 
-  /// Reads the subscriptions the database keeps.
+  /// Reads the subscriptions the database keeps, Main's record among
+  /// them.
   Future<void> start() async {
-    final rows = await withSession(
-      (session) => ClaudeSubscription.db.find(
-        session,
-        where: (t) => t.removedAt.equals(null),
+    final (rows, main) = await withSession(
+      (session) async => (
+        await ClaudeSubscription.db.find(
+          session,
+          where: (t) => t.removedAt.equals(null),
+        ),
+        await MainReading.db.findFirstRow(session, orderBy: (t) => t.id),
       ),
     );
     _rows
       ..clear()
       ..addAll({for (final row in rows) row.id!: row});
+    _main = main;
   }
+
+  /// Subscription [id]'s windows as kept (S315), Main's for null, and when
+  /// they were read; null for none kept, or a subscription not kept.
+  UsageReading? windowsOf(int? id) {
+    if (id == null) {
+      final main = _main;
+      return main == null ? null : UsageReading(main.readAt, main.windows);
+    }
+    final row = _rows[id];
+    final (windows, readAt) = (row?.windows, row?.readAt);
+    return windows == null || readAt == null
+        ? null
+        : UsageReading(readAt, windows);
+  }
+
+  /// Keeps [reading] as subscription [id]'s windows, Main's for null
+  /// (S315), with its record, unless the kept ones were read later:
+  /// nothing older wins. Nothing for one removed meanwhile.
+  Future<void> keepWindows(int? id, UsageReading reading) =>
+      _serial.run(() async {
+        if (windowsOf(id) case final kept? when kept.at.isAfter(reading.at)) {
+          return;
+        }
+        final at = reading.at.toUtc();
+        if (id == null) {
+          final main = MainReading(
+            id: _main?.id,
+            windows: reading.windows,
+            readAt: at,
+          );
+          _main = await withSession(
+            (session) => main.id == null
+                ? MainReading.db.insertRow(session, main)
+                : MainReading.db.updateRow(session, main),
+          );
+          return;
+        }
+        final row = _rows[id];
+        if (row == null) return;
+        final read = row.copyWith(windows: reading.windows, readAt: at);
+        await withSession(
+          (session) => ClaudeSubscription.db.updateRow(
+            session,
+            read,
+            columns: (t) => [t.windows, t.readAt],
+          ),
+        );
+        _rows[id] = read;
+      });
 
   Future<void> close() => _changes.close();
 

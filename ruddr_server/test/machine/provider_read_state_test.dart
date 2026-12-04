@@ -514,32 +514,36 @@ void main() {
     },
   );
 
-  withServerpod('How each agent\'s usage stands in Providers', (builder, _) {
-    group(
-      'Given Claude\'s subscriptions kept, Main alone, and no agent read yet,',
-      () {
-        late MachineWorld world;
+  withServerpod(
+    'How each agent\'s usage stands in Providers',
+    (builder, _) {
+      group(
+        'Given Claude\'s subscriptions kept, Main alone, and no agent read yet,',
+        () {
+          late MachineWorld world;
 
-        setUpAll(() async {
-          world = await MachineWorld.start(
-            subscriptions: await keptSubscriptions(builder, now: () => now),
-            now: () => now,
+          setUpAll(() async {
+            world = await MachineWorld.start(
+              subscriptions: await keptSubscriptions(builder, now: () => now),
+              now: () => now,
+            );
+          });
+
+          test(
+            'when the app watches the machine, '
+            'then Claude alone has a row, for its subscriptions, with no reading and no state, as before.',
+            () async {
+              final events = world.watching();
+              await until(() => events.isNotEmpty);
+
+              expect(statesOf(events.last.machine!.providers!), [
+                [AgentKind.claude, null, null, null],
+              ]);
+            },
           );
-        });
-
-        test(
-          'when the app watches the machine, '
-          'then Claude alone has a row, for its subscriptions, with no reading and no state, as before.',
-          () async {
-            final events = world.watching();
-            await until(() => events.isNotEmpty);
-
-            expect(statesOf(events.last.machine!.providers!), [
-              [AgentKind.claude, null, null, null],
-            ]);
-          },
-        );
-      },
-    );
-  });
+        },
+      );
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
 }

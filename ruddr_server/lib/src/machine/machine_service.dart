@@ -81,7 +81,11 @@ import 'wsl_distro.dart';
 ///   windows when they last changed): its chats', or, while no chat runs
 ///   on it, the one of its read with no message ([tokenReads], S223), as
 ///   Providers opens, at most once each half hour, and as the server
-///   starts or it's added, while none of its windows are known. Each says
+///   starts or it's added, while none of its windows are known. Each one's
+///   newest windows, Main's too, are kept with its record as they change
+///   ([Subscriptions.keepWindows], S315), and read back as the server
+///   starts: one more of its sources, which any newer reading passes, so
+///   a restart shows what showed before it. Each says
 ///   how many chats run on it, when its token ends, until when it's out,
 ///   and its plan: Main's as its login names it ([loginPlan]), another's
 ///   as kept. New chats start on Main while it has room, then on the next
@@ -598,6 +602,16 @@ $out.Flush()
   /// by the subscription they run on: Main's under null (S203).
   final _labelled = <AgentKind, Map<int?, UsageReading>>{};
 
+  /// Each of Claude's subscriptions' windows as the server kept them
+  /// before this start (S315; [Subscriptions.windowsOf]), Main's under
+  /// null: one more of its sources, so a restart shows what showed before
+  /// it until a newer reading.
+  final _keptBefore = <int?, UsageReading>{};
+
+  /// Each subscription's windows as last given to be kept, encoded, so
+  /// unchanged ones aren't written again.
+  final _keptSent = <int?, String>{};
+
   /// What reads each agent's windows from its sessions' files, by its
   /// home (AgentProgram.usageFilesIn), and the newest reading each gave.
   late final _files = {
@@ -676,6 +690,12 @@ $out.Flush()
       _log('could not read back what ran out: $error');
     }
     await _readLoginPlan();
+    for (final id in [null, ...?subscriptions?.all.map((row) => row.id)]) {
+      if (subscriptions?.windowsOf(id) case final kept?) {
+        _keptBefore[id] = kept;
+        _keptSent[id] = _encoded(kept);
+      }
+    }
     for (final terminal in gateway.terminals.values) {
       _takeLimits(terminal);
     }
@@ -774,8 +794,8 @@ $out.Flush()
   /// As the server starts (S223, in place of L226's turn): once hc gave
   /// its terminals, however long that takes, reads with no message each
   /// subscription no chat runs on whose windows none of the app's
-  /// terminals labelled. Completes once each read ended, or the machine
-  /// closed before hc answered.
+  /// terminals labelled, nor a server before kept (S315). Completes once
+  /// each read ended, or the machine closed before hc answered.
   Future<void> readUnread() async {
     if (tokenReads == null) return;
     await _synced.future;
@@ -1135,6 +1155,7 @@ $out.Flush()
       held: held,
     );
     final subscribed = _subscriptionsAt(now);
+    _keep();
     final starts = subscribed.firstWhere((each) => each.startsNew ?? false);
     // Each agent's windows: the subscription's new chats start on, for the
     // agent that has them.
@@ -1223,11 +1244,12 @@ $out.Flush()
   }
 
   /// Reads Main's account, or waits for the read under way, while another
-  /// subscription is kept and no window of Main's is known: its room
-  /// decides where a chat goes.
+  /// subscription is kept and no window of Main's was read since the
+  /// server started: its room decides where a chat goes, never what a
+  /// server before kept of it (S315), which may have run out since.
   Future<void> _knowMain() async {
     if ((subscriptions?.all.isNotEmpty ?? false) &&
-        _windowsOf(subscribedAgent, null) == null) {
+        _windowsOf(subscribedAgent, null, kept: false) == null) {
       await _readAccount(subscribedAgent);
     }
   }
@@ -1416,12 +1438,59 @@ $out.Flush()
 
   /// [vendor]'s windows on subscription [id], Main's for null: its status
   /// lines' newest, its chats' or its read's with no message (S223), and
-  /// its sessions' files', with its account's for Main's alone.
-  UsageReading? _windowsOf(AgentKind vendor, int? id) => UsageReading.merged([
-    _labelled[vendor]?[id],
-    _fromFiles[vendor],
-    if (id == null) _accounts[vendor],
-  ]);
+  /// its sessions' files', with its account's for Main's alone; and, for
+  /// the agent that has subscriptions, unless not [kept], what was kept of
+  /// them before this start (S315). Any newer reading passes the kept one,
+  /// and a newer one of the account its models' own weeks; on a tie it
+  /// stands, as the one that showed, over a line hc gives again with the
+  /// same time.
+  UsageReading? _windowsOf(AgentKind vendor, int? id, {bool kept = true}) {
+    final account = id == null ? _accounts[vendor] : null;
+    return UsageReading.merged([
+      if (kept && vendor == subscribedAgent)
+        _keptPast(_keptBefore[id], account),
+      _labelled[vendor]?[id],
+      _fromFiles[vendor],
+      account,
+    ]);
+  }
+
+  /// [kept] as it stands beside [account], its account's reading since:
+  /// without each model's own week read before it, as only an account's
+  /// reading names those, and a newer one that names none has none now.
+  static UsageReading? _keptPast(UsageReading? kept, UsageReading? account) {
+    if (kept == null || account == null) return kept;
+    return UsageReading(kept.at, [
+      for (final window in kept.windows)
+        if (window.kind != UsageWindowKind.model ||
+            !account.at.isAfter(window.readAt ?? kept.at))
+          window,
+    ]);
+  }
+
+  /// Keeps each of Claude's subscriptions' windows that changed since they
+  /// were last kept (S315), Main's among them, with its record
+  /// ([Subscriptions.keepWindows]): what a restart reads back.
+  void _keep() {
+    final kept = subscriptions;
+    if (kept == null) return;
+    for (final id in [null, ...kept.all.map((row) => row.id)]) {
+      final reading = _subscribedOf(id);
+      if (reading == null) continue;
+      final encoded = _encoded(reading);
+      if (_keptSent[id] == encoded) continue;
+      _keptSent[id] = encoded;
+      unawaited(
+        kept.keepWindows(id, reading).catchError((Object error) {
+          _log('could not keep ${nameOf(id)}\'s windows: $error');
+        }),
+      );
+    }
+  }
+
+  /// [reading] as one text: when it was read, and its windows.
+  static String _encoded(UsageReading reading) =>
+      jsonEncode([reading.at.toIso8601String(), reading.windows]);
 
   /// The windows of subscription [id] of the agent that has them, Main's
   /// for null.

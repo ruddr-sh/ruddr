@@ -113,10 +113,11 @@ abstract class ClaudeSubscription
   /// from then.
   DateTime? removedAt;
 
-  /// Its windows as its token's check read them as it was added (L222):
-  /// the week, and the five hours when the turn reported them; null when
-  /// the turn reported none. They stand until a chat on it reports newer
-  /// ones through its status line.
+  /// Its windows as last read (S315): its status lines' newest, its
+  /// chats' or its read's with no message, written as they change and read
+  /// back at the server's start, so a restart shows what showed before it
+  /// until a newer reading; null for none read. One added before S223
+  /// holds its token's check's (L222) until then.
   List<_iig8yivk.UsageWindow>? windows;
 
   /// When [windows] were read; null for none.
@@ -409,10 +410,11 @@ class ClaudeSubscriptionTable extends _is.Table<int?> {
   /// from then.
   late final _is.ColumnDateTime removedAt;
 
-  /// Its windows as its token's check read them as it was added (L222):
-  /// the week, and the five hours when the turn reported them; null when
-  /// the turn reported none. They stand until a chat on it reports newer
-  /// ones through its status line.
+  /// Its windows as last read (S315): its status lines' newest, its
+  /// chats' or its read's with no message, written as they change and read
+  /// back at the server's start, so a restart shows what showed before it
+  /// until a newer reading; null for none read. One added before S223
+  /// holds its token's check's (L222) until then.
   late final _is.ColumnSerializable<List<_iig8yivk.UsageWindow>> windows;
 
   /// When [windows] were read; null for none.
