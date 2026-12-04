@@ -1,5 +1,65 @@
 # Changelog
 
+## 0.188.0
+<!-- at 0fadf478 -->
+
+- feat: Takes what you send in your voice only with the token your app was given at pairing, the same on every OS, in place of reading the caller's process: your desktop app pairs at its first connection after the update and your phone by a code the server pushes to it, with nothing to type. <!-- 20261130213508-S269.md -->
+- feat: Adds `ruddr pairing reset`, for your own terminal, which clears every pairing when another took it before your app, and your apps pair again by themselves. <!-- 20261130213508-S269.md -->
+- fix: The reviewer role Ruddr ships names no model or effort, so a reviewer started from it takes your Codex defaults, and an install updates it unless you edited it <!-- 20261130221033-L275.md -->
+- feat: A land refuses a unit that another not landed is built over, naming it, unless --alone says it stands alone, and ruddr unit move --out takes a land that waits back out of the queue, its units passed still <!-- 20261130222609-L276.md -->
+- fix: A file, commit, unit or lens you open in a review lands on its first change without flashing it, as the review's own open does; going to a change still flashes it <!-- 20261201001841-L284.md -->
+- fix: Tells each running Claude, at its next idle moment, when one of Ruddr's skills it loaded has changed since, so it loads the new text again instead of keeping the old one through its compactions and relaunches. <!-- 20261201123459-S289.md -->
+- feat: Keeps the page beside the sites it opened, in the side panel's one-row head: its title at the left, the sites as tabs after it, and the globe + after the last. <!-- 20261201154217-A203.md -->
+- feat: Lets the page's title close the page alone, by the × that shows while the pointer rests on it, the sites staying open. <!-- 20261201154217-A203.md -->
+- feat: Opens a new site right after the one on screen, its field widening over the tabs as they fold to their icons. <!-- 20261201154217-A203.md -->
+- feat: Walks only the site's own history with the head's ←, and goes up to the chat's Pages by its Pages door or Escape, as the page's back arrow is gone. <!-- 20261201154217-A203.md -->
+- feat: Keeps a chat's row on its own line, its latest message or the stop or Allow? holding its turn, whatever decisions, checks or reviews wait there, which its counts and card still show. <!-- 20261201173529-A200.md -->
+- feat: Removes the count beside Chats' Focus lens. <!-- 20261201173529-A200.md -->
+- feat: Opens a link you middle-click in a site in a new tab behind the one on screen, and closes a tab you middle-click. <!-- 20261201174930-A209.md -->
+- fix: Opens a link that asks for a new window in a new tab in front, rather than in place of the page you were on. <!-- 20261201174930-A209.md -->
+- feat: Opens a link you Shift+click in a site in a Glance over the panel, the page under it dimmed, which ✕, Escape or a click outside close, and Open as a tab keeps as a tab. <!-- 20261201174930-A209.md -->
+- feat: A chat's row shows up to nine working members' faces; past nine, eight and a moving ball in the project's colour holding +N for the rest <!-- 20261201175259-L290.md -->
+- feat: Moves the phone's Home between All, Focus and Projects as you swipe across its list, the lens and the head's titles following your finger. <!-- 20261201191318-A208.md -->
+- feat: Opens What's new on the phone from Machine's sheet, beside Ruddr's version, and removes Home's ⋮, which held it alone. <!-- 20261201191318-A208.md -->
+- fix: Keeps the bar along the code's foot, in Files and a review, on how far the code scrolls sideways, rather than following it as it scrolls down. <!-- 20261201191934-L294.md -->
+- fix: Draws an agent's terminal with only the underlines it asks for, rather than underlining every line once the agent sets its keyboard's mode, and a curly or dotted underline as an underline rather than a coloured ground. <!-- 20261201193949-L295.md -->
+- feat: Shows a chat's agent's face in the middle of its thread while its history comes with nothing yet to show, and fades the history in as the face goes; a read that fails says why under the still face, and those words read it again. <!-- 20261201225034-A182.md -->
+- fix: In code, only the guide of the cursor's block takes its brackets' colour, joined to its opening bracket by a line under its opening line; every other guide is one muted gray <!-- 20261202015905-L301.md -->
+- feat: Wakes an agent at a set time with `ruddr wake at <time>`, such as when its usage limit resets. <!-- 20261202015946-S297.md -->
+- fix: Wakes a member's coordinator for a stall only once the member waits on nothing it recorded: its own background runs count as work, a wake it asked holds the stall until its line comes, and the stall's line says what it last waited on. <!-- 20261202015946-S297.md -->
+- fix: Keeps every line of a long run in place in a chat's history after a published page moves to another chat, so expanding the history no longer misses an earlier call. <!-- 20261202043423-S242.md -->
+- perf: Keeps a chat's side panel as it stood while Projects shows, its review and the keys where you left them, so going back to Chats builds none of it again and drops 1 frame in about 800 on Windows, where it dropped 16. <!-- 20261202053508-A210.md -->
+- perf: Paints a list's rows once as they glide to their places, and the status bar not at all, so each frame of the glide between Chats and Projects paints about half as much. <!-- 20261202053508-A210.md -->
+- perf: Keeps a review's code at the screen's rate as you scroll it while its agent writes and the review's updates come: on Windows a 70-file review builds and draws every frame within 16 ms, where 4 in about 11,800 took longer. <!-- 20261202090530-A211.md -->
+- fix: Prints a unit's questions and their answers whole in `ruddr unit show`, indented under their steps, where it gave only their first line. <!-- 20261202154203-L307.md -->
+- feat: Shows a pull request's GitHub threads inline in its review, each with Resolve, which resolves it in Ruddr alone, Ask about it on its comments, and Draft comment, whose draft you can edit or discard until Post review sends it; outdated ones pile at their file's foot. <!-- 20261202155051-A197.md -->
+- fix: Holds an agent's new commit while any card of a review is open, a thread's or a new note's box, wherever it stands, through Expand, Collapse, another chat, the panel's tabs and Conversation, and lets it in once none is. <!-- 20261202160222-A213.md -->
+- fix: Folds a review's open card on a click in the code outside it or on leaving its file, so the code goes where you pick. <!-- 20261202160222-A213.md -->
+- feat: Writes `ruddr page new`'s page into `.ruddr/pages/` at the repository's top, and keeps `.ruddr/` out of git status when `ruddr page open` opens a file there. <!-- 20261202172330-S305.md -->
+- feat: Tells agents in the `ruddr` skill and in `ruddr page open --help` that a page's file goes in `.ruddr/pages/` at the repository's root, unless the project keeps its own: a Claude chat already running takes it at its next idle moment, and a Cursor chat in one relaunch. <!-- 20261202172330-S305.md -->
+- fix: Grows a thread's card whole as an answer comes in, so the answer reads in full, where it kept the card's old height and scrolled the answer inside it. <!-- 20261202181516-L310.md -->
+- fix: Keeps the card your pointer rests on, or the one you clicked, where it stands as another card grows with an answer. <!-- 20261202181516-L310.md -->
+- feat: After a boot, the server on a Mac or on Linux starts hc's core and resumes your agents once the machine has been up 3 minutes, or at once when you open the app. <!-- 20261202203752-S278.md -->
+- fix: Types a message the server took but hadn't typed when it restarted, once it's back, and types none twice. <!-- 20261202205503-S307.md -->
+- feat: Tells the app what became of each message it sent, by its id: typed, on its way, refused with why, or never received. <!-- 20261202205503-S307.md -->
+- fix: Each agent's models and their efforts come from the agent itself, read as the server starts and when the agent's version moves, so Codex offers max on every model that takes it <!-- 20261202220634-L274.md -->
+- feat: The server lists every model each agent offers, each with its own efforts, keeping the last list for a start with the agent unreachable <!-- 20261202220634-L274.md -->
+- fix: A pick that relaunches a chat shows its new model and effort at once, even while the resumed conversation's earlier steps name the old ones, and after a server restart <!-- 20261202220634-L274.md -->
+- fix: Shows a call running nowhere once its result, its turn's end or a new transcript ends it, on its chat's row, its pages and its threads alike. <!-- 20261202230934-S279.md -->
+- fix: Leads the line of each file Antigravity reads with that file's name, its whole path in the tip, as Claude's and Codex's file calls do. <!-- 20261202235952-S290.md -->
+- feat: Each version in CHANGELOG.md names the commit it was installed from <!-- 20261203011557-L309.md -->
+- fix: The Codex and Cursor hook installers answer `--help` with what they change and where, and refuse an argument they don't know, writing nothing <!-- 20261203013712-L312.md -->
+- fix: Antigravity starts in any folder you start it in through Ruddr, trusted for its session alone, without stopping at its trust question <!-- 20261203015243-L314.md -->
+- fix: Going to a thread from its row in Threads or its link in Conversation, a note's or GitHub's, pulses its lines as the code lands on them <!-- 20261203022211-L315.md -->
+- fix: Antigravity's usage reads through `agy usage`, without starting a conversation, and a read that fails, logged out or otherwise, says why in its program's own words <!-- 20261203030631-L317.md -->
+- feat: Says "not reported" in Providers and on the status bar for an agent whose usage read failed, with why in its tip, and keeps the windows read since. <!-- 20261203041633-A198.md -->
+- feat: Leaves an agent whose command isn't on this machine out of Providers and the status bar. <!-- 20261203041633-A198.md -->
+- fix: A land with --alone takes a base on its own while the unit over it isn't landed, and a move with --out takes a queued land back, as both said they would <!-- 20261203053046-L318.md -->
+- fix: The agent's terminal draws its rules as whole lines, as thin as the font's own, on xterm2, xterm's maintained fork, in place of our copy of xterm 4.0.0 <!-- 20261203063015-L297.md -->
+- fix: An action a chat's menu asks that the server refuses, as Start fresh or its Undo, says why in a toast, in the server's words, where it once did nothing <!-- 20261203130544-L320.md -->
+- fix: Lands each patch exactly as it passed review, merged by git's own merge whatever merge driver you set, so a driver such as `mergiraf` no longer drops or moves a line in a land, and a conflict goes back as a patch that doesn't apply. <!-- 20261204033618-S325.md -->
+- fix: Each install takes a version of its own again, collecting what landed since the last under the commit it builds <!-- 20261204081105-L334.md -->
+
 ## 0.187.0
 <!-- at 241a575c -->
 
