@@ -59,7 +59,12 @@ final class AntigravityProgram extends AgentProgram {
 
   /// Its status line for its session alone, `--settings`, which agy never
   /// saves (S259's probe): `hooks/antigravity/statusline.sh`, given the
-  /// conversation it resumes; its model at its effort, one slug
+  /// conversation it resumes; in the same settings, the folder it runs in
+  /// trusted, as you chose it, as Cursor's `--trust` trusts its own
+  /// (SPEC §8.3; L314): agy 1.5.22 trusts only the very folder you
+  /// trusted, so a launch in a folder inside it would stop at "Do you trust
+  /// the contents of this project?" before the agent starts, and agy has no
+  /// flag for it (L313's probe); its model at its effort, one slug
   /// ([EffortSlugs.slugOf]), which a launch doesn't save as your default;
   /// and the conversation it resumes.
   @override
@@ -70,7 +75,7 @@ final class AntigravityProgram extends AgentProgram {
       :effort,
       permissionMode: _,
       :session,
-      cwd: _,
+      :cwd,
       instructions: _,
       quiet: _,
       skillsText: _,
@@ -86,6 +91,7 @@ final class AntigravityProgram extends AgentProgram {
       '--settings',
       jsonEncode({
         'statusLine': {'type': 'command', 'command': statusLine},
+        if (cwd != null) 'trustedWorkspaces': [cwd],
       }),
       if (model != null) ...['--model', EffortSlugs.slugOf(model, effort)],
       if (session != null) ...['--conversation', session],

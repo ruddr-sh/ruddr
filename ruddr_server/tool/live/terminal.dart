@@ -97,6 +97,7 @@ Future<void> recordTerminals(
         model: agent.model,
         effort: 'low',
         permissionMode: scenario.mode,
+        cwd: probe.work,
       );
       // A hook the player can run only where the command line names it.
       if (recipe.argv.contains('--settings')) {

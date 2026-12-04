@@ -646,6 +646,27 @@ void contract(Kit kit) {
               named('launch.json'),
             );
           });
+
+          // SPEC §8.3: a launch in its folder starts trusted, as Cursor's
+          // `--trust` and Antigravity's `trustedWorkspaces` trust it (L314).
+          test(
+            'then its agent came to its prompt blocked on nothing, no trust question on the way.',
+            () {
+              expect(
+                [
+                  for (final line in kit.lines('events/launch.jsonl'))
+                    if (jsonDecode(line) case {
+                      'type': 'status',
+                      'data': {
+                        'status': {'state': 'blocked'} && final status,
+                      },
+                    })
+                      status,
+                ],
+                isEmpty,
+              );
+            },
+          );
         },
         skip: kit.skipOf('launch'),
       );

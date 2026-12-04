@@ -116,7 +116,16 @@ Future<void> recordSession(
           )!.dialogAnswer(allow: true, screen: screen)?.keys
         : null;
 
-    // Its launch, as a chat you talk to's.
+    // Its launch, as a chat you talk to's, leaving the settings it passes
+    // for its session alone unsaved (LiveAgent.launchKeeps).
+    final kept = switch (agent.launchKeeps) {
+      (:final file, :final key) => (
+        file: File('${exports['HOME'] ?? home ?? owner}/$file'),
+        key: key,
+      ),
+      null => null,
+    };
+    final keptBefore = kept == null ? null : _keyIn(kept.file, kept.key);
     var terminal = await probe.run(recipeOf(agent.model, 'low'));
     await write(
       'launch.json',
@@ -129,6 +138,11 @@ Future<void> recordSession(
       ),
     );
     await probe.settle(terminal);
+    if (kept != null && _keyIn(kept.file, kept.key) != keptBefore) {
+      throw StateError(
+        '${agent.name}: its launch changed ${kept.key} in ${kept.file.path}',
+      );
+    }
     note('${agent.name}: launched');
 
     // Its transcript, and how far it went at each phase's end.
@@ -513,9 +527,13 @@ bool _compacted(String text, int from) {
       since.contains('"type":"compacted"');
 }
 
+/// [key] in the JSON object [file] holds, encoded, to compare.
+String _keyIn(File file, String key) =>
+    jsonEncode((jsonDecode(file.readAsStringSync()) as Map)[key]);
+
 /// The launch a session's run makes of [agent], as the server would: a
-/// chat's, on [model] and [effort], its hooks in [hooks], quiet, with the
-/// probe's [role]; resuming [session] in [work] when given.
+/// chat's, in [work], on [model] and [effort], its hooks in [hooks], quiet,
+/// with the probe's [role]; resuming [session] when given.
 LaunchRecipe sessionRecipe(
   LiveAgent agent,
   String hooks,
@@ -534,7 +552,7 @@ LaunchRecipe sessionRecipe(
   instructions: role,
   quiet: true,
   session: session,
-  cwd: session == null ? null : work,
+  cwd: work,
 );
 
 /// What a kit records of [terminal]'s launch in [probe] (`launch.json`,

@@ -141,6 +141,7 @@ Future<void> _throughProxy(
         hooksDirectory: hooks,
         model: agent.model,
         effort: 'low',
+        cwd: probe.work,
       ),
     );
     await probe.settle(terminal);

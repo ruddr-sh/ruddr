@@ -34,6 +34,7 @@ final class LiveAgent {
     this.recordsTrust = false,
     this.ownCli,
     this.talkHome,
+    this.launchKeeps,
   });
 
   /// The agent a kit named [name] records.
@@ -110,6 +111,10 @@ final class LiveAgent {
     recordsTerminals: false,
     ownCli: antigravityCli,
     talkHome: antigravityIn,
+    launchKeeps: (
+      file: '.gemini/antigravity-cli/settings.json',
+      key: 'trustedWorkspaces',
+    ),
   );
 
   final AgentKind kind;
@@ -189,6 +194,15 @@ final class LiveAgent {
   /// `--settings`. Codex reads its own from its home, which no player
   /// runs; its session records its hook's Allow?.
   final bool hookTerminals;
+
+  /// The settings file in its home, by its path there, and its key, that
+  /// its launch leaves as they were, for an agent whose launch passes
+  /// settings for its session alone: Antigravity's `trustedWorkspaces`,
+  /// which its `--settings` sets to its folder and agy never saves (L314).
+  /// The key alone, as agy rewrites the rest of the file as it starts: it
+  /// drops the run's own `toolPermission` (L314's probe). The run fails
+  /// when its launch changed the key; null checks none.
+  final ({String file, String key})? launchKeeps;
 
   /// Whether a launch in a folder it doesn't trust starts at a trust
   /// dialog of its own, which the run records, answered each way
