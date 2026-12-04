@@ -63,7 +63,7 @@ import '../widgets/zoom.dart';
 import 'box_lists.dart';
 import 'composer_images.dart' show keptImagesOf;
 import 'on_its_way.dart'
-    show ViewFailed, ViewWait, WaitsFor, readingOf, waitOf, whyOf;
+    show ViewFailed, ViewReading, ViewWait, WaitsFor, readingOf, waitOf, whyOf;
 import 'decision_seen.dart';
 import 'decision_thread.dart';
 import 'decision_view.dart';
@@ -1179,7 +1179,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     // read (A132; loading.md).
     final viewWait = waitOf(
       ref.watch(pageViewProvider(widget.page).select(readingOf)),
-      reading: 'Reading the page',
+      reading: _reading,
       failed: "Couldn't read the page",
       again: () => readPageViewAgain(ref, widget.page),
     );
@@ -1408,7 +1408,9 @@ class _PagePaneState extends ConsumerState<PagePane>
                   // it goes down where you left it (L192).
                   // What it reads, else why its page couldn't open, over
                   // what its view shows of that, as a web view's own error
-                  // page (L256).
+                  // page (L256); else its page on its way into its view, a
+                  // wait like the others, which keeps the face its reading
+                  // showed (L308; loading.md).
                   final wait =
                       viewWait ??
                       pageFailedWait(
@@ -1417,7 +1419,8 @@ class _PagePaneState extends ConsumerState<PagePane>
                         version: view?.version,
                         chatName: chatName,
                         again: _life.again,
-                      );
+                      ) ??
+                      (_life.opening ? const ViewReading(_reading) : null);
                   final pageView = ColoredBox(
                     color: palette.well,
                     child: Listener(
@@ -1736,6 +1739,10 @@ String? noteOfCard(String? key) => key != null && key.startsWith(_noteKey)
 
 /// The light line's key for a question whole in the margin, as `whole:9`.
 const _wholeKey = 'whole:';
+
+/// What a page's wait says while it reads its view and while its page
+/// opens in it, one wait (L308).
+const _reading = 'Reading the page';
 
 /// Why [page]'s [version] couldn't open, as its view's place says it
 /// (L256; loading.md, *Out of reach*); null for [failure] none. One the

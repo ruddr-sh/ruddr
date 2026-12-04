@@ -201,6 +201,11 @@ class AgentPageLife extends PageLife<PageSurface> {
   int? get shown => _shown;
   int? _shown;
 
+  /// Whether its page is on its way into its view: it shows none yet, and
+  /// none failed to open (L308). A newer version loading beside the one
+  /// shown isn't, as the one shown stays.
+  bool get opening => _shown == null && _failure == null;
+
   /// The page as it's to show it, and where the first view opens.
   AgentPageView? _wanted;
   String _opensAt = '';

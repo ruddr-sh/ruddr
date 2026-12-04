@@ -770,6 +770,131 @@ void main() {
           );
         },
       );
+
+      // Its view's load is a wait like its reading: the face its reading
+      // showed stays through it, with no new 500 ms (L308; loading/p4 A).
+      testWidgets(
+        'when the page opens beside Design pages, its view taking 2 s to load it, 600 ms pass and the server gives its view, '
+        "then Brief's face stands over it on each frame of the next second.",
+        (tester) async {
+          // Held in the test's own zone, so that its view comes as the
+          // tester pumps.
+          final held = Completer<void>();
+          backend.pageViewHeld = held.future;
+          await startWithPage(
+            tester,
+            backend,
+            FakePageWeb()..loadTakes = const Duration(seconds: 2),
+          );
+          await openPageHeld(
+            tester,
+            HerdrPages.projects.id,
+            const Duration(milliseconds: 600),
+          );
+
+          held.complete();
+          final faces = await eachFrame(
+            tester,
+            const Duration(seconds: 1),
+            () => inPage(find.byType(OnItsWayFace)).evaluate().length,
+          );
+          // Lets its load end, so that the test leaves no load waiting.
+          await tester.pump(const Duration(seconds: 2));
+
+          expect(faces.toSet(), {1});
+        },
+      );
+    },
+  );
+
+  // A page's view loading its page is a wait like the others: its agent's
+  // face in its middle once it has held 500 ms, and the page as the face
+  // goes (L308; loading.md).
+  group(
+    "Given Design pages holding the decisions page, its view taking 2 s to load it,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = PagesPage.backend();
+      });
+
+      testWidgets(
+        'when the page opens beside the chat and 600 ms pass, '
+        "then Design pages' face stands over it, working, over \"Reading the page…\".",
+        (tester) async {
+          await startWithPage(
+            tester,
+            backend,
+            FakePageWeb()..loadTakes = const Duration(seconds: 2),
+          );
+
+          await openPageHeld(
+            tester,
+            PagesPage.id,
+            const Duration(milliseconds: 600),
+          );
+
+          final face = inPage(find.byType(OnItsWayFace));
+          final shown = (
+            says: find
+                .descendant(of: face, matching: find.text('Reading the page…'))
+                .evaluate()
+                .length,
+            whose: tester
+                .widgetList<ChatAvatar>(
+                  find.descendant(of: face, matching: find.byType(ChatAvatar)),
+                )
+                .map(
+                  (avatar) =>
+                      '${avatar.chat.name}${avatar.moving ?? false ? ', working' : ''}',
+                )
+                .join('; '),
+          );
+          // Lets its load end, so that the test leaves no load waiting.
+          await tester.pump(const Duration(seconds: 2));
+
+          expect(shown, (says: 1, whose: 'Design pages, working'));
+        },
+      );
+
+      testWidgets('when the page opens beside the chat and its load ends, '
+          'then no face stands over it.', (tester) async {
+        await startWithPage(
+          tester,
+          backend,
+          FakePageWeb()..loadTakes = const Duration(seconds: 2),
+        );
+
+        await openPageHeld(tester, PagesPage.id, const Duration(seconds: 2));
+        await settle(tester);
+
+        expect(inPage(find.byType(OnItsWayFace)), findsNothing);
+      });
+    },
+  );
+
+  testWidgets(
+    'Given Design pages holding the decisions page, its view loading it in 300 ms, '
+    'when the page opens beside the chat and 2 s pass, '
+    'then no frame shows a face over it.',
+    (tester) async {
+      await startWithPage(
+        tester,
+        PagesPage.backend(),
+        FakePageWeb()..loadTakes = const Duration(milliseconds: 300),
+      );
+
+      containerOf(
+        tester,
+      ).read(sidePanelProvider.notifier).openPage(PagesPage.id);
+      final faces = await eachFrame(
+        tester,
+        const Duration(seconds: 2),
+        () => inPage(find.byType(OnItsWayFace)).evaluate().length,
+      );
+
+      expect(faces.toSet(), {0});
     },
   );
 
@@ -885,6 +1010,9 @@ void main() {
       await deliver(tester);
       await tester.tap(inPage(find.text("Couldn't read the page")));
       await letPageSettle(tester);
+      // Its face stays until the page has loaded into its view, then fades
+      // out (L308).
+      await settle(tester);
 
       expect(
         (
