@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.191.0
+<!-- at 80da9712 -->
+
+- feat: Closes a PR's review once its PR merges or closes, with a line in its chat, keeping it under Work's Reviewed while it holds your notes and taking it off otherwise, never while your notes wait for its agent's answer. <!-- 20261201142757-S291.md -->
+- feat: Lets an agent close a branch's review once its work is done, its own work's or one opened with `--branch`, with `ruddr review close`, under the same rule, as `ruddr review open` now tells it when it opens one. <!-- 20261201142757-S291.md -->
+- feat: Keeps a closed review's threads, each with the lines it was written on as an outdated thread shows them, and not its code, so it closes and opens from Reviewed after its checkout or branch is gone, and Post sends nothing from it, its PR a link away on GitHub; opening it again reads its code again. <!-- 20261201142757-S291.md -->
+
 ## 0.190.0
 <!-- at fc9b3022 -->
 
