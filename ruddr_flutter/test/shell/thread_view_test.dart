@@ -71,16 +71,8 @@ Rect bubbleRect(WidgetTester tester, String text) =>
 
 /// How tall the piece of the thread nearest [text] shows as it opens or
 /// folds: a line in its run, or else the bubble or run it is in.
-double shownOf(WidgetTester tester, String text) => tester
-    .getSize(
-      find
-          .ancestor(
-            of: inThread(text),
-            matching: find.bySubtype<SizeTransition>(),
-          )
-          .first,
-    )
-    .height;
+double shownOf(WidgetTester tester, String text) =>
+    tester.getSize(foldAround(inThread(text))).height;
 
 /// The fold of the run that holds [text], which opens it from the line of
 /// what the agent does now and folds it back into that line, or opens it in

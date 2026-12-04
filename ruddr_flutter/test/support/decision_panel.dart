@@ -61,23 +61,13 @@ Finder inOption(String label, String words) =>
 
 /// How much shows of the fold around what [finder] finds, as it opens or
 /// folds.
-double foldShown(WidgetTester tester, Finder finder) => tester
-    .getSize(
-      find
-          .ancestor(of: finder, matching: find.bySubtype<SizeTransition>())
-          .first,
-    )
-    .height;
+double foldShown(WidgetTester tester, Finder finder) =>
+    tester.getSize(foldAround(finder)).height;
 
 /// How much shows across of the fold around what [finder] finds, as it
 /// opens or folds across a row.
-double foldShownAcross(WidgetTester tester, Finder finder) => tester
-    .getSize(
-      find
-          .ancestor(of: finder, matching: find.bySubtype<SizeTransition>())
-          .first,
-    )
-    .width;
+double foldShownAcross(WidgetTester tester, Finder finder) =>
+    tester.getSize(foldAround(finder)).width;
 
 /// The words drawn in what [finder] finds, in reading order, one for each
 /// run of text: each label, each paragraph of Markdown, each button's; none

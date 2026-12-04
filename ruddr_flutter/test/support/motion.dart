@@ -1,3 +1,4 @@
+import 'package:ruddr_flutter/src/shell/thread_view.dart' show MessageWords;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -197,4 +198,26 @@ double opacityOf(WidgetTester tester, Finder finder) {
     return true;
   });
   return opacity;
+}
+
+/// The fold around what [finder] finds that opens and folds the piece it is
+/// in: the nearest, past the folds of a message's own blocks, each of which
+/// opens only as it joins its message (L325).
+Finder foldAround(Finder finder) => find
+    .ancestor(
+      of: finder,
+      matching: find.byElementPredicate(
+        (element) =>
+            element.widget is SizeTransition && !_inMessageWords(element),
+      ),
+    )
+    .first;
+
+bool _inMessageWords(Element element) {
+  var inside = false;
+  element.visitAncestorElements((ancestor) {
+    inside = ancestor.widget is MessageWords;
+    return !inside;
+  });
+  return inside;
 }

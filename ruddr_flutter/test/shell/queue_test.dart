@@ -80,16 +80,8 @@ Color wordsColour(WidgetTester tester, String text) {
 
 /// How tall the piece of the thread that holds [text] shows as it opens or
 /// as what is under its bubble folds.
-double shownOf(WidgetTester tester, String text) => tester
-    .getSize(
-      find
-          .ancestor(
-            of: inThread(text),
-            matching: find.bySubtype<SizeTransition>(),
-          )
-          .first,
-    )
-    .height;
+double shownOf(WidgetTester tester, String text) =>
+    tester.getSize(foldAround(inThread(text))).height;
 
 /// Opens [chat] and waits for its thread to come in and the chat to fade in.
 Future<void> showChat(WidgetTester tester, ChatId chat) async {
@@ -691,9 +683,7 @@ void main() {
           tester.getTopLeft(copies.first).dy > tester.getTopLeft(copies.last).dy
           ? copies.first
           : copies.last;
-      final entry = find
-          .ancestor(of: newer, matching: find.bySubtype<SizeTransition>())
-          .first;
+      final entry = foldAround(newer);
       final shown = tester.getSize(entry).height;
       await tester.pump(motionLimit);
       final full = tester.getSize(entry).height;

@@ -169,12 +169,18 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
 
 /// A [SizeTransition] that cuts what it holds only while it opens or folds.
 /// Open, what it holds may draw past its edges, as a line's ground under the
-/// pointer does (the chat page's `.fl .info.hov`).
+/// pointer does (the chat page's `.fl .info.hov`), or a chip on a message's
+/// first line, a little taller than the line, its border (L325).
+///
+/// With [fixedCrossAxisSizeFactor], it is that many times as wide as what it
+/// holds, as a block of a message opens at its own width; else as wide as
+/// it may be.
 class FoldTransition extends SizeTransition {
   const FoldTransition({
     super.key,
     required super.sizeFactor,
     super.alignment,
+    super.fixedCrossAxisSizeFactor,
     super.child,
   });
 
@@ -187,6 +193,7 @@ class FoldTransition extends SizeTransition {
       clipBehavior: shown < 1 ? Clip.hardEdge : Clip.none,
       child: Align(
         alignment: alignment ?? AlignmentDirectional.centerStart,
+        widthFactor: fixedCrossAxisSizeFactor,
         heightFactor: math.max(shown, 0),
         child: child,
       ),

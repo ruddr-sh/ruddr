@@ -2679,18 +2679,14 @@ class _ParagraphState extends State<_Paragraph> with TickerProviderStateMixin {
       _HeightFrom(from: _from, glide: _changing, child: _paragraph(context));
 
   Widget _paragraph(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _opening,
-      // It opens at its own width, so the bubble keeps its width, and in the
-      // thread it keeps its foot, drawn where it ends up.
-      builder: (context, paragraph) => ClipRect(
-        child: Align(
-          alignment: RestsOnFoot.alignmentOf(context),
-          widthFactor: 1,
-          heightFactor: _opening.value,
-          child: paragraph,
-        ),
-      ),
+    // It opens at its own width, so the bubble keeps its width, and in the
+    // thread it keeps its foot, drawn where it ends up. It cuts its words
+    // only while it opens: at rest, a chip on its first line, a little
+    // taller than the line, keeps its whole border (L325).
+    return FoldTransition(
+      sizeFactor: _opening,
+      alignment: RestsOnFoot.alignmentOf(context),
+      fixedCrossAxisSizeFactor: 1,
       child: Padding(
         padding: EdgeInsets.only(top: widget.gap),
         child: MessageText(
