@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.193.0
+<!-- at 9fda6907 -->
+
+- feat: Keeps a row for each new chat you leave with words in its box, Draft: before them, by when you last wrote in it, which opens it again with its words, until you empty its box or discard it from its menu. <!-- 20261201182446-A206.md -->
+- feat: Keeps the chats you wrote in within the last three hours under Focus's Working and new, after those working or with news, the one you wrote in last first. <!-- 20261203151716-A217.md -->
+
 ## 0.192.0
 <!-- at 6b222250 -->
 
