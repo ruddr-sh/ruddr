@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.192.0
+<!-- at 6b222250 -->
+
+- feat: Holds a reviewer's findings to their kinds: from round 2, `ruddr unit findings` refuses a blocker that says neither `meets:` nor `regression:`, and findings with no blocker; nits and flags alone are refused at any round. <!-- 20261203001836-S310.md -->
+- feat: Lets `ruddr unit pass` take a note of its nits and flags, which comes to the coordinator under the pass's line. <!-- 20261203001836-S310.md -->
+- feat: Parks a unit at its coordinator when its reviewer gives findings from its fourth round on, to land with its flags or split. <!-- 20261203001836-S310.md -->
+
 ## 0.191.2
 <!-- at b5dd0f6c -->
 
