@@ -128,6 +128,21 @@ abstract base class AgentProgram {
     List<String> argv,
   );
 
+  /// The word its command line names the session it resumes after, as
+  /// [launchArgv] writes it: Claude's and Cursor's `--resume`, Codex's
+  /// `resume`, Antigravity's `--conversation`.
+  String get resumeWord;
+
+  /// The session a launch resumed, as [argv], its command line as hc keeps
+  /// it, names it after [resumeWord] (S314): the one its agent runs on
+  /// from its start, as a resume keeps its session's id (§8.5), before the
+  /// agent reports it, which Codex does only as its first turn begins.
+  /// Null for a fresh launch's, which names none.
+  String? resumedIn(List<String> argv) {
+    final at = argv.indexOf(resumeWord);
+    return at < 0 || at + 1 == argv.length ? null : argv[at + 1];
+  }
+
   // 2. Its role and Ruddr's skills.
 
   /// Prepares its [home] before the server starts any of it, logging to

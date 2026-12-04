@@ -6580,13 +6580,18 @@ final class AgentService {
     );
   }
 
-  /// The session [chatId]'s agent reports now (`ruddr.session`, §9.1), or
-  /// null before it reports one.
+  /// The session [chatId]'s agent runs on now: the one it reports
+  /// (`ruddr.session`, §9.1), else the one its launch resumed, as its
+  /// command line names it (S314; LaunchRecipe.resumedIn), which keeps its
+  /// id (§8.5) until the agent reports it, as Codex does only as its
+  /// first turn begins. Null for no agent, and for one launched fresh
+  /// before it reports its new session.
   String? sessionOf(int chatId) {
     final agent = agentOf(chatId);
-    return agent == null
-        ? null
-        : gateway.terminals[agent.id]?.labels['ruddr.session'];
+    final terminal = agent == null ? null : gateway.terminals[agent.id];
+    if (terminal == null) return null;
+    return terminal.labels['ruddr.session'] ??
+        LaunchRecipe.resumedIn(agent!.kind, terminal.argv);
   }
 
   /// When [chatId]'s agent's terminal started, as hc tells it, or null for
@@ -6697,7 +6702,8 @@ final class AgentService {
   ///
   /// Throws [AgentException]: `notFound` for a chat this server doesn't
   /// have; `running` for one pausing, coming back, coming in or starting
-  /// fresh already, or whose agent has reported no session yet.
+  /// fresh already, or whose agent, launched fresh, has reported no session
+  /// yet: a resumed one's is the session its launch resumed ([sessionOf]).
   Future<AgentView> startFresh(int chatId) async {
     await _readBoth();
     final chat = _chats[chatId];
@@ -6774,8 +6780,10 @@ final class AgentService {
     return true;
   }
 
-  /// Refuses a Start fresh of [chatId] while its live agent has reported
-  /// no session yet, as before (S101): it starts fresh once it has.
+  /// Refuses a Start fresh of [chatId] while its live agent runs on no
+  /// session it reported or its launch resumed ([sessionOf]), as one
+  /// launched fresh before it reports its own (S101, S314): it starts
+  /// fresh once it has.
   void _checkSessionFor(int chatId) {
     if (_liveAgentOf(chatId) != null && sessionOf(chatId) == null) {
       throw AgentException(
@@ -6795,7 +6803,10 @@ final class AgentService {
   ///
   /// Throws [AgentException]: `notFound` for a chat this server doesn't
   /// have; `invalid` for one with no Start fresh to undo, as after its
-  /// Undo or a restart of the chat's own; `running` as [startFresh] does.
+  /// Undo or a restart of the chat's own; `running` for one pausing,
+  /// coming back, coming in or starting fresh already. Its fresh agent
+  /// needn't have named its own session (S314): the one Undo resumes is
+  /// the one Start fresh kept.
   Future<AgentView> undoFresh(int chatId) async {
     await _readBoth();
     final chat = _chats[chatId];

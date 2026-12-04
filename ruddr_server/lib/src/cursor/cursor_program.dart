@@ -85,9 +85,12 @@ final class CursorProgram extends AgentProgram {
       if (quiet) ...['--plugin-dir', '$hooksDirectory/quiet'],
       '--trust',
       if (model != null) ...['--model', EffortSlugs.slugOf(model, effort)],
-      if (session != null) ...['--resume', session],
+      if (session != null) ...[resumeWord, session],
     ];
   }
+
+  @override
+  String get resumeWord => '--resume';
 
   /// The script its terminal runs, in the hooks' folder.
   static const launchScript = 'cursor/launch.sh';

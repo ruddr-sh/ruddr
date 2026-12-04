@@ -311,6 +311,14 @@ final class LaunchRecipe {
       programOf(kind)?.choicesIn(argv) ??
       (model: null, effort: null, permissionMode: null);
 
+  /// The session a launch of [kind] resumed, as [argv], its command line as
+  /// hc keeps it, names it (S314; AgentProgram.resumedIn): Claude's and
+  /// Cursor's `--resume`, Codex's `resume`, Antigravity's
+  /// `--conversation`. Null for a fresh launch's, and for a kind the
+  /// server doesn't know.
+  static String? resumedIn(AgentKind kind, List<String> argv) =>
+      programOf(kind)?.resumedIn(argv);
+
   final List<String> argv;
   final Map<String, String> env;
   final Map<String, String> labels;

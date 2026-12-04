@@ -94,9 +94,12 @@ final class AntigravityProgram extends AgentProgram {
         if (cwd != null) 'trustedWorkspaces': [cwd],
       }),
       if (model != null) ...['--model', EffortSlugs.slugOf(model, effort)],
-      if (session != null) ...['--conversation', session],
+      if (session != null) ...[resumeWord, session],
     ];
   }
+
+  @override
+  String get resumeWord => '--conversation';
 
   /// The script its status line runs, in the hooks' folder.
   static const statusLineScript = 'antigravity/statusline.sh';

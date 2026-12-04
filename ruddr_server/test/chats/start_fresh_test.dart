@@ -1,6 +1,7 @@
 import 'dart:io';
 
-import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
+import 'package:ruddr_server/src/agents/agent_machine.dart'
+    show AgentColumns, RelaunchCause;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/team/fresh_lines.dart';
 import 'package:test/test.dart';
@@ -451,5 +452,340 @@ void main() {
         );
       });
     });
+
+    group(
+      'Given a Codex chat on thread "s314-codex", relaunched at its rest, its new agent idle with no turn taken, so it has reported no thread,',
+      () {
+        late PauseWorld world;
+        late AgentView resumed;
+
+        setUpAll(() async {
+          world = await PauseWorld.start(builder);
+          final old = await codexIn(
+            world,
+            session: 's314-codex',
+            state: 'idle',
+          );
+          resumed = await relaunchedAtRest(world, old, state: 'idle');
+        });
+
+        group('when it is started fresh,', () {
+          late AgentView fresh;
+          late List<String> run;
+          late Chat row;
+
+          setUpAll(() async {
+            fresh = await world.agents.startFresh(resumed.chatId);
+            run = world.runsOf(resumed.chatId).last;
+            row = world.chatOf(resumed.chatId);
+          });
+
+          test('then a new agent runs in its chat, on a new thread.', () {
+            expect(
+              [fresh.chatId, fresh.id != resumed.id, run.contains('resume')],
+              [resumed.chatId, true, false],
+            );
+          });
+
+          test('then its chat keeps thread s314-codex for Undo.', () {
+            expect(row.freshFrom, 's314-codex');
+          });
+        });
+      },
+    );
+
+    group(
+      'Given a Codex chat on thread "s314-codex", relaunched at its rest and started fresh, its fresh agent idle with no turn taken, so it has reported no thread,',
+      () {
+        late PauseWorld world;
+        late AgentView fresh;
+
+        setUp(() async {
+          world = await PauseWorld.start(builder);
+          final old = await codexIn(
+            world,
+            session: 's314-codex',
+            state: 'idle',
+          );
+          final resumed = await relaunchedAtRest(world, old, state: 'idle');
+          fresh = await world.agents.startFresh(resumed.chatId);
+          await world.status(fresh.id, 'idle');
+        });
+
+        test(
+          'when its Start fresh is undone, '
+          'then its agent resumes thread s314-codex, in its chat.',
+          () async {
+            final back = await world.agents.undoFresh(fresh.chatId);
+
+            expect(
+              [
+                back.chatId,
+                back.id != fresh.id,
+                world.runsOf(fresh.chatId).last,
+              ],
+              [
+                fresh.chatId,
+                true,
+                containsAllInOrder(['resume', 's314-codex']),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Codex chat on thread "s314-codex", started fresh and undone at once, neither new agent having taken a turn or reported a thread,',
+      () {
+        late PauseWorld world;
+        late AgentView back;
+
+        setUp(() async {
+          world = await PauseWorld.start(builder);
+          final old = await codexIn(
+            world,
+            session: 's314-codex',
+            state: 'idle',
+          );
+          final fresh = await world.agents.startFresh(old.chatId);
+          await world.status(fresh.id, 'idle');
+          back = await world.agents.undoFresh(fresh.chatId);
+          await world.status(back.id, 'idle');
+        });
+
+        test(
+          'when it is started fresh again, '
+          'then a new agent runs in its chat, and its chat keeps thread s314-codex for Undo.',
+          () async {
+            final fresh = await world.agents.startFresh(back.chatId);
+            final row = world.chatOf(back.chatId);
+
+            expect(
+              [fresh.chatId, fresh.id != back.id, row.freshFrom],
+              [back.chatId, true, 's314-codex'],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Codex chat on thread "s314-codex", relaunched at its rest and started fresh before its new agent reported a thread, its fresh agent reporting thread "s314-codex-fresh", idle,',
+      () {
+        late PauseWorld world;
+        late AgentView fresh;
+
+        setUp(() async {
+          world = await PauseWorld.start(builder);
+          final old = await codexIn(
+            world,
+            session: 's314-codex',
+            state: 'idle',
+          );
+          final resumed = await relaunchedAtRest(world, old, state: 'idle');
+          fresh = await world.agents.startFresh(resumed.chatId);
+          final path = '${(await scratchFolder()).path}/s314-codex-fresh.jsonl';
+          await writeLines(path, []);
+          await world.labelSession(
+            fresh.id,
+            sessionId: 's314-codex-fresh',
+            path: path,
+          );
+          await world.status(fresh.id, 'idle');
+        });
+
+        test(
+          'when its Start fresh is undone, '
+          'then its agent resumes thread s314-codex, in its chat.',
+          () async {
+            final back = await world.agents.undoFresh(fresh.chatId);
+
+            expect(
+              [
+                back.chatId,
+                back.id != fresh.id,
+                world.runsOf(fresh.chatId).last,
+              ],
+              [
+                fresh.chatId,
+                true,
+                containsAllInOrder(['resume', 's314-codex']),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Claude chat on session "s314-claude", relaunched at its rest, its new agent idle before its SessionStart hook reported its session,',
+      () {
+        late PauseWorld world;
+        late AgentView resumed;
+
+        setUpAll(() async {
+          world = await PauseWorld.start(builder);
+          final old = await claudeIn(
+            world,
+            session: 's314-claude',
+            state: 'idle',
+          );
+          resumed = await relaunchedAtRest(world, old, state: 'idle');
+        });
+
+        group('when it is started fresh,', () {
+          late AgentView fresh;
+          late List<String> run;
+          late Chat row;
+
+          setUpAll(() async {
+            fresh = await world.agents.startFresh(resumed.chatId);
+            run = world.runsOf(resumed.chatId).last;
+            row = world.chatOf(resumed.chatId);
+          });
+
+          test('then a new agent runs in its chat, on a new session.', () {
+            expect(
+              [fresh.chatId, fresh.id != resumed.id, run.contains('--resume')],
+              [resumed.chatId, true, false],
+            );
+          });
+
+          test('then its chat keeps session s314-claude for Undo.', () {
+            expect(row.freshFrom, 's314-claude');
+          });
+        });
+      },
+    );
+
+    group(
+      'Given a Claude chat on session "s314-claude", relaunched at its rest and started fresh before its new agent reported its session, its fresh agent reporting session "s314-claude-fresh", idle,',
+      () {
+        late PauseWorld world;
+        late AgentView fresh;
+
+        setUp(() async {
+          world = await PauseWorld.start(builder);
+          final old = await claudeIn(
+            world,
+            session: 's314-claude',
+            state: 'idle',
+          );
+          final resumed = await relaunchedAtRest(world, old, state: 'idle');
+          fresh = await world.agents.startFresh(resumed.chatId);
+          final path =
+              '${(await scratchFolder()).path}/s314-claude-fresh.jsonl';
+          await writeLines(path, []);
+          await world.labelSession(
+            fresh.id,
+            sessionId: 's314-claude-fresh',
+            path: path,
+          );
+          await world.status(fresh.id, 'idle');
+        });
+
+        test(
+          'when its Start fresh is undone, '
+          'then its agent resumes session s314-claude, in its chat.',
+          () async {
+            final back = await world.agents.undoFresh(fresh.chatId);
+
+            expect(
+              [
+                back.chatId,
+                back.id != fresh.id,
+                world.runsOf(fresh.chatId).last,
+              ],
+              [
+                fresh.chatId,
+                true,
+                containsAllInOrder(['--resume', 's314-claude']),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given Claude relaunched on session "s314-before-clear", then idle after reporting session "s314-after-clear" from /clear,',
+      () {
+        late PauseWorld world;
+        late int chatId;
+
+        setUp(() async {
+          world = await PauseWorld.start(builder);
+          final old = await claudeIn(
+            world,
+            session: 's314-before-clear',
+            state: 'idle',
+          );
+          final resumed = await relaunchedAtRest(world, old, state: 'idle');
+          chatId = resumed.chatId;
+          final path = '${(await scratchFolder()).path}/s314-after-clear.jsonl';
+          await writeLines(path, []);
+          await world.labelSession(
+            resumed.id,
+            sessionId: 's314-after-clear',
+            path: path,
+            source: 'clear',
+          );
+        });
+
+        test(
+          'when it is started fresh, '
+          'then its chat keeps session s314-after-clear for Undo.',
+          () async {
+            await world.agents.startFresh(chatId);
+            final row = await Chat.db.findById(builder.build(), chatId);
+
+            expect(row!.freshFrom, 's314-after-clear');
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Codex agent launched fresh, idle with no turn taken, so it has reported no thread,',
+      () {
+        late PauseWorld world;
+        late AgentView agent;
+
+        setUp(() async {
+          world = await PauseWorld.start(builder);
+          agent = await world.launch(kind: AgentKind.codex);
+          await world.status(agent.id, 'idle');
+        });
+
+        test(
+          'when it is started fresh, '
+          'then it is refused: its agent has named no session yet.',
+          () async {
+            expect(
+              await failureOf(() => world.agents.startFresh(agent.chatId)),
+              agentError(
+                AgentErrorKind.running,
+                'chat ${agent.chatId}: its agent has named no session yet',
+              ),
+            );
+          },
+        );
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
+}
+
+/// Relaunches [agent]'s chat at its rest, as an agent behind the server's
+/// launch is (§8.6), and returns its new agent once hc says [state].
+Future<AgentView> relaunchedAtRest(
+  PauseWorld world,
+  AgentView agent, {
+  required String state,
+}) async {
+  await world.agents.relaunch(agent.chatId, RelaunchCause.behind, now: true);
+  await until(() => world.resumedAgentOf(agent) != null);
+  final resumed = world.resumedAgentOf(agent)!;
+  await world.status(resumed.id, state);
+  return resumed;
 }

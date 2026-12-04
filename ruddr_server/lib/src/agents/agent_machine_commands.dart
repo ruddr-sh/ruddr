@@ -648,7 +648,13 @@ abstract final class _Commands {
         s.id(),
         attempt: move.attempt,
         kind: kind,
-        session: kind != LaunchKind.fresh && s.record.hasSession,
+        session: switch (kind) {
+          LaunchKind.fresh => false,
+          // Undo resumes the session Start fresh kept, which had one,
+          // whatever its fresh agent named (S314).
+          LaunchKind.undo => true,
+          LaunchKind.first || LaunchKind.resume => s.record.hasSession,
+        },
       ),
     );
     s.record = s.record.copyWith(
@@ -941,7 +947,9 @@ abstract final class _Commands {
         s.pass();
         _open(s, kind, from: stand, step: MoveStep.launching);
         launch(s);
-      case _ when !record.hasSession:
+      // Start fresh keeps the session it leaves for Undo; Undo resumes
+      // that one, whether or not its fresh agent named its own (S314).
+      case _ when kind == MoveKind.fresh && !record.hasSession:
         return const Refused('its agent has named no session yet');
       case _ when record.liveTerminal != null:
         final terminal = record.liveTerminal!.address;

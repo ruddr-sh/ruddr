@@ -87,9 +87,12 @@ final class ClaudeProgram extends AgentProgram {
       if (effort != null) ...['--effort', effort],
       if (permissionMode != null) ...['--permission-mode', permissionMode],
       if (instructions != null) ...['--append-system-prompt', instructions],
-      if (session != null) ...['--resume', session],
+      if (session != null) ...[resumeWord, session],
     ];
   }
+
+  @override
+  String get resumeWord => '--resume';
 
   /// The hooks' settings every Claude launch loads, in the hooks' folder
   /// (§8.1): their hooks, allow rules and status line.

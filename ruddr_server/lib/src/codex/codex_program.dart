@@ -87,11 +87,14 @@ final class CodexProgram extends AgentProgram {
       ...leftOut.codexFlags,
       if (session != null) ...[
         if (cwd != null) ...['-C', cwd],
-        'resume',
+        resumeWord,
         session,
       ],
     ];
   }
+
+  @override
+  String get resumeWord => 'resume';
 
   @override
   ({String? model, String? effort, String? permissionMode}) choicesIn(

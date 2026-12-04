@@ -559,6 +559,146 @@ void main() {
   );
 
   test(
+    'Given Claude\'s launch for chat 12 resuming session "s314-claude" with its role\'s instructions, and its fresh launch, '
+    'when the session each command line names is read, '
+    'then the resume\'s is s314-claude, and the fresh one\'s none.',
+    () {
+      final resume = LaunchRecipe.forAgent(
+        kind: AgentKind.claude,
+        chatId: 12,
+        hooksDirectory: '/srv/ruddr/hooks',
+        instructions: 'You implement the task.',
+        session: 's314-claude',
+      );
+      final fresh = LaunchRecipe.forAgent(
+        kind: AgentKind.claude,
+        chatId: 12,
+        hooksDirectory: '/srv/ruddr/hooks',
+        instructions: 'You implement the task.',
+      );
+
+      expect(
+        [
+          LaunchRecipe.resumedIn(AgentKind.claude, resume.argv),
+          LaunchRecipe.resumedIn(AgentKind.claude, fresh.argv),
+        ],
+        ['s314-claude', null],
+      );
+    },
+  );
+
+  test(
+    'Given Codex\'s launch for chat 12 resuming thread "s314-codex" in /work/app with its role\'s instructions, and its fresh launch, '
+    'when the session each command line names is read, '
+    'then the resume\'s is s314-codex, and the fresh one\'s none.',
+    () {
+      final resume = LaunchRecipe.forAgent(
+        kind: AgentKind.codex,
+        chatId: 12,
+        hooksDirectory: '/srv/ruddr/hooks',
+        instructions: 'You implement the task.',
+        session: 's314-codex',
+        cwd: '/work/app',
+      );
+      final fresh = LaunchRecipe.forAgent(
+        kind: AgentKind.codex,
+        chatId: 12,
+        hooksDirectory: '/srv/ruddr/hooks',
+        instructions: 'You implement the task.',
+        cwd: '/work/app',
+      );
+
+      expect(
+        [
+          LaunchRecipe.resumedIn(AgentKind.codex, resume.argv),
+          LaunchRecipe.resumedIn(AgentKind.codex, fresh.argv),
+        ],
+        ['s314-codex', null],
+      );
+    },
+  );
+
+  test(
+    'Given Cursor\'s launch for chat 12 on gpt-5.6-luna at medium resuming chat "s314-cursor", and its fresh launch, '
+    'when the session each command line names is read, '
+    'then the resume\'s is s314-cursor, and the fresh one\'s none.',
+    () {
+      final resume = LaunchRecipe.forAgent(
+        kind: AgentKind.cursor,
+        chatId: 12,
+        hooksDirectory: '/srv/ruddr/hooks',
+        model: 'gpt-5.6-luna',
+        effort: 'medium',
+        session: 's314-cursor',
+      );
+      final fresh = LaunchRecipe.forAgent(
+        kind: AgentKind.cursor,
+        chatId: 12,
+        hooksDirectory: '/srv/ruddr/hooks',
+        model: 'gpt-5.6-luna',
+        effort: 'medium',
+      );
+
+      expect(
+        [
+          LaunchRecipe.resumedIn(AgentKind.cursor, resume.argv),
+          LaunchRecipe.resumedIn(AgentKind.cursor, fresh.argv),
+        ],
+        ['s314-cursor', null],
+      );
+    },
+  );
+
+  test(
+    'Given Antigravity\'s launch for chat 12 on gemini-3.8-flash at medium resuming conversation "s314-agy", and its fresh launch, '
+    'when the session each command line names is read, '
+    'then the resume\'s is s314-agy, and the fresh one\'s none.',
+    () {
+      final resume = LaunchRecipe.forAgent(
+        kind: AgentKind.antigravity,
+        chatId: 12,
+        hooksDirectory: '/srv/ruddr/hooks',
+        model: 'gemini-3.8-flash',
+        effort: 'medium',
+        session: 's314-agy',
+      );
+      final fresh = LaunchRecipe.forAgent(
+        kind: AgentKind.antigravity,
+        chatId: 12,
+        hooksDirectory: '/srv/ruddr/hooks',
+        model: 'gemini-3.8-flash',
+        effort: 'medium',
+      );
+
+      expect(
+        [
+          LaunchRecipe.resumedIn(AgentKind.antigravity, resume.argv),
+          LaunchRecipe.resumedIn(AgentKind.antigravity, fresh.argv),
+        ],
+        ['s314-agy', null],
+      );
+    },
+  );
+
+  test(
+    'Given the command line of Claude run with --resume and no session after it, which picks one in its own menu, '
+    'when the session it names is read, '
+    'then it names none.',
+    () {
+      expect(
+        LaunchRecipe.resumedIn(AgentKind.claude, [
+          '/bin/bash',
+          '-lic',
+          r'exec "$0" "$@"',
+          'claude',
+          '--resume',
+        ]),
+        isNull,
+      );
+    },
+  );
+
+  test(
     'Given tcsh as your login shell, '
     'when Claude\'s recipe for chat 12 is built, '
     'then argv runs claude through /bin/bash as an interactive login shell, as every launch went before.',
