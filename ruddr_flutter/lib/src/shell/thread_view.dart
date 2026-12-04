@@ -402,12 +402,17 @@ class ThreadView extends HookConsumerWidget {
     final readsOlder = useState(false);
     final wait = historyWaitOf(thread, readsOlder: readsOlder.value);
     final onItsWay = useOnItsWay(wait);
+    // Whether it draws none of its history yet: the line of what its agent
+    // does now isn't history, and stands at its foot under the face (design
+    // page 57, 3).
+    final bare = keyed.every((each) => each.$2 is NowLine);
     // A thread that draws nothing yet says it in its middle instead, its
     // agent's face over what it reads, as every view with nothing yet does
     // (A182; loading.md): once its wait has held [onItsWayAfter], or at
     // once for a read that failed, whose words read it again; what it draws
-    // fades in as the face goes.
-    final ViewWait? empty = switch ((keyed.isEmpty, wait, thread.failed)) {
+    // rises in under the face as the face rises ahead of it (design page
+    // 57, 1).
+    final ViewWait? empty = switch ((bare, wait, thread.failed)) {
       (false, _, _) || (_, null, _) => null,
       (true, HistoryWait.failed, final error?) => ViewFailed.of(
         "Couldn't read the history",
@@ -416,6 +421,88 @@ class ThreadView extends HookConsumerWidget {
       ),
       (true, _, _) => const ViewReading('Reading the history'),
     };
+    // Whether the face stood in its middle in this wait: once the history
+    // comes in under it, the rest of that wait, as the part it opens at
+    // reads on, says nothing more, rather than a second face at its top.
+    final stoodInMiddle = useRef(false);
+    if (wait == null) {
+      stoodInMiddle.value = false;
+    } else if (empty != null && (onItsWay != null || empty is ViewFailed)) {
+      stoodInMiddle.value = true;
+    }
+    // Scrolled up to its top while older history is on its way, the same
+    // face stands where it will come, over what it reads, in place of a
+    // line (design page 57, 3). A read that failed is the empty thread's
+    // face's to say (A182).
+    final topFace =
+        !bare &&
+        !stoodInMiddle.value &&
+        onItsWay != null &&
+        onItsWay != HistoryWait.failed;
+    // Whether a face stands for its history now, in its middle or at its
+    // top: what comes while it does waits under it, out of sight, and rises
+    // in as it leaves (design page 57, 1 to 3).
+    final faced =
+        topFace || (empty != null && (onItsWay != null || empty is ViewFailed));
+    final long = Motion.of(context).long;
+    final rise = useAnimationController(duration: long, initialValue: 1);
+    rise.duration = long;
+    final rising = useMemoized(() => Motion.curved(rise), [rise]);
+    useEffect(() => rising.dispose, [rising]);
+    // The history it drew as the face came, and what came in above that,
+    // the oldest first, which rises in as the face goes.
+    final heldAsFaced = useRef<Set<String>?>(null);
+    final risers = useRef(const <String>{});
+    Set<String> cameAbove(Set<String> held) => {
+      for (final (key, entry) in keyed.takeWhile(
+        (each) => !held.contains(each.$1),
+      ))
+        if (entry is! NowLine) key,
+    };
+    if (faced) {
+      final held = heldAsFaced.value ??= {
+        for (final (key, entry) in keyed)
+          if (entry is! NowLine) key,
+      };
+      risers.value = cameAbove(held);
+    } else if (heldAsFaced.value case final held?) {
+      risers.value = cameAbove(held);
+      heldAsFaced.value = null;
+      rise.forward(from: 0);
+    }
+    // How [key]'s piece comes in: hidden while the face stands over it, and
+    // rising in as it goes; null for one that was there.
+    Animation<double>? risesBy(String key) => !risers.value.contains(key)
+        ? null
+        : faced
+        ? kAlwaysDismissedAnimation
+        : rising;
+    // Where the face at its top stood, in the thread's box, as the last
+    // frame laid it out, from which it rises as what it read comes in under
+    // it (design page 57, 3).
+    final topFaceKey = useMemoized(GlobalKey.new);
+    final topFaceAt = useRef<Rect?>(null);
+    final topLeave = useAnimationController(duration: long, initialValue: 1);
+    topLeave.duration = long;
+    final topLeaving = useMemoized(() => Motion.curved(topLeave), [topLeave]);
+    useEffect(() => topLeaving.dispose, [topLeaving]);
+    final leftTopAt = useRef<Rect?>(null);
+    final hadTopFace = useRef(false);
+    if (topFace) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final face = topFaceKey.currentContext?.findRenderObject();
+        final thread = context.mounted ? context.findRenderObject() : null;
+        if (face is RenderBox && face.hasSize && thread is RenderBox) {
+          topFaceAt.value =
+              face.localToGlobal(Offset.zero, ancestor: thread) & face.size;
+        }
+      });
+    } else if (hadTopFace.value && topFaceAt.value != null) {
+      leftTopAt.value = topFaceAt.value;
+      topFaceAt.value = null;
+      topLeave.forward(from: 0);
+    }
+    hadTopFace.value = topFace;
     void say(ValueNotifier<bool> says, bool reads) {
       if (says.value == reads) return;
       // Out of the frame that read it, as a notification of the scroll's
@@ -1223,6 +1310,7 @@ class ThreadView extends HookConsumerWidget {
                                 return _Entry(
                                   key: ValueKey(key),
                                   entry: entry,
+                                  rise: risesBy(key),
                                   arrived: arrived,
                                   leaving: leaving.contains(key),
                                   built: built,
@@ -1255,24 +1343,19 @@ class ThreadView extends HookConsumerWidget {
                           // its cause comes and goes (L100). The fill
                           // measures what's drawn without it.
                           SliverToBoxAdapter(
-                            child: Fold(
+                            child: KeyedSubtree(
                               key: waitLine,
-                              child: switch (keyed.isEmpty ? null : onItsWay) {
-                                // A read that failed is an empty
-                                // thread's face's to say (A182).
-                                HistoryWait.failed => null,
-                                final wait? => Padding(
-                                  padding: EdgeInsets.only(
-                                    bottom: sizes.threadGap,
-                                  ),
-                                  child: HistoryOnItsWay(
-                                    chat: chat,
-                                    wait: wait,
-                                    retryAt: thread.retryAt,
-                                  ),
-                                ),
-                                null => null,
-                              },
+                              child: topFace
+                                  ? Padding(
+                                      padding: EdgeInsets.only(
+                                        bottom: sizes.threadGap,
+                                      ),
+                                      child: _TopFace(
+                                        key: topFaceKey,
+                                        chat: chat,
+                                      ),
+                                    )
+                                  : const SizedBox.shrink(),
                             ),
                           ),
                         ],
@@ -1335,16 +1418,59 @@ class ThreadView extends HookConsumerWidget {
                 child: WaitsFor(
                   wait: empty,
                   chat: chat,
-                  keeps: true,
+                  rises: true,
                   builder: (_) => view,
                 ),
               ),
             ),
           ),
         ),
+        // The face that stood at its top, as it rises from where it stood
+        // and fades, ahead of the older history coming in under it (design
+        // page 57, 3).
+        if (leftTopAt.value case final at?)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ClipRect(
+                child: AnimatedBuilder(
+                  animation: topLeave,
+                  builder: (context, _) => topLeave.isCompleted
+                      ? const SizedBox.shrink()
+                      : Stack(
+                          children: [
+                            Positioned.fromRect(
+                              rect: at,
+                              child: FaceLeaves(
+                                leave: topLeaving,
+                                by: (height) => height,
+                                face: _TopFace(chat: chat),
+                              ),
+                            ),
+                          ],
+                        ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
+}
+
+/// The face where a thread's older history will come, at its top, while
+/// it's on its way (design page 57, 3): its agent's, at the size a view's
+/// face stands in its middle, over "Reading the history".
+class _TopFace extends StatelessWidget {
+  const _TopFace({super.key, required this.chat});
+
+  final Chat chat;
+
+  @override
+  Widget build(BuildContext context) => OnItsWayFace(
+    wait: const ViewReading('Reading the history'),
+    chat: chat,
+    lifted: false,
+  );
 }
 
 /// [child], which moves nothing while [atOnce]: each of its transitions
@@ -1431,6 +1557,7 @@ class _Entry extends StatefulWidget {
   const _Entry({
     super.key,
     required this.entry,
+    this.rise,
     required this.arrived,
     required this.leaving,
     required this.built,
@@ -1449,6 +1576,10 @@ class _Entry extends StatefulWidget {
   });
 
   final ThreadEntry entry;
+
+  /// How it rises in under the history's face, as what came while it stood
+  /// ([RisesIn]); null for a piece that was there.
+  final Animation<double>? rise;
 
   /// The id each message of yours was drawn by before it took the place of
   /// one on its way or queued, by its own ([BubbleView.drawnAs]).
@@ -1755,7 +1886,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
     );
     // What it holds of a selection is copied apart from the next piece's,
     // and a message's Copy and mark are drawn past the piece's edges.
-    return SelectionLines(
+    final lines = SelectionLines(
       child: switch (widget.entry) {
         final Bubble bubble => Consumer(
           builder: (context, ref, piece) => MessageFrame(
@@ -1779,6 +1910,10 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
         _ => piece,
       },
     );
+    return switch (widget.rise) {
+      final rise? => RisesIn(rise: rise, child: lines),
+      null => lines,
+    };
   }
 }
 

@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
-import 'package:ruddr_flutter/src/shell/history_wait.dart';
 import 'package:ruddr_flutter/src/shell/on_its_way.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 
+import '../support/threads.dart' show historyFaceAtTop;
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
@@ -218,7 +218,7 @@ void main() {
 
       testWidgets(
         'when you drag its thumb up until it names Oct 29 and let go, its pages taking their time, '
-        "then the history's line stands above what's read while they come.",
+        "then the history's face stands above what's read while they come.",
         (tester) async {
           final backend = longSearch();
           await openScrolledUp(tester, backend);
@@ -229,7 +229,7 @@ void main() {
           await letGo(tester, mouse);
           await tester.pump(onItsWayAfter);
           await tester.pump(motionLimit);
-          final waits = find.byType(HistoryOnItsWay).evaluate().length;
+          final waits = historyFaceAtTop.evaluate().length;
           held.complete();
           await deliver(tester);
           await settle(tester);

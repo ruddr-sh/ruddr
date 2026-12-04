@@ -4,10 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
-import 'package:ruddr_flutter/src/shell/history_wait.dart' show HistoryOnItsWay;
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
+import '../support/kept_chats.dart' show historyFaceShows;
 import '../support/motion.dart';
 import 'warm_chat_test.dart' show rowOf, threadInSight;
 
@@ -322,7 +322,7 @@ void main() {
 
       testWidgets(
         'when its row is clicked again while the server holds every read, '
-        'then the line where its history will stand doesn\'t show in the next two seconds.',
+        'then no face where its history will stand shows in the next two seconds.',
         (tester) async {
           await startOnSearch(tester, backend);
           await openFromRow(tester, releaseNotes);
@@ -336,10 +336,10 @@ void main() {
           final shown = await eachFrame(
             tester,
             const Duration(seconds: 2),
-            () => find.byType(HistoryOnItsWay).evaluate().length,
+            historyFaceShows,
           );
 
-          expect(shown.every((count) => count == 0), isTrue);
+          expect(shown.every((shows) => !shows), isTrue);
         },
       );
     },

@@ -280,7 +280,7 @@ void main() {
       );
 
       testWidgets('when you switch between them ten times, '
-          "then no frame shows the line where a chat's history will stand.", (
+          "then no frame shows a face where a chat's history will stand.", (
         tester,
       ) async {
         await startOnSearch(tester, backend);
@@ -288,7 +288,7 @@ void main() {
         final lines = await switchThrough(
           tester,
           tenSwitches,
-          (_) => historyLineShows(),
+          (_) => historyFaceShows(),
         );
 
         expect(lines, everyElement(isFalse));

@@ -2,7 +2,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/history_wait.dart';
+import 'package:ruddr_flutter/src/shell/on_its_way.dart'
+    show FaceLeaves, OnItsWayFace;
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
@@ -97,7 +100,9 @@ void main() {
     }
 
     testWidgets('when you scroll up to its top and half a second passes, '
-        'then a line stands where its history will.', (tester) async {
+        "then its agent's face stands where its history will, and no line.", (
+      tester,
+    ) async {
       await pumpApp(tester, backend: backend);
       await showChat(tester, ChatState.search.id);
 
@@ -106,13 +111,19 @@ void main() {
       await tester.pump(halfASecond);
       await tester.pump(motionLimit);
 
-      expect(historyLine, findsOneWidget);
+      expect(
+        (
+          face: historyFaceAtTop.evaluate().length,
+          line: historyLine.evaluate().length,
+        ),
+        (face: 1, line: 0),
+      );
     });
 
     testWidgets(
       'when you scroll up to its top, half a second passes, and the page '
       'comes, '
-      'then the line goes, the oldest question it showed where it stood.',
+      'then the face goes, the oldest question it showed where it stood.',
       (tester) async {
         await pumpApp(tester, backend: backend);
         await showChat(tester, ChatState.search.id);
@@ -125,8 +136,61 @@ void main() {
         backend.letOlderCome();
         await settle(tester);
 
-        expect(historyLine, findsNothing);
-        expect(rectOf(tester, question(200)), oldest);
+        expect(
+          (
+            faces: find
+                .descendant(
+                  of: find.byType(ThreadView),
+                  matching: find.byType(OnItsWayFace),
+                )
+                .evaluate()
+                .length,
+            oldest: rectOf(tester, question(200)),
+          ),
+          (faces: 0, oldest: oldest),
+        );
+      },
+    );
+    testWidgets(
+      'when you scroll up to its top, half a second passes, the page comes and half the rise passes, '
+      'then its face has risen from where it stood, fading, as the answer above the oldest question it showed rises in under it, part shown, and that question stays where it stood.',
+      (tester) async {
+        await pumpApp(tester, backend: backend);
+        await showChat(tester, ChatState.search.id);
+        await scrollToTop(tester);
+        await untilAskedPast(tester, backend, 0);
+        await tester.pump(halfASecond);
+        await tester.pump(motionLimit);
+        final stood = tester.getCenter(historyFaceAtTop);
+        final oldest = rectOf(tester, question(200));
+
+        backend.letOlderCome();
+        await deliver(tester);
+        await deliver(tester);
+        await tester.pump(Motion.full.long ~/ 2);
+        final leaving = find.descendant(
+          of: find.byType(FaceLeaves),
+          matching: find.byType(OnItsWayFace),
+        );
+        final answer = find
+            .descendant(
+              of: find.byType(ThreadView),
+              matching: find.textContaining('Answer 199.', findRichText: true),
+            )
+            .first;
+
+        expect(
+          (
+            risen: tester.getCenter(leaving).dy < stood.dy,
+            fading:
+                opacityOf(tester, leaving) > 0 &&
+                opacityOf(tester, leaving) < 1,
+            answerFading:
+                opacityOf(tester, answer) > 0 && opacityOf(tester, answer) < 1,
+            oldest: rectOf(tester, question(200)),
+          ),
+          (risen: true, fading: true, answerFading: true, oldest: oldest),
+        );
       },
     );
   });

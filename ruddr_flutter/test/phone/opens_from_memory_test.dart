@@ -163,14 +163,14 @@ void main() {
 
       testWidgets(
         'when you open them from Home ten times, going back each time, '
-        "then no frame shows the line where a chat's history will stand.",
+        "then no frame shows a face where a chat's history will stand.",
         (tester) async {
           await startOnHome(tester, backend);
 
           final lines = await switchThrough(
             tester,
             tenSwitches,
-            (_) => historyLineShows(),
+            (_) => historyFaceShows(),
           );
 
           expect(lines, everyElement(isFalse));

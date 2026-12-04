@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
-import 'package:ruddr_flutter/src/shell/history_wait.dart' show HistoryOnItsWay;
+import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayFace;
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 
 import 'fixtures.dart';
@@ -128,8 +128,15 @@ Finder keptThreadOf(ChatId chat) => find.byWidgetPredicate(
 Finder inKeptThread(ChatId chat, String text) =>
     find.descendant(of: keptThreadOf(chat), matching: find.text(text));
 
-/// Whether the line where the history will stand shows anywhere.
-bool historyLineShows() => find.byType(HistoryOnItsWay).evaluate().isNotEmpty;
+/// Whether a face stands anywhere for a chat's history on its way, in its
+/// thread's middle or at its top (design page 57).
+bool historyFaceShows() => find
+    .descendant(
+      of: find.byType(ThreadView),
+      matching: find.byType(OnItsWayFace),
+    )
+    .evaluate()
+    .isNotEmpty;
 
 /// Whether [chat]'s thread in sight draws any text.
 bool threadDrawsText(ChatId chat) => find

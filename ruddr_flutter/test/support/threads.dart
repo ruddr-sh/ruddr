@@ -11,6 +11,8 @@ import 'package:ruddr_flutter/src/shell/copy_button.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show Standing;
 import 'package:ruddr_flutter/src/shell/message_frame.dart';
+import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayFace;
+import 'package:ruddr_flutter/src/shell/thread_view.dart' show ThreadView;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -179,6 +181,16 @@ int actionsShownIn(Finder of, String label) => find
     )
     .evaluate()
     .length;
+
+/// The face at the top of the open chat's thread, where its older history
+/// will come while it's on its way (design page 57, 3).
+Finder get historyFaceAtTop => find.descendant(
+  of: find.descendant(
+    of: find.byType(ThreadView),
+    matching: find.byType(Scrollable),
+  ),
+  matching: find.byType(OnItsWayFace),
+);
 
 /// Rests the mouse on [finder]'s middle, once what moves has ended, and
 /// lets what that moves end, a margin's card opening once it has rested

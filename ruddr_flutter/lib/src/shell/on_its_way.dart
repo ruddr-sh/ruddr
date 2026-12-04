@@ -218,12 +218,19 @@ String underWay(String words) {
 /// Once the reading failed, still too, what failed and why, the words the
 /// button that reads again, with its tip, unless trying again can't change
 /// it; one that failed while the server couldn't be reached reads again as
-/// it answers.
+/// it answers. One not [lifted] stands at the top of its room, its own
+/// height, as where a thread's older history will come (design page 57, 3).
 class OnItsWayFace extends HookConsumerWidget {
-  const OnItsWayFace({super.key, required this.wait, this.chat});
+  const OnItsWayFace({
+    super.key,
+    required this.wait,
+    this.chat,
+    this.lifted = true,
+  });
 
   final ViewWait wait;
   final Chat? chat;
+  final bool lifted;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -261,31 +268,25 @@ class OnItsWayFace extends HookConsumerWidget {
           Text(why, style: whyStyle, textAlign: TextAlign.center),
       ],
     );
-    return _Lifted(
-      lift: phone ? 90 : 70,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 6,
-        children: [
-          // The face keeps the room its working avatar draws past it in
-          // (Avatar.reach), so that a view's edge right over it, as a
-          // list's that it stands in the place of, never cuts its head
-          // (L247).
-          Padding(
-            padding: const EdgeInsets.only(top: Avatar.reach, bottom: 8),
-            child: WaitFace(
-              chat: chat,
-              size: phone ? 48 : 40,
-              working: working,
-            ),
-          ),
-          switch (again) {
-            final again? => _Again(onTap: again, child: said),
-            null => said,
-          },
-        ],
-      ),
+    final face = Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        // The face keeps the room its working avatar draws past it in
+        // (Avatar.reach), so that a view's edge right over it, as a
+        // list's that it stands in the place of, never cuts its head
+        // (L247).
+        Padding(
+          padding: const EdgeInsets.only(top: Avatar.reach, bottom: 8),
+          child: WaitFace(chat: chat, size: phone ? 48 : 40, working: working),
+        ),
+        switch (again) {
+          final again? => _Again(onTap: again, child: said),
+          null => said,
+        },
+      ],
     );
+    return lifted ? _Lifted(lift: phone ? 90 : 70, child: face) : face;
   }
 }
 
@@ -459,9 +460,15 @@ class OnItsWayLine extends HookConsumerWidget {
 /// keeps over it while it waits.
 ///
 /// A view that [keeps] stays built while it waits, out of sight under the
-/// face, as a chat's thread does, whose scroll, reads and fill measure what
-/// it lays out (A182): it takes the room it's given, as though alone, and
-/// the face stands over it.
+/// face, as the rail's lists do, whose scroll measures what it lays out: it
+/// takes the room it's given, as though alone, and the face stands over it.
+///
+/// A view whose history [rises] in under its face, as a chat's thread
+/// (design page 57; L323), stays built and in sight while it waits, so that
+/// what it shows that isn't history, as its live line, stays; its own
+/// pieces rise in as they come ([RisesIn]). Once the wait ends, the face
+/// rises ahead of them and leaves at the top as it fades, over
+/// [Motion.long] on the one curve ([FaceLeaves]).
 class WaitsFor extends HookWidget {
   const WaitsFor({
     super.key,
@@ -470,6 +477,7 @@ class WaitsFor extends HookWidget {
     this.expand = true,
     this.frame,
     this.keeps = false,
+    this.rises = false,
     required this.builder,
   });
 
@@ -478,6 +486,7 @@ class WaitsFor extends HookWidget {
   final bool expand;
   final Widget Function(Widget face)? frame;
   final bool keeps;
+  final bool rises;
   final WidgetBuilder builder;
 
   @override
@@ -498,6 +507,12 @@ class WaitsFor extends HookWidget {
     };
     final hadFace = faced.value;
     faced.value = face != null;
+    if (rises) {
+      return _RisesView(
+        face: face,
+        view: Builder(builder: builder),
+      );
+    }
     if (keeps) {
       return _KeepsView(
         waits: wait != null,
@@ -566,6 +581,136 @@ class _KeepsView extends HookWidget {
       children: [
         FadeTransition(opacity: fading, child: view),
         Positioned.fill(child: face),
+      ],
+    );
+  }
+}
+
+/// How far what a view read rises as it fades in under its face (design
+/// page 57, 2), in points.
+const historyRise = 12.0;
+
+/// [child], a piece of what a view read, as it comes in under its face
+/// (design page 57, 2): from nothing, [historyRise] below its place, as
+/// [rise] is 0, to whole at its place, as it is 1.
+class RisesIn extends StatelessWidget {
+  const RisesIn({super.key, required this.rise, required this.child});
+
+  final Animation<double> rise;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: rise,
+    child: AnimatedBuilder(
+      animation: rise,
+      builder: (context, child) => Transform.translate(
+        offset: Offset(0, historyRise * (1 - rise.value)),
+        child: child,
+      ),
+      child: child,
+    ),
+  );
+}
+
+/// [face], a view's face, as it leaves ahead of what it read (design page
+/// 57, 1 and 3): standing at its place as [leave] is 0, risen [by] of the
+/// room it stands in and gone, as it is 1, fading as it goes.
+class FaceLeaves extends StatelessWidget {
+  const FaceLeaves({
+    super.key,
+    required this.leave,
+    required this.by,
+    required this.face,
+  });
+
+  final Animation<double> leave;
+
+  /// How far it rises, from the height of the room it stands in.
+  final double Function(double height) by;
+  final Widget face;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, room) => FadeTransition(
+      opacity: ReverseAnimation(leave),
+      child: AnimatedBuilder(
+        animation: leave,
+        builder: (context, face) => Transform.translate(
+          offset: Offset(
+            0,
+            -leave.value * by(room.hasBoundedHeight ? room.maxHeight : 0),
+          ),
+          child: face,
+        ),
+        child: face,
+      ),
+    ),
+  );
+}
+
+/// [WaitsFor]'s [view], whose history [rises] in under its [face]: the view
+/// in sight throughout, the face over it while it waits, and once the wait
+/// ends, the face that stood rising half the view's height, so that it
+/// leaves at the top from its middle, as it fades, over [Motion.long].
+class _RisesView extends HookWidget {
+  const _RisesView({required this.face, required this.view});
+
+  final Widget? face;
+  final Widget view;
+
+  @override
+  Widget build(BuildContext context) {
+    final long = Motion.of(context).long;
+    final leave = useAnimationController(duration: long);
+    leave.duration = long;
+    final leaving = useMemoized(() => Motion.curved(leave), [leave]);
+    useEffect(() => leaving.dispose, [leaving]);
+    // The face that stood last, which rises as the wait ends.
+    final stood = useRef<Widget?>(null);
+    final rebuild = useState(0);
+    useEffect(() {
+      void gone(AnimationStatus status) {
+        if (!status.isCompleted || stood.value == null) return;
+        stood.value = null;
+        rebuild.value++;
+      }
+
+      leave.addStatusListener(gone);
+      return () => leave.removeStatusListener(gone);
+    }, [leave]);
+    final face = this.face;
+    if (face != null) {
+      stood.value = face;
+      if (leave.value != 0) leave.value = 0;
+    } else if (stood.value != null && leave.isDismissed) {
+      leave.forward();
+      // Under reduced motion it has gone already.
+      if (leave.isCompleted) stood.value = null;
+    }
+    final shown = face ?? stood.value;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        view,
+        Positioned.fill(
+          child: ClipRect(
+            child: ViewSwap(
+              rise: 0,
+              child: switch (shown) {
+                final shown? => KeyedSubtree(
+                  key: const ValueKey(#face),
+                  child: FaceLeaves(
+                    leave: leaving,
+                    by: (height) => height / 2,
+                    face: shown,
+                  ),
+                ),
+                null => const SizedBox.shrink(key: ValueKey(#none)),
+              },
+            ),
+          ),
+        ),
       ],
     );
   }

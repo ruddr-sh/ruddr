@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
 import 'package:ruddr_flutter/src/shell/thread_state.dart' show threadProvider;
 import 'package:ruddr_flutter/src/widgets/room_above.dart';
 
+import '../support/threads.dart' show historyFaceAtTop;
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/kept_chats.dart';
@@ -498,7 +499,7 @@ void main() {
 
     testWidgets(
       'when it is opened, '
-      'then the line where its history will stand shows while its fill is on its way.',
+      "then its agent's face stands at its top, where its history will, while its fill is on its way.",
       (tester) async {
         holdRead(backend, teamMember.id);
         setWindowSize(tester, tallWindow);
@@ -508,7 +509,7 @@ void main() {
         await tester.pump(onItsWayAfter);
         await tester.pump(motionLimit);
 
-        expect(historyLineShows(), isTrue);
+        expect(historyFaceAtTop, findsOneWidget);
       },
     );
 
