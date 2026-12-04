@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.194.0
+<!-- at 4e77d498 -->
+
+- fix: Lets Start fresh go on an agent resumed or relaunched before its first turn, as Codex is until you write to it, keeping the session it resumed for Undo, which works before the fresh agent's first turn too. <!-- 20261203144754-S314.md -->
+- feat: Picks a model that takes no effort, as Claude's Haiku 4.5, with none: its pick types its model alone, and the chat's line and `ruddr agent pick` name its model alone. <!-- 20261204021513-S324.md -->
+
 ## 0.193.0
 <!-- at 9fda6907 -->
 
