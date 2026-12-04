@@ -7,6 +7,9 @@ import 'package:ruddr_server/src/codex/codex_adapter.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 
+import '../chats/support/compaction_world.dart'
+    show claudePrompt, claudeTurnEnd, codexTurnEnd;
+import '../chats/support/link_lines.dart' show claudeToolUse;
 import 'support/fixtures.dart';
 
 void main() {
@@ -298,6 +301,165 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given a Claude transcript whose call of `sleep 10` is its chat\'s, and whose turn\'s end, after it, lies in a thread\'s span its chat\'s pages leave out,',
+    () {
+      late TranscriptFile file;
+
+      setUpAll(() async {
+        final at = DateTime.utc(2026, 12, 2, 9);
+        final path = '${(await scratchFolder()).path}/main.jsonl';
+        final lines = [
+          claudePrompt('p1', 'Wait ten seconds.', at),
+          claudeToolUse('c1', 'Bash', {'command': 'sleep 10'}, at),
+        ];
+        await writeLines(path, [...lines, claudeTurnEnd('e1', at)]);
+        final turnEnd = [
+          for (final line in lines) utf8.encode(line).length + 1,
+        ].reduce((a, b) => a + b);
+        file = TranscriptFile(
+          key: 'main',
+          path: path,
+          leftOut: [(start: turnEnd, end: null, run: 4)],
+        );
+      });
+
+      test(
+        'when its chat\'s newest page is read, '
+        'then the call is drawn ended: its turn\'s end counts, though the page leaves out its line.',
+        () async {
+          final page = await const TranscriptPager(
+            adapter: claude,
+          ).page([file]);
+
+          expect(
+            [
+              for (final item in page.items)
+                if (item.kind == ChatItemKind.toolCall) item.running,
+            ],
+            [false],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a chat\'s two Claude transcripts, the first ending at its call of `sleep 10`, the second its newer, as after a /clear,',
+    () {
+      late List<TranscriptFile> files;
+
+      setUpAll(() async {
+        final at = DateTime.utc(2026, 12, 2, 9);
+        final folder = (await scratchFolder()).path;
+        files = [
+          TranscriptFile(key: 'first', path: '$folder/first.jsonl'),
+          TranscriptFile(key: 'second', path: '$folder/second.jsonl'),
+        ];
+        await writeLines(files[0].path, [
+          claudePrompt('p1', 'Wait ten seconds.', at),
+          claudeToolUse('c1', 'Bash', {'command': 'sleep 10'}, at),
+        ]);
+        await writeLines(files[1].path, [
+          claudePrompt('p2', 'Reply with one word.', at),
+        ]);
+      });
+
+      test(
+        'when its newest page reads both, '
+        'then the first\'s call is drawn ended: the chat moved past it.',
+        () async {
+          final page = await const TranscriptPager(adapter: claude).page(files);
+
+          expect(
+            [
+              for (final item in page.items)
+                if (item.kind == ChatItemKind.toolCall) item.running,
+            ],
+            [false],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Claude transcript read as a thread\'s two spans, the first your message and its call of `sleep 10`, which nothing ends after it, the second your next message,',
+    () {
+      late List<TranscriptFile> spans;
+
+      setUpAll(() async {
+        final at = DateTime.utc(2026, 12, 2, 9);
+        final path = '${(await scratchFolder()).path}/threaded.jsonl';
+        final first = [
+          claudePrompt('p1', 'Wait ten seconds.', at),
+          claudeToolUse('c1', 'Bash', {'command': 'sleep 10'}, at),
+        ];
+        await writeLines(path, [
+          ...first,
+          claudePrompt('p2', 'Then reply with one word.', at),
+        ]);
+        final split = [
+          for (final line in first) utf8.encode(line).length + 1,
+        ].reduce((a, b) => a + b);
+        spans = [
+          TranscriptFile(key: 'main', path: path, to: split),
+          TranscriptFile(key: 'main', path: path, from: split),
+        ];
+      });
+
+      test(
+        'when its page reads both spans, '
+        'then the call is drawn running: its chat never moved past that transcript.',
+        () async {
+          final page = await const TranscriptPager(adapter: claude).page(spans);
+
+          expect(
+            [
+              for (final item in page.items)
+                if (item.kind == ChatItemKind.toolCall) item.running,
+            ],
+            [true],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given S58\'s Codex probe up to its write_stdin poll (codex/background_commands.jsonl, lines 1 to 45), then its turn\'s end, then the poll\'s output (line 48),',
+    () {
+      late TranscriptFile file;
+
+      setUpAll(() async {
+        final lines = fixtureLines('codex/background_commands.jsonl');
+        final path = '${(await scratchFolder()).path}/polled.jsonl';
+        await writeLines(path, [
+          ...lines.sublist(0, 45),
+          codexTurnEnd(DateTime.utc(2026, 11, 10, 21, 6, 55)),
+          lines[47],
+        ]);
+        file = TranscriptFile(key: 'polled', path: path);
+      });
+
+      test(
+        'when its newest page is read, '
+        'then the poll\'s line is gone: its output takes it, after its turn\'s end too.',
+        () async {
+          final page = await const TranscriptPager(adapter: codex).page([file]);
+
+          expect(
+            [
+              for (final item in page.items)
+                if (item.id == 'call_54b03d5297bd43f1a482c53df0164abf') item,
+            ],
+            isEmpty,
+          );
+        },
+      );
+    },
+  );
 
   group('Given the Codex transcript,', () {
     late TranscriptFile file;

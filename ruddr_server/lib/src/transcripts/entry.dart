@@ -334,6 +334,132 @@ TurnFinished? turnEndIn(TranscriptEntry entry) => switch (entry) {
   _ => null,
 };
 
+/// The calls [entry]'s line ends, by their ids (S279): each result it
+/// draws, its item's or one after it, answers its call ([ChatItem.
+/// toolCallId]); a [CallEnded] ends its transient call. Its turn's end,
+/// which ends every call its turn left running, is [turnEndIn]'s.
+List<String> callEndsIn(TranscriptEntry entry) => switch (entry) {
+  CallEnded(:final callId) => [callId],
+  ItemEntry(:final item, :final after) => [
+    for (final each in [item, ...after])
+      if (each.kind == ChatItemKind.toolResult) ?each.toolCallId,
+  ],
+  _ => const [],
+};
+
+/// Which calls run, by the one rule (S279; the coordinator's ruling on
+/// S259): a call stops running at whichever comes first, its result or
+/// its [CallEnded] ([callEndsIn]), its turn's end ([turnEndIn]), or the
+/// chat moving past its transcript. Every reader takes it from here, and
+/// keeps no check of its own.
+///
+/// - Reading on, oldest first, as the tail reads ([take], [turnEnded],
+///   [gone]): each call runs from its line until its end, which comes
+///   back as its item, no longer running, for the reader to tell in its
+///   place.
+/// - Reading back, newest first, as the pager and the summary read
+///   ([takeNewer], [movedPast], [of]): a call is drawn as what was read
+///   after it leaves it.
+final class RunningCalls {
+  /// The calls running, reading on, by their ids, oldest first.
+  final _running = <String, ChatItem>{};
+
+  /// Those of [_running] that run no command of their own (S58).
+  final _noCommand = <String>{};
+
+  /// Reading back: the calls whose own end was read, and whether a turn's
+  /// end was, or the chat moved past the transcript being read.
+  final _endedNewer = <String>{};
+  var _turnEndNewer = false;
+
+  /// Whether [item] is a call drawn running.
+  static bool runs(ChatItem item) =>
+      item.kind == ChatItemKind.toolCall && item.running;
+
+  static String _idOf(ChatItem call) => call.toolCallId ?? call.id;
+
+  // Reading on.
+
+  /// The calls running now, oldest first.
+  List<ChatItem> get running => [..._running.values];
+
+  /// Those of [running] that run a command, as a row shows them: never a
+  /// poll that runs none of its own (S58).
+  List<ChatItem> get commands => [
+    for (final MapEntry(:key, :value) in _running.entries)
+      if (!_noCommand.contains(key)) value,
+  ];
+
+  /// Takes [entry], the next line read on, its [items] as the reader
+  /// draws them, its item and those after it unless given: each call
+  /// drawn running runs; then each call its line ends stops
+  /// ([callEndsIn]), and with its turn's end ([turnEndIn]) every call
+  /// running does, after what its line draws. Returns each call that
+  /// stopped, oldest first, as its item, no longer running.
+  List<ChatItem> take(TranscriptEntry entry, [List<ChatItem>? items]) {
+    if (entry is ItemEntry) {
+      final drawn = items ?? [entry.item, ...entry.after];
+      for (final item in drawn) {
+        if (!runs(item)) continue;
+        _running[_idOf(item)] = item;
+        if (entry.runsNoCommand && identical(item, drawn.first)) {
+          _noCommand.add(_idOf(item));
+        }
+      }
+    }
+    final stopped = [
+      for (final id in callEndsIn(entry)) ?_stop(id),
+    ];
+    if (turnEndIn(entry) != null) stopped.addAll(turnEnded());
+    return stopped;
+  }
+
+  /// Every call running stops, as its turn ended. Returns them, oldest
+  /// first, each no longer running.
+  List<ChatItem> turnEnded() {
+    final stopped = [
+      for (final call in _running.values) call.copyWith(running: false),
+    ];
+    _running.clear();
+    _noCommand.clear();
+    return stopped;
+  }
+
+  /// Every call running stops, as the chat moved past its transcript.
+  /// Returns them, oldest first, each no longer running.
+  List<ChatItem> gone() => turnEnded();
+
+  ChatItem? _stop(String id) {
+    _noCommand.remove(id);
+    return _running.remove(id)?.copyWith(running: false);
+  }
+
+  // Reading back.
+
+  /// Takes [entry], the next line read back, newer than every call drawn
+  /// after it: the calls its line ends ([callEndsIn]), and its turn's end
+  /// ([turnEndIn]), which every call before it, and its own, ran into.
+  void takeNewer(TranscriptEntry entry) {
+    _endedNewer.addAll(callEndsIn(entry));
+    if (turnEndIn(entry) != null) _turnEndNewer = true;
+  }
+
+  /// The chat moved past the transcript read back now, or a turn's end
+  /// newer than it was read: every call in it ended.
+  void movedPast() => _turnEndNewer = true;
+
+  /// Whether [item]'s own end, its result or its [CallEnded], was read
+  /// after it.
+  bool answered(ChatItem item) =>
+      _endedNewer.contains(item.toolCallId) || _endedNewer.contains(item.id);
+
+  /// [item], read back, as what was read after it leaves it: a call that
+  /// ended, by its own end or its turn's, no longer running.
+  ChatItem of(ChatItem item) => runs(item) && (_turnEndNewer || answered(item))
+      ? item.copyWith(running: false)
+      : item;
+}
+
 /// A turn stopped short, with no turn end of its own (S82): Codex's
 /// `event_msg/turn_aborted`, as its interrupt writes it (codex/
 /// interrupted.jsonl's probe). It draws nothing; the turn it stops ends

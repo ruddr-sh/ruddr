@@ -12,6 +12,7 @@ import '../pages/page_pictures.dart';
 import '../threads/thread_service.dart';
 import '../transcripts/chat_links.dart' show linkKey;
 import '../transcripts/chat_tail.dart';
+import '../transcripts/entry.dart' show RunningCalls;
 import '../transcripts/transcript_service.dart';
 import 'auto_resume.dart' show heldForLostConnection;
 import 'chat_list.dart';
@@ -543,24 +544,63 @@ final class ChatStreams {
           endOnceLive();
           return;
         }
+        // The calls its app holds running, whose ends it tells in their
+        // place (S279), and no other's: those this stream told, and those
+        // the newest page its app reads with the resync draws running, of
+        // the calls its tail found running as it began.
+        final toldCalls = <String>{};
+        if (tail!.running.isNotEmpty) {
+          try {
+            toldCalls.addAll([
+              for (final item in (await transcripts.page(chatId)).items)
+                if (RunningCalls.runs(item)) item.id,
+            ]);
+          } on Object catch (error) {
+            _log('could not read chat $chatId\'s newest page: $error');
+          }
+          if (cancelled) return;
+        }
+        // [items] it tells, then the calls among [ended] it told running;
+        // those [removed] it holds no more.
+        List<ChatItem> shownOf(
+          List<ChatItem> items,
+          List<ChatItem> ended,
+          List<String> removed,
+        ) {
+          final shown = [
+            for (final item in items)
+              if (!heldForLostConnection(agents, chatId, item)) item,
+          ];
+          toldCalls
+            ..addAll([
+              for (final item in shown)
+                if (RunningCalls.runs(item)) item.id,
+            ])
+            ..removeAll(removed);
+          return [
+            ...shown,
+            for (final call in ended)
+              if (toldCalls.remove(call.id)) call,
+          ];
+        }
+
         subscriptions.add(
           events.listen(
             (event) {
               final out = switch (event) {
                 // A run of tries' line stands for what each try draws
-                // (S244): its error and Ruddr's resume stay out.
+                // (S244): its error and Ruddr's resume stay out. Then the
+                // calls it told that stopped.
                 TailItems(
                   :final items,
                   :final removedIds,
                   :final pulledIds,
+                  :final ended,
                 ) =>
-                  switch ([
-                    for (final item in items)
-                      if (!heldForLostConnection(agents, chatId, item)) item,
-                  ]) {
+                  switch (shownOf(items, ended, removedIds)) {
                     final shown
                         when shown.isEmpty &&
-                            items.isNotEmpty &&
+                            (items.isNotEmpty || ended.isNotEmpty) &&
                             removedIds.isEmpty &&
                             pulledIds.isEmpty =>
                       null,
@@ -584,7 +624,10 @@ final class ChatStreams {
                 // turn nothing typed, its notice's line and the row's work; its
                 // agent's version, its record's (S147); its words for what it
                 // does now, its row's status (S255); the server's typed note,
-                // its record's proof (S296).
+                // its record's proof (S296); the calls its open turn runs as
+                // it starts, its row's (S279), whose ends it tells only of
+                // those it told.
+                TailCallsRunning() ||
                 TailTurnStarted() ||
                 TailWords() ||
                 TailTurnBegan() ||

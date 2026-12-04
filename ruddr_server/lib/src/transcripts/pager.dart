@@ -22,6 +22,7 @@ final class TranscriptFile {
     this.leftOut = const [],
     this.thread,
     this.routed = false,
+    this.movedPast = false,
   });
 
   /// Names the transcript in cursors and in the ids of its oversized lines.
@@ -50,6 +51,12 @@ final class TranscriptFile {
   /// run routes it ([inRunOf]); a message's span, or the message a thread
   /// started from, is its thread's whole.
   final bool routed;
+
+  /// Whether its chat moved past it to a newer transcript (S279), which a
+  /// page can't tell from the files after it: a cursor past the newer ones
+  /// reads it alone, and a thread's spans may all lie in it. Its calls ran
+  /// to their ends.
+  final bool movedPast;
 
   /// Whether a page takes the line at [offset], [entry]: one in a span left
   /// out only when the run that span is leaves it to this page, as another
@@ -167,6 +174,7 @@ final class TranscriptPager {
       final read = await _readBackwards(
         file,
         end: end,
+        movedPast: _movedPast(files, index),
         enough: () => count >= minItems || scanned >= maxScan,
         onChunk: (items, bytes, context) {
           final chunk = List.of(items);
@@ -211,6 +219,7 @@ final class TranscriptPager {
       final read = await _readBackwards(
         files[index],
         end: end,
+        movedPast: _movedPast(files, index),
         enough: () => enough || scanned >= maxScan,
         onChunk: (items, bytes, _) {
           scanned += bytes;
@@ -304,12 +313,23 @@ final class TranscriptPager {
     return (open: open, sets: sets, last: last);
   }
 
+  /// Whether its chat moved past [files]' file at [index] (S279): it says
+  /// so ([TranscriptFile.movedPast]), or another transcript follows it
+  /// among them, as its chat's newer one. A thread's span after it in the
+  /// same transcript is no move: its calls may still run.
+  static bool _movedPast(List<TranscriptFile> files, int index) =>
+      files[index].movedPast ||
+      files.skip(index + 1).any((later) => later.path != files[index].path);
+
   /// Reads [file] backwards from [end] until [enough], handing each chunk's
   /// items to [onChunk]. Returns the offset it stopped at: 0 when it read the
-  /// file to its start.
+  /// file to its start. Its calls are drawn as what it read after each
+  /// leaves it ([RunningCalls], S279): every line's ends count, whether or
+  /// not [file] draws its line, and a file the chat [movedPast] runs none.
   Future<int> _readBackwards(
     TranscriptFile file, {
     required int? end,
+    required bool movedPast,
     required bool Function() enough,
     required void Function(
       List<ChatItem> items,
@@ -334,21 +354,17 @@ final class TranscriptPager {
       final last = _min(file.to ?? length, length);
       var stop = end ?? wholeTo ?? last;
       if (stop > last) stop = last;
-      // Calls whose results lie after the page: in the look-ahead, then in
-      // each newer chunk as the reading goes back.
-      final ended = <String>{};
-      // Whether a turn's end lies after what the reading reaches next: a
-      // call before it runs no more, its result written or not, as
-      // Antigravity writes none for a call you deny on its dialog (S259,
-      // round 2).
-      var turnEnds = false;
-      final ahead = await _read(raf, stop, _min(last, stop + lookAhead));
+      // What ends its calls after what the reading reaches next: in the
+      // look-ahead, past a span's end too, where its turn's end can be;
+      // then in each newer chunk as the reading goes back. A transcript
+      // the chat moved past ran its calls to their ends.
+      final calls = RunningCalls();
+      if (movedPast) calls.movedPast();
+      final ahead = await _read(raf, stop, _min(length, stop + lookAhead));
       final aheadEnd = ahead.lastIndexOf(0x0a);
       if (aheadEnd >= 0) {
         for (final line in linesIn(ahead, 0, aheadEnd + 1)) {
-          final entry = inTranscript(adapter.parse(line), file.key);
-          _collectEnds(entry, ended);
-          if (turnEndIn(entry) != null) turnEnds = true;
+          calls.takeNewer(inTranscript(adapter.parse(line), file.key));
         }
         // What it read there is newer than the page, and draws nothing.
         adapter.settle(const []);
@@ -392,34 +408,37 @@ final class TranscriptPager {
           }
           first = newline + 1;
         }
-        final entries = [
+        // Each line's entry, and whether [file] draws it.
+        final read = [
           for (final (:offset, :text) in _linesAt(bytes, first, bytes.length))
-            if (adapter.parse(text) case final entry
-                when file.takes(from + offset, entry))
-              withWholeAt(
-                placedAt(entry, file.key, from + offset),
-                file.key,
-                from + offset,
+            if (adapter.parse(text) case final entry)
+              (
+                entry: withWholeAt(
+                  placedAt(entry, file.key, from + offset),
+                  file.key,
+                  from + offset,
+                ),
+                drawn: file.takes(from + offset, entry),
               ),
         ];
-        for (final entry in entries) {
-          _collectEnds(entry, ended);
+        // Newest first, each line's ends taken before what it draws: a
+        // line that ends its turn ends the calls it draws too.
+        final drawn = <List<ChatItem>>[];
+        for (final (:entry, drawn: draws) in read.reversed) {
+          calls.takeNewer(entry);
+          if (draws && entry is ItemEntry) {
+            drawn.add([
+              ?_drawn(entry, calls),
+              for (final item in entry.after) calls.of(item),
+            ]);
+          }
         }
-        // Whether a turn's end comes after each entry, in what was read.
-        final endsAfter = List.filled(entries.length, false);
-        for (var index = entries.length - 1; index >= 0; index--) {
-          endsAfter[index] = turnEnds;
-          if (turnEndIn(entries[index]) != null) turnEnds = true;
-        }
+        final entries = [
+          for (final (:entry, :drawn) in read)
+            if (drawn) entry,
+        ];
         onChunk(
-          adapter.settle([
-            for (final (index, entry) in entries.indexed)
-              if (entry is ItemEntry) ...[
-                ?_drawn(entry, ended, turnEnded: endsAfter[index]),
-                for (final item in entry.after)
-                  _settled(item, ended, turnEnded: endsAfter[index]),
-              ],
-          ]),
+          adapter.settle([for (final items in drawn.reversed) ...items]),
           bytes.length - first,
           _windowContext(entries),
         );
@@ -433,47 +452,15 @@ final class TranscriptPager {
     }
   }
 
-  /// [entry]'s item as a page draws it: a call ended in what was read is
-  /// not running, and a transient call that ended is not drawn; nor is one
-  /// whose turn ended after it, [turnEnded], running, its result written
-  /// or not.
-  static ChatItem? _drawn(
-    ItemEntry entry,
-    Set<String> ended, {
-    required bool turnEnded,
-  }) {
+  /// [entry]'s item as a page draws it, as what was read after it leaves
+  /// it ([RunningCalls.of]): a transient call whose own end came is not
+  /// drawn at all, its turn's end before it or not.
+  static ChatItem? _drawn(ItemEntry entry, RunningCalls calls) {
     final item = entry.item;
-    if (!_runs(item)) return item;
-    if (ended.contains(item.toolCallId)) {
-      return entry.transient ? null : item.copyWith(running: false);
+    if (entry.transient && RunningCalls.runs(item) && calls.answered(item)) {
+      return null;
     }
-    return turnEnded ? item.copyWith(running: false) : item;
-  }
-
-  /// [item], after its entry's first, as a page draws it: a call ended in
-  /// what was read, or whose turn ended after it, [turnEnded], is not
-  /// running, as Antigravity's after its words (S259).
-  static ChatItem _settled(
-    ChatItem item,
-    Set<String> ended, {
-    required bool turnEnded,
-  }) => _runs(item) && (turnEnded || ended.contains(item.toolCallId))
-      ? item.copyWith(running: false)
-      : item;
-
-  /// Whether [item] is a call drawn running.
-  static bool _runs(ChatItem item) =>
-      item.kind == ChatItemKind.toolCall && item.running;
-
-  static void _collectEnds(TranscriptEntry entry, Set<String> ended) {
-    switch (entry) {
-      case CallEnded(:final callId):
-        ended.add(callId);
-      case ItemEntry(:final item)
-          when item.kind == ChatItemKind.toolResult && item.toolCallId != null:
-        ended.add(item.toolCallId!);
-      default:
-    }
+    return calls.of(item);
   }
 
   /// The start of the line holding [offset]: just after the newline before

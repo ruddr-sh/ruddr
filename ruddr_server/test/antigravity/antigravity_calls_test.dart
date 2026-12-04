@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:ruddr_server/src/antigravity/antigravity_adapter.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
-import 'package:ruddr_server/src/transcripts/summary.dart';
 import 'package:test/test.dart';
 
 import '../contract/support/kit.dart';
@@ -12,16 +11,17 @@ import '../transcripts/support/fixtures.dart';
 /// Antigravity's calls run until their result (S259, round 1): a call is
 /// drawn running, and the step of its result, which names no call, reads
 /// as its result, which ends it as every agent's does, so what the chat
-/// runs now names it, on its row as on a page, until it comes. A step of
+/// runs now names it, on its row as on a page, until it comes; its row's
+/// as its tail starts on it (S279). A step of
 /// its model's may hold its words and its calls together, each call after
 /// the words, and is read the same. A call you denied, which no step ends,
 /// ends with a later turn; and a call's id is its conversation's alone, as
 /// each counts its steps from the first (round 2).
 void main() {
-  /// [file]'s summary, as a chat reopened reads what it runs.
-  Future<TranscriptSummary> summarized(String file) => summarize([
-    TranscriptFile(key: 'turn', path: file),
-  ], const AntigravityAdapter());
+  /// What [file]'s chat runs, as its tail starts on it, as a chat
+  /// reopened reads it, named `turn` as [pagedCalls] names it.
+  Future<List<ChatItem>> running(String file) =>
+      callsRunningAtStart(const AntigravityAdapter(), file, key: 'turn');
 
   /// [file]'s newest page's calls: each one's command, and whether it runs.
   Future<List<(String?, bool)>> pagedCalls(String file) async {
@@ -64,12 +64,12 @@ void main() {
       });
 
       test(
-        'when it is summarized, '
+        'when a tail starts on it, '
         'then `ls` is the call it runs.',
         () async {
-          final summary = await summarized(file);
+          final calls = await running(file);
 
-          expect(summary.runningCall?.toolSummary, 'ls');
+          expect([for (final call in calls) call.toolSummary], ['ls']);
         },
       );
 
@@ -82,20 +82,20 @@ void main() {
       );
 
       test(
-        'when it is summarized, and a page reads it, '
+        'when a tail starts on it, and a page reads it, '
         'then the call it runs is the page\'s call of `ls`, by its id.',
         () async {
-          final summary = await summarized(file);
+          final calls = await running(file);
           final page = await pagedTogether([
             TranscriptFile(key: 'turn', path: file),
           ]);
 
           expect(
-            summary.runningCall?.toolCallId,
+            [for (final call in calls) call.toolCallId],
             [
               for (final item in page)
                 if (item.kind == ChatItemKind.toolCall) item.toolCallId,
-            ].single,
+            ],
           );
         },
       );
@@ -117,12 +117,12 @@ void main() {
       });
 
       test(
-        'when it is summarized, '
+        'when a tail starts on it, '
         'then `ls` is the call it runs.',
         () async {
-          final summary = await summarized(file);
+          final calls = await running(file);
 
-          expect(summary.runningCall?.toolSummary, 'ls');
+          expect([for (final call in calls) call.toolSummary], ['ls']);
         },
       );
     },
@@ -152,12 +152,10 @@ void main() {
       );
 
       test(
-        'when it is summarized, '
+        'when a tail starts on it, '
         'then it runs no call.',
         () async {
-          final summary = await summarized(file);
-
-          expect(summary.runningCall, isNull);
+          expect(await running(file), isEmpty);
         },
       );
     },

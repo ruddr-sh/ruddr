@@ -7,6 +7,7 @@ import '../generated/protocol.dart';
 import '../state/state_service.dart';
 import '../threads/thread_service.dart';
 import '../transcripts/chat_tail.dart';
+import '../transcripts/entry.dart' show RunningCalls;
 import '../transcripts/page_lead.dart'
     show OpenRun, RunStamper, isRuddrs, noRun, runOfLead;
 import '../transcripts/transcript_service.dart';
@@ -133,6 +134,7 @@ final class ChatModels {
             removed: told.event.removedIds,
             pulled: told.event.pulledIds,
             told: told.told,
+            ended: told.event.ended,
           ),
         ),
       )
@@ -668,14 +670,30 @@ final class ChatModels {
     List<String> removed = const [],
     List<String> pulled = const [],
     int? told,
+    List<ChatItem> ended = const [],
   }) {
+    // The calls that stopped (S279): the chat's own, each in its place as
+    // its turn holds it; and its threads', which its turn leaves out, each
+    // settled where a device holds it ([_Told.endOf]).
     _publish(
       _Items(
         chatId,
-        _stampedLive(chatId, items, removed: removed),
+        _stampedLive(
+          chatId,
+          [
+            ...items,
+            for (final call in ended)
+              if (call.threadId == null) call,
+          ],
+          removed: removed,
+        ),
         removed,
         pulled,
         told: told,
+        threadEnds: [
+          for (final call in ended)
+            if (call.threadId != null) call,
+        ],
       ),
     );
     _mapMoved(chatId);
@@ -1076,11 +1094,20 @@ final class _Client {
       // model holds, never go twice.
       case _Items(:final told?) when told <= chat.tailUpTo:
         return;
-      case _Items(:final removed, :final pulled, :final told):
+      case _Items(
+        :final removed,
+        :final pulled,
+        :final told,
+        :final threadEnds,
+      ):
         final ids = told == null ? chat.modelIds : null;
+        removed.forEach(chat.threadCalls.remove);
+        final stopped = {for (final call in threadEnds) call.id};
         final items = [
           for (final item in fact.items)
-            if (ids == null || !ids.contains(item.id)) item,
+            if (ids == null || !ids.contains(item.id))
+              chat.toldOf(item, stopped: stopped.contains(item.id)),
+          for (final call in threadEnds) ?chat.endOf(call),
         ];
         if (items.isEmpty && removed.isEmpty && pulled.isEmpty) return;
         await _holdNew(chatId, chat, ChatModels._refsIn(items));
@@ -1285,6 +1312,32 @@ final class _Told {
   /// is told: a line of the records it holds never goes twice.
   Set<String>? modelIds;
 
+  /// The calls of the chat's threads it told running (S279), by their ids,
+  /// as told: its turn never holds them, as its chat's pages leave its
+  /// threads out.
+  final threadCalls = <String, ChatItem>{};
+
+  /// [item], one of its tail's items, as it goes to it: a call of a thread
+  /// that stopped as it came, [stopped], whole and no longer running, as it
+  /// holds it now (S279); one still running, as it is, kept till it stops
+  /// ([endOf]); each other as it is, its turn holding each of its chat's
+  /// own.
+  ChatItem toldOf(ChatItem item, {required bool stopped}) {
+    if (item.threadId == null) return item;
+    if (stopped) {
+      threadCalls.remove(item.id);
+      return item.copyWith(running: false);
+    }
+    if (RunningCalls.runs(item)) threadCalls[item.id] = item;
+    return item;
+  }
+
+  /// [call], a call of a thread that stopped, as it told it, no longer
+  /// running; none for one it doesn't hold, which it never told, or told
+  /// whole as it stopped ([toldOf]).
+  ChatItem? endOf(ChatItem call) =>
+      threadCalls.remove(call.id)?.copyWith(running: false);
+
   /// The map it told, which a change is told against.
   ChatMap? map;
 
@@ -1348,12 +1401,24 @@ final class _Listing extends _Fact {
 /// A chat's items, appended or in place of those with their ids, and the
 /// ids of those that went or a `popAll` pulled back.
 final class _Items extends _Fact {
-  const _Items(this.chatId, this.items, this.removed, this.pulled, {this.told});
+  const _Items(
+    this.chatId,
+    this.items,
+    this.removed,
+    this.pulled, {
+    this.told,
+    this.threadEnds = const [],
+  });
 
   final int chatId;
   final List<ChatItem> items;
   final List<String> removed;
   final List<String> pulled;
+
+  /// The calls of the chat's threads that stopped (S279), each to settle
+  /// where a device holds it, or to go whole, ended, with the call itself
+  /// when that comes in [items] too.
+  final List<ChatItem> threadEnds;
 
   /// The tail's, its number as its chat's kept turn took it; null for a
   /// line of the server's records.

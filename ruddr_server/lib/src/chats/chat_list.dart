@@ -1237,6 +1237,7 @@ final class ChatList {
         :final removedIds,
         :final pulledIds,
         :final noCommandIds,
+        :final ended,
       ):
         // What the server held for the agent goes once its transcript
         // holds it (§21).
@@ -1270,10 +1271,12 @@ final class ChatList {
             case ChatItemKind.toolCall
                 when item.running && !noCommandIds.contains(item.id):
               running[item.toolCallId ?? item.id] = item;
-            case ChatItemKind.toolResult:
-              running.remove(item.toolCallId);
             default:
           }
+        }
+        // What stopped, by its tail's one rule (S279).
+        for (final call in ended) {
+          running.remove(call.toolCallId ?? call.id);
         }
         removedIds.forEach(running.remove);
         // An artifact, as its Pages reads the record (S113): its row says
@@ -1292,8 +1295,14 @@ final class ChatList {
         if (next.sessionSince == null && items.isNotEmpty) {
           unawaited(_readSessionSince(chatId));
         }
+      // What its transcript's open turn runs as its tail starts on it, its
+      // calls' own, never another transcript's (S279).
+      case TailCallsRunning(:final calls):
+        _running[chatId] = {
+          for (final call in calls) call.toolCallId ?? call.id: call,
+        };
+        _setRunning(chatId);
       case TailTurnFinished(:final at, :final answered):
-        running.clear();
         (_context[chatId] ??= _Context()).ended(at);
         _update(
           chatId,
@@ -1307,7 +1316,6 @@ final class ChatList {
         _answersRead(chatId, readTo: at, answeredAt: answered ? at : null);
         _setRunning(chatId);
       case TailSwitched(:final key):
-        running.clear();
         // Its first transcript named, as its terminal names it late: the
         // server follows it from here (S301; [caughtUp]).
         _tellTailMoved(chatId);
@@ -1783,26 +1791,9 @@ final class ChatList {
         readTo: summary.answersReadTo,
         answeredAt: summary.answeredAt,
       );
-      // A call it found ended, or one that began before a turn's end it
-      // found, runs no more: as a read before found it running, or its
-      // kept read (S301).
-      if (_running[chat.id] case final running? when running.isNotEmpty) {
-        final endedAt = summary.lastTurnEndedAt;
-        running.removeWhere(
-          (id, call) =>
-              summary.endedCalls.contains(id) ||
-              (summary.turnEndRead &&
-                  endedAt != null &&
-                  !call.at.isAfter(endedAt)),
-        );
-        _setRunning(chat.id!);
-      }
-      final call = summary.runningCall;
-      final live = agents.agents[row.agentId]?.live ?? false;
-      if (call != null && live && (_running[chat.id]?.isEmpty ?? true)) {
-        (_running[chat.id!] ??= {})[call.toolCallId ?? call.id] = call;
-        _setRunning(chat.id!);
-      }
+      // What runs, its live tail tells, its read back seeding it (S279):
+      // never a read of its end, which a newer line or transcript may have
+      // overtaken.
       _keep(chat.id!);
       // When its session began, read once its newest transcript is one its
       // kept read didn't read it from (S301).

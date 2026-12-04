@@ -23,19 +23,35 @@ sealed class TailEvent {
 /// ended. [pulledIds] names again those Up pulled back into Claude's input
 /// (`popAll`, S57), which no line draws. [noCommandIds] names the calls
 /// among [items] that run no command of their own, as a Codex write_stdin
-/// poll (S58), which the row's running call skips.
+/// poll (S58), which the row's running call skips. [ended] holds the calls
+/// that stopped running (S279; [RunningCalls]), each as its item, no
+/// longer running, to settle in its place wherever it's held: never a new
+/// line.
 final class TailItems extends TailEvent {
   const TailItems(
     this.items,
     this.removedIds, {
     this.pulledIds = const [],
     this.noCommandIds = const [],
+    this.ended = const [],
   });
 
   final List<ChatItem> items;
   final List<String> removedIds;
   final List<String> pulledIds;
   final List<String> noCommandIds;
+  final List<ChatItem> ended;
+}
+
+/// The calls its transcript's open turn runs as the tail starts on it,
+/// oldest first, as its read back found them (S279; [RunningCalls]),
+/// told before any line it reads on: those that run a command, as a row
+/// shows them, never a poll that runs none (S58). None for a transcript
+/// it reads from its start.
+final class TailCallsRunning extends TailEvent {
+  const TailCallsRunning(this.calls);
+
+  final List<ChatItem> calls;
 }
 
 /// A message left the agent's own queue: taken, or with [pulled], pulled
@@ -372,6 +388,10 @@ final class ChatTail {
 
   /// Which thread the lines go to (S94).
   var _routing = ThreadRouting();
+
+  /// The calls its transcript runs (S279): seeded by its read back, back
+  /// to its last turn's end, then told each end as it reads on.
+  var _calls = RunningCalls();
   final _sameMillisecond = <int, int>{};
   FileTail? _file;
   StreamSubscription<List<TailLine>>? _lines;
@@ -531,6 +551,10 @@ final class ChatTail {
   /// Resolves once the tail has found where it starts in its transcript.
   Future<void> get ready => _ready;
 
+  /// The calls its transcript runs now, as it read them (S279), oldest
+  /// first: once [ready], those of its open turn, then as it reads on.
+  List<ChatItem> get running => _calls.running;
+
   /// Moves to the transcript at [path], from its last whole line, or from
   /// its start once it appears. Messages still queued go, and those still
   /// queued in the new transcript come as new items. The tail's first
@@ -549,6 +573,10 @@ final class ChatTail {
     }
     _queued.clear();
     _dequeued = 0;
+    // The chat moved past it: its calls run no more (S279).
+    if (_calls.gone() case final gone when gone.isNotEmpty) {
+      _tell(TailItems(const [], const [], ended: gone));
+    }
     _tell(TailSwitched(key: key, path: path));
     // A session's first transcript is read from its start: its first
     // lines may already be there when its label arrives. A resumed
@@ -601,6 +629,7 @@ final class ChatTail {
     _turn.reset();
     _turnWords = null;
     _routing = ThreadRouting();
+    _calls = RunningCalls();
     _startedAt = 0;
     _ready = () async {
       var start = 0;
@@ -613,6 +642,8 @@ final class ChatTail {
       }
       if (_closed) return;
       _startedAt = start;
+      // What its open turn runs, before any line it reads on (S279).
+      _tell(TailCallsRunning(_calls.commands));
       if (announce && queued.isNotEmpty) {
         _tell(TailItems(queued, const []));
       }
@@ -634,10 +665,13 @@ final class ChatTail {
   /// however far that is, then replays from there the queue's operations
   /// (SPEC §9.4), the lines its messages turned into (S220), what tells
   /// whether the turn answers you (S82), and its progress notes, for its
-  /// words ([words], S255).
+  /// words ([words], S255); and the calls its open turn runs (S279), back
+  /// to its last turn's end, a failure's included, each as live delivery
+  /// draws it: its line's placed id in its transcript, and its thread.
   ///
-  /// Only the lines the adapter's cheap tests pick are parsed: its queue's
-  /// hints, and what may tell the turn's answer, never a call's output.
+  /// The open turn's lines are parsed whole, for its calls and their ends;
+  /// before its last end, only the lines the adapter's cheap tests pick:
+  /// its queue's hints, and what may tell the turn's answer.
   Future<void> _readBack(String path, int start) async {
     final hints = adapter.queueHints;
     final raf = await File(path).open();
@@ -648,14 +682,36 @@ final class ChatTail {
     // turn it cut short (team/p29 A), whose start tells whose it is. The
     // queue's operations stay as that end leaves them.
     var cut = false;
+    // Whether it still reads the open turn, after the last turn's end.
+    var open = true;
     try {
       await for (final line in linesBefore(raf, start)) {
         final text = line.text;
         if (text == null) continue;
-        if (!hints.any(text.contains) && !adapter.mayTellAnswer(text)) {
+        final hinted = hints.any(text.contains) || adapter.mayTellAnswer(text);
+        if (!open && !hinted) continue;
+        final entry = withWholeAt(
+          placedAt(adapter.parse(text), _key, line.offset),
+          _key,
+          line.offset,
+        );
+        // A line of the open turn: what its adapter's tests pick, and any
+        // other that draws a call or ends one (S279), with its queue's
+        // operations.
+        if (open && turnEndIn(entry) == null) {
+          if (hinted &&
+              (entry is Enqueued ||
+                  entry is Dequeued ||
+                  sentAsOf(entry) != null)) {
+            operations.add(entry);
+          }
+          if (hinted || _callsIn(entry)) {
+            answers.add((offset: line.offset, entry: entry));
+          }
           continue;
         }
-        final entry = adapter.parse(text);
+        open = false;
+        if (!hinted) continue;
         if (turnEndIn(entry) case final end?) {
           if (end.failure == null) break;
           cut = true;
@@ -688,13 +744,18 @@ final class ChatTail {
       }
       _turn.takeEntry(entry);
       _turnWords = _wordsAfter(_turnWords, entry);
-      // The thread whose run the turn under way is, if any (S94).
+      // The thread whose run the turn under way is, if any (S94); its
+      // calls run in it, as live delivery draws them (S279).
       switch (entry) {
-        case ItemEntry(:final item):
-          _routing.take(item, offset);
+        case ItemEntry(:final item, :final after):
+          final threadId = _routing.take(item, offset).threadId;
+          _calls.take(entry, [
+            for (final each in [item, ...after]) _inThread(each, threadId),
+          ]);
         case TurnAborted():
           _routing.endTurn();
         default:
+          _calls.take(entry);
       }
       // A failure's end, after what its line holds.
       if (turnEndIn(entry) != null) _routing.endTurn();
@@ -734,6 +795,12 @@ final class ChatTail {
       }
     }
   }
+
+  /// Whether [entry]'s line draws a call or ends one ([callEndsIn]).
+  static bool _callsIn(TranscriptEntry entry) =>
+      callEndsIn(entry).isNotEmpty ||
+      (entry is ItemEntry &&
+          [entry.item, ...entry.after].any(RunningCalls.runs));
 
   /// Puts [enqueued]'s message at the queue's end; returns it, its item for
   /// yours, [showing] its images.
@@ -783,22 +850,26 @@ final class ChatTail {
     final removed = <String>[];
     final pulled = <String>[];
     final noCommand = <String>[];
+    // The calls that stopped running (S279).
+    final ended = <ChatItem>[];
     // The newest context reading the lines told.
     ContextReading? reading;
     void flush() {
-      if (items.isNotEmpty || removed.isNotEmpty) {
+      if (items.isNotEmpty || removed.isNotEmpty || ended.isNotEmpty) {
         _tell(
           TailItems(
             adapter.settle(List.of(items)),
             List.of(removed),
             pulledIds: List.of(pulled),
             noCommandIds: List.of(noCommand),
+            ended: List.of(ended),
           ),
         );
         items.clear();
         removed.clear();
         pulled.clear();
         noCommand.clear();
+        ended.clear();
       }
       if (reading case final reading?) _tell(TailContext(reading));
       reading = null;
@@ -930,12 +1001,13 @@ final class ChatTail {
             _tell(TailTurnStarted(at: item.at));
           }
           final step = _routing.take(item, line.offset);
-          items.add(_inThread(item, step.threadId));
-          _turn.take(item);
-          for (final each in after) {
-            items.add(_inThread(each, step.threadId));
-            _turn.take(each);
-          }
+          final drawn = [
+            for (final each in [item, ...after]) _inThread(each, step.threadId),
+          ];
+          items.addAll(drawn);
+          drawn.forEach(_turn.take);
+          // Its calls run, and those its results answer stop (S279).
+          ended.addAll(_calls.take(entry, drawn));
           if (runsNoCommand) noCommand.add(item.id);
           if (context != null) reading = context;
           spans(step, line, item.at);
@@ -947,7 +1019,10 @@ final class ChatTail {
           }
         case ContextEntry(reading: final read):
           reading = read;
+        // Its transient call goes, ended or stopped already by its turn's
+        // end (S279): its line goes whole.
         case CallEnded(:final callId):
+          _calls.take(entry);
           removed.add(callId);
         case final Enqueued enqueued:
           final message = _queue(enqueued);
@@ -996,12 +1071,14 @@ final class ChatTail {
         // above.
         case Skipped() || ImageSources() || Dequeued() || TurnFinished():
       }
-      // Its turn's end, after what its line draws (S259).
+      // Its turn's end, after what its line draws (S259), and with it every
+      // call its turn left running (S279), told before it.
       if (turnEndIn(entry) case TurnFinished(
         :final at,
         :final duration,
         :final failure,
       )) {
+        if (entry is! ItemEntry) ended.addAll(_calls.turnEnded());
         flush();
         turnEnded(line, withIt: entry is ItemEntry);
         if (failure != null) _tell(TailTurnFailed(failure));

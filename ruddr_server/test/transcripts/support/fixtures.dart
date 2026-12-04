@@ -67,6 +67,30 @@ List<TailEvent> tailEventsOf(ChatTail tail) {
   return events;
 }
 
+/// The calls a tail of [adapter] finds running in the transcript at
+/// [path], named [key] in its items' ids, as it starts on it at its end,
+/// as a chat reopened does ([TailCallsRunning], S279): its read back's
+/// (mechanics only).
+Future<List<ChatItem>> callsRunningAtStart(
+  TranscriptAdapter adapter,
+  String path, {
+  String key = 'running',
+}) async {
+  final tail = ChatTail(adapter: adapter, key: key, path: path);
+  final events = <TailEvent>[];
+  final subscription = tail.events.listen(events.add);
+  try {
+    await tail.ready;
+  } finally {
+    await subscription.cancel();
+    await tail.close();
+  }
+  return [
+    for (final event in events)
+      if (event case TailCallsRunning(:final calls)) ...calls,
+  ];
+}
+
 /// Appends [lines] to [path], each ended by a newline.
 Future<File> appendLines(String path, Iterable<String> lines) => File(
   path,

@@ -28,9 +28,6 @@ final class TranscriptSummary {
   /// under way, after the newest turn's end.
   DateTime? latestItemAt;
 
-  /// The call still running at the end, if its turn has not finished.
-  ChatItem? runningCall;
-
   /// The agent's context at the end (SPEC §22): the newest reading's, or
   /// what a compaction after it left, none when it doesn't tell; and when.
   int? contextTokens;
@@ -79,12 +76,6 @@ final class TranscriptSummary {
   /// its last whole line's end, as it read back from there (S301).
   final readTo = <String, int>{};
 
-  /// The calls whose ends it read, by their ids, and whether it read a
-  /// turn's end: what tells a call a read before found running has ended
-  /// since (S301).
-  final endedCalls = <String>{};
-  var turnEndRead = false;
-
   void _read(ContextReading reading) {
     if (!contextRead) {
       contextTokens = reading.tokens;
@@ -104,7 +95,7 @@ const summaryScan = 4 * 1024 * 1024;
 const titleHeadScan = 1024 * 1024;
 
 /// Reads [files], newest last, backwards from their end until it has a
-/// title and a message, knows what runs, the context, the newest turn's
+/// title and a message, the context, the newest turn's
 /// end and when the agent last answered you, or has read [maxScan] bytes.
 /// The answer is sought in the turns that ended after [answersReadTo], the
 /// end of the latest turn read before, as the chat's row keeps it (S82).
@@ -119,8 +110,6 @@ const titleHeadScan = 1024 * 1024;
 /// which ([TranscriptSummary.stoppedIn]), for a title its start tells
 /// ([titleAtStart]).
 ///
-/// The running call is the newest call with no result since the turn's
-/// last end, whatever ended after it, but one that runs no command (S58).
 /// Every byte read counts against [maxScan], growing windows included: a
 /// line that doesn't fit in what's left reads as too large, without its
 /// text.
@@ -139,17 +128,14 @@ Future<TranscriptSummary> summarize(
   Map<String, int> floors = const {},
 }) async {
   final summary = TranscriptSummary();
-  final ended = <String>{};
   final budget = ReadBudget(maxScan);
   final answered = AnsweredReader(readTo: answersReadTo);
-  var turnEnded = false;
   // Whether [session]'s transcript told how it ends, or can't.
   var restRead = session == null || !files.any((file) => file.key == session);
   bool known() =>
       restRead &&
       (!titled || summary.title != null) &&
       summary.latestMessage != null &&
-      (summary.runningCall != null || turnEnded) &&
       summary.contextRead &&
       (summary.contextModel != null || summary.contextWindow != null) &&
       summary.lastTurnEndedAt != null &&
@@ -199,8 +185,6 @@ Future<TranscriptSummary> summarize(
         // Its end first, as it reads from the newest: a line that ends its
         // turn as it draws its item ends it after that item.
         if (turnEndIn(entry) case TurnFinished(:final at)) {
-          turnEnded = true;
-          summary.turnEndRead = true;
           summary.lastTurnEndedAt ??= at;
         }
         switch (entry) {
@@ -208,16 +192,7 @@ Future<TranscriptSummary> summarize(
             summary.title ??= title;
           case ContextEntry(:final reading):
             summary._read(reading);
-          case CallEnded(:final callId):
-            ended.add(callId);
-            summary.endedCalls.add(callId);
-          case ItemEntry(
-            :final item,
-            :final after,
-            :final context,
-            :final runsNoCommand,
-            :final failure,
-          ):
+          case ItemEntry(:final item, :final context, :final failure):
             summary.latestItemAt ??= item.at;
             if (failure != null && summary.lastTurnFailure == null) {
               summary
@@ -230,33 +205,11 @@ Future<TranscriptSummary> summarize(
               summary.contextRead = true;
             }
             if (context != null) summary._read(context);
-            // The calls after its first item, newer than it, the newest
-            // first, as Antigravity's after its words (S259).
-            for (final call in after.reversed) {
-              if (call.kind == ChatItemKind.toolCall &&
-                  call.running &&
-                  !turnEnded &&
-                  summary.runningCall == null &&
-                  !ended.contains(call.toolCallId)) {
-                summary.runningCall = call;
-              }
-            }
-            switch (item.kind) {
-              // A thread's message is its thread's (S94).
-              case ChatItemKind.userText || ChatItemKind.assistantText
-                  when !item.queued && file.takes(line.offset, entry):
-                summary.latestMessage ??= item;
-              case ChatItemKind.toolResult when item.toolCallId != null:
-                ended.add(item.toolCallId!);
-                summary.endedCalls.add(item.toolCallId!);
-              case ChatItemKind.toolCall
-                  when item.running &&
-                      !runsNoCommand &&
-                      !turnEnded &&
-                      summary.runningCall == null &&
-                      !ended.contains(item.toolCallId):
-                summary.runningCall = item;
-              default:
+            // A thread's message is its thread's (S94).
+            if (item.kind
+                case ChatItemKind.userText || ChatItemKind.assistantText
+                when !item.queued && file.takes(line.offset, entry)) {
+              summary.latestMessage ??= item;
             }
           default:
         }
@@ -286,8 +239,6 @@ Future<TranscriptSummary> summarize(
     } finally {
       await raf.close();
     }
-    // Only the newest transcript can still be running a call.
-    turnEnded = true;
     answered.transcriptStart();
   }
   return read();

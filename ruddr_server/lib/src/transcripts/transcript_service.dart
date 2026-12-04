@@ -848,6 +848,7 @@ final class TranscriptService {
               from: stretch.offset,
               to: each.to,
               leftOut: each.leftOut,
+              movedPast: each.movedPast,
             )
           else
             each,
@@ -1145,7 +1146,11 @@ final class TranscriptService {
     // now, newest `at` first (§9.2).
     final cursor = before == null ? null : _decode(before, transcripts);
     final path = cursor?.path ?? transcripts.reversed.toList();
-    final files = chatFiles(chatId, path.reversed.toList());
+    final files = chatFiles(
+      chatId,
+      path.reversed.toList(),
+      current: transcripts.lastOrNull,
+    );
     final pager = _pager(_adapterOf(chat));
     final page = await pager.page(
       files,
@@ -1752,13 +1757,38 @@ final class TranscriptService {
     switch (event) {
       case TailSwitched():
         _letGoNewest(chatId, readAgain: true);
-      case TailItems(:final items, :final removedIds):
+      case TailItems(:final items, :final removedIds, :final ended):
         final told = _told[chatId] = (_told[chatId] ?? 0) + 1;
+        // The calls that stopped (S279): its own as its kept newest page
+        // holds them, what a chat's model holds whole, so the one end that
+        // goes on; and its threads', which its pages leave out, as told.
+        var settled = const <ChatItem>[];
         for (final kept in [?_keptPages[chatId], ?_buildingPages[chatId]]) {
-          kept.take(items, removedIds, to: tail.readTo, told: told);
+          final inNewest = kept.take(
+            items,
+            removedIds,
+            to: tail.readTo,
+            told: told,
+            ended: ended,
+          );
+          if (identical(kept, _keptPages[chatId])) settled = inNewest;
         }
         if (!_newestItems.isClosed) {
-          _newestItems.add((chatId: chatId, event: event, told: told));
+          _newestItems.add((
+            chatId: chatId,
+            event: TailItems(
+              items,
+              removedIds,
+              pulledIds: event.pulledIds,
+              noCommandIds: event.noCommandIds,
+              ended: [
+                ...settled,
+                for (final call in ended)
+                  if (call.threadId != null) call,
+              ],
+            ),
+            told: told,
+          ));
         }
         final kept = _keptPages[chatId];
         if (kept == null ||
@@ -1948,6 +1978,7 @@ final class TranscriptService {
           from: kept.cutTo[file.key]?.offset ?? 0,
           to: ends[file.key],
           leftOut: file.leftOut,
+          movedPast: file.movedPast,
         ),
     ];
     // What they hold, in pages, the newest first, each with its top.
@@ -2312,13 +2343,20 @@ final class TranscriptService {
   /// its row read them: each leaving out its threads' messages and turns,
   /// which are theirs alone (S94), but what a turn leaves to the chat, as
   /// another agent's message; the message a thread started from stays.
-  List<TranscriptFile> chatFiles(int chatId, List<ChatTranscript> rows) {
+  /// Each but the chat's [current] transcript, when given, is one it moved
+  /// past (S279), as a cursor that left the newer ones behind reads them.
+  List<TranscriptFile> chatFiles(
+    int chatId,
+    List<ChatTranscript> rows, {
+    ChatTranscript? current,
+  }) {
     final spans = threads?.spansOf(chatId) ?? const <ThreadSpan>[];
     return [
       for (final row in rows)
         TranscriptFile(
           key: row.sessionId,
           path: row.path,
+          movedPast: current != null && row.id != current.id,
           leftOut: [
             for (final span in spans)
               if (span.path == row.path && span.kind != ThreadSpanKind.from)
@@ -2351,16 +2389,17 @@ final class TranscriptService {
   }) async {
     final chat = chatOf(chatId);
     if (chat == null) return ChatPage(items: [], before: null);
-    final byPath = {
-      for (final row in await transcriptsOf(chatId)) row.path: row,
-    };
+    final rows = await transcriptsOf(chatId);
+    final byPath = {for (final row in rows) row.path: row};
+    final current = rows.lastOrNull;
     final all = threads?.spansOf(chatId) ?? const <ThreadSpan>[];
     final spans = [
       for (final span in all)
         if (span.threadId == threadId && byPath.containsKey(span.path)) span,
     ]..sort(_spanOrder);
     // Each span is a file of its own, its lines alone; a turn's as its run
-    // routes them.
+    // routes them. One in a transcript the chat moved past ran its calls to
+    // their ends, as the chat's pages read it (S279).
     final files = [
       for (final span in spans)
         TranscriptFile(
@@ -2370,6 +2409,7 @@ final class TranscriptService {
           to: span.end,
           thread: threadId,
           routed: span.kind == ThreadSpanKind.turn,
+          movedPast: byPath[span.path]!.id != current?.id,
           leftOut: [
             for (final other in all)
               if (other.threadId != threadId &&
@@ -3789,7 +3829,15 @@ final class _NewestPage {
   }
 
   /// What the tail told while it's built, taken once it is.
-  List<({List<ChatItem> items, List<String> removed, int to, int told})>?
+  List<
+    ({
+      List<ChatItem> items,
+      List<String> removed,
+      List<ChatItem> ended,
+      int to,
+      int told,
+    })
+  >?
   _waiting = [];
 
   /// Takes [read], as read to [to] in [path], with its [lead] as its
@@ -3826,7 +3874,13 @@ final class _NewestPage {
     this.told = told;
     for (final told in waiting) {
       if (told.to > to) {
-        take(told.items, told.removed, to: told.to, told: told.told);
+        take(
+          told.items,
+          told.removed,
+          to: told.to,
+          told: told.told,
+          ended: told.ended,
+        );
       }
     }
   }
@@ -3834,20 +3888,30 @@ final class _NewestPage {
   /// Takes [heard], items as the stream sends them, the [told]th its tail
   /// told, and drops those [removed], in its newest page and its older
   /// ones alike, as pages read now have them (S151): each it holds is put
-  /// in its place, each new one
-  /// after the newest page's rest, and a call whose result came is no
-  /// longer running. Never one only a live tail brings (`live:`, a message
-  /// queued), nor one of the chat's threads', which its pages leave out. It
-  /// then holds the lines up to [to].
-  void take(
+  /// in its place, each new one after the newest page's rest. Each call
+  /// [ended] stops running wherever it's held, its newest page, its older
+  /// ones or its fill above, and is never put in as a new line (S279).
+  /// Never one only a live tail brings (`live:`, a message queued), nor
+  /// one of the chat's threads', which its pages leave out. It then holds
+  /// the lines up to [to]. Returns the calls that stopped in its newest
+  /// page, as it holds them now; none while it's built, which takes them
+  /// then, in order, past where it read.
+  List<ChatItem> take(
     List<ChatItem> heard,
     List<String> removed, {
     required int to,
     required int told,
+    List<ChatItem> ended = const [],
   }) {
     if (_waiting case final waiting?) {
-      waiting.add((items: heard, removed: removed, to: to, told: told));
-      return;
+      waiting.add((
+        items: heard,
+        removed: removed,
+        ended: ended,
+        to: to,
+        told: told,
+      ));
+      return const [];
     }
     if (told > this.told) this.told = told;
     for (final item in heard) {
@@ -3860,9 +3924,13 @@ final class _NewestPage {
         _at[item.id] = items.length;
         items.add(item);
       }
-      if (item.kind == ChatItemKind.toolResult && item.toolCallId != null) {
-        _ended(item.toolCallId!);
+    }
+    final settled = <ChatItem>[];
+    for (final call in ended) {
+      if (_at[call.id] case final index?) {
+        settled.add(items[index] = items[index].copyWith(running: false));
       }
+      _stoppedElsewhere(call.id);
     }
     if (removed.isNotEmpty) {
       final gone = removed.toSet();
@@ -3876,6 +3944,7 @@ final class _NewestPage {
       above?.held.removeWhere((held) => gone.contains(held.item.id));
     }
     if (to > holdsTo) holdsTo = to;
+    return settled;
   }
 
   /// Puts [item] in its place in what its fill holds; false for none.
@@ -3901,26 +3970,22 @@ final class _NewestPage {
     return false;
   }
 
-  /// Call [callId], whose result came, as a page read now draws it: no
-  /// longer running, in whichever of its pages holds it.
-  void _ended(String callId) {
-    bool ends(ChatItem item) =>
-        item.kind == ChatItemKind.toolCall &&
-        item.running &&
-        item.toolCallId == callId;
-    for (final list in [items, for (final page in older) page.read]) {
-      for (final (index, item) in list.indexed) {
-        if (ends(item)) list[index] = item.copyWith(running: false);
+  /// Call item [id], stopped (S279), as a page read now draws it: no
+  /// longer running, in each older page and the fill above that holds it.
+  void _stoppedElsewhere(String id) {
+    for (final page in older) {
+      final index = page.read.indexWhere((each) => each.id == id);
+      if (index >= 0) {
+        page.read[index] = page.read[index].copyWith(running: false);
       }
     }
     final held = above?.held ?? const <Held>[];
-    for (final (index, each) in held.indexed) {
-      if (ends(each.item)) {
-        held[index] = (
-          item: each.item.copyWith(running: false),
-          from: each.from,
-        );
-      }
+    final index = held.indexWhere((each) => each.item.id == id);
+    if (index >= 0) {
+      held[index] = (
+        item: held[index].item.copyWith(running: false),
+        from: held[index].from,
+      );
     }
   }
 

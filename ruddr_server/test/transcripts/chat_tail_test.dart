@@ -290,6 +290,9 @@ void main() {
       );
       events = collect(tail);
       await tail.ready;
+      // What its start told, as what its open turn runs (S279), is before
+      // the switch.
+      events.clear();
     });
 
     group(
@@ -342,6 +345,9 @@ void main() {
       );
       events = collect(tail);
       await tail.ready;
+      // What its start told, as what its open turn runs (S279), is before
+      // the switch.
+      events.clear();
     });
 
     test(

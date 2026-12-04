@@ -50,11 +50,15 @@ void main() {
             File(files[1].path).lastModifiedSync().toUtc(),
           );
         });
-
-        test('then nothing is running: its turn finished.', () {
-          expect(summary.runningCall, isNull);
-        });
       });
+
+      test(
+        'when a tail starts on its newest transcript, '
+        'then nothing is running: its turn finished.',
+        () async {
+          expect(await callsRunningAtStart(claude, files[1].path), isEmpty);
+        },
+      );
     },
   );
 
@@ -71,22 +75,32 @@ void main() {
 
     test(
       'when its end is summarized, '
-      'then the call runs, since its start.',
+      'then its latest message is the one the call answers.',
       () async {
         final summary = await summarize(files, claude);
 
         expect(
-          (
-            summary.runningCall?.toolSummary,
-            summary.runningCall?.at,
-            summary.latestMessage?.text,
-          ),
-          (
-            'List files in command_server/hooks',
-            DateTime.utc(2026, 11, 7, 6, 58, 38, 122),
-            'Run `ls command_server/hooks` with the Bash tool, then reply '
-                'with how many files it lists.',
-          ),
+          summary.latestMessage?.text,
+          'Run `ls command_server/hooks` with the Bash tool, then reply '
+          'with how many files it lists.',
+        );
+      },
+    );
+
+    test(
+      'when a tail starts on it, '
+      'then the call runs, since its start.',
+      () async {
+        final calls = await callsRunningAtStart(claude, files[0].path);
+
+        expect(
+          [for (final call in calls) (call.toolSummary, call.at)],
+          [
+            (
+              'List files in command_server/hooks',
+              DateTime.utc(2026, 11, 7, 6, 58, 38, 122),
+            ),
+          ],
         );
       },
     );
@@ -213,13 +227,26 @@ void main() {
 
     test(
       'when its end is summarized, '
-      'then the call runs, with no title, since Codex gives none.',
+      'then it has no title, since Codex gives none.',
       () async {
         final summary = await summarize(files, const CodexAdapter());
 
+        expect(summary.title, isNull);
+      },
+    );
+
+    test(
+      'when a tail starts on it, '
+      'then the call runs.',
+      () async {
+        final calls = await callsRunningAtStart(
+          const CodexAdapter(),
+          files[0].path,
+        );
+
         expect(
-          (summary.runningCall?.id, summary.title),
-          ('call_828082383cd042b5911e45c067835a7f', null),
+          [for (final call in calls) call.id],
+          ['call_828082383cd042b5911e45c067835a7f'],
         );
       },
     );
