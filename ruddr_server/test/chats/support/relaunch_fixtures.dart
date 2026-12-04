@@ -151,6 +151,57 @@ Future<AgentView> cursorIn(
   return agent;
 }
 
+/// Launches Antigravity with [model] and [effort], in a folder of its
+/// own, reporting conversation [session], its steps' one turn that ended,
+/// whose reply's step names it ran on [model] at [effort], as agy's slug
+/// does, hc saying [state]; returns its agent once its chat's row has read
+/// that turn's end.
+Future<AgentView> antigravityIn(
+  PauseWorld world, {
+  required String session,
+  required String model,
+  required String effort,
+  required String state,
+}) async {
+  final folder = await Directory.systemTemp.createTemp('work.');
+  addTearDown(() => folder.delete(recursive: true));
+  final agent = await world.agents.launch(
+    LaunchRequest(
+      kind: AgentKind.antigravity,
+      cwd: folder.path,
+      model: model,
+      effort: effort,
+    ),
+  );
+  await until(() => world.agents.agents.containsKey(agent.id));
+  final path = '${(await scratchFolder()).path}/$session.jsonl';
+  final at = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
+  final time = '${at.toIso8601String().split('.').first}Z';
+  await writeLines(path, [
+    jsonEncode({
+      'step_index': 0,
+      'source': 'USER_EXPLICIT',
+      'type': 'USER_INPUT',
+      'status': 'DONE',
+      'created_at': time,
+      'content': '<USER_REQUEST>\nReady?\n</USER_REQUEST>',
+    }),
+    jsonEncode({
+      'step_index': 1,
+      'source': 'MODEL',
+      'type': 'PLANNER_RESPONSE',
+      'status': 'DONE',
+      'created_at': time,
+      'model': '$model-$effort',
+      'content': 'Ready.',
+    }),
+  ]);
+  await world.labelSession(agent.id, sessionId: session, path: path);
+  await world.status(agent.id, state);
+  await _turnRead(world, agent, at.subtract(const Duration(seconds: 1)));
+  return agent;
+}
+
 /// Waits until [agent]'s chat's row has read its transcript's turn that
 /// ended at [at], or a later one.
 Future<void> _turnRead(PauseWorld world, AgentView agent, DateTime at) =>
