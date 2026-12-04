@@ -188,9 +188,10 @@ final class AntigravityAdapter implements TranscriptAdapter {
   /// A tool it called: its shell's, `run_command`, by the command it ran,
   /// Ruddr's own calls as their lines, as Cursor's commands read
   /// (CursorAdapter); `read_file` as `read`; any other by its tool, each by
-  /// the summary agy gives it, else the first text its arguments hold. A
-  /// tool's call runs until its result, as Claude's do; Ruddr's own calls
-  /// are their lines.
+  /// the summary agy gives it, else the first text its arguments hold, with
+  /// the files it names ([_filesOf]), which lead its line, as Claude's and
+  /// Codex's do (L272). A tool's call runs until its result, as Claude's
+  /// do; Ruddr's own calls are their lines.
   static ChatItem _call(
     Map<dynamic, dynamic> call,
     String id,
@@ -246,7 +247,17 @@ final class AntigravityAdapter implements TranscriptAdapter {
         final summary? when summary.trim().isNotEmpty => oneLine(summary),
         _ => firstStringOf(args),
       },
+      toolFiles: _filesOf(tool, args),
       running: true,
     );
   }
+
+  /// The files an agy tool call names by their paths (S290; chat.md, *A
+  /// file's line leads with its name*): `read_file`'s `Path`, the one tool
+  /// of agy's recordings that names one. Null for any other.
+  static List<String>? _filesOf(String tool, Map<dynamic, dynamic> args) =>
+      switch ((tool, args['Path'])) {
+        ('read_file', final String path) when path.trim().isNotEmpty => [path],
+        _ => null,
+      };
 }
