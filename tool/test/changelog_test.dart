@@ -332,6 +332,133 @@ void main() {
     },
   );
 
+  // An install runs `release` at the commit it builds (changelog/p4 D: a
+  // version per install; L334).
+  group('Given a changelog with 0.1.0, on 2 commits, '
+      'and entry files for L80, a feat, and L81, a fix,', () {
+    late String first;
+
+    setUp(() async {
+      write('CHANGELOG.md', '# Changelog\n\n## 0.1.0\n\n$adds79\n');
+      await commit(at: '2026-11-11T08:00:00Z');
+      first = await headCommit();
+      write('changelog.d/20261111090000-L80.md', '- feat: Adds B.\n');
+      write('changelog.d/20261112100000-L81.md', '- fix: Fixes C.\n');
+      await commit(at: '2026-11-12T10:00:00Z');
+    });
+
+    group('when an install releases at the first commit,', () {
+      late ProcessResult result;
+
+      setUp(() async {
+        result = await changelog(['release', '--at', first]);
+      });
+
+      test(
+        'then the changelog gains 0.2.0 above 0.1.0, naming the first commit as the one it\'s installed from.',
+        () {
+          expect(
+            read('CHANGELOG.md'),
+            '# Changelog\n\n'
+            '## 0.2.0\n'
+            '<!-- at ${first.substring(0, 8)} -->\n\n'
+            '- feat: Adds B. <!-- 20261111090000-L80.md -->\n'
+            '- fix: Fixes C. <!-- 20261112100000-L81.md -->\n\n'
+            '## 0.1.0\n\n$adds79\n',
+          );
+        },
+      );
+
+      test('then the entry files are gone.', () {
+        expect(entryFiles(), isEmpty);
+      });
+
+      test(
+        'then it prints the version 0.2.0 and the build number 2, one line.',
+        () {
+          expect(result.stdout, '0.2.0+2\n');
+        },
+      );
+
+      test('then it says it folded them, for the install to land.', () {
+        expect(
+          result.stderr,
+          endsWith(
+            'Folded the pending entries into 0.2.0, at ${first.substring(0, 8)}: '
+            'land CHANGELOG.md and changelog.d as "chore: Ruddr 0.2.0".\n',
+          ),
+        );
+      });
+    });
+
+    test('when an install releases at a commit the repository doesn\'t have, '
+        'then it refuses it, leaving the entry files.', () async {
+      final result = await changelog(['release', '--at', 'beefbeef']);
+
+      expect(
+        (result.exitCode, result.stderr),
+        (1, '"beefbeef" is no commit of this repository.\n'),
+      );
+      expect(entryFiles(), ['20261111090000-L80.md', '20261112100000-L81.md']);
+    });
+
+    test('when an install releases with no commit named, '
+        'then it refuses, leaving the entry files.', () async {
+      final result = await changelog(['release']);
+
+      expect(
+        (result.exitCode, (result.stderr as String).split('\n').first),
+        (1, 'Pass --at <commit>, the commit the install builds.'),
+      );
+      expect(entryFiles(), ['20261111090000-L80.md', '20261112100000-L81.md']);
+    });
+  });
+
+  group('Given a changelog with 0.2.0 at its first commit, on 3 commits, '
+      'and no entry file,', () {
+    late String head;
+    late String changelogBefore;
+
+    setUp(() async {
+      write('ruddr_flutter/lib/a.dart', '');
+      await commit(at: '2026-11-11T08:00:00Z');
+      final first = await headCommit();
+      changelogBefore =
+          '# Changelog\n\n'
+          '## 0.2.0\n'
+          '<!-- at ${first.substring(0, 8)} -->\n\n'
+          '- feat: Adds B. <!-- 20261111090000-L80.md -->\n';
+      write('CHANGELOG.md', changelogBefore);
+      await commit(at: '2026-11-12T10:00:00Z');
+      write('ruddr_flutter/lib/a.dart', '// B.\n');
+      await commit(at: '2026-11-13T10:00:00Z');
+      head = await headCommit();
+    });
+
+    group('when an install releases at the head,', () {
+      late ProcessResult result;
+
+      setUp(() async {
+        result = await changelog(['release', '--at', head]);
+      });
+
+      test('then it prints the version 0.2.0 and the build number 3.', () {
+        expect(result.stdout, '0.2.0+3\n');
+      });
+
+      test('then the changelog is as it was.', () {
+        expect(read('CHANGELOG.md'), changelogBefore);
+      });
+
+      test('then it says it kept 0.2.0, with nothing to fold.', () {
+        expect(
+          result.stderr,
+          'No pending entries: kept 0.2.0, nothing to fold.\n',
+        );
+      });
+    });
+  });
+
   group(
     "Given the app at 1.0.0+1, its first install at a commit with no entry, L80's feat and L81's fix landed after it, its second install at S89's feat, its third at L82's fix, and L83's feat landed after the third,",
     () {

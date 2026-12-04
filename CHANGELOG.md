@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.187.0
+<!-- at 241a575c -->
 
 - fix: Providers combines Claude's subscriptions by their plans, shows the 5 hours only where they bind, and the status bar shows the week in all. <!-- 20261128080023-A167.md -->
 - fix: Reads the limits of a subscription no chat runs on as Providers opens or the server starts, with no message sent. <!-- 20261128082649-S223.md -->

@@ -6,14 +6,15 @@ import 'dart:io';
 final class WireRepo {
   WireRepo._(this.directory);
 
-  /// Makes a repository with the client's and the app's packages, their
-  /// libraries and the app's package config, and no endpoint, model or
-  /// call yet; deleted when [tearDown] runs.
+  /// Makes a repository on a `projects` branch, as the repository's, with
+  /// the client's and the app's packages, their libraries and the app's
+  /// package config, and no endpoint, model or call yet; deleted when
+  /// [tearDown] runs.
   static Future<WireRepo> make() async {
     final repo = WireRepo._(
       await Directory.systemTemp.createTemp('wire-check-repo-'),
     );
-    await repo.git(['init', '--quiet']);
+    await repo.git(['init', '--quiet', '--initial-branch=projects']);
     repo
       ..write('ruddr_client/pubspec.yaml', 'name: ruddr_client\n')
       ..write('ruddr_client/lib/ruddr_client.dart', '''
@@ -333,6 +334,14 @@ ${[for (final (index, call) in elsewhere.indexed) '  void other$index() {\n    s
     }
     return result;
   }
+
+  /// Runs another tool of the repository's, compiled as [tool], here, as
+  /// `changelog.dart`.
+  Future<ProcessResult> run(String tool, List<String> arguments) => Process.run(
+    Platform.resolvedExecutable,
+    [tool, ...arguments],
+    workingDirectory: directory.path,
+  );
 
   /// Runs the check, compiled as [tool], here.
   Future<ProcessResult> check(

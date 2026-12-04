@@ -15,6 +15,10 @@ import 'dart:io';
 ///   version, which semver gives them unless named, naming the commit it is
 ///   installed from, deletes the entry files, and prints the version and the
 ///   build number for the install's build.
+/// - `release`: what an install runs at the commit it builds: collects the
+///   pending entries under the next version, naming that commit, or, with
+///   none, keeps the newest version; either way prints the version and the
+///   build number for its build (L334).
 /// - `rebuild`: folds the entry files into a version per install, once,
 ///   from the list of the installed commits (L282).
 /// - `installed`: names under each version that names none the commit it
@@ -68,6 +72,12 @@ Commands:
       installed from, HEAD unless given, delete the entry files, and print
       the version and the build number, as 0.2.0+812, for the install to
       pass to the build.
+  release --at <commit>
+      What an install runs, in the tree at the commit it builds: with pending
+      entries, collect them under the next version, naming <commit> as the
+      one it is installed from, for the install to land as its fold; with
+      none, keep the newest version. Either way print the version and the
+      build number, as 0.2.0+812, for the install to pass to the build.
   rebuild --installs <file>
       Fold the entry files into a version per installed commit, the file's
       lines in history order, each starting with its commit; once, before
@@ -111,6 +121,10 @@ final _commands = <String, _Command>{
       at: options['at']?.single,
     ),
     single: {'version', 'at'},
+  ),
+  'release': _Command(
+    (options) => _release(at: options['at']?.single),
+    single: {'at'},
   ),
   'rebuild': _Command(
     (options) => _rebuild(installs: options['installs']?.single),
@@ -252,7 +266,14 @@ void _preview() {
   stdout.write(_buildSection('Unreleased', files));
 }
 
-Future<void> _collect({required String? version, String? at}) async {
+/// Collects the pending entries under [version], or the next one semver
+/// gives them, naming [at] as the commit it is installed from, HEAD's
+/// unless given, and prints the version and the build number, both of
+/// which it returns.
+Future<({_Version version, int build})> _collect({
+  required String? version,
+  String? at,
+}) async {
   final files = _loadEntryFiles();
   if (files.isEmpty) _fail('No pending changelog entries in $_changelogDir.');
   final installed =
@@ -309,6 +330,39 @@ Future<void> _collect({required String? version, String? at}) async {
     'under "## $next", and deleted them from $_changelogDir.',
   );
   stdout.writeln('$next+$build');
+  return (version: next, build: build);
+}
+
+/// What an install runs at [at], the commit it builds (changelog/p4 D: a
+/// version per install; L334): with pending entries, collects them under
+/// the next version, naming [at] ([_collect]), and says the fold is the
+/// install's to land; with none, keeps the newest version. Either way
+/// prints the version and the build number, its one line on stdout.
+Future<void> _release({required String? at}) async {
+  if (at == null) {
+    _fail('Pass --at <commit>, the commit the install builds.\n\n$_usage');
+  }
+  final commit =
+      await _commitOf(at) ?? _fail('"$at" is no commit of this repository.');
+  if (_loadEntryFiles().isNotEmpty) {
+    final (:version, build: _) = await _collect(version: null, at: commit);
+    stderr.writeln(
+      'Folded the pending entries into $version, at ${commit.substring(0, 8)}: '
+      'land $_changelogFile and $_changelogDir as "chore: Ruddr $version".',
+    );
+    return;
+  }
+  final sections = _readSections();
+  if (sections.isEmpty) {
+    _fail(
+      'No pending entries and no version in $_changelogFile: nothing to '
+      'build as.',
+    );
+  }
+  final newest = sections.first.version;
+  final build = await _buildNumber();
+  stderr.writeln('No pending entries: kept $newest, nothing to fold.');
+  stdout.writeln('$newest+$build');
 }
 
 /// Folds the entry files into a version per install, once (changelog/p4 D;

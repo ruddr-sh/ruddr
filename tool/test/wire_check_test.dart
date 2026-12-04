@@ -7,6 +7,10 @@ import 'support/wire_repo.dart';
 /// The check, compiled once for every run.
 late String tool;
 
+/// The changelog's tool, which an install runs, compiled once for every
+/// run.
+late String changelogTool;
+
 const releaseWay = "The last release's client against the new server";
 const newWay = "The new client against the last release's server";
 const flagsHeading = "Couldn't resolve, flags and not breaks";
@@ -16,14 +20,20 @@ void main() {
     final build = await Directory.systemTemp.createTemp('wire-check-tool-');
     addTearDown(() => build.delete(recursive: true));
     tool = '${build.path}/wire_check.dill';
-    final compiled = await Process.run(Platform.resolvedExecutable, [
-      'compile',
-      'kernel',
-      'wire_check.dart',
-      '-o',
-      tool,
-    ]);
-    if (compiled.exitCode != 0) throw StateError('${compiled.stderr}');
+    changelogTool = '${build.path}/changelog.dill';
+    for (final (source, out) in [
+      ('wire_check.dart', tool),
+      ('changelog.dart', changelogTool),
+    ]) {
+      final compiled = await Process.run(Platform.resolvedExecutable, [
+        'compile',
+        'kernel',
+        source,
+        '-o',
+        out,
+      ]);
+      if (compiled.exitCode != 0) throw StateError('${compiled.stderr}');
+    }
   });
 
   group('Given a release whose app streams chats and saves one, '
@@ -839,6 +849,58 @@ List<String> listNotes(LocalClient client) => client.notes.list();
           '0.2.0 at ${second.substring(0, 8)}: ',
         ),
       );
+    });
+  });
+
+  // An install names the commit it builds as its version's, which the
+  // check then finds (changelog/p4 D; L334).
+  group('Given a commit on projects whose app streams chats, '
+      "and L80's entry file pending,", () {
+    late WireRepo repo;
+    late String built;
+
+    setUpAll(() async {
+      repo = await WireRepo.make();
+      repo.model('ChatModel', {'id': 'int'});
+      repo.client({
+        'chats': [
+          const EndpointMethod.stream('watchModels', returns: 'ChatModel'),
+        ],
+      });
+      repo.app(['chats.watchModels()']);
+      repo.write(
+        'changelog.d/20261204080000-L80.md',
+        '- feat: Adds what it brought.\n',
+      );
+      built = await repo.commit();
+    });
+
+    tearDownAll(() => repo.tearDown());
+
+    group('when an install releases at that commit, '
+        'and the wire is checked with no release named,', () {
+      late ProcessResult released;
+      late ProcessResult result;
+
+      setUpAll(() async {
+        released = await repo.run(changelogTool, ['release', '--at', built]);
+        result = await repo.check(tool);
+      });
+
+      test('then the install builds 0.1.0, build 1.', () {
+        expect(released.stdout, '0.1.0+1\n');
+      });
+
+      test('then the check is against 0.1.0 at that commit, and passes.', () {
+        expect(result.exitCode, 0, reason: '${result.stdout}');
+        expect(
+          result.stdout,
+          startsWith(
+            'The wire against the last release, '
+            '0.1.0 at ${built.substring(0, 8)}: ',
+          ),
+        );
+      });
     });
   });
 
