@@ -191,6 +191,40 @@ Future<void> closeThePage(WidgetTester tester) async {
   await letPageSettle(tester);
 }
 
+/// The button in [part] that closes a page: the ✕ of a site's tab, or the
+/// × of the page's title.
+Finder closeIn(Finder part) => find.descendant(
+  of: part,
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        widget is IconButtonGhost && widget.label == PageHeadTitle.closeLabel,
+  ),
+);
+
+/// The ✕ of the tab of the site titled [title].
+Finder tabClose(String title) => closeIn(siteTab(title));
+
+/// Rests the mouse on [from], then moves it onto [onto], and gives how far
+/// [onto]'s hover ground has come in halfway through the motion's time, and
+/// once it has ended.
+Future<({double half, double whole})> moveOntoGhost(
+  WidgetTester tester,
+  Finder from,
+  Finder onto,
+) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  addTearDown(mouse.removePointer);
+  await mouse.addPointer(location: tester.getCenter(from));
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await mouse.moveTo(tester.getCenter(onto));
+  await tester.pump();
+  await tester.pump(midMotion);
+  final half = ghostGroundOf(tester, onto);
+  await tester.pump(motionLimit);
+  return (half: half, whole: ghostGroundOf(tester, onto));
+}
+
 /// Types [typed] in the new site's field and presses Enter.
 Future<void> typeAndGo(WidgetTester tester, String typed) async {
   await tester.enterText(newPageField, typed);
@@ -347,6 +381,65 @@ void main() {
           },
         );
       });
+
+      testWidgets(
+        "when the pointer rests on the page's title and moves onto its ×, "
+        "then the ×'s ground fades in.",
+        (tester) async {
+          await openBeside(tester, [drift, testing]);
+
+          final ground = await moveOntoGhost(
+            tester,
+            pageTitle,
+            closeIn(pageTitle),
+          );
+
+          expect(
+            (fading: ground.half > 0 && ground.half < 1, whole: ground.whole),
+            (fading: true, whole: 1.0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when the pointer rests on the testing docs' tab and moves onto its ✕, "
+        "then the ✕'s ground fades in.",
+        (tester) async {
+          await openBeside(tester, [drift, testing]);
+
+          final ground = await moveOntoGhost(
+            tester,
+            siteTab('Testing Flutter apps'),
+            tabClose('Testing Flutter apps'),
+          );
+
+          expect(
+            (fading: ground.half > 0 && ground.half < 1, whole: ground.whole),
+            (fading: true, whole: 1.0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when the pointer rests on the testing docs' tab and its ✕ is clicked, "
+        'then the testing docs close, drift staying open.',
+        (tester) async {
+          await openBeside(tester, [drift, testing]);
+          final mouse = await tester.createGesture(
+            kind: PointerDeviceKind.mouse,
+          );
+          addTearDown(mouse.removePointer);
+          await mouse.addPointer(
+            location: tester.getCenter(siteTab('Testing Flutter apps')),
+          );
+          await tester.pump();
+
+          await tester.tap(tabClose('Testing Flutter apps'));
+          await letPageSettle(tester);
+
+          expect(livePagesOf(tester), [drift]);
+        },
+      );
 
       testWidgets("when the page's title is clicked, and then its ×, "
           'then the testing docs show in its place, both sites staying open.', (

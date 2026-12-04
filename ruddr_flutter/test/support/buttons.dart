@@ -44,6 +44,23 @@ ButtonFace faceOf(WidgetTester tester, Finder button) {
   return (filled: colors.first, rest: colors.last);
 }
 
+/// How far the hover's ground of the [IconButtonGhost] at [button], its
+/// own widget or one within it as its label's [Semantics], has come in,
+/// from none to the raised hover's whole.
+double ghostGroundOf(WidgetTester tester, Finder button) {
+  final ground = tester
+      .widgetList<Container>(
+        find.descendant(
+          of: button,
+          matching: find.byType(Container),
+          matchRoot: true,
+        ),
+      )
+      .firstWhere((each) => each.decoration is BoxDecoration);
+  final raised = Palette.of(tester.element(button)).hoverRaised;
+  return (ground.decoration! as BoxDecoration).color!.a / raised.a;
+}
+
 /// The palette [finder]'s one widget is drawn in.
 Palette paletteOf(WidgetTester tester, Finder finder) =>
     Palette.of(tester.element(finder));

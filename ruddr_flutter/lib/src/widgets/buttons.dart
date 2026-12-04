@@ -127,6 +127,7 @@ class IconButtonGhost extends StatefulWidget {
     this.tip,
     this.keys,
     this.small = true,
+    this.least = false,
     this.color,
     this.on = false,
     this.onPressed,
@@ -149,10 +150,15 @@ class IconButtonGhost extends StatefulWidget {
   /// 14 px icon, instead of 28 px with a 16 px one.
   final bool small;
 
-  /// How wide and tall it is, [small] or not.
-  static double sideOf({required bool small}) => small ? 24 : 28;
+  /// Whether it is a tab's ✕ (design page 19's `.tab .x`), discreet: 16 px
+  /// with a 10 px icon in the fourth ink, whatever [small] says (L322).
+  final bool least;
 
-  /// Its icon's ink: the second, unless given.
+  /// How wide and tall it is, [least], else [small] or not.
+  static double sideOf({required bool small, bool least = false}) =>
+      least ? 16 : (small ? 24 : 28);
+
+  /// Its icon's ink: the second, the fourth when [least], unless given.
   final Color? color;
 
   /// Whether what it holds is on, as a chat's pin to its subscription (the
@@ -204,8 +210,14 @@ class _IconButtonGhostState extends State<IconButtonGhost> {
                   builder: (context, on, _) => StateFade(
                     on: _hovered && enabled,
                     builder: (context, t, _) => Container(
-                      width: IconButtonGhost.sideOf(small: widget.small),
-                      height: IconButtonGhost.sideOf(small: widget.small),
+                      width: IconButtonGhost.sideOf(
+                        small: widget.small,
+                        least: widget.least,
+                      ),
+                      height: IconButtonGhost.sideOf(
+                        small: widget.small,
+                        least: widget.least,
+                      ),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: Color.lerp(
@@ -224,9 +236,14 @@ class _IconButtonGhostState extends State<IconButtonGhost> {
                         child: Glyph(
                           widget.glyph,
                           key: ValueKey(widget.glyph),
-                          size: widget.small ? 14 : 16,
+                          size: widget.least
+                              ? 10
+                              : widget.small
+                              ? 14
+                              : 16,
                           color: Color.lerp(
-                            widget.color ?? palette.ink2,
+                            widget.color ??
+                                (widget.least ? palette.ink4 : palette.ink2),
                             palette.ink,
                             on,
                           ),

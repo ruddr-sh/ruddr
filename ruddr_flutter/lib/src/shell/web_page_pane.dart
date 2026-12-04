@@ -26,7 +26,6 @@ import '../widgets/chips.dart';
 import '../widgets/toast.dart' show ToastStay, ToastSwitcher;
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
-import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_links.dart';
@@ -1879,10 +1878,10 @@ class _Tab extends HookConsumerWidget {
       if (roomy)
         Visibility.maintain(
           visible: hovered,
-          child: _TabClose(onTap: onClose, keys: current ? Keys.close : null),
+          child: _tabClose(onTap: onClose, keys: current ? Keys.close : null),
         )
       else if (hovered)
-        _TabClose(onTap: onClose, keys: current ? Keys.close : null),
+        _tabClose(onTap: onClose, keys: current ? Keys.close : null),
     ],
   );
 }
@@ -1901,46 +1900,18 @@ BoxDecoration _tabGround(Palette palette, double t) => BoxDecoration(
   ],
 );
 
-/// A tab's ✕ (design page 19's `.tab .x`), which closes its page.
-class _TabClose extends StatelessWidget {
-  const _TabClose({required this.onTap, this.keys});
-
-  final VoidCallback onTap;
-
-  /// The key that closes it too, for the page that shows, which its tip
-  /// names.
-  final SingleActivator? keys;
-
-  static const label = 'Close the page';
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    return Tip(
-      tip: label,
+/// A tab's ✕ (design page 19's `.tab .x`), which closes its page: the
+/// discreet ghost button a page's head closes it with too (L322), [keys]
+/// the key that closes it too, for the page that shows, which its tip
+/// names.
+Widget _tabClose({required VoidCallback onTap, SingleActivator? keys}) =>
+    IconButtonGhost(
+      glyph: Glyphs.x,
+      label: PageHeadTitle.closeLabel,
       keys: keys,
-      child: Semantics(
-        button: true,
-        label: label,
-        child: TouchTarget(
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onTap,
-              child: SizedBox.square(
-                dimension: 16,
-                child: Center(
-                  child: Glyph(Glyphs.x, size: 10, color: palette.ink4),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+      least: true,
+      onPressed: onTap,
     );
-  }
-}
 
 /// "N more" at the strip's end (design page 19's `.wt .more`): the chat's
 /// pages that don't fit, listed under it as its open pages are (the
@@ -2132,7 +2103,7 @@ class LivePageRow extends StatelessWidget {
         ],
       ),
       onHover: switch (onClose) {
-        final onClose? => _TabClose(onTap: onClose),
+        final onClose? => _tabClose(onTap: onClose),
         null => null,
       },
       under: addressShownOf(page.url),

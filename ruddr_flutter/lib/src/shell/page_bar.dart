@@ -437,7 +437,7 @@ class PageHeadTitle extends HookConsumerWidget {
   static double least({required bool closes}) => closes
       ? _start +
             _closeGap +
-            IconButtonGhost.sideOf(small: true) +
+            IconButtonGhost.sideOf(small: true, least: true) +
             _endAfterClose
       : 0;
 
@@ -510,7 +510,7 @@ class PageHeadTitle extends HookConsumerWidget {
                   child: IconButtonGhost(
                     glyph: Glyphs.x,
                     label: closeLabel,
-                    small: true,
+                    least: true,
                     onPressed: onClose,
                   ),
                 ),
