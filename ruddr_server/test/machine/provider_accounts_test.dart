@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/antigravity/antigravity_usage.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
 import 'package:test/test.dart';
 
@@ -17,6 +19,7 @@ import 'support/fake_accounts.dart';
 void main() {
   final claude = Player(Kit.named('claude'));
   final codex = Player(Kit.named('codex'));
+  final antigravity = Player(Kit.named('antigravity'));
 
   /// A scratch file for where a player ran, gone after the test or group.
   Future<String> notes() async {
@@ -183,6 +186,103 @@ void main() {
             'Codex refused: codex account authentication required to read rate limits',
           ),
         ),
+      );
+    },
+  );
+
+  test(
+    'Given Antigravity\'s recorded account, logged in, played only for the flags it was recorded with, '
+    'when its account is read with its usage subcommand\'s flags, '
+    'then it reads Gemini Models\' week, 25% used, resetting on Nov 20 at 20:00.',
+    () async {
+      final reads = ProviderAccounts(
+        reads: {
+          AgentKind.antigravity: [
+            ...antigravity.program('usage/logged_in.jsonl'),
+            '--argv',
+            ...const AntigravityAccount().flags,
+          ],
+        },
+      );
+      addTearDown(reads.close);
+
+      final reading = await reads.read(AgentKind.antigravity);
+
+      expect(
+        [
+          for (final window in reading?.windows ?? const <UsageWindow>[])
+            (window.name, window.kind, window.usedPercent, window.resetsAt),
+        ],
+        [
+          (
+            'Gemini Models',
+            UsageWindowKind.week,
+            25.0,
+            DateTime.utc(2026, 11, 20, 20),
+          ),
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given Antigravity\'s recorded account, logged out in a home of no login, played only for the flags it was recorded with, '
+    'when its account is read with its usage subcommand\'s flags, '
+    'then the read fails with the words agy wrote on its error output as it ended.',
+    () async {
+      final reads = ProviderAccounts(
+        reads: {
+          AgentKind.antigravity: [
+            ...antigravity.program('usage/logged_out.jsonl'),
+            '--argv',
+            ...const AntigravityAccount().flags,
+          ],
+        },
+      );
+      addTearDown(reads.close);
+
+      await expectLater(
+        reads.read(AgentKind.antigravity),
+        throwsA(
+          isA<AccountException>().having(
+            (error) => error.message,
+            'message',
+            'Antigravity ended with 1: Error: Please sign in to view account usage. '
+                'Launch the CLI without arguments to sign in.',
+          ),
+        ),
+      );
+    },
+  );
+
+  group(
+    'Given Codex\'s app server that ends before it answers its account\'s read, writing nothing on its error output,',
+    () {
+      late FakeAccounts accounts;
+
+      setUp(() async {
+        accounts = await FakeAccounts.start();
+        await accounts.codexFails('exit');
+      });
+
+      test(
+        'when its account is read, '
+        'then the read fails, saying Codex ended with 1 before it answered.',
+        () async {
+          final reads = ProviderAccounts(codex: accounts.codex);
+          addTearDown(reads.close);
+
+          await expectLater(
+            reads.readCodex(),
+            throwsA(
+              isA<AccountException>().having(
+                (error) => error.message,
+                'message',
+                'Codex ended with 1 before it answered',
+              ),
+            ),
+          );
+        },
       );
     },
   );

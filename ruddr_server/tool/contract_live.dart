@@ -46,8 +46,9 @@
 // With `--only <step>`, the run records that step alone, and holds and
 // writes only its recordings, the kit's others as they are, its CLI
 // version too: `models`, the agent's models list (L274), `shortcuts`, the
-// agent's lists' talk (S230), and `trust`, its own trust dialog's screen
-// and keys (S226, S246).
+// agent's lists' talk (S230), `trust`, its own trust dialog's screen
+// and keys (S226, S246), and `usage`, its account's usage read, logged in
+// and out (L317).
 //
 // With `--recorded <folder>`, or `--recorded <agent>=<folder>` for each of
 // several, the run takes the recordings in <folder>, sanitized at their
@@ -110,6 +111,7 @@ final onlySteps = {
   'models': RegExp(r'^models\.jsonl$'),
   'shortcuts': RegExp(r'^shortcuts\.jsonl$'),
   'trust': RegExp(r'^(screens/trust|keys/trust_(allow|deny))\.json$'),
+  'usage': RegExp(r'^usage/logged_(in|out)\.jsonl$'),
 };
 
 typedef Options = ({
@@ -448,12 +450,27 @@ Future<bool> _record(
   Future<void> recordAll() async {
     try {
       if (options.only.isNotEmpty) {
+        // Its home of the run's own, made once for the steps that read
+        // its account (LiveAgent.ownHome).
+        final exports =
+            options.only.contains('models') || options.only.contains('usage')
+            ? await live.ownHome?.call(raw, home, cli) ?? const {}
+            : const <String, String>{};
         if (options.only.contains('models')) {
           await recordModels(
             live,
             '$raw/accounts',
             cli: cli,
-            exports: await live.ownHome?.call(raw, home, cli) ?? const {},
+            exports: exports,
+            note: note,
+          );
+        }
+        if (options.only.contains('usage')) {
+          await recordUsage(
+            live,
+            '$raw/accounts',
+            cli: cli,
+            exports: exports,
             note: note,
           );
         }

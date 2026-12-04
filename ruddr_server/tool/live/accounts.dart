@@ -29,6 +29,24 @@ Future<void> recordAccounts(
   Map<String, String> exports = const {},
   void Function(String line) note = print,
 }) async {
+  await recordUsage(agent, out, cli: cli, exports: exports, note: note);
+  await recordModels(agent, out, cli: cli, exports: exports, note: note);
+  if (LaunchRecipe.takesCredential(agent.kind)) {
+    await recordTokenRefused(agent, out, cli: cli, note: note);
+    await recordTokenTaken(agent, out, cli: cli, note: note);
+  }
+}
+
+/// Records [agent]'s usage reads into [out], as the server reads its
+/// account (ProviderAccounts), run by [cli]: logged in with [exports], and
+/// logged out in a scratch home of no login (`--only usage`, L317).
+Future<void> recordUsage(
+  LiveAgent agent,
+  String out, {
+  required String cli,
+  Map<String, String> exports = const {},
+  void Function(String line) note = print,
+}) async {
   await Directory(out).create(recursive: true);
   final recorder = '${Directory.current.path}/tool/live/record_process.dart';
   final dart = Platform.resolvedExecutable;
@@ -60,11 +78,6 @@ Future<void> recordAccounts(
     await read('usage_logged_in', clean(exports));
     final home = await Directory('${empty.path}/${agent.name}').create();
     await read('usage_logged_out', clean(agent.loggedOutEnv(home.path)));
-    await recordModels(agent, out, cli: cli, exports: exports, note: note);
-    if (LaunchRecipe.takesCredential(agent.kind)) {
-      await recordTokenRefused(agent, out, cli: cli, note: note);
-      await recordTokenTaken(agent, out, cli: cli, note: note);
-    }
   } finally {
     await empty.delete(recursive: true);
   }

@@ -1,0 +1,3 @@
+{"argv":["usage","--output-format","json"]}
+{"err":"Error: Please sign in to view account usage. Launch the CLI without arguments to sign in."}
+{"exit":1}

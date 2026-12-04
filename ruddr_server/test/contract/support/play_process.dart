@@ -1,8 +1,10 @@
 // The player's program (S179; Player.program): runs in place of a program
-// whose conversation a kit recorded, `{"in": …}`, `{"out": …}` and
-// `{"exit": …}` lines, and replays it: each line it said, byte for byte,
-// once it was told each line it was told before it, which must be the
-// recorded one. A line it's told that differs ends it with 70, naming the
+// whose conversation a kit recorded, `{"in": …}`, `{"out": …}`, `{"err": …}`
+// and `{"exit": …}` lines, and replays it: each line it said, on its
+// output or its error output (L317), byte for byte, once it was told each
+// line it was told before it, which must be the recorded one. It ends as
+// its input closes, as a program that reads it does; one whose recording
+// was told nothing ends as it did, on its own, as `agy usage` does (L317). A line it's told that differs ends it with 70, naming the
 // line, as a program whose conversation changed. With <notes>, it first
 // writes there where it runs, as JSON: its folder, what that holds, and
 // its pid, for a test of where the server runs its programs. Given the
@@ -33,6 +35,10 @@ Future<void> main(List<String> arguments) async {
     );
   }
   final lines = File(args.first).readAsLinesSync();
+  // Whether its program read its input: then its input's close ended it.
+  final reads = lines.any(
+    (line) => (jsonDecode(line) as Map<String, Object?>).containsKey('in'),
+  );
   for (var at = 0; at < lines.length; at++) {
     final entry = jsonDecode(lines[at]) as Map<String, Object?>;
     switch (entry) {
@@ -47,6 +53,8 @@ Future<void> main(List<String> arguments) async {
         }
       case {'out': final String said}:
         stdout.writeln(said);
+      case {'err': final String said}:
+        stderr.writeln(said);
       case {'in': final String recorded}:
         await stdout.flush();
         if (!await told.moveNext()) {
@@ -61,8 +69,11 @@ Future<void> main(List<String> arguments) async {
         }
       case {'exit': final int code}:
         await stdout.flush();
-        // A program ends as its input closes.
-        while (await told.moveNext()) {}
+        await stderr.flush();
+        // A program that reads its input ends as it closes.
+        if (reads) {
+          while (await told.moveNext()) {}
+        }
         exit(code);
     }
   }

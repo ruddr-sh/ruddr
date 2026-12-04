@@ -4,23 +4,25 @@ import '../machine/usage_reading.dart';
 import '../transcripts/adapter.dart' show stringOf;
 
 /// Antigravity's account (S259; other-agents.md, Usage, read alike): its
-/// `/usage` command, run headless, `agy -p /usage --output-format json`,
-/// which runs no turn and spends no quota (S259's probe). It answers one
-/// line, its command's data by model group: each group's buckets, each a
-/// window, `weekly` or `5h`, by the share of it that's left and when it
-/// resets, a window not started yet resetting at the epoch.
+/// `usage` subcommand, `agy usage --output-format json`, which agy 1.5.22
+/// added to read the account's quota without starting a conversation, in
+/// place of its `/usage` command run headless, `agy -p /usage` (L317). It
+/// answers one line, as `/usage` did, its command's data by model group:
+/// each group's buckets, each a window, `weekly` or `5h`, by the share of
+/// it that's left and when it resets, a window not started yet resetting
+/// at the epoch.
 ///
 /// Each bucket reads as a window of its length's kind, a week or five
 /// hours, named by its group's name, so the models that share it read
 /// together ("Gemini Models", "Claude and GPT models"); a bucket of another
-/// length reads as none. A logged-out agy answers an error, "authentication
-/// failed or timed out", once it has waited for a login, which fails the
-/// read with its words.
+/// length reads as none. A logged-out agy answers nothing: it says why on
+/// its error output, "Please sign in to view account usage", and ends with
+/// 1, which fails the read with its words (AccountTalk).
 final class AntigravityAccount extends AccountPart {
   const AntigravityAccount();
 
   @override
-  List<String> get flags => const ['-p', '/usage', '--output-format', 'json'];
+  List<String> get flags => const ['usage', '--output-format', 'json'];
 
   @override
   AccountRead readOf(DateTime Function() now) => (talk) async {
@@ -30,13 +32,13 @@ final class AntigravityAccount extends AccountPart {
     );
     if (answer['status'] case final String status when status != 'SUCCESS') {
       throw AccountException(
-        stringOf(answer['error']) ?? 'its /usage ended $status',
+        stringOf(answer['error']) ?? 'its usage ended $status',
       );
     }
     return usageOf(answer['command'], now().toUtc());
   };
 
-  /// The windows [command], its `/usage` command's answer, gives at [at];
+  /// The windows [command], its `usage` command's answer, gives at [at];
   /// null when it holds none.
   static UsageReading? usageOf(Object? command, DateTime at) {
     if (command case {

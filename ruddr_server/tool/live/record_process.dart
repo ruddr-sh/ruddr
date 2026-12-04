@@ -2,10 +2,11 @@
 // the live tier's in S183): runs `<program> [args…]` with its input and
 // output passed through line by line, and writes each line, in the order
 // they came, to `<log>` as JSON lines: {"in": …} for what it read,
-// {"out": …} for what it wrote, and {"exit": code} at its end, after
-// {"argv": […]}, the arguments it ran its program with (S230), first, which
-// a player of it can hold the server's to. What it wrote on its error
-// output goes to `<log>.err`.
+// {"out": …} for what it wrote, {"err": …} for what it wrote on its error
+// output, passed through there too, as a logged-out `agy usage` says why
+// (L317), and {"exit": code} at its end, after {"argv": […]}, the
+// arguments it ran its program with (S230), first, which a player of it
+// can hold the server's to.
 //
 //   dart record_process.dart <log> <program> [args…]
 import 'dart:async';
@@ -26,8 +27,14 @@ Future<void> main(List<String> args) async {
         write('out', line);
         stdout.writeln(line);
       }, onDone: () => done.complete());
-  final err = File('${args.first}.err').openWrite();
-  unawaited(process.stderr.pipe(err));
+  final errorsDone = Completer<void>();
+  final err = process.stderr
+      .transform(utf8.decoder)
+      .transform(const LineSplitter())
+      .listen((line) {
+        write('err', line);
+        stderr.writeln(line);
+      }, onDone: () => errorsDone.complete());
   final input = stdin
       .transform(utf8.decoder)
       .transform(const LineSplitter())
@@ -43,7 +50,9 @@ Future<void> main(List<String> args) async {
   final code = await process.exitCode;
   await signals.cancel();
   await done.future;
+  await errorsDone.future;
   await out.cancel();
+  await err.cancel();
   await input.cancel();
   write('exit', code);
   await log.close();

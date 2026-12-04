@@ -415,9 +415,20 @@ Future<T> talkWith<T>(
 /// One run of a vendor's program, spoken to in JSON lines: each line it
 /// writes that is a JSON object is a message, the login shell's own lines
 /// left out.
+/// line it wrote on its error output, as it wrote it, as a logged-out
+/// `agy usage` says why there (L317).
 final class AccountTalk {
   AccountTalk._(this._process, this._vendor, [this._jsonRpc = false]) {
-    unawaited(_process.stderr.drain<void>().catchError((Object _) {}));
+    final errorsEnded = _process.stderr
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .transform(const LineSplitter())
+        .forEach((line) {
+          if (line.trim().isNotEmpty) _lastError = line;
+        })
+        .catchError((Object _) {});
+    _exited = _process.exitCode.then((code) {
+      _exit = code;
+    });
     // A write to a program that ended fails here, never as an error of
     // the server's.
     unawaited(_process.stdin.done.catchError((Object _) {}));
@@ -431,14 +442,12 @@ final class AccountTalk {
           },
           onDone: () {
             if (!_printed.isCompleted) _printed.complete(List.of(_all));
-            fail(_ended());
+            // Its words, once its error output ended too.
+            unawaited(
+              Future.wait([errorsEnded, _exited]).then((_) => fail(_ended())),
+            );
           },
         );
-    unawaited(
-      _process.exitCode.then((code) {
-        _exit = code;
-      }),
-    );
   }
 
   final Process _process;
@@ -448,6 +457,12 @@ final class AccountTalk {
   final bool _jsonRpc;
   late final StreamSubscription<String> _lines;
   int? _exit;
+
+  /// The program's end, its code kept.
+  late final Future<void> _exited;
+
+  /// The last line it wrote on its error output, blank ones left out.
+  String? _lastError;
   var _next = 1;
   AccountException? _failed;
 
@@ -466,9 +481,13 @@ final class AccountTalk {
   /// Every line it printed, once its output ended ([printed]).
   final _printed = Completer<List<String>>();
 
-  AccountException _ended() => AccountException(
-    '$_vendor ended${_exit == null ? '' : ' with $_exit'} before it answered',
-  );
+  AccountException _ended() => AccountException(switch (_lastError) {
+    final words? =>
+      '$_vendor ended${_exit == null ? '' : ' with $_exit'}: '
+          '$words',
+    null =>
+      '$_vendor ended${_exit == null ? '' : ' with $_exit'} before it answered',
+  });
 
   /// Ends every wait with [error], and every later one.
   void fail(AccountException error) {

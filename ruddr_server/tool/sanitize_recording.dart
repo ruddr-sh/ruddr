@@ -147,6 +147,11 @@ String conversation(
       }
       return jsonEncode({'in': hidden(sent, hides)});
     }
+    // What it wrote on its error output (L317), as it wrote it: a
+    // program's words on why it ended, as a logged-out `agy usage`'s.
+    if (entry case {'err': final String said}) {
+      return jsonEncode({'err': hidden(said, hides)});
+    }
     if (entry case {'out': final String said}) {
       final Object? message;
       try {

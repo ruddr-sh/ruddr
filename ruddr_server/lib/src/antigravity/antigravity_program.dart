@@ -268,7 +268,7 @@ final class AntigravityProgram extends AgentProgram {
 
   // 8. Its usage windows.
 
-  /// Its `/usage`, by model group (AntigravityAccount).
+  /// Its `agy usage`, by model group (AntigravityAccount).
   @override
   AccountPart get account => const AntigravityAccount();
 
