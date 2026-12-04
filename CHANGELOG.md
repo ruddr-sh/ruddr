@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.189.3
+<!-- at 22fa3864 -->
+
+- fix: Draws a chat's history and its cards as you open it while the app comes back after an install, a member's history above its new turn too, never leaving it on "Reading the history…". <!-- 20261203144639-A219.md -->
+
 ## 0.189.2
 <!-- at f18a3b7f -->
 
