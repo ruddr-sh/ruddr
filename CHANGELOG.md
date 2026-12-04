@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.195.0
+<!-- at 5b8a5939 -->
+
+- feat: Shows a page's agent's face over its view while the page loads, once the load has taken half a second, keeping the face its reading already showed, and fades the page in as it goes. <!-- 20261202155946-L308.md -->
+- fix: Antigravity's edits and writes of a file lead their lines with the file's name, as its reads do <!-- 20261204030005-L327.md -->
+
 ## 0.194.0
 <!-- at 4e77d498 -->
 
