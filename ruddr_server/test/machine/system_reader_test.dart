@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -6,13 +7,16 @@ import 'package:ruddr_server/src/machine/system_reader.dart';
 import 'package:test/test.dart';
 
 import 'support/machine_world.dart';
+import 'support/proc_listing.dart';
 import 'support/processes.dart';
 
 /// Linux's reader of what runs on it (S143): each process's parent, name,
 /// memory less its shared pages and busy time from `/proc/<pid>/stat` and
 /// `statm`, its command line from `cmdline` (S163), the CPUs' time from
 /// `/proc/stat`, and RAM from `meminfo`. A process that ends between the
-/// listing and its read is left out.
+/// listing and its read is left out; one that ends, or a descriptor that
+/// closes, as its folder is listed takes nothing from the files the others
+/// hold (S320).
 void main() {
   test(
     'Given a shell running a tool that runs a test, three processes started in a scratch folder, '
@@ -249,6 +253,97 @@ void main() {
           expect(held, {
             'sled.lock': [50, 51],
             'notes.txt': [50],
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a /proc where process 50 holds sled.lock, '
+    "and /proc's listing fails on process 49, which ended as it was listed, before it lists 50,",
+    () {
+      late String locks;
+      late String proc;
+      late Directory listing;
+
+      setUp(() async {
+        final scratch = await Directory.systemTemp.createTemp('holding.');
+        addTearDown(() => scratch.delete(recursive: true));
+        locks = (await Directory('${scratch.path}/locks').create()).path;
+        proc = '${scratch.path}/proc';
+        await Directory('$proc/50/fd').create(recursive: true);
+        await Link('$proc/50/fd/4').create('$locks/sled.lock');
+        listing = ListingAfterOneWent(
+          proc,
+          went: PathNotFoundException(
+            '$proc/49',
+            const OSError('No such file or directory', 2),
+            'Directory listing failed',
+          ),
+          after: [Directory('$proc/50')],
+        );
+      });
+
+      test(
+        'when the files held in its folder are asked, '
+        'then sled.lock is held by 50.',
+        () {
+          final outside = Zone.current;
+          final held = IOOverrides.runZoned(
+            () => ProcReader(proc: proc, pageSize: 4096).holding(locks),
+            createDirectory: (path) =>
+                path == proc ? listing : outside.run(() => Directory(path)),
+          );
+
+          expect(held, {
+            'sled.lock': [50],
+          });
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a /proc where process 50 holds sled.lock through descriptor 4, '
+    "and its descriptors' listing fails on descriptor 3, which closed as it was listed, before it lists 4,",
+    () {
+      late String locks;
+      late String proc;
+      late Directory listing;
+
+      setUp(() async {
+        final scratch = await Directory.systemTemp.createTemp('holding.');
+        addTearDown(() => scratch.delete(recursive: true));
+        locks = (await Directory('${scratch.path}/locks').create()).path;
+        proc = '${scratch.path}/proc';
+        await Directory('$proc/50/fd').create(recursive: true);
+        await Link('$proc/50/fd/4').create('$locks/sled.lock');
+        listing = ListingAfterOneWent(
+          '$proc/50/fd',
+          went: PathNotFoundException(
+            '$proc/50/fd/3',
+            const OSError('No such file or directory', 2),
+            'Directory listing failed',
+          ),
+          after: [Link('$proc/50/fd/4')],
+        );
+      });
+
+      test(
+        'when the files held in its folder are asked, '
+        'then sled.lock is held by 50.',
+        () {
+          final outside = Zone.current;
+          final held = IOOverrides.runZoned(
+            () => ProcReader(proc: proc, pageSize: 4096).holding(locks),
+            createDirectory: (path) => path == '$proc/50/fd'
+                ? listing
+                : outside.run(() => Directory(path)),
+          );
+
+          expect(held, {
+            'sled.lock': [50],
           });
         },
       );

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
+import '../machine/support/proc_listing.dart';
 import '../projects/support/folders.dart';
 import 'support/land_gates.dart';
 
@@ -38,13 +39,14 @@ void main() {
             .first;
         noted = '${await scratchFolder('land')}/check.pgid';
         await File(noted).writeAsString('$group\n');
-        proc = _ListingAfterAnEnded(
-          ended: PathNotFoundException(
+        proc = ListingAfterOneWent(
+          '/proc',
+          went: PathNotFoundException(
             '/proc/2147483647',
             const OSError('No such file or directory', 2),
             'Directory listing failed',
           ),
-          running: Directory('/proc/${runner.pid}'),
+          after: [Directory('/proc/${runner.pid}')],
         );
       });
 
@@ -65,40 +67,4 @@ void main() {
       );
     },
   );
-}
-
-/// `/proc` as its listing reads when a process ends while it's listed: the
-/// error of [ended]'s entry, then [running]'s.
-final class _ListingAfterAnEnded implements Directory {
-  _ListingAfterAnEnded({required this.ended, required this.running});
-
-  final FileSystemException ended;
-  final Directory running;
-
-  @override
-  String get path => '/proc';
-
-  @override
-  Future<bool> exists() async => true;
-
-  @override
-  Stream<FileSystemEntity> list({
-    bool recursive = false,
-    bool followLinks = true,
-  }) {
-    final listing = StreamController<FileSystemEntity>()
-      ..addError(ended)
-      ..add(running);
-    unawaited(listing.close());
-    return listing.stream;
-  }
-
-  @override
-  List<FileSystemEntity> listSync({
-    bool recursive = false,
-    bool followLinks = true,
-  }) => throw ended;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

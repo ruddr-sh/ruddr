@@ -114,7 +114,9 @@ abstract interface class SystemReader {
   /// The processes with a file open right in [folder], by that file's
   /// name, each lowest first, as `fuser` reads them: [folder] as named
   /// and as its links resolve. None where [folder] isn't there; a process
-  /// whose files can't be read, as one that ended meanwhile, holds none.
+  /// whose files can't be read, as one that ended meanwhile, holds none,
+  /// and one that ends as the processes are listed takes nothing from the
+  /// others' (S320).
   Map<String, List<int>> holding(String folder);
 
   /// The user the server runs as, by its id; null where it can't tell.
@@ -161,6 +163,40 @@ Future<List<int>?> pidsIn(String proc) async {
   }
   return listed ? pids : null;
 }
+
+/// What [folder] of `/proc` lists now, read at once (S320): `/proc`'s
+/// processes, a process's descriptors in its `fd`. One can go while the
+/// folder is listed, a process ending or a descriptor closing, and the
+/// kernel then names it with no type, which fails the look the listing
+/// takes at it ([pidsIn]); a listing at once stops there, with that
+/// entry's error, so the folder is listed again, the entry gone from it
+/// then, up to [_listings] times in all. Null when the folder can't be
+/// listed, as a process's that ended: the error names the folder itself
+/// then, with a trailing separator or not; or when an entry went in each
+/// of the listings.
+///
+/// Not [pidsIn]'s listing, which goes on past the entry: the server reads
+/// this one every few tenths of a second while a Codex session waits to
+/// come in, one for each process, and Dart's VM (3.12) crashes when an
+/// isolate is killed while one is pending, as `dart test` kills a test
+/// file's when it ends.
+List<FileSystemEntity>? _listedAtOnce(String folder) {
+  String bare(String path) => path.replaceFirst(RegExp(r'/+$'), '');
+  for (var listing = 1; ; listing++) {
+    try {
+      return Directory(folder).listSync(followLinks: false);
+    } on FileSystemException catch (error) {
+      if (bare(error.path ?? '') == bare(folder) || listing == _listings) {
+        return null;
+      }
+    }
+  }
+}
+
+/// How many times [_listedAtOnce] lists a folder whose entries go as it's
+/// listed: one goes in about one listing of `/proc` in a hundred beside
+/// processes starting and ending all the time (S320's probe).
+const _listings = 8;
 
 /// Linux's reader (S143), from [proc]: each process's `stat` and `statm`,
 /// and its command line from `cmdline` (S163), the CPUs' time from `stat`,
@@ -223,7 +259,9 @@ final class ProcReader implements SystemReader {
   List<String>? commandOf(int pid) => commandAt(proc, pid);
 
   /// Read from `<proc>/<pid>/fd`, each descriptor's link to what it has
-  /// open.
+  /// open, `/proc` and each `fd` as [_listedAtOnce] lists them: a process
+  /// that ends, or a descriptor that closes, as its folder is listed takes
+  /// nothing from the others (S320).
   @override
   Map<String, List<int>> holding(String folder) {
     final String resolved;
@@ -234,37 +272,27 @@ final class ProcReader implements SystemReader {
     }
     final folders = {folder, resolved};
     final held = <String, List<int>>{};
-    final List<FileSystemEntity> processes;
-    try {
-      processes = Directory(proc).listSync(followLinks: false);
-    } on FileSystemException {
-      return held;
-    }
-    for (final process in processes) {
+    for (final process in _listedAtOnce(proc) ?? const <FileSystemEntity>[]) {
       final name = process.path.substring(process.path.lastIndexOf('/') + 1);
       final pid = int.tryParse(name);
       if (pid == null) continue;
-      try {
-        final files = <String>{};
-        for (final fd in Directory(
-          '${process.path}/fd',
-        ).listSync(followLinks: false)) {
-          final String target;
-          try {
-            target = Link(fd.path).targetSync();
-          } on FileSystemException {
-            continue;
-          }
-          final at = target.lastIndexOf('/');
-          if (at > 0 && folders.contains(target.substring(0, at))) {
-            files.add(target.substring(at + 1));
-          }
+      final files = <String>{};
+      for (final fd
+          in _listedAtOnce('${process.path}/fd') ??
+              const <FileSystemEntity>[]) {
+        final String target;
+        try {
+          target = Link(fd.path).targetSync();
+        } on FileSystemException {
+          continue;
         }
-        for (final file in files) {
-          (held[file] ??= []).add(pid);
+        final at = target.lastIndexOf('/');
+        if (at > 0 && folders.contains(target.substring(0, at))) {
+          files.add(target.substring(at + 1));
         }
-      } on FileSystemException {
-        continue;
+      }
+      for (final file in files) {
+        (held[file] ??= []).add(pid);
       }
     }
     for (final pids in held.values) {
