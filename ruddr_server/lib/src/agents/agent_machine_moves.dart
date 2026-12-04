@@ -539,9 +539,13 @@ final class TerminalLost extends TerminalMove {
 /// hc's address for the launch of [attempt]: its answer, or its terminal
 /// of that attempt found once its answer was lost.
 final class Launched extends AttemptMove {
-  const Launched(super.attempt, this.terminal);
+  const Launched(super.attempt, this.terminal, {this.resumedAt});
 
   final String terminal;
+
+  /// Where the session's transcript ended as the launch resumed it (L274;
+  /// TerminalRec.resumedAt); null for one that resumed none.
+  final ({String path, int offset})? resumedAt;
 
   @override
   Cause get cause => const Cause(Asker.hc, 'launched');

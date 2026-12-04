@@ -429,7 +429,20 @@ final class AgentService {
   /// names its agent last ran with (§8.5, S48): read at each handover, and
   /// for a chat paused before the chat kept its launch's; without it, the
   /// labels alone are read, and such a chat resumes on your defaults.
-  Future<LaunchChoices> Function(int chatId)? launchInTranscript;
+  /// Given `after`, where its transcript ended as its launch resumed it,
+  /// only its lines from there name them (L274; TranscriptService
+  /// .launchIn).
+  Future<LaunchChoices> Function(
+    int chatId, {
+    ({String path, int offset})? after,
+  })?
+  launchInTranscript;
+
+  /// Chat `chatId`'s newest transcript and where it ends now (L274;
+  /// TranscriptService.endOf), read as a launch resumes its session, before
+  /// its agent writes a line: what it runs on is read from there on.
+  /// Without it, from the transcript's start.
+  Future<({String path, int offset})?> Function(int chatId)? transcriptEnd;
 
   /// Forgets chat `chatId`'s transcript of `session`, as Undo takes a
   /// fresh session's away (S101; TranscriptService.forgetSession). Set
@@ -4342,8 +4355,16 @@ final class AgentService {
   /// session's agent held out of the fleet while it loaded joins it now.
   /// Completes once its record heard all of it, as its launch's caller
   /// reads it then.
-  Future<void> _joinedAs(int chatId, int attempt, HcTerminal terminal) async {
-    await _moves.ask(chatId, m.Launched(attempt, terminal.address));
+  Future<void> _joinedAs(
+    int chatId,
+    int attempt,
+    HcTerminal terminal, {
+    ({String path, int offset})? resumedAt,
+  }) async {
+    await _moves.ask(
+      chatId,
+      m.Launched(attempt, terminal.address, resumedAt: resumedAt),
+    );
     _loading.remove(chatId);
     final now = gateway.terminals[terminal.address] ?? terminal;
     if (!_views.containsKey(now.address)) _update(now);
@@ -7209,12 +7230,14 @@ final class AgentService {
             '${lists?.models.join(', ') ?? 'none listed'}',
       );
     }
-    if (!lists.efforts.contains(effort)) {
+    // The model's own efforts, as its agent lists them (L274).
+    final efforts = models?.effortsOf(kind, model) ?? lists.efforts;
+    if (!efforts.contains(effort)) {
       throw AgentException(
         kind: AgentErrorKind.invalid,
         message:
             '$effort isn\'t one of ${kind.name}\'s efforts: '
-            '${lists.efforts.isEmpty ? 'none listed' : lists.efforts.join(', ')}',
+            '${efforts.isEmpty ? 'none listed' : efforts.join(', ')}',
       );
     }
     // While a pick goes in, what the session names is about to change: the
@@ -8458,7 +8481,12 @@ final class AgentService {
     LaunchChoices read = (model: null, effort: null, permissionMode: null);
     if (launchInTranscript case final named?) {
       try {
-        read = await named(chatId);
+        // From where its launch resumed its session's transcript (L274).
+        final record = _moves.recordOf(chatId);
+        read = await named(
+          chatId,
+          after: (record?.liveTerminal ?? record?.latestTerminal)?.resumedAt,
+        );
       } on Object catch (error) {
         _log(
           'could not read chat $chatId\'s choices from its transcript: '
@@ -8857,6 +8885,11 @@ final class AgentService {
       hooksSettings: leaving.hooksSettings,
       cliVersion: installedVersion?.call(chat.agentKind),
     );
+    // Where its session's transcript ends before its agent writes a line:
+    // what it runs on is read from there on (L274).
+    final resumedAt = session == null
+        ? null
+        : await transcriptEnd?.call(chatId);
     _log(
       fresh
           ? 'starting chat $chatId fresh'
@@ -8929,7 +8962,7 @@ final class AgentService {
       }
       return;
     }
-    await _joinedAs(chatId, attempt, terminal);
+    await _joinedAs(chatId, attempt, terminal, resumedAt: resumedAt);
     // It runs on your pick from here (S85).
     if (pick != null) {
       await _recordPick(chatId, (model: pick.model, effort: pick.effort));

@@ -37,13 +37,13 @@ void main() {
             final read = world.agents.launchInTranscript!;
             final reading = Completer<void>();
             var first = true;
-            world.agents.launchInTranscript = (chatId) async {
+            world.agents.launchInTranscript = (chatId, {after}) async {
               if (first) {
                 first = false;
                 reading.complete();
                 await release.future;
               }
-              return read(chatId);
+              return read(chatId, after: after);
             };
             addTearDown(() {
               if (!release.isCompleted) release.complete();

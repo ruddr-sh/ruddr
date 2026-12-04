@@ -148,7 +148,7 @@ Future<void> _throughProxy(
     await probe.send(terminal, 'Reply with one word: first.');
     await probe.rested(terminal, since: turn);
     final transcript = (await until(
-      () => probe.labelOf(terminal, 'ruddr.transcript'),
+      () => probe.transcriptOf(terminal),
       'its transcript',
     ));
     await proxy.close();

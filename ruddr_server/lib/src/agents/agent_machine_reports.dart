@@ -782,16 +782,30 @@ abstract final class _Reports {
   static _Found _launched(AgentRecord record, Launched move) {
     final live = record.liveTerminal;
     // Its terminal joined, or ended before hc's answer came, as its
-    // attempt's end kept it.
-    if ((live ?? record.latestTerminal)?.address == move.terminal) {
-      return const _NotFound('its terminal already');
+    // attempt's end kept it: where its launch found its session's
+    // transcript ending is its own all the same (L274), as hc's word of
+    // its terminal may come before the launch's answer.
+    if (live ?? record.latestTerminal case final t?
+        when t.address == move.terminal) {
+      return switch (move.resumedAt) {
+        final resumedAt? when t.resumedAt == null => _Own(
+          [t],
+          (_) => [t.copyWith(resumedAt: resumedAt)],
+        ),
+        _ => const _NotFound('its terminal already'),
+      };
     }
     final launch = record.launchOf(move.attempt);
     if (live == null && launch != null && _gaveUp(record, launch)) {
       return _Own(
         [launch],
         (o) => [
-          _Handle.launched(launch.copyWith(over: false), move.terminal, o),
+          _Handle.launched(
+            launch.copyWith(over: false),
+            move.terminal,
+            o,
+            resumedAt: move.resumedAt,
+          ),
         ],
       );
     }
@@ -807,7 +821,12 @@ abstract final class _Reports {
     if (launch == null || !launch.waits || live != null) {
       return _Untracked(move.terminal);
     }
-    return _Own([launch], (o) => [_Handle.launched(launch, move.terminal, o)]);
+    return _Own(
+      [launch],
+      (o) => [
+        _Handle.launched(launch, move.terminal, o, resumedAt: move.resumedAt),
+      ],
+    );
   }
 
   /// Whether [launch] is the first, whose answer was lost and whose wait
@@ -1274,13 +1293,19 @@ abstract final class _Handle {
 
   /// hc's answer: its terminal [address] opens, on the session it had as
   /// its move sent it; the first launch waits for its agent's first report.
-  static LaunchRec launched(LaunchRec launch, String address, _Opens opens) {
+  static LaunchRec launched(
+    LaunchRec launch,
+    String address,
+    _Opens opens, {
+    ({String path, int offset})? resumedAt,
+  }) {
     opens.open(
       TerminalRec(
         opens.id(),
         address: address,
         label: launch.attempt,
         session: launch.session,
+        resumedAt: resumedAt,
       ),
     );
     return launch.copyWith(

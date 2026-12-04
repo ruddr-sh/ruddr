@@ -1,0 +1,8 @@
+### A model an agent lists (L274; other-agents.md, *Models from the
+### agent*): its name, as a chat's card shows it and a pick names it, and
+### the efforts it takes, in its agent's order, none for a model that takes
+### none, as Claude's Haiku 4.5.
+class: ListedAgentModel
+fields:
+  name: String
+  efforts: List<String>

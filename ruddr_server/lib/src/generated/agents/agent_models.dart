@@ -13,18 +13,22 @@
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agent_kind.dart' as _i36msw6e;
+import '../agents/listed_agent_model.dart' as _i16fh2sw;
 import '../agents/runs_on.dart' as _iqoq7scq;
 
 /// An agent's models and efforts, as a chat's card lists them to pick
-/// (picker.md, The lists; S85's agents.models): the server's settings'
-/// (config/models.yaml), in their order, each model by its name, then
-/// any model a role's file names that none of them is, by that name.
+/// (picker.md, The lists; S85's agents.models): its main models, the
+/// tabs, models.yaml's, in its order and by its names, those its agent
+/// still lists where its list was read (L274), then any model a role's
+/// file names that none of them is, by that name; and the efforts they
+/// take, together.
 abstract class AgentModels
     implements _is.SerializableModel, _is.ProtocolSerialization {
   AgentModels._({
     required this.agent,
     required this.models,
     required this.efforts,
+    this.listed,
     this.own,
   });
 
@@ -32,6 +36,7 @@ abstract class AgentModels
     required _i36msw6e.AgentKind agent,
     required List<String> models,
     required List<String> efforts,
+    List<_i16fh2sw.ListedAgentModel>? listed,
     _iqoq7scq.RunsOn? own,
   }) = _AgentModelsImpl;
 
@@ -46,6 +51,11 @@ abstract class AgentModels
       efforts: _i9eg9cwp.Protocol().deserialize<List<String>>(
         jsonSerialization['efforts'],
       ),
+      listed: jsonSerialization['listed'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_i16fh2sw.ListedAgentModel>>(
+              jsonSerialization['listed'],
+            ),
       own: jsonSerialization['own'] == null
           ? null
           : _i9eg9cwp.Protocol().deserialize<_iqoq7scq.RunsOn>(
@@ -59,6 +69,13 @@ abstract class AgentModels
   List<String> models;
 
   List<String> efforts;
+
+  /// Every model the agent lists (L274; other-agents.md, *Models from the
+  /// agent*), in its order, each by its name, models.yaml's where it
+  /// renames it, with its own efforts, those models.yaml hides left out:
+  /// the tabs among them, and the rest for ⋯. Null while its list was
+  /// never read.
+  List<_i16fh2sw.ListedAgentModel>? listed;
 
   /// The agent's own default (S98; picker.md, A new chat, p2): what a
   /// session started with no model or effort named runs on, its model by
@@ -74,6 +91,8 @@ abstract class AgentModels
     _i36msw6e.AgentKind? agent,
     List<String>? models,
     List<String>? efforts,
+    List<_i16fh2sw.ListedAgentModel>? listed =
+        const _is.$UndefinedList<_i16fh2sw.ListedAgentModel>(),
     _iqoq7scq.RunsOn? own = const _UndefinedAgentModels$own(),
   });
   @override
@@ -83,6 +102,8 @@ abstract class AgentModels
       'agent': agent.toJson(),
       'models': models.toJson(),
       'efforts': efforts.toJson(),
+      if (listed != null)
+        'listed': listed?.toJson(valueToJson: (v) => v.toJson()),
       if (own != null) 'own': own?.toJson(),
     };
   }
@@ -94,6 +115,8 @@ abstract class AgentModels
       'agent': agent.toJson(),
       'models': models.toJson(),
       'efforts': efforts.toJson(),
+      if (listed != null)
+        'listed': listed?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (own != null) 'own': own?.toJsonForProtocol(),
     };
   }
@@ -114,11 +137,13 @@ class _AgentModelsImpl extends AgentModels {
     required _i36msw6e.AgentKind agent,
     required List<String> models,
     required List<String> efforts,
+    List<_i16fh2sw.ListedAgentModel>? listed,
     _iqoq7scq.RunsOn? own,
   }) : super._(
          agent: agent,
          models: models,
          efforts: efforts,
+         listed: listed,
          own: own,
        );
 
@@ -130,12 +155,17 @@ class _AgentModelsImpl extends AgentModels {
     _i36msw6e.AgentKind? agent,
     List<String>? models,
     List<String>? efforts,
+    List<_i16fh2sw.ListedAgentModel>? listed =
+        const _is.$UndefinedList<_i16fh2sw.ListedAgentModel>(),
     _iqoq7scq.RunsOn? own = const _UndefinedAgentModels$own(),
   }) {
     return AgentModels(
       agent: agent ?? this.agent,
       models: models ?? this.models.map((e0) => e0).toList(),
       efforts: efforts ?? this.efforts.map((e0) => e0).toList(),
+      listed: listed is _is.UndefinedSentinel
+          ? this.listed?.map((e0) => e0.copyWith()).toList()
+          : listed,
       own: own is _is.UndefinedSentinel ? this.own?.copyWith() : own,
     );
   }

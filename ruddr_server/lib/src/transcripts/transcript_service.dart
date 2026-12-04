@@ -311,14 +311,39 @@ final class TranscriptService {
 
   /// The model, effort and permission mode chat [chatId]'s newest
   /// transcript names its agent last ran with (§8.5, S48; launchNamedIn).
-  /// Nones for a chat with no transcript, or one that names none.
-  Future<LaunchChoices> launchIn(int chatId) async {
+  /// Nones for a chat with no transcript, or one that names none. Given
+  /// [after], where a transcript ended as its agent's launch resumed it
+  /// (L274; [endOf]), that transcript names them only from there; a newer
+  /// one, as a fresh session's, names them from its start.
+  Future<LaunchChoices> launchIn(
+    int chatId, {
+    ({String path, int offset})? after,
+  }) async {
     final chat = chatOf(chatId);
     final transcripts = await transcriptsOf(chatId);
     if (chat == null || transcripts.isEmpty) {
       return (model: null, effort: null, permissionMode: null);
     }
-    return launchNamedIn(chat.agentKind, transcripts.last.path);
+    final path = transcripts.last.path;
+    return launchNamedIn(
+      chat.agentKind,
+      path,
+      from: after != null && after.path == path ? after.offset : 0,
+    );
+  }
+
+  /// Chat [chatId]'s newest transcript and where it ends now, as a launch
+  /// that resumes its session finds it before its agent writes a line
+  /// (L274; [launchIn]'s `after`); null for a chat with none.
+  Future<({String path, int offset})?> endOf(int chatId) async {
+    final transcripts = await transcriptsOf(chatId);
+    if (transcripts.isEmpty) return null;
+    final path = transcripts.last.path;
+    try {
+      return (path: path, offset: await File(path).length());
+    } on FileSystemException {
+      return null;
+    }
   }
 
   /// The version of Claude Code or Codex chat [chatId]'s newest transcript

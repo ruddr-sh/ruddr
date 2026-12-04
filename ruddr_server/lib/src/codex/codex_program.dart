@@ -26,6 +26,8 @@ import 'codex_settings.dart';
 import 'codex_shortcuts.dart';
 import 'codex_usage.dart';
 import 'codex_thread_names.dart';
+import 'codex_models.dart';
+import '../agents/model_part.dart';
 
 /// Codex behind the agents' contract (S180; other-agents.md, What each
 /// agent offers): its folder's pieces, as they ran before the contract.
@@ -262,6 +264,9 @@ final class CodexProgram extends AgentProgram {
   ];
 
   // 7. Its models and their efforts.
+
+  @override
+  ModelPart get models => const CodexModels();
 
   @override
   AgentSettings settingsIn(

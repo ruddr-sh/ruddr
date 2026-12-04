@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:ruddr_server/src/agents/agent_programs.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 
 import '../../test/contract/support/kit.dart';
@@ -194,7 +195,18 @@ Future<List<String>> intoKit(
   ]) {
     final file = File('$raw/accounts/$from.jsonl');
     if (file.existsSync()) {
-      await write(to, recording.conversation(file.readAsStringSync(), hides));
+      await write(
+        to,
+        recording.conversation(
+          file.readAsStringSync(),
+          hides,
+          // A models list its program prints as text keeps each line
+          // (L274): its reader reads them.
+          printed:
+              from == 'models' &&
+              !(programOf(kind)?.models?.speaksJson ?? true),
+        ),
+      );
     }
   }
 

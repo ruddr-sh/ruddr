@@ -101,7 +101,11 @@ String _lines(String text, String Function(String line) each) => [
 
 /// A conversation's lines, each answer as its readers read it, its
 /// windows made up from the first figure on.
-String conversation(String text, Map<String, String> hides) {
+String conversation(
+  String text,
+  Map<String, String> hides, {
+  bool printed = false,
+}) {
   _madeUp = 0;
   // What each request asked, by its id: Claude's control request's subtype,
   // Codex's method.
@@ -148,8 +152,9 @@ String conversation(String text, Map<String, String> hides) {
       try {
         message = jsonDecode(said);
       } on FormatException {
-        // A line of no JSON, as a login shell's profile prints.
-        return jsonEncode({'out': ''});
+        // A line of no JSON, as a login shell's profile prints; [printed]'s
+        // each a line of the list its program prints, kept (L274).
+        return jsonEncode({'out': printed ? hidden(said, hides) : ''});
       }
       return jsonEncode({
         'out': hidden(
@@ -197,6 +202,8 @@ Object? answer(
                   if (model is Map)
                     {
                       'value': model['value'],
+                      // The model its alias names (L274).
+                      'resolvedModel': ?model['resolvedModel'],
                       'displayName': model['displayName'],
                       'supportsEffort': model['supportsEffort'],
                       'supportedEffortLevels': model['supportedEffortLevels'],
@@ -247,6 +254,7 @@ Object? answer(
           'rateLimitResetCredits': {'availableCount': count},
       },
       ('model/list', final Map result) => {
+        'nextCursor': ?result['nextCursor'],
         'data': [
           for (final model in (result['data'] as List? ?? const []))
             if (model is Map)

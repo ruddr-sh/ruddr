@@ -94,6 +94,7 @@ import 'src/units/unit_files.dart';
 import 'src/units/units.dart';
 import 'src/units/wakes.dart';
 import 'src/machine/late_start.dart';
+import 'src/agents/model_reads.dart';
 
 /// Builds the server and starts it on the loopback only, then follows hc.
 ///
@@ -279,10 +280,25 @@ Future<Serverpod> run(List<String> args) async {
     withSession: withSession,
     log: (message) => stderr.writeln('models: $message'),
   );
+  // Each agent's own models, each with its efforts, asked through its own
+  // CLI, as the machine runs it, at the start and as its version moves
+  // (L274), the last list kept for a start with it unreachable.
+  final modelReads = ModelReads(
+    programs: {
+      for (final program in agentPrograms)
+        if (program.models != null)
+          if (thisMachine.commandOf(program) case final command?)
+            program.kind: [...thisMachine.loginShell.exec, command],
+    },
+    keptAt: '${pod.serverDirectory.path}/models.json',
+    log: (message) => stderr.writeln('models: $message'),
+  );
+  pod.experimental.shutdownTasks.addTask('Models', modelReads.close);
   final models = RuddrServices.models = ModelLists(
     path: '${pod.serverDirectory.path}/config/models.yaml',
     roles: roles,
     own: own,
+    reads: modelReads,
     log: (message) => stderr.writeln('models: $message'),
   );
   // The titles the agents keep beside their sessions (S197), Codex's
@@ -311,6 +327,9 @@ Future<Serverpod> run(List<String> args) async {
     log: (message) => stderr.writeln('versions: $message'),
   );
   pod.experimental.shutdownTasks.addTask('Versions', versions.close);
+  // Each agent's models, read as its version is first found and each time
+  // it moves (L274), in the background: the versions' reads go on.
+  modelReads.follow(versions);
   // The WSL distro the server runs in, found once (S141): the machine's
   // loop finds WSL's disk image by it, Files and the reviews name it for
   // Open in VS Code (S184), Machine names it for the Windows app's Start the
@@ -697,6 +716,7 @@ Future<Serverpod> run(List<String> args) async {
   // What a chat's agent last ran with, read at each handover (S48), and for
   // a chat paused before it kept its launch's: its resume passes it.
   agents.launchInTranscript = transcripts.launchIn;
+  agents.transcriptEnd = transcripts.endOf;
   // Each launch labels its terminal with the version it runs (S147).
   agents.installedVersion = versions.installed;
   // A box's skills and commands, each agent asked headless through its own

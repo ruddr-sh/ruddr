@@ -407,6 +407,86 @@ int? refusedStatus(Iterable<String> lines) {
   return (windows: windows, resetsLeft: resetsLeft);
 }
 
+/// The efforts a slug's suffix names, in their order, as a printed models
+/// list's slugs carry them.
+const _slugEfforts = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
+
+/// What a models list's conversation [lines] answered (L274): each model
+/// by its id, in the order it first comes, with the efforts it takes, in
+/// the order the answer gives them. Claude's initialize answer names each
+/// by its `resolvedModel`, else its `value`, and its
+/// `supportedEffortLevels`; Codex's `model/list` each by its `model`, else
+/// its `id`, and its `supportedReasoningEfforts`; a list printed as text,
+/// a line each, `<slug> - <name>` or `<slug>\t<name>`, each slug its
+/// model's at the effort its suffix names, before a fast one's `-fast`,
+/// those efforts in their scale's order. A model is held once, the first
+/// kept.
+List<(String, List<String>)> modelsAnswered(Iterable<String> lines) {
+  final models = <String, List<String>>{};
+  final slugs = <String, Set<String>>{};
+  for (final line in lines) {
+    final out = switch (_object(line)) {
+      {'out': final String out} => out,
+      _ => null,
+    };
+    if (out == null) continue;
+    switch (_object(out)) {
+      case {
+        'response': {'response': {'models': final List listed}},
+      }:
+        for (final model in listed.whereType<Map>()) {
+          final id = (model['resolvedModel'] ?? model['value']) as String?;
+          if (id == null) continue;
+          models.putIfAbsent(
+            id,
+            () => [
+              for (final effort
+                  in (model['supportedEffortLevels'] as List?) ?? const [])
+                '$effort',
+            ],
+          );
+        }
+      case {'result': {'data': final List listed}}:
+        for (final model in listed.whereType<Map>()) {
+          final id = (model['model'] ?? model['id']) as String?;
+          if (id == null) continue;
+          models.putIfAbsent(
+            id,
+            () => [
+              for (final effort
+                  in (model['supportedReasoningEfforts'] as List?) ?? const [])
+                if (effort case {'reasoningEffort': final String effort})
+                  effort,
+            ],
+          );
+        }
+      case null:
+        final slug = RegExp(r'^(\S+)(?: - |\t)\S').firstMatch(out)?[1];
+        if (slug == null) continue;
+        final fast = slug.endsWith('-fast');
+        final base = fast ? slug.substring(0, slug.length - 5) : slug;
+        final cut = base.lastIndexOf('-');
+        final suffix = cut > 0 ? base.substring(cut + 1) : null;
+        final effort = _slugEfforts.contains(suffix) ? suffix : null;
+        final model = effort == null
+            ? slug
+            : '${base.substring(0, cut)}${fast ? '-fast' : ''}';
+        (slugs[model] ??= {}).addAll([?effort]);
+    }
+  }
+  return [
+    for (final MapEntry(:key, :value) in models.entries) (key, value),
+    for (final MapEntry(:key, :value) in slugs.entries)
+      (
+        key,
+        [
+          for (final effort in _slugEfforts)
+            if (value.contains(effort)) effort,
+        ],
+      ),
+  ];
+}
+
 Map<String, Object?>? _object(String line) {
   try {
     return switch (jsonDecode(line)) {

@@ -362,12 +362,15 @@ void main() {
                 addTearDown(() {
                   if (!returns.isCompleted) returns.complete();
                 });
-                world.chats.agents.launchInTranscript = (chatId) async {
+                world
+                    .chats
+                    .agents
+                    .launchInTranscript = (chatId, {after}) async {
                   if (chatId == lost.chatId) {
                     if (!reading.isCompleted) reading.complete();
                     await returns.future;
                   }
-                  return world.chats.transcripts.launchIn(chatId);
+                  return world.chats.transcripts.launchIn(chatId, after: after);
                 };
                 await until(() => core.subscribers.isNotEmpty);
                 core.holdSubscribeReply = false;

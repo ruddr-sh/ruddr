@@ -2,6 +2,7 @@ import 'package:meta/meta.dart';
 
 import '../generated/protocol.dart';
 import '../machine/provider_accounts.dart' show AccountPart;
+import 'model_part.dart';
 import '../machine/system_reader.dart';
 import '../machine/usage_reading.dart';
 import '../transcripts/adapter.dart';
@@ -375,6 +376,12 @@ abstract base class AgentProgram {
   QueuePull? get queuePull => null;
 
   // 7. Its models and their efforts.
+
+  /// How it's asked for its models, each with its own efforts (L274;
+  /// other-agents.md, *Models from the agent*): its own program, headless;
+  /// null for an agent whose list isn't read, which models.yaml's alone
+  /// give.
+  ModelPart? get models => null;
 
   /// Its own settings under its [home], read only (S98, §22): what they
   /// name of its own default, and the context window they give a model.

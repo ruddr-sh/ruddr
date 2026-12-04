@@ -1,0 +1,194 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import '../generated/protocol.dart';
+import '../machine/provider_accounts.dart';
+import 'agent_programs.dart';
+import 'agent_versions.dart';
+import 'model_part.dart';
+
+/// Each agent's models as the agent itself lists them (L274;
+/// other-agents.md, *Models from the agent*): asked headless through its
+/// program's part ([AgentProgram.models]), at the server's start and again
+/// when its installed version moves (AgentVersions.whenFound), each model
+/// with its own efforts.
+///
+/// The last list each agent gave is kept in [keptAt], a file in the
+/// server's folder, so a start with the agent unreachable has it: a read
+/// that fails keeps it, and is logged. A talk is the agent's program run
+/// once for its answer, failed once [wait] has passed, then told to end and
+/// stopped if it doesn't ([talkWith]).
+final class ModelReads {
+  /// Asks each agent through [programs], the command line of its CLI, as
+  /// the machine runs it, before its part's flags.
+  ModelReads({
+    this.programs = const {},
+    this.keptAt,
+    this.wait = const Duration(seconds: 30),
+    Directory? under,
+    void Function(String message)? log,
+  }) : under = under ?? Directory.systemTemp,
+       _log = log ?? ((_) {});
+
+  /// Each agent's CLI's command line, by its kind; none asks none.
+  final Map<AgentKind, List<String>> programs;
+
+  /// Where the last list each agent gave is kept; none kept without.
+  final String? keptAt;
+
+  /// How long an agent may take to answer.
+  final Duration wait;
+
+  /// Where the reads' own folder is made, for what a talk writes of its
+  /// own.
+  final Directory under;
+
+  final void Function(String message) _log;
+
+  /// Each agent's last list, by its kind, read from [keptAt] at first use.
+  Map<AgentKind, List<ReadModel>>? _lists;
+
+  /// Each read under way, by its agent.
+  final _reading = <AgentKind, Future<List<ReadModel>?>>{};
+
+  /// Each read asked for while one of its agent's was under way, by its
+  /// agent: it starts once that one ends.
+  final _next = <AgentKind, Future<List<ReadModel>?>>{};
+
+  Future<Directory>? _folder;
+  var _closed = false;
+
+  /// [kind]'s models as its agent last listed them; null while it never
+  /// did.
+  List<ReadModel>? of(AgentKind kind) => _kept[kind];
+
+  /// Asks [kind]'s agent for its models now, and keeps its answer; the
+  /// list it keeps then, the last one when this read fails, null for none.
+  /// Asked while a read of it is under way, as its version moves during
+  /// one, it reads again once that one ends, every ask meanwhile sharing
+  /// that next read.
+  Future<List<ReadModel>?> read(AgentKind kind) {
+    if (_reading[kind] case final under?) {
+      return _next[kind] ??= under.then((_) {
+        _next.remove(kind);
+        return read(kind);
+      });
+    }
+    return _reading[kind] = _read(kind).whenComplete(() {
+      _reading.remove(kind);
+    });
+  }
+
+  /// Reads each agent's models as [versions] first finds its installed
+  /// version, at the server's start, and again each time it moves, in the
+  /// background: the versions' reads go on. Returns how to stop.
+  void Function() follow(AgentVersions versions) =>
+      versions.whenFound((kind) async => unawaited(read(kind)));
+
+  /// Ends the reads under way and removes the reads' folder; a read after
+  /// it reads nothing.
+  Future<void> close() async {
+    _closed = true;
+    await Future.wait([..._reading.values, ..._next.values]);
+    final made = _folder;
+    _folder = null;
+    if (made == null) return;
+    try {
+      final folder = await made;
+      if (await folder.exists()) await folder.delete(recursive: true);
+    } on FileSystemException catch (error) {
+      _log('the models\' folder: ${error.message}');
+    }
+  }
+
+  Future<List<ReadModel>?> _read(AgentKind kind) async {
+    final program = programOf(kind);
+    final part = program?.models;
+    final command = programs[kind];
+    if (program == null || part == null || command == null || _closed) {
+      return of(kind);
+    }
+    try {
+      final folder = await (_folder ??= under.createTemp('ruddr-models.'));
+      final models = await talkWith(
+        [...command, ...part.flags],
+        program.name,
+        part.read,
+        folder: folder.path,
+        wait: wait,
+      );
+      _kept[kind] = models;
+      await _keep();
+      return models;
+    } on AccountException catch (error) {
+      _log('${program.name}\'s models: ${error.message}');
+    } on FileSystemException catch (error) {
+      _log('${program.name}\'s models: ${error.message}');
+    }
+    return of(kind);
+  }
+
+  /// The lists kept, read from [keptAt] at first use: a file that is
+  /// missing or isn't the lists gives none, logged.
+  Map<AgentKind, List<ReadModel>> get _kept => _lists ??= _load();
+
+  Map<AgentKind, List<ReadModel>> _load() {
+    final path = keptAt;
+    if (path == null) return {};
+    final file = File(path);
+    if (!file.existsSync()) return {};
+    try {
+      return keptModelsOf(file.readAsStringSync());
+    } on Object catch (error) {
+      _log('no models kept: $path: $error');
+      return {};
+    }
+  }
+
+  /// Writes the lists kept to [keptAt], whole, through a file beside it,
+  /// so a read of it never finds half.
+  Future<void> _keep() async {
+    final path = keptAt;
+    if (path == null) return;
+    final beside = File('$path.new');
+    await beside.parent.create(recursive: true);
+    await beside.writeAsString(keptModelsText(_kept));
+    await beside.rename(path);
+  }
+}
+
+/// [lists] as [ModelReads.keptAt] keeps them: JSON, per agent by its name,
+/// each model's id, name and efforts, in order.
+String keptModelsText(Map<AgentKind, List<ReadModel>> lists) =>
+    const JsonEncoder.withIndent('  ').convert({
+      for (final MapEntry(key: kind, value: models) in lists.entries)
+        kind.name: [
+          for (final (:id, :name, :efforts) in models)
+            {'id': id, 'name': name, 'efforts': efforts},
+        ],
+    });
+
+/// The lists [text] keeps ([keptModelsText]); an agent or a model it can't
+/// read left out.
+///
+/// Throws [FormatException] for a text that isn't JSON.
+Map<AgentKind, List<ReadModel>> keptModelsOf(String text) => {
+  if (jsonDecode(text) case final Map<String, Object?> kept)
+    for (final MapEntry(:key, :value) in kept.entries)
+      if (programNamed(key)?.kind case final kind?)
+        if (value is List)
+          kind: [
+            for (final model in value)
+              if (model case {
+                'id': final String id,
+                'name': final String name,
+                'efforts': final List<Object?> efforts,
+              })
+                (
+                  id: id,
+                  name: name,
+                  efforts: efforts.whereType<String>().toList(),
+                ),
+          ],
+};

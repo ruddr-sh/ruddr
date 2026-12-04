@@ -155,6 +155,34 @@ final class ProbeCore {
   Future<String?> labelOf(String terminal, String key) async =>
       (await labels(terminal))[key] as String?;
 
+  /// The transcript [terminal]'s agent writes, as its labels name it: its
+  /// `ruddr.transcript`, which Cursor's launch labels itself; else the one
+  /// its session-start hook tells of, `ruddr.s.<session>` for the session
+  /// `ruddr.started` names, whose input's `transcript_path` names it, as
+  /// Claude's, Codex's and Antigravity's hooks label it for the server to
+  /// read since S268, and no server reads in a live run. Null for none yet.
+  Future<String?> transcriptOf(String terminal) async {
+    final labelled = await labels(terminal);
+    if (labelled['ruddr.transcript'] case final String path) return path;
+    if (labelled['ruddr.started'] case final String session) {
+      if (labelled['ruddr.s.$session'] case final String told) {
+        if (jsonDecode(told) case {'transcript_path': final String path}) {
+          return path;
+        }
+      }
+    }
+    return null;
+  }
+
+  /// The session [terminal]'s agent runs, as its labels name it: its
+  /// `ruddr.session`, which Cursor's launch labels itself; else the one its
+  /// session-start hook tells started last, `ruddr.started` (S268), which
+  /// no server reads into `ruddr.session` in a live run. Null for none yet.
+  Future<String?> sessionOf(String terminal) async {
+    final labelled = await labels(terminal);
+    return (labelled['ruddr.session'] ?? labelled['ruddr.started']) as String?;
+  }
+
   /// The turns hc counted of [terminal]'s agent.
   Future<int> turnOf(String terminal) async =>
       ((await get(terminal))['turn'] as int?) ?? 0;
@@ -212,9 +240,21 @@ final class ProbeCore {
   /// nothing typed (S189). A folder's trust it asks on the way is allowed
   /// as Ruddr allows Claude's own dialog, by the option its screen shows
   /// (ClaudeDialog), never by where its cursor rests: 2.1.332's rests on
-  /// "No, exit" (S234). A screen that shows no option to allow takes no
-  /// key.
-  Future<void> settle(String terminal) => until<bool>(() async {
+  /// "No, exit" (S234); Antigravity's, whose options aren't numbered, by
+  /// its "Yes" line ([trustKeysOn]). A screen that shows no option to
+  /// allow takes no key.
+  Future<void> settle(String terminal) async {
+    try {
+      await _settle(terminal);
+    } on StateError catch (error) {
+      // What its screen showed instead, for a run that failed on it.
+      throw StateError(
+        '${error.message}; its screen:\n${await screenText(terminal)}',
+      );
+    }
+  }
+
+  Future<void> _settle(String terminal) => until<bool>(() async {
     final state = await stateOf(terminal);
     if (state == 'idle' || state == 'done') {
       final turn = await turnOf(terminal);
@@ -227,13 +267,37 @@ final class ProbeCore {
     }
     final screen = await screenText(terminal);
     if (screen.contains('trust')) {
-      if (const ClaudeDialog().keysOn(screen, allow: true) case final allow?) {
+      if (const ClaudeDialog().keysOn(screen, allow: true) ??
+              trustKeysOn(screen)
+          case final allow?) {
         await keys(terminal, allow);
         await Future<void>.delayed(const Duration(seconds: 2));
       }
     }
     return null;
   }, 'its rest');
+
+  /// The keys that choose "Yes" in a trust dialog whose options aren't
+  /// numbered, as Antigravity 1.5.22's, which asks of a folder it trusts
+  /// no parent of (L274's probe): its options a line each, the one the
+  /// cursor rests on marked `>`, chosen by moving to it from there and
+  /// Enter; null where it shows none.
+  static List<String>? trustKeysOn(String screen) {
+    final option = RegExp(r'^\s*(>)?\s*(Yes|No)\b');
+    final options = [
+      for (final line in screen.split('\n'))
+        if (option.firstMatch(line) case final match?)
+          (focused: match[1] != null, yes: match[2] == 'Yes'),
+    ];
+    final at = options.indexWhere((each) => each.focused);
+    final yes = options.indexWhere((each) => each.yes);
+    if (at < 0 || yes < 0) return null;
+    return [
+      for (var i = at; i < yes; i++) 'down',
+      for (var i = yes; i < at; i++) 'up',
+      'enter',
+    ];
+  }
 
   /// Until [terminal]'s agent worked and rests again: past turn [since]
   /// when given; allowing what it asks meanwhile when [allow], as you

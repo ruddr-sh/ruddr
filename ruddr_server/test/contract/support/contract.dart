@@ -8,6 +8,8 @@ import 'package:ruddr_server/src/agents/left_out.dart';
 import 'package:ruddr_server/src/agents/limit_questions.dart';
 import 'package:ruddr_server/src/agents/message_chips.dart';
 import 'package:ruddr_server/src/agents/model_lists.dart';
+import 'package:ruddr_server/src/agents/model_part.dart';
+import 'package:ruddr_server/src/agents/model_reads.dart';
 import 'package:ruddr_server/src/agents/shortcut_lists.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/picks.dart' show asksToSwitch;
@@ -35,11 +37,6 @@ import '../../team/support/team_support.dart' show Teammate;
 import '../../transcripts/support/fixtures.dart' show scratchFolder;
 import 'kit.dart';
 import 'player.dart';
-
-/// Why the models check is skipped for every agent: the gap is Ruddr's, not
-/// the agent's, and the models unit turns the check on (S179).
-const modelsGap =
-    'Ruddr reads no models list from the agent yet (Models from the agent)';
 
 /// The first bytes of a PNG: what the server knows one by.
 final _png = ByteData.sublistView(
@@ -78,8 +75,22 @@ void contract(Kit kit) {
       if (entry case ItemEntry(:final item) when item.kind == kind) item,
   ];
 
-  /// The model lists the server reads, its own config's.
-  ModelLists models() => ModelLists(path: 'config/models.yaml');
+  /// The agent's models as the server reads them from its recorded list
+  /// (L274), once the suite's first setup has read it; none for a kit that
+  /// holds no list.
+  final reads = kit.skipOf('models') == null
+      ? ModelReads(programs: {kit.kind: player.programTaking('models.jsonl')})
+      : null;
+  setUpAll(() async {
+    await reads?.read(kit.kind);
+  });
+  tearDownAll(() async {
+    await reads?.close();
+  });
+
+  /// The model lists the server reads: its own config's, and the agent's
+  /// own list, as recorded.
+  ModelLists models() => ModelLists(path: 'config/models.yaml', reads: reads);
 
   /// Whether the agent blocks while it asks your permission, as Claude does,
   /// rather than working on while its hook waits, as Codex does
@@ -208,9 +219,32 @@ void contract(Kit kit) {
   test(
     'Given the agent\'s recorded models list, '
     'when the server reads it, '
-    'then its models read.',
-    () => fail(modelsGap),
-    skip: kit.skipOf('models') ?? modelsGap,
+    'then each model it lists reads, by its id, with its own efforts, in order.',
+    () async {
+      final reads = ModelReads(
+        programs: {kit.kind: player.programTaking('models.jsonl')},
+      );
+      addTearDown(reads.close);
+
+      final listed = await reads.read(kit.kind);
+
+      expect(
+        [
+          for (final model in listed ?? const <ReadModel>[])
+            [model.id, ...model.efforts],
+        ],
+        allOf(
+          equals([
+            for (final (id, efforts) in modelsAnswered(
+              kit.lines('models.jsonl'),
+            ))
+              [id, ...efforts],
+          ]),
+          isNotEmpty,
+        ),
+      );
+    },
+    skip: kit.skipOf('models'),
   );
 
   test(

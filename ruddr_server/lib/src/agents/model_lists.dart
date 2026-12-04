@@ -5,25 +5,41 @@ import 'package:yaml/yaml.dart';
 import '../generated/protocol.dart';
 import '../roles/roles.dart';
 import 'agent_programs.dart';
+import 'model_part.dart';
+import 'model_reads.dart';
 import 'own_defaults.dart';
 
 /// One model of an agent's list: the name its card shows, and the id its
 /// launch passes.
 typedef ListedModel = ({String name, String id});
 
-/// One agent's list, as the settings give it.
-typedef AgentList = ({List<ListedModel> models, List<String> efforts});
+/// One agent's list, as the settings give it: its main models, the
+/// models it hides by their ids, and the efforts its main models take
+/// while its agent's own list was never read.
+typedef AgentList = ({
+  List<ListedModel> models,
+  List<String> efforts,
+  Set<String> hide,
+});
 
 /// The models and efforts a chat's card lists to pick (S85; picker.md, The
-/// lists): the server's settings, [path] (config/models.yaml), per agent its
-/// models in the card's order, each `<name>: <id>`, then its efforts:
+/// lists; L274, other-agents.md, *Models from the agent*). Each agent lists
+/// its own models, each with its own efforts ([reads]); the server's
+/// settings, [path] (config/models.yaml), only name its main models, the
+/// card's tabs, in their order, each `<name>: <id>`, and hide the models it
+/// lists that you never pick, by their ids:
 ///
 /// ```yaml
 /// claude:
 ///   models:
-///     Opus: opus
-///   efforts: [low, medium, high, xhigh, max]
+///     Opus: claude-opus-5-5
+///   hide: [claude-opus-4-6]
 /// ```
+///
+/// A main model its agent no longer lists drops out of the tabs, once its
+/// list was read. An agent's `efforts` there are what its main models take
+/// while its list was never read and none is kept, as a test's settings
+/// give them; the server's own name none.
 ///
 /// Read again whenever the file changed, so an edit counts with no restart.
 /// A file that is missing or isn't the lists gives none, logged. After an
@@ -34,11 +50,16 @@ final class ModelLists {
     required this.path,
     this.roles,
     this.own,
+    this.reads,
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
 
   /// The settings' file.
   final String path;
+
+  /// Each agent's models as it lists them (L274); models.yaml's alone
+  /// without.
+  final ModelReads? reads;
 
   /// The roles, whose models the lists take too; none without.
   final Roles? roles;
@@ -75,26 +96,87 @@ final class ModelLists {
     return _lists;
   }
 
-  /// Each agent's models and efforts, for its card: the settings', then
-  /// each model a role names that none of them is; and its own default,
+  /// Each agent's models and efforts, for its card: its main models
+  /// ([mainOf]), then each model a role names that none of them is; the
+  /// efforts its main models take, together, in the order they come; every
+  /// model its agent lists, models.yaml's names on them, with its own
+  /// efforts, those it hides left out ([listedOf]); and its own default,
   /// its model by its name.
   Future<List<AgentModels>> lists() async {
     final lists = current;
     final named = await _roleModels();
     return [
       for (final AgentProgram(kind: agent) in agentPrograms)
-        if (lists[agent] != null || (named[agent]?.isNotEmpty ?? false))
+        if (lists[agent] != null ||
+            reads?.of(agent) != null ||
+            (named[agent]?.isNotEmpty ?? false))
           AgentModels(
             agent: agent,
             models: [
-              for (final model in lists[agent]?.models ?? const <ListedModel>[])
-                model.name,
+              for (final model in mainOf(agent)) model.name,
               ...?named[agent],
             ],
-            efforts: [...?lists[agent]?.efforts],
+            efforts: {
+              for (final model in mainOf(agent))
+                ...effortsOf(agent, model.name),
+            }.toList(),
+            listed: switch (listedOf(agent)) {
+              final listed? => [
+                for (final model in listed)
+                  ListedAgentModel(name: model.name, efforts: model.efforts),
+              ],
+              null => null,
+            },
             own: _ownOf(agent),
           ),
     ];
+  }
+
+  /// [agent]'s main models, the card's tabs: models.yaml's, in its order,
+  /// those its agent no longer lists left out once its list was read.
+  List<ListedModel> mainOf(AgentKind agent) {
+    final main = current[agent]?.models ?? const <ListedModel>[];
+    final read = reads?.of(agent);
+    if (read == null) return main;
+    final ids = {for (final model in read) model.id};
+    return [
+      for (final model in main)
+        if (ids.contains(model.id)) model,
+    ];
+  }
+
+  /// Every model [agent] lists, as it last listed them (L274), each by
+  /// models.yaml's name for it where it names one, else the agent's, with
+  /// its own efforts, those models.yaml hides left out; null while its
+  /// list was never read.
+  List<ReadModel>? listedOf(AgentKind agent) {
+    final read = reads?.of(agent);
+    if (read == null) return null;
+    final list = current[agent];
+    final names = {
+      for (final model in list?.models ?? const <ListedModel>[])
+        model.id: model.name,
+    };
+    final hidden = list?.hide ?? const <String>{};
+    return [
+      for (final model in read)
+        if (!hidden.contains(model.id))
+          (
+            id: model.id,
+            name: names[model.id] ?? model.name,
+            efforts: model.efforts,
+          ),
+    ];
+  }
+
+  /// The efforts [agent]'s model [name] takes, as its card names it: those
+  /// its agent lists for it, none where it lists none; for a model it
+  /// doesn't list, or while its list was never read, models.yaml's.
+  List<String> effortsOf(AgentKind agent, String name) {
+    for (final model in listedOf(agent) ?? const <ReadModel>[]) {
+      if (model.name == name) return model.efforts;
+    }
+    return current[agent]?.efforts ?? const [];
   }
 
   /// [agent]'s own default ([own]), its model by its name; null while its
@@ -122,7 +204,7 @@ final class ModelLists {
   String nameOf(AgentKind agent, String id) {
     final models = current[agent]?.models ?? const <ListedModel>[];
     final lower = id.toLowerCase();
-    for (final model in models) {
+    for (final model in [...models, ...?listedOf(agent)?.map(_listed)]) {
       if (model.id.toLowerCase() == lower ||
           model.name.toLowerCase() == lower) {
         return model.name;
@@ -138,14 +220,17 @@ final class ModelLists {
   /// The id [agent]'s launch passes for the model its card names [name]:
   /// a listed model's, or a role's model's own; null for one neither is.
   Future<String?> idOf(AgentKind agent, String name) async {
-    for (final model in current[agent]?.models ?? const <ListedModel>[]) {
+    for (final model in [
+      ...?current[agent]?.models,
+      ...?listedOf(agent)?.map(_listed),
+    ]) {
       if (model.name == name) return model.id;
     }
     return (await _roleModels())[agent]?.contains(name) ?? false ? name : null;
   }
 
-  /// The models the roles name that no listed model is, by agent, each
-  /// once, in the roles' order.
+  /// The models the roles name that no main model is ([mainOf]), by agent,
+  /// each once, by its name ([nameOf]), in the roles' order.
   Future<Map<AgentKind, List<String>>> _roleModels() async {
     final named = <AgentKind, List<String>>{};
     List<AgentRole> listed;
@@ -158,14 +243,17 @@ final class ModelLists {
     for (final role in listed) {
       final model = role.model;
       if (model == null) continue;
-      final known = current[role.agent]?.models.any(
-        (listed) => listed.name == nameOf(role.agent, model),
-      );
+      final name = nameOf(role.agent, model);
+      final known = mainOf(role.agent).any((main) => main.name == name);
       final models = named[role.agent] ??= [];
-      if (!(known ?? false) && !models.contains(model)) models.add(model);
+      if (!known && !models.contains(name)) models.add(name);
     }
     return named;
   }
+
+  /// [model] as a listed one: its name and id.
+  static ListedModel _listed(ReadModel model) =>
+      (name: model.name, id: model.id);
 
   static String _reason(Object error) => switch (error) {
     FormatException(:final message) => message,
@@ -175,9 +263,10 @@ final class ModelLists {
   };
 }
 
-/// The lists in [text], the settings' YAML: per agent, `claude` or
-/// `codex`, its `models`, a map of name to id in order, and its
-/// `efforts`, a list. Other keys are ignored.
+/// The lists in [text], the settings' YAML: per agent, by its program's
+/// name, its `models`, a map of name to id in order; what it `hide`s, a list
+/// of ids; and its `efforts`, a list, for while its own list was never
+/// read. Other keys are ignored.
 ///
 /// Throws [FormatException] for a text that isn't that shape.
 Map<AgentKind, AgentList> parseModelLists(String text) {
@@ -190,10 +279,13 @@ Map<AgentKind, AgentList> parseModelLists(String text) {
     final agent = key is String ? programNamed(key)?.kind : null;
     if (agent == null) continue;
     if (value is! Map) throw FormatException('$key isn\'t a map');
-    final models = value['models'];
-    final efforts = value['efforts'];
-    if (models is! Map || efforts is! List) {
-      throw FormatException('$key needs its models and its efforts');
+    final models = value['models'] ?? const <Object?, Object?>{};
+    final efforts = value['efforts'] ?? const <Object?>[];
+    final hide = value['hide'] ?? const <Object?>[];
+    if (models is! Map || efforts is! List || hide is! List) {
+      throw FormatException(
+        '$key\'s models are a map, and its efforts and what it hides lists',
+      );
     }
     lists[agent] = (
       models: [
@@ -201,6 +293,7 @@ Map<AgentKind, AgentList> parseModelLists(String text) {
           (name: '$name', id: '$id'),
       ],
       efforts: [for (final effort in efforts) '$effort'],
+      hide: {for (final id in hide) '$id'},
     );
   }
   return lists;

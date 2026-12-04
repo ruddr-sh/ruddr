@@ -45,8 +45,9 @@
 //
 // With `--only <step>`, the run records that step alone, and holds and
 // writes only its recordings, the kit's others as they are, its CLI
-// version too: `shortcuts`, the agent's lists' talk (S230), and `trust`,
-// its own trust dialog's screen and keys (S226, S246).
+// version too: `models`, the agent's models list (L274), `shortcuts`, the
+// agent's lists' talk (S230), and `trust`, its own trust dialog's screen
+// and keys (S226, S246).
 //
 // With `--recorded <folder>`, or `--recorded <agent>=<folder>` for each of
 // several, the run takes the recordings in <folder>, sanitized at their
@@ -65,6 +66,7 @@ import 'live/accounts.dart';
 import 'live/agents.dart';
 import 'live/hooks.dart' show statusLineInput;
 import 'live/into_kit.dart';
+import 'live/models.dart';
 import 'live/owner_settings.dart';
 import 'live/session.dart';
 import 'live/shape.dart';
@@ -105,6 +107,7 @@ const usage =
 
 /// The steps `--only` records alone, each by the recordings it makes.
 final onlySteps = {
+  'models': RegExp(r'^models\.jsonl$'),
   'shortcuts': RegExp(r'^shortcuts\.jsonl$'),
   'trust': RegExp(r'^(screens/trust|keys/trust_(allow|deny))\.json$'),
 };
@@ -445,6 +448,15 @@ Future<bool> _record(
   Future<void> recordAll() async {
     try {
       if (options.only.isNotEmpty) {
+        if (options.only.contains('models')) {
+          await recordModels(
+            live,
+            '$raw/accounts',
+            cli: cli,
+            exports: await live.ownHome?.call(raw, home, cli) ?? const {},
+            note: note,
+          );
+        }
         if (options.only.contains('shortcuts')) {
           await recordShortcuts(live, '$raw/accounts', cli: cli, note: note);
         }

@@ -20,6 +20,8 @@ import 'antigravity_sessions.dart';
 import 'antigravity_settings.dart';
 import 'antigravity_shortcuts.dart';
 import 'antigravity_usage.dart';
+import 'antigravity_models.dart';
+import '../agents/model_part.dart';
 
 /// Antigravity behind the agents' contract (S259; other-agents.md, What
 /// each agent offers): its CLI, `agy`, in a terminal in hc as the others
@@ -245,6 +247,9 @@ final class AntigravityProgram extends AgentProgram {
   bool get picksByRelaunch => true;
 
   // 7. Its models and their efforts.
+
+  @override
+  ModelPart get models => const AntigravityModels();
 
   @override
   AgentSettings settingsIn(

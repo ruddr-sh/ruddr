@@ -1,12 +1,20 @@
 ### An agent's models and efforts, as a chat's card lists them to pick
-### (picker.md, The lists; S85's agents.models): the server's settings'
-### (config/models.yaml), in their order, each model by its name, then
-### any model a role's file names that none of them is, by that name.
+### (picker.md, The lists; S85's agents.models): its main models, the
+### tabs, models.yaml's, in its order and by its names, those its agent
+### still lists where its list was read (L274), then any model a role's
+### file names that none of them is, by that name; and the efforts they
+### take, together.
 class: AgentModels
 fields:
   agent: AgentKind
   models: List<String>
   efforts: List<String>
+  ### Every model the agent lists (L274; other-agents.md, *Models from the
+  ### agent*), in its order, each by its name, models.yaml's where it
+  ### renames it, with its own efforts, those models.yaml hides left out:
+  ### the tabs among them, and the rest for ⋯. Null while its list was
+  ### never read.
+  listed: List<ListedAgentModel>?
   ### The agent's own default (S98; picker.md, A new chat, p2): what a
   ### session started with no model or effort named runs on, its model by
   ### its name as the card shows it. Each of the two is what the agent's

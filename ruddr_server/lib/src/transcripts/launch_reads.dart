@@ -23,17 +23,28 @@ typedef LaunchChoices = ({
 /// Code 2.1.322 and Codex 0.167), by its program's [ChoicesReader] (S180).
 /// Nones for a file that names none, and for a kind the server doesn't
 /// know.
-Future<LaunchChoices> launchNamedIn(AgentKind kind, String path) async {
+///
+/// Given [from], where the transcript ended as the agent's launch resumed
+/// it, only a line from there on names them (L274): a chat runs on what
+/// its launch picked until a line written after that launch says
+/// otherwise, as a resumed conversation's earlier lines name what it ran
+/// on before a pick relaunched it.
+Future<LaunchChoices> launchNamedIn(
+  AgentKind kind,
+  String path, {
+  int from = 0,
+}) async {
   const none = (model: null, effort: null, permissionMode: null);
   final file = File(path);
   final reader = programOf(kind)?.choicesReader();
   if (reader == null || !await file.exists()) return none;
   final raf = await file.open();
   try {
-    await for (final (offset: _, :text) in linesBefore(
+    await for (final (:offset, :text) in linesBefore(
       raf,
       await raf.length(),
     )) {
+      if (offset < from) break;
       if (text == null) continue;
       if (reader.take(text) case final named?) return named;
     }

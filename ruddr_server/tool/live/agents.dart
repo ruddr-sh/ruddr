@@ -21,7 +21,6 @@ final class LiveAgent {
     required this.typed,
     required this.shell,
     required this.refusedLogin,
-    required this.modelsTalk,
     this.home,
     this.ownHome,
     this.launchEnv = _noExports,
@@ -53,16 +52,6 @@ final class LiveAgent {
     typed: ['/compact', '/model claude-sonnet-5-5', '/effort medium'],
     shell: 'the Bash tool',
     refusedLogin: _claudeRefused,
-    modelsTalk: [
-      (
-        message: {
-          'type': 'control_request',
-          'request_id': 'ruddr-1',
-          'request': {'subtype': 'initialize'},
-        },
-        answer: 'ruddr-1',
-      ),
-    ],
     loggedOutEnv: _claudeLoggedOut,
     hookTerminals: true,
     recordsTrust: true,
@@ -75,20 +64,6 @@ final class LiveAgent {
     typed: ['/compact', '/model gpt-6-luna --reasoning=medium'],
     shell: 'your shell tool',
     refusedLogin: _codexRefused,
-    modelsTalk: [
-      (
-        message: {
-          'id': 1,
-          'method': 'initialize',
-          'params': {
-            'clientInfo': {'name': 'ruddr', 'title': 'Ruddr', 'version': '1'},
-          },
-        },
-        answer: 1,
-      ),
-      (message: {'method': 'initialized'}, answer: null),
-      (message: {'id': 2, 'method': 'model/list', 'params': {}}, answer: 2),
-    ],
     ownHome: codexHome,
     loggedOutEnv: _codexLoggedOut,
     askingMode: null,
@@ -97,7 +72,7 @@ final class LiveAgent {
   );
 
   /// Cursor (S187): its pick a relaunch, which types nothing
-  /// (AgentProgram.picksByRelaunch); its models list none Ruddr reads yet;
+  /// (AgentProgram.picksByRelaunch);
   /// its run in a home of its own ([cursorHome]), as a probe's Cursor
   /// runs (AGENTS.md, hc), since every `--model` launch writes its
   /// default and a launch can update its CLI, which the run's own flag
@@ -110,7 +85,6 @@ final class LiveAgent {
     typed: [],
     shell: 'your shell tool',
     refusedLogin: _cursorLoggedOut,
-    modelsTalk: [],
     home: cursorHome,
     launchEnv: _cursorExports,
     loggedOutEnv: _cursorLoggedOutEnv,
@@ -119,19 +93,18 @@ final class LiveAgent {
   );
 
   /// Antigravity (S259): its pick a relaunch, which types nothing
-  /// (AgentProgram.picksByRelaunch); its models list none Ruddr reads yet;
+  /// (AgentProgram.picksByRelaunch);
   /// its run in a home of its own ([antigravityHome]), whose folder it
   /// trusts and whose update it checked just now, and on a copy of its CLI
   /// ([antigravityCli]), which its updater may replace, never yours (S259's
   /// answer, Q3 A); its terminals unrecorded, which no test plays.
   static const antigravity = LiveAgent(
     kind: AgentKind.antigravity,
-    model: 'gemini-3.8-flash',
-    picked: 'gemini-3.8-flash',
+    model: 'gemini-4-hydrogen',
+    picked: 'gemini-4-hydrogen',
     typed: [],
     shell: 'your shell tool',
     refusedLogin: _antigravityLoggedOut,
-    modelsTalk: [],
     ownHome: antigravityHome,
     loggedOutEnv: _antigravityLoggedOutEnv,
     recordsTerminals: false,
@@ -159,11 +132,6 @@ final class LiveAgent {
   /// How it runs once, headless, in [home], a scratch home of no login of
   /// its own, on [prompt], its CLI [cli], the run's resolved one.
   final Headless Function(String home, String prompt, String cli) refusedLogin;
-
-  /// What the run tells its account's program for its models list, in
-  /// order: each message, and for a request, the id its answer carries;
-  /// none for an agent whose list Ruddr doesn't read.
-  final List<({Map<String, Object?> message, Object? answer})> modelsTalk;
 
   /// The home it runs in, made in [scratch] from the owner's [owner], for
   /// an agent that can't run in the owner's own; null runs it there.
@@ -409,7 +377,7 @@ Future<String> cursorHome(String scratch, String owner) async {
 /// Antigravity's headless start in a home of no login: it prints a login
 /// link and waits for the login, writing no conversation (S259's probe).
 Headless _antigravityLoggedOut(String home, String prompt, String cli) => (
-  argv: [cli, '--model', 'gemini-3.8-flash-low', '-p', prompt],
+  argv: [cli, '--model', 'gemini-4-hydrogen-low', '-p', prompt],
   env: {'HOME': home},
   files: const {},
   transcripts: '$home/.gemini/antigravity-cli/brain',

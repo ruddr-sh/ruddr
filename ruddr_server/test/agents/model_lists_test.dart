@@ -1,9 +1,13 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/model_lists.dart';
+import 'package:ruddr_server/src/agents/model_reads.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:test/test.dart';
+
+import '../contract/support/kit.dart';
+import '../contract/support/player.dart';
 
 /// The models and efforts a chat's card lists to pick (S85; picker.md, The
 /// lists): the server's settings, each model by its name and its id, and
@@ -145,7 +149,7 @@ codex:
   test(
     'Given the checkout\'s settings, config/models.yaml, '
     'when they are read, '
-    'then Claude lists Haiku, Sonnet, Opus and Fable, low to max, Codex luna, terra, sol and astra at their latest versions, low to xhigh, Cursor Luna, Sol, Sonnet and Opus by their slugs without an effort, low to max, and Antigravity Flash and Hydrogen by theirs, low to high.',
+    'then they name Claude\'s main models Haiku, Sonnet, Opus and Fable, Codex\'s luna, terra, sol and astra at their latest versions, Cursor\'s Luna, Sol, Sonnet and Opus by their slugs without an effort, low to max, as no list of Cursor\'s own is read, and Antigravity\'s Hydrogen by its, and no other efforts, which each other agent lists itself (L274).',
     () {
       final lists = ModelLists(path: 'config/models.yaml').current;
 
@@ -165,7 +169,7 @@ codex:
             'Sonnet: claude-sonnet-5-5',
             'Opus: claude-opus-5-5',
             'Fable: claude-fable-5-2',
-            'low medium high xhigh max',
+            '',
           ],
           [
             'codex',
@@ -173,7 +177,7 @@ codex:
             'terra: gpt-6.1-terra',
             'sol: gpt-6.2-sol',
             'astra: gpt-6.2-astra',
-            'low medium high xhigh',
+            '',
           ],
           [
             'cursor',
@@ -185,11 +189,115 @@ codex:
           ],
           [
             'antigravity',
-            'Flash: gemini-3.8-flash',
             'Hydrogen: gemini-4-hydrogen',
-            'low medium high',
+            '',
           ],
         ],
+      );
+    },
+  );
+
+  group(
+    'Given Codex\'s recorded models list, and settings naming its luna, sol and gpt-6.1-luna, which it no longer lists, and hiding gpt-5.6-luna,',
+    () {
+      late ModelReads reads;
+
+      setUp(() async {
+        reads = ModelReads(
+          programs: {
+            AgentKind.codex: Player(
+              Kit.named('codex'),
+            ).programTaking('models.jsonl'),
+          },
+        );
+        addTearDown(reads.close);
+        await reads.read(AgentKind.codex);
+      });
+
+      /// The card's lists for Codex, of the settings [text].
+      Future<AgentModels> codexOf(String text) async => (await ModelLists(
+        path: settings(text),
+        reads: reads,
+      ).lists()).singleWhere((lists) => lists.agent == AgentKind.codex);
+
+      const naming = '''
+codex:
+  models:
+    luna: gpt-6-luna
+    sol: gpt-6.2-sol
+    old luna: gpt-6.1-luna
+  hide: [gpt-5.6-luna]
+''';
+
+      test(
+        'when the card\'s lists are read, '
+        'then its tabs are luna and sol, the one it no longer lists left out.',
+        () async {
+          expect((await codexOf(naming)).models, ['luna', 'sol']);
+        },
+      );
+
+      test(
+        'when the card\'s lists are read, '
+        'then its efforts are luna\'s and sol\'s together, max and ultra among them.',
+        () async {
+          expect((await codexOf(naming)).efforts, [
+            'low',
+            'medium',
+            'high',
+            'xhigh',
+            'max',
+            'ultra',
+          ]);
+        },
+      );
+
+      test(
+        'when the card\'s lists are read, '
+        'then every model it lists is listed in its order, by the settings\' names where they name it, each with its own efforts, gpt-5.6-luna hidden.',
+        () async {
+          expect(
+            [
+              for (final model in (await codexOf(naming)).listed!)
+                [model.name, ...model.efforts],
+            ],
+            [
+              ['sol', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+              [
+                'GPT-6.2-Astra',
+                'low',
+                'medium',
+                'high',
+                'xhigh',
+                'max',
+                'ultra',
+              ],
+              [
+                'GPT-6.1 Terra',
+                'low',
+                'medium',
+                'high',
+                'xhigh',
+                'max',
+                'ultra',
+              ],
+              ['GPT-6.1-Sol', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+              ['GPT-6-Astra', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+              ['GPT-6-Sol', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+              ['luna', 'low', 'medium', 'high', 'xhigh', 'max'],
+              ['GPT-5.6-Sol', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+              [
+                'GPT-5.6-Terra',
+                'low',
+                'medium',
+                'high',
+                'xhigh',
+                'max',
+                'ultra',
+              ],
+            ],
+          );
+        },
       );
     },
   );

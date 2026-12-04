@@ -212,11 +212,12 @@ final class PauseWorld {
     agents.readNotes = transcripts.notesSince;
     agents.launchInTranscript = switch (launchReadWait) {
       null => transcripts.launchIn,
-      final wait => (chatId) async {
+      final wait => (chatId, {after}) async {
         await wait();
-        return transcripts.launchIn(chatId);
+        return transcripts.launchIn(chatId, after: after);
       },
     };
+    agents.transcriptEnd = transcripts.endOf;
     agents.forgetTranscript = transcripts.forgetSession;
     agents.installedVersion = versions?.installed;
     final list = ChatList(

@@ -27,6 +27,8 @@ import 'claude_sessions.dart';
 import 'claude_settings.dart';
 import 'claude_shortcuts.dart';
 import 'claude_usage.dart';
+import 'claude_models.dart';
+import '../agents/model_part.dart';
 
 /// Claude Code behind the agents' contract (S180; other-agents.md, What
 /// each agent offers): its folder's pieces, as they ran before the
@@ -268,6 +270,9 @@ final class ClaudeProgram extends AgentProgram {
   }
 
   // 7. Its models and their efforts.
+
+  @override
+  ModelPart get models => const ClaudeModels();
 
   @override
   AgentSettings settingsIn(

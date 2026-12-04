@@ -193,9 +193,17 @@ final class TerminalRec extends AgentRec {
     this.inTurn = false,
     this.waitedOnYou = false,
     this.readTo,
+    this.resumedAt,
   });
 
   final String address;
+
+  /// Where its launch found the session's transcript ending as it resumed
+  /// it, before its agent wrote a line there (L274; TranscriptService
+  /// .endOf): what a chat runs on is read from there on, its earlier lines
+  /// naming what it ran on before this launch. Null for a launch that
+  /// resumed no session, whose transcript names it from its start.
+  final ({String path, int offset})? resumedAt;
 
   /// A turn's end its transcript, read at a start, marked after an open
   /// turn ask on it that none of the lines read proved (S296, R4;
@@ -380,8 +388,10 @@ final class TerminalRec extends AgentRec {
     bool? inTurn,
     bool? waitedOnYou,
     Object? readTo = _keep,
+    ({String path, int offset})? resumedAt,
   }) => TerminalRec(
     id,
+    resumedAt: resumedAt ?? this.resumedAt,
     inTurn: inTurn ?? this.inTurn,
     waitedOnYou: waitedOnYou ?? this.waitedOnYou,
     readTo: identical(readTo, _keep) ? this.readTo : readTo as DateTime?,
@@ -454,6 +464,8 @@ final class TerminalRec extends AgentRec {
     if (inTurn) 'inTurn': true,
     if (waitedOnYou) 'waitedOnYou': true,
     'readTo': ?readTo?.toUtc().toIso8601String(),
+    if (resumedAt case (:final path, :final offset))
+      'resumedAt': {'path': path, 'offset': offset},
   };
 
   /// With hc's word too.
@@ -499,6 +511,13 @@ final class TerminalRec extends AgentRec {
     ownEnd: json['ownEnd'] as bool?,
     endAsked: json['endAsked'] == true,
     readTo: _time(json['readTo']),
+    resumedAt: switch (json['resumedAt']) {
+      {'path': final String path, 'offset': final int offset} => (
+        path: path,
+        offset: offset,
+      ),
+      _ => null,
+    },
   );
 }
 

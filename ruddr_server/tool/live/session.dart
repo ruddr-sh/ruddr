@@ -145,13 +145,13 @@ Future<void> recordSession(
 
     Future<void> transcriptNamed() async {
       transcript = await until(
-        () => probe.labelOf(terminal, 'ruddr.transcript'),
+        () => probe.transcriptOf(terminal),
         'its transcript',
         within: const Duration(seconds: 30),
       );
     }
 
-    if (await probe.labelOf(terminal, 'ruddr.transcript') != null) {
+    if (await probe.transcriptOf(terminal) != null) {
       await transcriptNamed();
       await mark('launch');
     }
@@ -280,7 +280,7 @@ Future<void> recordSession(
     // Its end, as a pause ends it, and its resume as the server resumes
     // it: on what it runs on now.
     final session = await until(
-      () => probe.labelOf(terminal, 'ruddr.session'),
+      () => probe.sessionOf(terminal),
       'its session',
     );
     phase = 'end';
@@ -385,7 +385,7 @@ Future<void> recordSession(
       note('${agent.name}: Allow? denied');
       await File('$out/permission-transcript.txt').writeAsString(
         await until(
-          () => probe.labelOf(terminal, 'ruddr.transcript'),
+          () => probe.transcriptOf(terminal),
           'its transcript',
         ),
       );

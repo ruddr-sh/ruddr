@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:hc_client/testing.dart' show ScratchCore;
+import 'package:ruddr_server/src/transcripts/session_starts.dart';
 
 import '../../agents/support/fake_terminals.dart';
 import 'kit.dart';
@@ -45,6 +46,54 @@ final class Player {
   static const sessionLabel = 'ruddr.session';
   static const sessionAt = 'ruddr.s.';
 
+  /// The label a session-start hook names the session that started last
+  /// by (S268).
+  static const startedLabel = 'ruddr.started';
+
+  /// [labels] as the server takes them from hc (S268; SessionStarts): a
+  /// session-start hook's `ruddr.s.<session>`, its input as it came, put in
+  /// the server's form, with the terminal's `ruddr.session`,
+  /// `ruddr.transcript` and `ruddr.source` from the session `ruddr.started`
+  /// names ([sessionStartLabels]); labels in the server's form already, as
+  /// an older recording's, as they are. A replay's world runs no
+  /// SessionStarts of its own, which follows hc's changes.
+  static Map<String, Object?> _asTaken(Map<String, Object?> labels) {
+    final told = toldSessions({
+      for (final MapEntry(:key, :value) in labels.entries)
+        if (value is String) key: value,
+    });
+    if (told.isEmpty) return labels;
+    return {
+      ...labels,
+      ...sessionStartLabels(
+        told,
+        DateTime.now(),
+        started: labels[startedLabel] as String?,
+      ),
+    };
+  }
+
+  /// [told], a session-start hook's `ruddr.s.<session>` (S268), naming the
+  /// replay's [session] and its [transcript] in place of the recorded ones,
+  /// as its hook would have told them; any other value as it is.
+  static Object? _told(Object? told, String? transcript, String session) {
+    if (told is! String) return told;
+    final Object? input;
+    try {
+      input = jsonDecode(told);
+    } on FormatException {
+      return told;
+    }
+    if (input is! Map<String, Object?>) return told;
+    return jsonEncode({
+      ...input,
+      if (input.containsKey('session_id')) 'session_id': session,
+      if (transcript != null && input.containsKey('transcript_path'))
+        'transcript_path': transcript,
+      if (transcript != null && input.containsKey('path')) 'path': transcript,
+    });
+  }
+
   /// Plays [recording], hc's events for one terminal, on [terminal] of
   /// [terminals], in order, through the first that [through] holds of when
   /// given, and keeps their labels and status as [terminal]'s, as hc keeps
@@ -71,20 +120,21 @@ final class Player {
       if (!played.contains(type)) continue;
       final data = switch ((type, event['data'])) {
         ('labels', {'labels': final Map labels}) => {
-          'labels': {
+          'labels': _asTaken({
             for (final MapEntry(:key, :value) in labels.entries)
               if (!identity.contains(key))
-                switch ('$key') {
-                  final key when session != null && key.startsWith(sessionAt) =>
-                    '$sessionAt$session',
-                  final key => key,
-                }: value,
+                if (session != null && '$key'.startsWith(sessionAt))
+                  '$sessionAt$session': _told(value, transcript, session)
+                else if (session != null && key == startedLabel)
+                  startedLabel: session
+                else
+                  '$key': value,
             ...own,
             if (transcript != null && labels.containsKey(transcriptLabel))
               transcriptLabel: transcript,
             if (session != null && labels.containsKey(sessionLabel))
               sessionLabel: session,
-          },
+          }),
         },
         (_, final data) => data,
       };

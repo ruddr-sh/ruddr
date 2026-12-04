@@ -85,6 +85,7 @@ import 'agents/held_dequeue.dart' as _iwdp4nuo;
 import 'agents/held_message.dart' as _izmubjjy;
 import 'agents/held_state.dart' as _iphg2u0l;
 import 'agents/launch_request.dart' as _i6r409nh;
+import 'agents/listed_agent_model.dart' as _ieu4puon;
 import 'agents/message_chip.dart' as _iiw4xunc;
 import 'agents/message_chip_kind.dart' as _iq186e3t;
 import 'agents/pulled_messages.dart' as _ivy343fl;
@@ -360,6 +361,7 @@ export 'agents/held_dequeue.dart';
 export 'agents/held_message.dart';
 export 'agents/held_state.dart';
 export 'agents/launch_request.dart';
+export 'agents/listed_agent_model.dart';
 export 'agents/message_chip.dart';
 export 'agents/message_chip_kind.dart';
 export 'agents/pulled_messages.dart';
@@ -650,6 +652,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_izmubjjy.HeldMessage>,
           _isc.getType<_iphg2u0l.HeldState>,
           _isc.getType<_i6r409nh.LaunchRequest>,
+          _isc.getType<_ieu4puon.ListedAgentModel>,
           _isc.getType<_iiw4xunc.MessageChip>,
           _isc.getType<_iq186e3t.MessageChipKind>,
           _isc.getType<_ivy343fl.PulledMessages>,
@@ -925,6 +928,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_izmubjjy.HeldMessage?>,
           _isc.getType<_iphg2u0l.HeldState?>,
           _isc.getType<_i6r409nh.LaunchRequest?>,
+          _isc.getType<_ieu4puon.ListedAgentModel?>,
           _isc.getType<_iiw4xunc.MessageChip?>,
           _isc.getType<_iq186e3t.MessageChipKind?>,
           _isc.getType<_ivy343fl.PulledMessages?>,
@@ -1169,6 +1173,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ikwwsa28.WakeKind?>,
           _isc.getType<List<_ifg6cgrg.AgentCan>>,
           _isc.getType<List<String>>,
+          _isc.getType<List<_ieu4puon.ListedAgentModel>>,
+          _isc.getType<List<_ieu4puon.ListedAgentModel>?>,
           _isc.getType<List<_ivp3ei8d.ApprovalRequest>>,
           _isc.getType<List<_iny3obup.AgentShortcut>>,
           _isc.getType<List<_i7toboks.AgentView>>,
@@ -1346,6 +1352,7 @@ class Protocol extends _isc.SerializationManager
           'HeldMessage',
           'HeldState',
           'LaunchRequest',
+          'ListedAgentModel',
           'MessageChip',
           'MessageChipKind',
           'PulledMessages',
@@ -1713,6 +1720,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i6r409nh.LaunchRequest) {
       return _i6r409nh.LaunchRequest.fromJson(data) as T;
+    }
+    if (t == _ieu4puon.ListedAgentModel) {
+      return _ieu4puon.ListedAgentModel.fromJson(data) as T;
     }
     if (t == _iiw4xunc.MessageChip) {
       return _iiw4xunc.MessageChip.fromJson(data) as T;
@@ -2550,6 +2560,10 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_i6r409nh.LaunchRequest?>()) {
       return (data != null ? _i6r409nh.LaunchRequest.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_ieu4puon.ListedAgentModel?>()) {
+      return (data != null ? _ieu4puon.ListedAgentModel.fromJson(data) : null)
           as T;
     }
     if (t == _isc.getType<_iiw4xunc.MessageChip?>()) {
@@ -3394,6 +3408,20 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == List<String>) {
       return (data as List).map((e) => deserialize<String>(e)).toList() as T;
+    }
+    if (t == List<_ieu4puon.ListedAgentModel>) {
+      return (data as List)
+              .map((e) => deserialize<_ieu4puon.ListedAgentModel>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_ieu4puon.ListedAgentModel>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_ieu4puon.ListedAgentModel>(e))
+                    .toList()
+              : null)
+          as T;
     }
     if (t == List<_ivp3ei8d.ApprovalRequest>) {
       return (data as List)
@@ -4354,6 +4382,7 @@ class Protocol extends _isc.SerializationManager
       _izmubjjy.HeldMessage => 'HeldMessage',
       _iphg2u0l.HeldState => 'HeldState',
       _i6r409nh.LaunchRequest => 'LaunchRequest',
+      _ieu4puon.ListedAgentModel => 'ListedAgentModel',
       _iiw4xunc.MessageChip => 'MessageChip',
       _iq186e3t.MessageChipKind => 'MessageChipKind',
       _ivy343fl.PulledMessages => 'PulledMessages',
@@ -4676,6 +4705,8 @@ class Protocol extends _isc.SerializationManager
         return 'HeldState';
       case _i6r409nh.LaunchRequest():
         return 'LaunchRequest';
+      case _ieu4puon.ListedAgentModel():
+        return 'ListedAgentModel';
       case _iiw4xunc.MessageChip():
         return 'MessageChip';
       case _iq186e3t.MessageChipKind():
@@ -5268,6 +5299,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'LaunchRequest') {
       return deserialize<_i6r409nh.LaunchRequest>(data['data']);
+    }
+    if (dataClassName == 'ListedAgentModel') {
+      return deserialize<_ieu4puon.ListedAgentModel>(data['data']);
     }
     if (dataClassName == 'MessageChip') {
       return deserialize<_iiw4xunc.MessageChip>(data['data']);

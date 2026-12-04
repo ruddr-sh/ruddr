@@ -424,7 +424,16 @@ final class AccountTalk {
     _lines = _process.stdout
         .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
-        .listen(_take, onDone: () => fail(_ended()));
+        .listen(
+          (line) {
+            _all.add(line);
+            _take(line);
+          },
+          onDone: () {
+            if (!_printed.isCompleted) _printed.complete(List.of(_all));
+            fail(_ended());
+          },
+        );
     unawaited(
       _process.exitCode.then((code) {
         _exit = code;
@@ -451,6 +460,12 @@ final class AccountTalk {
         (bool Function(Map<String, Object?>), Completer<Map<String, Object?>>)
       >[];
 
+  /// Every line it printed so far, JSON or not.
+  final _all = <String>[];
+
+  /// Every line it printed, once its output ended ([printed]).
+  final _printed = Completer<List<String>>();
+
   AccountException _ended() => AccountException(
     '$_vendor ended${_exit == null ? '' : ' with $_exit'} before it answered',
   );
@@ -458,6 +473,11 @@ final class AccountTalk {
   /// Ends every wait with [error], and every later one.
   void fail(AccountException error) {
     _failed ??= error;
+    if (!_printed.isCompleted) {
+      _printed.completeError(error);
+      // Its error is a waiter's, when there is one.
+      unawaited(_printed.future.then<void>((_) {}, onError: (Object _) {}));
+    }
     for (final waiting in [
       ..._waiting.values,
       for (final (_, waiting) in _watching) waiting,
@@ -553,6 +573,14 @@ final class AccountTalk {
     final message = Completer<Map<String, Object?>>();
     _watching.add((where, message));
     return message.future;
+  }
+
+  /// Every line it printed, in order, once its output ended, as a program
+  /// that prints its answer as text does, such as Antigravity's `agy
+  /// models` (L274): it's told nothing, so its input closes now.
+  Future<List<String>> printed() {
+    unawaited(_process.stdin.close().catchError((Object _) {}));
+    return _printed.future;
   }
 
   /// Says [message], a line of JSON, asking no answer.
