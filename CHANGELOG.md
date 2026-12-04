@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.189.0
+<!-- at edcdde8b -->
+
+- feat: A chat's history comes in under its agent's face, which rises ahead of it and leaves at the top: as the chat opens, as older messages come at its top, in place of their line, and above its live line <!-- 20261203151607-L323.md -->
+
 ## 0.188.1
 <!-- at b75dbf8d -->
 
