@@ -3,6 +3,7 @@ import 'dart:async';
 import '../agents/agent_machine.dart' show Asker;
 import '../agents/agent_programs.dart';
 import '../agents/agent_service.dart';
+import '../agents/no_effort.dart';
 import '../generated/protocol.dart';
 import 'compactions.dart';
 
@@ -99,7 +100,7 @@ final class Picks {
         _Typed.took => (taken: true, why: 'its session names it'),
         _Typed.refused => (
           taken: false,
-          why: 'its session named no ${pick.model} · ${pick.effort}',
+          why: 'its session named no ${runsOnWords(pick.model, pick.effort)}',
         ),
         _Typed.notTyped => (taken: null, why: 'hc took none of its commands'),
       };

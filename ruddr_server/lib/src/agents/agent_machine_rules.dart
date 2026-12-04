@@ -1033,7 +1033,10 @@ abstract final class _Rules {
         step: MoveStep.stopping,
         stops: live.address,
       );
-      s.cause = Cause(choices.pickBy, '${pick.model} ${pick.effort}');
+      s.cause = Cause(
+        choices.pickBy,
+        runsOnWords(pick.model, pick.effort, between: ' '),
+      );
       s.effect(EndTerminal(live.address));
     } else if (record.pending.pick case final pick?
         when !record.pickWaits && !s.world.subscriptionOut) {
@@ -1071,7 +1074,10 @@ abstract final class _Rules {
         step: MoveStep.typing,
         pick: pick,
       );
-      s.cause = Cause(choices.pickBy, '${pick.model} ${pick.effort}');
+      s.cause = Cause(
+        choices.pickBy,
+        runsOnWords(pick.model, pick.effort, between: ' '),
+      );
       s.record = s.record.copyWith(
         choices: s.record.choices.copyWith(
           pick: null,

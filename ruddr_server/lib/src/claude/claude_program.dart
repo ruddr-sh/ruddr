@@ -29,6 +29,7 @@ import 'claude_shortcuts.dart';
 import 'claude_usage.dart';
 import 'claude_models.dart';
 import '../agents/model_part.dart';
+import '../agents/no_effort.dart';
 
 /// Claude Code behind the agents' contract (S180; other-agents.md, What
 /// each agent offers): its folder's pieces, as they ran before the
@@ -251,10 +252,13 @@ final class ClaudeProgram extends AgentProgram {
   @override
   QueuePull get queuePull => const ClaudeQueuePull();
 
+  /// `/model <id>`, then `/effort <level>`; `/model <id>` alone for a
+  /// model that takes no effort ([noEffort], S324).
   @override
   List<PickStep> pickSteps(({String model, String effort}) pick) => [
     (command: '/model ${pick.model}', modelAlone: true, unlessNamed: true),
-    (command: '/effort ${pick.effort}', modelAlone: false, unlessNamed: true),
+    if (pick.effort != noEffort)
+      (command: '/effort ${pick.effort}', modelAlone: false, unlessNamed: true),
   ];
 
   /// Whether [screen], an agent's, shows Claude asking to confirm a switch of

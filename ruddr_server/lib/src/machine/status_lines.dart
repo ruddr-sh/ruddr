@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:hc_client/hc_client.dart';
 
 import '../agents/launch_recipe.dart';
+import '../agents/no_effort.dart';
 import 'machine_service.dart';
 
 /// Claude's status line as its hook sends each line it draws (S268; SPEC
@@ -24,8 +25,8 @@ import 'machine_service.dart';
 /// - **Its model and effort** (S48), `model.id` and `effort.level`, go to
 ///   `ruddr.model` and `ruddr.effort` at once when either changed, as
 ///   Claude draws its line at once on `/model` and `/effort`: a model that
-///   takes no effort names none, and its empty label goes. One hc refused
-///   goes again at the next line.
+///   takes no effort names none ([noEffort], S324), whose empty label hc
+///   takes away. One hc refused goes again at the next line.
 ///
 /// Of a terminal it has had no line from, as after the server's restart,
 /// it knows what its labels say: the windows its `ruddr.limits` holds,
@@ -129,7 +130,7 @@ final class StatusLines {
     };
     final effort = switch (json['effort']) {
       {'level': final String level} => level,
-      _ => '',
+      _ => noEffort,
     };
     final choice = '$model $effort';
     if (model != null && choice != line.chosen) {
@@ -214,7 +215,7 @@ final class _Line {
       // None it can read: the line's first windows go at once.
     }
     if (labels[LaunchRecipe.modelLabel] case final model?) {
-      line.chosen = '$model ${labels[LaunchRecipe.effortLabel] ?? ''}';
+      line.chosen = '$model ${labels[LaunchRecipe.effortLabel] ?? noEffort}';
     }
     return line;
   }

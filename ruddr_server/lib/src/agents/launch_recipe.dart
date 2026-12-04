@@ -5,6 +5,7 @@ import '../machine/login_shell.dart';
 import '../machine/this_machine.dart';
 import 'agent_programs.dart';
 import 'left_out.dart';
+import 'no_effort.dart';
 
 /// How a chat's agent starts in hc (SPEC §8): its argv, environment and
 /// labels for `terminal.run`.
@@ -44,6 +45,8 @@ final class LaunchRecipe {
   /// runs it in, as `-C` (S129): Codex resumes a session in the folder
   /// it recorded while that path is there, as a renamed project's old
   /// path is, a link to its new one.
+  /// An [effort] of a model that takes none ([noEffort]) names none, as no
+  /// [effort] does (S324).
   /// Its terminal is labelled with the recipe's [version] (§8.6), and with
   /// [cliVersion], the version of its program installed as it launches,
   /// when known (S147; [cliLabel]).
@@ -93,7 +96,7 @@ final class LaunchRecipe {
     final program = agent.launchArgv((
       hooksDirectory: hooksDirectory,
       model: model,
-      effort: effort,
+      effort: effort == noEffort ? null : effort,
       permissionMode: permissionMode,
       session: session,
       cwd: cwd,

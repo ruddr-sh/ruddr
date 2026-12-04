@@ -58,13 +58,20 @@ List<(ChatItemKind, String?, String?)> said(List<ChatItem> lines) => [
 
 /// Has [agent]'s Claude answer what a pick types, as Claude does: its
 /// compaction on `/compact`, and on its status line what `/model` and
-/// `/effort` set (mechanics only).
-void takesPicks(PauseWorld world, AgentView agent) {
+/// `/effort` set, a model of [takingNoEffort] with no effort, its label
+/// gone, as the line names one that takes none (S324) (mechanics only).
+void takesPicks(
+  PauseWorld world,
+  AgentView agent, {
+  Set<String> takingNoEffort = const {},
+}) {
   world.terminals.answeringSend = (terminal, text) {
     if (text == '/compact') unawaited(compacting(world, agent));
     if (text.startsWith('/model ')) {
+      final model = text.substring('/model '.length);
       world.terminals.label(terminal, {
-        'ruddr.model': text.substring('/model '.length),
+        'ruddr.model': model,
+        if (takingNoEffort.contains(model)) 'ruddr.effort': '',
       });
     }
     if (text.startsWith('/effort ')) {

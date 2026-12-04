@@ -258,12 +258,14 @@ const commandHelps = [
   $cliName agent pick <name> <model> [<effort>]
       Has a member of yours run on the model, by its name in its agent's
       list, such as sol or opus, at the effort, or at its own effort when
-      you leave it out, as the owner's pick on its card does: an idle one
+      you leave it out, at none for a model that takes none, such as
+      "Haiku 4.5", as the owner's pick on its card does: an idle one
       switches at once, compacted first, a working one at its turn's end,
       a paused one at its resume, and every resume keeps it. A model or
       effort its agent's lists don't have is refused with the lists:
       `<name> runs on <model> · <effort> from its next idle moment, chat
-      <id>`. Only a coordinator picks for its members.
+      <id>`, its model alone for one that takes none. Only a coordinator
+      picks for its members.
   $cliName agent pick <name> --subscription <subscription>
       Moves a member of yours to the subscription, by its name as Machine
       lists it, such as Main, at its next rest, its session, model and

@@ -49,6 +49,7 @@ import 'limit_questions.dart';
 import 'live_terminal.dart';
 import 'message_chips.dart';
 import 'model_lists.dart';
+import 'no_effort.dart';
 import 'outside_sessions.dart';
 import 'owner_voice.dart';
 import 'restart_words.dart';
@@ -7378,14 +7379,19 @@ final class AgentService {
             '${lists?.models.join(', ') ?? 'none listed'}',
       );
     }
-    // The model's own efforts, as its agent lists them (L274).
+    // The model's own efforts, as its agent lists them (L274); one its
+    // agent lists with none takes none alone (S324).
     final efforts = models?.effortsOf(kind, model) ?? lists.efforts;
-    if (!efforts.contains(effort)) {
+    final takesNone = models?.takesNoEffort(kind, model) ?? false;
+    if (takesNone ? effort != noEffort : !efforts.contains(effort)) {
+      final listed = efforts.isEmpty ? 'none listed' : efforts.join(', ');
       throw AgentException(
         kind: AgentErrorKind.invalid,
-        message:
-            '$effort isn\'t one of ${kind.name}\'s efforts: '
-            '${efforts.isEmpty ? 'none listed' : efforts.join(', ')}',
+        message: takesNone
+            ? '$model takes no effort: pick it with none, not $effort'
+            : effort == noEffort
+            ? '$model takes an effort: $listed'
+            : '$effort isn\'t one of ${kind.name}\'s efforts: $listed',
       );
     }
     // While a pick goes in, what the session names is about to change: the
@@ -7407,8 +7413,9 @@ final class AgentService {
     );
     _log(
       same
-          ? 'chat $chatId\'s pick taken away: it runs on $model · $effort'
-          : 'chat $chatId picked to run on $model · $effort',
+          ? 'chat $chatId\'s pick taken away: it runs on '
+                '${runsOnWords(model, effort)}'
+          : 'chat $chatId picked to run on ${runsOnWords(model, effort)}',
     );
   }
 
@@ -7452,16 +7459,18 @@ final class AgentService {
       case true:
         await _moves.ask(chatId, m.PickTaken(attempt));
         await _recordPick(chatId, (model: pick.model, effort: pick.effort));
+        final name = _modelName(
+          _chats[chatId]?.agentKind ?? AgentKind.unknown,
+          pick.model,
+        );
         _log(
-          'chat $chatId runs on '
-          '${_modelName(_chats[chatId]?.agentKind ?? AgentKind.unknown, pick.model)} '
-          '· ${pick.effort} from here',
+          'chat $chatId runs on ${runsOnWords(name, pick.effort)} from here',
         );
       case false:
         await _moves.ask(chatId, m.PickRefused(attempt, why));
         _log(
-          'chat $chatId\'s agent didn\'t take ${pick.model} · ${pick.effort}: '
-          'it runs on what it named',
+          'chat $chatId\'s agent didn\'t take '
+          '${runsOnWords(pick.model, pick.effort)}: it runs on what it named',
         );
       case null:
         await _moves.ask(chatId, m.TypeFailed(attempt, why));
@@ -8642,11 +8651,11 @@ final class AgentService {
         );
       }
     }
-    final labelled = programOf(chat.agentKind)?.labelsRunsOn ?? false;
-    final model =
-        (labelled ? labels[LaunchRecipe.modelLabel] : null) ?? read.model;
-    final effort =
-        (labelled ? labels[LaunchRecipe.effortLabel] : null) ?? read.effort;
+    final labelled = (programOf(chat.agentKind)?.labelsRunsOn ?? false)
+        ? _labelledRunsOn(labels)
+        : null;
+    final model = labelled?.model ?? read.model;
+    final effort = labelled?.effort ?? read.effort;
     if (_chats[chatId] case final now?) {
       _toldOwn(now, model: model, effort: effort);
     }
@@ -8759,11 +8768,27 @@ final class AgentService {
         !_isTheChats(terminal)) {
       return;
     }
-    final model = terminal.labels[LaunchRecipe.modelLabel];
-    final effort = terminal.labels[LaunchRecipe.effortLabel];
-    if (model == null || effort == null) return;
-    runsOnRead(chatId, model: model, effort: effort);
+    if (_labelledRunsOn(terminal.labels) case (:final model, :final effort)) {
+      runsOnRead(chatId, model: model, effort: effort);
+    }
   }
+
+  /// What [labels], a terminal's, name its agent runs on, as Claude's
+  /// status line labels them (S48; StatusLines): its model, and its
+  /// effort, or none ([noEffort]) where they name its model alone, as the
+  /// line does for a model that takes none, its empty effort's label gone
+  /// (S324); null for labels that name no model. The line's own word
+  /// alone, not the model lists: a `/model` you type reaches the row while
+  /// Claude's list is unread too.
+  static ({String model, String effort})? _labelledRunsOn(
+    Map<String, String> labels,
+  ) => switch (labels[LaunchRecipe.modelLabel]) {
+    final model? => (
+      model: model,
+      effort: labels[LaunchRecipe.effortLabel] ?? noEffort,
+    ),
+    null => null,
+  };
 
   /// Keeps on chat [chatId]'s row the session its launch names (S218;
   /// §8.6, a resume comes back as the session ran): its record's latest

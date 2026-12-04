@@ -30,6 +30,7 @@ import '../generated/protocol.dart'
         PickPhase,
         RunsOn;
 import 'agent_programs.dart' show programOf;
+import 'no_effort.dart';
 
 part 'agent_machine_columns.dart';
 part 'agent_machine_commands.dart';

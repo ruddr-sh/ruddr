@@ -1,3 +1,5 @@
+import 'no_effort.dart';
+
 /// The models of an agent whose slugs name a model and its effort in one
 /// (S187, S259; other-agents.md, Models from the agent), the effort a
 /// suffix of the model's: Cursor's, as `agent models` lists them
@@ -12,10 +14,11 @@ abstract final class EffortSlugs {
   /// The suffix of a fast one, after its effort.
   static const _fast = '-fast';
 
-  /// The slug of [model] at [effort]: the model's own with none, else the
-  /// effort its suffix, before a fast one's.
+  /// The slug of [model] at [effort]: the model's own with none, as for a
+  /// model that takes none ([noEffort]), else the effort its suffix, before
+  /// a fast one's.
   static String slugOf(String model, String? effort) {
-    if (effort == null || effort.isEmpty) return model;
+    if (effort == null || effort == noEffort) return model;
     if (model.endsWith(_fast)) {
       return '${model.substring(0, model.length - _fast.length)}-$effort$_fast';
     }

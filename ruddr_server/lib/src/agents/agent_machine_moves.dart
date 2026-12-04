@@ -1351,7 +1351,10 @@ final class Pick extends AgentMove {
   final String? named;
 
   @override
-  Cause get cause => Cause(by, '${named ?? choice.model} ${choice.effort}');
+  Cause get cause => Cause(
+    by,
+    runsOnWords(named ?? choice.model, choice.effort, between: ' '),
+  );
 
   @override
   String get name => 'pick';

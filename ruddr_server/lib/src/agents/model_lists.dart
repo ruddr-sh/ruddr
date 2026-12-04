@@ -179,6 +179,17 @@ final class ModelLists {
     return current[agent]?.efforts ?? const [];
   }
 
+  /// Whether [agent]'s model [name] takes no effort (S324; picker.md,
+  /// *Effort*): its agent lists it with none, as Claude lists Haiku 4.5.
+  /// False for a model it doesn't list, and while its list was never read,
+  /// whose efforts are models.yaml's, empty or not ([effortsOf]): those
+  /// aren't known to be none.
+  bool takesNoEffort(AgentKind agent, String name) =>
+      listedOf(agent)?.any(
+        (model) => model.name == name && model.efforts.isEmpty,
+      ) ??
+      false;
+
   /// [agent]'s own default ([own]), its model by its name; null while its
   /// model or its effort is unknown.
   RunsOn? _ownOf(AgentKind agent) => switch (own?.of(agent)) {

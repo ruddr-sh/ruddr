@@ -3,6 +3,7 @@ import 'dart:io';
 import '../agents/agent_program.dart';
 import '../agents/launch_recipe.dart' show tomlString;
 import '../agents/left_out.dart';
+import '../agents/no_effort.dart';
 import '../agents/outside_sessions.dart';
 import '../agents/settings_file.dart';
 import '../agents/shortcut_part.dart';
@@ -257,10 +258,14 @@ final class CodexProgram extends AgentProgram {
   @override
   String compactLine(String focus) => '/compact';
 
+  /// `/model <id> --reasoning=<level>`; `/model <id>` alone for a model
+  /// that takes no effort ([noEffort], S324).
   @override
   List<PickStep> pickSteps(({String model, String effort}) pick) => [
     (
-      command: '/model ${pick.model} --reasoning=${pick.effort}',
+      command: pick.effort == noEffort
+          ? '/model ${pick.model}'
+          : '/model ${pick.model} --reasoning=${pick.effort}',
       modelAlone: false,
       unlessNamed: false,
     ),
