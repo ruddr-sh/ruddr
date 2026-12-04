@@ -17,7 +17,8 @@ import 'package:serverpod/serverpod.dart' as _is;
 /// message is on its way until a caught-up server confirms or refuses
 /// it): the server types each id once, through a restart, and answers a
 /// send of the same id again as the first was answered, typing nothing.
-/// Kept a day.
+/// Its fate is the server's to say (S307): saved once the server took it,
+/// typed once its own line proved it, or refused, with why. Kept a day.
 abstract class SentMessage
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
   SentMessage._({
@@ -26,7 +27,11 @@ abstract class SentMessage
     required this.chatId,
     required this.at,
     this.waits,
-  });
+    this.given,
+    bool? handed,
+    this.typedItem,
+    this.refused,
+  }) : handed = handed ?? false;
 
   factory SentMessage({
     int? id,
@@ -34,6 +39,10 @@ abstract class SentMessage
     required int chatId,
     required DateTime at,
     bool? waits,
+    String? given,
+    bool? handed,
+    String? typedItem,
+    String? refused,
   }) = _SentMessageImpl;
 
   factory SentMessage.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -45,6 +54,12 @@ abstract class SentMessage
       waits: jsonSerialization['waits'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['waits']),
+      given: jsonSerialization['given'] as String?,
+      handed: jsonSerialization['handed'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['handed']),
+      typedItem: jsonSerialization['typedItem'] as String?,
+      refused: jsonSerialization['refused'] as String?,
     );
   }
 
@@ -70,6 +85,25 @@ abstract class SentMessage
   /// typed.
   bool? waits;
 
+  /// What it gives its agent, saved once the server took it, before it
+  /// goes (S307): its words, its chips and its images' paths, as JSON,
+  /// which a start types again when its server stopped before it went.
+  /// Null for one refused before it was saved.
+  String? given;
+
+  /// Whether it went to its agent's lane, its line's form stored with its
+  /// turn ask, before hc types it (S307): a start types again only one
+  /// that didn't, nor went to what the server holds for its agent.
+  bool handed;
+
+  /// The chat item its own line in the transcript became, once that line
+  /// proved it typed (S307; S296's proof).
+  String? typedItem;
+
+  /// Why the server refused it (S307): nothing went, and a send of its id
+  /// again goes as a first. Null for one it took.
+  String? refused;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -82,6 +116,10 @@ abstract class SentMessage
     int? chatId,
     DateTime? at,
     bool? waits,
+    String? given,
+    bool? handed,
+    String? typedItem,
+    String? refused,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -92,6 +130,10 @@ abstract class SentMessage
       'chatId': chatId,
       'at': at.toJson(),
       if (waits != null) 'waits': waits,
+      if (given != null) 'given': given,
+      'handed': handed,
+      if (typedItem != null) 'typedItem': typedItem,
+      if (refused != null) 'refused': refused,
     };
   }
 
@@ -137,12 +179,20 @@ class _SentMessageImpl extends SentMessage {
     required int chatId,
     required DateTime at,
     bool? waits,
+    String? given,
+    bool? handed,
+    String? typedItem,
+    String? refused,
   }) : super._(
          id: id,
          sendId: sendId,
          chatId: chatId,
          at: at,
          waits: waits,
+         given: given,
+         handed: handed,
+         typedItem: typedItem,
+         refused: refused,
        );
 
   /// Returns a shallow copy of this [SentMessage]
@@ -155,6 +205,10 @@ class _SentMessageImpl extends SentMessage {
     int? chatId,
     DateTime? at,
     Object? waits = _Undefined,
+    Object? given = _Undefined,
+    bool? handed,
+    Object? typedItem = _Undefined,
+    Object? refused = _Undefined,
   }) {
     return SentMessage(
       id: id is int? ? id : this.id,
@@ -162,6 +216,10 @@ class _SentMessageImpl extends SentMessage {
       chatId: chatId ?? this.chatId,
       at: at ?? this.at,
       waits: waits is bool? ? waits : this.waits,
+      given: given is String? ? given : this.given,
+      handed: handed ?? this.handed,
+      typedItem: typedItem is String? ? typedItem : this.typedItem,
+      refused: refused is String? ? refused : this.refused,
     );
   }
 }
@@ -188,6 +246,26 @@ class SentMessageUpdateTable extends _is.UpdateTable<SentMessageTable> {
     table.waits,
     value,
   );
+
+  _is.ColumnValue<String, String> given(String? value) => _is.ColumnValue(
+    table.given,
+    value,
+  );
+
+  _is.ColumnValue<bool, bool> handed(bool value) => _is.ColumnValue(
+    table.handed,
+    value,
+  );
+
+  _is.ColumnValue<String, String> typedItem(String? value) => _is.ColumnValue(
+    table.typedItem,
+    value,
+  );
+
+  _is.ColumnValue<String, String> refused(String? value) => _is.ColumnValue(
+    table.refused,
+    value,
+  );
 }
 
 class SentMessageTable extends _is.Table<int?> {
@@ -209,6 +287,23 @@ class SentMessageTable extends _is.Table<int?> {
       'waits',
       this,
     );
+    given = _is.ColumnString(
+      'given',
+      this,
+    );
+    handed = _is.ColumnBool(
+      'handed',
+      this,
+      hasDefault: true,
+    );
+    typedItem = _is.ColumnString(
+      'typedItem',
+      this,
+    );
+    refused = _is.ColumnString(
+      'refused',
+      this,
+    );
   }
 
   late final SentMessageUpdateTable updateTable;
@@ -228,6 +323,25 @@ class SentMessageTable extends _is.Table<int?> {
   /// typed.
   late final _is.ColumnBool waits;
 
+  /// What it gives its agent, saved once the server took it, before it
+  /// goes (S307): its words, its chips and its images' paths, as JSON,
+  /// which a start types again when its server stopped before it went.
+  /// Null for one refused before it was saved.
+  late final _is.ColumnString given;
+
+  /// Whether it went to its agent's lane, its line's form stored with its
+  /// turn ask, before hc types it (S307): a start types again only one
+  /// that didn't, nor went to what the server holds for its agent.
+  late final _is.ColumnBool handed;
+
+  /// The chat item its own line in the transcript became, once that line
+  /// proved it typed (S307; S296's proof).
+  late final _is.ColumnString typedItem;
+
+  /// Why the server refused it (S307): nothing went, and a send of its id
+  /// again goes as a first. Null for one it took.
+  late final _is.ColumnString refused;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -235,6 +349,10 @@ class SentMessageTable extends _is.Table<int?> {
     chatId,
     at,
     waits,
+    given,
+    handed,
+    typedItem,
+    refused,
   ];
 }
 

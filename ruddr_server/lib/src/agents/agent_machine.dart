@@ -640,6 +640,16 @@ final class _Step {
   /// The step's end: the closed records no longer needed go, its stand's
   /// change is logged, dated and told why.
   Moved finish(AgentRecord? reported) {
+    // Each message the app sent with its id that its own line proved
+    // typed in this step (S307), before the closed asks go.
+    for (final it in record.asks) {
+      if (it case AskRec(
+        :final send?,
+        :final line?,
+      ) when before.asks.every((was) => was.id != it.id || was.line == null)) {
+        effect(SendTyped(send, line));
+      }
+    }
     record = _kept(record);
     final from = before.stand;
     final to = record.stand;

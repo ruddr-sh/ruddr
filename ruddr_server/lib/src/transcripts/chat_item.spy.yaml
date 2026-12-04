@@ -171,4 +171,10 @@ fields:
   ### back than its page's lead could read (§9.2).
   runId: String?
   runAt: int?
+  ### The id the app sent your message with (S307; startup.md, A message
+  ### is on its way until a caught-up server confirms or refuses it): on
+  ### the line of yours the server typed, once that line proved it, so
+  ### the app pairs its message by its id, never by its words. Null for
+  ### any other item.
+  sendId: String?
   at: DateTime

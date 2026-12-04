@@ -539,7 +539,7 @@ final class _Generator {
         case After(:final after, :final move):
           if (chance(70)) _take(_Pass(after));
           owed.add(move);
-        case Hold() || Forget():
+        case Hold() || Forget() || SendTyped():
           break;
       }
     }

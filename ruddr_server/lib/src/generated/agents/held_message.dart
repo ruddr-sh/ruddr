@@ -34,6 +34,7 @@ abstract class HeldMessage
     this.forChatId,
     bool? wakes,
     bool? pulledBack,
+    this.sendId,
   }) : state = state ?? _il0p7wqe.HeldState.waiting,
        wakes = wakes ?? true,
        pulledBack = pulledBack ?? false;
@@ -50,6 +51,7 @@ abstract class HeldMessage
     int? forChatId,
     bool? wakes,
     bool? pulledBack,
+    String? sendId,
   }) = _HeldMessageImpl;
 
   factory HeldMessage.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -75,6 +77,7 @@ abstract class HeldMessage
       pulledBack: jsonSerialization['pulledBack'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['pulledBack']),
+      sendId: jsonSerialization['sendId'] as String?,
     );
   }
 
@@ -124,6 +127,10 @@ abstract class HeldMessage
   /// in Claude's queue, and goes once hc takes it.
   bool pulledBack;
 
+  /// The id the app sent it with (S307): its line, once the transcript
+  /// holds it, proves that send typed.
+  String? sendId;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -142,6 +149,7 @@ abstract class HeldMessage
     int? forChatId,
     bool? wakes,
     bool? pulledBack,
+    String? sendId,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -158,6 +166,7 @@ abstract class HeldMessage
       if (forChatId != null) 'forChatId': forChatId,
       'wakes': wakes,
       'pulledBack': pulledBack,
+      if (sendId != null) 'sendId': sendId,
     };
   }
 
@@ -222,6 +231,7 @@ class _HeldMessageImpl extends HeldMessage {
     int? forChatId,
     bool? wakes,
     bool? pulledBack,
+    String? sendId,
   }) : super._(
          id: id,
          chatId: chatId,
@@ -234,6 +244,7 @@ class _HeldMessageImpl extends HeldMessage {
          forChatId: forChatId,
          wakes: wakes,
          pulledBack: pulledBack,
+         sendId: sendId,
        );
 
   /// Returns a shallow copy of this [HeldMessage]
@@ -252,6 +263,7 @@ class _HeldMessageImpl extends HeldMessage {
     Object? forChatId = _Undefined,
     bool? wakes,
     bool? pulledBack,
+    Object? sendId = _Undefined,
   }) {
     return HeldMessage(
       id: id is int? ? id : this.id,
@@ -265,6 +277,7 @@ class _HeldMessageImpl extends HeldMessage {
       forChatId: forChatId is int? ? forChatId : this.forChatId,
       wakes: wakes ?? this.wakes,
       pulledBack: pulledBack ?? this.pulledBack,
+      sendId: sendId is String? ? sendId : this.sendId,
     );
   }
 }
@@ -324,6 +337,11 @@ class HeldMessageUpdateTable extends _is.UpdateTable<HeldMessageTable> {
     table.pulledBack,
     value,
   );
+
+  _is.ColumnValue<String, String> sendId(String? value) => _is.ColumnValue(
+    table.sendId,
+    value,
+  );
 }
 
 class HeldMessageTable extends _is.Table<int?> {
@@ -373,6 +391,10 @@ class HeldMessageTable extends _is.Table<int?> {
       this,
       hasDefault: true,
     );
+    sendId = _is.ColumnString(
+      'sendId',
+      this,
+    );
   }
 
   late final HeldMessageUpdateTable updateTable;
@@ -416,6 +438,10 @@ class HeldMessageTable extends _is.Table<int?> {
   /// in Claude's queue, and goes once hc takes it.
   late final _is.ColumnBool pulledBack;
 
+  /// The id the app sent it with (S307): its line, once the transcript
+  /// holds it, proves that send typed.
+  late final _is.ColumnString sendId;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -429,6 +455,7 @@ class HeldMessageTable extends _is.Table<int?> {
     forChatId,
     wakes,
     pulledBack,
+    sendId,
   ];
 }
 

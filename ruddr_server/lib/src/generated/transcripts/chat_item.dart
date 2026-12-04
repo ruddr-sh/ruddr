@@ -79,6 +79,7 @@ abstract class ChatItem
     this.lead,
     this.runId,
     this.runAt,
+    this.sendId,
     required this.at,
   }) : held = held ?? false;
 
@@ -134,6 +135,7 @@ abstract class ChatItem
     _i22l2xzg.ChatPageLead? lead,
     String? runId,
     int? runAt,
+    String? sendId,
     required DateTime at,
   }) = _ChatItemImpl;
 
@@ -250,6 +252,7 @@ abstract class ChatItem
             ),
       runId: jsonSerialization['runId'] as String?,
       runAt: jsonSerialization['runAt'] as int?,
+      sendId: jsonSerialization['sendId'] as String?,
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
     );
   }
@@ -475,6 +478,13 @@ abstract class ChatItem
 
   int? runAt;
 
+  /// The id the app sent your message with (S307; startup.md, A message
+  /// is on its way until a caught-up server confirms or refuses it): on
+  /// the line of yours the server typed, once that line proved it, so
+  /// the app pairs its message by its id, never by its words. Null for
+  /// any other item.
+  String? sendId;
+
   DateTime at;
 
   /// Returns a shallow copy of this [ChatItem]
@@ -534,6 +544,7 @@ abstract class ChatItem
     _i22l2xzg.ChatPageLead? lead = const _UndefinedChatItem$lead(),
     String? runId,
     int? runAt,
+    String? sendId,
     DateTime? at,
   });
   @override
@@ -592,6 +603,7 @@ abstract class ChatItem
       if (lead != null) 'lead': lead?.toJson(),
       if (runId != null) 'runId': runId,
       if (runAt != null) 'runAt': runAt,
+      if (sendId != null) 'sendId': sendId,
       'at': at.toJson(),
     };
   }
@@ -649,6 +661,7 @@ abstract class ChatItem
       if (lead != null) 'lead': lead?.toJsonForProtocol(),
       if (runId != null) 'runId': runId,
       if (runAt != null) 'runAt': runAt,
+      if (sendId != null) 'sendId': sendId,
       'at': at.toJson(),
     };
   }
@@ -749,6 +762,7 @@ class _ChatItemImpl extends ChatItem {
     _i22l2xzg.ChatPageLead? lead,
     String? runId,
     int? runAt,
+    String? sendId,
     required DateTime at,
   }) : super._(
          id: id,
@@ -802,6 +816,7 @@ class _ChatItemImpl extends ChatItem {
          lead: lead,
          runId: runId,
          runAt: runAt,
+         sendId: sendId,
          at: at,
        );
 
@@ -863,6 +878,7 @@ class _ChatItemImpl extends ChatItem {
     _i22l2xzg.ChatPageLead? lead = const _UndefinedChatItem$lead(),
     Object? runId = _Undefined,
     Object? runAt = _Undefined,
+    Object? sendId = _Undefined,
     DateTime? at,
   }) {
     return ChatItem(
@@ -949,6 +965,7 @@ class _ChatItemImpl extends ChatItem {
       lead: lead is _is.UndefinedSentinel ? this.lead?.copyWith() : lead,
       runId: runId is String? ? runId : this.runId,
       runAt: runAt is int? ? runAt : this.runAt,
+      sendId: sendId is String? ? sendId : this.sendId,
       at: at ?? this.at,
     );
   }

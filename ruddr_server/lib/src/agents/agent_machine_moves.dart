@@ -226,13 +226,23 @@ final class LaneAnswered extends TerminalMove {
 }
 
 /// The lane is about to type turn ask [ask] (S207), whose line its
-/// transcript will know by [form]: the text as that line reads, digested.
+/// transcript will know by [form]: the text as that line reads, digested;
+/// a message of yours the app sent as [send] (S307), its line proves that
+/// send typed ([SendTyped]).
 final class Sending extends TerminalMove {
-  const Sending(super.terminal, {required this.ask, required this.form});
+  const Sending(
+    super.terminal, {
+    required this.ask,
+    required this.form,
+    this.send,
+  });
 
   /// The ask it types, as its [TypeIn] named it.
   final int ask;
   final String form;
+
+  /// The id the app sent it with; null for none.
+  final String? send;
 
   @override
   Cause get cause => const Cause(Asker.server, 'sending');
@@ -1696,6 +1706,26 @@ final class Wake extends AgentEffect {
 
   @override
   String toString() => 'Wake';
+}
+
+/// The message the app sent as [send] is typed (S307): its turn ask's own
+/// line, chat item [line], proved it (S207, S296). Its store writes it
+/// with the record, in the same transaction.
+final class SendTyped extends AgentEffect {
+  const SendTyped(this.send, this.line);
+
+  final String send;
+  final String line;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SendTyped && other.send == send && other.line == line;
+
+  @override
+  int get hashCode => Object.hash(send, line);
+
+  @override
+  String toString() => 'SendTyped($send, $line)';
 }
 
 /// Forgets the chat: Delete.

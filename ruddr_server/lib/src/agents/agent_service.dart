@@ -648,6 +648,7 @@ final class AgentService {
   /// launches, so that every launch's token holds on disk before its agent
   /// can call (§20).
   Future<void> load() async {
+    var unsent = const <int, List<SentMessage>>{};
     // No launch from before reads its token's file now (S203).
     await _sweepCredentials();
     // The ids of your messages kept past a day go (S301).
@@ -692,6 +693,10 @@ final class AgentService {
         (_held[message.chatId] ??= []).add(message);
         if (message.seq >= _nextSeq) _nextSeq = message.seq + 1;
       }
+      // The sends a stop left saved that were never handed on (S307):
+      // each chat's go again once its agent is known, before it's caught
+      // up.
+      unsent = sendOnce.unsent();
       final pauses = await withSession(
         (session) => ChatPause.db.find(session, orderBy: (t) => t.id),
       );
@@ -745,6 +750,10 @@ final class AgentService {
     await _giveProjects();
     _isLoaded = true;
     if (!_loaded.isCompleted) _loaded.complete();
+    // Closed while it read: nothing more starts. The sends a stop left go
+    // once the server's state is whole, after [connect] (S307).
+    if (_closed) return;
+    unawaited(_retypeUnsent(unsent));
   }
 
   /// Whether the server reaches for hc: its gateway started ([connect]).
@@ -761,6 +770,44 @@ final class AgentService {
     if (_closed || _changes != null) return;
     _changes = gateway.changes.listen(_onChange);
     gateway.start();
+  }
+
+  /// Types again each of [unsent], by chat, the sends a stop left saved
+  /// that were never handed on (S307; [SendOnce.unsent]), once the
+  /// server's state is whole ([ready]), however late hc's first snapshot
+  /// comes: each chat's in the order they came, as you sent them, before
+  /// it's caught up ([SendOnce.retyping]). Your draft stays as it is: what
+  /// you wrote since is yours.
+  Future<void> _retypeUnsent(Map<int, List<SentMessage>> unsent) async {
+    if (unsent.isEmpty) return;
+    try {
+      await ready;
+    } on Object catch (error) {
+      // Stopped first: they stay saved, for the next start.
+      _log('could not type again the sends a stop left: $error');
+      sendOnce.leaveUnsent();
+      return;
+    }
+    await Future.wait([
+      for (final MapEntry(key: chatId, value: rows) in unsent.entries)
+        sendOnce.retype(chatId, rows, (given, attempt) async {
+          if (_chats[chatId] == null) {
+            throw AgentException(
+              kind: AgentErrorKind.notFound,
+              message: 'no chat $chatId',
+            );
+          }
+          _log('chat $chatId: typing again ${attempt.sendId}, a stop left');
+          return _give(
+            chatId,
+            given.text,
+            chips: given.chips,
+            saved: given.images,
+            keepsDraft: true,
+            attempt: attempt,
+          );
+        }),
+    ]);
   }
 
   /// Writes the record of each pause a failed write left without one, so
@@ -1345,6 +1392,19 @@ final class AgentService {
     final log = compactionLog;
     final history = log?.writesOf(chatId, moved.record, _now().toUtc());
     CompactionWrites? written;
+    // What it proved of the app's sends (S307): handed to the lane before
+    // hc types it, or typed by its own line, in the same write.
+    final sends = SendOnce.writesOf(
+      handed: switch (move) {
+        m.Sending(:final send) => send,
+        _ => null,
+      },
+      typed: [
+        for (final effect in moved.effects)
+          if (effect case m.SendTyped(:final send, :final line))
+            (sendId: send, item: line),
+      ],
+    );
     // The row it writes, as memory holds it as the write goes.
     var wrote = chat;
     var stored = true;
@@ -1363,6 +1423,10 @@ final class AgentService {
               ? null
               : (tx) async =>
                     written = await CompactionLog.write(db, tx, history),
+          sends: switch (sends) {
+            final sends? => (tx) => sends(db, tx),
+            null => null,
+          },
         );
       });
       _owedBesides.remove(chatId);
@@ -1806,6 +1870,9 @@ final class AgentService {
       case m.Forget():
         // Delete forgets it ([forget]).
         break;
+      case m.SendTyped(:final send, :final line):
+        // Its store wrote it with the record (S307; [_storeMove]).
+        sendOnce.typed(chatId, send, line);
       case m.Wake():
         // Its pause at its end is stored: its resume comes after it.
         _report(chatId, const m.Resume(why: m.ResumeCause.message));
@@ -2017,6 +2084,8 @@ final class AgentService {
   Future<void> _close() async {
     _closed = true;
     if (!_stopping.isCompleted) _stopping.complete();
+    // A send the stop breaks off stays saved, for the next start (S307).
+    sendOnce.stop();
     // What else runs terminals in hc ends meanwhile, before its connection
     // stops ([beforeHcStops]).
     final others = (beforeHcStops?.call() ?? Future<void>.value()).catchError(
@@ -2095,6 +2164,7 @@ final class AgentService {
     await _chatChanges.close();
     await _draftChanges.close();
     await _comingIn.close();
+    await sendOnce.close();
     // What it began reading and writing is in before it stops (S216): the
     // choices a pause reads, and the row writes nothing awaits, those a
     // read under way makes too.
@@ -2431,12 +2501,28 @@ final class AgentService {
     _GoingIn? going,
     int? ask,
     String? form,
+    String? send,
   }) {
     // Its record keeps the turn ask's line by its form before hc types it
-    // (S207): what proves its own turn, once its transcript holds it. It is
-    // stored first, so no stop between hc's typing and the record's write
-    // leaves the ask without its form.
-    if (ask != null && form != null) _storeSending(agentId, ask, form);
+    // (S207): what proves its own turn, once its transcript holds it, and
+    // the send it types, handed on, which its line proves typed (S307). It
+    // is stored once what holds the lane lets go, a pull or a message
+    // going in, and hc is asked to type it once it's stored: no stop
+    // between hc's typing and the record's write leaves the ask without
+    // its form, nor the send unhanded, and none while the lane is held
+    // leaves a send handed on that hc was never asked to type.
+    // Its store let go as the server stopped first: nothing goes to hc.
+    var unstored = false;
+    if (ask != null && form != null) {
+      _storeSending(
+        agentId,
+        ask,
+        form,
+        send: send,
+        after: pulling ? null : _laneHeld(agentId),
+        onStopped: () => unstored = true,
+      );
+    }
     _unanswered[agentId] = (_unanswered[agentId] ?? 0) + 1;
     final typing = _Typing(_now());
     if (startsTurn) (_typings[agentId] ??= []).add(typing);
@@ -2445,9 +2531,8 @@ final class AgentService {
     // first.
     final byPull = _pulls[agentId] != null || _pastes[agentId] != null;
     final before = pulling ? null : _laneHeld(agentId);
-    final typed = before == null
-        ? _sent(agentId, type)
-        : before.then((_) => _sent(agentId, type));
+    Future<T> call() => unstored ? _stoppedFirst<T>() : _sent(agentId, type);
+    final typed = before == null ? call() : before.then((_) => call());
     // Held by a form's store alone, it went to the lane already: a pull
     // that comes now waits for its answer, as for one sent.
     if (before != null && !byPull) _owed(agentId, typed);
@@ -2609,20 +2694,41 @@ final class AgentService {
       state == AgentState.idle || state == AgentState.done;
 
   /// Stores chat of [agentId]'s turn [ask]'s [form] in its record (S207,
-  /// [m.Sending]), what the lane waits for before it types into the agent
-  /// ([_laneHeld]): the ask's own typing first.
-  void _storeSending(String agentId, int ask, String form) {
+  /// [m.Sending]), with the [send] it types (S307), what the lane waits for
+  /// before it types into the agent ([_laneHeld]): the ask's own typing
+  /// first. With [after], what held the lane as it was asked, once that
+  /// lets go: none once the server stops meanwhile, as [onStopped] tells,
+  /// and nothing goes to hc then ([_inLane]); nor once what held it
+  /// failed, as nothing is typed then.
+  void _storeSending(
+    String agentId,
+    int ask,
+    String form, {
+    String? send,
+    Future<void>? after,
+    void Function()? onStopped,
+  }) {
     final chatId = _chatOfAgent(agentId);
     if (chatId == null || _moves.recordOf(chatId) == null) return;
-    final move = m.Sending(agentId, ask: ask, form: form);
-    final stored = _moves
-        .ask(chatId, move)
-        .then<void>(
-          (_) {},
-          onError: (Object error) {
-            _log('chat $chatId\'s ${move.name} wasn\'t kept: $error');
-          },
-        );
+    final move = m.Sending(agentId, ask: ask, form: form, send: send);
+    Future<void> store() {
+      if (_closed) {
+        onStopped?.call();
+        return Future.value();
+      }
+      return _moves
+          .ask(chatId, move)
+          .then<void>(
+            (_) {},
+            onError: (Object error) {
+              _log('chat $chatId\'s ${move.name} wasn\'t kept: $error');
+            },
+          );
+    }
+
+    final stored = after == null
+        ? store()
+        : after.then((_) => store(), onError: (Object _) {});
     _storing[agentId] = stored;
     unawaited(
       stored.whenComplete(() {
@@ -2630,6 +2736,16 @@ final class AgentService {
       }),
     );
   }
+
+  /// What a lane's call the server stopped before it stored its record
+  /// answers ([_inLane]): it never left the server, and its send stays as
+  /// it was saved, for the next start to type (S307).
+  static Future<T> _stoppedFirst<T>() => Future<T>.error(
+    const HcUnavailableException(
+      'the server stopped before it typed this',
+      sent: false,
+    ),
+  );
 
   /// Makes [type]'s call to hc for [agentId] now, and keeps it among what
   /// went to hc unanswered until its answer comes, for a pull to wait for.
@@ -5592,6 +5708,11 @@ final class AgentService {
   /// which types it now, with its ask, or holds it, waking a paused or an
   /// ended one for it as its record's rules say. Yours naming members of
   /// its team asleep with an @ wakes each of them, and waits for the first
+  /// Gives [text] to chat [chatId]'s agent as its record has it (S168;
+  /// §21): yours, or another agent's from [caller], asked as its move,
+  /// which types it now, with its ask, or holds it, waking a paused or an
+  /// ended one for it as its record's rules say. Yours naming members of
+  /// its team asleep with an @ wakes each of them, and waits for the first
   /// to be ready. [images] are saved first, in the chat's folder, the
   /// message naming each one's path after its words (S72). Returns whether
   /// it waits.
@@ -5606,6 +5727,7 @@ final class AgentService {
     String given, {
     String? caller,
     List<ChatImage> images = const [],
+    List<String>? saved,
     bool interrupt = false,
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
@@ -5669,16 +5791,25 @@ final class AgentService {
       await _checkTakes(chatId, move, kind: AgentErrorKind.stopped);
     }
     // Saved with nothing awaited from here: it keeps its place (§22).
-    final paths = images.isEmpty
-        ? const <String>[]
-        : _saveImages(chatId, images);
+    final paths =
+        saved ??
+        (images.isEmpty ? const <String>[] : _saveImages(chatId, images));
     final message = ChatImages.messageWith(text, paths);
     try {
+      // Taken: kept before it goes, to go again after a restart (S307).
+      await tried.save(
+        SendGiven(text: given, chips: chips, images: paths),
+      );
       final bool waits;
       if (named.isNotEmpty) {
         // It waits for the first it names, once that one is ready: what
         // comes after it for another of them waits for that one in turn.
-        await _holdShown(chatId, message, forChatId: named.first);
+        await _holdShown(
+          chatId,
+          message,
+          forChatId: named.first,
+          sendId: tried.sendId,
+        );
         // Its place taken, each ended one it wakes leaves its finished
         // terminal behind, as a pause's own end does (S104): what comes
         // after it waits behind it meanwhile (§22).
@@ -5708,8 +5839,9 @@ final class AgentService {
       return waits;
     } on Object {
       // Refused, it never went in: nothing it saved stays. A lost answer
-      // may have typed it, and keeps them (S301; [SendAttempt]).
-      if (paths.isNotEmpty && !tried.mayHaveGone) {
+      // may have typed it, and keeps them (S301; [SendAttempt]), and so
+      // does one a stop broke off, which the next start types (S307).
+      if (paths.isNotEmpty && tried.wentNowhere) {
         this.images?.drop(chatId, paths);
       }
       rethrow;
@@ -5752,6 +5884,7 @@ final class AgentService {
             // A message that woke none, as another agent's to a paused one
             // Pause all holds, wakes nothing after a restart either.
             wakes: caller == null || moved.record.stand is m.Moving,
+            sendId: attempt.sendId,
           );
           return true;
         default:
@@ -5784,7 +5917,9 @@ final class AgentService {
     // An agent that never reported may refuse it as still starting (§8.3):
     // its place is taken as it is sent, so what comes meanwhile waits
     // behind it, and it keeps that place should hc refuse it, as before.
-    final place = starting ? _takePlace(chatId, text, caller: caller) : null;
+    final place = starting
+        ? _takePlace(chatId, text, caller: caller, sendId: attempt.sendId)
+        : null;
     // Its run of tries ends before its key goes (S244).
     if (interrupt) _stopEndsRun(chatId);
     // Both calls go to hc now, the key first; then their answers.
@@ -5804,6 +5939,7 @@ final class AgentService {
       going: caller == null ? _goingInFor(terminal, chatId, text) : null,
       ask: ask,
       form: _sentForm(chatId, text),
+      send: attempt.sendId,
     );
     // hc's refusal, or an ask that never left the server: it typed nothing.
     // Told before the wait below fails.
@@ -5812,6 +5948,7 @@ final class AgentService {
         (_) {},
         onError: (Object error) {
           if (_refused(error)) attempt.mayHaveGone = false;
+          if (error is HcException) attempt.refusedByHc = true;
         },
       ),
     );
@@ -9122,19 +9259,20 @@ final class AgentService {
     List<MessageChip> chips = const [],
     String? sendId,
     SendAttempt? attempt,
-  }) async {
-    await _readBoth();
-    final chat = _chats[chatId];
-    if (chat == null) {
-      throw AgentException(
-        kind: AgentErrorKind.notFound,
-        message: 'no chat $chatId',
-      );
-    }
-    return sendOnce.send(
-      sendId,
-      chatId,
-      (own) => _give(
+  }) => sendOnce.send(
+    sendId,
+    chatId,
+    // Its id's record keeps each refusal, a server that can't take it yet
+    // or a chat it doesn't have alike (S307).
+    (own) async {
+      await _readBoth();
+      if (_chats[chatId] == null) {
+        throw AgentException(
+          kind: AgentErrorKind.notFound,
+          message: 'no chat $chatId',
+        );
+      }
+      return _give(
         chatId,
         text,
         caller: caller,
@@ -9142,11 +9280,11 @@ final class AgentService {
         keepsDraft: keepsDraft,
         chips: chips,
         attempt: attempt ?? own,
-      ),
-      again: (sent) => sent.waits ?? false,
-      waitsOf: (waits) => waits,
-    );
-  }
+      );
+    },
+    again: (sent) => sent.waits ?? false,
+    waitsOf: (waits) => waits,
+  );
 
   /// What a box in chat [chatId] lists for its agent (S230; shortcuts.md):
   /// its skills and commands in its folder, with what its role leaves out
@@ -9298,6 +9436,7 @@ final class AgentService {
     bool counted = false,
     bool wakes = true,
     HeldMessage? place,
+    String? sendId,
   }) async {
     final message = await _hold(
       chatId,
@@ -9307,6 +9446,7 @@ final class AgentService {
       forChatId: forChatId,
       counted: counted,
       place: place,
+      sendId: sendId,
     );
     if (!_liveLines.isClosed) {
       _liveLines.add((
@@ -10716,6 +10856,8 @@ final class AgentService {
   /// mark moves to the line, in memory now, then on disk with the
   /// message's delete, both or neither. A line older than the mark can't
   /// be a later message's: they are recorded in the order they were typed.
+  /// One the app sent with its id is typed, its own line [line] (S307),
+  /// written in the same transaction.
   Future<void> _takenBy(HeldMessage message, ChatItem line) async {
     final chatId = message.chatId;
     // Its record's ask is in, as when hc's answer to it was lost (S156).
@@ -10751,10 +10893,19 @@ final class AgentService {
             );
           }
           await HeldMessage.db.deleteRow(db, message, transaction: transaction);
+          if (message.sendId case final sendId?) {
+            await SendOnce.writesOf(
+              typed: [(sendId: sendId, item: line.id)],
+            )?.call(db, transaction);
+          }
         }),
       );
     } on Object catch (error) {
       _log('could not let chat $chatId\'s held message go: $error');
+      return;
+    }
+    if (message.sendId case final sendId?) {
+      sendOnce.typed(chatId, sendId, line.id);
     }
   }
 
@@ -10922,7 +11073,7 @@ final class AgentService {
         message: 'message $id is going in already',
       );
     }
-    await _unhold(message);
+    await _unhold(message, refused: 'canceled before it went in');
   }
 
   /// Whether a message resumes [chatId]'s paused agent (§21): one it holds
@@ -10952,6 +11103,7 @@ final class AgentService {
     bool pulledBack = false,
     bool counted = false,
     HeldMessage? place,
+    String? sendId,
   }) async {
     final message = await _store(
       place ??
@@ -10962,6 +11114,7 @@ final class AgentService {
             wakes: wakes,
             forChatId: forChatId,
             pulledBack: pulledBack,
+            sendId: sendId,
           ),
     );
     // Its record holds it with the rest (S168), once, unless its move did.
@@ -10974,7 +11127,8 @@ final class AgentService {
   /// it (§21): what comes after it goes in after it, and nothing goes past
   /// it until it is stored ([_store]) or leaves ([_leave]). [first] takes
   /// the place ahead of all the line holds, as a compaction's focus does
-  /// (S165).
+  /// (S165). A message the app sent with its id carries it ([sendId]),
+  /// which its line proves typed (S307).
   HeldMessage _takePlace(
     int chatId,
     String text, {
@@ -10983,6 +11137,7 @@ final class AgentService {
     int? forChatId,
     bool pulledBack = false,
     bool first = false,
+    String? sendId,
   }) {
     final held = _held[chatId] ??= [];
     final place = HeldMessage(
@@ -10997,6 +11152,7 @@ final class AgentService {
       wakes: wakes,
       forChatId: forChatId,
       pulledBack: pulledBack,
+      sendId: sendId,
     );
     if (first) {
       held.insert(0, place);
@@ -11006,12 +11162,24 @@ final class AgentService {
     return place;
   }
 
-  /// Stores [place] on disk, where it stands in its chat's line.
+  /// Stores [place] on disk, where it stands in its chat's line, and the
+  /// send it holds handed on with it (S307; [SendOnce.writesOf]): from
+  /// there it goes in as what's held does, or is refused as it's let go.
   Future<HeldMessage> _store(HeldMessage place) async {
     final chatId = place.chatId;
     final HeldMessage message;
     try {
-      message = await withSession((db) => HeldMessage.db.insertRow(db, place));
+      message = await withSession(
+        (db) => db.db.transaction((tx) async {
+          final row = await HeldMessage.db.insertRow(
+            db,
+            place,
+            transaction: tx,
+          );
+          await SendOnce.writesOf(handed: place.sendId)?.call(db, tx);
+          return row;
+        }),
+      );
     } on Object {
       _leave(place);
       rethrow;
@@ -11068,11 +11236,23 @@ final class AgentService {
     }
   }
 
-  /// Lets [message] go, once it went in or was dropped.
-  Future<void> _unhold(HeldMessage message) async {
+  /// Lets [message] go, once it went in or was dropped; dropped, the send
+  /// it held is [refused], with why, in the same write (S307).
+  Future<void> _unhold(HeldMessage message, {String? refused}) async {
     _gone(message);
+    final settles = switch ((message.sendId, refused)) {
+      (final sendId?, final why?) => SendOnce.writesOf(
+        refused: [(sendId: sendId, why: why)],
+      ),
+      _ => null,
+    };
     try {
-      await withSession((db) => HeldMessage.db.deleteRow(db, message));
+      await withSession(
+        (db) => db.db.transaction((tx) async {
+          await HeldMessage.db.deleteRow(db, message, transaction: tx);
+          await settles?.call(db, tx);
+        }),
+      );
     } on Object catch (error) {
       _log('could not delete chat ${message.chatId}\'s held message: $error');
     }

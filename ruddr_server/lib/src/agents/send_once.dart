@@ -1,19 +1,33 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
 import 'agent_service.dart' show WithSession;
 
-/// Each message of yours the app sends with its id, typed once (S301;
-/// startup.md, *A message is on its way until a caught-up server confirms
-/// or refuses it*): its first send goes as ever, and one of the same id
-/// after it, as the app sends again when the first's answer was lost to a
-/// restart, types nothing and is answered as the first was. The ids are
-/// kept in the database ([SentMessage]), so a restart forgets none, for
-/// [keep]. A send the server refused leaves no id behind: it typed
-/// nothing, and the next of that id goes as a first. One that may have
-/// been typed keeps its id, and is answered as typed: one whose answer hc
-/// lost ([SendAttempt.mayHaveGone]), and one a stopped server left going.
-/// It stays on its way in the app until its copy comes or doesn't.
+/// Each message of yours the app sends with its id, typed once, and its
+/// fate the server's to say (S301, S307; startup.md, *A message is on its
+/// way until a caught-up server confirms or refuses it*). The ids are kept
+/// in the database ([SentMessage]), so a restart forgets none, for [keep],
+/// each with its fate:
+///
+/// - **saved**, once the server took it, with what it gives its agent
+///   ([SendAttempt.save]), before it goes: a start types again each one
+///   its server stopped before it was handed on ([unsent], [retype]), in
+///   order, before its chat is caught up ([retyping]). It's handed on
+///   once its record's form is stored, as hc is asked to type it, or once
+///   it's held for its agent ([writesOf]): from there its record's ask, or
+///   what the server holds, takes it in;
+/// - **typed**, once its own line in its agent's transcript proved it
+///   (S296's proof): the chat item that line became ([typed]), which
+///   carries its id ([withSendId]);
+/// - **refused**, with why: nothing went, and the next send of its id
+///   goes as a first. So is one held that you canceled ([writesOf]).
+///
+/// A send of an id saved or typed types nothing, and is answered as the
+/// first was; one that comes while a start types its chat's waits for
+/// that.
 final class SendOnce {
   SendOnce({
     required this.withSession,
@@ -32,20 +46,173 @@ final class SendOnce {
   /// The last send of each id going, which the next of that id waits for.
   final _going = <String, Future<void>>{};
 
-  /// Lets go of the ids older than [keep].
+  /// Each chat a start types again, until it did ([unsent], [retype]).
+  final _retyping = <int, Completer<void>>{};
+
+  /// The send id of each chat item its own line proved typed, by the
+  /// item's id ([typed]).
+  final _sendOfItem = <String, String>{};
+
+  final _retypes = StreamController<int>.broadcast(sync: true);
+  final _typings =
+      StreamController<({int chatId, String item, String sendId})>.broadcast(
+        sync: true,
+      );
+
+  /// The sends [start] found saved that never went.
+  var _saved = const <SentMessage>[];
+
+  /// Whether the server stops ([stop]).
+  var _stopping = false;
+
+  /// The server stops: a send its stop breaks off is no refusal, and stays
+  /// as it was saved, for its next start to type again.
+  void stop() => _stopping = true;
+
+  /// Lets go of the ids older than [keep] whose fate is final: typed,
+  /// its item proving it, or refused. Each other stays however old, its
+  /// fate saved (S307, the coordinator's ruling on round 3): one saved and
+  /// never handed on, which the next start types ([unsent]), one the
+  /// server holds for its agent, and one handed on that no line proves
+  /// yet. Then reads those kept: the items their lines became, and the
+  /// sends to type again.
   Future<void> start() async {
     final before = now().toUtc().subtract(keep);
-    await withSession(
-      (session) =>
-          SentMessage.db.deleteWhere(session, where: (t) => t.at < before),
+    final kept = await withSession((session) async {
+      await SentMessage.db.deleteWhere(
+        session,
+        where: (t) =>
+            (t.at < before) &
+            (t.typedItem.notEquals(null) | t.refused.notEquals(null)),
+      );
+      return SentMessage.db.find(
+        session,
+        orderByList: (t) => [t.at, t.id],
+      );
+    });
+    for (final row in kept) {
+      if (row.typedItem case final item?) _sendOfItem[item] = row.sendId;
+    }
+    _saved = [
+      for (final row in kept)
+        if (row.given != null &&
+            !row.handed &&
+            row.typedItem == null &&
+            row.refused == null)
+          row,
+    ];
+  }
+
+  /// The sends [start] found saved that were never handed on, to their
+  /// agent's lane nor to what the server holds for it, by chat, each
+  /// chat's in the order they came. Each such chat is [retyping] from here
+  /// until [retype] typed them.
+  Map<int, List<SentMessage>> unsent() {
+    final unsent = <int, List<SentMessage>>{};
+    for (final row in _saved) {
+      (unsent[row.chatId] ??= []).add(row);
+    }
+    _saved = const [];
+    for (final chatId in unsent.keys) {
+      _retyping[chatId] ??= Completer<void>();
+    }
+    return unsent;
+  }
+
+  /// Types chat [chatId]'s [rows] again through [give], which answers
+  /// whether each waits, one at a time, in order, as a send of each one's
+  /// id would ([send]), with what it saved ([SendGiven.of]). A send of one
+  /// of their ids meanwhile waits for it, and so does each send of the
+  /// chat. Then the chat is no longer [retyping].
+  Future<void> retype(
+    int chatId,
+    List<SentMessage> rows,
+    Future<bool> Function(SendGiven given, SendAttempt attempt) give,
+  ) async {
+    _retyping[chatId] ??= Completer<void>();
+    _retypes.add(chatId);
+    try {
+      for (final row in rows) {
+        if (_stopping) break;
+        final given = SendGiven.of(row);
+        if (given == null) continue;
+        try {
+          await _once(
+            row.sendId,
+            () => _sendSaved(
+              row,
+              (attempt) => give(given, attempt),
+              waitsOf: (waits) => waits,
+            ),
+          );
+        } on Object {
+          // Kept refused, or as it went: the next goes all the same.
+        }
+      }
+    } finally {
+      _retyping.remove(chatId)?.complete();
+      if (!_retypes.isClosed) _retypes.add(chatId);
+    }
+  }
+
+  /// Leaves the sends [unsent] found as they were saved, typed by no
+  /// [retype], for the next start: no chat waits for them.
+  void leaveUnsent() {
+    final left = _retyping.keys.toList();
+    for (final chatId in left) {
+      _retyping.remove(chatId)?.complete();
+      if (!_retypes.isClosed) _retypes.add(chatId);
+    }
+  }
+
+  /// Whether a start types chat [chatId]'s sends again now ([retype]): it
+  /// isn't caught up with it until it did.
+  bool retyping(int chatId) => _retyping.containsKey(chatId);
+
+  /// Each chat that starts or ends [retyping].
+  Stream<int> get retypes => _retypes.stream;
+
+  /// Each send whose own line proved it typed, as it does ([typed]).
+  Stream<({int chatId, String item, String sendId})> get typings =>
+      _typings.stream;
+
+  /// [item] with the id the app sent it with when its own line proved a
+  /// send typed ([typed]); else as it is.
+  ChatItem withSendId(ChatItem item) => switch (_sendOfItem[item.id]) {
+    final sendId? when item.sendId != sendId => item.copyWith(sendId: sendId),
+    _ => item,
+  };
+
+  /// What became of the message the app sent with [sendId], as kept now.
+  Future<SendFate> fateOf(String sendId) async {
+    final row = await withSession(
+      (session) => SentMessage.db.findFirstRow(
+        session,
+        where: (t) => t.sendId.equals(sendId),
+      ),
     );
+    return switch (row) {
+      null => SendFate(kind: SendFateKind.none),
+      SentMessage(:final typedItem?) => SendFate(
+        kind: SendFateKind.typed,
+        chatItemId: typedItem,
+      ),
+      SentMessage(:final refused?) => SendFate(
+        kind: SendFateKind.refused,
+        reason: refused,
+      ),
+      _ => SendFate(kind: SendFateKind.saved),
+    };
   }
 
   /// Sends chat [chatId]'s message through [first], once for [sendId]: a
-  /// send of an id sent before answers what [again] makes of the first's
-  /// record, and types nothing. With no id, it sends as ever. [first]
-  /// tells its [SendAttempt] whether the message may have been typed.
-  /// [waitsOf] says whether an answer waits, kept for the next of its id.
+  /// send of an id saved or typed before answers what [again] makes of its
+  /// record, and types nothing; one refused goes as a first. With no id,
+  /// it sends as ever. A send of a chat a start types again waits for it
+  /// ([retype]). [first] saves what it gives its agent once it took it
+  /// ([SendAttempt.save]), and tells whether the message may have been
+  /// typed. [waitsOf] says whether an answer waits, kept for the next of
+  /// its id.
   Future<T> send<T>(
     String? sendId,
     int chatId,
@@ -53,49 +220,42 @@ final class SendOnce {
     required FutureOr<T> Function(SentMessage sent) again,
     bool? Function(T answer)? waitsOf,
   }) async {
-    final attempt = SendAttempt();
-    if (sendId == null) return first(attempt);
-    final before = _going[sendId] ?? Future<void>.value();
-    final done = Completer<void>();
-    _going[sendId] = done.future;
-    try {
-      await before;
+    if (sendId == null) return first(SendAttempt());
+    // What a start types again of its chat goes first.
+    for (
+      var retyping = _retyping[chatId];
+      retyping != null;
+      retyping = _retyping[chatId]
+    ) {
+      await retyping.future;
+    }
+    return _once(sendId, () async {
       final kept = await withSession(
         (session) => SentMessage.db.findFirstRow(
           session,
           where: (t) => t.sendId.equals(sendId),
         ),
       );
-      if (kept != null) return await again(kept);
-      // Kept before it goes: a server that stops while it goes leaves it,
-      // and a send of it again types nothing.
-      final row = await withSession(
-        (session) => SentMessage.db.insertRow(
-          session,
-          SentMessage(sendId: sendId, chatId: chatId, at: now().toUtc()),
-        ),
+      // Taken before: saved, typed, or, from before S307, kept as it went.
+      if (kept != null && kept.refused == null) return await again(kept);
+      return _sendSaved(
+        kept ?? SentMessage(sendId: sendId, chatId: chatId, at: now().toUtc()),
+        first,
+        stored: kept != null,
+        waitsOf: waitsOf,
       );
-      final T answer;
-      try {
-        answer = await first(attempt);
-      } on Object {
-        // Refused, nothing went: the next of its id goes as a first. One
-        // whose answer was lost keeps its id, typed or not: a send of it
-        // again types nothing.
-        if (!attempt.mayHaveGone) {
-          await withSession(
-            (session) => SentMessage.db.deleteRow(session, row),
-          );
-        }
-        rethrow;
-      }
-      if (waitsOf?.call(answer) ?? false) {
-        await withSession(
-          (session) =>
-              SentMessage.db.updateRow(session, row.copyWith(waits: true)),
-        );
-      }
-      return answer;
+    });
+  }
+
+  /// Runs [body] as the send of [sendId] going: after the one before it,
+  /// and before the next.
+  Future<T> _once<T>(String sendId, Future<T> Function() body) async {
+    final before = _going[sendId] ?? Future<void>.value();
+    final done = Completer<void>();
+    _going[sendId] = done.future;
+    try {
+      await before;
+      return await body();
     } finally {
       if (identical(_going[sendId], done.future)) {
         unawaited(_going.remove(sendId));
@@ -103,13 +263,235 @@ final class SendOnce {
       done.complete();
     }
   }
+
+  /// Sends [row]'s message through [first], with an attempt that saves it
+  /// as [row] ([SendAttempt.save]): refused with nothing gone, it's kept
+  /// refused, with why; one whose answer was lost stays as it was saved.
+  /// A [stored] row is the database's already; one that isn't is kept
+  /// once its answer came, saved or not, as a send from before S307 kept
+  /// one. [waitsOf] says whether an answer waits, kept with it.
+  Future<T> _sendSaved<T>(
+    SentMessage row,
+    Future<T> Function(SendAttempt attempt) first, {
+    bool stored = true,
+    bool? Function(T answer)? waitsOf,
+  }) async {
+    var saved = row;
+    var kept = stored;
+    final attempt = SendAttempt(
+      sendId: row.sendId,
+      stopping: () => _stopping,
+      save: (given) async {
+        saved = await _keep(
+          saved.copyWith(
+            given: jsonEncode(given.toJson()),
+            handed: false,
+            typedItem: null,
+            refused: null,
+          ),
+          (t) => [t.given, t.handed, t.typedItem, t.refused],
+        );
+        kept = true;
+      },
+    );
+    final T answer;
+    try {
+      answer = await first(attempt);
+    } on Object catch (error) {
+      // Refused, nothing went: kept refused, and the next of its id goes
+      // as a first. One whose answer was lost keeps its record, typed or
+      // not: a send of it again types nothing. One the server's stop broke
+      // off once saved stays as it was: a start types it again.
+      if (attempt.wentNowhere) {
+        try {
+          await _keep(
+            saved.copyWith(refused: _why(error)),
+            (t) => [t.refused],
+          );
+        } on Object {
+          // Unkept, it's as never received: the next of its id goes too.
+        }
+      }
+      rethrow;
+    }
+    final waits = waitsOf?.call(answer) ?? false;
+    if (waits || !kept) {
+      await _keep(saved.copyWith(waits: waits ? true : null), (t) => [t.waits]);
+    }
+    return answer;
+  }
+
+  /// Stores [row] as its id's record: inserted, or, in the one it had, its
+  /// [columns] alone, so what its record's store wrote meanwhile stays
+  /// ([writesOf]).
+  Future<SentMessage> _keep(
+    SentMessage row,
+    List<Column> Function(SentMessageTable t) columns,
+  ) async {
+    final kept = await withSession(
+      (session) => SentMessage.db.upsertRow(
+        session,
+        row.copyWith(id: null),
+        conflictColumns: (t) => [t.sendId],
+        updateColumns: columns,
+      ),
+    );
+    return kept ?? row;
+  }
+
+  /// Why [error] refused a send, in its own words.
+  static String _why(Object error) => switch (error) {
+    AgentException(:final message) => message,
+    _ => '$error',
+  };
+
+  /// Writes, in [tx], what became of sends (S307), with what tells it:
+  /// [handed], the send handed on, as its turn ask's form is stored for hc
+  /// to type it, or as it's held for its agent; [typed], the sends their
+  /// own lines proved, each with its item; and [refused], those held that
+  /// never went in, as you canceled them, each with why. None for nothing
+  /// to write.
+  static Future<void> Function(Session db, Transaction tx)? writesOf({
+    String? handed,
+    List<({String sendId, String item})> typed = const [],
+    List<({String sendId, String why})> refused = const [],
+  }) {
+    if (handed == null && typed.isEmpty && refused.isEmpty) return null;
+    return (db, tx) async {
+      if (handed != null) {
+        await SentMessage.db.updateWhere(
+          db,
+          columnValues: (t) => [t.handed(true)],
+          where: (t) => t.sendId.equals(handed),
+          transaction: tx,
+          noReturn: true,
+        );
+      }
+      for (final (:sendId, :item) in typed) {
+        await SentMessage.db.updateWhere(
+          db,
+          columnValues: (t) => [t.typedItem(item)],
+          where: (t) => t.sendId.equals(sendId),
+          transaction: tx,
+          noReturn: true,
+        );
+      }
+      for (final (:sendId, :why) in refused) {
+        await SentMessage.db.updateWhere(
+          db,
+          columnValues: (t) => [t.refused(why)],
+          where: (t) => t.sendId.equals(sendId) & t.typedItem.equals(null),
+          transaction: tx,
+          noReturn: true,
+        );
+      }
+    };
+  }
+
+  /// Chat [chatId]'s send [sendId] is typed, its own line chat item [item],
+  /// as the store of its record or of what the server held wrote it
+  /// ([writesOf]).
+  void typed(int chatId, String sendId, String item) {
+    _sendOfItem[item] = sendId;
+    if (!_typings.isClosed) {
+      _typings.add((chatId: chatId, item: item, sendId: sendId));
+    }
+  }
+
+  /// Lets go of what waits on it: a chat a start would type again types
+  /// nothing more.
+  Future<void> close() async {
+    _stopping = true;
+    leaveUnsent();
+    await _retypes.close();
+    await _typings.close();
+  }
+}
+
+/// What a message of yours gives its agent, as the server saved it once
+/// it took it (S307; [SentMessage.given]): your words as you wrote them,
+/// its [chips], and the paths of its [images] saved in the chat's folder.
+final class SendGiven {
+  const SendGiven({
+    required this.text,
+    this.chips = const [],
+    this.images = const [],
+  });
+
+  final String text;
+  final List<MessageChip> chips;
+  final List<String> images;
+
+  Map<String, Object?> toJson() => {
+    'text': text,
+    if (chips.isNotEmpty) 'chips': [for (final chip in chips) chip.toJson()],
+    if (images.isNotEmpty) 'images': images,
+  };
+
+  /// What [row] saved; null for none, or one that can't be read.
+  static SendGiven? of(SentMessage row) {
+    final given = row.given;
+    if (given == null) return null;
+    try {
+      final json = (jsonDecode(given) as Map).cast<String, Object?>();
+      return SendGiven(
+        text: json['text']! as String,
+        chips: [
+          for (final chip in (json['chips'] as List?) ?? const <Object?>[])
+            MessageChip.fromJson((chip! as Map).cast()),
+        ],
+        images: [...?(json['images'] as List?)?.cast<String>()],
+      );
+    } on Object {
+      return null;
+    }
+  }
 }
 
 /// One send of a message of yours, as far as the server can tell whether
 /// it reached its agent (S301; [SendOnce]).
 final class SendAttempt {
+  SendAttempt({this.sendId, this._save, this._stopping});
+
+  /// The id the app sent it with; null for none.
+  final String? sendId;
+
+  /// What saves it ([save]), and whether the server stops.
+  final Future<void> Function(SendGiven given)? _save;
+  final bool Function()? _stopping;
+
+  /// Whether [save] saved it.
+  var _saved = false;
+
+  /// Saves [given], what it gives its agent, once the server took it
+  /// (S307): before it goes, so a start types it again when its server
+  /// stopped first. Nothing for a send with no id.
+  Future<void> save(SendGiven given) async {
+    final save = _save;
+    if (save == null) return;
+    await save(given);
+    _saved = true;
+  }
+
+  /// Whether the server's stop broke it off once it was saved, before hc
+  /// may have typed it, and with no answer from hc: the next start types
+  /// it again, from what it saved ([SendOnce.unsent]), so what it gave
+  /// stays, its images and the thread it opened again alike.
+  bool get typesAgain =>
+      _saved && !mayHaveGone && !refusedByHc && (_stopping?.call() ?? false);
+
+  /// Whether it went nowhere, and goes nowhere later: hc refused it, even
+  /// as the server stops (the coordinator's ruling on round 3), or the ask
+  /// never left the server, and no start types it again ([typesAgain]).
+  /// What it changed goes back.
+  bool get wentNowhere => !mayHaveGone && !typesAgain;
+
   /// Whether hc may have typed it: true from the moment the server asks hc
   /// to, until hc refuses it or the ask never left the server. A send that
   /// fails with this false went nowhere.
   bool mayHaveGone = false;
+
+  /// Whether hc answered it with a refusal: a fate final whatever the
+  /// server does next.
+  bool refusedByHc = false;
 }

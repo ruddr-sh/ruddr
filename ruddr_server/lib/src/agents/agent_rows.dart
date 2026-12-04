@@ -37,7 +37,9 @@ final class AgentRows {
   /// and role. A record stored is what its row holds of its state: the
   /// columns S170's migration packed of it go, if a failed fill left them
   /// ([fill]). [history] writes what it moved of its compactions' history
-  /// in the same transaction (CompactionLog). Returns the row as stored.
+  /// in the same transaction (CompactionLog), and [sends] what it proved
+  /// of the app's sends (S307; SendOnce.writesOf). Returns the row as
+  /// stored.
   Future<Chat> store(
     Session db,
     Chat chat,
@@ -45,6 +47,7 @@ final class AgentRows {
     List<MoveLog> logs, {
     List<Column> Function(ChatTable t)? also,
     Future<void> Function(Transaction tx)? history,
+    Future<void> Function(Transaction tx)? sends,
   }) => db.db.transaction((tx) async {
     final stored = await Chat.db.updateRow(
       db,
@@ -59,6 +62,7 @@ final class AgentRows {
       await AgentLog.db.insertRow(db, logRow(chat.id!, log), transaction: tx);
     }
     await history?.call(tx);
+    await sends?.call(tx);
     return stored;
   });
 

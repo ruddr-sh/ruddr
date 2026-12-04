@@ -41,6 +41,7 @@ import 'package:ruddr_server/src/generated/agents/pulled_messages.dart'
     as _i6kp6txl;
 import 'package:ruddr_server/src/generated/agents/screen_view.dart'
     as _ie7uk50v;
+import 'package:ruddr_server/src/generated/agents/send_fate.dart' as _iz5xf61r;
 import 'package:ruddr_server/src/generated/agents/shortcuts_event.dart'
     as _ibe4v3fk;
 import 'package:ruddr_server/src/generated/agents/terminal_event.dart'
@@ -1618,6 +1619,37 @@ class _AgentsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<bool>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_iz5xf61r.SendFate> sendFate(
+    _ist.TestSessionBuilder sessionBuilder,
+    String sendId,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'agents',
+            method: 'sendFate',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'agents',
+          methodName: 'sendFate',
+          parameters: _ist.testObjectToJson({'sendId': sendId}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_iz5xf61r.SendFate>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

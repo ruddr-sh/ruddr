@@ -226,6 +226,8 @@ final class ChatWorld {
       // Only a message Ruddr typed shows queued as yours, as the server's
       // (S220), unless the test says what Ruddr typed.
       typedByRuddr: typedByRuddr ?? agents.typedQueued,
+      // Its proven sends' ids, as the server's (S307).
+      withSendId: agents.sendOnce.withSendId,
       links: links,
       work: work,
       maps: maps,

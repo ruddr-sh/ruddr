@@ -689,6 +689,9 @@ Future<Serverpod> run(List<String> args) async {
     images: images,
     // Only a message Ruddr typed shows queued as yours (S220).
     typedByRuddr: agents.typedQueued,
+    // A message of yours whose line proved a send typed carries its id
+    // (S307).
+    withSendId: agents.sendOnce.withSendId,
     // What each chat's transcripts told of links, kept across restarts
     // (S103).
     links: ChatLinkReader(

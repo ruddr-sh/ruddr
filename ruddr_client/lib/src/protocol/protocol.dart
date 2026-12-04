@@ -91,6 +91,8 @@ import 'agents/message_chip_kind.dart' as _iq186e3t;
 import 'agents/pulled_messages.dart' as _ivy343fl;
 import 'agents/runs_on.dart' as _i57yxfei;
 import 'agents/screen_view.dart' as _igpmwh8l;
+import 'agents/send_fate.dart' as _iwyenrhc;
+import 'agents/send_fate_kind.dart' as _i1on0z1k;
 import 'agents/session_state.dart' as _id82vc12;
 import 'agents/shortcut_kind.dart' as _imtaw5iu;
 import 'agents/shortcut_source.dart' as _iwv41k9o;
@@ -367,6 +369,8 @@ export 'agents/message_chip_kind.dart';
 export 'agents/pulled_messages.dart';
 export 'agents/runs_on.dart';
 export 'agents/screen_view.dart';
+export 'agents/send_fate.dart';
+export 'agents/send_fate_kind.dart';
 export 'agents/session_state.dart';
 export 'agents/shortcut_kind.dart';
 export 'agents/shortcut_source.dart';
@@ -658,6 +662,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ivy343fl.PulledMessages>,
           _isc.getType<_i57yxfei.RunsOn>,
           _isc.getType<_igpmwh8l.ScreenView>,
+          _isc.getType<_iwyenrhc.SendFate>,
+          _isc.getType<_i1on0z1k.SendFateKind>,
           _isc.getType<_id82vc12.SessionState>,
           _isc.getType<_imtaw5iu.ShortcutKind>,
           _isc.getType<_iwv41k9o.ShortcutSource>,
@@ -934,6 +940,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ivy343fl.PulledMessages?>,
           _isc.getType<_i57yxfei.RunsOn?>,
           _isc.getType<_igpmwh8l.ScreenView?>,
+          _isc.getType<_iwyenrhc.SendFate?>,
+          _isc.getType<_i1on0z1k.SendFateKind?>,
           _isc.getType<_id82vc12.SessionState?>,
           _isc.getType<_imtaw5iu.ShortcutKind?>,
           _isc.getType<_iwv41k9o.ShortcutSource?>,
@@ -1358,6 +1366,8 @@ class Protocol extends _isc.SerializationManager
           'PulledMessages',
           'RunsOn',
           'ScreenView',
+          'SendFate',
+          'SendFateKind',
           'SessionState',
           'ShortcutKind',
           'ShortcutSource',
@@ -1738,6 +1748,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _igpmwh8l.ScreenView) {
       return _igpmwh8l.ScreenView.fromJson(data) as T;
+    }
+    if (t == _iwyenrhc.SendFate) {
+      return _iwyenrhc.SendFate.fromJson(data) as T;
+    }
+    if (t == _i1on0z1k.SendFateKind) {
+      return _i1on0z1k.SendFateKind.fromJson(data) as T;
     }
     if (t == _id82vc12.SessionState) {
       return _id82vc12.SessionState.fromJson(data) as T;
@@ -2582,6 +2598,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_igpmwh8l.ScreenView?>()) {
       return (data != null ? _igpmwh8l.ScreenView.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iwyenrhc.SendFate?>()) {
+      return (data != null ? _iwyenrhc.SendFate.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i1on0z1k.SendFateKind?>()) {
+      return (data != null ? _i1on0z1k.SendFateKind.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_id82vc12.SessionState?>()) {
       return (data != null ? _id82vc12.SessionState.fromJson(data) : null) as T;
@@ -4388,6 +4410,8 @@ class Protocol extends _isc.SerializationManager
       _ivy343fl.PulledMessages => 'PulledMessages',
       _i57yxfei.RunsOn => 'RunsOn',
       _igpmwh8l.ScreenView => 'ScreenView',
+      _iwyenrhc.SendFate => 'SendFate',
+      _i1on0z1k.SendFateKind => 'SendFateKind',
       _id82vc12.SessionState => 'SessionState',
       _imtaw5iu.ShortcutKind => 'ShortcutKind',
       _iwv41k9o.ShortcutSource => 'ShortcutSource',
@@ -4717,6 +4741,10 @@ class Protocol extends _isc.SerializationManager
         return 'RunsOn';
       case _igpmwh8l.ScreenView():
         return 'ScreenView';
+      case _iwyenrhc.SendFate():
+        return 'SendFate';
+      case _i1on0z1k.SendFateKind():
+        return 'SendFateKind';
       case _id82vc12.SessionState():
         return 'SessionState';
       case _imtaw5iu.ShortcutKind():
@@ -5317,6 +5345,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ScreenView') {
       return deserialize<_igpmwh8l.ScreenView>(data['data']);
+    }
+    if (dataClassName == 'SendFate') {
+      return deserialize<_iwyenrhc.SendFate>(data['data']);
+    }
+    if (dataClassName == 'SendFateKind') {
+      return deserialize<_i1on0z1k.SendFateKind>(data['data']);
     }
     if (dataClassName == 'SessionState') {
       return deserialize<_id82vc12.SessionState>(data['data']);

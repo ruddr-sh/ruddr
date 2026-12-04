@@ -199,9 +199,9 @@ abstract final class _Reports {
         _Handle.laneAnswered,
       ),
       LaneAnswered() => _Own.none,
-      Sending(:final ask, :final form) => _maybe(
+      Sending(:final ask, :final form, :final send) => _maybe(
         _ask(record, t, ask),
-        (it, _) => it.copyWith(form: form),
+        (it, _) => it.copyWith(form: form, send: send),
       ),
       Took(:final form, :final at, :final queued, :final line) => _took(
         record,
@@ -528,7 +528,7 @@ abstract final class _Reports {
         if (queued)
           ask.copyWith(waiting: true, queuedAt: at)
         else
-          _Handle.taken(ask, at, over: over),
+          _Handle.taken(ask, at, over: over, line: line),
         for (final it in before) _Handle.superseded(it),
         if (line == null)
           t
@@ -1153,14 +1153,20 @@ abstract final class _Handle {
       ? ask.copyWith(phase: AskPhase.refused)
       : ask;
 
-  /// Its transcript shows it taken [at] (S207): out of Claude's queue, and
-  /// closed when the turn it was taken into is [over] already.
-  static AskRec taken(AskRec ask, DateTime at, {required bool over}) =>
-      ask.copyWith(
-        takenAt: at,
-        waiting: false,
-        phase: over ? AskPhase.answered : null,
-      );
+  /// Its transcript shows it taken [at] (S207), by its own [line] when it
+  /// has one: out of Claude's queue, and closed when the turn it was taken
+  /// into is [over] already.
+  static AskRec taken(
+    AskRec ask,
+    DateTime at, {
+    required bool over,
+    String? line,
+  }) => ask.copyWith(
+    takenAt: at,
+    waiting: false,
+    phase: over ? AskPhase.answered : null,
+    line: line,
+  );
 
   /// A later ask of its lane was proven taken (S207).
   static AskRec superseded(AskRec ask) =>

@@ -207,6 +207,8 @@ final class PauseWorld {
       ],
       // Only a message Ruddr typed shows queued as yours (S220).
       typedByRuddr: agents.typedQueued,
+      // Its proven sends' ids, as the server's (S307).
+      withSendId: agents.sendOnce.withSendId,
     );
     agents.readTranscript = transcripts.page;
     agents.readNotes = transcripts.notesSince;

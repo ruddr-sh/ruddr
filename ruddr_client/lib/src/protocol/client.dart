@@ -36,6 +36,7 @@ import 'package:ruddr_client/src/protocol/agents/message_chip.dart'
 import 'package:ruddr_client/src/protocol/agents/pulled_messages.dart'
     as _ivjgagnv;
 import 'package:ruddr_client/src/protocol/agents/screen_view.dart' as _irkpu2vd;
+import 'package:ruddr_client/src/protocol/agents/send_fate.dart' as _immqaodv;
 import 'package:ruddr_client/src/protocol/agents/shortcuts_event.dart'
     as _iba4sbyf;
 import 'package:ruddr_client/src/protocol/agents/terminal_event.dart'
@@ -712,6 +713,20 @@ class EndpointAgents extends _isc.EndpointRef {
       'sendId': sendId,
     },
   );
+
+  /// What became of the message the app sent with [sendId] (S307;
+  /// startup.md, *A message is on its way until a caught-up server
+  /// confirms or refuses it*): `typed`, with the chat item its own line in
+  /// the transcript became; `saved`, on its way, typed after a restart
+  /// too; `refused`, with why; or `none`, no record of it, which, asked
+  /// once its chat is caught up (ChatModel.caughtUp), means it never
+  /// reached the server, and the app sends it again.
+  _ida.Future<_immqaodv.SendFate> sendFate(String sendId) =>
+      caller.callServerEndpoint<_immqaodv.SendFate>(
+        'agents',
+        'sendFate',
+        {'sendId': sendId},
+      );
 
   /// Cancels chat [chatId]'s waiting message [messageId], the id its item
   /// has, before it is marked going in (§21).

@@ -811,6 +811,25 @@ class Endpoints extends _is.EndpointDispatch {
                     sendId: params['sendId'],
                   ),
         ),
+        'sendFate': _is.MethodConnector(
+          name: 'sendFate',
+          params: {
+            'sendId': _is.ParameterDescription(
+              name: 'sendId',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).sendFate(
+                    session,
+                    params['sendId'],
+                  ),
+        ),
         'cancel': _is.MethodConnector(
           name: 'cancel',
           params: {

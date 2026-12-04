@@ -95,6 +95,8 @@ final class CompactionWorld {
       recordedLines: log.notSeenLinesOf,
       // Only a message Ruddr typed shows queued as yours (S220).
       typedByRuddr: agents.typedQueued,
+      // Its proven sends' ids, as the server's (S307).
+      withSendId: agents.sendOnce.withSendId,
     );
     final list = ChatList(
       agents: agents,

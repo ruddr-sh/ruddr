@@ -1,0 +1,10 @@
+### What became of a message the app sent with its id (S307; startup.md, A
+### message is on its way until a caught-up server confirms or refuses
+### it): agents.sendFate's answer, asked once its chat is caught up.
+class: SendFate
+fields:
+  kind: SendFateKind
+  ### typed: the chat item its own line became.
+  chatItemId: String?
+  ### refused: why the server refused it.
+  reason: String?

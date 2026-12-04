@@ -395,6 +395,16 @@ class AgentsEndpoint extends Endpoint {
     );
   });
 
+  /// What became of the message the app sent with [sendId] (S307;
+  /// startup.md, *A message is on its way until a caught-up server
+  /// confirms or refuses it*): `typed`, with the chat item its own line in
+  /// the transcript became; `saved`, on its way, typed after a restart
+  /// too; `refused`, with why; or `none`, no record of it, which, asked
+  /// once its chat is caught up (ChatModel.caughtUp), means it never
+  /// reached the server, and the app sends it again.
+  Future<SendFate> sendFate(Session session, String sendId) =>
+      RuddrServices.agents.sendOnce.fateOf(sendId);
+
   /// Cancels chat [chatId]'s waiting message [messageId], the id its item
   /// has, before it is marked going in (§21).
   Future<void> cancel(Session session, int chatId, String messageId) =>

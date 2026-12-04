@@ -138,9 +138,7 @@ final class ChatModels {
           ),
         ),
       )
-      ..add(
-        agents.liveLines.listen((live) => _items(live.chatId, [live.line])),
-      )
+      ..add(agents.liveLines.listen((live) => _items(live.chatId, [live.line])))
       ..addAll([
         for (final gone in [agents.heldGone, agents.linesGone])
           gone.listen(
@@ -154,7 +152,8 @@ final class ChatModels {
       )
       ..add(transcripts.turnKept.listen(_onTurnKept))
       ..add(agents.watchFleet().listen(_onFleet))
-      ..add(list.tailMoves.listen((chatId) => _publish(_TailMoved(chatId))));
+      ..add(list.tailMoves.listen((chatId) => _publish(_TailMoved(chatId))))
+      ..add(agents.sendOnce.typings.listen(_onTyped));
     if (decisions case final decisions?) {
       _subscriptions
         ..add(
@@ -512,19 +511,16 @@ final class ChatModels {
       ...transcripts.queuedOf(chatId),
       ...agents.heldOf(chatId),
     ];
-    return _Seen(
-      (
-        turn: turn.copyWith(
-          items: [
-            for (final item in turn.items) cut(item),
-            ...(_stampers[chatId]?.take(queued) ?? queued),
-          ],
-        ),
-        serial: read.value.serial,
-        told: read.value.told,
+    return _Seen((
+      turn: turn.copyWith(
+        items: [
+          for (final item in turn.items) cut(item),
+          ...(_stampers[chatId]?.take(queued) ?? queued),
+        ],
       ),
-      read.seq,
-    );
+      serial: read.value.serial,
+      told: read.value.told,
+    ), read.seq);
   }
 
   Future<_Seen<ChatDecision?>> _decisionOf(int decisionId) {
@@ -607,9 +603,7 @@ final class ChatModels {
       try {
         final follow = await history.follow(chatId);
         _subscriptions.add(
-          follow.moves.listen(
-            (at) => _part(chatId, _Kind.history, ++_seq, at),
-          ),
+          follow.moves.listen((at) => _part(chatId, _Kind.history, ++_seq, at)),
         );
         return follow;
       } on Object catch (error) {
@@ -662,6 +656,29 @@ final class ChatModels {
     int? told,
   }) => _publish(_Part(chatId, kind, seq, value, serial: serial, told: told));
 
+  /// Chat [typed.chatId]'s line [typed.item], told already, proved the
+  /// app's send typed (S307): its turn's item goes again, in its place,
+  /// with the id the app sent it with, for the app to pair it by. An item
+  /// its turn no longer holds goes nowhere.
+  void _onTyped(({int chatId, String item, String sendId}) typed) {
+    final chatId = typed.chatId;
+    if (!_wanted(chatId)) return;
+    unawaited(() async {
+      try {
+        // The turn as its transcripts keep it, its line's run and place
+        // as the tail told them.
+        final turn = await transcripts.turn(chatId);
+        final item = turn.turn.items
+            .where((item) => item.id == typed.item)
+            .firstOrNull;
+        if (item == null) return;
+        _publish(_Items(chatId, [item], const [], const [], again: true));
+      } on Object catch (error) {
+        _log('could not tell chat $chatId\'s typed send: $error');
+      }
+    }());
+  }
+
   /// [items] of chat [chatId], and those [removed] and [pulled]; then its
   /// map, read again, as they may have moved it.
   void _items(
@@ -678,15 +695,11 @@ final class ChatModels {
     _publish(
       _Items(
         chatId,
-        _stampedLive(
-          chatId,
-          [
-            ...items,
-            for (final call in ended)
-              if (call.threadId == null) call,
-          ],
-          removed: removed,
-        ),
+        _stampedLive(chatId, [
+          ...items,
+          for (final call in ended)
+            if (call.threadId == null) call,
+        ], removed: removed),
         removed,
         pulled,
         told: told,
@@ -746,9 +759,7 @@ final class ChatModels {
     if (listed ? _listed.add(chatId) : _listed.remove(chatId)) {
       if (!listed) {
         _stampers.remove(chatId);
-        unawaited(
-          _expiries.remove(chatId)?.then((follow) => follow?.close()),
-        );
+        unawaited(_expiries.remove(chatId)?.then((follow) => follow?.close()));
       }
       _publish(_Listing(chatId, listed: listed));
     }
@@ -1021,9 +1032,7 @@ final class _Client {
         } else if (told.remove(chatId) != null) {
           _step(() async {
             if (told.containsKey(chatId)) return;
-            _add(
-              ChatModelEvent(kind: ChatModelEventKind.gone, chatId: chatId),
-            );
+            _add(ChatModelEvent(kind: ChatModelEventKind.gone, chatId: chatId));
           });
         }
       case _Items(:final chatId) ||
@@ -1099,8 +1108,10 @@ final class _Client {
         :final pulled,
         :final told,
         :final threadEnds,
+        :final again,
       ):
-        final ids = told == null ? chat.modelIds : null;
+        // One told again goes in place of the one the model holds.
+        final ids = told == null && !again ? chat.modelIds : null;
         removed.forEach(chat.threadCalls.remove);
         final stopped = {for (final call in threadEnds) call.id};
         final items = [
@@ -1115,7 +1126,12 @@ final class _Client {
           ChatModelEvent(
             kind: ChatModelEventKind.items,
             chatId: chatId,
-            items: [for (final item in items) ChatModels.cut(item)],
+            // A live line, which no read gave out, with its send's id
+            // ([TranscriptService.withSendId]).
+            items: [
+              for (final item in items)
+                models.agents.sendOnce.withSendId(ChatModels.cut(item)),
+            ],
             removedIds: removed,
             pulledIds: pulled,
           ),
@@ -1408,6 +1424,7 @@ final class _Items extends _Fact {
     this.pulled, {
     this.told,
     this.threadEnds = const [],
+    this.again = false,
   });
 
   final int chatId;
@@ -1423,6 +1440,10 @@ final class _Items extends _Fact {
   /// The tail's, its number as its chat's kept turn took it; null for a
   /// line of the server's records.
   final int? told;
+
+  /// Whether they are the turn's own, told again in their place, as one
+  /// whose line proved a send typed (S307).
+  final bool again;
 }
 
 /// What a chat's part reads now, the [seq]th read: its turn, with the

@@ -2,7 +2,8 @@
 ### message is on its way until a caught-up server confirms or refuses
 ### it): the server types each id once, through a restart, and answers a
 ### send of the same id again as the first was answered, typing nothing.
-### Kept a day.
+### Its fate is the server's to say (S307): saved once the server took it,
+### typed once its own line proved it, or refused, with why. Kept a day.
 class: SentMessage
 serverOnly: true
 table: sent_message
@@ -18,6 +19,21 @@ fields:
   ### one a server that stopped meanwhile left, any of which may have been
   ### typed.
   waits: bool?
+  ### What it gives its agent, saved once the server took it, before it
+  ### goes (S307): its words, its chips and its images' paths, as JSON,
+  ### which a start types again when its server stopped before it went.
+  ### Null for one refused before it was saved.
+  given: String?
+  ### Whether it went to its agent's lane, its line's form stored with its
+  ### turn ask, before hc types it (S307): a start types again only one
+  ### that didn't, nor went to what the server holds for its agent.
+  handed: bool, default=false
+  ### The chat item its own line in the transcript became, once that line
+  ### proved it typed (S307; S296's proof).
+  typedItem: String?
+  ### Why the server refused it (S307): nothing went, and a send of its id
+  ### again goes as a first. Null for one it took.
+  refused: String?
 indexes:
   sent_message_send_id_idx:
     fields: sendId

@@ -36,6 +36,9 @@ fields:
   ### text whole, wrapper and all, typed back as it is. It never shows, as
   ### in Claude's queue, and goes once hc takes it.
   pulledBack: bool, default=false
+  ### The id the app sent it with (S307): its line, once the transcript
+  ### holds it, proves that send typed.
+  sendId: String?, scope=serverOnly
 indexes:
   held_message_chat_idx:
     fields: chatId

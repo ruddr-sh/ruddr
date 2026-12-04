@@ -618,10 +618,19 @@ final class AskRec extends AgentRec {
     this.waiting = false,
     this.queuedAt,
     this.takenAt,
+    this.send,
+    this.line,
   });
 
   final Typing what;
   final String terminal;
+
+  /// The id the app sent its message with (S307), as its [Sending] named
+  /// it: its own line proves that send typed ([SendTyped]).
+  final String? send;
+
+  /// The item of the line that took it (S207), its own ([Took]).
+  final String? line;
 
   /// A turn ask's text as its transcript's line reads, digested, as the
   /// lane was given it (S207): what its line is known by. None for one
@@ -678,6 +687,8 @@ final class AskRec extends AgentRec {
     bool? waiting,
     DateTime? queuedAt,
     DateTime? takenAt,
+    String? send,
+    String? line,
   }) => AskRec(
     id,
     what: what,
@@ -693,6 +704,8 @@ final class AskRec extends AgentRec {
     waiting: waiting ?? this.waiting,
     queuedAt: queuedAt ?? this.queuedAt,
     takenAt: takenAt ?? this.takenAt,
+    send: send ?? this.send,
+    line: line ?? this.line,
   );
 
   @override
@@ -711,6 +724,8 @@ final class AskRec extends AgentRec {
     if (waiting) 'waiting': true,
     'queuedAt': ?queuedAt?.toUtc().toIso8601String(),
     'takenAt': ?takenAt?.toUtc().toIso8601String(),
+    'send': ?send,
+    'line': ?line,
   };
 
   static AskRec fromJson(Map<String, Object?> json) => AskRec(
@@ -728,6 +743,8 @@ final class AskRec extends AgentRec {
     waiting: json['waiting'] == true,
     queuedAt: _time(json['queuedAt']),
     takenAt: _time(json['takenAt']),
+    send: json['send'] as String?,
+    line: json['line'] as String?,
   );
 }
 

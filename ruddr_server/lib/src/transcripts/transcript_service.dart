@@ -83,6 +83,7 @@ final class TranscriptService {
     this.recordedLines,
     this.images,
     this.typedByRuddr,
+    this.withSendId,
     ChatLinkReader? links,
     ChatWorkReader? work,
     MapKeeper? maps,
@@ -135,6 +136,22 @@ final class TranscriptService {
   /// `enqueue` recorded `words` at `at` (S220; AgentService.typedQueued):
   /// only such a one shows queued as yours. None does without it.
   final bool Function(int chatId, String words, DateTime at)? typedByRuddr;
+
+  /// Each item as its reads give it out (S307; SendOnce.withSendId): the
+  /// message of yours whose own line proved a send typed carries that
+  /// send's id, its page's, its turn's, its fill's, its thread's and its
+  /// whole read's alike. As read without it.
+  final ChatItem Function(ChatItem item)? withSendId;
+
+  /// [items] as its reads give them out ([withSendId]).
+  List<ChatItem> _out(List<ChatItem> items) => switch (withSendId) {
+    final shown? => [for (final item in items) shown(item)],
+    null => items,
+  };
+
+  /// [page] as its reads give it out ([withSendId]).
+  ChatPage _outPage(ChatPage page) =>
+      withSendId == null ? page : page.copyWith(items: _out(page.items));
 
   /// What a tail of chat [chatId] asks of [typedByRuddr].
   bool Function(String words, DateTime at)? _typedIn(int chatId) =>
@@ -423,7 +440,10 @@ final class TranscriptService {
   /// [_stampedMerge]).
   ///
   /// Throws [FormatException] for a cursor this server did not make.
-  Future<ChatPage> page(int chatId, {String? before}) async {
+  Future<ChatPage> page(int chatId, {String? before}) async =>
+      _outPage(await _page(chatId, before: before));
+
+  Future<ChatPage> _page(int chatId, {String? before}) async {
     final chat = chatOf(chatId);
     if (chat == null) return ChatPage(items: [], before: null);
     _letGoInactive();
@@ -474,6 +494,18 @@ final class TranscriptService {
   /// told after are what it doesn't. A page read now holds them all. Each
   /// place of a run in it carries its run and its place there (S238).
   Future<({ChatTurn turn, int? serial, int told})> turn(
+    int chatId,
+  ) async {
+    final read = await _turn(chatId);
+    if (withSendId == null) return read;
+    return (
+      turn: read.turn.copyWith(items: _out(read.turn.items)),
+      serial: read.serial,
+      told: read.told,
+    );
+  }
+
+  Future<({ChatTurn turn, int? serial, int told})> _turn(
     int chatId,
   ) async {
     final chat = chatOf(chatId);
@@ -547,6 +579,11 @@ final class TranscriptService {
   /// starts the chat, or before a device told its view. Each line of a
   /// run in it, and each rest, carries its run and its place there (S238).
   Future<({ChatPage page, String? key})> fillOf(int chatId, String key) async {
+    final filled = await _fillOf(chatId, key);
+    return (page: _outPage(filled.page), key: filled.key);
+  }
+
+  Future<({ChatPage page, String? key})> _fillOf(int chatId, String key) async {
     final chat = chatOf(chatId);
     final view = fillView?.call();
     if (chat == null || view == null) {
@@ -1069,7 +1106,13 @@ final class TranscriptService {
   ///
   /// Throws [FormatException] for a place this server did not write, or
   /// one in a transcript that isn't the chat's.
-  Future<ChatItem?> item(int chatId, String wholeAt) async {
+  Future<ChatItem?> item(int chatId, String wholeAt) async =>
+      switch ((await _item(chatId, wholeAt), withSendId)) {
+        (final item?, final shown?) => shown(item),
+        (final item, _) => item,
+      };
+
+  Future<ChatItem?> _item(int chatId, String wholeAt) async {
     final chat = chatOf(chatId);
     final at = wholeAtParts(wholeAt);
     if (chat == null) return null;
@@ -2382,6 +2425,15 @@ final class TranscriptService {
   ///
   /// Throws [FormatException] for a cursor this server did not make.
   Future<ChatPage> threadPage(
+    int chatId,
+    int threadId, {
+    List<ChatItem> recorded = const [],
+    String? before,
+  }) async => _outPage(
+    await _threadPage(chatId, threadId, recorded: recorded, before: before),
+  );
+
+  Future<ChatPage> _threadPage(
     int chatId,
     int threadId, {
     List<ChatItem> recorded = const [],

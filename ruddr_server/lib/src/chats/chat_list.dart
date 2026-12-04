@@ -224,6 +224,10 @@ final class ChatList {
   StreamSubscription<int>? _headlines;
   StreamSubscription<int>? _asked;
   StreamSubscription<AgentMovedEvent>? _moved;
+
+  /// Each chat whose sends a start types again, as it starts and ends
+  /// (S307; [caughtUp]).
+  StreamSubscription<int>? _retypes;
   var _summarizing = false;
   var _summarizeAgain = false;
   var _closed = false;
@@ -390,6 +394,7 @@ final class ChatList {
     _fleet = agents.watchFleet().listen(_onFleet);
     _chatChanges = agents.chatChanges.listen(_onChat);
     _moved = agents.moved.listen(_onMoved);
+    _retypes = agents.sendOnce.retypes.listen(_tellTailMoved);
     _headlines = state?.headlineChanges.listen(_onHeadline);
     _asked = asks?.changes.listen(_onAsk);
     for (final kind in AgentKind.values) {
@@ -447,6 +452,7 @@ final class ChatList {
     await _fleet?.cancel();
     await _chatChanges?.cancel();
     await _moved?.cancel();
+    await _retypes?.cancel();
     await _headlines?.cancel();
     await _asked?.cancel();
     for (final changes in _titleChanges) {
@@ -536,8 +542,11 @@ final class ChatList {
   /// Whether the server is caught up with chat [chatId] (S301; startup.md,
   /// *A message is on its way until a caught-up server confirms or refuses
   /// it*): its live agent's tail follows its transcript ([follows]), or it
-  /// has no live agent, whose transcript nothing writes.
+  /// has no live agent, whose transcript nothing writes; and it typed every
+  /// send of it a stop left saved that never went (S307;
+  /// SendOnce.retyping).
   bool caughtUp(int chatId) {
+    if (agents.sendOnce.retyping(chatId)) return false;
     final agentId = _rows[chatId]?.agentId;
     final live = agentId != null && (agents.agents[agentId]?.live ?? false);
     return !live || follows(chatId);

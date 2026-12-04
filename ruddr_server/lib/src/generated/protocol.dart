@@ -97,6 +97,8 @@ import 'agents/message_chip_kind.dart' as _iq186e3t;
 import 'agents/pulled_messages.dart' as _ivy343fl;
 import 'agents/runs_on.dart' as _i57yxfei;
 import 'agents/screen_view.dart' as _igpmwh8l;
+import 'agents/send_fate.dart' as _iwyenrhc;
+import 'agents/send_fate_kind.dart' as _i1on0z1k;
 import 'agents/sent_message.dart' as _i74gh3uf;
 import 'agents/session_default.dart' as _igpz21nt;
 import 'agents/session_state.dart' as _id82vc12;
@@ -399,6 +401,8 @@ export 'agents/message_chip_kind.dart';
 export 'agents/pulled_messages.dart';
 export 'agents/runs_on.dart';
 export 'agents/screen_view.dart';
+export 'agents/send_fate.dart';
+export 'agents/send_fate_kind.dart';
 export 'agents/sent_message.dart';
 export 'agents/session_default.dart';
 export 'agents/session_state.dart';
@@ -715,6 +719,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ivy343fl.PulledMessages>,
           _is.getType<_i57yxfei.RunsOn>,
           _is.getType<_igpmwh8l.ScreenView>,
+          _is.getType<_iwyenrhc.SendFate>,
+          _is.getType<_i1on0z1k.SendFateKind>,
           _is.getType<_i74gh3uf.SentMessage>,
           _is.getType<_igpz21nt.SessionDefault>,
           _is.getType<_id82vc12.SessionState>,
@@ -1017,6 +1023,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ivy343fl.PulledMessages?>,
           _is.getType<_i57yxfei.RunsOn?>,
           _is.getType<_igpmwh8l.ScreenView?>,
+          _is.getType<_iwyenrhc.SendFate?>,
+          _is.getType<_i1on0z1k.SendFateKind?>,
           _is.getType<_i74gh3uf.SentMessage?>,
           _is.getType<_igpz21nt.SessionDefault?>,
           _is.getType<_id82vc12.SessionState?>,
@@ -1476,6 +1484,8 @@ class Protocol extends _is.DatabaseSerializationManager
           'PulledMessages',
           'RunsOn',
           'ScreenView',
+          'SendFate',
+          'SendFateKind',
           'SentMessage',
           'SessionDefault',
           'SessionState',
@@ -3600,6 +3610,12 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'bool',
           columnDefault: 'false',
         ),
+        _isp.ColumnDefinition(
+          name: 'sendId',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
       ],
       foreignKeys: [
         _isp.ForeignKeyDefinition(
@@ -4820,6 +4836,31 @@ class Protocol extends _is.DatabaseSerializationManager
           columnType: _isp.ColumnType.boolean,
           isNullable: true,
           dartType: 'bool?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'given',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'handed',
+          columnType: _isp.ColumnType.boolean,
+          isNullable: false,
+          dartType: 'bool',
+          columnDefault: 'false',
+        ),
+        _isp.ColumnDefinition(
+          name: 'typedItem',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'refused',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
         ),
       ],
       foreignKeys: [
@@ -6437,6 +6478,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _igpmwh8l.ScreenView) {
       return _igpmwh8l.ScreenView.fromJson(data) as T;
     }
+    if (t == _iwyenrhc.SendFate) {
+      return _iwyenrhc.SendFate.fromJson(data) as T;
+    }
+    if (t == _i1on0z1k.SendFateKind) {
+      return _i1on0z1k.SendFateKind.fromJson(data) as T;
+    }
     if (t == _i74gh3uf.SentMessage) {
       return _i74gh3uf.SentMessage.fromJson(data) as T;
     }
@@ -7360,6 +7407,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_igpmwh8l.ScreenView?>()) {
       return (data != null ? _igpmwh8l.ScreenView.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iwyenrhc.SendFate?>()) {
+      return (data != null ? _iwyenrhc.SendFate.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_i1on0z1k.SendFateKind?>()) {
+      return (data != null ? _i1on0z1k.SendFateKind.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_i74gh3uf.SentMessage?>()) {
       return (data != null ? _i74gh3uf.SentMessage.fromJson(data) : null) as T;
@@ -9320,6 +9373,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _ivy343fl.PulledMessages => 'PulledMessages',
       _i57yxfei.RunsOn => 'RunsOn',
       _igpmwh8l.ScreenView => 'ScreenView',
+      _iwyenrhc.SendFate => 'SendFate',
+      _i1on0z1k.SendFateKind => 'SendFateKind',
       _i74gh3uf.SentMessage => 'SentMessage',
       _igpz21nt.SessionDefault => 'SessionDefault',
       _id82vc12.SessionState => 'SessionState',
@@ -9679,6 +9734,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'RunsOn';
       case _igpmwh8l.ScreenView():
         return 'ScreenView';
+      case _iwyenrhc.SendFate():
+        return 'SendFate';
+      case _i1on0z1k.SendFateKind():
+        return 'SendFateKind';
       case _i74gh3uf.SentMessage():
         return 'SentMessage';
       case _igpz21nt.SessionDefault():
@@ -10339,6 +10398,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ScreenView') {
       return deserialize<_igpmwh8l.ScreenView>(data['data']);
+    }
+    if (dataClassName == 'SendFate') {
+      return deserialize<_iwyenrhc.SendFate>(data['data']);
+    }
+    if (dataClassName == 'SendFateKind') {
+      return deserialize<_i1on0z1k.SendFateKind>(data['data']);
     }
     if (dataClassName == 'SentMessage') {
       return deserialize<_i74gh3uf.SentMessage>(data['data']);

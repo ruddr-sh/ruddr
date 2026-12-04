@@ -514,8 +514,9 @@ final class ThreadService implements ThreadIndex {
         );
       } on Object {
         // Refused, it never went: the thread stands as it was. One whose
-        // answer was lost may have, and stays yours in (S301).
-        if (!attempt.mayHaveGone) await _update(row);
+        // answer was lost may have, and stays yours in (S301), and so does
+        // one a stop broke off, which the next start types (S307).
+        if (attempt.wentNowhere) await _update(row);
         rethrow;
       }
       return _view(written);
