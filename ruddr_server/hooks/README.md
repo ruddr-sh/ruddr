@@ -110,10 +110,13 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   `dart run bin/install_codex_hooks.dart` adds the `SessionStart` entry
   there, and the `PermissionRequest` one for `Bash` with an hour's timeout
   (S189), and has Codex's app server trust the latter: its hash goes under
-  `[hooks.state]` in `config.toml`. Run it only with the owner's OK. The
-  entries run `on-session-start.sh` and `on-permission.sh` from
-  `RUDDR_HOOKS` too, so they name no folder, and in a Codex without it, one
-  the server didn't launch, each reads the hook's input and does nothing.
+  `[hooks.state]` in `config.toml`. Run it only with the owner's OK.
+  `--help` prints what it changes, and where; any other argument prints
+  that too, naming the argument, and exits 64; neither writes a file or
+  starts Codex. The entries run `on-session-start.sh` and
+  `on-permission.sh` from `RUDDR_HOOKS` too, so they name no folder, and
+  in a Codex without it, one the server didn't launch, each reads the
+  hook's input and does nothing.
 - `cursor/` is Cursor's (S187; other-agents.md): its launch, `launch.sh`,
   which every Cursor terminal runs in place of `cursor-agent`, and its
   plugin, which the launch loads with `--plugin-dir` beside `plugin/` and,
@@ -164,7 +167,8 @@ launched, which carry `RUDDR_AGENT=1`; every other session ignores them.
   `~/.cursor/hooks.json` names the same events (other-agents/p11 A):
   `dart run bin/install_cursor_hooks.dart` adds an entry for each there,
   answering as no hook would, beside the others' entries. Run it only
-  with the owner's OK.
+  with the owner's OK. It answers `--help`, and any other argument, as
+  Codex's installer does, writing nothing.
 
 - `antigravity/` is Antigravity's (S259; other-agents.md): its status line,
   `statusline.sh`, the only script of Ruddr's it runs. Nothing of Ruddr's

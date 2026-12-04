@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/installer_arguments.dart';
 import 'package:ruddr_server/src/codex/codex_hooks.dart';
 import 'package:ruddr_server/src/codex/codex_usage.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
@@ -17,11 +18,17 @@ import 'package:ruddr_server/src/machine/provider_accounts.dart';
 /// app server, its hash under `[hooks.state]` in `config.toml`
 /// ([trustCodexHook]), so no Codex start asks to review it. The members'
 /// rule beside them, `rules/ruddr.rules`, is the server's to write as it
-/// starts (S107).
-Future<void> main() async {
+/// starts (S107). It takes no argument: `--help` prints what it changes,
+/// and any other argument that and the argument, changing nothing (L312;
+/// [installerHelpExit]).
+Future<void> main(List<String> arguments) async {
   final environment = Platform.environment;
   final codexHome =
       environment['CODEX_HOME'] ?? '${environment['HOME']}/.codex';
+  if (installerHelpExit(arguments, _help(codexHome)) case final code?) {
+    exitCode = code;
+    return;
+  }
   final [session, permission] = await installCodexHooks(
     codexHome: codexHome,
     entries: const [codexSessionStartEntry, codexPermissionEntry],
@@ -93,6 +100,25 @@ Future<void> main() async {
     );
   }
 }
+
+/// What the installer changes in [codexHome], and how it's run.
+String _help(String codexHome) =>
+    '''
+Usage: dart run bin/install_codex_hooks.dart [--help]
+
+Adds Ruddr's hooks to Codex, for the agents Ruddr's server launches; your
+own Codex sessions run nothing of them. In Codex's folder,
+  $codexHome
+(\$CODEX_HOME, else ~/.codex), it changes:
+  hooks.json   the SessionStart entry, and the PermissionRequest one for
+               Bash; the file as it was stays beside it as
+               hooks.json.bak-<ms>
+  config.toml  under [hooks.state], Codex's trust of the PermissionRequest
+               entry, which Codex's own app server writes: it starts Codex
+Run it only with the owner's OK.
+
+  -h, --help  Prints this and changes nothing.
+''';
 
 /// How you trust [hook] yourself, and what happens until you do.
 String _byHand(String hook) =>

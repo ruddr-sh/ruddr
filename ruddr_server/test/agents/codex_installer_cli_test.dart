@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:ruddr_server/src/codex/codex_hooks.dart';
 import 'package:test/test.dart';
 
+import '../support/installer_run.dart';
+
 void main() {
   group(
     'Given the SessionStart hook installed in a scratch Codex home by the installer of a checkout in a folder containing spaces,',
@@ -401,6 +403,97 @@ void main() {
       });
     },
   );
+
+  group(
+    'Given a scratch home and Codex home, each holding a hooks.json and a config.toml, and a Codex on the PATH that leaves a file in the Codex home as it starts,',
+    () {
+      late Directory scratch;
+      late String codexHome;
+      late String bin;
+      late Map<String, List<int>> before;
+
+      setUp(() async {
+        scratch = await Directory.systemTemp.createTemp('installer.');
+        addTearDown(() => scratch.delete(recursive: true));
+        codexHome = '${scratch.path}/codex';
+        for (final folder in [codexHome, '${scratch.path}/home/.codex']) {
+          await Directory(folder).create(recursive: true);
+          await File('$folder/hooks.json').writeAsString('{"hooks": {}}\n');
+          await File(
+            '$folder/config.toml',
+          ).writeAsString('model = "gpt-6-luna"\n');
+        }
+        bin = await _markingCodex('${scratch.path}/bin');
+        before = filesIn([codexHome, '${scratch.path}/home']);
+      });
+
+      group('when the installer runs with --help,', () {
+        late ProcessResult run;
+        late Map<String, List<int>> after;
+
+        setUp(() async {
+          run = await _install(scratch.path, codexHome, bin, ['--help']);
+          after = filesIn([codexHome, '${scratch.path}/home']);
+        });
+
+        test(
+          'then it prints what it changes, in the Codex home it names, and exits 0.',
+          () {
+            expect(run.exitCode, 0, reason: '${run.stderr}');
+            expect(
+              '${run.stdout}'.split('\n'),
+              containsAllInOrder([
+                'Usage: dart run bin/install_codex_hooks.dart [--help]',
+                '  $codexHome',
+              ]),
+            );
+          },
+        );
+
+        test(
+          'then every file in both homes is as it was, and none is added.',
+          () {
+            expect(after, before);
+          },
+        );
+      });
+
+      group(
+        'when the installer runs with --dry-run, which it doesn\'t know,',
+        () {
+          late ProcessResult run;
+          late Map<String, List<int>> after;
+
+          setUp(() async {
+            run = await _install(scratch.path, codexHome, bin, ['--dry-run']);
+            after = filesIn([codexHome, '${scratch.path}/home']);
+          });
+
+          test(
+            'then it names the argument above what it changes, on stderr, and exits 64.',
+            () {
+              expect(run.exitCode, 64);
+              expect(run.stdout, '');
+              expect(
+                run.stderr,
+                startsWith(
+                  'Unknown argument "--dry-run": nothing changed.\n\n'
+                  'Usage: dart run bin/install_codex_hooks.dart [--help]\n',
+                ),
+              );
+            },
+          );
+
+          test(
+            'then every file in both homes is as it was, and none is added.',
+            () {
+              expect(after, before);
+            },
+          );
+        },
+      );
+    },
+  );
 }
 
 /// A SessionStart input, as Codex gives it on stdin.
@@ -442,29 +535,34 @@ Future<_Run> _runHook(String command, Map<String, String> environment) async {
 }
 
 /// Runs the installer of this checkout, copied into [scratch], on the Codex
-/// home [codexHome], with [bin] first on the PATH.
+/// home [codexHome], with [bin] first on the PATH, and [arguments].
 Future<ProcessResult> _install(
   String scratch,
   String codexHome,
-  String bin,
-) async {
+  String bin, [
+  List<String> arguments = const [],
+]) async {
   final app = await Directory('$scratch/app/bin').create(recursive: true);
   final installer = await File(
     'bin/install_codex_hooks.dart',
   ).copy('${app.path}/install_codex_hooks.dart');
-  return Process.run(
-    Platform.resolvedExecutable,
-    [
-      '--packages=${Directory.current.path}/.dart_tool/package_config.json',
-      installer.path,
-    ],
-    environment: {
-      'HOME': '$scratch/home',
-      'CODEX_HOME': codexHome,
-      'PATH': '$bin:/usr/bin:/bin',
-    },
-    includeParentEnvironment: false,
+  return runInstaller(installer.path, arguments, {
+    'HOME': '$scratch/home',
+    'CODEX_HOME': codexHome,
+    'PATH': '$bin:/usr/bin:/bin',
+  });
+}
+
+/// A `codex` in [folder] that leaves `codex-started` in `$CODEX_HOME` as it
+/// starts, and does nothing else. Returns [folder].
+Future<String> _markingCodex(String folder) async {
+  await Directory(folder).create(recursive: true);
+  final codex = File('$folder/codex');
+  await codex.writeAsString(
+    '#!/bin/sh\n: > "\$CODEX_HOME/codex-started"\n',
   );
+  await Process.run('/bin/chmod', ['+x', codex.path]);
+  return folder;
 }
 
 /// A `codex` in [folder] whose app server answers as Codex's does what the
