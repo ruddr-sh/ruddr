@@ -29,21 +29,24 @@ void setDesktopDrawingSize(WidgetTester tester) {
 }
 
 /// Paints the test's window as the app paints it, and writes it as
-/// `<CAPTURES_DIR>/<name>.png` when the run names a captures folder.
+/// `<CAPTURES_DIR>/<name>.png` when the run names a captures folder: only
+/// then is it encoded as a PNG, which costs several times its paint (A216).
 ///
 /// Returns the size of the capture, in pixels.
 Future<Size> captureWindow(WidgetTester tester, String name) async {
-  final capture = await _paint(tester, (image) async {
-    final png = await image.toByteData(format: ui.ImageByteFormat.png);
-    return (
+  final capture = await _paint(
+    tester,
+    (image) async => (
       size: Size(image.width.toDouble(), image.height.toDouble()),
-      png: png!,
-    );
-  });
-  if (capturesDir.isNotEmpty) {
+      png: capturesDir.isEmpty
+          ? null
+          : await image.toByteData(format: ui.ImageByteFormat.png),
+    ),
+  );
+  if (capture.png case final png?) {
     File('$capturesDir/$name.png')
       ..parent.createSync(recursive: true)
-      ..writeAsBytesSync(capture.png.buffer.asUint8List());
+      ..writeAsBytesSync(png.buffer.asUint8List());
   }
   return capture.size;
 }

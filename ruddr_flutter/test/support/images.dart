@@ -304,8 +304,24 @@ final gifDot = Uint8List.fromList(const [
 
 /// A made-up screenshot of Search's empty state on a phone, [width] by
 /// [height] pixels: its bar, its field, and three lines of suggestions, as
-/// the shell page's `.shot` draws one, in the light theme or the [dark].
-Uint8List searchScreen({bool dark = false, int width = 320, int height = 160}) {
+/// the shell page's `.shot` draws one, in the light theme or the [dark],
+/// painted once in the test file ([paintedOnce]).
+Uint8List searchScreen({
+  bool dark = false,
+  int width = 320,
+  int height = 160,
+}) => paintedOnce((
+  'searchScreen',
+  dark,
+  width,
+  height,
+), () => _paintSearchScreen(dark: dark, width: width, height: height));
+
+Uint8List _paintSearchScreen({
+  required bool dark,
+  required int width,
+  required int height,
+}) {
   final ground = dark ? const Color(0xFF1B1C20) : const Color(0xFFFFFFFF);
   final well = dark ? const Color(0xFF2A2B31) : const Color(0xFFF1F1F4);
   final ink = dark ? const Color(0xFF4A4C55) : const Color(0xFFD5D7DE);

@@ -207,7 +207,9 @@ Rect thumbInThread(WidgetTester tester) =>
 
 /// Scrolls the open thread up on the phone until its thumb stands in the
 /// thread's upper half, clear of the buttons to the latest, then a little
-/// more, so that the thumb shows.
+/// more, so that the thumb shows. Each drag is long, so that few get there:
+/// each one and the pages it reads cost the test's start up to a second
+/// (A216).
 Future<void> scrollUpOnThePhone(WidgetTester tester) async {
   final height = tester.getSize(find.byType(ThreadView)).height;
   for (
@@ -215,7 +217,7 @@ Future<void> scrollUpOnThePhone(WidgetTester tester) async {
     drag < 40 && thumbInThread(tester).center.dy > height / 2;
     drag++
   ) {
-    await tester.drag(find.byType(ThreadView), const Offset(0, 1500));
+    await tester.drag(find.byType(ThreadView), const Offset(0, 10000));
     await settle(tester);
   }
   await tester.drag(find.byType(ThreadView), const Offset(0, 40));

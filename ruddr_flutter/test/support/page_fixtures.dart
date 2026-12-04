@@ -756,8 +756,21 @@ List<RenderedElement> renderedOf(
 
 /// A still of the page's [version], where the page goes in the window's
 /// tests and captures, as the WebView isn't drawn there: the page's light
-/// sheet, its tabs, its rules, one more in v2, painted in shapes only.
-Uint8List pageStill(int version, {int width = 904, int height = 720}) {
+/// sheet, its tabs, its rules, one more in v2, painted in shapes only, once
+/// in the test file ([paintedOnce]).
+Uint8List pageStill(int version, {int width = 904, int height = 720}) =>
+    paintedOnce((
+      'pageStill',
+      version,
+      width,
+      height,
+    ), () => _paintPageStill(version, width: width, height: height));
+
+Uint8List _paintPageStill(
+  int version, {
+  required int width,
+  required int height,
+}) {
   const ground = Color(0xFFFFFFFF);
   const tab = Color(0xFFF1F1F4);
   const on = Color(0xFF18181B);
@@ -995,8 +1008,14 @@ abstract final class ClaudeArtifact {
 
 /// A still of a web page, where it goes in the window's tests and captures,
 /// as the WebView isn't drawn there: a light sheet, its header and a few
-/// blocks, painted in shapes only.
-Uint8List siteStill({int width = 904, int height = 720}) {
+/// blocks, painted in shapes only, once in the test file ([paintedOnce]).
+Uint8List siteStill({int width = 904, int height = 720}) => paintedOnce((
+  'siteStill',
+  width,
+  height,
+), () => _paintSiteStill(width: width, height: height));
+
+Uint8List _paintSiteStill({required int width, required int height}) {
   const ground = Color(0xFFFAF9F7);
   const header = Color(0xFFEDEAE4);
   const block = Color(0xFFE2DED6);

@@ -795,11 +795,12 @@ abstract final class DecisionsPage {
 }
 
 /// A capture as its name says it: its option's layout, at its state, width
-/// and theme, painted as the page's sketches are, in shapes only.
-Uint8List captureOf(String name) {
+/// and theme, painted as the page's sketches are, in shapes only, once in
+/// the test file ([paintedOnce]).
+Uint8List captureOf(String name) => paintedOnce(('captureOf', name), () {
   final capture = Capture.of(name)!;
   return capture.state == 'results' ? _results(capture) : _screen(capture);
-}
+});
 
 /// The page's capture colours (`--cl-*`, `--cd-*`), by theme.
 ({Color wall, Color ground, Color surface, Color line, Color ink, Color accent})
