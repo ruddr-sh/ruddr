@@ -14,6 +14,7 @@ import '../generated/protocol.dart';
 import '../projects/repositories.dart' show Repositories;
 import '../state/state_service.dart';
 import '../team/team_service.dart';
+import 'finding_kinds.dart';
 import 'landing.dart';
 import 'remote_checks.dart';
 import 'review_worktrees.dart';
@@ -191,6 +192,14 @@ final class Units implements OwedLines, TeamUnits {
   /// The commit each landed unit landed as, by its row's id, as its landed
   /// step says, for its item's line.
   final _landedAs = <int, String>{};
+
+  /// The units whose last park waits on their coordinator, by their rows'
+  /// ids, as their last parked steps say ([_parkedAtCoordinator]; S310),
+  /// whatever they are now: a hold between keeps it, so the park the hold's
+  /// release brings back waits there still. Never by their rounds: one a
+  /// repeat parked at its fourth round before S310 waits on the owner
+  /// still.
+  final _atCoordinator = <int>{};
 
   final _owed = StreamController<int>.broadcast(sync: true);
 
@@ -373,6 +382,16 @@ final class Units implements OwedLines, TeamUnits {
           if (step.kind == UnitStepKind.landed && step.text != null)
             step.unitId: step.text!,
       });
+    final parkedBy = <int, String?>{
+      for (final step in steps)
+        if (step.kind == UnitStepKind.parked) step.unitId: step.text,
+    };
+    _atCoordinator
+      ..clear()
+      ..addAll([
+        for (final unit in units)
+          if (parkedBy[unit.id] == _parkedAtCoordinator) unit.id!,
+      ]);
   }
 
   /// Follows the members as they rest, and the lines owed: each member's
@@ -1044,9 +1063,12 @@ final class Units implements OwedLines, TeamUnits {
   /// once the owner allows another fix, goes back to its member with the
   /// findings that parked it, for another round; with [flag], its repeated
   /// finding is kept as a flag instead, and it passes, ready to land, when
-  /// that was its last blocker. Returns the CLI's lines, as
-  /// `S79 S80 · released`, `S81 · back to server-implementer with its
-  /// findings, for round 4` or `S81 · passed, its repeat kept as a flag`.
+  /// that was its last blocker. One parked at its coordinator, from round
+  /// [_parksAt] on (S310), goes back so as its coordinator allows another
+  /// round, and with [flag] passes, its findings kept as flags. Returns the
+  /// CLI's lines, as `S79 S80 · released`, `S81 · back to
+  /// server-implementer with its findings, for round 4`, `S81 · passed, its
+  /// repeat kept as a flag` or `S81 · passed, its findings kept as flags`.
   ///
   /// A parked one takes a ruling (L205): the words [ruling], the settled
   /// decision [decision] ([rulingOf]), or both, the decision first. Its
@@ -1112,6 +1134,7 @@ final class Units implements OwedLines, TeamUnits {
         }
         final parking = await _lastStep(unit, UnitStepKind.findings);
         final findings = parking?.text?.trim() ?? '';
+        final atCoordinator = _parkedAtItsCoordinator(unit);
         final TeamUnit saved;
         if (flag) {
           saved = await _write(
@@ -1124,7 +1147,9 @@ final class Units implements OwedLines, TeamUnits {
               _stepOf(
                 UnitStepKind.released,
                 TeamService.coordinator,
-                text: 'its repeat kept as a flag: $findings',
+                text: atCoordinator
+                    ? 'its findings kept as flags: $findings'
+                    : 'its repeat kept as a flag: $findings',
               ),
               _stepOf(
                 UnitStepKind.passed,
@@ -1135,11 +1160,18 @@ final class Units implements OwedLines, TeamUnits {
               ),
             ],
           );
-          printed.add('${saved.name} · passed, its repeat kept as a flag');
+          printed.add(
+            atCoordinator
+                ? '${saved.name} · passed, its findings kept as flags'
+                : '${saved.name} · passed, its repeat kept as a flag',
+          );
         } else {
           final from =
               'unit ${unit.name} findings, round ${unit.round}, from '
               '${parking?.by ?? unit.reviewer}';
+          final allows = atCoordinator
+              ? 'its coordinator allows another round'
+              : 'the owner allows another fix';
           saved = await _write(
             unit.copyWith(status: UnitStatus.fixing, handedAt: _now().toUtc()),
             steps: [
@@ -1147,7 +1179,9 @@ final class Units implements OwedLines, TeamUnits {
                 UnitStepKind.released,
                 TeamService.coordinator,
                 text: ruled.isEmpty
-                    ? 'another fix, as the owner allows'
+                    ? atCoordinator
+                          ? 'another round, as its coordinator allows'
+                          : 'another fix, as the owner allows'
                     : '$_ruledFix$ruled',
               ),
             ],
@@ -1156,10 +1190,10 @@ final class Units implements OwedLines, TeamUnits {
                 unit.member,
                 unit,
                 ruled.isEmpty
-                    ? '$from · the owner allows another fix · fix them, then '
+                    ? '$from · $allows · fix them, then '
                           'ruddr unit done ${unit.name} --patch <file>\n'
                           '$findings'
-                    : '$from · the owner allows another fix, with a ruling '
+                    : '$from · $allows, with a ruling '
                           '· fix them as it rules, then ruddr unit done '
                           '${unit.name} --patch <file>\n'
                           '${_rulingHead(unit.round + 1)}\n$ruled\n'
@@ -1498,11 +1532,19 @@ final class Units implements OwedLines, TeamUnits {
   /// its turn with it leaves the queue unchecked (L300). Returns the CLI's
   /// line, as `S79 · findings to server-implementer, round 1`.
   ///
+  /// A reviewer's findings go by their items' kinds ([findingsIn]; S310,
+  /// team/p15 A): nits and flags alone never hold a unit, and from round 2
+  /// only a blocker does, one that says how it holds ([_heldByKind]); from
+  /// round [_parksAt] on, they park the unit at its coordinator, to land
+  /// with its flags or split, whatever they say. The coordinator's own, at
+  /// its gate or giving a passed unit back, go as they're given.
+  ///
   /// Throws [AgentException]: `unauthorized` for a [token] of no live
   /// chat; `invalid` for blank findings, a unit neither in review nor, for
   /// its coordinator, passed, one whose land is under way, a caller that
-  /// isn't its reviewer, or the coordinator for a light one, or [repeats]
-  /// before a third review; `notFound` for a unit the team hasn't.
+  /// isn't its reviewer, or the coordinator for a light one, [repeats]
+  /// before a third review, or a reviewer's findings whose kinds hold no
+  /// unit; `notFound` for a unit the team hasn't.
   Future<String> findings(
     String token,
     String unit,
@@ -1522,9 +1564,34 @@ final class Units implements OwedLines, TeamUnits {
           '${reviewed.name} is in its round ${reviewed.round}',
         );
       }
+      final byReviewer = passed == null && reviewed.reviewer != null;
+      if (byReviewer) _heldByKind(reviewed, text);
       final by = _nameOf(caller);
       final lane = _laneOf(reviewed);
       final round = reviewed.round;
+      if (byReviewer && round >= _parksAt) {
+        final saved = await _write(
+          reviewed.copyWith(status: UnitStatus.parked, handedAt: null),
+          steps: [
+            _stepOf(UnitStepKind.findings, by, text: text),
+            _stepOf(UnitStepKind.parked, by, text: _parkedAtCoordinator),
+          ],
+          lines: [
+            _wakeOf(
+              reviewed,
+              'unit ${reviewed.name} parked at its coordinator, round $round, '
+              'by $by${repeats ? ', who says a blocker repeats what an '
+                        'earlier round fixed' : ''}: land it with its flags, '
+              'or split it · ruddr unit release ${reviewed.name} --flag, or '
+              'ruddr unit release ${reviewed.name} for another round\n'
+              '${text.trim()}',
+            ),
+          ],
+        );
+        _changed(saved);
+        return '${saved.name} · parked at its coordinator, round $round: '
+            'land it with its flags, or split it';
+      }
       if (repeats && lane.parksRepeats) {
         final saved = await _write(
           reviewed.copyWith(status: UnitStatus.parked, handedAt: null),
@@ -1570,11 +1637,21 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   /// Passes unit [unit]'s review: it's ready to land, which wakes the
-  /// coordinator. Returns the CLI's line, `S79 · passed, round 2`.
+  /// coordinator. Its [note], the nits and flags that ride the pass (S310;
+  /// team/p15 A), is kept as the pass's step and comes under the
+  /// coordinator's line. Returns the CLI's line, `S79 · passed, round 2`.
   ///
-  /// Throws [AgentException]: as [findings] for the caller and the unit.
-  Future<String> pass(String token, String unit) async {
+  /// Throws [AgentException]: as [findings] for the caller and the unit;
+  /// `invalid` for a [note] holding a blocker, which goes as findings.
+  Future<String> pass(String token, String unit, {String note = ''}) async {
     final caller = await team.callerOf(token);
+    if (findingsIn(note).any((item) => item.kind == FindingKind.blocker)) {
+      throw _invalid(
+        "a blocker holds the unit: give it with ruddr unit findings $unit "
+        "<<'MD'",
+      );
+    }
+    final kept = note.trim();
     return _locked(() async {
       final reviewed = _reviewedBy(caller, unit);
       final by = _nameOf(caller);
@@ -1585,7 +1662,12 @@ final class Units implements OwedLines, TeamUnits {
           handedAt: null,
         ),
         steps: [
-          _stepOf(UnitStepKind.passed, by, patchSha: reviewed.patchSha),
+          _stepOf(
+            UnitStepKind.passed,
+            by,
+            text: kept.isEmpty ? null : kept,
+            patchSha: reviewed.patchSha,
+          ),
         ],
         lines: [
           if (reviewed.reviewer != null && _laneOf(reviewed).wakesOnPass)
@@ -1593,7 +1675,7 @@ final class Units implements OwedLines, TeamUnits {
               reviewed,
               'unit ${reviewed.name} passed, round ${reviewed.round}, by $by '
               '· sha256 ${reviewed.patchSha?.substring(0, 12)} · ruddr unit '
-              'land ${reviewed.name}',
+              'land ${reviewed.name}${kept.isEmpty ? '' : '\n$kept'}',
             ),
         ],
       );
@@ -5478,10 +5560,31 @@ final class Units implements OwedLines, TeamUnits {
         return (saved, owed);
       }),
     );
+    // Where a parked one waits, as the parked step it's written with says,
+    // else as its last park did, a hold since or not (S310).
+    final parking = [
+      for (final step in steps)
+        if (step.kind == UnitStepKind.parked) step,
+    ].lastOrNull;
+    final parkedThere = parking == null
+        ? _atCoordinator.contains(row.id)
+        : parking.text == _parkedAtCoordinator;
+    final atCoordinator = row.status == UnitStatus.parked && parkedThere;
     final (saved, owed) = state == null
         ? await written((_, _) async {})
-        : await state.unitItem(row.coordinatorChatId, _itemOf(row), written);
+        : await state.unitItem(
+            row.coordinatorChatId,
+            _itemOf(row, atCoordinator: atCoordinator),
+            written,
+          );
     _units[saved.id!] = saved;
+    if (parking != null) {
+      if (parkedThere) {
+        _atCoordinator.add(saved.id!);
+      } else {
+        _atCoordinator.remove(saved.id!);
+      }
+    }
     for (final unit in failedToo) {
       _units[unit.id!] = unit;
     }
@@ -5630,7 +5733,7 @@ final class Units implements OwedLines, TeamUnits {
   /// its units, [unit] as it is now among them ([_standingOf]); null for a
   /// unit with no item. A new item is the unit's: its title, a feature or
   /// a fix as it is (S102).
-  UnitItem? _itemOf(TeamUnit unit) {
+  UnitItem? _itemOf(TeamUnit unit, {required bool atCoordinator}) {
     final block = unit.item;
     if (block == null) return null;
     final (:upNext, :done) = _standingOf(unit);
@@ -5664,6 +5767,10 @@ final class Units implements OwedLines, TeamUnits {
       UnitStatus.passed => item(
         '${unit.name} · passed, round ${unit.round}',
         who: [unit.member, ?unit.reviewer],
+      ),
+      UnitStatus.parked when atCoordinator => item(
+        '${unit.name} · parked, round ${unit.round}: its coordinator lands '
+        'it with its flags, or splits it',
       ),
       UnitStatus.parked => item(
         '${unit.name} · parked, round ${unit.round}: a repeat, the owner\'s '
@@ -5801,6 +5908,71 @@ final class Units implements OwedLines, TeamUnits {
       throw _invalid('${named.name} lands now');
     }
     return named;
+  }
+
+  /// The round from which a reviewer's findings park their unit at its
+  /// coordinator, to land with its flags or split (S310; team/p15 A: "a
+  /// unit at its fourth round comes to you"), as its parked step says
+  /// ([_parkedAtCoordinator]); a repeat parks it earlier, for the owner.
+  static const _parksAt = 4;
+
+  /// The parked step's words for a unit parked at round [_parksAt] on.
+  static const _parkedAtCoordinator =
+      'at its coordinator: land it with its flags, or split it';
+
+  /// Whether parked [unit] waits on its coordinator, as its last parked
+  /// step says ([_atCoordinator]), rather than on the owner, for a repeat.
+  bool _parkedAtItsCoordinator(TeamUnit unit) =>
+      _atCoordinator.contains(unit.id);
+
+  /// Refuses a reviewer's findings [text] of [unit] whose kinds hold no
+  /// unit (S310; team/p15 A, design page 46, item 1): nits and flags alone,
+  /// which ride the pass, and, from round 2, findings with no blocker, or
+  /// a blocker that says neither `meets:`, how the owner meets it, nor
+  /// `regression:`, the fix it broke ([saysHowItHolds]). Words with no
+  /// kind's line go as findings on round 1 alone.
+  ///
+  /// Throws [AgentException] `invalid`, with the rule.
+  void _heldByKind(TeamUnit unit, String text) {
+    final items = findingsIn(text);
+    final round = unit.round;
+    final pass = "ruddr unit pass ${unit.name} <<'MD'";
+    if (items.isNotEmpty &&
+        items.every(
+          (item) =>
+              item.kind == FindingKind.nit || item.kind == FindingKind.flag,
+        )) {
+      throw _invalid(
+        'nits and flags never hold a unit: they ride the pass, '
+        '$pass',
+      );
+    }
+    if (round < 2) return;
+    final blockers = [
+      for (final item in items)
+        if (item.kind == FindingKind.blocker) item.text,
+    ];
+    if (blockers.isEmpty) {
+      throw _invalid(
+        "round $round's findings hold no blocker: from round 2, only a "
+        'blocker holds a unit (team/p15 A), and the rest ride the pass, '
+        '$pass',
+      );
+    }
+    final unsaid = [
+      for (final (at, blocker) in blockers.indexed)
+        if (!saysHowItHolds(blocker)) '${at + 1}',
+    ];
+    if (unsaid.isEmpty) return;
+    final one = unsaid.length == 1;
+    throw _invalid(
+      "round $round's blocker${one ? '' : 's'} ${wordList(unsaid)} "
+      "say${one ? 's' : ''} neither how the owner meets "
+      "${one ? 'it' : 'them'} (meets:) nor the fix ${one ? 'it' : 'they'} "
+      'broke (regression:), as a blocker does from round 2 (team/p15 A): '
+      "say one, or make ${one ? 'it a flag, which rides' : 'them flags, '
+                'which ride'} the pass",
+    );
   }
 
   void _mustBeMembers(TeamUnit unit, Chat caller) {
@@ -6080,9 +6252,16 @@ final class Units implements OwedLines, TeamUnits {
             '${unit.patchSha}',
         if (_laneOf(unit).tests == 'reviewer')
           'its lane, ${unit.lane}: you rewrite its tests',
+        if (unit.reviewer != null && unit.round >= 2)
+          'from this round on: a blocker says meets: how the owner meets it, '
+              'or regression: the fix it broke; the rest are flags, which '
+              'ride the pass',
         if (unit.round >= 3)
           'from this round on: a blocker that repeats what an earlier round '
               'fixed goes with --repeats',
+        if (unit.reviewer != null && unit.round >= _parksAt)
+          'from this round on: findings park it at its coordinator, to land '
+              'with its flags or split',
         for (final ruled in rulings)
           'its ruling, on its release for round ${ruled.round}: review '
               'against it, and raise no finding it overrules\n${ruled.ruling}',
@@ -6097,7 +6276,7 @@ final class Units implements OwedLines, TeamUnits {
       '',
       if (review)
         "then: ruddr unit findings ${unit.name} <<'MD', or ruddr unit pass "
-            '${unit.name}'
+            "${unit.name} <<'MD', its nits and flags if any"
       else
         "then: ruddr unit done ${unit.name} --patch <file> <<'MD', its note "
             "and flags; a question: ruddr unit ask ${unit.name} <<'MD'",
@@ -6127,8 +6306,9 @@ final class Units implements OwedLines, TeamUnits {
   /// [step]'s lines in `ruddr unit show`: its time, kind, who and round,
   /// then its text. A question, blocking or not, and its answer print
   /// whole, indented under that line (L307): the member and its reviewer
-  /// agree on the map a question holds. Any other step gives its text's
-  /// first line on its own line.
+  /// agree on the map a question holds. A pass gives its note's first line
+  /// on that line, and the rest, its nits and flags (S310), indented under
+  /// it. Any other step gives its text's first line on that line.
   List<String> _stepLinesOf(UnitStep step) {
     final head =
         '  ${_timeOf(step.at)} ${step.kind.name} by ${step.by}'
@@ -6143,6 +6323,12 @@ final class Units implements OwedLines, TeamUnits {
         '$head:',
         for (final line in text.trim().split('\n'))
           line.trim().isEmpty ? '' : '    $line',
+      ];
+    }
+    if (step.kind == UnitStepKind.passed) {
+      return [
+        '$head: ${text.split('\n').first}',
+        for (final line in text.split('\n').skip(1)) '    $line',
       ];
     }
     return ['$head: ${text.split('\n').first}'];
@@ -6225,6 +6411,7 @@ final class Units implements OwedLines, TeamUnits {
         _units.remove(id);
         _asking.remove(id);
         _landedAs.remove(id);
+        _atCoordinator.remove(id);
       }
       // Their open lands are let go as the run reaches them ([_letGo]);
       // those that ended go now, with what they made (S164).

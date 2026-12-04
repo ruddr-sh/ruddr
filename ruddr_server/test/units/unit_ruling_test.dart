@@ -44,7 +44,8 @@ void main() {
             await world.units.findings(
               reviewer.token,
               'S79',
-              'blocker: check the code again after the cloud took it.',
+              'blocker: check the code again after the cloud took it. meets: the '
+                  'owner lands what the cloud changed.',
               repeats: true,
             );
             await world.endTurn(reviewer);
@@ -72,7 +73,8 @@ void main() {
                     'disagrees with it, the ruling stands.',
                 'Nothing checks the code again once the cloud took it.',
                 'The findings, round 3:',
-                'blocker: check the code again after the cloud took it.',
+                'blocker: check the code again after the cloud took it. meets: the '
+                    'owner lands what the cloud changed.',
               ]);
             },
           );
@@ -125,7 +127,8 @@ void main() {
                   'below disagrees with it, the ruling stands.\n'
                   'Nothing checks the code again once the cloud took it.\n'
                   'findings, round 3:\n'
-                  'blocker: check the code again after the cloud took it.\n',
+                  'blocker: check the code again after the cloud took it. meets: the '
+                  'owner lands what the cloud changed.\n',
                 ),
               );
             },
@@ -259,7 +262,8 @@ void main() {
                     '',
                     'So round 5 checks nothing again.',
                     'The findings, round 3:',
-                    'blocker: check the code again after the cloud took it.',
+                    'blocker: check the code again after the cloud took it. meets: the '
+                        'owner lands what the cloud changed.',
                   ]);
                 },
               );

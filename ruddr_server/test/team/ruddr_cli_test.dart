@@ -186,6 +186,12 @@ void main() {
     );
   }
 
+  /// The token the agent the server launched last got.
+  String lastLaunchedTokenOf() =>
+      (core.calls.lastWhere((call) => call.$1 == 'terminal.run').$2['env']
+              as Map)['RUDDR_TOKEN']
+          as String;
+
   /// Has the server launch Claude in [cwd], else in a scratch folder of
   /// its own, so in a project of its own, and returns the token its agent
   /// got.
@@ -208,9 +214,7 @@ void main() {
     if (response.statusCode != HttpStatus.ok) {
       throw StateError('The launch answered ${response.statusCode}: $body');
     }
-    return ((core.calls.lastWhere((call) => call.$1 == 'terminal.run').$2['env']
-            as Map)['RUDDR_TOKEN'])
-        as String;
+    return lastLaunchedTokenOf();
   }
 
   /// The chat of the agent the server launched last.
@@ -310,6 +314,109 @@ void main() {
     );
     if (result.exitCode != 0) {
       throw StateError('The app\'s note failed: ${result.stderr}');
+    }
+  }
+
+  /// Runs the CLI with [args] as [ruddr] does, and returns what it
+  /// printed; a setup's step that's refused fails with its words
+  /// (mechanics only).
+  Future<String> ruddrOk(
+    List<String> args, {
+    required String token,
+    String input = '',
+  }) async {
+    final ran = await ruddr(args, token: token, input: input);
+    if (ran.exitCode != 0) {
+      throw StateError(
+        '`ruddr ${args.join(' ')}` exited ${ran.exitCode}: '
+        '${ran.stdout}${ran.stderr}',
+      );
+    }
+    return ran.stdout as String;
+  }
+
+  /// A coordinator the server launched in a git repository of its own,
+  /// whose HEAD its units' patches apply on, with Claude's implementer and
+  /// reviewer roles, its team taking [settings] as its team.yaml, gone
+  /// after the group, and its server-implementer and server-reviewer,
+  /// started with `agent start`: their tokens (mechanics only).
+  Future<({String coordinator, String implementer, String reviewer})> unitTeam(
+    String settings,
+  ) async {
+    final teamYaml = File('${server.folder}/team.yaml');
+    await teamYaml.writeAsString(settings);
+    addTearDown(() async {
+      if (await teamYaml.exists()) await teamYaml.delete();
+    });
+    final folder = await gitRepository();
+    // Its project's roles, which `agent start` starts them in.
+    for (final role in ['implementer', 'reviewer']) {
+      final file = File('$folder/.agents/roles/$role.md');
+      await file.parent.create(recursive: true);
+      await file.writeAsString('---\nagent: claude\n---\nWork the units.\n');
+    }
+    final coordinator = await launchedToken(cwd: folder);
+    final members = <String>[];
+    for (final (role, name) in [
+      ('implementer', 'server-implementer'),
+      ('reviewer', 'server-reviewer'),
+    ]) {
+      await ruddrOk(
+        ['agent', 'start', role, '--name', name],
+        token: coordinator,
+        input: 'Work the units.\n',
+      );
+      members.add(lastLaunchedTokenOf());
+    }
+    return (
+      coordinator: coordinator,
+      implementer: members[0],
+      reviewer: members[1],
+    );
+  }
+
+  /// Adds unit [name] for [team]'s server-implementer with `unit add`, and
+  /// takes it through `unit next`, `unit done` and `unit findings` to its
+  /// review round [round], in the reviewer's hand: each round's patch adds
+  /// a file of its own, and each round before [round] goes back with a
+  /// blocker that says how the owner meets it (mechanics only).
+  Future<void> inReviewByCli(
+    ({String coordinator, String implementer, String reviewer}) team,
+    String name, {
+    required int round,
+  }) async {
+    await ruddrOk(
+      ['unit', 'add', 'server-implementer'],
+      token: team.coordinator,
+      input: '- **$name. Notes**\n\nKeep the notes.\n',
+    );
+    await ruddrOk(['unit', 'next'], token: team.implementer);
+    final patches = await Directory.systemTemp.createTemp('patches.');
+    addTearDown(() => patches.delete(recursive: true));
+    for (var n = 1; n <= round; n++) {
+      final file = '${name.toLowerCase()}-round-$n.txt';
+      final patch = File('${patches.path}/$name-$n.patch');
+      await patch.writeAsString(
+        'diff --git a/$file b/$file\n'
+        'new file mode 100644\n'
+        '--- /dev/null\n'
+        '+++ b/$file\n'
+        '@@ -0,0 +1 @@\n'
+        '+$name round $n\n',
+      );
+      await ruddrOk(
+        ['unit', 'done', name, '--patch', patch.path],
+        token: team.implementer,
+        input: 'Round $n.\n',
+      );
+      await ruddrOk(['unit', 'next'], token: team.reviewer);
+      if (n < round) {
+        await ruddrOk(
+          ['unit', 'findings', name],
+          token: team.reviewer,
+          input: 'blocker: round $n. meets: the owner sees round $n.\n',
+        );
+      }
     }
   }
 
@@ -2101,4 +2208,188 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given a coordinator the server launched in a repository, its server-implementer and server-reviewer, a standard lane that the reviewer reviews, and S1 in its second review (S310),',
+    () {
+      late ({String coordinator, String implementer, String reviewer}) team;
+
+      setUpAll(() async {
+        team = await unitTeam(
+          'lanes:\n'
+          '  light: { review: coordinator }\n'
+          '  standard: { review: reviewer }\n'
+          'members:\n'
+          '  server-implementer: { lane: standard, reviewer: server-reviewer }\n'
+          'compact:\n'
+          '  reviewer: never\n'
+          '  implementer: never\n'
+          'stall: never\n',
+        );
+        await inReviewByCli(team, 'S1', round: 2);
+      });
+
+      group(
+        'when the reviewer runs `unit findings S1` with a blocker that says nothing of how it holds, then with one that says meets:,',
+        () {
+          late ProcessResult refused;
+          late ProcessResult given;
+
+          setUpAll(() async {
+            refused = await ruddr(
+              ['unit', 'findings', 'S1'],
+              token: team.reviewer,
+              input: 'blocker: notes.txt:2 drops the line. meets:\n',
+            );
+            given = await ruddr(
+              ['unit', 'findings', 'S1'],
+              token: team.reviewer,
+              input:
+                  'blocker: notes.txt:2 drops the line. meets: the owner '
+                  'sends two notes at once.\n',
+            );
+          });
+
+          test('then the first prints the rule, and exits 1.', () {
+            expect(
+              (refused.stdout, refused.exitCode),
+              (
+                "refused: round 2's blocker 1 says neither how the owner "
+                    'meets it (meets:) nor the fix it broke (regression:), as '
+                    'a blocker does from round 2 (team/p15 A): say one, or '
+                    'make it a flag, which rides the pass\n',
+                1,
+              ),
+            );
+          });
+
+          test(
+            'then the second prints that its findings went to server-implementer, and exits 0.',
+            () {
+              expect(
+                (given.stdout, given.exitCode),
+                ('S1 · findings to server-implementer, round 2\n', 0),
+                reason: '${given.stderr}',
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a coordinator the server launched in a repository, its server-implementer and server-reviewer, a standard lane that the reviewer reviews, and S1 in its first review (S310),',
+    () {
+      late ({String coordinator, String implementer, String reviewer}) team;
+
+      setUpAll(() async {
+        team = await unitTeam(
+          'lanes:\n'
+          '  light: { review: coordinator }\n'
+          '  standard: { review: reviewer }\n'
+          'members:\n'
+          '  server-implementer: { lane: standard, reviewer: server-reviewer }\n'
+          'compact:\n'
+          '  reviewer: never\n'
+          '  implementer: never\n'
+          'stall: never\n',
+        );
+        await inReviewByCli(team, 'S1', round: 1);
+      });
+
+      group(
+        'when the reviewer runs `unit pass S1` with a note of a nit and a flag, and the coordinator runs `unit show S1`,',
+        () {
+          late ProcessResult passed;
+          late ProcessResult shown;
+
+          setUpAll(() async {
+            passed = await ruddr(
+              ['unit', 'pass', 'S1'],
+              token: team.reviewer,
+              input:
+                  "nit: a comment's typo.\n"
+                  'flag: a restart between two writes.\n',
+            );
+            shown = await ruddr([
+              'unit',
+              'show',
+              'S1',
+            ], token: team.coordinator);
+          });
+
+          test('then the pass prints its round, and exits 0.', () {
+            expect(
+              (passed.stdout, passed.exitCode),
+              ('S1 · passed, round 1\n', 0),
+              reason: '${passed.stderr}',
+            );
+          });
+
+          test(
+            'then the show lists the note on its pass step, its flag on the line under its nit.',
+            () {
+              final lines = (shown.stdout as String).split('\n');
+              final at = lines.indexWhere(
+                (line) => line.endsWith(
+                  "passed by server-reviewer, round 1: nit: a comment's "
+                  'typo.',
+                ),
+              );
+              expect(lines.sublist(at + 1, at + 2), [
+                '    flag: a restart between two writes.',
+              ], reason: shown.stdout as String);
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a coordinator the server launched in a repository, its server-implementer and server-reviewer, a standard lane that the reviewer reviews, and S1 in its fourth review (S310),',
+    () {
+      late ({String coordinator, String implementer, String reviewer}) team;
+
+      setUpAll(() async {
+        team = await unitTeam(
+          'lanes:\n'
+          '  light: { review: coordinator }\n'
+          '  standard: { review: reviewer }\n'
+          'members:\n'
+          '  server-implementer: { lane: standard, reviewer: server-reviewer }\n'
+          'compact:\n'
+          '  reviewer: never\n'
+          '  implementer: never\n'
+          'stall: never\n',
+        );
+        await inReviewByCli(team, 'S1', round: 4);
+      });
+
+      test(
+        'when the reviewer runs `unit findings S1` with a blocker that says meets:, '
+        'then it prints that S1 is parked at its coordinator, to land with its flags or split, and exits 0.',
+        () async {
+          final parked = await ruddr(
+            ['unit', 'findings', 'S1'],
+            token: team.reviewer,
+            input:
+                'blocker: notes.txt:2 drops the line. meets: the owner sends '
+                'two notes at once.\n',
+          );
+
+          expect(
+            (parked.stdout, parked.exitCode),
+            (
+              'S1 · parked at its coordinator, round 4: land it with its '
+                  'flags, or split it\n',
+              0,
+            ),
+            reason: '${parked.stderr}',
+          );
+        },
+      );
+    },
+  );
 }

@@ -1044,7 +1044,8 @@ final class UnitWorld {
   /// Adds unit [name] for [implementer], both resting, then hands it on to
   /// [reviewer] round after round until its round [round]'s review is
   /// handed to the reviewer: each round before it given back with the
-  /// findings `fix: round <n>.` (mechanics only).
+  /// findings `blocker: round <n>. meets: the owner sees round <n>.`, a
+  /// blocker that holds on any round (S310; team/p15 A), mechanics only.
   Future<void> inReview(
     Teammate coordinator,
     Teammate implementer,
@@ -1068,7 +1069,11 @@ final class UnitWorld {
       await endTurn(implementer);
       await watchWith(reviewer, 'unit $name to review, round $n');
       if (n < round) {
-        await units.findings(reviewer.token, name, 'fix: round $n.');
+        await units.findings(
+          reviewer.token,
+          name,
+          'blocker: round $n. meets: the owner sees round $n.',
+        );
         await endTurn(reviewer);
         await watchWith(implementer, 'unit $name findings, round $n');
       }

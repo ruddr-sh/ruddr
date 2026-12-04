@@ -4601,16 +4601,20 @@ class EndpointUnits extends _isc.EndpointRef {
     },
   );
 
-  /// `ruddr unit pass <unit>` ([Units.pass]).
+  /// `ruddr unit pass <unit>`, its nits and flags the note [note] piped
+  /// in, if any ([Units.pass]; S310). A CLI from before it passes with
+  /// none.
   _ida.Future<String> pass(
     String token,
-    String unit,
-  ) => caller.callServerEndpoint<String>(
+    String unit, {
+    String? note,
+  }) => caller.callServerEndpoint<String>(
     'units',
     'pass',
     {
       'token': token,
       'unit': unit,
+      'note': note,
     },
   );
 

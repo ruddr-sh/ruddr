@@ -253,7 +253,8 @@ void main() {
                 '\n'
                 '${briefOf('S79', 'The first')}\n'
                 '\n'
-                "then: ruddr unit findings S79 <<'MD', or ruddr unit pass S79",
+                "then: ruddr unit findings S79 <<'MD', or ruddr unit pass S79 "
+                "<<'MD', its nits and flags if any",
               );
             },
           );

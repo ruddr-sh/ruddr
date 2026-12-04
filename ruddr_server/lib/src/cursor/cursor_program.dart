@@ -46,13 +46,14 @@ final class CursorProgram extends AgentProgram {
   @override
   String get command => 'cursor-agent';
 
-  /// 32, where a page's file goes, in the ruddr skill (S305): Cursor
-  /// reads its plugins' skills as it starts (`--plugin-dir`), so a skill's
-  /// change reaches a running Cursor by its relaunch, with no line telling
-  /// it, as a running Claude's has (S289); 1 until then, which left a
-  /// Cursor launched before 27 to 31 on their old skill.
+  /// 33, the reviewer's findings and pass in the ruddr skill (S310), as
+  /// 32, where a page's file goes (S305): Cursor reads its plugins' skills
+  /// as it starts (`--plugin-dir`), so a skill's change reaches a running
+  /// Cursor by its relaunch, with no line telling it, as a running
+  /// Claude's has (S289); 1 until 32, which left a Cursor launched before
+  /// 27 to 31 on their old skill.
   @override
-  int get latestLaunch => 32;
+  int get latestLaunch => 33;
 
   /// Its launch (`hooks/cursor/launch.sh`), then Cursor's own arguments:
   /// its plugins, each for its session alone (other-agents.md, *Nothing of

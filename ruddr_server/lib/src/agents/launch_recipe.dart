@@ -241,8 +241,10 @@ final class LaunchRecipe {
   /// `.ruddr/pages/`, which git doesn't list, in the CLI's skill (S305),
   /// which changes Cursor's launch alone, as it reads the skill from its
   /// plugin as it starts: a running Claude loads the new text as it idles,
-  /// as 31's.
-  static const version = 32;
+  /// as 31's; 33 the reviewer's findings and pass in the CLI's skill
+  /// (S310), a blocker's `meets:` or `regression:` from round 2 and a
+  /// pass's nits and flags, which changes Cursor's launch alone, as 32's.
+  static const version = 33;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 26, the
@@ -250,8 +252,9 @@ final class LaunchRecipe {
   /// (S165), 22 for their sends (L161) and 18 for their `ruddr unit` verbs
   /// (S107): 4 to 17, 21, 23 and 24 changed only Claude's plugins and
   /// settings, and Codex's taught copy of the skills follows their hash
-  /// (S45) with no relaunch, as 27 to 32 do. Cursor's is 32, where a
-  /// page's file goes (S305), its first since 1. Claude's is 29, the kit's
+  /// (S45) with no relaunch, as 27 to 33 do. Cursor's is 33, the
+  /// reviewer's findings and pass (S310), 32 where a page's file goes
+  /// (S305), its first since 1. Claude's is 29, the kit's
   /// page (S208), 28 pages on their chat and the Artifact hook (L227), 27
   /// the quiet skill's
   /// first rule (L224), 26 the CLI's skill without its
@@ -260,8 +263,8 @@ final class LaunchRecipe {
   /// calls (S115): 18's and 22's `--file` only add a
   /// way its here-documents already have, its settings allowing
   /// `ruddr agent` already, 19's, 20's and 30's sentences come with
-  /// the lines that need them (S110, L131b, L254), and 31's and 32's
-  /// skill reaches a running Claude as it idles (S297, S305).
+  /// the lines that need them (S110, L131b, L254), and 31's to 33's
+  /// skill reaches a running Claude as it idles (S297, S305, S310).
   ///
   /// Each agent's program says its own ([AgentProgram.latestLaunch]); a
   /// kind the server doesn't know is behind under any older [version].

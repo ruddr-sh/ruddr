@@ -129,9 +129,15 @@ class UnitsEndpoint extends Endpoint {
     String text,
   ) => RuddrServices.units.findings(token, unit, text, repeats: repeats);
 
-  /// `ruddr unit pass <unit>` ([Units.pass]).
-  Future<String> pass(Session session, String token, String unit) =>
-      RuddrServices.units.pass(token, unit);
+  /// `ruddr unit pass <unit>`, its nits and flags the note [note] piped
+  /// in, if any ([Units.pass]; S310). A CLI from before it passes with
+  /// none.
+  Future<String> pass(
+    Session session,
+    String token,
+    String unit, {
+    String? note,
+  }) => RuddrServices.units.pass(token, unit, note: note ?? '');
 
   /// `ruddr unit land <unit>…`, with `--flag` [flags], the commits'
   /// messages [message] piped in ([Units.land], S80; S227); put next with

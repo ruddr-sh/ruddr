@@ -109,8 +109,8 @@ final class UnitCommand extends RuddrFamily {
       // A review's worktree is made and its patches applied first.
       timeout: (_) => const Duration(minutes: 2),
     );
-    // done, ask and findings take their text piped in or from --file
-    // (S107), a Codex member's way under its rule.
+    // done, ask, findings and a pass's note take their text piped in or
+    // from --file (S107), a Codex member's way under its rule.
     action(
       'done',
       ArgumentShape(
@@ -156,8 +156,19 @@ final class UnitCommand extends RuddrFamily {
     );
     action(
       'pass',
-      const ArgumentShape(positional: ['unit']),
-      (client, token, args) => client.units.pass(token, args[0]),
+      // Its nits and flags, if any (S310): none from a terminal.
+      const ArgumentShape(
+        positional: ['unit'],
+        options: {'file': CliOption.value},
+      ),
+      (client, token, args) async => client.units.pass(
+        token,
+        args[0],
+        note: switch (args.value('file')) {
+          final file? => await context.textOf(file),
+          null => await context.pipedIfAny(),
+        },
+      ),
     );
     action(
       'land',

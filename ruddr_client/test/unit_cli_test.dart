@@ -637,6 +637,74 @@ void main() {
   });
 
   test(
+    "Given a note of a nit and a flag piped in, when unit pass is called, then its request carries the note and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        ["unit", "pass", "S79"],
+        replies: ["S79 · passed, round 2"],
+        input: "nit: a comment's typo.\nflag: a restart between two writes.\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S79 · passed, round 2\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/pass",
+            "body": {
+              "token": "test-token",
+              "unit": "S79",
+              "note":
+                  "nit: a comment's typo.\nflag: a restart between two writes.",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  group("Given a reviewer's folder holding pass.md, its flag,", () {
+    late Directory folder;
+
+    setUpAll(() async {
+      folder = await Directory.systemTemp.createTemp("reviewer.");
+      addTearDown(() => folder.delete(recursive: true));
+      await File(
+        "${folder.path}/pass.md",
+      ).writeAsString("flag: a restart between two writes.\n");
+    });
+
+    test(
+      "when unit pass is called from that folder with --file pass.md, "
+      "then its request carries the file's text as its note.",
+      () async {
+        final result = await cli.run(
+          ["unit", "pass", "S79", "--file", "pass.md"],
+          replies: ["S79 · passed, round 2"],
+          workingDirectory: folder.path,
+        );
+
+        expect(result, {
+          "code": 0,
+          "out": "S79 · passed, round 2\n",
+          "err": "",
+          "requests": [
+            {
+              "path": "/units/pass",
+              "body": {
+                "token": "test-token",
+                "unit": "S79",
+                "note": "flag: a restart between two writes.",
+              },
+            },
+          ],
+        });
+      },
+    );
+  });
+
+  test(
     "Given a unit in review, when unit pass is refused, then the refusal is printed with exit code 1.",
     () async {
       final result = await cli.run(
@@ -658,7 +726,7 @@ void main() {
         "requests": [
           {
             "path": "/units/pass",
-            "body": {"token": "test-token", "unit": "S79"},
+            "body": {"token": "test-token", "unit": "S79", "note": ""},
           },
         ],
       });

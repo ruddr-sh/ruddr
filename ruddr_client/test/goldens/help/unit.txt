@@ -40,6 +40,8 @@ Usage:
       Hands held units on again. A unit parked on a repeat, released once
       the owner allows another fix, goes back to its member with its
       findings; with --flag, its repeat is kept as a flag and it passes.
+      One parked at you from its fourth round goes back so for another
+      round, or with --flag passes, its findings kept as flags.
       A parked one takes a ruling: the words you pipe in, the settled
       decision --decision names (its question, the option chosen and the
       owner's notes), or both, the decision first. Its member gets it in
@@ -110,15 +112,26 @@ Usage:
       folder instead, as `unit done` does.
   ruddr unit findings <unit> [--repeats] <<'MD'
   ruddr unit findings <unit> [--repeats] --file <findings>
-      Gives the findings you pipe in of a unit you review to its member. From
-      a third review on, --repeats says a blocker repeats what an earlier
-      round fixed, which parks the unit as the owner's question. With
-      --file, it reads them from that file in your folder instead, as
+      Gives the findings you pipe in of a unit you review to its member,
+      each item from a line that starts with its kind: blocker:, fix:,
+      nit: or flag:. Nits and flags never hold a unit: alone, they're
+      refused, and ride the pass. From round 2, only a blocker holds it,
+      and each says meets: how the owner meets it, or regression: the fix
+      it broke, or they're refused, with the rule (team/p15 A). On a
+      third review, --repeats says a blocker repeats what an earlier round
+      fixed, which parks the unit as the owner's question. From round 4
+      on, they park the unit at your coordinator, to land with its flags
+      or split, --repeats or not: it says so on your coordinator's line.
+      With --file, it reads them from that file in your folder instead, as
       `unit done` does.
       As the coordinator, a light unit's findings and pass are yours, at
       your gate, and you give a passed unit back so, in either lane, as
-      after a land that failed: its next round goes as any round does. One
-      landing now is refused.
-  ruddr unit pass <unit>
+      after a land that failed: its next round goes as any round does.
+      Yours go as you give them. One landing now is refused.
+  ruddr unit pass <unit> [<<'MD']
+  ruddr unit pass <unit> --file <note>
       Passes a unit you review, or a light one at your gate: it's ready to
-      land.
+      land. The note you pipe in, if any, carries its nits and flags to
+      your coordinator, under its line, and `unit show` lists it; one
+      holding a blocker is refused. With --file, it reads the note from
+      that file in your folder instead, as `unit done` does.

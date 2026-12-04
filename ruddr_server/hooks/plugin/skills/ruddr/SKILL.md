@@ -56,9 +56,9 @@ A reviewer's:
 - `ruddr unit next` prints the unit to review: its brief, its round, and its worktree, made at the
   coordinator's HEAD with its patch applied.
 - `ruddr unit findings <unit> [--repeats] <<'MD'` gives the findings you pipe in to its member.
-  From a third review on, `--repeats` says a blocker repeats what an earlier round fixed, which
-  parks the unit as the owner's question.
-- `ruddr unit pass <unit>` passes it: it's ready to land.
+  From round 2, a `blocker:` says `meets:` or `regression:`; from round 3, `--repeats` parks it
+  for the owner.
+- `ruddr unit pass <unit> <<'MD'` passes it to land, with its nits and flags.
 - `ruddr unit ask <unit> <<'MD'` asks your coordinator, as a member's does.
 
 As Codex, write the note, the question, the findings or the message to a file in your folder

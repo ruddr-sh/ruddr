@@ -356,7 +356,7 @@ void main() {
               await world.units.findings(
                 reviewer.token,
                 'S79',
-                'blocker: the order.',
+                'blocker: the order. meets: the owner reads its notes out of order.',
               );
               final wake = await world.watchWith(
                 coordinator,
@@ -370,9 +370,12 @@ void main() {
               expect(wake, [
                 'unit S79 findings, round 3, by server-reviewer, back to '
                     'server-implementer',
-                'blocker: the order.',
+                'blocker: the order. meets: the owner reads its notes out of order.',
               ]);
-              expect(line.last, 'blocker: the order.');
+              expect(
+                line.last,
+                'blocker: the order. meets: the owner reads its notes out of order.',
+              );
             },
           );
 
@@ -382,7 +385,7 @@ void main() {
               final printed = await world.units.findings(
                 reviewer.token,
                 'S79',
-                'blocker: the hold again.',
+                'blocker: the hold again. regression: round 2\'s fix of the hold.',
                 repeats: true,
               );
               final wake = await world.watchWith(
@@ -395,7 +398,7 @@ void main() {
                 'unit S79 parked, round 3: server-reviewer says a blocker '
                     'repeats what an earlier round fixed · the owner\'s '
                     'decision · ruddr unit release S79, or with --flag',
-                'blocker: the hold again.',
+                'blocker: the hold again. regression: round 2\'s fix of the hold.',
               ]);
               expect(
                 (await world.unitOf(coordinator, 'S79')).status,
@@ -545,7 +548,7 @@ void main() {
             await world.units.findings(
               reviewer.token,
               'S79',
-              'blocker: the hold again.',
+              'blocker: the hold again. regression: round 2\'s fix of the hold.',
               repeats: true,
             );
           });
@@ -570,7 +573,7 @@ void main() {
                 'unit S79 findings, round 3, from server-reviewer · the owner '
                     'allows another fix · fix them, then ruddr unit done S79 '
                     '--patch <file>',
-                'blocker: the hold again.',
+                'blocker: the hold again. regression: round 2\'s fix of the hold.',
               ]);
               expect(
                 (await world.unitOf(coordinator, 'S79')).status,

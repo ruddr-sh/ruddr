@@ -346,9 +346,9 @@ void main() {
   );
 
   test(
-    'Given launch 32 (S305), '
+    'Given launch 33 (S310), '
     'when its recipes are built for Claude and Codex with all they take, '
-    'then their variables, flags, Claude\'s settings file and its plugins\' files are launch 32\'s, so a change to them bumps the version.',
+    'then their variables, flags, Claude\'s settings file and its plugins\' files are launch 33\'s, so a change to them bumps the version.',
     () {
       LaunchRecipe recipeOf(AgentKind kind) => LaunchRecipe.forAgent(
         kind: kind,
@@ -387,7 +387,7 @@ void main() {
           hashOf('hooks/quiet/skills/quiet/SKILL.md'),
         ],
         [
-          32,
+          33,
           ['RUDDR_AGENT', 'RUDDR_HOOKS', 'RUDDR_TOKEN'],
           [
             '--settings',
@@ -412,7 +412,7 @@ void main() {
           ],
           '3401ccf622cc60b896b98e5e4ebb0bd872b91c71ecb759dddae5e2b4f25b8a3c',
           'e4346694bfd641dd3482bb50994d72bc6cc05acecef3c4374655813897c6c1d7',
-          '34e519fb569fdac84ded668d3b031e271ea3aade2b6c1aabc4bd3d0dbea2664a',
+          '2ebd1dcc026c05dffc817bf7d358bba27d69a50afa184c5a4b5d09127158650d',
           'd4e074bd37cd0a2f9a6fcdb00d3accb33722fe02150bf93ed97d4c02cebc0ba5',
           '02b42ccb561604827ca884c739ba8a5c67e665f2a675ccce0297f16099591150',
         ],
