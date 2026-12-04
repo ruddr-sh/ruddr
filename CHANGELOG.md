@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.190.0
+<!-- at fc9b3022 -->
+
+- feat: Carries the server inside the Mac app, registered as a login item you can switch off in Login Items, which fills its own data folder from the app and puts `ruddr` in `~/.local/bin`. <!-- 20261202215734-S308.md -->
+
 ## 0.189.3
 <!-- at 22fa3864 -->
 
