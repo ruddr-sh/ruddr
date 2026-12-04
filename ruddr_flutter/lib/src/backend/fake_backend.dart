@@ -734,6 +734,25 @@ class FakeBackend implements Backend {
   /// The models' streams open now, each told [drop] to start again.
   final _modelStreams = <void Function()>{};
 
+  /// The chats whose models each listing holds back, as the server holds
+  /// back a chat's model after a restart until its tail follows its
+  /// transcript, telling the others' meanwhile (S301; startup.md): each
+  /// comes, and is followed, once [tailFollows] says so.
+  final modelsHeldBack = <ChatId>{};
+
+  /// Each models' stream open now, told that a chat's tail follows.
+  final _tailsFollowing = <void Function(ChatId chat)>{};
+
+  /// [chat]'s tail follows its transcript now: its model, held back from
+  /// the listings ([modelsHeldBack]), comes on every models' stream that
+  /// lists it, after what they told so far.
+  void tailFollows(ChatId chat) {
+    if (!modelsHeldBack.remove(chat)) return;
+    for (final follows in [..._tailsFollowing]) {
+      follows(chat);
+    }
+  }
+
   /// What the test tells every models' stream ([tellModels]).
   final _toldModels = StreamController<ChatModelChange>.broadcast(sync: true);
 
@@ -838,16 +857,35 @@ class FakeBackend implements Backend {
       listener.add(ChatsListed(List.unmodifiable(listed)));
       told.clear();
       for (final chat in listed) {
+        if (modelsHeldBack.contains(chat)) continue;
         final model = modelOf(chat);
         told[chat] = (model.decisions, model.pages);
         listener.add(ChatModelWhole(model));
       }
       for (final chat in [...tails.keys]) {
-        if (!listed.contains(chat)) tails.remove(chat)?.cancel();
+        if (!listed.contains(chat) || modelsHeldBack.contains(chat)) {
+          tails.remove(chat)?.cancel();
+        }
       }
       for (final chat in listed) {
-        follow(chat);
+        if (!modelsHeldBack.contains(chat)) follow(chat);
       }
+    }
+
+    // Whether the stream tells what changes in [chat]: listed, and its
+    // model told, not held back. What changes in one held back waits for
+    // its model, which holds it as it stands then, as the server applies
+    // what came for a chat once its model is told.
+    bool tells(ChatId chat) =>
+        listed.contains(chat) && !modelsHeldBack.contains(chat);
+
+    // A chat held back from the listing comes as its tail follows.
+    void tailFollowing(ChatId chat) {
+      if (!listed.contains(chat)) return;
+      final model = modelOf(chat);
+      told[chat] = (model.decisions, model.pages);
+      listener.add(ChatModelWhole(model));
+      follow(chat);
     }
 
     // What a chat's turn holds that changed since its model was told: each
@@ -890,7 +928,7 @@ class FakeBackend implements Backend {
 
     void tellEveryHeld() {
       for (final chat in listed) {
-        tellHeld(chat);
+        if (tells(chat)) tellHeld(chat);
       }
     }
 
@@ -905,7 +943,7 @@ class FakeBackend implements Backend {
           listener.add(ChatModelGone(chat));
         }
         for (final chat in now) {
-          if (listed.contains(chat)) continue;
+          if (listed.contains(chat) || modelsHeldBack.contains(chat)) continue;
           final model = modelOf(chat);
           told[chat] = (model.decisions, model.pages);
           listener.add(ChatModelWhole(model));
@@ -919,12 +957,12 @@ class FakeBackend implements Backend {
       _pageViewChanges.stream.listen((_) => tellEveryHeld()),
       _reviewChanges.stream.listen((_) => tellEveryHeld()),
       _stateChanges.stream.listen((change) {
-        if (listed.contains(change.$1)) {
+        if (tells(change.$1)) {
           listener.add(ChatStateChanged(change.$1, change.$2));
         }
       }),
       _threadsChanged.stream.listen((chat) {
-        if (listed.contains(chat)) {
+        if (tells(chat)) {
           listener.add(ChatThreadsChanged(chat, threadsOf(chat)));
         }
       }),
@@ -935,8 +973,10 @@ class FakeBackend implements Backend {
     }
 
     _modelStreams.add(drop);
+    _tailsFollowing.add(tailFollowing);
     listener.onCancel = () {
       _modelStreams.remove(drop);
+      _tailsFollowing.remove(tailFollowing);
       for (final tail in tails.values) {
         tail.cancel();
       }

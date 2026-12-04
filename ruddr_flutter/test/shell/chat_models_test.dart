@@ -13,11 +13,12 @@ import '../support/decision_fixtures.dart';
 import '../support/fake_api.dart';
 import '../support/fixtures.dart';
 
-// The window's one store of the chats' models (S154, A131): a listing's
-// models take the place of those held once each chat it lists has its
-// model, with what changed in each since it came; a chat listed or gone
-// meanwhile joins it or leaves it, as the server tells them; and what a
-// model lets go, its newest copy, its history holds.
+// The window's one store of the chats' models (S154, A131): each model a
+// listing brings takes the place of the one held as it comes, with what
+// changed in it since (A219), and once each chat it lists has its model,
+// those it doesn't list leave; a chat listed or gone meanwhile joins it or
+// leaves it, as the server tells them; and what a model lets go, its
+// newest copy, its history holds.
 
 /// Tells [events] on the models' stream the backend opened last, and lets
 /// them in.

@@ -95,12 +95,14 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   /// their chats' ([changesOf]).
   late StreamController<ChatModelChange> _changes;
 
-  /// The models of a listing under way: the chats it lists, those listed
-  /// since among them and those gone since not, and the models come so
-  /// far, each with what changed in it since, which take the place of those
-  /// held once all have come.
+  /// A listing under way: the chats it lists, those listed since among
+  /// them and those gone since not, and those whose models came in it so
+  /// far. Each model is held as it comes, so a chat opens from it at once
+  /// though another's is still on its way, as after a restart, whose server
+  /// holds back a model until its tail follows (S301; A219); once all have
+  /// come, the chats it doesn't list leave.
   List<ChatId>? _listing;
-  final _coming = <ChatId, ChatModel>{};
+  final _come = <ChatId>{};
 
   /// Where you left each chat, as its thread last told it.
   final _left = <ChatId, ChatLeft>{};
@@ -130,7 +132,7 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     final changes = _changes = StreamController.broadcast(sync: true);
     ref.onDispose(changes.close);
     _listing = null;
-    _coming.clear();
+    _come.clear();
     // Its models' history above their turns fills this device's largest
     // view of a chat (A170).
     final heard = ref
@@ -306,22 +308,21 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     switch (change) {
       case ChatsListed(:final chats):
         _listing = chats;
-        _coming.clear();
+        _come.clear();
         _listedIfAll();
       case ChatModelWhole(:final model):
         _heardDraft(model.chat, model.draft);
+        _listed.add(model.chat);
+        if (state[model.chat] case final was?) _letGo(model.chat, was, model);
+        state = {...state, model.chat: model};
         if (_listing case final listing?) {
           // A chat listed as the listing goes on joins it, as the server
           // builds its model after those it listed.
           if (!listing.contains(model.chat)) {
             _listing = [...listing, model.chat];
           }
-          _coming[model.chat] = model;
+          _come.add(model.chat);
           _listedIfAll();
-        } else {
-          _listed.add(model.chat);
-          if (state[model.chat] case final was?) _letGo(model.chat, was, model);
-          state = {...state, model.chat: model};
         }
       case ChatModelGone(:final chat):
         _listed.remove(chat);
@@ -336,7 +337,7 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
             for (final each in listing)
               if (each != chat) each,
           ];
-          _coming.remove(chat);
+          _come.remove(chat);
           _listedIfAll();
         }
       case ChatThreadChanged(:final chat, change: final changed):
@@ -399,16 +400,12 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     _changes.add(change);
   }
 
-  /// [chat]'s model with [change], wherever the store holds it: as the
-  /// window has it, then as the listing under way does once its model came,
-  /// which the server tells what changed in it after it (S154). The
-  /// listing's is the newer, so of what each lets go, its copy is the one
-  /// the history holds.
+  /// [chat]'s model with [change], once the store holds it, which the
+  /// server tells what changed in it after it (S154).
   void _change(ChatId chat, ChatModel Function(ChatModel model) change) {
     if (state[chat] case final model?) {
       state = {...state, chat: change(model)};
     }
-    if (_coming[chat] case final model?) _coming[chat] = change(model);
   }
 
   /// The decisions and pages [was], [chat]'s model, held that [now] lets
@@ -437,32 +434,28 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
 
   /// Ends the listing under way once every chat it lists has its model.
   void _listedIfAll() {
-    if (_listing case final listing? when listing.every(_coming.containsKey)) {
+    if (_listing case final listing? when listing.every(_come.contains)) {
       _listedAll();
     }
   }
 
-  /// The listing under way has all its models: they take the place of
-  /// those held, but an archived chat's open now, and where you left a chat
-  /// that left the list goes.
+  /// The listing under way has all its models, each held as it came: the
+  /// chats it doesn't list leave, but an archived chat's open now, and
+  /// where you left a chat that left the list goes.
   void _listedAll() {
     final listing = _listing ?? const <ChatId>[];
     _listing = null;
+    _come.clear();
     _listed
       ..clear()
       ..addAll(listing);
     final archived = _archived;
-    for (final chat in listing) {
-      if ((state[chat], _coming[chat]) case (final was?, final now?)) {
-        _letGo(chat, was, now);
-      }
-    }
+    bool stays(ChatId chat) => _listed.contains(chat) || chat == archived;
+    if (state.keys.every(stays)) return;
     state = {
-      for (final chat in listing) chat: ?_coming[chat],
-      if (archived != null && !_listed.contains(archived))
-        archived: ?state[archived],
+      for (final MapEntry(key: chat, value: model) in state.entries)
+        if (stays(chat)) chat: model,
     };
-    _coming.clear();
     _left.removeWhere((chat, _) => !state.containsKey(chat));
   }
 
