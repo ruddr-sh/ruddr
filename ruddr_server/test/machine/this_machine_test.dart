@@ -12,8 +12,10 @@ import 'support/scratch_machine.dart';
 /// them, and what it couldn't find, and its languages' servers (S149).
 /// Every folder is a scratch one, the
 /// system's own under a scratch root, every program a stand-in, and every
-/// port one found free below the system's own range: the owner's machine,
-/// shell and ports are never read.
+/// port's listener one its scenario names, but the real probe's own two:
+/// sockets held on ports the system gives, and port 0, which it binds to a
+/// free port of its own, so none is let go for another to take (S313). The
+/// owner's machine, shell and ports are never read.
 void main() {
   group('Given an installed server on macOS, with a scratch home,', () {
     late String home;
@@ -61,12 +63,12 @@ void main() {
   });
 
   group('Given three free ports, another listener on the first,', () {
+    const ports = [10000, 10001, 10002];
+    final isFree = _listenersOn({10000});
     late String folder;
-    late List<int> ports;
 
     setUp(() async {
       folder = await machineScratch();
-      ports = await _ports(taken: [0]);
     });
 
     test(
@@ -78,6 +80,7 @@ void main() {
           environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
           os: MachineOs.linux,
           ports: ports,
+          isFree: isFree,
         );
 
         expect(machine.port, ports[1]);
@@ -88,12 +91,12 @@ void main() {
   group(
     'Given three free ports, none taken, and a development run whose port\'s file names the second, where it served last,',
     () {
+      const ports = [10000, 10001, 10002];
+      final isFree = _listenersOn({});
       late String folder;
-      late List<int> ports;
 
       setUp(() async {
         folder = await machineScratch();
-        ports = await _ports();
         await File('$folder/port').writeAsString('${ports[1]}\n');
       });
 
@@ -106,6 +109,7 @@ void main() {
             environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
             os: MachineOs.linux,
             ports: ports,
+            isFree: isFree,
           );
 
           expect(machine.port, ports[1]);
@@ -117,12 +121,12 @@ void main() {
   group(
     'Given three free ports, another listener on the second, and a development run whose port\'s file names the second,',
     () {
+      const ports = [10000, 10001, 10002];
+      final isFree = _listenersOn({10001});
       late String folder;
-      late List<int> ports;
 
       setUp(() async {
         folder = await machineScratch();
-        ports = await _ports(taken: [1]);
         await File('$folder/port').writeAsString('${ports[1]}\n');
       });
 
@@ -135,6 +139,7 @@ void main() {
             environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
             os: MachineOs.linux,
             ports: ports,
+            isFree: isFree,
           );
 
           expect(machine.port, ports[0]);
@@ -146,12 +151,12 @@ void main() {
   group(
     'Given three free ports, other listeners on the first and the second,',
     () {
+      const ports = [10000, 10001, 10002];
+      final isFree = _listenersOn({10000, 10001});
       late String folder;
-      late List<int> ports;
 
       setUp(() async {
         folder = await machineScratch();
-        ports = await _ports(taken: [0, 1]);
       });
 
       test(
@@ -163,6 +168,7 @@ void main() {
             environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
             os: MachineOs.linux,
             ports: ports,
+            isFree: isFree,
           );
 
           expect(machine.port, ports[2]);
@@ -177,7 +183,7 @@ void main() {
 
     setUp(() async {
       folder = await machineScratch();
-      ports = await _ports(taken: [0, 1, 2]);
+      ports = await _heldPorts(3);
     });
 
     test(
@@ -206,15 +212,26 @@ void main() {
     );
   });
 
+  test(
+    'Given port 0, for which the system binds a port of its own that is free, '
+    'when 127.0.0.1 is tried on it, '
+    'then it can bind.',
+    () async {
+      final bound = await ThisMachine.canBind(0);
+
+      expect(bound, isTrue);
+    },
+  );
+
   group(
     'Given three free ports, none taken, and a development run whose settings.yaml names port 9341,',
     () {
+      const ports = [10000, 10001, 10002];
+      final isFree = _listenersOn({});
       late String folder;
-      late List<int> ports;
 
       setUp(() async {
         folder = await machineScratch();
-        ports = await _ports();
         await File('$folder/settings.yaml').writeAsString('port: 9341\n');
       });
 
@@ -227,6 +244,7 @@ void main() {
             environment: {'HOME': '$folder/home', 'PATH': '$folder/server-bin'},
             os: MachineOs.linux,
             ports: ports,
+            isFree: isFree,
           );
 
           expect(machine.port, 9341);
@@ -246,6 +264,7 @@ void main() {
             },
             os: MachineOs.linux,
             ports: ports,
+            isFree: isFree,
           );
 
           expect(machine.port, isNull);
@@ -1665,7 +1684,8 @@ void main() {
 /// Finds the machine for a server run from [folder], [installed] or a
 /// development run, on [os], with [environment] and the system's own
 /// folders under [folder]. No port of the owner's is probed: [ports] when
-/// given, else Serverpod's variable names one. The system names
+/// given, each free as [isFree] finds it, 127.0.0.1's own probe when it
+/// isn't given; else Serverpod's variable names one. The system names
 /// [systemShell] as the user's login shell, none when it isn't given.
 Future<ThisMachine> _find(
   String folder, {
@@ -1673,6 +1693,7 @@ Future<ThisMachine> _find(
   required MachineOs os,
   bool installed = false,
   List<int>? ports,
+  Future<bool> Function(int port)? isFree,
   String? systemShell,
   Duration shellWait = const Duration(seconds: 10),
   void Function(String message)? log,
@@ -1685,6 +1706,7 @@ Future<ThisMachine> _find(
   serverFolder: folder,
   os: os,
   ports: ports ?? const [],
+  isFree: isFree ?? ThisMachine.canBind,
   root: folder,
   systemShell: () async => systemShell,
   shellWait: shellWait,
@@ -1697,62 +1719,21 @@ List<String> _wordsOf(List<MachineGap> missing, String what) => [
     if (gap.what == what) gap.words,
 ];
 
-/// Three ports on 127.0.0.1, each free as it's found: those at [taken]
-/// held from then on by another listener, until the test that found them
-/// ends, and the others let go. They're below the range the system gives
-/// port 0 and its own connections from, so the system gives none to
-/// another process once let go, and above Serverpod's defaults and the
-/// owner's server's. Another run of these tests, as another land's, finds
-/// none until that test ended ([_portsAlone]), so it never takes one meant
-/// to stay free (S288).
-Future<List<int>> _ports({List<int> taken = const []}) async {
-  await _portsAlone();
-  const lowest = 10000;
-  final below = await _systemRangeStart();
-  final sockets = <ServerSocket>[];
-  for (var port = lowest; port < below && sockets.length < 3; port++) {
-    try {
-      sockets.add(await ServerSocket.bind(InternetAddress.loopbackIPv4, port));
-    } on SocketException {
-      continue;
-    }
-  }
-  for (final (index, socket) in sockets.indexed) {
-    if (taken.contains(index)) {
-      addTearDown(socket.close);
-    } else {
-      await socket.close();
-    }
-  }
-  if (sockets.length < 3) {
-    throw StateError(
-      'only ${sockets.length} ports free from $lowest to $below',
-    );
-  }
-  return [for (final socket in sockets) socket.port];
-}
+/// A port's probe that finds each of [taken] held by another listener
+/// and every other port free (S313), as the machine would at that instant:
+/// whatever the machine has free, these scenarios read the same.
+Future<bool> Function(int port) _listenersOn(Set<int> taken) =>
+    (port) async => !taken.contains(port);
 
-/// Waits until no other run of these tests has ports of its own, and has
-/// them alone from then until the test that called it ends: a lock on a
-/// file every run on this machine shares, which the system lets go with
-/// the process that held it.
-Future<void> _portsAlone() async {
-  final lock = await File(
-    '/tmp/ruddr-this-machine-ports.lock',
-  ).open(mode: FileMode.append);
-  await lock.lock(FileLock.blockingExclusive);
-  addTearDown(() async {
-    await lock.unlock();
-    await lock.close();
-  });
-}
-
-/// Where the range the system gives port 0 and its own connections from
-/// starts: Linux's `ip_local_port_range`, else the one macOS and IANA name.
-Future<int> _systemRangeStart() async {
-  final range = File('/proc/sys/net/ipv4/ip_local_port_range');
-  if (!range.existsSync()) return 49152;
-  return int.parse(
-    (await range.readAsString()).trim().split(RegExp(r'\s+')).first,
-  );
+/// [count] ports on 127.0.0.1, each one the system gives free, held from
+/// then on by another listener, until the test that found them ends: for
+/// the real probe to find taken.
+Future<List<int>> _heldPorts(int count) async {
+  final ports = <int>[];
+  for (var index = 0; index < count; index++) {
+    final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(socket.close);
+    ports.add(socket.port);
+  }
+  return ports;
 }

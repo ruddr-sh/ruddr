@@ -208,15 +208,18 @@ void main() {
         'when the versions are read with a second for each check, '
         'then claude\'s check is killed at its second, and Claude Code has no version.',
         () async {
+          final messages = <String>[];
           final versions = AgentVersions(
             shell: shell,
             checkFor: const Duration(seconds: 1),
+            log: messages.add,
           );
           addTearDown(versions.close);
 
           await versions.read();
           await until(() => !runs(claudePid), what: 'claude\'s check to end');
 
+          expect(messages, contains(contains('claude ran over its time')));
           expect(
             (
               versions.installed(AgentKind.claude),

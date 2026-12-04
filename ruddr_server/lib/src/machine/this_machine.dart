@@ -314,11 +314,13 @@ final class ThisMachine {
 
   /// Finds this machine for a server run with [environment] from
   /// [serverFolder], [installed] or a development run, on [os], this
-  /// machine's when it isn't given. The port is the first free of
-  /// [ports], none when they're empty, as for the installer's check (S139);
-  /// the system's own folders are under [root], and the user's
-  /// shell is [systemShell]'s, the system's when it isn't given; the login
-  /// shell has [shellWait] to answer. Each gap is logged once to [log].
+  /// machine's when it isn't given. The port is the first of [ports] that
+  /// [isFree] finds free, none when they're empty, as for the installer's
+  /// check (S139); [isFree] is [canBind], 127.0.0.1's, unless a test names
+  /// which are taken (S313). The system's own folders are under [root],
+  /// and the user's shell is [systemShell]'s, the system's when it isn't
+  /// given; the login shell has [shellWait] to answer. Each gap is logged
+  /// once to [log].
   ///
   /// Throws [MachineException] when no port is free.
   static Future<ThisMachine> find({
@@ -327,6 +329,7 @@ final class ThisMachine {
     required String serverFolder,
     MachineOs? os,
     List<int> ports = serverPorts,
+    Future<bool> Function(int port) isFree = canBind,
     String root = '',
     Future<String?> Function()? systemShell,
     Duration shellWait = const Duration(seconds: 10),
@@ -363,7 +366,7 @@ final class ThisMachine {
             if (last != null && ports.contains(last)) last,
             for (final each in ports)
               if (each != last) each,
-          ]) ??
+          ], isFree: isFree) ??
           (throw MachineException(
             'ports ${ports.first} to ${ports.last} are all taken: name a free '
             'one as `port:` in $dataFolder/$settingsName',
@@ -589,22 +592,29 @@ final class ThisMachine {
     }
   }
 
-  /// The first of [ports] that 127.0.0.1 can bind now, where the server
-  /// binds; null when none can.
-  static Future<int?> firstFree(List<int> ports) async {
+  /// The first of [ports] that [isFree] finds free; null when none is.
+  static Future<int?> firstFree(
+    List<int> ports, {
+    required Future<bool> Function(int port) isFree,
+  }) async {
     for (final port in ports) {
-      try {
-        final socket = await ServerSocket.bind(
-          InternetAddress.loopbackIPv4,
-          port,
-        );
-        await socket.close();
-        return port;
-      } on SocketException {
-        continue;
-      }
+      if (await isFree(port)) return port;
     }
     return null;
+  }
+
+  /// Whether 127.0.0.1 can bind [port] now, where the server binds.
+  static Future<bool> canBind(int port) async {
+    try {
+      final socket = await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        port,
+      );
+      await socket.close();
+      return true;
+    } on SocketException {
+      return false;
+    }
   }
 
   /// The folders a program is usually in on [os], after the login shell's

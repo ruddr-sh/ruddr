@@ -74,6 +74,7 @@ final class UnitWorld {
     this._languages,
     this._tools,
     this._landRunner,
+    this._repositories,
   );
 
   /// Starts the services; [team] is the team's settings, team.yaml, when
@@ -106,6 +107,11 @@ final class UnitWorld {
   }) async {
     // First, so the rows go once all else stopped writing them.
     await _rowsGoAfter(sessionBuilder);
+    // The repositories its services write into, its reviews' and lands'
+    // worktrees and its pushes: they go after its services close, as a
+    // teardown runs after those added after it (S313).
+    final repositories = await Directory('/dev/shm').createTemp('repos.');
+    addTearDown(() => repositories.delete(recursive: true));
     final roles = await Directory.systemTemp.createTemp('roles.');
     addTearDown(() => roles.delete(recursive: true));
     for (final role in ['implementer', 'reviewer']) {
@@ -178,6 +184,7 @@ final class UnitWorld {
       // The runner compiled, as the service runs its own (S306): from its
       // sources, each start compiled it again.
       [await compiledServer(target: 'bin/land_run.dart')],
+      repositories.path,
     );
     await world._startUnits();
     return world;
@@ -248,6 +255,9 @@ final class UnitWorld {
 
   /// What starts a land's runner (Landing.runner).
   final List<String> _landRunner;
+
+  /// Where its repositories are made, deleted once its services closed.
+  final String _repositories;
 
   String get teamYaml => '$directory/team.yaml';
 
@@ -482,11 +492,11 @@ final class UnitWorld {
     await endTurn(reviewer);
   }
 
-  /// A coordinator in a git repository of its own, with one commit on
-  /// main and the file `notes.txt`, so its chat is in that repository's
-  /// project.
+  /// A coordinator in a git repository of its own, `app`, with one commit
+  /// on main and the file `notes.txt`, so its chat is in that repository's
+  /// project: among the world's repositories, which outlive its services.
   Future<Teammate> coordinator() async {
-    final repository = await gitRepository();
+    final repository = await gitRepository(within: _repositories);
     await File('$repository/notes.txt').writeAsString('first\n');
     for (final args in [
       ['add', 'notes.txt'],
@@ -1018,10 +1028,10 @@ final class UnitWorld {
   }
 
   /// A bare repository, [coordinator]'s repository's `origin`, which takes
-  /// its main as it is now; returns its path.
+  /// its main as it is now, among the world's repositories, which outlive
+  /// its services; returns its path.
   Future<String> remoteOf(Teammate coordinator) async {
-    final folder = await Directory('/dev/shm').createTemp('remote.');
-    addTearDown(() => folder.delete(recursive: true));
+    final folder = await Directory(_repositories).createTemp('remote.');
     final remote = '${folder.path}/app.git';
     await git(folder.path, ['init', '-q', '--bare', remote]);
     final repository = repositoryOf(coordinator);
