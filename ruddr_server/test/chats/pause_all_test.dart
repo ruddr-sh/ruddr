@@ -512,7 +512,16 @@ void main() {
           });
         },
       );
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
 
+  // Each of these two reads Pause all's hold from every chat it holds, so
+  // each has a database of its own: its chats alone, none that an earlier
+  // scenario's server left on its way back (S328).
+  withServerpod(
+    'Pause all',
+    (builder, _) {
       group(
         'Given only two idle Claude chats held by Pause all and the language-server pool following its hold,',
         () {
@@ -524,9 +533,6 @@ void main() {
           late Languages languages;
 
           setUpAll(() async {
-            // The chats Pause all held in the scenarios before let go: the
-            // hold comes from every chat it holds.
-            await holdNoChat(builder);
             final scratch = await Directory.systemTemp.createTemp('s161-held.');
             addTearDown(() => scratch.delete(recursive: true));
             folder = scratch.path;
@@ -627,7 +633,13 @@ void main() {
           );
         },
       );
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
 
+  withServerpod(
+    'Pause all',
+    (builder, _) {
       group(
         'Given only one idle Claude chat held by Pause all and the language-server pool following that hold,',
         () {
@@ -638,7 +650,6 @@ void main() {
           late Languages languages;
 
           setUpAll(() async {
-            await holdNoChat(builder);
             final scratch = await Directory.systemTemp.createTemp(
               's161-delete.',
             );

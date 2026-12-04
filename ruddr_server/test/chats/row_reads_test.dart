@@ -110,10 +110,14 @@ void main() {
               claudeReply('r1', 'Ready.', at(1), tokens: 1000),
               claudeTurnEnd('e1', at(1)),
             ], session: 'kept-row-gained');
+            // Its read whole: when its session began, your "Plan the
+            // parser." at 09:00, is read after "Ready." shows, and a server
+            // stopped before then reads it again at its next start (S328).
             await rowRead(
               before.list,
               agent.chatId,
-              (row) => row.latestMessage == 'Ready.',
+              (row) =>
+                  row.latestMessage == 'Ready.' && row.sessionSince == at(0),
             );
             before.terminals.exit(agent.id);
             await until(
