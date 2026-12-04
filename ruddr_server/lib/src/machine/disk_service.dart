@@ -5,6 +5,7 @@ import 'dart:math';
 
 import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
+import '../git_folder.dart';
 import '../projects/agent_keeps.dart';
 import '../reviews/review_git.dart';
 import 'ecosystems.dart';
@@ -621,13 +622,8 @@ final class DiskService {
   /// file names; null when that can't be read.
   static DateTime? _headMoved(String folder) {
     try {
-      var gitDir = '$folder/.git';
-      if (FileSystemEntity.isFileSync(gitDir)) {
-        final line = File(gitDir).readAsLinesSync().firstOrNull ?? '';
-        if (!line.startsWith('gitdir: ')) return null;
-        final named = line.substring('gitdir: '.length).trim();
-        gitDir = named.startsWith('/') ? named : '$folder/$named';
-      }
+      final gitDir = gitFolderOf(folder);
+      if (gitDir == null) return null;
       final log = File('$gitDir/logs/HEAD');
       return log.existsSync() ? log.lastModifiedSync() : null;
     } on FileSystemException {

@@ -4,7 +4,12 @@ import 'dart:io';
 import '../generated/protocol.dart';
 import '../projects/folder_work.dart';
 import '../projects/ruddr_folder.dart';
+import '../git_folder.dart';
 import 'patch_apply.dart';
+
+/// A repository's main folder, and its common git folder, which its
+/// worktrees share, as one call of git finds them (S312).
+typedef GitHome = ({String repository, String common});
 
 /// What git said when a unit's patches didn't apply, or its worktree
 /// couldn't be made.
@@ -76,21 +81,29 @@ final class ReviewWorktrees {
   }) => _locked(cwd, what, () async {
     final scratch = await Directory.systemTemp.createTemp('ruddr-check.');
     try {
-      final index = {'GIT_INDEX_FILE': '${scratch.path}/index'};
-      final read = await _git(cwd, ['read-tree', at], index);
+      final scratchIndex = '${scratch.path}/index';
+      final read = await _git(
+        cwd,
+        ['read-tree', at],
+        {
+          'GIT_INDEX_FILE': scratchIndex,
+        },
+      );
       if (read.exitCode != 0) return _words(read);
       for (final patch in patches) {
         try {
           await applyPatch(
-            (args) => _git(cwd, args, index),
+            (args, {index}) =>
+                _git(cwd, args, {'GIT_INDEX_FILE': index ?? scratchIndex}),
             patch,
+            index: scratchIndex,
             cached: true,
           );
         } on PatchConflict catch (error) {
           return error.message;
         }
       }
-      await onApplied?.call(index['GIT_INDEX_FILE']!);
+      await onApplied?.call(scratchIndex);
       return null;
     } finally {
       await scratch.delete(recursive: true);
@@ -108,12 +121,15 @@ final class ReviewWorktrees {
     String unit,
     List<String> patches,
   ) => _locked(cwd, reviewOf([unit]), () async {
-    final head = await headOf(cwd);
+    final (:home, :head) =
+        await homeWithHead(cwd) ??
+        (throw ReviewWorktreeException('$cwd is in no git repository'));
     final (:path, threeWay: _) = await _prepare(
       cwd,
       'review-${unit.toLowerCase()}',
       head,
       patches,
+      home: home,
     );
     return (path: path, head: head);
   });
@@ -122,17 +138,26 @@ final class ReviewWorktrees {
   /// [cwd]'s repository: `<repository>/.ruddr/land-<key>`, named by the
   /// land's key, never its units' or its row's id (S164), so what one land
   /// made is never another's. A land writes it before it's made
-  /// ([prepareLand]), so a delete that comes meanwhile finds it.
+  /// ([prepareLand]), so a delete that comes meanwhile finds it. With it,
+  /// the repository it found, which [prepareLand] takes then, so it's
+  /// found once (S312).
   ///
   /// Throws [ReviewWorktreeException] for a folder in no repository.
-  Future<String> landPathOf(String cwd, String key) async =>
-      '${(await _repositoryOf(cwd)).repository}/$folder/${_landTree(key)}';
+  Future<({String path, GitHome home})> landPathOf(
+    String cwd,
+    String key,
+  ) async {
+    final home = await _repositoryOf(cwd);
+    return (path: '${home.repository}/$folder/${_landTree(key)}', home: home);
+  }
 
   /// The worktree land [key] of [units] checks and commits in (S80), at
   /// [landPathOf], made or reset detached at [at], with [patches] applied
   /// in order to its files and its index, so a commit there takes them
   /// alone. Returns its path, and those of [patches] that applied
   /// three-way, not as they stood (S298, [applyPatch]), in their order.
+  /// [home], [cwd]'s repository as [landPathOf] found it, spares finding
+  /// it again.
   ///
   /// Throws [ReviewWorktreeException] as [prepare] does.
   Future<({String path, List<String> threeWay})> prepareLand(
@@ -140,11 +165,12 @@ final class ReviewWorktrees {
     String key,
     List<String> units,
     String at,
-    List<String> patches,
-  ) => _locked(
+    List<String> patches, {
+    GitHome? home,
+  }) => _locked(
     cwd,
     landOf(units),
-    () => _prepare(cwd, _landTree(key), at, patches, index: true),
+    () => _prepare(cwd, _landTree(key), at, patches, index: true, home: home),
   );
 
   /// The worktree a PR's review reads its code in (S115), as
@@ -251,26 +277,35 @@ final class ReviewWorktrees {
     }
     final kept = Directory('$repository/$folder');
     if (!await kept.exists()) return;
-    var trees = false;
+    var records = false;
     await for (final entry in kept.list(followLinks: false)) {
       final name = entry.path.substring(entry.path.lastIndexOf('/') + 1);
       if (!gone(name)) continue;
       if (entry is Directory) {
-        trees = true;
-        await _removeTree(repository, entry.path);
+        if (await _removeTree(repository, entry.path)) records = true;
       } else {
         await entry.delete();
       }
     }
-    if (trees) await _git(repository, ['worktree', 'prune']);
+    if (records) await _git(repository, ['worktree', 'prune']);
   }
 
   /// Removes the worktree [path] of [repository]: by git, then what's left
   /// of it when git refused, as for one half made or locked (S177).
-  Future<void> _removeTree(String repository, String path) async {
-    await _git(repository, ['worktree', 'remove', '--force', path]);
+  /// Returns whether git's record of it may be left, for a prune to take:
+  /// git refused it, or left its folder (S312). One git removed took its
+  /// record with it.
+  Future<bool> _removeTree(String repository, String path) async {
+    final removed = await _git(repository, [
+      'worktree',
+      'remove',
+      '--force',
+      path,
+    ]);
     final left = Directory(path);
-    if (await left.exists()) await left.delete(recursive: true);
+    if (!await left.exists()) return removed.exitCode != 0;
+    await left.delete(recursive: true);
+    return true;
   }
 
   /// The work of a review of [units], as a rename names it (L199).
@@ -284,17 +319,19 @@ final class ReviewWorktrees {
   /// The worktree [name] of [cwd]'s repository, made or reset detached at
   /// [at], with [patches] applied in order ([applyPatch]), to its index too
   /// with [index]; without, its index is put back at [at] once they
-  /// applied, so their changes read unstaged, new files untracked, as
-  /// `git apply` alone left them before S298. Returns its path, and those
-  /// of [patches] that applied three-way, in their order.
+  /// applied, by git, so their changes read unstaged, new files untracked,
+  /// as `git apply` alone left them before S298. Returns its path, and those
+  /// of [patches] that applied three-way, in their order. [home] is
+  /// [cwd]'s repository when its caller found it already.
   Future<({String path, List<String> threeWay})> _prepare(
     String cwd,
     String name,
     String at,
     List<String> patches, {
     bool index = false,
+    GitHome? home,
   }) async {
-    final (:repository, :common) = await _repositoryOf(cwd);
+    final (:repository, :common) = home ?? await _repositoryOf(cwd);
     await RuddrFolder.keepOutOfStatus(common);
     final path = '$repository/$folder/$name';
     if (await Directory(path).exists()) {
@@ -320,16 +357,27 @@ final class ReviewWorktrees {
       if (added.exitCode != 0) throw ReviewWorktreeException(_words(added));
     }
     final threeWay = <String>[];
+    if (patches.isEmpty) return (path: path, threeWay: threeWay);
+    final indexFile =
+        indexFileOf(path, environment: environment) ??
+        (throw ReviewWorktreeException('$path is in no git repository'));
     for (final patch in patches) {
       try {
-        if (await applyPatch((args) => _git(path, args), patch)) {
+        if (await applyPatch(
+          (args, {index}) => _git(path, args, {'GIT_INDEX_FILE': ?index}),
+          patch,
+          index: indexFile,
+        )) {
           threeWay.add(patch);
         }
       } on PatchConflict catch (error) {
         throw ReviewWorktreeException(error.message);
       }
     }
-    if (!index && patches.isNotEmpty) {
+    // A review's index back at [at] by git, never a copy of its file,
+    // which would bring back its stat data, its assume-unchanged bits, a
+    // split index's expired shared file, past any other git's lock.
+    if (!index) {
       final unstaged = await _git(path, ['reset', '-q']);
       if (unstaged.exitCode != 0) {
         throw ReviewWorktreeException(_words(unstaged));
@@ -376,15 +424,38 @@ final class ReviewWorktrees {
     }
     final path = '$repository/$folder/$name';
     if (!await Directory(path).exists()) return;
-    await _removeTree(repository, path);
-    await _git(repository, ['worktree', 'prune']);
+    if (await _removeTree(repository, path)) {
+      await _git(repository, ['worktree', 'prune']);
+    }
+  }
+
+  /// [cwd]'s repository, as [_repositoryOf] finds it, and the commit its
+  /// HEAD is at, as [headOf] reads it, in one call of git (S312); null for
+  /// a folder git can't read so, whose caller asks as before to say why.
+  Future<({GitHome home, String head})?> homeWithHead(String cwd) async {
+    final found = await _git(cwd, [
+      'rev-parse',
+      '--path-format=absolute',
+      '--git-common-dir',
+      'HEAD',
+    ]);
+    final lines = '${found.stdout}'.trim().split('\n');
+    if (found.exitCode != 0 || lines.length != 2) return null;
+    final [common, head] = lines;
+    return (
+      home: (repository: Directory(common).parent.path, common: common),
+      head: head,
+    );
   }
 
   /// The main repository of [cwd]: its common git folder's parent, also
-  /// when [cwd] is in another of its worktrees.
-  Future<({String repository, String common})> _repositoryOf(
-    String cwd,
-  ) async {
+  /// when [cwd] is in another of its worktrees. A folder that's gone is in
+  /// none, git not asked (S312), as a land's row of a removed repository
+  /// names one.
+  Future<GitHome> _repositoryOf(String cwd) async {
+    if (!await Directory(cwd).exists()) {
+      throw ReviewWorktreeException('$cwd is in no git repository');
+    }
     final common = await _git(cwd, [
       'rev-parse',
       '--path-format=absolute',

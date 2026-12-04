@@ -3,8 +3,10 @@ import 'dart:io';
 import 'word_list.dart';
 
 /// Runs git with the arguments it's given where a unit's patch applies:
-/// its caller's folder, index and objects.
-typedef PatchGit = Future<ProcessResult> Function(List<String> args);
+/// its caller's folder, index and objects; with [index], that index file
+/// in place of its caller's.
+typedef PatchGit =
+    Future<ProcessResult> Function(List<String> args, {String? index});
 
 /// Why a unit's patch didn't apply (S298): the files it conflicts in, as
 /// `a conflict in notes.txt`, else git's words.
@@ -34,31 +36,56 @@ final class PatchConflict implements Exception {
 /// changes as written, in its place, and anything else is a conflict. A driver such as
 /// mergiraf merges your own rebases still.
 ///
+/// [index] is the index file [git] applies it to. A copy of it from
+/// before the patch, taken as a file, is what the patch applies to as it
+/// stands, once it merged, and what one that doesn't apply puts back
+/// (S312): no tree written before it, and nothing to read back between
+/// the two applies.
+///
 /// Throws [PatchConflict] when it doesn't apply: the files it conflicts
 /// in, else git's words. Its index, and applied to files and index, its
 /// files too, are put back as they were before it, so nothing of it stays.
 Future<bool> applyPatch(
   PatchGit git,
   String patch, {
+  required String index,
   bool cached = false,
 }) async {
   final into = cached ? '--cached' : '--index';
-  final before = await _treeOf(git);
   final exact = await _asWritten(git);
-  // The tree the patch gives applied as it stands, its lines where its
-  // context first matches, then put back, for the merge to apply it.
-  final stood = await git([...exact, 'apply', into, patch]);
-  final direct = stood.exitCode == 0 ? await _treeOf(git) : null;
-  if (direct != null) await _back(git, before, cached: cached);
-  final merged = await git([...exact, 'apply', into, '--3way', patch]);
-  if (merged.exitCode == 0) return direct != await _treeOf(git);
-  final conflicts = await _unmerged(git);
-  await _back(git, before, cached: cached);
-  throw PatchConflict(switch (conflicts) {
-    [] => _words(merged),
-    [final only] => 'a conflict in $only',
-    _ => 'conflicts in ${wordList(conflicts)}',
-  });
+  final scratch = await Directory.systemTemp.createTemp('ruddr-apply.');
+  try {
+    final before = '${scratch.path}/index';
+    await File(index).copy(before);
+    final String merged;
+    try {
+      final applied = await git([...exact, 'apply', into, '--3way', patch]);
+      if (applied.exitCode != 0) {
+        final conflicts = await _unmerged(git);
+        throw PatchConflict(switch (conflicts) {
+          [] => _words(applied),
+          [final only] => 'a conflict in $only',
+          _ => 'conflicts in ${wordList(conflicts)}',
+        });
+      }
+      merged = await _treeOf(git);
+    } on PatchConflict {
+      await _back(git, index, before, cached: cached);
+      rethrow;
+    }
+    // The tree the patch gives applied as it stands, its lines where its
+    // context first matches, on the index from before it.
+    final stood = await git([
+      ...exact,
+      'apply',
+      '--cached',
+      patch,
+    ], index: before);
+    if (stood.exitCode != 0) return true;
+    return await _treeOf(git, index: before) != merged;
+  } finally {
+    await scratch.delete(recursive: true);
+  }
 }
 
 /// What [git] applies a patch with so it applies exactly its changes
@@ -98,25 +125,35 @@ Future<List<String>> _asWritten(PatchGit git) async {
 /// `%A`, conflicts marked at `%L`'s size, its exit the conflicts' count.
 const _gitMerge = 'git merge-file -q --marker-size=%L %A %O %B';
 
-/// The tree [git]'s index holds now, written.
+/// The tree [git]'s index holds now, written, or the index file [index]'s.
 ///
 /// Throws [PatchConflict] with git's words when it can't be written.
-Future<String> _treeOf(PatchGit git) async {
-  final tree = await git(['write-tree']);
+Future<String> _treeOf(PatchGit git, {String? index}) async {
+  final tree = await git(['write-tree'], index: index);
   if (tree.exitCode != 0) throw PatchConflict(_words(tree));
   return '${tree.stdout}'.trim();
 }
 
-/// Puts [git]'s index back to [tree], and with no [cached], its files
-/// too, a file the patch added gone.
+/// Puts [git]'s index, the file [index], back as [before], its copy from
+/// before the patch; with no [cached], its files too, to that copy's
+/// tree, a file the patch added gone.
 ///
 /// Throws [PatchConflict] with git's words when it can't.
-Future<void> _back(PatchGit git, String tree, {required bool cached}) async {
+Future<void> _back(
+  PatchGit git,
+  String index,
+  String before, {
+  required bool cached,
+}) async {
+  if (cached) {
+    await File(before).copy(index);
+    return;
+  }
   final back = await git([
     'read-tree',
-    if (!cached) '-u',
+    '-u',
     '--reset',
-    tree,
+    await _treeOf(git, index: before),
   ]);
   if (back.exitCode != 0) throw PatchConflict(_words(back));
 }

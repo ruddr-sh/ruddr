@@ -3645,14 +3645,14 @@ final class Units implements OwedLines, TeamUnits {
           (throw LandException(
             '${place.folder} has no branch ${place.branch} now',
           ));
-      final String path;
+      final ({String path, GitHome home}) placed;
       try {
-        path = await worktrees.landPathOf(place.folder, land.key);
+        placed = await worktrees.landPathOf(place.folder, land.key);
       } on ReviewWorktreeException catch (error) {
         throw LandException(error.message);
       }
       land = await _saveLand(
-        land.copyWith(tip: tip, worktree: path, checker: checker.name),
+        land.copyWith(tip: tip, worktree: placed.path, checker: checker.name),
       );
       final String worktree;
       try {
@@ -3662,6 +3662,7 @@ final class Units implements OwedLines, TeamUnits {
           names,
           tip,
           land.patches,
+          home: placed.home,
         );
         worktree = prepared.path;
         land = _appliedThreeWay(land, prepared.threeWay);
@@ -4001,20 +4002,25 @@ final class Units implements OwedLines, TeamUnits {
       }
       final made = land.commit!;
       if (land.moveStartedAt == null) {
-        // Your own commit's staged files are its already (S227).
-        final paths = await landing.changed(cwd, tip, made);
-        final ours = holder == null
-            ? const <String>[]
-            : await landing.alreadyIn(holder, from: tip, to: made);
-        if (holder != null &&
-            await landing.staged(holder, [
-              for (final path in paths)
-                if (!ours.contains(path)) path,
-            ])) {
-          throw LandException(
-            '$holder\'s index holds staged changes to its files, so nothing '
-            'was committed: commit or unstage them, then land again',
+        if (holder != null) {
+          // Your own commit's staged files are its already (S227): the
+          // files the commit changes, and which of them, read at once
+          // (S312).
+          final (:changed, :already) = await landing.alreadyIn(
+            holder,
+            from: tip,
+            to: made,
           );
+          if (await landing.staged(holder, [
+            for (final path in changed)
+              if (!already.contains(path)) path,
+          ])) {
+            throw LandException(
+              '$holder\'s index holds staged changes to its files, so '
+              'nothing was committed: commit or unstage them, then land '
+              'again',
+            );
+          }
         }
         land = await _saveLand(land.copyWith(moveStartedAt: _now().toUtc()));
       }
@@ -4050,7 +4056,10 @@ final class Units implements OwedLines, TeamUnits {
     for (var at = 0; at < entries.length; at++) {
       if (entries[at].commit != null) continue;
       final before = at == 0 ? land.tip! : entries[at - 1].commit!;
-      final head = await landing.headOf(worktree);
+      // Its HEAD, and its repository, which its prepare takes, read at
+      // once (S312); else its HEAD alone, as git says why it can't.
+      final found = await worktrees.homeWithHead(worktree);
+      final head = found?.head ?? await landing.headOf(worktree);
       final String made;
       if (head == before) {
         try {
@@ -4060,6 +4069,7 @@ final class Units implements OwedLines, TeamUnits {
             names,
             before,
             [entries[at].patch],
+            home: found?.home,
           );
         } on ReviewWorktreeException catch (error) {
           throw LandException(

@@ -1723,8 +1723,13 @@ final class ReviewGit {
         try {
           // Each of its writes with the copy whole, as the rest (S283).
           await applyPatch(
-            (args) => _run(folder, [..._whole, ...args], adding: writing),
+            (args, {index}) => _run(
+              folder,
+              [..._whole, ...args],
+              adding: {...writing, 'GIT_INDEX_FILE': ?index},
+            ),
             patch,
+            index: copy.path,
             cached: true,
           );
         } on PatchConflict catch (error) {

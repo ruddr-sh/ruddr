@@ -5,6 +5,7 @@ import 'dart:isolate';
 
 import '../agents/launch_recipe.dart' show LaunchPaths;
 import '../machine/login_shell.dart';
+import '../git_folder.dart';
 import 'land_runner.dart';
 import 'remote_checks.dart';
 import 'team_settings.dart' show LandHost, guardSettingsOf;
@@ -289,10 +290,15 @@ final class Landing {
   }
 
   /// The index of [tree], its own in a linked worktree, as git names it
-  /// (S164).
+  /// (S164): read from its `.git` with no git run ([indexFileOf], S312),
+  /// else from git, which says why when it can't.
   ///
-  /// Throws [LandException] with git's words.
+  /// Throws [LandException] with git's words for a [tree] in no
+  /// repository.
   Future<String> indexOf(String tree) async {
+    if (indexFileOf(tree, environment: environment) case final index?) {
+      return index;
+    }
     final named = await _git(tree, ['rev-parse', '--git-path', 'index']);
     if (named.exitCode != 0) throw LandException(_words(named));
     final path = '${named.stdout}'.trim();
@@ -379,7 +385,7 @@ final class Landing {
     required String to,
     required Future<void> Function(List<String> kept) keeping,
   }) async {
-    final (:taken, :kept, already: _) = await _sorted(
+    final (:taken, :kept, already: _, changed: _) = await _sorted(
       tree,
       from: from,
       to: to,
@@ -416,22 +422,39 @@ final class Landing {
     return kept;
   }
 
-  /// The paths [from] to [to] changes whose entries in [tree]'s index are
-  /// [to]'s already, as a sync leaves them ([syncIndex]; S227): your own
-  /// commit's staged files, which a land's commit holds.
+  /// The paths [from] to [to] changes, both sides of a rename, as
+  /// [changed] lists them, and those of them whose entries in [tree]'s
+  /// index are [to]'s already, as a sync leaves them ([syncIndex]; S227):
+  /// your own commit's staged files, which a land's commit holds. Both
+  /// come of one diff (S312).
   ///
   /// Throws [LandException] with git's words.
-  Future<List<String>> alreadyIn(
+  Future<({List<String> changed, List<String> already})> alreadyIn(
     String tree, {
     required String from,
     required String to,
-  }) async => (await _sorted(tree, from: from, to: to)).already;
+  }) async {
+    final (:changed, :already, taken: _, kept: _) = await _sorted(
+      tree,
+      from: from,
+      to: to,
+    );
+    return (changed: changed, already: already);
+  }
 
   /// The files [from] to [to] changes in [tree]'s index, sorted as a sync
   /// takes them: each entry still [from]'s, as git's `--index-info` lines
   /// giving it [to]'s, in [taken]; one already [to]'s in [already]; and
-  /// any other, a change you staged, in [kept].
-  Future<({List<String> taken, List<String> kept, List<String> already})>
+  /// any other, a change you staged, in [kept]. [changed] holds them all,
+  /// in the diff's order.
+  Future<
+    ({
+      List<String> taken,
+      List<String> kept,
+      List<String> already,
+      List<String> changed,
+    })
+  >
   _sorted(
     String tree, {
     required String from,
@@ -461,11 +484,13 @@ final class Landing {
     final taken = <String>[];
     final kept = <String>[];
     final already = <String>[];
+    final changed = <String>[];
     final fields = '${diff.stdout}'.split('\u0000');
     for (var at = 0; at + 1 < fields.length; at += 2) {
       final meta = fields[at];
       if (!meta.startsWith(':')) continue;
       final path = fields[at + 1];
+      changed.add(path);
       final [oldMode, newMode, oldSha, newSha, ...] = meta
           .substring(1)
           .split(' ');
@@ -492,7 +517,7 @@ final class Landing {
             : '$newMode $newSha\t$path',
       );
     }
-    return (taken: taken, kept: kept, already: already);
+    return (taken: taken, kept: kept, already: already, changed: changed);
   }
 
   /// The files [worktree]'s index, or the index file [index], changes
