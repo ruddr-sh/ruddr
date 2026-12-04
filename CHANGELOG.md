@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.189.2
+<!-- at f18a3b7f -->
+
+- fix: Keeps the window as it was while the server restarts on its own word, saying it can't reach the server only once a minute passes without it. <!-- 20261202183603-A212.md -->
+- fix: Keeps a message you sent on its way while its answer is lost to a restart, so it's typed once, and says it wasn't sent only when the caught-up server holds no record of it; a note sent to an agent is that chat's message, on its way there the same. <!-- 20261202183603-A212.md -->
+- fix: Keeps each figure of the status bar and Providers a server's new reading hasn't read yet, each subscription's windows too. <!-- 20261202183603-A212.md -->
+
 ## 0.189.1
 <!-- at 9dbbb548 -->
 
