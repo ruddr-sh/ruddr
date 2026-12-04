@@ -178,7 +178,8 @@ final class MachineException implements Exception {
 ///   for on.
 /// - **What your programs run with** (S303): your login shell's PATH
 ///   ([toolEnvironment]), which the server's git runs with for a land and
-///   a review, so a merge driver of yours runs as in your terminal.
+///   a review, so what it runs for you, as a land's commit's hooks, runs
+///   as in your terminal.
 ///
 /// What it couldn't find is [missing], each with what it turns off, logged
 /// once and in what the app reads of the machine.
@@ -237,8 +238,9 @@ final class ThisMachine {
   /// What a program the server runs for you starts with over the server's
   /// own environment (S303): your login shell's PATH ([loginPath]) alone,
   /// as your terminal's git has it, so the server's git finds what yours
-  /// does, as a merge driver of yours in `~/.cargo/bin`, and nothing the
-  /// profile leaves out; the server's own PATH when it couldn't be read.
+  /// does, as a commit's hook of yours finds a program in `~/.cargo/bin`,
+  /// and nothing the profile leaves out; the server's own PATH when it
+  /// couldn't be read.
   Map<String, String> get toolEnvironment => {'PATH': ?loginPath};
 
   /// What wasn't found, each with what it turns off, in words.

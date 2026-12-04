@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_client/local_server.dart';
 import 'package:serverpod/protocol.dart' as serverpod show RuntimeSettings;
 import 'package:serverpod/serverpod.dart';
+
 import 'src/agents/agent_programs.dart';
 import 'src/agents/agent_service.dart';
 import 'src/agents/agent_versions.dart';
+
 import 'src/agents/taught_skills.dart';
 import 'src/agents/found_agents.dart';
 import 'src/agents/credential_files.dart';
@@ -54,6 +57,7 @@ import 'src/projects/project_service.dart';
 import 'src/loopback.dart';
 import 'src/machine/core_start.dart';
 import 'src/machine/disk_service.dart';
+import 'src/machine/late_start.dart';
 import 'src/machine/machine_holders.dart';
 import 'src/machine/machine_service.dart';
 import 'src/machine/memory_log.dart';
@@ -93,7 +97,6 @@ import 'src/timing/timed_endpoints.dart';
 import 'src/units/unit_files.dart';
 import 'src/units/units.dart';
 import 'src/units/wakes.dart';
-import 'src/machine/late_start.dart';
 import 'src/agents/model_reads.dart';
 
 /// Builds the server and starts it on the loopback only, then follows hc.
@@ -432,8 +435,9 @@ Future<Serverpod> run(List<String> args) async {
     team: team,
     files: UnitFiles(directory: pod.serverDirectory.path),
     // A land's git, and a review's worktree's, run as yours does (S303):
-    // with your login shell's PATH, so a merge driver of yours merges its
-    // three-way applies as it does your rebase.
+    // with your login shell's PATH, so a land's commit's hooks and signing
+    // find what they do in your terminal. Their three-way applies merge
+    // with git's own merge alone, whatever driver yours has (S325).
     worktrees: ReviewWorktrees(
       git: git,
       environment: thisMachine.toolEnvironment,

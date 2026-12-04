@@ -27,7 +27,8 @@ final class ReviewWorktreeException implements Exception {
 /// land's worktree, `land-<key>`, is made the same way at its branch's
 /// tip, the patches applied to its index too (S80). Each patch applies
 /// three-way (S298, [applyPatch]), so one whose lines only moved under it
-/// applies, and only a real conflict doesn't.
+/// applies, and only a real conflict doesn't, by git's own merge, so it
+/// applies exactly its changes (S325).
 final class ReviewWorktrees {
   ReviewWorktrees({this.git = 'git', this.environment, FolderWork? work})
     : work = work ?? FolderWork.server;

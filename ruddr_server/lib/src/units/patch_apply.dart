@@ -28,6 +28,12 @@ final class PatchConflict implements Exception {
 /// it doesn't apply as it stands at all, as when its lines moved or it
 /// would have landed in a look-alike of them.
 ///
+/// It applies exactly the patch's changes (S325): its merge is git's own
+/// line merge ([_asWritten]), whatever merge driver your git config
+/// defines, and never git's union, so a clean merge holds each line it
+/// changes as written, in its place, and anything else is a conflict. A driver such as
+/// mergiraf merges your own rebases still.
+///
 /// Throws [PatchConflict] when it doesn't apply: the files it conflicts
 /// in, else git's words. Its index, and applied to files and index, its
 /// files too, are put back as they were before it, so nothing of it stays.
@@ -38,12 +44,13 @@ Future<bool> applyPatch(
 }) async {
   final into = cached ? '--cached' : '--index';
   final before = await _treeOf(git);
+  final exact = await _asWritten(git);
   // The tree the patch gives applied as it stands, its lines where its
   // context first matches, then put back, for the merge to apply it.
-  final stood = await git(['apply', into, patch]);
+  final stood = await git([...exact, 'apply', into, patch]);
   final direct = stood.exitCode == 0 ? await _treeOf(git) : null;
   if (direct != null) await _back(git, before, cached: cached);
-  final merged = await git(['apply', into, '--3way', patch]);
+  final merged = await git([...exact, 'apply', into, '--3way', patch]);
   if (merged.exitCode == 0) return direct != await _treeOf(git);
   final conflicts = await _unmerged(git);
   await _back(git, before, cached: cached);
@@ -53,6 +60,43 @@ Future<bool> applyPatch(
     _ => 'conflicts in ${wordList(conflicts)}',
   });
 }
+
+/// What [git] applies a patch with so it applies exactly its changes
+/// (S325), before its command: git's own line merge, `git merge-file`,
+/// in place of each merge driver its config defines, so no program
+/// merges it otherwise, as mergiraf once left out a line of L317's while
+/// it said it merged cleanly, and in place of git's own `union`, which
+/// keeps both sides of a conflict, wherever a project's attributes or
+/// `merge.default` name it; and the patch's added lines as written,
+/// never whitespace fixed, as `apply.whitespace` can. Git's `binary`, a
+/// file's `-merge`, conflicts as it does.
+///
+/// Throws [PatchConflict] with git's words when its config can't be read.
+Future<List<String>> _asWritten(PatchGit git) async {
+  final listed = await git([
+    'config',
+    '--name-only',
+    '--get-regexp',
+    r'^merge\..+\.driver$',
+  ]);
+  // 1 is git's "none set".
+  if (listed.exitCode > 1) throw PatchConflict(_words(listed));
+  final drivers = {
+    for (final key in '${listed.stdout}'.split('\n'))
+      if (key.trim().isNotEmpty) key.trim(),
+    // Git looks a driver's name up in its config before its own, so a
+    // `union` the config defines is the one it runs.
+    'merge.union.driver',
+  };
+  return [
+    for (final key in drivers) ...['-c', '$key=$_gitMerge'],
+    ...['-c', 'apply.whitespace=nowarn'],
+  ];
+}
+
+/// Git's own merge of a file as a merge driver runs it: the result in
+/// `%A`, conflicts marked at `%L`'s size, its exit the conflicts' count.
+const _gitMerge = 'git merge-file -q --marker-size=%L %A %O %B';
 
 /// The tree [git]'s index holds now, written.
 ///

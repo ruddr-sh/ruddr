@@ -414,7 +414,7 @@ Future<T> talkWith<T>(
 
 /// One run of a vendor's program, spoken to in JSON lines: each line it
 /// writes that is a JSON object is a message, the login shell's own lines
-/// left out.
+/// left out. A program that ends before it answers fails with the last
 /// line it wrote on its error output, as it wrote it, as a logged-out
 /// `agy usage` says why there (L317).
 final class AccountTalk {

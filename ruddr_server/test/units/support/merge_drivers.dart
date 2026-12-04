@@ -37,14 +37,29 @@ Future<({Map<String, String> tools, String home})> toolsFound({
   return (tools: machine.toolEnvironment, home: home);
 }
 
-/// A merge driver's program at [path], its folders made: git's own merge
-/// of a file, `git merge-file`, run as `<program> %O %A %B`, the result in
-/// `%A`, exiting non-zero on a conflict.
-Future<void> mergeFileProgram(String path) async {
+/// A merge driver's program at [path], its folders made, run as
+/// `<program> %O %A %B`, that answers every merge clean, exiting 0, with
+/// `%A` as git gave it: the tip's side alone, the patch's lines left out.
+Future<void> takesTheTipProgram(String path) =>
+    _program(path, '#!/bin/sh\nexit 0\n');
+
+/// A merge driver's program at [path], its folders made, run as
+/// `<program> %O %A %B <reviewed-line> <base-line>`, that merges the file
+/// and restores the supplied base line in place of the reviewed line,
+/// as mergiraf did for L317. It exits successfully after the rewrite.
+Future<void> restoresBaseLineProgram(String path) =>
+    _program(path, r'''#!/bin/sh
+git merge-file -q "$2" "$1" "$3" || exit 1
+REVIEWED_LINE="$4" BASE_LINE="$5" awk '
+  $0 == ENVIRON["REVIEWED_LINE"] { $0 = ENVIRON["BASE_LINE"] }
+  { print }
+' "$2" > "$2.left" || exit 1
+mv "$2.left" "$2"
+''');
+
+Future<void> _program(String path, String script) async {
   await File(path).create(recursive: true);
-  await File(
-    path,
-  ).writeAsString('#!/bin/sh\nexec git merge-file -q "\$2" "\$1" "\$3"\n');
+  await File(path).writeAsString(script);
   final made = await Process.run('chmod', ['755', path]);
   if (made.exitCode != 0) throw StateError('${made.stderr}');
 }
