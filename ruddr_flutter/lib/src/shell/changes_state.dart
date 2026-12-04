@@ -426,6 +426,15 @@ class ChangeNode {
   String get commit => shortCommit(build);
 }
 
+/// The version the install stamped the running build with, which it names
+/// with `--dart-define=RUDDR_VERSION=<version>` beside `RUDDR_BUILD`: the
+/// newest in `CHANGELOG.md` at the commit it built, as its `--build-name`
+/// (changelog.md, *Every install is a version*). Empty for a build of your
+/// own, or one an install made before it named its version.
+final installedVersionProvider = Provider<String>(
+  (ref) => const String.fromEnvironment('RUDDR_VERSION'),
+);
+
 /// What the app knew of its changes as it started, which `main` reads before
 /// the first frame, so What's new is there as the window shows.
 final changesAtStartProvider = Provider<KnownChanges>(

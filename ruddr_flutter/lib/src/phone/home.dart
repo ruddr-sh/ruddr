@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -21,12 +23,12 @@ import '../shell/whats_new.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
-import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
-import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/swipe_away.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/zoom.dart';
 import 'app_bar.dart';
 import 'machine_foot.dart';
 
@@ -37,11 +39,13 @@ import 'machine_foot.dart';
 /// the machine at its foot; in Projects, the open project's views, each opening
 /// as a screen, then its chats, with every project at its foot, under your
 /// thumb (the shell page's phone, notes 1 to 3). Going from one to the other
-/// moves as the rail's views do (motion.md, *Rail views*). Its app bar holds
-/// Chats and Projects, the list's filter ([ChatFilter]) and + for a new chat,
-/// in the open project in Projects, as the desktop's rail does, then ⋮ with
-/// What's new, the door to Changes (design page 13): the bell comes with what
-/// backs it. After an update, What's new rises over it once.
+/// moves as the rail's views do (motion.md, *Rail views*), and a swipe
+/// across the list moves to the next view, All ⇆ Focus ⇆ Projects
+/// ([_Swipes]). Its app bar holds Chats and Projects, the list's filter
+/// ([ChatFilter]) and + for a new chat, in the open project in Projects, as
+/// the desktop's rail does (small/p2 A: its ⋮ went). After an update, What's
+/// new rises over it once; any other time it opens from Machine's sheet,
+/// beside Ruddr's version.
 class Home extends HookConsumerWidget {
   const Home({super.key});
 
@@ -57,54 +61,50 @@ class Home extends HookConsumerWidget {
         ref.watch(railProvider.select((rail) => rail.view)) ==
         RailView.projects;
     final project = projects ? ref.watch(openProjectProvider) : null;
-    // How many times ⋮'s What's new was tapped, each opening its sheet.
+    // How many times Machine's sheet's What's new was tapped, each opening
+    // its sheet.
     final asked = useState(0);
+    // Where a swipe across the list holds the lens's raised ground, from
+    // All to Focus, and the head's titles, from Chats to Projects, each from
+    // 0 to 1; null while none does. Each tells only of its own change, so a
+    // swipe between two views rebuilds what moves between them alone.
+    final toFocus = useValueNotifier<double?>(null);
+    final toProjects = useValueNotifier<double?>(null);
     final bar = PhoneAppBar(
-      title: const ViewLinks(),
-      actions: [
+      title: ValueListenableBuilder(
+        valueListenable: toProjects,
+        builder: (context, at, _) => ViewLinks(toProjects: at),
+      ),
+      actions: const [
         // The filter, its sheet holding the projects' ticks and Group by
         // project (the shell page's phone, note 3).
-        const ChatFilter(small: false),
+        ChatFilter(small: false),
         // +, its sheet holding New chat and Bring in… (design page 17's
         // phone).
-        const PlusMenu(small: false),
-        // ⋮, with What's new, the door to Changes (design page 13).
-        Popover(
-          anchor: (context, toggle) => IconButtonGhost(
-            glyph: Glyphs.more,
-            label: 'More',
-            small: false,
-            onPressed: toggle,
-          ),
-          panel: (context, close) => MenuPanel(
-            children: [
-              MenuItem(
-                label: 'What\'s new',
-                onTap: () {
-                  close();
-                  asked.value++;
-                },
-              ),
-            ],
-          ),
-        ),
+        PlusMenu(small: false),
       ],
     );
-    // What's new, after an update, once, and from ⋮: a sheet over Home.
+    // What's new, after an update, once, and from Machine's sheet: a sheet
+    // over Home.
     final whatsNew = _WhatsNewOnce(asked: asked.value);
     final list = Expanded(
-      child: WaitsFor(
-        wait: waitOf(
-          listed,
-          reading: 'Reading your chats',
-          failed: "Couldn't read your chats",
-          again: () => ref.invalidate(chatsProvider),
-        ),
-        builder: (context) => _HomeList(
-          chats: chats!,
-          projects: projects,
-          project: project,
-          choices: ref.watch(railChoicesProvider),
+      child: _Swipes(
+        toFocus: toFocus,
+        toProjects: toProjects,
+        child: WaitsFor(
+          wait: waitOf(
+            listed,
+            reading: 'Reading your chats',
+            failed: "Couldn't read your chats",
+            again: () => ref.invalidate(chatsProvider),
+          ),
+          builder: (context) => _HomeList(
+            chats: chats!,
+            projects: projects,
+            project: project,
+            choices: ref.watch(railChoicesProvider),
+            toFocus: toFocus,
+          ),
         ),
       ),
     );
@@ -112,10 +112,12 @@ class Home extends HookConsumerWidget {
     // where the machine was, fading in and out as the views change; under
     // them, while the server can't be reached, the foot that says so, as
     // the machine's does in Chats.
-    final machine = Fold(
-      fades: true,
-      child: projects ? null : const MachineFoot(),
+    // The same foot each time, so that what changes Home, as a chat's
+    // latest line, builds no part of it.
+    final machineFoot = useMemoized(
+      () => MachineFoot(onWhatsNew: () => asked.value++),
     );
+    final machine = Fold(fades: true, child: projects ? null : machineFoot);
     final lostFoot = Fold(
       fades: true,
       child: projects && lost ? const MachineFoot() : null,
@@ -166,8 +168,9 @@ class _ProjectsFoot extends StatelessWidget {
 }
 
 /// What's new after an update, once, with what the server's first answer
-/// brings (design page 13's phone), and each time [asked] changes, as ⋮'s
-/// What's new is tapped, on the latest changes: the phone's sheet rising
+/// brings (design page 13's phone), and each time [asked] changes, as
+/// Machine's sheet's What's new is tapped, on the latest changes: the
+/// phone's sheet rising
 /// over Home, which takes no room of its own. All changes grows it to the
 /// screen's top, as Changes.
 class _WhatsNewOnce extends HookConsumerWidget {
@@ -207,6 +210,7 @@ class _HomeList extends HookWidget {
     required this.projects,
     required this.project,
     required this.choices,
+    required this.toFocus,
   });
 
   final List<Chat> chats;
@@ -219,6 +223,10 @@ class _HomeList extends HookWidget {
 
   /// How the list shows in Chats.
   final RailChoices choices;
+
+  /// Where a swipe across it holds the lens's raised ground, from All to
+  /// Focus ([_Swipes]).
+  final ValueListenable<double?> toFocus;
 
   /// How far the list fades out at its foot, which is also the room it leaves
   /// under its last row, so that the row can rest clear of the fade.
@@ -260,7 +268,12 @@ class _HomeList extends HookWidget {
                 Fold(
                   slides: true,
                   fades: true,
-                  child: projects ? null : const LensTabs(),
+                  child: projects
+                      ? null
+                      : ValueListenableBuilder(
+                          valueListenable: toFocus,
+                          builder: (context, at, _) => LensTabs(toFocus: at),
+                        ),
                 ),
                 // The project's views open as screens over Home, so none
                 // is selected here.
@@ -315,5 +328,125 @@ class _HomeList extends HookWidget {
         ),
       ],
     );
+  }
+}
+
+/// A swipe across Home's list moves to the next view, All ⇆ Focus ⇆
+/// Projects (phone.md, *A swipe across Home's list moves to the next
+/// view*): the lens's raised ground and the head's titles follow the finger,
+/// as [toFocus] and [toProjects] tell them, and let go past half the list's width, or flung
+/// its way, the next view shows as a tap on its lens or its title shows it,
+/// the one list moving as it does then (motion.md, *Rail views*); short of
+/// that, they settle back. A swipe from the screen's edge is the system's,
+/// as Android's back is; a scroll and a long press on a row are the list's.
+class _Swipes extends HookConsumerWidget {
+  const _Swipes({
+    required this.toFocus,
+    required this.toProjects,
+    required this.child,
+  });
+
+  /// Where the swipe holds the lens's raised ground, from 0 at All to 1 at
+  /// Focus, and the head's titles, from 0 at Chats to 1 at Projects; null
+  /// while none does.
+  final ValueNotifier<double?> toFocus;
+  final ValueNotifier<double?> toProjects;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // The view the swipe started on; null while none, or for one the
+    // system takes.
+    final from = useRef<int?>(null);
+    // How far across the list it has gone, in its widths, toward the next
+    // view.
+    final across = useRef(0.0);
+    // Where it holds the views, from 0 at All, 1 at Focus, to 2 at
+    // Projects, one view at most from where it started.
+    final at = useRef(0.0);
+    void hold(double? place) {
+      toFocus.value = place?.clamp(0, 1);
+      toProjects.value = place == null ? null : (place - 1).clamp(0, 1);
+    }
+
+    void follow(DragUpdateDetails details) {
+      final start = from.value;
+      final width = context.size?.width ?? 0;
+      if (start == null || width <= 0) return;
+      across.value -= (details.primaryDelta ?? 0) / width;
+      at.value = (start + across.value).clamp(
+        math.max(0, start - 1),
+        math.min(2, start + 1),
+      );
+      hold(at.value);
+    }
+
+    void let(DragEndDetails details) {
+      final start = from.value;
+      from.value = null;
+      if (start == null) return;
+      // Toward the next view, the finger going left, as SwipeAway decides
+      // a row's.
+      final step = SwipeAway.sideOf(
+        at: at.value - start,
+        velocity: -(details.primaryVelocity ?? 0),
+      );
+      final to = (start + step.round()).clamp(0, 2);
+      if (to != start) _show(ref, to);
+      hold(null);
+    }
+
+    return GestureDetector(
+      // Where the finger went down, which tells a swipe from the screen's
+      // edge.
+      dragStartBehavior: DragStartBehavior.down,
+      onHorizontalDragStart: (details) {
+        final start = _fromEdge(context, details.globalPosition)
+            ? null
+            : _viewOf(ref);
+        from.value = start;
+        across.value = 0;
+        at.value = start?.toDouble() ?? 0;
+      },
+      onHorizontalDragUpdate: follow,
+      onHorizontalDragEnd: let,
+      onHorizontalDragCancel: () {
+        from.value = null;
+        hold(null);
+      },
+      child: child,
+    );
+  }
+
+  /// Whether [at], in the window, is in the screen's edges the system's own
+  /// gestures take, as Android's back.
+  static bool _fromEdge(BuildContext context, Offset at) {
+    final zoom = Zoom.factorOf(context);
+    final edges = MediaQuery.systemGestureInsetsOf(context) * zoom;
+    final width = MediaQuery.sizeOf(context).width * zoom;
+    return at.dx < edges.left || at.dx > width - edges.right;
+  }
+
+  /// The view Home shows: 0 for All, 1 for Focus, 2 for Projects.
+  static int _viewOf(WidgetRef ref) {
+    if (ref.read(railProvider).view == RailView.projects) return 2;
+    return ref.read(railChoicesProvider).lens == ChatsLens.focus ? 1 : 0;
+  }
+
+  /// Shows [view], 0 for All, 1 for Focus, 2 for Projects, as a tap on its
+  /// lens or its title does.
+  static void _show(WidgetRef ref, int view) {
+    final rail = ref.read(railProvider.notifier);
+    final lens = ref.read(railChoicesProvider.notifier);
+    switch (view) {
+      case 0:
+        lens.look(ChatsLens.all);
+      case 1:
+        rail.showChats();
+        lens.look(ChatsLens.focus);
+      case _:
+        rail.showProjects(overview: false);
+    }
   }
 }

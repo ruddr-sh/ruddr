@@ -256,12 +256,19 @@ class _Lockup extends StatelessWidget {
 /// rail's header, or in the phone's app bar (`.appbar .rh-v`), at the form
 /// factor's size. Projects opens on the project's Overview, and on the
 /// phone on its views and chats, each view opening as a screen over them
-/// (the shell page's phone, note 1).
+/// (the shell page's phone, note 1). While a swipe across the phone's Home
+/// moves between Focus and Projects, their inks follow the finger
+/// ([toProjects]).
 class ViewLinks extends ConsumerWidget {
-  const ViewLinks({super.key});
+  const ViewLinks({super.key, this.toProjects});
+
+  /// How far a finger has moved from Chats to Projects, from 0 to 1; null
+  /// while none does.
+  final double? toProjects;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final toProjects = this.toProjects;
     final view = ref.watch(railProvider.select((rail) => rail.view));
     final views = ref.read(railProvider.notifier);
     final phone = FormFactor.of(context) == FormFactor.phone;
@@ -271,12 +278,14 @@ class ViewLinks extends ConsumerWidget {
         RailViewLink(
           label: 'Chats',
           shown: view == RailView.chats,
+          held: toProjects == null ? null : 1 - toProjects,
           onTap: views.showChats,
         ),
         SizedBox(width: Sizes.of(context).viewLinksGap),
         RailViewLink(
           label: 'Projects',
           shown: view == RailView.projects,
+          held: toProjects,
           onTap: () => views.showProjects(overview: !phone),
         ),
       ],
@@ -288,9 +297,13 @@ class ViewLinks extends ConsumerWidget {
 /// `.fbar`): All or Focus, side by side, filling the row, the chosen one
 /// raised, with no count beside either (the owner, 2026-12-01: "No need
 /// for the counter on the Focus tab label"). On the phone, at the thumb's
-/// height.
+/// height, the raised one following a swipe across Home ([toFocus]).
 class LensTabs extends ConsumerWidget {
-  const LensTabs({super.key});
+  const LensTabs({super.key, this.toFocus});
+
+  /// How far a finger has moved the raised ground from All to Focus, from 0
+  /// to 1; null while none does.
+  final double? toFocus;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -312,6 +325,7 @@ class LensTabs extends ConsumerWidget {
         },
         onChosen: ref.read(railChoicesProvider.notifier).look,
         fill: true,
+        held: toFocus,
         height: FormFactor.of(context) == FormFactor.phone ? 36 : 24,
       ),
     );
@@ -336,19 +350,24 @@ ScrollController useViewsScroll(RailView view) {
 
 /// One of the rail's views in its header (app.css's `.rh-v a`): its name,
 /// in ink while it shows, muted otherwise and darker as it is hovered, its
-/// colour changing as a small change of state does (motion.md).
+/// colour changing as a small change of state does (motion.md), or
+/// following a finger that moves toward it or away ([held]).
 class RailViewLink extends HookWidget {
   const RailViewLink({
     super.key,
     required this.label,
     required this.shown,
     required this.onTap,
+    this.held,
   });
 
   final String label;
 
   /// Whether the rail shows this view.
   final bool shown;
+
+  /// How far a finger holds it shown, from 0 to 1; null while none does.
+  final double? held;
 
   final VoidCallback onTap;
 
@@ -374,6 +393,7 @@ class RailViewLink extends HookWidget {
               on: hovered.value,
               builder: (context, hover, _) => StateFade(
                 on: shown,
+                at: held,
                 builder: (context, show, _) => Text(
                   label,
                   style: TextStyle(

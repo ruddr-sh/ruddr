@@ -33,6 +33,19 @@ class SwipeAway extends StatefulWidget {
   /// pixels a second.
   static const flung = 700.0;
 
+  /// The side a swipe let go [at], from -1 to 1 of its width, at [velocity]
+  /// toward the positive side in logical pixels a second, goes on out
+  /// toward: its own past half its width, or the one it was [flung] toward
+  /// from rest or its own way; 0 short of that, where it settles back. Home's
+  /// swipe across its list decides by it too.
+  static double sideOf({required double at, required double velocity}) {
+    final flung =
+        velocity.abs() >= SwipeAway.flung &&
+        (at == 0 || velocity.sign == at.sign);
+    if (flung) return velocity.sign;
+    return at.abs() > .5 ? at.sign : 0;
+  }
+
   @override
   State<SwipeAway> createState() => _SwipeAwayState();
 }
@@ -75,13 +88,12 @@ class _SwipeAwayState extends State<SwipeAway> with TickerProviderStateMixin {
 
   void _let(DragEndDetails details) {
     if (_going) return;
-    final velocity = details.primaryVelocity ?? 0;
-    final at = _across.value;
-    final flung =
-        velocity.abs() >= SwipeAway.flung &&
-        (at == 0 || velocity.sign == at.sign);
-    if (flung || at.abs() > .5) {
-      _go(flung ? velocity.sign : at.sign);
+    final side = SwipeAway.sideOf(
+      at: _across.value,
+      velocity: details.primaryVelocity ?? 0,
+    );
+    if (side != 0) {
+      _go(side);
     } else {
       unawaited(
         _across.animateTo(

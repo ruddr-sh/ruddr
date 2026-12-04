@@ -6,12 +6,12 @@ import 'package:ruddr_flutter/src/shell/changes_state.dart';
 import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/reopen.dart';
 import 'package:ruddr_flutter/src/shell/whats_new.dart';
-import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/changes_fixtures.dart';
 import '../support/fixtures.dart';
+import '../support/machine.dart' show openMachineSheet;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
@@ -20,8 +20,9 @@ import '../support/system.dart';
 
 // Design page 13's five states, beside its drawings: on the desktop What's
 // new after a Reopen (`#d-after`), Changes (`#d-log`) and what Reopen brings
-// (`#d-staged`); on the phone What's new (`#p-after`), from ⋮ too, and Changes
-// (`#p-log`). The server runs 88be31a, which brings two changes of its own.
+// (`#d-staged`); on the phone What's new (`#p-after`), from Machine's sheet
+// too (design page 51, *The phone's Home*), and Changes (`#p-log`). The
+// server runs 88be31a, which brings two changes of its own.
 
 /// Starts the app in a desktop window in [brightness], with Search open,
 /// as it starts with [changes], and running [install]'s build when given.
@@ -55,8 +56,9 @@ Future<void> startOnDesktop(
 Future<void> startOnPhone(
   WidgetTester tester,
   Brightness brightness,
-  KnownChanges changes,
-) async {
+  KnownChanges changes, {
+  String version = '',
+}) async {
   setPhoneDrawingSize(tester);
   setSystemBrightness(tester, brightness);
   await pumpApp(
@@ -65,7 +67,10 @@ Future<void> startOnPhone(
       chats: ChatState.chats,
       serverRuns: PageChanges.serverRuns,
     ),
-    overrides: [changesAtStartProvider.overrideWithValue(changes)],
+    overrides: [
+      changesAtStartProvider.overrideWithValue(changes),
+      installedVersionProvider.overrideWithValue(version),
+    ],
   );
   await settle(tester);
 }
@@ -133,10 +138,9 @@ Future<void> openChanges(WidgetTester tester) async {
   await settle(tester);
 }
 
-/// Opens What's new from Home's ⋮ on the phone.
-Future<void> openFromMore(WidgetTester tester) async {
-  await tester.tap(findGlyph(Glyphs.more));
-  await settle(tester);
+/// Opens What's new from Machine's sheet on the phone.
+Future<void> openFromMachine(WidgetTester tester) async {
+  await openMachineSheet(tester);
   await tester.tap(find.text('What\'s new'));
   await settle(tester);
 }
@@ -320,25 +324,69 @@ void main() {
 
   testWidgets('Given the phone started again on the build it ran before, in '
       'the light theme, '
-      'when What\'s new is tapped in Home\'s ⋮ and the screen is captured, '
+      'when What\'s new is tapped in Machine\'s sheet and the screen is captured, '
       'then the capture is the size of a phone drawing.', (tester) async {
     await startOnPhone(tester, Brightness.light, PageChanges.again);
-    await openFromMore(tester);
+    await openFromMachine(tester);
 
-    final size = await captureWindow(tester, 'whats-new.phone-more.light');
+    final size = await captureWindow(tester, 'whats-new.phone-machine.light');
 
     expect(size, phoneDrawing);
   });
 
   testWidgets('Given the phone started again on the build it ran before, in '
       'the dark theme, '
-      'when What\'s new is tapped in Home\'s ⋮ and the screen is captured, '
+      'when What\'s new is tapped in Machine\'s sheet and the screen is captured, '
       'then the capture is the size of a phone drawing.', (tester) async {
     await startOnPhone(tester, Brightness.dark, PageChanges.again);
-    await openFromMore(tester);
+    await openFromMachine(tester);
 
-    final size = await captureWindow(tester, 'whats-new.phone-more.dark');
+    final size = await captureWindow(tester, 'whats-new.phone-machine.dark');
 
     expect(size, phoneDrawing);
   });
+
+  testWidgets(
+    "Given the phone started again on the build it ran before, which its install stamped 0.3.0, its builds' changes in 0.1.0, 0.2.0 and 0.3.0, in the light theme, "
+    "when Machine's sheet opens from Home's foot and the screen is captured, "
+    'then the capture is the size of a phone drawing.',
+    (tester) async {
+      await startOnPhone(
+        tester,
+        Brightness.light,
+        PageChanges.againIn(first: '0.1.0', before: '0.2.0', running: '0.3.0'),
+        version: '0.3.0',
+      );
+      await openMachineSheet(tester);
+
+      final size = await captureWindow(
+        tester,
+        'whats-new.phone-machine-sheet.light',
+      );
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the phone started again on the build it ran before, which its install stamped 0.3.0, its builds' changes in 0.1.0, 0.2.0 and 0.3.0, in the dark theme, "
+    "when Machine's sheet opens from Home's foot and the screen is captured, "
+    'then the capture is the size of a phone drawing.',
+    (tester) async {
+      await startOnPhone(
+        tester,
+        Brightness.dark,
+        PageChanges.againIn(first: '0.1.0', before: '0.2.0', running: '0.3.0'),
+        version: '0.3.0',
+      );
+      await openMachineSheet(tester);
+
+      final size = await captureWindow(
+        tester,
+        'whats-new.phone-machine-sheet.dark',
+      );
+
+      expect(size, phoneDrawing);
+    },
+  );
 }

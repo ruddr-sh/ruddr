@@ -4,12 +4,12 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:ruddr_flutter/src/shell/changes_state.dart';
 import 'package:ruddr_flutter/src/shell/whats_new.dart';
-import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 
 import '../support/app.dart';
 import '../support/changes_fixtures.dart';
 import '../support/fixtures.dart';
+import '../support/machine.dart' show openMachineSheet;
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
@@ -17,10 +17,10 @@ import '../support/system.dart';
 /// Finds What's new's sheet.
 final sheet = find.byType(WhatsNewSheet);
 
-/// Taps What's new in Home's ⋮, and lets its sheet rise.
-Future<void> tapWhatsNewInMore(WidgetTester tester) async {
-  await tester.tap(findGlyph(Glyphs.more));
-  await settle(tester);
+/// Opens Machine's sheet from Home's foot, taps its What's new, and lets
+/// What's new's sheet rise.
+Future<void> tapWhatsNewInMachine(WidgetTester tester) async {
+  await openMachineSheet(tester);
   await tester.tap(find.text('What\'s new'));
   await settle(tester);
 }
@@ -31,12 +31,16 @@ Future<void> startWith(
   WidgetTester tester,
   KnownChanges changes, {
   FakeBackend? backend,
+  String version = '',
 }) async {
   setPhoneDrawingSize(tester);
   await pumpApp(
     tester,
     backend: backend ?? FakeBackend(chats: ChatState.atRest),
-    overrides: [changesAtStartProvider.overrideWithValue(changes)],
+    overrides: [
+      changesAtStartProvider.overrideWithValue(changes),
+      installedVersionProvider.overrideWithValue(version),
+    ],
   );
   await settle(tester);
 }
@@ -198,6 +202,48 @@ void main() {
     });
   });
 
+  testWidgets(
+    'Given the phone running a build its install stamped 0.3.0, the newest of the changes the phone ships in 0.2.0, '
+    "when Machine's sheet opens from Home's foot, "
+    "then it reads Ruddr 0.3.0, What's new beside it.",
+    (tester) async {
+      await startWith(
+        tester,
+        PageChanges.againIn(first: '0.1.0', before: '0.2.0', running: '0.2.0'),
+        version: '0.3.0',
+      );
+
+      await openMachineSheet(tester);
+
+      expect(
+        (
+          version: find.text('Ruddr 0.3.0').evaluate().length,
+          whatsNew: find.text("What's new").evaluate().length,
+        ),
+        (version: 1, whatsNew: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the phone running a build of your own, which no install stamped with a version, '
+    "when Machine's sheet opens from Home's foot, "
+    "then it reads Ruddr alone, What's new beside it.",
+    (tester) async {
+      await startWith(tester, KnownChanges.none, version: '');
+
+      await openMachineSheet(tester);
+
+      expect(
+        (
+          version: find.text('Ruddr').evaluate().length,
+          whatsNew: find.text("What's new").evaluate().length,
+        ),
+        (version: 1, whatsNew: 1),
+      );
+    },
+  );
+
   group('Given the phone started again on the build it ran before,', () {
     testWidgets('when it starts, '
         'then no What\'s new shows.', (tester) async {
@@ -206,12 +252,12 @@ void main() {
       expect(sheet, findsNothing);
     });
 
-    testWidgets('when What\'s new is tapped in Home\'s ⋮, '
+    testWidgets('when What\'s new is tapped in Machine\'s sheet, '
         'then What\'s new\'s sheet stands over Home, with what the running '
         'build 5ecfe92 brought, and not the builds before.', (tester) async {
       await startWith(tester, PageChanges.again);
 
-      await tapWhatsNewInMore(tester);
+      await tapWhatsNewInMachine(tester);
 
       expect(
         find.descendant(of: sheet, matching: find.text('What\'s new')),
@@ -224,21 +270,23 @@ void main() {
       expect(find.text(PageChanges.age.text), findsNothing);
     });
 
-    testWidgets('when What\'s new is tapped in Home\'s ⋮ and Back is '
-        'pressed, '
-        'then the sheet goes down, leaving Home.', (tester) async {
-      await startWith(tester, PageChanges.again);
+    testWidgets(
+      "when What's new is tapped in Machine's sheet and Back is pressed, "
+      'then the sheet goes down, leaving Home.',
+      (tester) async {
+        await startWith(tester, PageChanges.again);
 
-      await tapWhatsNewInMore(tester);
-      final rose = sheet.evaluate().length;
-      await tester.binding.handlePopRoute();
-      await tester.pump(Duration.zero);
-      await settle(tester);
+        await tapWhatsNewInMachine(tester);
+        final rose = sheet.evaluate().length;
+        await tester.binding.handlePopRoute();
+        await tester.pump(Duration.zero);
+        await settle(tester);
 
-      expect(rose, 1);
-      expect(sheet, findsNothing);
-      expect(find.byType(Home), findsOneWidget);
-    });
+        expect(rose, 1);
+        expect(sheet, findsNothing);
+        expect(find.byType(Home), findsOneWidget);
+      },
+    );
   });
 
   testWidgets('Given the phone starting after the update that brought '

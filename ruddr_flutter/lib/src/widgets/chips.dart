@@ -177,7 +177,8 @@ class _HeaderChipState extends State<HeaderChip> {
 /// the pick; motion.md). [compact], they are design page 8's `.seg`, as
 /// over a timeline's lanes. With [tileOf], they are design page 24's
 /// `.tiles`, as Machine's. A [chosen] that isn't among [values] raises
-/// none.
+/// none. [held], the raised ground follows a finger at once, and slides
+/// to [chosen] from where it was let go.
 class Tabs<T> extends StatelessWidget {
   const Tabs({
     super.key,
@@ -193,6 +194,7 @@ class Tabs<T> extends StatelessWidget {
     this.countOf,
     this.takes,
     this.tipOf,
+    this.held,
   });
 
   final List<T> values;
@@ -236,6 +238,11 @@ class Tabs<T> extends StatelessWidget {
 
   /// What resting on each says, as why one takes no pick; none for null.
   final String? Function(T value)? tipOf;
+
+  /// Where a finger holds the raised ground, [fill]ing, as a place among
+  /// [values], from 0 for the first, as 0.4 for four tenths of the way to
+  /// the second; null while none does.
+  final double? held;
 
   /// The room between them, and around them in their well.
   static const _gap = 2.0;
@@ -328,14 +335,16 @@ class Tabs<T> extends StatelessWidget {
                     ],
                   );
                 }
-                final at = values.indexOf(chosen);
+                final at = held ?? values.indexOf(chosen).toDouble();
                 return SizedBox(
                   height: height,
                   child: Stack(
                     children: [
                       if (at >= 0)
                         AnimatedPositioned(
-                          duration: motion.medium,
+                          duration: held == null
+                              ? motion.medium
+                              : Duration.zero,
                           curve: Motion.curve,
                           left: at * (width + _gap),
                           top: 0,

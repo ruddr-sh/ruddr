@@ -169,16 +169,16 @@ void main() {
   );
 
   testWidgets("Given Home on the phone, "
-      "when its app bar's More is pressed long, "
-      'then its tip says More.', (tester) async {
+      "when its app bar's New is pressed long, "
+      'then its tip says New.', (tester) async {
     setPhoneDrawingSize(tester);
     await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
     await settle(tester);
 
-    await tester.longPress(inAppBar('More'));
+    await tester.longPress(inAppBar('New'));
     await tester.pump();
 
-    expect(tipSays(inAppBar('More'), 'More'), findsOneWidget);
+    expect(tipSays(inAppBar('New'), 'New'), findsOneWidget);
   });
 
   testWidgets("Given P13's screen on the phone, "

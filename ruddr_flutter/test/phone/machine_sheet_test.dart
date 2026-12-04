@@ -63,7 +63,7 @@ void main() {
   group('Given the phone, every agent at rest,', () {
     testWidgets(
       "when the machine's sheet opens, "
-      "then Hold to pause all stands at its foot, under every figure's words, across the sheet but for its sides.",
+      "then Hold to pause all stands under every figure's words, across the sheet but for its sides, and Ruddr's version under it, at the foot.",
       (tester) async {
         await showPhonePauseAll(tester, PauseAllPage.atRest);
 
@@ -71,9 +71,11 @@ void main() {
 
         final hold = sheetHold('Hold to pause all');
         final drawn = tester.getRect(hold);
+        final version = tester.getRect(inMachinePanel(find.text('Ruddr')));
         final lowest = [
           for (final words in inMachinePanel(find.byType(RichText)).evaluate())
-            if (words.findAncestorWidgetOfExactType<HoldButton>() == null)
+            if (words.findAncestorWidgetOfExactType<HoldButton>() == null &&
+                tester.getRect(find.byWidget(words.widget)).top < version.top)
               tester.getRect(find.byWidget(words.widget)).bottom,
         ].reduce(math.max);
         final sheet = tester.getRect(machinePanel);
@@ -81,6 +83,7 @@ void main() {
         expect(drawn.top, greaterThan(lowest));
         expect(drawn.left - sheet.left, moreOrLessEquals(side));
         expect(sheet.right - drawn.right, moreOrLessEquals(side));
+        expect(version.top, greaterThan(drawn.bottom));
       },
     );
 

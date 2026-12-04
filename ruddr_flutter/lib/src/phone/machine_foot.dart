@@ -10,6 +10,8 @@ import '../model/agents.dart';
 import '../model/chat.dart';
 import '../model/machine.dart';
 import '../model/pairing.dart';
+import '../shell/bar_panel.dart';
+import '../shell/changes_state.dart';
 import '../shell/interrupted.dart';
 import '../shell/machine_panel.dart';
 import '../shell/machine_state.dart';
@@ -24,6 +26,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/head_link.dart';
 import '../widgets/hold_button.dart';
 import '../widgets/popover.dart';
 import '../widgets/touch_target.dart';
@@ -37,14 +40,19 @@ import '../widgets/whole_pixels.dart';
 /// server doesn't have. Its two halves each open their panel as a sheet
 /// (machine.md, *Two panels*): the agents' Providers, where the resets and
 /// their other windows are, and the machine's Machine, with Pause all
-/// at its foot (phone.md, *Pause all leaves Home's foot*; L129): the foot
+/// at its foot (phone.md, *Pause all leaves Home's foot*; L129), and under
+/// it Ruddr's version with What's new, [onWhatsNew] (small/p2 A): the foot
 /// keeps the machine's line alone. While
 /// Pause all pauses, holds or resumes, what the bar says of it takes a line
 /// of its own over them, opening and folding there (the owner's answer on
 /// A86, 1). So do the agents interrupted, and the next try (S146), a tap on
 /// them opening Pause all's panel at them.
 class MachineFoot extends HookConsumerWidget {
-  const MachineFoot({super.key});
+  const MachineFoot({super.key, this.onWhatsNew});
+
+  /// What Machine's sheet's What's new does, once the sheet closes: opens
+  /// What's new over Home.
+  final VoidCallback? onWhatsNew;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -105,7 +113,7 @@ class MachineFoot extends HookConsumerWidget {
           : PauseAllPopovers(
               builder: (context, pulls) => _PauseAllFoot(
                 pulls: pulls,
-                figures: _Figures(pulls: pulls),
+                figures: _Figures(pulls: pulls, onWhatsNew: onWhatsNew),
               ),
             ),
     );
@@ -115,13 +123,15 @@ class MachineFoot extends HookConsumerWidget {
 /// The foot's machine line (the machine page's `.ph-stat`): its two halves,
 /// the vendors' and the machine's past a line between them, each opening
 /// its own panel's sheet, Providers or Machine, with Pause all at
-/// Machine's foot ([_MachineHold]). Each of its parts stands the same room
-/// from the next, the line too, as app.css's `.ph-stat` spreads them
-/// ([_EvenLine]; L287).
+/// Machine's foot ([_MachineHold]), and Ruddr's version under it
+/// ([_RuddrVersion]). Each of its parts stands the same room from the
+/// next, the line too, as app.css's `.ph-stat` spreads them ([_EvenLine];
+/// L287).
 class _Figures extends ConsumerWidget {
-  const _Figures({required this.pulls});
+  const _Figures({required this.pulls, required this.onWhatsNew});
 
   final PauseAllPulls pulls;
+  final VoidCallback? onWhatsNew;
 
   /// The room at the line's ends, which each half takes its taps in, and
   /// between two of its parts at the least.
@@ -208,7 +218,20 @@ class _Figures extends ConsumerWidget {
       room: const EdgeInsets.only(right: _side),
       panel: (context, close) => MachinePanel(
         onClose: close,
-        foot: _MachineHold(pulls: pulls, close: close),
+        foot: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: BarPanel.gap(context),
+          children: [
+            _MachineHold(pulls: pulls, close: close),
+            _RuddrVersion(
+              onWhatsNew: () {
+                close();
+                onWhatsNew?.call();
+              },
+            ),
+          ],
+        ),
       ),
     );
     return Container(
@@ -414,6 +437,55 @@ class _MachineHold extends ConsumerWidget {
       ),
       _ => const SizedBox.shrink(),
     };
+  }
+}
+
+/// Ruddr's version at Machine's sheet's foot, under Pause all (design page
+/// 51, *The phone's Home*, rule 16; phone.md, *Home's ⋮ goes*): the version
+/// its install stamped the running build with ([installedVersionProvider]),
+/// or Ruddr alone for a build without one, as one of your own; and What's
+/// new at its end, [onWhatsNew], which opens What's new over Home, as the
+/// app's name opens it on the desktop.
+class _RuddrVersion extends ConsumerWidget {
+  const _RuddrVersion({required this.onWhatsNew});
+
+  final VoidCallback onWhatsNew;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final version = ref.watch(installedVersionProvider);
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            ['Ruddr', if (version.isNotEmpty) version].join(' '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: BarPanel.sheetWords,
+              height: Fonts.height,
+              color: palette.ink3,
+            ),
+          ),
+        ),
+        TouchTarget(
+          child: HeadLink(
+            label: "What's new",
+            onPressed: onWhatsNew,
+            child: Text(
+              "What's new",
+              style: TextStyle(
+                fontSize: BarPanel.sheetWords,
+                fontWeight: FontWeight.w500,
+                height: Fonts.height,
+                color: palette.ink,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 
