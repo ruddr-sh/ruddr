@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -14,11 +15,12 @@ import 'support/unit_world.dart';
 /// after the check under way, those gone next in their order; a land that
 /// waits moves with `ruddr unit move`, whole, first or after another, or
 /// out of the queue with `--out` (L276), and one under way doesn't; and a
-/// restart keeps the queue's order.
+/// restart keeps the queue's order. `--out` reaches the units endpoint as
+/// the CLI calls it (L318).
 void main() {
   withServerpod(
     'Lands alone',
-    (sessionBuilder, _) {
+    (sessionBuilder, endpoints) {
       group(
         'Given a team whose project app lands on main, with a part notes, of notes/, whose check waits at a gate, passing once the gate says long, '
         'and S80, writing notes/s80.txt, landing, its check waiting at the gate, S81 and S82 passed, in that order, writing notes/s81.txt and notes/s82.txt, and D90 passed, writing docs/d90.md,',
@@ -625,6 +627,8 @@ void main() {
             await queue.world.units.land(queue.coordinator.token, [
               'S81',
             ], message: 'feat: Add S81');
+            RuddrServices.units = queue.world.units;
+            addTearDown(() => RuddrServices.units = null);
           });
 
           test(
@@ -689,6 +693,29 @@ void main() {
                 queue.world.units.move(
                   queue.coordinator.token,
                   'S82',
+                  out: true,
+                ),
+              );
+
+              expect(
+                refused,
+                'S82 is passed, round 1, not queued to land: --out takes a '
+                'land that waits out of the queue',
+              );
+            },
+          );
+
+          test(
+            'when you move S82 out through the units endpoint, then the move is refused, as S82 isn\'t queued to land.',
+            () async {
+              final refused = await _refusal(
+                endpoints.units.move(
+                  sessionBuilder,
+                  queue.coordinator.token,
+                  'S82',
+                  null,
+                  false,
+                  null,
                   out: true,
                 ),
               );

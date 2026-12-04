@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
 import '../integration/test_tools/serverpod_test_tools.dart';
@@ -10,11 +11,12 @@ import 'support/unit_world.dart';
 /// A unit another is built over lands with it, or alone once you say it
 /// stands on its own (L276): `ruddr unit land` refuses the base alone
 /// while the unit over it isn't landed or dropped, naming it, as it
-/// refuses the unit over without its base; `--alone` takes it.
+/// refuses the unit over without its base; `--alone` takes it, through
+/// the units endpoint as the CLI calls it too (L318).
 void main() {
   withServerpod(
     'Lands of a unit another is built over',
-    (sessionBuilder, _) {
+    (sessionBuilder, endpoints) {
       group(
         'Given a team whose project app lands on main, S80 passed, writing app/s80.txt, and S81, writing app/s81.txt, built over S80 and passed,',
         () {
@@ -129,6 +131,161 @@ void main() {
           );
         },
       );
+
+      group(
+        'Given a team whose project app lands on main, S80 passed, writing app/s80.txt, and S81, writing app/s81.txt, built over S80 and sent back to its member with the findings "fix: Name it.",',
+        () {
+          late _Pair pair;
+
+          setUpAll(() async {
+            pair = await _Pair.start(
+              sessionBuilder,
+              base: ('S80', 'app/s80.txt'),
+              over: ('S81', 'app/s81.txt'),
+              overFindings: 'fix: Name it.',
+            );
+            RuddrServices.units = pair.world.units;
+            addTearDown(() => RuddrServices.units = null);
+          });
+
+          test(
+            'when you land S80 through the units endpoint, then the land is refused, naming S81 and how to land them.',
+            () async {
+              final refused = await _refusal(
+                endpoints.units.land(
+                  sessionBuilder,
+                  pair.coordinator.token,
+                  ['S80'],
+                  null,
+                  'feat: Add S80',
+                ),
+              );
+
+              expect(
+                refused,
+                'S81 is built over S80: land them together, ruddr unit land '
+                'S80 S81, or pass --alone if S80 stands without it',
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, S80 passed, writing app/s80.txt, and S81, writing app/s81.txt, built over S80 and sent back to its member with the findings "fix: Name it.",',
+        () {
+          late _Pair pair;
+
+          setUpAll(() async {
+            pair = await _Pair.start(
+              sessionBuilder,
+              base: ('S80', 'app/s80.txt'),
+              over: ('S81', 'app/s81.txt'),
+              overFindings: 'fix: Name it.',
+            );
+            RuddrServices.units = pair.world.units;
+            addTearDown(() => RuddrServices.units = null);
+          });
+
+          group(
+            'when you land S80 through the units endpoint with --alone, and its land ends,',
+            () {
+              late String line;
+              late List<String> landed;
+              late UnitStatus s81;
+
+              setUpAll(() async {
+                line = await endpoints.units.land(
+                  sessionBuilder,
+                  pair.coordinator.token,
+                  ['S80'],
+                  null,
+                  'feat: Add S80',
+                  alone: true,
+                );
+                await pair.world.units.lands;
+                landed = await pair.landed();
+                s81 = (await pair.world.unitOf(
+                  pair.coordinator,
+                  'S81',
+                )).status;
+              });
+
+              test('then its call printed that S80 lands now.', () {
+                expect(line, 'S80 · landing on main now');
+              });
+
+              test(
+                'then main holds S80 alone, and S81 is with its member still.',
+                () {
+                  expect(landed, ['feat: Add S80']);
+                  expect(s81, UnitStatus.fixing);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, S80 passed, writing app/s80.txt, and S81, writing app/s81.txt, built over S80 and sent back to its member with the findings "fix: Name it.",',
+        () {
+          late _Pair pair;
+
+          setUpAll(() async {
+            pair = await _Pair.start(
+              sessionBuilder,
+              base: ('S80', 'app/s80.txt'),
+              over: ('S81', 'app/s81.txt'),
+              overFindings: 'fix: Name it.',
+            );
+            RuddrServices.units = pair.world.units;
+            addTearDown(() => RuddrServices.units = null);
+          });
+
+          group(
+            'when you land S80 through the units endpoint with --alone, flagging "S81 lands later", and its land ends,',
+            () {
+              late List<String> landed;
+              late StateBlockView flag;
+
+              setUpAll(() async {
+                await endpoints.units.land(
+                  sessionBuilder,
+                  pair.coordinator.token,
+                  ['S80'],
+                  ['S81 lands later'],
+                  'feat: Add S80',
+                  alone: true,
+                );
+                await pair.world.units.lands;
+                landed = await pair.landed();
+                flag = await pair.world.viewOf(pair.coordinator, 'f-s80');
+              });
+
+              test('then main holds S80 alone.', () {
+                expect(landed, ['feat: Add S80']);
+              });
+
+              test(
+                'then your Flags hold S80\'s item, its line the flag.',
+                () {
+                  expect(
+                    [
+                      flag.kind,
+                      [for (final line in flag.lines) line.text],
+                    ],
+                    [
+                      StateItemKind.flag,
+                      ['S81 lands later'],
+                    ],
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );
@@ -147,8 +304,9 @@ Future<String?> _refusal(Future<String> call) async {
 
 /// A team of [quietTeam], with its implementer and its reviewer, whose
 /// project app lands on main, its check passing, with [base] passed and
-/// [over] built over it and passed, each by its name, writing the file it
-/// names (mechanics only).
+/// [over] built over it and passed, or sent back to its member with
+/// [overFindings] when they're given, each by its name, writing the file
+/// it names (mechanics only).
 final class _Pair {
   _Pair._(this.world, this.coordinator, this.repository, this.before);
 
@@ -163,6 +321,7 @@ final class _Pair {
     TestSessionBuilder sessionBuilder, {
     required (String, String) base,
     required (String, String) over,
+    String? overFindings,
   }) async {
     final world = await UnitWorld.start(sessionBuilder, team: quietTeam);
     final coordinator = await world.coordinator();
@@ -208,8 +367,14 @@ projects:
     );
     await world.endTurn(implementer);
     await world.watchWith(reviewer, 'unit $overName to review, round 1');
-    await world.units.pass(reviewer.token, overName);
-    await world.endTurn(reviewer);
+    if (overFindings == null) {
+      await world.units.pass(reviewer.token, overName);
+      await world.endTurn(reviewer);
+    } else {
+      await world.units.findings(reviewer.token, overName, overFindings);
+      await world.endTurn(reviewer);
+      await world.watchWith(implementer, 'unit $overName findings, round 1');
+    }
     return _Pair._(world, coordinator, repository, before);
   }
 
