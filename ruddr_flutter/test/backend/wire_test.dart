@@ -222,6 +222,16 @@ void main() {
     expect(chat.forYouAt, DateTime.utc(2026, 11, 6, 15, 30));
   });
 
+  test('Given a row you last wrote in at 15:30, '
+      'when the app maps it, '
+      'then you last wrote in the chat at 15:30.', () {
+    final chat = chatOf(
+      retryFixRow().copyWith(wroteAt: DateTime.utc(2026, 11, 6, 15, 30)),
+    );
+
+    expect(chat.wroteAt, DateTime.utc(2026, 11, 6, 15, 30));
+  });
+
   test('Given a row whose agent\'s machine stands at work, hc saying it idles, '
       'when the app maps it, '
       'then its chat is at work.', () {

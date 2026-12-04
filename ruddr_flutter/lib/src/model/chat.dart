@@ -619,6 +619,7 @@ class Chat {
     this.answeredAt,
     this.newsAt,
     this.forYouAt,
+    this.wroteAt,
     this.machineAtWork,
     this.role,
     this.runsOn,
@@ -662,6 +663,11 @@ class Chat {
 
   /// What [copyWith] takes for a field it leaves as it is.
   static const _same = Object();
+
+  /// How long a chat you wrote in stays under Focus's Working and new after
+  /// your last message there, unless it works or has news ([wroteAt];
+  /// shell.md, Focus; three hours, design page 51).
+  static const recentFor = Duration(hours: 3);
 
   /// How long a working agent goes without anything new, and with nothing
   /// running, before it shows quiet (shell.md, *Quiet marks, never calls*).
@@ -866,6 +872,13 @@ class Chat {
   /// reads it after [seenAt]; null from a server before it, and before its
   /// first, where the dot reads what came as it did before.
   final DateTime? forYouAt;
+
+  /// When your last message in it went in, typed, queued or held (S292;
+  /// ChatListRow.wroteAt), or the task you typed in New chat that made it;
+  /// never what an agent writes. Focus keeps it under Working and new for
+  /// [Chat.recentFor] after it (A217). Null before your first, and from a
+  /// server before it.
+  final DateTime? wroteAt;
 
   /// Whether its agent's machine stands at work (S211; chat-list/p2 A): its
   /// turn Starting, Working or Moving, or Compacting within a run; never a
@@ -1133,6 +1146,7 @@ class Chat {
     DateTime? answeredAt,
     DateTime? newsAt,
     DateTime? forYouAt,
+    DateTime? wroteAt,
     bool? machineAtWork,
     RunsOn? runsOn,
     Object? role = _same,
@@ -1202,6 +1216,7 @@ class Chat {
     answeredAt: answeredAt ?? this.answeredAt,
     newsAt: newsAt ?? this.newsAt,
     forYouAt: forYouAt ?? this.forYouAt,
+    wroteAt: wroteAt ?? this.wroteAt,
     machineAtWork: machineAtWork ?? this.machineAtWork,
     role: identical(role, _same) ? this.role : role as String?,
     runsOn: runsOn ?? this.runsOn,
@@ -1277,6 +1292,7 @@ class Chat {
     answeredAt: answeredAt,
     newsAt: newsAt,
     forYouAt: forYouAt,
+    wroteAt: wroteAt,
     role: role,
     runsOn: runsOn,
     pick: pick,
@@ -1327,14 +1343,34 @@ Chat listedChatOf(Chat chat, List<Chat> chats) => switch (chat.coordinator) {
 /// time says (chat-list/p3 A). Where the server says none, a chat's
 /// [Chat.latestAt] stands for its own, and its members add nothing, as the
 /// list was before; null with none known.
-Map<ChatId, DateTime?> teamNewsOf(List<Chat> chats) {
+Map<ChatId, DateTime?> teamNewsOf(List<Chat> chats) => _teamLatestOf(
+  chats,
+  (chat) => chat.newsAt,
+  own: (chat) => chat.newsAt ?? chat.latestAt,
+);
+
+/// When you last wrote in each of [chats]' teams, by its chat: the latest
+/// [Chat.wroteAt] of a chat and of its members among [chats], as its row
+/// stands for them (shell.md, *One list by activity*), which keeps it under
+/// Focus's Working and new a while (A217); null before your first.
+Map<ChatId, DateTime?> teamWroteOf(List<Chat> chats) =>
+    _teamLatestOf(chats, (chat) => chat.wroteAt);
+
+/// The latest of [at] of each of [chats] and of its members among [chats],
+/// by its chat, its own read by [own] when given; null with none known.
+Map<ChatId, DateTime?> _teamLatestOf(
+  List<Chat> chats,
+  DateTime? Function(Chat chat) at, {
+  DateTime? Function(Chat chat)? own,
+}) {
   final byId = {for (final chat in chats) chat.id: chat};
   return {
     for (final chat in chats)
       chat.id:
           [
-            chat.newsAt ?? chat.latestAt,
-            for (final member in chat.members) byId[member.chat]?.newsAt,
+            (own ?? at)(chat),
+            for (final member in chat.members)
+              if (byId[member.chat] case final known?) at(known),
           ].nonNulls.fold<DateTime?>(
             null,
             (newest, at) => newest == null || at.isAfter(newest) ? at : newest,

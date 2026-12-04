@@ -77,7 +77,7 @@ import 'warm_chat.dart';
 ///
 /// Through Chats' Focus lens, [focus] (needs-you/p2 E, n13 to n20), it lists
 /// Needs you, then Not blocking, then Working and new, each under its label
-/// while it lists any ([focusParts]), a chat once, in its first part, the
+/// while it lists any ([FocusParts]), a chat once, in its first part, the
 /// archived none, and ungrouped: the parts are its grouping. A lens keeps
 /// the one list, the rows that stay gliding to their places and the rest
 /// folding away. The open chat's row keeps its place there too until you
@@ -206,18 +206,20 @@ class ChatList extends HookConsumerWidget {
         if (shown(chat)) chat,
     ];
     // Its runs of rows: one, or one for each project, each where its first
-    // row stands ([byProject]); in Focus, its three parts.
-    final runs = focus
-        ? focusParts(
+    // row stands ([byProject]); in Focus, its three parts, which keep the
+    // chats you wrote in a while, the time read again as the first of them
+    // leaves (A217).
+    final parts = focus
+        ? FocusParts(
             listed,
             waits,
             chats: chats,
             // A new chat's draft is among what's new (A206).
             fresh: (chat) => drafts.containsKey(chat.id) || dotted(chat),
           )
-        : grouped
-        ? byProject(listed)
-        : [listed];
+        : null;
+    final now = useTime(ref.watch(clockProvider), (now) => parts?.ends(now));
+    final runs = parts?.at(now) ?? (grouped ? byProject(listed) : [listed]);
     // Grouped, each run under its project's name, but those in no project.
     bool headed(List<Chat> run) => grouped && run.first.project.isNotEmpty;
     // The open chat's row stands where the list last placed it, from where
@@ -329,57 +331,106 @@ enum FocusPart {
 /// on without you, the newest of it first; then those whose team works, its
 /// avatars moving, or that are [fresh], with a message you haven't seen, by
 /// when their teams last had something for you, the newest first, as their
-/// times read, whether they work or rest. A chat stands once, in its first
-/// part, and one that works while it waits on you stays under Needs you.
-/// Its team's members are among [chats].
-List<List<Chat>> focusParts(
-  List<Chat> rows,
-  Map<ChatId, ChatWaits> waits, {
-  required List<Chat> chats,
-  required bool Function(Chat chat) fresh,
-}) {
-  final byId = {for (final chat in chats) chat.id: chat};
-  bool works(Chat chat) =>
-      chat.works ||
-      chat.members.any((member) => byId[member.chat]?.works ?? false);
-  ChatWaits waitsOf(Chat chat) => waits[chat.id] ?? ChatWaits.none;
-  // When each team last had something for you, as its row's time reads.
-  final news = teamNewsOf(chats);
-  final needs = [
-    for (final chat in rows)
-      if (waitsOf(chat).gold > 0) chat,
+/// times read, whether they work or rest, and after them those you wrote in
+/// within [Chat.recentFor], or in one of their team's members, by when you
+/// last did, the newest first (A217). A chat stands once, in its first part,
+/// and one that works while it waits on you stays under Needs you. Its
+/// team's members are among [chats].
+class FocusParts {
+  factory FocusParts(
+    List<Chat> rows,
+    Map<ChatId, ChatWaits> waits, {
+    required List<Chat> chats,
+    required bool Function(Chat chat) fresh,
+  }) {
+    final byId = {for (final chat in chats) chat.id: chat};
+    bool works(Chat chat) =>
+        chat.works ||
+        chat.members.any((member) => byId[member.chat]?.works ?? false);
+    ChatWaits waitsOf(Chat chat) => waits[chat.id] ?? ChatWaits.none;
+    final news = teamNewsOf(chats);
+    final wrote = teamWroteOf(chats);
+    int rank(Chat chat) => switch (waitsOf(chat).first) {
+      Need(approval: null, entries: []) => 0,
+      Need() => 1,
+      _ => 2,
+    };
+    final resting = [
+      for (final chat in rows)
+        if (waitsOf(chat).isEmpty && !works(chat) && !fresh(chat))
+          if (wrote[chat.id] case final at?) (chat: chat, wrote: at),
+    ]..sort((a, b) => b.wrote.compareTo(a.wrote));
+    return FocusParts._(
+      needs: _sortedBy(
+        [
+          for (final chat in rows)
+            if (waitsOf(chat).gold > 0) chat,
+        ],
+        (chat) => waitsOf(chat).firstSince,
+        newestFirst: false,
+        rank: rank,
+      ),
+      notBlocking: _sortedBy(
+        [
+          for (final chat in rows)
+            if (waitsOf(chat) case ChatWaits(
+              gold: 0,
+              :final ring,
+            ) when ring > 0)
+              chat,
+        ],
+        (chat) => waitsOf(chat).notBlockingSince,
+        newestFirst: true,
+      ),
+      active: _sortedBy(
+        [
+          for (final chat in rows)
+            if (waitsOf(chat).isEmpty && (works(chat) || fresh(chat))) chat,
+        ],
+        (chat) => news[chat.id],
+        newestFirst: true,
+      ),
+      written: resting,
+    );
+  }
+
+  FocusParts._({
+    required this.needs,
+    required this.notBlocking,
+    required this.active,
+    required this.written,
+  });
+
+  /// Its parts' rows but those you wrote in, in their order.
+  final List<Chat> needs;
+  final List<Chat> notBlocking;
+  final List<Chat> active;
+
+  /// The rows with nothing waiting that neither work nor are fresh, which
+  /// you wrote in, or in one of their team's members, when you last did,
+  /// the newest first.
+  final List<({Chat chat, DateTime wrote})> written;
+
+  /// Its parts at [now]: Working and new keeps those of [written] you wrote
+  /// in within [Chat.recentFor] before it, after [active].
+  List<List<Chat>> at(DateTime now) => [
+    needs,
+    notBlocking,
+    [
+      ...active,
+      for (final row in written)
+        if (now.isBefore(row.wrote.add(Chat.recentFor))) row.chat,
+    ],
   ];
-  final notBlocking = [
-    for (final chat in rows)
-      if (waitsOf(chat) case ChatWaits(gold: 0, :final ring) when ring > 0)
-        chat,
-  ];
-  int rank(Chat chat) => switch (waitsOf(chat).first) {
-    Need(approval: null, entries: []) => 0,
-    Need() => 1,
-    _ => 2,
-  };
-  return [
-    _sortedBy(
-      needs,
-      (chat) => waitsOf(chat).firstSince,
-      newestFirst: false,
-      rank: rank,
-    ),
-    _sortedBy(
-      notBlocking,
-      (chat) => waitsOf(chat).notBlockingSince,
-      newestFirst: true,
-    ),
-    _sortedBy(
-      [
-        for (final chat in rows)
-          if (waitsOf(chat).isEmpty && (works(chat) || fresh(chat))) chat,
-      ],
-      (chat) => news[chat.id],
-      newestFirst: true,
-    ),
-  ];
+
+  /// When the first row Working and new keeps at [now] as one you wrote in
+  /// leaves it ([at]): the last it keeps, [written] being the newest first;
+  /// null while it keeps none.
+  DateTime? ends(DateTime now) => [
+    for (final row in written)
+      if (now.isBefore(row.wrote.add(Chat.recentFor)))
+        row.wrote.add(Chat.recentFor),
+  ].lastOrNull;
 }
 
 /// [chats] by [rank], the lowest first, when given, then by [at], the

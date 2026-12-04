@@ -1874,14 +1874,21 @@ class FakeBackend implements Backend {
     text = _inAgentsForm(chat, text, chips);
     final kept = _keepImages(chat, images);
     if (!keepsDraft) _storeDraft(chat, '');
-    // Yours is news, typed, queued or held, as the server tells it (L101).
+    // Yours is news, typed, queued or held, as the server tells it (L101),
+    // and when you last wrote in it (S292).
     final sentAt = _clock.now();
+    bool moves(DateTime? at) => !(at?.isAfter(sentAt) ?? false);
     if (_chats.any(
-      (each) => each.id == chat && !(each.newsAt?.isAfter(sentAt) ?? false),
+      (each) => each.id == chat && (moves(each.newsAt) || moves(each.wroteAt)),
     )) {
       chats = [
         for (final each in _chats)
-          each.id == chat ? each.copyWith(newsAt: sentAt) : each,
+          each.id == chat
+              ? each.copyWith(
+                  newsAt: moves(each.newsAt) ? sentAt : null,
+                  wroteAt: moves(each.wroteAt) ? sentAt : null,
+                )
+              : each,
       ];
     }
     final to = _chats.where((each) => each.id == chat).firstOrNull;
@@ -2287,8 +2294,10 @@ class FakeBackend implements Backend {
         state: AgentState.working,
         latest: task,
         latestAt: now,
-        // Made, as the server tells it (S89).
+        // Made, as the server tells it (S89), and with your first message
+        // when its task is one (S292).
         newsAt: now,
+        wroteAt: task.isNotEmpty || images.isNotEmpty ? now : null,
         seed: seed,
         kind: kind,
         role: role,

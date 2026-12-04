@@ -186,6 +186,9 @@ Chat chatOf(
     newsAt: row.newsAt,
     forYouAt: row.forYouAt,
     machineAtWork: row.atWork,
+    // When your last message in it went in, which keeps it in Focus for a
+    // while (S292; A217): null from a server before it.
+    wroteAt: row.wroteAt,
     // Its role, what its session runs on and what you picked that waits,
     // for its avatar's tip, its card and its ring (S85; picker.md).
     role: row.role,
