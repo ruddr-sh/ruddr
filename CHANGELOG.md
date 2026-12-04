@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.191.2
+<!-- at b5dd0f6c -->
+
+- fix: Keeps the whole border of a chat's chip on a message's first line wherever the thread rests, where a scroll position once cut its top. <!-- 20261203162918-L325.md -->
+
 ## 0.191.1
 <!-- at 4cf00735 -->
 
