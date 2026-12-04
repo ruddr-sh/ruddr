@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm2/xterm.dart';
 
 import '../support/fixtures.dart';
 import '../support/motion.dart' show motionLimit, settle;
@@ -23,12 +23,13 @@ import 'screen_view_test.dart' show clickIntoScreen, keysNote;
 // stand one under the other at its top right, the narrow line first.
 
 /// How the last line of the screen view's terminal holding [text] draws
-/// it, a mark a letter: `U` underlined, `.` not.
+/// it, a mark a letter: `U` underlined, in any of its styles, curly as
+/// `4:3` asks too (L297), `.` not.
 String underlinesOf(WidgetTester tester, String text) {
   final (line, from) = _whereIs(tester, text);
   return [
     for (var at = from; at < from + text.length; at++)
-      line.getAttributes(at) & CellAttr.underline != 0 ? 'U' : '.',
+      line.getAttributes(at) & CellAttr.underlineMask != 0 ? 'U' : '.',
   ].join();
 }
 

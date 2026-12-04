@@ -9,7 +9,7 @@ import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:xterm/xterm.dart' as xterm;
+import 'package:xterm2/xterm.dart' as xterm;
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
@@ -422,8 +422,10 @@ final class _WheelReports implements xterm.TerminalMouseHandler {
 }
 
 /// The kitty keyboard protocol's flags a terminal's program set, read from
-/// its output as it comes, which xterm doesn't read, in a stack for each
-/// screen, the main one's and the alternate one's, as kitty keeps them:
+/// its output as it comes in xterm's place, in a stack for each screen, the
+/// main one's and the alternate one's, as kitty keeps them: xterm2 keeps one
+/// stack for both (L297), so its sequences never reach it, and its encoder
+/// stays the legacy one, kitty's encodings coming from these flags.
 /// `CSI > flags u` pushes flags, `CSI < n u` pops the last n, one with
 /// none, and `CSI = flags ; mode u` sets the last pushed's to exactly those
 /// with mode 1 or none, turns those on with mode 2, or off with mode 3, a
@@ -457,20 +459,19 @@ final class KittyFlags {
   static final _unfinished = RegExp(r'\x1b(\[([<>=][0-9;]*)?)?$');
 
   /// Reads [output], the program's, as it comes: [write] writes it into the
-  /// terminal up to each sequence's end, which then takes effect on the
-  /// stack of the screen in force, the alternate one's while [alternate].
+  /// terminal up to each sequence, which then takes effect on the stack of
+  /// the screen in force, the alternate one's while [alternate], and goes
+  /// no further. What may be the start of one waits for the next output.
   void read(
     String output, {
     required void Function(String text) write,
     required bool Function() alternate,
   }) {
-    final held = _held;
-    final text = held + output;
+    final text = _held + output;
     var written = 0;
     for (final match in _sequence.allMatches(text)) {
-      final end = match.end - held.length;
-      write(output.substring(written, end));
-      written = end;
+      write(text.substring(written, match.start));
+      written = match.end;
       final stack = alternate() ? _alternate : _main;
       final values = [
         for (final value in match.group(2)!.split(';'))
@@ -500,8 +501,9 @@ final class KittyFlags {
           }
       }
     }
-    write(output.substring(written));
-    _held = _unfinished.firstMatch(text)?.group(0) ?? '';
+    final rest = text.substring(written);
+    _held = _unfinished.firstMatch(rest)?.group(0) ?? '';
+    write(rest.substring(0, rest.length - _held.length));
   }
 }
 
@@ -593,6 +595,7 @@ class TerminalScreen extends HookConsumerWidget {
       height: terminalLineHeight,
       fontFamily: Fonts.mono,
       fontFamilyFallback: Fonts.fallback,
+      boxDrawingWeight: Fonts.monoRule,
     );
     final scaler = MediaQuery.textScalerOf(context);
     final cell = useMemoized(() => _cellOf(style, scaler), [fontSize, scaler]);
@@ -604,12 +607,18 @@ class TerminalScreen extends HookConsumerWidget {
       () => _linesOf(terminal),
     );
     // Whether the program takes the wheel, on either screen. xterm's own
-    // view reports it on the alternate one at the window's place rather
-    // than the cell's (`ui/scroll_handler.dart:122`), so it never does.
+    // view never reports it, nor a sideways turn, which pans the view: its
+    // controller takes taps alone, as xterm 4.0.0's did (L297).
     final wheels = useListenableSelector(
       changes,
       () => terminal.mouseMode.reportScroll,
     );
+    final pointer = useMemoized(
+      () => xterm.TerminalController(
+        pointerInputs: const xterm.PointerInputs({xterm.PointerInput.tap}),
+      ),
+    );
+    useEffect(() => pointer.dispose, [pointer]);
     // The view, whose cells a touch's drag turns the wheel over.
     final viewKey = useMemoized(GlobalKey.new);
     // How far a touch's drag went down that turned no wheel yet.
@@ -701,6 +710,7 @@ class TerminalScreen extends HookConsumerWidget {
             );
             Widget view = xterm.TerminalView(
               terminal,
+              controller: pointer,
               theme: theme,
               textStyle: style,
               padding: padding,

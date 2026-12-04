@@ -12,7 +12,7 @@ import 'package:ruddr_flutter/src/shell/screen_view.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/shell/window_bar.dart' show WindowDrag;
-import 'package:xterm/xterm.dart' show TerminalThemes;
+import 'package:xterm2/xterm.dart' show TerminalThemes;
 
 import '../support/app.dart';
 import '../support/captures.dart';

@@ -23,6 +23,11 @@ abstract final class Fonts {
   /// screen's columns hold.
   static const fallback = ['JuliaMono'];
 
+  /// Geist Mono's own rule, the stroke of its `─`, as a fraction of the
+  /// font size: 84 of its 1000 units per em. A terminal draws its box
+  /// rules at this weight (L297), as the font would.
+  static const monoRule = 0.084;
+
   /// The window's line height, a multiple of the font size.
   static const height = 1.45;
 }

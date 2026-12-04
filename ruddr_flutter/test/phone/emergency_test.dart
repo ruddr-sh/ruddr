@@ -18,7 +18,7 @@ import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
 import '../support/terminal.dart';
-import 'package:xterm/xterm.dart' show TerminalThemes;
+import 'package:xterm2/xterm.dart' show TerminalThemes;
 
 /// Finds what [finder] finds on the agent's screen pushed over its chat.
 Finder onScreen(Finder finder) =>

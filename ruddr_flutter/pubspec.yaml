@@ -68,9 +68,12 @@ dependencies:
   flutter_colorpicker: 1.1.0
   # The agent's live terminal (shell.md, *The agent's live terminal*;
   # A124): hc's attach drawn by xterm's own emulator and view, colours,
-  # cursor and scrollback, pure Dart, MIT. Pinned, as it draws the agent's
+  # cursor and scrollback, pure Dart, MIT. xterm2, its maintained fork
+  # (L297), as xterm's last release, 4.0.0, read `CSI > 4 ; 2 m` as SGR's
+  # underline and a colon's sub-parameters as parameters of their own;
+  # xterm3, which fixes them too, is AGPL. Pinned, as it draws the agent's
   # screen.
-  xterm: 4.0.0
+  xterm2: 5.5.0
   # Code's colours (A129): VS Code's TextMate grammars through Shiki's
   # tokenizer, ported to pure Dart with an Oniguruma engine, as knot
   # colours code with Shiki. Pinned, as it reads every file you see.
@@ -86,12 +89,13 @@ dependency_overrides:
   # The Android part as the app forks it (L56; its FORK.md): built on AGP 9.
   flutter_inappwebview_android:
     path: third_party/flutter_inappwebview_android
-  # xterm 4.0.0 as the app fixes it (L295; its FORK.md): a CSI with a
-  # private prefix, as `>4;2m` sets the keyboard's modifyOtherKeys, never
-  # runs as SGR, and a colon's sub-parameters stay with their parameter.
-  # 4.0.0 is its newest release.
-  xterm:
-    path: third_party/xterm
+  # xterm2 as the owner forks it (L297, xterm2/p1 C): box rules drawn at a
+  # weight of the font's own, `TerminalStyle.boxDrawingWeight`, offered
+  # upstream: its commit on the branch `thin-rules`, over the 5.5.0 tag.
+  xterm2:
+    git:
+      url: https://github.com/marcelomendoncasoares/xterm2.git
+      ref: 591e7e4876059187f4322b815c3e2863726e5fdb
 
 dev_dependencies:
   flutter_test:

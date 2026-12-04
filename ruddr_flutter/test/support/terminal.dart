@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/live_terminal.dart' show TerminalScreen;
 import 'package:ruddr_flutter/src/widgets/wheel_glide.dart';
-import 'package:xterm/xterm.dart';
+import 'package:xterm2/xterm.dart';
 
 /// The agent's live terminal drawn in [view], a screen view or the phone's
 /// screen.
