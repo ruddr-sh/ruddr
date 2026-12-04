@@ -804,9 +804,11 @@ final class Units implements OwedLines, TeamUnits {
       _open.values.where((land) => land.units.contains(id)).firstOrNull;
 
   /// Moves [land], which takes [unit] and waits its turn, whole in the land
-  /// queue (S243): after the land that takes [after], right after it, which
-  /// goes next when that one does, and first when that one is under way;
-  /// first, after the check under way, with no [after], as `--first`. Its new turn, and the
+  /// queue (S243): after the land that takes [after], its turn the next,
+  /// which goes next when that one does, and first when that one is under
+  /// way, the lands that touch no part still ahead of it ([_byPlace],
+  /// S311); first, after the check under way and those, with no [after],
+  /// as `--first`. Its new turn, and the
   /// turns of the lands after it, are written alone, so a land that starts
   /// meanwhile keeps the rest of its row. Within the units' lock. Returns
   /// the CLI's line, as `S80 · queued to land on projects, behind S79`.
@@ -1612,9 +1614,10 @@ final class Units implements OwedLines, TeamUnits {
   /// on ([_runLands]), each land checked alone, with the units its own call
   /// names and no other (S243; team/p28 A), in the order they passed, each
   /// after those it's built over. It waits behind the lands called before
-  /// it, unless it goes next ([_byTurn]): one whose patches touch no part,
-  /// or one called with [first], waits only for the check under way and
-  /// for the lands that went next before it. Its check: in a scratch
+  /// it, unless it goes next ([_byTurn]): one whose patches touch no part
+  /// waits only for the check under way and for the lands before it that
+  /// touch none (S311), and one called with [first], for those and for the
+  /// lands that went next before it. Its check: in a scratch
   /// worktree of the branch's tip with their patches applied, the
   /// project's check, then each of its parts' that their patches touch,
   /// under the project's guard; then a commit each,
@@ -1910,7 +1913,8 @@ final class Units implements OwedLines, TeamUnits {
   /// written before it returns, which the queue runs (S164), once [ready]
   /// holds within the units' lock, where a free checker takes it at once
   /// when it can (S280). It takes the last turn, and goes before the lands
-  /// that don't go next with [next] ([_byTurn], S243).
+  /// that don't go next with [next] ([_byTurn], S243), and before those
+  /// that do too with no [parts] (S311).
   Future<UnitLand> _queued(
     int teamId,
     _Place place,
@@ -2561,18 +2565,24 @@ final class Units implements OwedLines, TeamUnits {
   /// The order lands run in (S227; S243): the checks under way first, as a
   /// start finds them, a split's halves and the lands that check again
   /// with them, where the lands they split stood, the first half first;
-  /// then the lands that go next, then the rest, each by its turn
-  /// ([_turnOf]).
+  /// then the lands that touch no part, then the rest that go next, then
+  /// the rest, each by its turn ([_turnOf], [_byPlace]).
   int _byTurn(UnitLand a, UnitLand b) {
     final waits = _waits(a).compareTo(_waits(b));
     return waits != 0 ? waits : _byPlace(a, b);
   }
 
   /// The queue's order of [a] and [b], under way or not ([_byTurn]; L299):
-  /// the lands that go next, then the rest, each by its turn ([_turnOf]),
-  /// a split's first half first.
+  /// the lands whose patches touch no part, ahead of those moved or called
+  /// first (S311; SPEC §19, Lands: "One that touches no part goes next"),
+  /// then the rest that go next, then the rest, each by its turn
+  /// ([_turnOf]), a split's first half first.
   static int _byPlace(UnitLand a, UnitLand b) {
-    int next(UnitLand land) => (land.goesNext ?? false) ? 0 : 1;
+    int next(UnitLand land) => switch ((_partsOf(land), land.goesNext)) {
+      ([], _) => 0,
+      (_, true) => 1,
+      _ => 2,
+    };
     for (final order in [
       next(a).compareTo(next(b)),
       _turnOf(a).compareTo(_turnOf(b)),

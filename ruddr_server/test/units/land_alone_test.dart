@@ -11,8 +11,9 @@ import 'support/land_gates.dart';
 import 'support/unit_world.dart';
 
 /// Each land checks alone (S243; team/p28 A): only the units its own call
-/// names. A land that touches no part, or one called `--first`, goes next,
-/// after the check under way, those gone next in their order; a land that
+/// names. A land that touches no part goes next, after the check under
+/// way, ahead even of those moved or called first (S311), and one called
+/// `--first` goes next after those, each kind in its order; a land that
 /// waits moves with `ruddr unit move`, whole, first or after another, or
 /// out of the queue with `--out` (L276), and one under way doesn't; and a
 /// restart keeps the queue's order. `--out` reaches the units endpoint as
@@ -869,6 +870,235 @@ void main() {
                     'feat: Add S83',
                     'feat: Add S82',
                     'feat: Add S81',
+                  ]);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, with a part notes, of notes/, whose check waits at a gate, passing once the gate says long, '
+        'and S80, writing notes/s80.txt, landing, its check waiting at the gate, and S81, S82 and S83, each writing notes/<its name>.txt, landing behind it, called in that order, then S83 moved first and S82 moved after it, and docs.txt staged in your tree,',
+        () {
+          late _Queue queue;
+
+          setUpAll(() async {
+            queue = await _Queue.start(
+              sessionBuilder,
+              part: 'notes/',
+              passingWord: 'long',
+              passed: {
+                'S80': 'notes/s80.txt',
+                'S81': 'notes/s81.txt',
+                'S82': 'notes/s82.txt',
+                'S83': 'notes/s83.txt',
+              },
+            );
+            await queue.world.units.land(queue.coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80');
+            await untilChecking(queue.scripts);
+            for (final name in ['S81', 'S82', 'S83']) {
+              await queue.world.units.land(queue.coordinator.token, [
+                name,
+              ], message: 'feat: Add $name');
+            }
+            await queue.world.units.move(
+              queue.coordinator.token,
+              'S83',
+              first: true,
+            );
+            await queue.world.units.move(
+              queue.coordinator.token,
+              'S82',
+              after: 'S83',
+            );
+            await File('${queue.repository}/docs.txt').writeAsString(
+              'The queue\n',
+            );
+            await queue.world.git(queue.repository, ['add', 'docs.txt']);
+          });
+
+          group(
+            'when you commit it with the message "docs: Note the queue" while S80\'s check waits, and the gate then says long to each check,',
+            () {
+              late String printed;
+              late List<String> landed;
+
+              setUpAll(() async {
+                printed = await queue.world.units.commit(
+                  queue.coordinator.token,
+                  message: 'docs: Note the queue',
+                );
+                await sayToEach(queue.scripts, 'long', checks: 4);
+                await queue.world.units.lands;
+                landed = await queue.landed();
+              });
+
+              test(
+                'then it prints that your commit lands on main behind S80 alone.',
+                () {
+                  expect(
+                    printed,
+                    'your commit · queued to land on main, behind S80',
+                  );
+                },
+              );
+
+              test(
+                'then main holds S80, then your commit, which touches no part, then S83, S82 and S81, in the order the moves left them.',
+                () {
+                  expect(landed, [
+                    'feat: Add S80',
+                    'docs: Note the queue',
+                    'feat: Add S83',
+                    'feat: Add S82',
+                    'feat: Add S81',
+                  ]);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, with a part notes, of notes/, whose check waits at a gate, passing once the gate says long, '
+        'and S80, writing notes/s80.txt, landing, its check waiting at the gate, S81, writing notes/s81.txt, landing behind it, D90 passed, writing docs/d90.md, and docs.txt staged in your tree,',
+        () {
+          late _Queue queue;
+
+          setUpAll(() async {
+            queue = await _Queue.start(
+              sessionBuilder,
+              part: 'notes/',
+              passingWord: 'long',
+              passed: {
+                'S80': 'notes/s80.txt',
+                'S81': 'notes/s81.txt',
+                'D90': 'docs/d90.md',
+              },
+            );
+            await queue.world.units.land(queue.coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80');
+            await untilChecking(queue.scripts);
+            await queue.world.units.land(queue.coordinator.token, [
+              'S81',
+            ], message: 'feat: Add S81');
+            await File('${queue.repository}/docs.txt').writeAsString(
+              'The queue\n',
+            );
+            await queue.world.git(queue.repository, ['add', 'docs.txt']);
+          });
+
+          group(
+            'when you land D90, then commit docs.txt with the message "docs: Note the queue", while S80\'s check waits, and the gate then says long to each check,',
+            () {
+              late List<String> landed;
+
+              setUpAll(() async {
+                await queue.world.units.land(queue.coordinator.token, [
+                  'D90',
+                ], message: 'docs: Add D90');
+                await queue.world.units.commit(
+                  queue.coordinator.token,
+                  message: 'docs: Note the queue',
+                );
+                await sayToEach(queue.scripts, 'long', checks: 2);
+                await queue.world.units.lands;
+                landed = await queue.landed();
+              });
+
+              test(
+                'then main holds S80, then D90 and your commit, which touch no part, in the order they were queued, then S81.',
+                () {
+                  expect(landed, [
+                    'feat: Add S80',
+                    'docs: Add D90',
+                    'docs: Note the queue',
+                    'feat: Add S81',
+                  ]);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, with a part notes, of notes/, whose check waits at a gate, passing once the gate says long, '
+        'and S80, writing notes/s80.txt, landing, its check waiting at the gate, D90, writing docs/d90.md, and S81, writing notes/s81.txt, landing behind it, called in that order, then S82, writing notes/s82.txt, landing first,',
+        () {
+          late _Queue queue;
+
+          setUpAll(() async {
+            queue = await _Queue.start(
+              sessionBuilder,
+              part: 'notes/',
+              passingWord: 'long',
+              passed: {
+                'S80': 'notes/s80.txt',
+                'D90': 'docs/d90.md',
+                'S81': 'notes/s81.txt',
+                'S82': 'notes/s82.txt',
+              },
+            );
+            await queue.world.units.land(queue.coordinator.token, [
+              'S80',
+            ], message: 'feat: Add S80');
+            await untilChecking(queue.scripts);
+            await queue.world.units.land(queue.coordinator.token, [
+              'D90',
+            ], message: 'docs: Add D90');
+            await queue.world.units.land(queue.coordinator.token, [
+              'S81',
+            ], message: 'feat: Add S81');
+            await queue.world.units.land(
+              queue.coordinator.token,
+              ['S82'],
+              message: 'fix: Add S82',
+              first: true,
+            );
+          });
+
+          group(
+            'when you move S81 first, and the gate then says long to each check,',
+            () {
+              late String line;
+              late List<String> landed;
+
+              setUpAll(() async {
+                line = await queue.world.units.move(
+                  queue.coordinator.token,
+                  'S81',
+                  first: true,
+                );
+                await sayToEach(queue.scripts, 'long', checks: 3);
+                await queue.world.units.lands;
+                landed = await queue.landed();
+              });
+
+              test(
+                'then the move printed that S81 lands behind S80 and D90 alone.',
+                () {
+                  expect(
+                    line,
+                    'S81 · queued to land on main, behind S80 and D90',
+                  );
+                },
+              );
+
+              test(
+                'then main holds S80, then D90, then S81, ahead of S82, which was called first.',
+                () {
+                  expect(landed, [
+                    'feat: Add S80',
+                    'docs: Add D90',
+                    'feat: Add S81',
+                    'fix: Add S82',
                   ]);
                 },
               );

@@ -329,11 +329,12 @@ const commandHelps = [
       Moves a unit not started yet in its member's queue, or to another
       member's, last: `S79 · <member>'s 1st`. A unit queued to land moves
       its land in the land queue, whole, with the units its call named:
-      --first puts it next, after the check under way, and --after right
-      after another unit's land, as `S80 · queued to land on <branch>,
-      behind S79`; --out takes it out of the queue, its units passed
-      still, as `S80 · out of the land queue, passed`. A land under way
-      doesn't move.''',
+      --first puts it next, after the check under way and the lands that
+      touch no part, and --after behind another unit's land, the lands
+      that touch no part still ahead of it, as `S80 · queued to land on
+      <branch>, behind S79`; --out takes it out of the queue, its units
+      passed still, as `S80 · out of the land queue, passed`. A land under
+      way doesn't move.''',
   ),
   CommandHelp('unit', 'drop', 'Drops a unit from its member\'s queue.', '''
   $cliName unit drop <unit>
@@ -384,8 +385,9 @@ const commandHelps = [
       under its guard; then their commits, the push, the project's
       after-land script for each, and the parts' after-steps. It waits
       behind the lands called before it, but goes next, after the check
-      under way, when its patches touch no part, or with --first, for a
-      fix you need now; lands gone next keep their order. A check that
+      under way, with --first, for a fix you need now, and ahead even of
+      those when its patches touch no part; lands gone next keep their
+      order, each kind among its own. A check that
       fails is split until it finds its unit, which goes back to its
       member with why, and the rest land. --flag, for one unit, puts its
       texts in your Flags once it landed. A unit with another not landed
@@ -405,8 +407,9 @@ const commandHelps = [
       Queues what your tree stages now to land on your project's branch as
       a commit of its own, its message piped in, in the land queue with
       the units: checked by the parts it touches, and going next, after
-      the check under way, when it touches none, on the branch the lands
-      before it moved, so no land meets a branch that moved. What you
+      the check under way, ahead even of lands moved or called first,
+      when it touches none, on the branch the lands before it moved, so
+      no land meets a branch that moved. What you
       stage after it stays staged. Prints its place at once; a check that
       fails wakes you, your files staged still.''',
   ),
