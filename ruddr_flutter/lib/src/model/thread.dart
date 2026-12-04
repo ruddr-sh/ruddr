@@ -60,10 +60,17 @@ final class YourMessage extends ThreadItem {
     this.held = false,
     this.heldFor,
     this.sending,
+    this.sendId,
   });
 
   /// Its words, which may be none when it carried images alone.
   final String text;
+
+  /// The id of the send of yours it is, as the server says of a message it
+  /// typed or keeps (S307), by which it takes that send's place, never
+  /// another's by its words; none from a server before it, or for one of
+  /// yours that came another way, as from the terminal.
+  final String? sendId;
 
   /// The images it carried, in order, by the ids the server keeps them by
   /// in its chat's folder, which `chat.image` serves (S72): none for most.
@@ -104,6 +111,8 @@ final class Sending {
     this.images = const [],
     this.words,
     this.chips = const [],
+    this.sendId,
+    this.keepsDraft = false,
   });
 
   /// Whether it waits under the line of what the agent does now, with what
@@ -124,6 +133,47 @@ final class Sending {
   /// agent gets them. None where its text is what went.
   final String? words;
   final List<MessageChip> chips;
+
+  /// The id it went to the server with, which Send again sends again, for
+  /// the server to type it once (S301); none for one sent with none.
+  final String? sendId;
+
+  /// Whether it went leaving its chat's draft as it was, as a note sent to
+  /// the chat does, which Send again does too.
+  final bool keepsDraft;
+}
+
+/// What became of a send of yours, by its id, as the server says once its
+/// chat is caught up (S307; startup.md, *A message is on its way until a
+/// caught-up server confirms or refuses it*).
+sealed class SendFate {
+  const SendFate();
+}
+
+/// The server typed it, as its own line in the transcript proves: it is
+/// the chat's item [item], which takes its place by its id.
+final class SendTyped extends SendFate {
+  const SendTyped(this.item);
+
+  final String item;
+}
+
+/// The server got it, and hasn't typed it yet: it stays on its way.
+final class SendSaved extends SendFate {
+  const SendSaved();
+}
+
+/// The server refused it, for [reason]: it goes back to its box.
+final class SendRefused extends SendFate {
+  const SendRefused(this.reason);
+
+  final String reason;
+}
+
+/// The server, caught up, holds no record of it: it never got it, and it
+/// says it wasn't sent, with Send again, under the same id.
+final class SendUnknown extends SendFate {
+  const SendUnknown();
 }
 
 /// An image you send with a message (S72; shell.md, *The composer*): the

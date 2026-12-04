@@ -31,6 +31,7 @@ class HeldDrafts extends FakeBackend {
     List<YourImage> images = const [],
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
+    String? sendId,
   }) {
     reached.add(('send', text));
     return super.send(
@@ -39,6 +40,7 @@ class HeldDrafts extends FakeBackend {
       images: images,
       keepsDraft: keepsDraft,
       chips: chips,
+      sendId: sendId,
     );
   }
 
@@ -86,6 +88,7 @@ class HeldSends extends FakeBackend {
     List<YourImage> images = const [],
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
+    String? sendId,
   }) async {
     await _gate.future;
     reached.add(('send', text));
@@ -95,6 +98,7 @@ class HeldSends extends FakeBackend {
       images: images,
       keepsDraft: keepsDraft,
       chips: chips,
+      sendId: sendId,
     );
   }
 

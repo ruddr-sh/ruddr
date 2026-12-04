@@ -111,6 +111,76 @@ void main() {
     });
   });
 
+  group("Given chats 1 and 2 listed, and both their models come,", () {
+    late FakeApi api;
+    late ProviderContainer container;
+
+    setUp(() async {
+      api = FakeApi();
+      container = ProviderContainer.test(
+        overrides: [backendProvider.overrideWithValue(backendOver(api))],
+      );
+      container.listen(chatModelsProvider, (_, _) {});
+      await pumpEventQueue();
+      await tell(api, [
+        listed([1, 2]),
+        modelOf(1),
+        modelOf(2),
+      ]);
+    });
+
+    /// Whether the server is caught up with each chat, by its model, in
+    /// the chats' order.
+    List<bool> caughtUp() => [
+      for (final chat in [1, 2])
+        container.read(chatModelsProvider)[ChatId(chat)]!.caughtUp,
+    ];
+
+    test("when the server says it isn't caught up with chat 1, "
+        "then chat 1's model says so, and chat 2's that it is.", () async {
+      await tell(api, [
+        wire.ChatModelEvent(
+          kind: wire.ChatModelEventKind.caughtUp,
+          chatId: 1,
+          caughtUp: false,
+        ),
+      ]);
+
+      expect(caughtUp(), [false, true]);
+    });
+
+    test(
+      "when chat 1's model comes again, saying the server isn't caught up with it, "
+      "then chat 1's model says so, and chat 2's that it is.",
+      () async {
+        await tell(api, [
+          wire.ChatModelEvent(
+            kind: wire.ChatModelEventKind.model,
+            chatId: 1,
+            model: wireModelOf(
+              1,
+              turn: wire.ChatTurn(items: []),
+            ).copyWith(caughtUp: false),
+          ),
+        ]);
+
+        expect(caughtUp(), [false, true]);
+      },
+    );
+
+    test(
+      "when the models' stream drops, the server away, "
+      'then neither model says the server is caught up with its chat.',
+      () async {
+        api.modelsRefused = true;
+        await api.modelStreams.last.close();
+        await pumpEventQueue();
+
+        expect(caughtUp(), [false, false]);
+      },
+    );
+  });
+
   group(
     "Given Design pages and Brief listed again after a drop, Design pages' model come with P8 at its version 2, which its model before held at its version 1,",
     () {

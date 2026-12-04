@@ -13,6 +13,7 @@ import '../model/thread.dart';
 import 'composer_images.dart';
 import 'draft_sync.dart';
 import 'image_marks.dart';
+import 'thread_state.dart';
 
 // A project's notes as its Notes view shows and writes them (the shell page,
 // notes; shell.md, *Notes stay plain* and *Notes show their last update*).
@@ -406,8 +407,12 @@ class NotesNotifier extends Notifier<Notes> {
   /// toast naming where it went, and Undo brings it back, the message
   /// staying sent. An image whose bytes didn't come when Notes read it is
   /// read again first: the message goes with every image, or, one still
-  /// unread, the note stays as it is and that is reported. A send that
-  /// fails brings the note back, its toast gone or not, unless Undo did,
+  /// unread, the note stays as it is and that is reported. It goes as the
+  /// chat's message, in its thread's own send ([ThreadNotifier.send]): a
+  /// note is a message, so it is on its way in that chat as any of yours,
+  /// under its send's id, until the server confirms it, and says it wasn't
+  /// sent, with Send again, if the server never got it (S307). Only a
+  /// refusal brings the note back, its toast gone or not, unless Undo did,
   /// and is reported.
   void sendTo(String id, {required ChatId chat, required String name}) {
     final note = _noteOf(id);
@@ -458,8 +463,8 @@ class NotesNotifier extends Notifier<Notes> {
     _takeOut(id, back: note, sentTo: name);
     unawaited(
       ref
-          .read(draftSyncProvider)
-          .send(chat, noteWordsOf(note), images: images, keepsDraft: true)
+          .read(threadProvider(chat).notifier)
+          .send(noteWordsOf(note), images: images, keepsDraft: true)
           .then(
             (_) {
               if (!ref.mounted || _sending[id] != send) return;

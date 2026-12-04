@@ -672,6 +672,11 @@ final class ServerBackend implements Backend {
             ]),
           ),
         ];
+      case wire.ChatModelEventKind.caughtUp when chat != null:
+        return [
+          if (event.caughtUp case final caughtUp?)
+            ChatCaughtUp(ChatId(chat), caughtUp: caughtUp),
+        ];
       // Its screen's words go to the rail's rows, as the chat's stream's
       // did.
       case wire.ChatModelEventKind.screen when chat != null:
@@ -911,7 +916,9 @@ final class ServerBackend implements Backend {
       (throw StateError('chat ${chat.value} has no agent'));
 
   /// To the chat, which the server gives its agent straight, or keeps for it
-  /// while it is paused, starting or behind what waits (SPEC §21).
+  /// while it is paused, starting or behind what waits (SPEC §21). The
+  /// server's refusal comes as [Refused], in its words, told apart from an
+  /// answer lost on the way ([_sent]; S301).
   @override
   Future<void> send(
     ChatId chat,
@@ -919,14 +926,49 @@ final class ServerBackend implements Backend {
     List<YourImage> images = const [],
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
-  }) async {
-    await _api.sendToChat(
+    String? sendId,
+  }) => _sent(
+    () => _api.sendToChat(
       chat.value,
       text,
       images: wireImagesOf(images),
       keepsDraft: keepsDraft,
       chips: wireChipsOf(chips),
-    );
+      sendId: sendId,
+    ),
+  );
+
+  /// What [call], a send of yours, gives: the server's refusal as
+  /// [Refused], in its words; but hc's answer lost on its way, typed or not
+  /// (`unavailable`, which the server answers as it keeps the send's id),
+  /// as it came, no refusal, as an answer the connection lost is (S301).
+  static Future<T> _sent<T>(Future<T> Function() call) async {
+    try {
+      return await call();
+    } on wire.AgentException catch (error) {
+      if (error.kind == wire.AgentErrorKind.unavailable) rethrow;
+      throw refusedOf(error);
+    }
+  }
+
+  /// What became of [chat]'s send [sendId], as the server says (S307):
+  /// typed, as the chat's item its line became; saved, on its way; refused,
+  /// with why; or no record of it. A kind this app doesn't know, from a
+  /// later server, is no answer: the send stays on its way, asked again as
+  /// its chat next catches up, as an ask that fails is.
+  @override
+  Future<SendFate> sendFate(ChatId chat, String sendId) async {
+    final fate = await _api.sendFate(sendId);
+    return switch (fate.kind) {
+      wire.SendFateKind.typed => switch (fate.chatItemId) {
+        final item? => SendTyped(item),
+        null => const SendSaved(),
+      },
+      wire.SendFateKind.saved => const SendSaved(),
+      wire.SendFateKind.refused => SendRefused(fate.reason ?? ''),
+      wire.SendFateKind.none => const SendUnknown(),
+      wire.SendFateKind.unknown => const SendSaved(),
+    };
   }
 
   @override
@@ -2703,19 +2745,24 @@ final class ServerBackend implements Backend {
     ),
   );
 
-  /// The server's refusal comes as [Refused], in its words.
+  /// The server's refusal comes as [Refused], in its words, told apart
+  /// from an answer lost on the way, as [send]'s is ([_sent]).
   @override
   Future<ChatThread> writeInThread(
     ChatThreadId thread,
     String text, {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
-  }) => _thread(
-    () => _api.writeInThread(
-      thread.value,
-      text,
-      images: wireImagesOf(images),
-      chips: wireChipsOf(chips),
+    String? sendId,
+  }) async => chatThreadOf(
+    await _sent(
+      () => _api.writeInThread(
+        thread.value,
+        text,
+        images: wireImagesOf(images),
+        chips: wireChipsOf(chips),
+        sendId: sendId,
+      ),
     ),
   );
 
@@ -2977,16 +3024,22 @@ final class ServerBackend implements Backend {
   ) => _threadsOf(() => _api.watchFilesNotes(project.value, worktree));
 
   /// After a drop, the server's first reading gives the machine again,
-  /// whole, and the last one stands until it comes. A kind the server adds
-  /// later changes nothing.
+  /// whole, and the last one stands until it comes. The server's word that
+  /// it's restarting, as it stops, goes to the reach (S301; [Reach.restarting]).
+  /// A kind the server adds later changes nothing.
   @override
-  Stream<Machine> watchMachine() => _watched(_api.watchMachine).expand(
-    (event) => switch (event) {
-      wire.MachineEvent(kind: wire.MachineEventKind.reading, :final machine?) =>
-        [machineOf(machine)],
-      _ => const <Machine>[],
-    },
-  );
+  Stream<Machine> watchMachine() => _watched(_api.watchMachine).expand((event) {
+    switch (event) {
+      case wire.MachineEvent(
+        kind: wire.MachineEventKind.reading,
+        :final machine?,
+      ):
+        return [machineOf(machine)];
+      case wire.MachineEvent(kind: wire.MachineEventKind.restarting):
+        reach.restarting();
+    }
+    return const <Machine>[];
+  });
 
   /// After a drop, the server's first event gives its last reading again.
   /// A kind the server adds later changes nothing.

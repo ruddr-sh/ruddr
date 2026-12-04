@@ -312,6 +312,7 @@ class HoldsChanges extends FakeBackend {
     List<YourImage> images = const [],
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
+    String? sendId,
   }) async {
     if (holdsSends) await Completer<void>().future;
     return super.send(
@@ -320,6 +321,7 @@ class HoldsChanges extends FakeBackend {
       images: images,
       keepsDraft: keepsDraft,
       chips: chips,
+      sendId: sendId,
     );
   }
 }

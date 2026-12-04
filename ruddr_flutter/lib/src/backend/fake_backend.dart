@@ -292,6 +292,23 @@ class FakeBackend implements Backend {
   /// What was sent, in order, as the app sent it.
   final sent = <(ChatId, String)>[];
 
+  /// The ids of the sends the server typed (S301), which it types once.
+  final _sentIds = <String>{};
+
+  /// What became of each send by its id, as the server keeps it (S307):
+  /// typed as the item it became, saved, or refused; one it holds none of
+  /// it never got. A test sets one as a server would come to know it.
+  final fates = <String, SendFate>{};
+
+  /// The sends whose fate was asked, by their ids, in order.
+  final fatesAsked = <String>[];
+
+  @override
+  Future<SendFate> sendFate(ChatId chat, String sendId) async {
+    fatesAsked.add(sendId);
+    return fates[sendId] ?? const SendUnknown();
+  }
+
   /// The chips each of your words carried, in order, each with where it
   /// went: a chat, a launch's new chat or a thread start's chat by its
   /// [ChatId], a thread by its [ChatThreadId], a page by its [PageId]
@@ -1257,11 +1274,17 @@ class FakeBackend implements Backend {
     String text, {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
+    String? sendId,
   }) async {
+    // Typed once for its id, as the server types it (S301).
+    if (_sentIds.contains(sendId)) {
+      return _threadOf(thread) ?? (throw Refused('no thread $thread'));
+    }
     threadWrites.add((thread, text));
     if (chips.isNotEmpty) chipsSent.add((thread, chips));
     if (threadRefusal case final reason?) throw Refused(reason);
     final row = _threadOf(thread) ?? (throw Refused('no thread $thread'));
+    if (sendId != null) _sentIds.add(sendId);
     text = _inAgentsForm(row.chat, text, chips);
     final now = _clock.now();
     final written = ChatThread(
@@ -1283,12 +1306,10 @@ class FakeBackend implements Backend {
     );
     tellThread(written);
     final yours = threadItemsOf(thread).whereType<YourMessage>().length;
+    final item = 'thread:${thread.value}:y${yours + 1}';
+    if (sendId != null) fates[sendId] = SendTyped(item);
     writeToThread(thread, [
-      YourMessage(
-        id: 'thread:${thread.value}:y${yours + 1}',
-        at: now,
-        text: text,
-      ),
+      YourMessage(id: item, at: now, text: text, sendId: sendId),
     ]);
     return written;
   }
@@ -1784,7 +1805,10 @@ class FakeBackend implements Backend {
     List<YourImage> images = const [],
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
+    String? sendId,
   }) async {
+    // A send of an id sent before types nothing, as the server's (S301).
+    if (_sentIds.contains(sendId)) return;
     if (chips.isNotEmpty) chipsSent.add((chat, chips));
     // Yours that starts with a command its agent's terminal keeps never
     // reaches it, as the server refuses it (shortcuts/p2 A).
@@ -1805,6 +1829,7 @@ class FakeBackend implements Backend {
       }
     }
     sent.add((chat, text));
+    if (sendId != null) _sentIds.add(sendId);
     // The thread has it as its agent got it, each chip in its own form.
     text = _inAgentsForm(chat, text, chips);
     final kept = _keepImages(chat, images);
@@ -1830,6 +1855,7 @@ class FakeBackend implements Backend {
             _starting.contains(chat) ||
             named != null ||
             waiting)) {
+      if (sendId != null) fates[sendId] = const SendSaved();
       write(chat, [
         YourMessage(
           id: 'held:${_made++}',
@@ -1839,6 +1865,7 @@ class FakeBackend implements Backend {
           queued: true,
           held: true,
           heldFor: named?.id,
+          sendId: sendId,
         ),
       ]);
       if (named != null) {
@@ -1850,13 +1877,16 @@ class FakeBackend implements Backend {
     }
     // Queued behind a turn its agent is at, as its machine tells it.
     final working = _chats.any((each) => each.id == chat && each.atWork);
+    final item = working ? 'live:q:${_made++}' : 'm:${_made++}';
+    if (sendId != null) fates[sendId] = SendTyped(item);
     write(chat, [
       YourMessage(
-        id: working ? 'live:q:${_made++}' : 'm:${_made++}',
+        id: item,
         at: _clock.now(),
         text: text,
         images: kept,
         queued: working,
+        sendId: sendId,
       ),
     ]);
   }
@@ -7234,6 +7264,10 @@ class FakeBackend implements Backend {
 
   /// The server heard again.
   void reachServer() => reach.answered(_lost);
+
+  /// The server says it's restarting, as it stops (S301): then, as its
+  /// streams drop, [loseServer], and once it's back, [reachServer].
+  void announceRestart() => reach.restarting();
 
   /// Where the disk goes, as the server measured it last: none until it
   /// has, as before its first walk.

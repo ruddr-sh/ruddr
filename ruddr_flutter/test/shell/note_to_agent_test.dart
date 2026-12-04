@@ -8,9 +8,11 @@ import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/model/shortcuts.dart';
 import 'package:ruddr_flutter/src/shell/mentions.dart';
+import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/shell/send_note.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/toast.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 
 import '../support/app.dart';
 import '../support/captures.dart';
@@ -138,6 +140,7 @@ class AnswersLater extends FakeBackend {
     List<YourImage> images = const [],
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
+    String? sendId,
   }) async {
     final answer = Completer<void>();
     _answers.add(answer);
@@ -148,6 +151,7 @@ class AnswersLater extends FakeBackend {
       images: images,
       keepsDraft: keepsDraft,
       chips: chips,
+      sendId: sendId,
     );
   }
 
@@ -157,6 +161,55 @@ class AnswersLater extends FakeBackend {
   /// The server refuses the message, the [nth] sent, with [error].
   void refuse(Object error, [int nth = 0]) =>
       _answers[nth].completeError(error);
+}
+
+/// A backend whose server loses its answer to the first message sent, on
+/// its way back, as to a restart, having typed it when it [typesIt], else
+/// never having got it (S301); it types each send's id once, as the server
+/// does, and keeps the id each send carried.
+class LosesFirstAnswer extends FakeBackend {
+  LosesFirstAnswer({required this.typesIt, super.drafts})
+    : super(
+        chats: ChatState.atRest,
+        projects: ProjectState.projects,
+        notes: {Projects.herdr.id: NotesState.notes},
+      );
+
+  final bool typesIt;
+
+  /// The id each send carried, in order.
+  final sendIds = <String?>[];
+
+  @override
+  Future<void> send(
+    ChatId chat,
+    String text, {
+    List<YourImage> images = const [],
+    bool keepsDraft = false,
+    List<MessageChip> chips = const [],
+    String? sendId,
+  }) async {
+    sendIds.add(sendId);
+    final first = sendIds.length == 1;
+    if (!first || typesIt) {
+      await super.send(
+        chat,
+        text,
+        images: images,
+        keepsDraft: keepsDraft,
+        chips: chips,
+        sendId: sendId,
+      );
+    }
+    if (first) throw StateError('The connection closed.');
+  }
+}
+
+/// Sends the first of herdr's notes, open on its Notes, to Design pages.
+Future<void> sendFirstToDesignPages(WidgetTester tester) async {
+  await openSendTo(tester, emulator);
+  await tester.tap(rowOf('Design pages'));
+  await settle(tester);
 }
 
 /// The picture before, and the one after, of [comparing].
@@ -237,9 +290,13 @@ Future<void> sendHeld(WidgetTester tester, AnswersLater backend) async {
 }
 
 /// Opens the note [card] finds and clicks its Send to an agent, with a
-/// mouse.
-Future<void> openSendTo(WidgetTester tester, Finder card) async {
-  final mouse = await aMouse(tester);
+/// mouse: [mouse], or a new one.
+Future<void> openSendTo(
+  WidgetTester tester,
+  Finder card, {
+  TestGesture? mouse,
+}) async {
+  mouse ??= await aMouse(tester);
   await click(tester, mouse, textField(card));
   await settle(tester);
   await click(tester, mouse, sendIn(card));
@@ -520,6 +577,105 @@ void main() {
     );
   });
 
+  testWidgets(
+    "Given herdr's three notes, open on its Notes, and the first sent to Design pages, which its agent got, its answer lost on its way back, as to a restart, "
+    "when you open Search, come back to herdr's Notes, and 10 s pass, "
+    "then Design pages' agent got it once, and the note stays gone.",
+    (tester) async {
+      final backend = LosesFirstAnswer(typesIt: true);
+      await openHerdrsNotes(tester, backend);
+      await sendFirstToDesignPages(tester);
+
+      await showChat(tester, ChatState.search.id);
+      await showProject(tester, Projects.herdr.id, page: ProjectPage.notes);
+      await tester.pump(const Duration(seconds: 10));
+      await settle(tester);
+
+      expect(
+        (
+          typed: backend.sent
+              .where((each) => each.$1 == ChatState.designPages.id)
+              .length,
+          shown: titles(tester).contains(NotesState.emulator.title),
+        ),
+        (typed: 1, shown: false),
+      );
+    },
+  );
+
+  group(
+    "Given herdr's three notes, open on its Notes, and the first sent to Design pages, its answer lost on its way, the server never having got it,",
+    () {
+      late LosesFirstAnswer backend;
+
+      setUp(() => backend = LosesFirstAnswer(typesIt: false));
+
+      testWidgets('when 10 s pass and you open Design pages, '
+          'then its message there says Not sent, with Send again.', (
+        tester,
+      ) async {
+        await openHerdrsNotes(tester, backend);
+        await sendFirstToDesignPages(tester);
+
+        await tester.pump(const Duration(seconds: 10));
+        await showChat(tester, ChatState.designPages.id);
+
+        expect(find.text('Send again'), findsOneWidget);
+      });
+
+      testWidgets(
+        'when 10 s pass, you open Design pages, and press its Send again, '
+        "then its agent gets it, under the id it first went with.",
+        (tester) async {
+          await openHerdrsNotes(tester, backend);
+          await sendFirstToDesignPages(tester);
+
+          await tester.pump(const Duration(seconds: 10));
+          await showChat(tester, ChatState.designPages.id);
+          await tester.tap(find.text('Send again'));
+          await settle(tester);
+
+          expect(
+            (
+              typed: backend.sent
+                  .where((each) => each.$1 == ChatState.designPages.id)
+                  .length,
+              ids: backend.sendIds.toSet().length,
+              sends: backend.sendIds.length,
+            ),
+            (typed: 1, ids: 1, sends: 2),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given herdr's three notes, open on its Notes, Design pages holding Half a thought in its box, and the first note sent to Design pages, its answer lost on its way, the server never having got it, "
+    'when 10 s pass, you open Design pages, and press its Send again, '
+    "then Design pages' box still holds Half a thought.",
+    (tester) async {
+      final backend = LosesFirstAnswer(
+        typesIt: false,
+        drafts: {
+          ChatState.designPages.id: const ChatDraft(
+            text: 'Half a thought',
+            version: 3,
+          ),
+        },
+      );
+      await openHerdrsNotes(tester, backend);
+      await sendFirstToDesignPages(tester);
+
+      await tester.pump(const Duration(seconds: 10));
+      await showChat(tester, ChatState.designPages.id);
+      await tester.tap(find.text('Send again'));
+      await settle(tester);
+
+      expect(backend.draftOf(ChatState.designPages.id)?.text, 'Half a thought');
+    },
+  );
+
   group("Given herdr's three notes, open on its Notes, "
       'the first sent to Design pages, the server holding its answer,', () {
     testWidgets('when the server refuses it, '
@@ -528,7 +684,7 @@ void main() {
     ) async {
       final backend = AnswersLater();
       await sendHeld(tester, backend);
-      final refusal = StateError('The agent refused it.');
+      const refusal = Refused('The agent refused it.');
 
       final reported = await reportedWhile(() async {
         backend.refuse(refusal);
@@ -547,7 +703,7 @@ void main() {
       await sendHeld(tester, backend);
       await tester.pump(toastStays);
       await settle(tester);
-      final refusal = StateError('The agent refused it.');
+      const refusal = Refused('The agent refused it.');
 
       final reported = await reportedWhile(() async {
         backend.refuse(refusal);
@@ -557,6 +713,30 @@ void main() {
       expect(titles(tester), contains(NotesState.emulator.title));
       expect(reported, [refusal]);
     });
+
+    testWidgets(
+      'when its toast goes and its answer is then lost on its way, as the server restarts, '
+      'then the note stays gone, with nothing reported, as its message waits on its way in Design pages.',
+      (tester) async {
+        final backend = AnswersLater();
+        await sendHeld(tester, backend);
+        await tester.pump(toastStays);
+        await settle(tester);
+
+        final reported = await reportedWhile(() async {
+          backend.refuse(StateError('The connection closed.'));
+          await settle(tester);
+        });
+
+        expect(
+          (
+            shown: titles(tester).contains(NotesState.emulator.title),
+            reported: reported.length,
+          ),
+          (shown: false, reported: 0),
+        );
+      },
+    );
 
     testWidgets('when its toast goes and the server then refuses it, '
         'then the server still keeps the note.', (tester) async {
@@ -566,7 +746,7 @@ void main() {
       await settle(tester);
 
       await reportedWhile(() async {
-        backend.refuse(StateError('The agent refused it.'));
+        backend.refuse(const Refused('The agent refused it.'));
         await settle(tester);
       });
 
@@ -583,7 +763,7 @@ void main() {
       await settle(tester);
 
       await reportedWhile(() async {
-        backend.refuse(StateError('The agent refused it.'));
+        backend.refuse(const Refused('The agent refused it.'));
         await settle(tester);
       });
 
@@ -627,7 +807,7 @@ void main() {
         await tester.pump(toastStays);
         await settle(tester);
         await reportedWhile(() async {
-          backend.refuse(StateError('The agent refused it.'), 1);
+          backend.refuse(const Refused('The agent refused it.'), 1);
           await settle(tester);
         });
 

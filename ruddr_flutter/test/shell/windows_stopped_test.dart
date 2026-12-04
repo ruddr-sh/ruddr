@@ -210,6 +210,25 @@ void main() {
 
     setUp(() => backend = FakeBackend(machine: MachineDrawn.pc));
 
+    testWidgets("when the machine comes with Windows' figures stopped, "
+        'then the bar reads CPU, RAM and Disk as –, none kept from before.', (
+      tester,
+    ) async {
+      await showDesktop(tester, backend);
+
+      await tellMachine(tester, backend, MachineDrawn.stopped);
+      await tester.pump(motionLimit);
+
+      expect(
+        (
+          cpu: figureOn(tester, Glyphs.cpu),
+          ram: figureOn(tester, Glyphs.ram),
+          disk: figureOn(tester, Glyphs.disk),
+        ),
+        (cpu: '–', ram: '–', disk: '–'),
+      );
+    });
+
     testWidgets(
       "when the machine comes with Windows' figures stopped and half a change of state passes, "
       'then Start again stands on the bar partly folded in.',

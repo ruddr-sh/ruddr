@@ -15,8 +15,10 @@ import '../model/page.dart';
 import '../model/shortcuts.dart';
 import '../model/thread.dart';
 import 'chat_map_state.dart';
+import 'composer.dart';
 import 'draft_sync.dart';
 import 'chat_models.dart';
+import 'new_chat.dart';
 import 'open_chat.dart';
 import 'time.dart';
 
@@ -245,12 +247,44 @@ const _queuedFirst = Duration(seconds: 1);
 
 /// How long a message you sent waits for the first of yours with its words
 /// once the send went through, before its line says it wasn't sent (chat.md,
-/// *Your message shows as you send it*).
+/// *Your message shows as you send it*), counted only while its chat is
+/// caught up (S301; startup.md, *A message is on its way until a caught-up
+/// server confirms or refuses it*).
 const _landing = Duration(seconds: 10);
 
 /// Numbers the messages this window sends, so that each on its way is known
 /// apart, in every thread and as long as the window lasts.
 var _sent = 0;
+
+/// How long a message you sent has left to wait for its message
+/// ([_landing]), and the timer counting it down while its chat is caught
+/// up, none while it isn't.
+class _Landing {
+  _Landing(this.left);
+
+  Duration left;
+  Timer? _timer;
+  DateTime? _since;
+
+  /// Counts down from [now], calling [ended] once it ran out.
+  void run(DateTime now, VoidCallback ended) {
+    if (_timer != null) return;
+    _since = now;
+    _timer = Timer(left, ended);
+  }
+
+  /// Stops counting at [now], keeping what's left.
+  void pause(DateTime now) {
+    final since = _since;
+    _timer?.cancel();
+    _timer = null;
+    _since = null;
+    if (since != null) left -= now.difference(since);
+    if (left.isNegative) left = Duration.zero;
+  }
+
+  void cancel() => _timer?.cancel();
+}
 
 /// Whether [item] is a message of yours on its way from this window.
 bool _onItsWay(ThreadItem item) => item is YourMessage && item.sending != null;
@@ -273,6 +307,14 @@ final chatThreadItemsProvider = NotifierProvider.autoDispose
 /// What the box a reply in [thread] is written in is known by, which
 /// keeps it while the app runs.
 Object threadDraft(ChatThreadId thread) => ('thread', thread);
+
+/// What the box a message of yours in [chat] is written in is known by: in
+/// [thread], its reply's; else the chat's composer's, by the key it is
+/// drawn with ([keys]), whichever is open.
+Object? boxOf(ChatId chat, ChatThreadId? thread, Map<ChatId, Object> keys) {
+  if (thread != null) return threadDraft(thread);
+  return keys[chat] ?? chat;
+}
 
 /// What the chat's live tail brings, as its thread hears it, for each of
 /// its threads' own to take theirs from (S94): it lasts while either
@@ -441,15 +483,64 @@ class ThreadNotifier extends Notifier<Thread> {
   /// one ([_pair]).
   final _sentAlone = <String>{};
 
+  /// Yours on their way whose send the server hasn't answered as taken
+  /// (S301): still going, as one held up by a restart, or its answer lost.
+  /// The server may never have had them, so a later message's line takes
+  /// none of them as gone in with it; each waits for its own line, or its
+  /// 10 s.
+  final _unanswered = <String>{};
+
+  /// Yours on their way the server said it saved and hasn't typed yet
+  /// (S307), each asked its fate again as the server next catches up with
+  /// the chat.
+  final _saved = <String>{};
+
+  /// Whether the server is caught up with the chat, as the thread follows
+  /// it while something of yours waits on it ([_followCatchingUp]).
+  ProviderSubscription<bool>? _catchingUp;
+
+  /// Follows whether the server is caught up with the chat, from the first
+  /// message of yours that waits on it until the thread goes (S301): their
+  /// 10 s run only while it is, stopping as the server falls behind it, or
+  /// its stream drops, and going on once it's caught up again; and one the
+  /// server saved, not typed, is asked its fate again as the server catches
+  /// up once more (S307).
+  void _followCatchingUp() {
+    _catchingUp ??= ref.listen(
+      chatModelProvider(chat).select((model) => model?.caughtUp ?? false),
+      (_, caughtUp) {
+        final now = ref.read(clockProvider).now();
+        for (final MapEntry(key: id, value: landing) in [
+          ..._landings.entries,
+        ]) {
+          caughtUp
+              ? landing.run(now, () => _notLanded(id))
+              : landing.pause(now);
+        }
+        if (caughtUp) {
+          final saved = [..._saved];
+          _saved.clear();
+          saved.forEach(_askFate);
+        }
+      },
+    );
+  }
+
   /// What results answered their calls with, by the call's id, from the
   /// pages the thread took and from what the stream brought: a call's result
   /// can come before the call, on a newer page, and a take of the call can
   /// come after it.
   final _answers = <String, CliAnswer>{};
 
-  /// How long each message on its way, once its send went through, has left
-  /// to wait for its message, by id.
-  final _landings = <String, Timer>{};
+  /// How long each message on its way, once its send went through or its
+  /// answer was lost, has left to wait for its message, by id, counted
+  /// while its chat is caught up ([_caughtUp]).
+  final _landings = <String, _Landing>{};
+
+  /// Whether the server is caught up with the chat (S301;
+  /// [ChatModel.caughtUp]): its model's word, none while the store holds no
+  /// model of it, as while its first after a restart is on its way.
+  bool get _caughtUp => ref.read(chatModelProvider(chat))?.caughtUp ?? false;
 
   /// The lines of the chat's Allow?s that went, as the stream's start last
   /// brought them, by id: each takes its place among what the thread holds,
@@ -472,6 +563,9 @@ class ThreadNotifier extends Notifier<Thread> {
     _gone.clear();
     _tookTo.clear();
     _sentAlone.clear();
+    _unanswered.clear();
+    _saved.clear();
+    _catchingUp = null;
     _answers.clear();
     _lines.clear();
     final backend = ref.watch(backendProvider);
@@ -1177,27 +1271,51 @@ class ThreadNotifier extends Notifier<Thread> {
         };
       }
 
-      final waiting = [
-        for (final other in list.whereType<YourMessage>())
-          if (mayTake(other)) other,
-      ];
-      final pick = _matchOf(item.text, [
-        for (final each in waiting)
-          (
-            id: each.id,
-            text: each.text,
-            notSent: each.sending?.notSent ?? false,
-          ),
-      ]);
+      // A copy that says which send of yours it is takes that one alone,
+      // never another by its words (S307): one from a stage before its own
+      // and past the one it took, or one that went in unmatched, for its
+      // own line.
+      final byId = item.sendId;
+      bool takesById(YourMessage other) {
+        if (other.id == item.id) return false;
+        if ((other.sending?.sendId ?? other.sendId) != byId) return false;
+        if (_sentAlone.contains(other.id)) return stage == 3 && took < 0;
+        if (!waits(other)) return false;
+        final at = _stageOf(other)!;
+        return at < stage &&
+            at > took &&
+            (at != 0 || (sendable?.contains(other.id) ?? true));
+      }
+
+      final String? pick;
+      if (byId != null) {
+        pick = list.whereType<YourMessage>().where(takesById).firstOrNull?.id;
+      } else {
+        final waiting = [
+          for (final other in list.whereType<YourMessage>())
+            if (mayTake(other)) other,
+        ];
+        pick = _matchOf(item.text, [
+          for (final each in waiting)
+            (
+              id: each.id,
+              text: each.text,
+              notSent: each.sending?.notSent ?? false,
+            ),
+        ]);
+      }
       if (pick == null) continue;
       final at = list.indexWhere((each) => each.id == pick);
       final picked = list[at] as YourMessage;
-      // Every one waiting above it that it could take went in too; one
-      // already Not sent stopped waiting, and stays so, to send again.
-      for (var above = 0; above < at; above++) {
+      // Every one waiting above it that it could take by its words went in
+      // too; one already Not sent stopped waiting, and stays so, to send
+      // again; and one whose send's answer was lost may never have gone
+      // (S301). One that says which send it is took that one alone.
+      for (var above = 0; byId == null && above < at; above++) {
         if (list[above] case final YourMessage other
             when mayTake(other) &&
                 !_sentAlone.contains(other.id) &&
+                !_unanswered.contains(other.id) &&
                 !(other.sending?.notSent ?? false)) {
           list[above] = _wentIn(other, taken);
         }
@@ -1239,6 +1357,7 @@ class ThreadNotifier extends Notifier<Thread> {
       at: message.at,
       text: message.text,
       images: message.images,
+      sendId: message.sending?.sendId ?? message.sendId,
     );
   }
 
@@ -1843,18 +1962,30 @@ class ThreadNotifier extends Notifier<Thread> {
   /// [images] go with it, and it shows them on its way; and so do the
   /// [chips] you picked in it (A175), which it shows in the agent's own
   /// form, as its line comes back from the agent ([writtenFor]), and the
-  /// bubble draws them back as their chips.
+  /// bubble draws them back as their chips. One that [keepsDraft] leaves
+  /// the chat's draft as it is, as a note sent to the chat does (L153), and
+  /// its Send again does too. Its first copy takes its place by its send's
+  /// id when the copy carries one, else by its words; past its 10 s, the
+  /// server says what became of it ([_askFate]; S307).
   Future<void> send(
     String text, {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
+    bool keepsDraft = false,
   }) async {
     if (thread == null && (text.startsWith('/') || text.startsWith('!'))) {
       return ref
           .read(draftSyncProvider)
-          .send(chat, text, images: images, chips: chips);
+          .send(
+            chat,
+            text,
+            images: images,
+            chips: chips,
+            keepsDraft: keepsDraft,
+          );
     }
     final id = 'sending:${_sent++}';
+    final sendId = newSendId();
     // Behind the turn its agent is at, as its machine tells it (chat-list/
     // p2 A; A162): a command left in the background keeps none.
     final working =
@@ -1886,6 +2017,8 @@ class ThreadNotifier extends Notifier<Thread> {
         images: images,
         words: text,
         chips: chips,
+        sendId: sendId,
+        keepsDraft: keepsDraft,
       ),
     );
     _kept ??= ref.keepAlive();
@@ -1893,13 +2026,21 @@ class ThreadNotifier extends Notifier<Thread> {
       items: _place([...state.items, message], _pieces),
       arrived: {...state.arrived, if (state.loaded) id},
     );
-    await _sendOut(id, text, images, chips: chips);
+    await _sendOut(
+      id,
+      text,
+      images,
+      chips: chips,
+      sendId: sendId,
+      keepsDraft: keepsDraft,
+    );
   }
 
   /// Sends [id], a message of yours on its way that wasn't sent, again as it
-  /// was, where it is, its images too: its line goes, and the first of yours
-  /// with its words has 10 s again once the send went through. A send the
-  /// server refuses leaves none of it, and throws.
+  /// was, where it is, its images and its send's id too, which the server
+  /// types once (S301): its line goes, and the first of yours with its
+  /// words has 10 s again once the send went through. A send the server
+  /// refuses leaves none of it, and throws.
   Future<void> sendAgain(String id) async {
     final message = state.items
         .whereType<YourMessage>()
@@ -1913,32 +2054,54 @@ class ThreadNotifier extends Notifier<Thread> {
       sending.words ?? message.text,
       sending.images,
       chips: sending.chips,
+      sendId: sending.sendId,
+      keepsDraft: sending.keepsDraft,
     );
   }
 
-  /// Gives [text] and [images], the message [id] on its way, to the server:
-  /// once the send went through, the first of yours with its words has 10 s
-  /// to come, and then its line says it wasn't sent. One the server refuses
-  /// leaves the thread, and what it threw goes on.
+  /// Gives [text] and [images], the message [id] on its way, to the server,
+  /// with its [sendId]: once the send went through, or its answer was lost
+  /// on the way, as to a restart, the first of yours with its words has
+  /// 10 s to come while its chat is caught up, and then its line says it
+  /// wasn't sent (S301). One the server refuses leaves the thread, and its
+  /// refusal goes on; one whose answer was lost stays on its way, never
+  /// handed back, as the server may have typed it.
   Future<void> _sendOut(
     String id,
     String text,
     List<YourImage> images, {
     List<MessageChip> chips = const [],
+    String? sendId,
+    bool keepsDraft = false,
   }) async {
+    _unanswered.add(id);
     try {
       switch (thread) {
         // In a thread of the chat, tagged with it (S94).
         case final thread?:
           await ref
               .read(backendProvider)
-              .writeInThread(thread, text, images: images, chips: chips);
+              .writeInThread(
+                thread,
+                text,
+                images: images,
+                chips: chips,
+                sendId: sendId,
+              );
         case null:
           await ref
               .read(draftSyncProvider)
-              .send(chat, text, images: images, chips: chips);
+              .send(
+                chat,
+                text,
+                images: images,
+                chips: chips,
+                sendId: sendId,
+                keepsDraft: keepsDraft,
+              );
       }
-    } catch (_) {
+    } on Refused {
+      _unanswered.remove(id);
       if (ref.mounted) {
         state = state.copyWith(
           items: [
@@ -1948,12 +2111,100 @@ class ThreadNotifier extends Notifier<Thread> {
         );
       }
       rethrow;
+    } catch (_) {
+      // Its answer lost: it waits for its message, as one that went does.
+      return _land(id);
     }
+    _unanswered.remove(id);
+    _land(id);
+  }
+
+  /// [id], on its way, waits 10 s for its message while its chat is caught
+  /// up ([_landing]).
+  void _land(String id) {
     if (!ref.mounted || !state.items.any((item) => item.id == id)) return;
-    _landings[id] = Timer(_landing, () {
-      _landings.remove(id);
-      _restate(id, notSent: true);
-    });
+    _followCatchingUp();
+    final landing = _landings[id] = _Landing(_landing);
+    if (_caughtUp) {
+      landing.run(ref.read(clockProvider).now(), () => _notLanded(id));
+    }
+  }
+
+  /// [id]'s 10 s ran out with none of its message come, its chat caught
+  /// up: the server says what became of it ([_askFate]).
+  void _notLanded(String id) {
+    _landings.remove(id);
+    _askFate(id);
+  }
+
+  /// Asks the server what became of [id], a message of yours on its way,
+  /// by its send's id, and goes by its word (S307): typed, it waits for
+  /// the item it became, which takes its place by its id; saved, it stays
+  /// on its way, asked again as the server next catches up; refused, it
+  /// goes back to its box, the refusal in the server's words; and of one
+  /// the caught-up server holds no record, its line says it wasn't sent,
+  /// with Send again under the same id. One with no id, or an ask the
+  /// server doesn't answer, is asked again as it next catches up.
+  Future<void> _askFate(String id) async {
+    final sendId = _sendingOf(id)?.sending?.sendId;
+    if (sendId == null) return _restate(id, notSent: true);
+    final SendFate fate;
+    try {
+      fate = await ref.read(backendProvider).sendFate(chat, sendId);
+    } catch (_) {
+      if (ref.mounted) _saved.add(id);
+      return;
+    }
+    if (!ref.mounted) return;
+    final message = _sendingOf(id);
+    if (message == null || (message.sending?.notSent ?? false)) return;
+    switch (fate) {
+      case SendTyped():
+        break;
+      case SendSaved():
+        _saved.add(id);
+      case SendRefused(:final reason):
+        _backToItsBox(message, Refused(reason), StackTrace.current);
+      case SendUnknown():
+        _restate(id, notSent: true);
+    }
+  }
+
+  /// The message of yours [id] while it is on its way, none once it's
+  /// gone.
+  YourMessage? _sendingOf(String id) => state.items
+      .whereType<YourMessage>()
+      .where((item) => item.id == id && item.sending != null)
+      .firstOrNull;
+
+  /// Takes [message] out of the thread and gives its words and images back
+  /// to the box it was written in, as a refusal does, [error] reported.
+  void _backToItsBox(YourMessage message, Object error, StackTrace stack) {
+    _unanswered.remove(message.id);
+    _saved.remove(message.id);
+    _landings.remove(message.id)?.cancel();
+    state = state.copyWith(
+      items: [
+        for (final item in state.items)
+          if (item.id != message.id) item,
+      ],
+    );
+    final sending = message.sending!;
+    ref
+        .read(composerDraftsProvider.notifier)
+        .restore(
+          boxOf(chat, thread, ref.read(chatKeysProvider)),
+          sending.words ?? message.text,
+          images: sending.images,
+        );
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'ruddr',
+        context: ErrorDescription('while sending a message'),
+      ),
+    );
   }
 
   /// Says whether [id], a message of yours on its way, was [notSent].
@@ -1972,6 +2223,8 @@ class ThreadNotifier extends Notifier<Thread> {
                 images: sending.images,
                 words: sending.words,
                 chips: sending.chips,
+                sendId: sending.sendId,
+                keepsDraft: sending.keepsDraft,
               ),
             )
           else

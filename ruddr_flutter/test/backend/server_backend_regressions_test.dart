@@ -2,6 +2,7 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 
 import '../support/fake_api.dart';
 import '../support/wire_fixtures.dart';
@@ -18,6 +19,7 @@ class FailingApi extends FakeApi {
     List<wire.ChatImage> images = const [],
     bool keepsDraft = false,
     List<wire.MessageChip>? chips,
+    String? sendId,
   }) async => throw failure;
 
   @override
@@ -53,8 +55,44 @@ void main() {
 
     final sent = backend.send(const ChatId(1), 'Both widths, please.');
 
-    await expectLater(sent, throwsA(same(failure)));
+    await expectLater(
+      sent,
+      throwsA(
+        isA<Refused>().having(
+          (refused) => refused.reason,
+          'reason',
+          'Answer the card first.',
+        ),
+      ),
+    );
   });
+
+  test(
+    "Given hc's answer to a send lost on its way, typed or not, "
+    'when the app sends to its listed agent, '
+    'then the send fails with no refusal, as an answer the connection lost does.',
+    () async {
+      final failure = wire.AgentException(
+        kind: wire.AgentErrorKind.unavailable,
+        message: "hc's core closed the connection.",
+      );
+      final api = FailingApi(failure);
+      final backend = ServerBackend(api);
+      final watching = backend.watchChats().listen((_) {});
+      addTearDown(watching.cancel);
+      await pumpEventQueue();
+      await api.list(
+        wire.ChatListEvent(
+          kind: wire.ChatListEventKind.snapshot,
+          rows: [retryFixRow()],
+        ),
+      );
+
+      final sent = backend.send(const ChatId(1), 'Both widths, please.');
+
+      await expectLater(sent, throwsA(isNot(isA<Refused>())));
+    },
+  );
 
   test('Given a launch refused for a missing folder, '
       'when the first message starts the agent, '

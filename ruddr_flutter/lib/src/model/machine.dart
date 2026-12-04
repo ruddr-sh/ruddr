@@ -97,6 +97,73 @@ class Machine {
   /// Null while it runs, off Windows, and from a server before S270.
   final String? windowsStopped;
 
+  /// It as the app shows it after [last], the reading before it (S301;
+  /// startup.md, *What the server doesn't know yet is unknown, never
+  /// false*): each figure it hasn't read, null, keeps [last]'s, but those
+  /// Windows' loop reads, its system and who holds the machine too, while
+  /// [windowsStopped] says why they're none; the windows and the reading of
+  /// each vendor it has none of keep [last]'s, and so do a vendor's when it
+  /// read, how its usage stands while it hasn't read that, and a
+  /// subscription's windows it hasn't read yet. What it says of
+  /// its own state, its VM, whether hc's core answers and why Windows'
+  /// figures stopped, and which subscriptions there are, stand as given.
+  Machine over(Machine? last) {
+    if (last == null) return this;
+    final windows = windowsStopped == null;
+    T? kept<T>(T? now, T? was, {bool windowsOwn = false}) =>
+        now ?? (windowsOwn && !windows ? null : was);
+    return Machine(
+      cpu: kept(cpu, last.cpu, windowsOwn: true),
+      ramTotal: kept(ramTotal, last.ramTotal, windowsOwn: true),
+      ramUsed: kept(ramUsed, last.ramUsed, windowsOwn: true),
+      wslHolds: kept(wslHolds, last.wslHolds, windowsOwn: true),
+      diskTotal: kept(diskTotal, last.diskTotal, windowsOwn: true),
+      diskFree: kept(diskFree, last.diskFree, windowsOwn: true),
+      wslDiskHolds: kept(wslDiskHolds, last.wslDiskHolds, windowsOwn: true),
+      remaining: [
+        ...remaining,
+        for (final window in last.remaining)
+          if (!remaining.any((each) => each.vendor == window.vendor)) window,
+      ],
+      providers: [
+        for (final reading in providers)
+          switch (last.providers
+              .where((each) => each.vendor == reading.vendor)
+              .firstOrNull) {
+            final was? => ProviderReading(
+              vendor: reading.vendor,
+              readAt: reading.readAt ?? was.readAt,
+              resetsLeft: reading.resetsLeft ?? was.resetsLeft,
+              state: reading.state ?? was.state,
+              failure: reading.state == null ? was.failure : reading.failure,
+              failedAt: reading.state == null ? was.failedAt : reading.failedAt,
+            ),
+            null => reading,
+          },
+        for (final reading in last.providers)
+          if (!providers.any((each) => each.vendor == reading.vendor)) reading,
+      ],
+      subscriptions: [
+        for (final subscription in subscriptions)
+          switch (last.subscriptions
+              .where((each) => each.id == subscription.id)
+              .firstOrNull) {
+            final was? when subscription.readAt == null => subscription.readAs(
+              was,
+            ),
+            _ => subscription,
+          },
+      ],
+      host: kept(host, last.host),
+      os: kept(os, last.os, windowsOwn: true),
+      vm: vm,
+      holders: kept(holders, last.holders, windowsOwn: true),
+      wslDistro: kept(wslDistro, last.wslDistro),
+      coreAnswers: coreAnswers,
+      windowsStopped: windowsStopped,
+    );
+  }
+
   /// It with [remaining], [providers] and [subscriptions] as given, as a
   /// vendor's reading changes them alone, the distro the server runs in,
   /// [wslDistro], and whether hc's core [coreAnswers], as its start changes
@@ -261,6 +328,25 @@ class Subscription {
   /// When its windows were last read; null before any was, as for a token
   /// no chat ran on yet.
   final DateTime? readAt;
+
+  /// It with what [was], the same subscription as last read, read of it
+  /// where it has none: its windows, when, and until when it's out, as a
+  /// reading that hasn't read it yet keeps them (S301; [Machine.over]); a
+  /// limit it holds, as the server's own records keep one, stands.
+  Subscription readAs(Subscription was) => Subscription(
+    name: name,
+    id: id,
+    login: login,
+    windows: windows.isEmpty ? was.windows : windows,
+    readAt: readAt ?? was.readAt,
+    chats: chats,
+    tokenEnds: tokenEnds,
+    outUntil: outUntil ?? was.outUntil,
+    weekOutUntil: weekOutUntil ?? was.weekOutUntil,
+    startsNew: startsNew,
+    plan: plan,
+    stale: stale,
+  );
 
   /// How many chats run on it.
   final int chats;

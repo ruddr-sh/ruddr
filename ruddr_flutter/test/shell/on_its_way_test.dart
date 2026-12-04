@@ -1,7 +1,15 @@
 import 'dart:async';
 
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/chat_model.dart'
+    show
+        ChatCaughtUp,
+        ChatModelChange,
+        ChatModelsDropped,
+        ChatsListed,
+        LargestChatView;
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/model/shortcuts.dart';
 import 'package:ruddr_flutter/src/shell/live_line.dart';
@@ -27,8 +35,26 @@ import 'thread_leave_test.dart' show pieceShown;
 class Unwritten extends FakeBackend {
   Unwritten({super.chats, super.threads, super.images});
 
-  /// What the server refuses each send with from now on, if anything.
+  /// What the server refuses each send with from now on, if anything, or
+  /// what each send's answer is lost to once it was typed.
   Object? refusal;
+
+  /// What each send's answer is lost to from now on, if anything, before
+  /// the server got it: it types nothing (S301).
+  Object? unreached;
+
+  /// What the next send waits on before the server gets it, as one held up
+  /// by a restart: once it completes, the send goes on as any does; once it
+  /// fails, its answer is lost, nothing typed.
+  Completer<void>? holdNext;
+
+  /// The id each send carried (S301), in order.
+  final sendIds = <String?>[];
+
+  /// What the server typed to the agent, in order: each send it didn't
+  /// refuse, a send of an id it typed before typing nothing, as the
+  /// server's (S301).
+  final typed = <(ChatId, String)>[];
 
   @override
   Future<void> send(
@@ -37,12 +63,40 @@ class Unwritten extends FakeBackend {
     List<YourImage> images = const [],
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
+    String? sendId,
   }) async {
     sent.add((chat, text));
+    final again = sendId != null && sendIds.contains(sendId);
+    sendIds.add(sendId);
     if (chips.isNotEmpty) chipsSent.add((chat, chips));
-    if (refusal case final refusal?) throw refusal;
+    if (holdNext case final hold?) {
+      holdNext = null;
+      await hold.future;
+    }
+    if (unreached case final lost?) throw lost;
+    if (refusal case final Refused refused) throw refused;
+    if (!again) typed.add((chat, text));
+    if (refusal case final lost?) throw lost;
   }
 }
+
+/// [Unwritten] whose models' stream lists Search, then drops before its
+/// model comes, as a restart cuts it short (S301), the server never
+/// saying it caught up with it.
+class ModelsCutShort extends Unwritten {
+  ModelsCutShort({super.chats, super.threads});
+
+  @override
+  Stream<ChatModelChange> watchModels({LargestChatView? view}) =>
+      Stream.fromIterable([
+        ChatsListed([ChatState.search.id]),
+        const ChatModelsDropped(),
+      ]);
+}
+
+/// An answer lost on its way back, as to a server's restart: no refusal,
+/// the server may have typed what it answers.
+final lostAnswer = StateError('The connection closed.');
 
 /// A backend whose server answers each send once the test does, through
 /// [answerSend], and whose agent's transcript writes nothing of it.
@@ -58,6 +112,7 @@ class SlowToAnswer extends FakeBackend {
     List<YourImage> images = const [],
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
+    String? sendId,
   }) {
     sent.add((chat, text));
     final answer = Completer<void>();
@@ -103,14 +158,20 @@ Future<void> land(
 }
 
 /// Your message [text], as its chat's transcript records it at 14:31: taken,
-/// or [queued] while the agent works.
-YourMessage recorded(String id, String text, {bool queued = false}) =>
-    YourMessage(
-      id: id,
-      at: DateTime(2026, 11, 6, 14, 31),
-      text: text,
-      queued: queued,
-    );
+/// or [queued] while the agent works; as the send [sendId] when the server
+/// says which send it is (S307).
+YourMessage recorded(
+  String id,
+  String text, {
+  bool queued = false,
+  String? sendId,
+}) => YourMessage(
+  id: id,
+  at: DateTime(2026, 11, 6, 14, 31),
+  text: text,
+  queued: queued,
+  sendId: sendId,
+);
 
 /// What the line under a message of yours that wasn't sent says, before
 /// its Send again.
@@ -341,7 +402,7 @@ void main() {
     testWidgets('when you send a message and the server refuses it, '
         'then your message starts folding away.', (tester) async {
       const words = 'B it is.';
-      final refusal = StateError('The server is down.');
+      const refusal = Refused('The server is down.');
       final backend = SlowToAnswer(
         chats: ChatState.atRest,
         threads: {ChatState.search.id: ChatState.searchThread},
@@ -362,7 +423,7 @@ void main() {
     testWidgets('when you send a message and the server refuses it, '
         'then no bubble of it stays.', (tester) async {
       const words = 'B it is.';
-      final refusal = StateError('The server is down.');
+      const refusal = Refused('The server is down.');
       final backend = SlowToAnswer(
         chats: ChatState.atRest,
         threads: {ChatState.search.id: ChatState.searchThread},
@@ -836,7 +897,7 @@ void main() {
       testWidgets('when you press Send again and the server refuses it, '
           'then its words come back to the composer.', (tester) async {
         const words = 'B it is.';
-        final refusal = StateError('The server is down.');
+        const refusal = Refused('The server is down.');
         final backend = Unwritten(
           chats: ChatState.atRest,
           threads: {ChatState.search.id: ChatState.searchThread},
@@ -858,7 +919,7 @@ void main() {
       testWidgets('when you press Send again and the server refuses it, '
           'then no bubble of it stays.', (tester) async {
         const words = 'B it is.';
-        final refusal = StateError('The server is down.');
+        const refusal = Refused('The server is down.');
         final backend = Unwritten(
           chats: ChatState.atRest,
           threads: {ChatState.search.id: ChatState.searchThread},
@@ -1109,6 +1170,485 @@ void main() {
         ('First.\n\nSecond.', true),
         ('First.\nSecond.', null),
       ]);
+    },
+  );
+
+  group(
+    "Given Search open with its agent done, and the server not caught up with it, as while it restarts,",
+    () {
+      late Unwritten backend;
+
+      setUp(
+        () => backend = Unwritten(
+          chats: ChatState.atRest,
+          threads: {ChatState.search.id: ChatState.searchThread},
+        ),
+      );
+
+      /// Opens Search on [backend], then tells the window the server isn't
+      /// caught up with it.
+      Future<void> openBehind(WidgetTester tester) async {
+        await open(tester, backend, ChatState.search.id);
+        backend.tellModels(ChatCaughtUp(ChatState.search.id, caughtUp: false));
+        await deliver(tester);
+      }
+
+      testWidgets('when you send a message and 10 s pass, '
+          'then nothing is said under it.', (tester) async {
+        const words = 'B it is.';
+        await openBehind(tester);
+
+        await send(tester, words);
+        await tester.pump(const Duration(seconds: 10));
+        await tester.pump(motionLimit);
+
+        expect(underBubble(tester, words), 0);
+      });
+
+      testWidgets(
+        'when you send a message, 10 s pass, the server then catches up with Search, and 10 s more pass, '
+        'then its line says Not sent and Send again.',
+        (tester) async {
+          const words = 'B it is.';
+          await openBehind(tester);
+
+          await send(tester, words);
+          await tester.pump(const Duration(seconds: 10));
+          backend.tellModels(ChatCaughtUp(ChatState.search.id, caughtUp: true));
+          await deliver(tester);
+          await tester.pump(const Duration(seconds: 10));
+          await tester.pump(motionLimit);
+
+          expect(notSent, findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'when you send a message, its answer lost on the way after the server typed it, and 10 s pass, '
+        'then it stays on its way in the thread, with nothing said under it, and the composer stays empty.',
+        (tester) async {
+          const words = 'B it is.';
+          await openBehind(tester);
+          backend.refusal = lostAnswer;
+
+          await send(tester, words);
+          await tester.pump(const Duration(seconds: 10));
+          await tester.pump(motionLimit);
+
+          expect(
+            (
+              shown: queue.inThread(words).evaluate().length,
+              under: underBubble(tester, words),
+              box: written(tester),
+            ),
+            (shown: 1, under: 0.0, box: ''),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you send a message, its answer lost on the way after the server typed it, the server then catches up with Search, 10 s pass with no copy of it come, the server saying it typed it, and the transcript then records it as that send, '
+        'then it shows once, with nothing said under it, the server typing it once.',
+        (tester) async {
+          const words = 'B it is.';
+          await openBehind(tester);
+          backend.refusal = lostAnswer;
+          await send(tester, words);
+          final sendId = backend.sendIds.single!;
+          backend.fates[sendId] = const SendTyped('m1');
+          backend.tellModels(ChatCaughtUp(ChatState.search.id, caughtUp: true));
+          await deliver(tester);
+
+          await tester.pump(const Duration(seconds: 10));
+          await tester.pump(motionLimit);
+          await land(
+            tester,
+            backend,
+            ChatState.search.id,
+            recorded('m1', words, sendId: sendId),
+          );
+          await tester.pump(motionLimit);
+
+          expect(
+            (
+              shown: queue.inThread(words).evaluate().length,
+              under: underBubble(tester, words),
+              typed: backend.typed.map((each) => each.$2).join(' | '),
+            ),
+            (shown: 1, under: 0.0, typed: words),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you send a message the server never gets, its answer lost, the server then catches up with Search, you send another that the transcript records, and 10 s pass, '
+        'then the first says Not sent, with Send again, and the second shows sent.',
+        (tester) async {
+          const first = 'First request misses the server.';
+          const second = 'Second request reaches the agent.';
+          await openBehind(tester);
+          backend.unreached = lostAnswer;
+          await send(tester, first);
+          backend.unreached = null;
+          backend.tellModels(ChatCaughtUp(ChatState.search.id, caughtUp: true));
+          await deliver(tester);
+
+          await send(tester, second);
+          await land(
+            tester,
+            backend,
+            ChatState.search.id,
+            recorded('m1', second),
+          );
+          await tester.pump(const Duration(seconds: 10));
+          await tester.pump(motionLimit);
+
+          expect(
+            [
+              for (final (text, notSent) in yoursIn(
+                tester,
+                ChatState.search.id,
+              ))
+                if (text == first || text == second) '$text Not sent: $notSent',
+              'Send again: ${find.text('Send again').evaluate().length}',
+              'Typed: ${backend.typed.map((each) => each.$2).join(' | ')}',
+            ],
+            [
+              '$first Not sent: true',
+              '$second Not sent: null',
+              'Send again: 1',
+              'Typed: $second',
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        'when you send a message the server is slow to get, as a restart holds it up, the server then catches up with Search, you send another that the transcript records, the first\'s answer is then lost, nothing typed, and 10 s pass, '
+        'then the first says Not sent, with Send again, and the second shows sent.',
+        (tester) async {
+          const first = 'First request is held up.';
+          const second = 'Second request reaches the agent.';
+          final held = Completer<void>();
+          await openBehind(tester);
+          backend.holdNext = held;
+          await send(tester, first);
+          backend.tellModels(ChatCaughtUp(ChatState.search.id, caughtUp: true));
+          await deliver(tester);
+
+          await send(tester, second);
+          await land(
+            tester,
+            backend,
+            ChatState.search.id,
+            recorded('m1', second),
+          );
+          held.completeError(lostAnswer);
+          await tester.pump(const Duration(seconds: 10));
+          await tester.pump(motionLimit);
+
+          expect(
+            [
+              for (final (text, notSent) in yoursIn(
+                tester,
+                ChatState.search.id,
+              ))
+                if (text == first || text == second) '$text Not sent: $notSent',
+              'Send again: ${find.text('Send again').evaluate().length}',
+              'Typed: ${backend.typed.map((each) => each.$2).join(' | ')}',
+            ],
+            [
+              '$first Not sent: true',
+              '$second Not sent: null',
+              'Send again: 1',
+              'Typed: $second',
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Search open with its agent done, the models' stream listing it and dropping before its model came, as a restart cuts it short, "
+    'when you send a message, its answer lost on the way, and 10 s pass, '
+    'then nothing is said under it, with no Send again.',
+    (tester) async {
+      const words = 'B it is.';
+      final backend = ModelsCutShort(
+        chats: ChatState.atRest,
+        threads: {ChatState.search.id: ChatState.searchThread},
+      )..refusal = lostAnswer;
+      await open(tester, backend, ChatState.search.id);
+
+      await send(tester, words);
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump(motionLimit);
+
+      expect(
+        (
+          under: underBubble(tester, words),
+          again: find.text('Send again').evaluate().length,
+        ),
+        (under: 0.0, again: 0),
+      );
+    },
+  );
+
+  group(
+    'Given Search open with its agent done, and its answers lost on their way back, as to a restart,',
+    () {
+      late Unwritten backend;
+
+      setUp(
+        () => backend = Unwritten(
+          chats: ChatState.atRest,
+          threads: {ChatState.search.id: ChatState.searchThread},
+        )..refusal = lostAnswer,
+      );
+
+      testWidgets(
+        'when you send a message, '
+        'then it stays on its way in the thread, and the composer stays empty.',
+        (tester) async {
+          const words = 'B it is.';
+          await open(tester, backend, ChatState.search.id);
+
+          await send(tester, words);
+          await tester.pump(motionLimit);
+
+          expect(
+            (
+              shown: queue.inThread(words).evaluate().length,
+              box: written(tester),
+            ),
+            (shown: 1, box: ''),
+          );
+        },
+      );
+
+      testWidgets('when you send a message and 9 s pass, '
+          'then nothing is said under it, with no Send again.', (tester) async {
+        const words = 'B it is.';
+        await open(tester, backend, ChatState.search.id);
+
+        await send(tester, words);
+        await tester.pump(const Duration(seconds: 9));
+        await tester.pump(motionLimit);
+
+        expect(
+          (
+            under: underBubble(tester, words),
+            again: find.text('Send again').evaluate().length,
+          ),
+          (under: 0.0, again: 0),
+        );
+      });
+
+      testWidgets(
+        'when you send a message, 10 s pass, and Send again is pressed, '
+        'then the server is sent it again with the id it first went with.',
+        (tester) async {
+          const words = 'B it is.';
+          await open(tester, backend, ChatState.search.id);
+          await send(tester, words);
+          await tester.pump(const Duration(seconds: 10));
+          await tester.pump(motionLimit);
+
+          await tester.tap(find.text('Send again'));
+          await tester.pump();
+
+          expect(
+            (
+              ids: backend.sendIds.length,
+              same: backend.sendIds.toSet().length,
+              given: backend.sendIds.first != null,
+            ),
+            (ids: 2, same: 1, given: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you send a message and 10 s pass, the server saying it typed it, '
+        'then nothing is said under it, with no Send again.',
+        (tester) async {
+          const words = 'B it is.';
+          await open(tester, backend, ChatState.search.id);
+          await send(tester, words);
+          backend.fates[backend.sendIds.single!] = const SendTyped('m1');
+
+          await tester.pump(const Duration(seconds: 10));
+          await tester.pump(motionLimit);
+
+          expect(
+            (
+              under: underBubble(tester, words),
+              again: find.text('Send again').evaluate().length,
+            ),
+            (under: 0.0, again: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you send a message and 10 s pass, the server saying it saved it, not typed yet, '
+        'then nothing is said under it, with no Send again.',
+        (tester) async {
+          const words = 'B it is.';
+          await open(tester, backend, ChatState.search.id);
+          await send(tester, words);
+          backend.fates[backend.sendIds.single!] = const SendSaved();
+
+          await tester.pump(const Duration(seconds: 10));
+          await tester.pump(motionLimit);
+
+          expect(
+            (
+              under: underBubble(tester, words),
+              again: find.text('Send again').evaluate().length,
+            ),
+            (under: 0.0, again: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you send a message, 10 s pass, the server saying it saved it, and the server then falls behind Search and catches up again, holding no record of it then, '
+        'then its line says Not sent and Send again.',
+        (tester) async {
+          const words = 'B it is.';
+          await open(tester, backend, ChatState.search.id);
+          await send(tester, words);
+          final sendId = backend.sendIds.single!;
+          backend.fates[sendId] = const SendSaved();
+          await tester.pump(const Duration(seconds: 10));
+          await tester.pump(motionLimit);
+
+          backend.fates.remove(sendId);
+          backend.tellModels(
+            ChatCaughtUp(ChatState.search.id, caughtUp: false),
+          );
+          await deliver(tester);
+          backend.tellModels(ChatCaughtUp(ChatState.search.id, caughtUp: true));
+          await deliver(tester);
+          await tester.pump(motionLimit);
+
+          expect(notSent, findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        "when you send a message and 10 s pass, the server saying it refused it, 'Answer the card first.', "
+        'then it leaves the thread, its words back in the composer, and the refusal is reported in its words.',
+        (tester) async {
+          const words = 'B it is.';
+          await open(tester, backend, ChatState.search.id);
+          await send(tester, words);
+          backend.fates[backend.sendIds.single!] = const SendRefused(
+            'Answer the card first.',
+          );
+
+          await tester.pump(const Duration(seconds: 10));
+          await tester.pump(motionLimit);
+          final reported = tester.takeException();
+
+          expect(
+            (
+              shown: queue.inThread(words).evaluate().length,
+              box: written(tester),
+              reported: reported is Refused ? reported.reason : reported,
+            ),
+            (shown: 0, box: words, reported: 'Answer the card first.'),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you send a message and 10 s pass, the server holding no record of it, '
+        'then its line says Not sent and Send again.',
+        (tester) async {
+          const words = 'B it is.';
+          await open(tester, backend, ChatState.search.id);
+          await send(tester, words);
+
+          await tester.pump(const Duration(seconds: 10));
+          await tester.pump(motionLimit);
+
+          expect(notSent, findsOneWidget);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Search open with its agent done, and your message B it is. on its way, its send answered,',
+    () {
+      late Unwritten backend;
+
+      setUp(
+        () => backend = Unwritten(
+          chats: ChatState.atRest,
+          threads: {ChatState.search.id: ChatState.searchThread},
+        ),
+      );
+
+      testWidgets(
+        "when its copy comes as its send, in other words, 'B, it is!', "
+        'then that copy takes its place.',
+        (tester) async {
+          await open(tester, backend, ChatState.search.id);
+          await send(tester, 'B it is.');
+
+          await land(
+            tester,
+            backend,
+            ChatState.search.id,
+            recorded('m1', 'B, it is!', sendId: backend.sendIds.single),
+          );
+          await tester.pump(motionLimit);
+
+          expect(
+            [
+              for (final (text, notSent) in yoursIn(
+                tester,
+                ChatState.search.id,
+              ))
+                if (text == 'B it is.' || text == 'B, it is!')
+                  '$text Not sent: $notSent',
+            ],
+            ['B, it is! Not sent: null'],
+          );
+        },
+      );
+
+      testWidgets(
+        "when a copy with its very words comes as another send, as another window's, "
+        'then yours stays on its way beside it.',
+        (tester) async {
+          await open(tester, backend, ChatState.search.id);
+          await send(tester, 'B it is.');
+
+          await land(
+            tester,
+            backend,
+            ChatState.search.id,
+            recorded('m1', 'B it is.', sendId: 'another-window-0'),
+          );
+          await tester.pump(motionLimit);
+
+          expect(
+            [
+              for (final (text, notSent) in yoursIn(
+                tester,
+                ChatState.search.id,
+              ))
+                if (text == 'B it is.') 'Not sent: $notSent',
+            ]..sort(),
+            ['Not sent: false', 'Not sent: null'],
+          );
+        },
+      );
     },
   );
 }

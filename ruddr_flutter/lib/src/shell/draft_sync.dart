@@ -17,6 +17,21 @@ import 'new_chat.dart';
 /// the server (chat.md, *Your draft follows you*).
 const draftPause = Duration(seconds: 1);
 
+/// This window's own part of each send's id (S301), so that no two sends of
+/// any window, device or start share one.
+final _window = [
+  for (var at = 0; at < 4; at++)
+    math.Random.secure().nextInt(1 << 32).toRadixString(36),
+].join();
+
+/// How many sends' ids this window made.
+var _sendIds = 0;
+
+/// A new id for a message you send (S301; startup.md, *A message is on its
+/// way until a caught-up server confirms or refuses it*), which the server
+/// types once: a send of it again, as Send again's, types nothing more.
+String newSendId() => '$_window-${_sendIds++}';
+
 /// What you're writing in each chat, kept on the server for every device
 /// (SPEC §6), and the order this device's writes and sends to each chat go
 /// in: a send after the writes before it, a write after everything before
@@ -70,13 +85,14 @@ class DraftSync {
   /// wrote to it before has gone, so that the clear the send makes lands
   /// after the write before it, and the next write after the clear. One
   /// that [keepsDraft], as a note sent from Notes (L153), leaves the chat's
-  /// draft as it is.
+  /// draft as it is. With its [sendId], it's typed once ([Backend.send]).
   Future<void> send(
     ChatId chat,
     String text, {
     List<YourImage> images = const [],
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
+    String? sendId,
   }) {
     final backend = _ref.read(backendProvider);
     final key = keyOf(chat);
@@ -90,6 +106,7 @@ class DraftSync {
         images: images,
         keepsDraft: keepsDraft,
         chips: chips,
+        sendId: sendId,
       ),
     );
   }

@@ -633,6 +633,41 @@ void main() {
         expect(footSays(tester), "Starting hc's core…");
       },
     );
+
+    testWidgets(
+      "when the server is lost and comes back, and its machine's next reading doesn't know yet whether hc's core answers, "
+      'then the foot says nothing of the core.',
+      (tester) async {
+        await showDesktop(tester, backend);
+        await loseServer(tester, backend);
+        await reachServer(tester, backend);
+
+        await tellMachine(tester, backend, MachinePage.drawn);
+        await tester.pump(const Duration(milliseconds: 600));
+
+        expect(footSays(tester), isNull);
+      },
+    );
+
+    testWidgets(
+      "when the server is lost and comes back, its machine's next reading not knowing yet whether hc's core answers, the one after saying it doesn't, and 600 ms pass, "
+      "then the foot says Starting hc's core…, as the server starts it.",
+      (tester) async {
+        await showDesktop(tester, backend);
+        await loseServer(tester, backend);
+        await reachServer(tester, backend);
+
+        await tellMachine(tester, backend, MachinePage.drawn);
+        await tellMachine(
+          tester,
+          backend,
+          MachinePage.drawn.copyWith(coreAnswers: false),
+        );
+        await tester.pump(const Duration(milliseconds: 600));
+
+        expect(footSays(tester), "Starting hc's core…");
+      },
+    );
   });
 
   testWidgets(

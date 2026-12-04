@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/model/shortcuts.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 
 import '../support/app.dart';
 import '../support/captures.dart';
@@ -53,7 +54,7 @@ Future<void> shiftEnter(WidgetTester tester) async {
   await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
 }
 
-/// A backend whose sends fail, as a server that is down does.
+/// A backend whose server refuses each send.
 class FailingSends extends FakeBackend {
   FailingSends({super.chats});
 
@@ -64,7 +65,8 @@ class FailingSends extends FakeBackend {
     List<YourImage> images = const [],
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
-  }) async => throw StateError('The server is down.');
+    String? sendId,
+  }) async => throw const Refused('The server is down.');
 }
 
 void main() {
@@ -235,7 +237,7 @@ void main() {
     });
   });
 
-  group('Given a server that fails to send and Search open,', () {
+  group('Given a server that refuses each send and Search open,', () {
     testWidgets('when you send what you wrote, '
         'then it comes back to the field.', (tester) async {
       await pumpApp(tester, backend: FailingSends(chats: ChatState.atRest));
@@ -246,12 +248,12 @@ void main() {
       await tester.pump();
       final reported = tester.takeException();
 
-      expect(reported, isA<StateError>());
+      expect(reported, isA<Refused>());
       expect(written(tester), 'B it is.');
     });
 
     testWidgets('when you send what you wrote, '
-        'then the failure is reported.', (tester) async {
+        'then the refusal is reported.', (tester) async {
       await pumpApp(tester, backend: FailingSends(chats: ChatState.atRest));
       await showChat(tester, ChatState.search.id);
 
@@ -260,7 +262,7 @@ void main() {
       await tester.pump();
       final reported = tester.takeException();
 
-      expect(reported, isA<StateError>());
+      expect(reported, isA<Refused>());
     });
   });
 

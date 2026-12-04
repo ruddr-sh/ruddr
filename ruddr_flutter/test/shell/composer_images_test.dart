@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
@@ -234,7 +235,7 @@ void main() {
       await tester.pump();
       final reported = tester.takeException();
 
-      expect(reported, isA<StateError>());
+      expect(reported, isA<Refused>());
       expect(
         imageOf(screen, within: chipOf('pasted-1432.png')),
         findsOneWidget,

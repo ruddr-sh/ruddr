@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart' as time;
 import 'package:flutter/foundation.dart';
 
@@ -33,13 +35,24 @@ class ServerReach {
 /// failed to open again too, with no stream hearing the server since it
 /// dropped, since that drop; and reached again as soon as any stream hears
 /// the server, when every stream still waiting to open again opens at once.
-/// [tryNow] cuts every stream's wait short. It tells time by its own
-/// clock, when given one, else by the zone's.
+/// [tryNow] cuts every stream's wait short. A stop the server said it
+/// makes, as it restarts, is no loss for [restartWithin] ([restarting]).
+/// It tells time by its own clock, when given one, else by the zone's.
 class Reach extends ValueNotifier<ServerReach> {
   Reach({this.clock}) : super(const ServerReach.reached());
 
+  /// How long a restart the server said it makes may keep it away before
+  /// it's lost, as a stop it didn't say is (startup.md, *A planned stop
+  /// says so*).
+  static const restartWithin = Duration(seconds: 60);
+
   /// What it tells time by; null for the zone's clock.
   final time.Clock? clock;
+
+  /// When the server last said it's restarting, until a stream that
+  /// dropped since hears it again; and the end of its time.
+  DateTime? _restarting;
+  Timer? _restartEnds;
 
   DateTime get _now => (clock ?? time.clock).now();
 
@@ -81,11 +94,34 @@ class Reach extends ValueNotifier<ServerReach> {
   /// what a watch a server from before it ended opens again by.
   final heardAgain = ValueNotifier(0);
 
+  /// The server said it's restarting, as it stops (S301): its streams'
+  /// drops say nothing for [restartWithin], the app keeping all it shows;
+  /// past it, the server still away, it's lost since they dropped, as for
+  /// a stop it didn't say.
+  void restarting() {
+    _restarting = _now;
+    _restartEnds?.cancel();
+    _restartEnds = Timer(restartWithin, () {
+      _restartEnds = null;
+      _tell();
+    });
+  }
+
+  /// Whether a restart the server said it makes is in its time.
+  bool get _quiet =>
+      _restarting != null && _now.difference(_restarting!) < restartWithin;
+
   /// [stream] heard the server: it is reached, and every stream still
-  /// waiting opens again at once.
+  /// waiting opens again at once. One that dropped, hearing it again, ends
+  /// the restart it said it made.
   void answered(Object stream) {
     _heard = _now;
     final dropped = _dropped.remove(stream) != null;
+    if (dropped) {
+      _restarting = null;
+      _restartEnds?.cancel();
+      _restartEnds = null;
+    }
     _waiting.remove(stream);
     if (value.lost) {
       value = const ServerReach.reached();
@@ -96,6 +132,7 @@ class Reach extends ValueNotifier<ServerReach> {
 
   @override
   void dispose() {
+    _restartEnds?.cancel();
     heardAgain.dispose();
     super.dispose();
   }
@@ -114,9 +151,10 @@ class Reach extends ValueNotifier<ServerReach> {
   }
 
   /// Says the server is lost since the earliest drop of those that dropped,
-  /// its next try the soonest of those waiting; none while each tries.
+  /// its next try the soonest of those waiting; none while each tries, or
+  /// while a restart it said it makes is in its time.
   void _tell() {
-    if (_dropped.isEmpty) return;
+    if (_dropped.isEmpty || _quiet) return;
     final since = _dropped.values.reduce((a, b) => a.isBefore(b) ? a : b);
     final next = _waiting.isEmpty
         ? null

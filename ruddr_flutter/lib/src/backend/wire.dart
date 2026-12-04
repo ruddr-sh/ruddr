@@ -2074,7 +2074,9 @@ ThreadItem? itemOf(wire.ChatItem item) {
   return switch (item.kind) {
     // One the server keeps until its agent is ready is marked held, and
     // names the paused member its @ woke, which it waits for (SPEC §21).
-    // Its images are the chat's own it carried, by their ids (S72).
+    // Its images are the chat's own it carried, by their ids (S72), and
+    // the id it was sent with, its line typed, the send it takes the place
+    // of (S307).
     wire.ChatItemKind.userText => YourMessage(
       id: id,
       at: at,
@@ -2088,6 +2090,7 @@ ThreadItem? itemOf(wire.ChatItem item) {
         final chat? when item.held => ChatId(chat),
         _ => null,
       },
+      sendId: item.sendId,
     ),
     wire.ChatItemKind.assistantText => AgentMessage(
       id: id,
@@ -2644,6 +2647,7 @@ ChatModel chatModelOf(wire.ChatModel model) => ChatModel(
   ]),
   expiry: HistoryExpiry(model.historyExpiresAt),
   fillKey: model.turn.fillKey,
+  caughtUp: model.caughtUp ?? true,
 );
 
 /// What a run's rest's id starts with, before its first line's id (A170).

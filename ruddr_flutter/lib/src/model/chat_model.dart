@@ -26,6 +26,7 @@ class ChatModel {
     this.threads = const [],
     this.expiry,
     this.fillKey,
+    this.caughtUp = true,
   });
 
   final ChatId chat;
@@ -71,6 +72,14 @@ class ChatModel {
   /// has none to hold.
   final String? fillKey;
 
+  /// Whether the server is caught up with it (S301; startup.md, *A message
+  /// is on its way until a caught-up server confirms or refuses it*): its
+  /// live agent's tail follows its transcript, or it has none; and its
+  /// stream runs, as none is while it's dropped. While it isn't, a message
+  /// of yours waits for its copy with no clock running. A server before
+  /// S301 says nothing, which is caught up.
+  final bool caughtUp;
+
   ChatModel copyWith({
     ThreadPage? turn,
     Map<DecisionId, ChatDecision>? decisions,
@@ -80,6 +89,7 @@ class ChatModel {
     StateView? state,
     List<ChatThread>? threads,
     HistoryExpiry? expiry,
+    bool? caughtUp,
   }) => ChatModel(
     chat: chat,
     turn: turn ?? this.turn,
@@ -91,6 +101,7 @@ class ChatModel {
     threads: threads ?? this.threads,
     expiry: expiry ?? this.expiry,
     fillKey: fillKey,
+    caughtUp: caughtUp ?? this.caughtUp,
   );
 
   /// It with [turn] in place of its turn, as the turn moved on or was told
@@ -107,6 +118,7 @@ class ChatModel {
     threads: threads,
     expiry: expiry,
     fillKey: fillKey,
+    caughtUp: caughtUp,
   );
 }
 
@@ -324,6 +336,15 @@ final class ChatThreadsChanged extends ChatModelChange {
 
   final ChatId chat;
   final List<ChatThread> threads;
+}
+
+/// Whether the server is caught up with a chat changed (S301;
+/// [ChatModel.caughtUp]).
+final class ChatCaughtUp extends ChatModelChange {
+  const ChatCaughtUp(this.chat, {required this.caughtUp});
+
+  final ChatId chat;
+  final bool caughtUp;
 }
 
 /// The stream dropped, and opens again: nothing comes until its list.

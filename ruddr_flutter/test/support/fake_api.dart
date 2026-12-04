@@ -446,6 +446,20 @@ class FakeApi implements ServerApi {
     return pages[(chatId, before)] ?? wire.ChatPage(items: []);
   }
 
+  /// The id each send to a chat and write in a thread carried (S301), in
+  /// order; null for one with none.
+  final sendIds = <String?>[];
+
+  /// What the server says became of each send, by its id (S307), which
+  /// [sendFate] answers; no record of one it doesn't hold.
+  final sendFates = <String, wire.SendFate>{};
+
+  @override
+  Future<wire.SendFate> sendFate(String sendId) async {
+    calls.add(['sendFate', sendId]);
+    return sendFates[sendId] ?? wire.SendFate(kind: wire.SendFateKind.none);
+  }
+
   @override
   Future<bool> sendToChat(
     int chatId,
@@ -453,7 +467,9 @@ class FakeApi implements ServerApi {
     List<wire.ChatImage> images = const [],
     bool keepsDraft = false,
     List<wire.MessageChip>? chips,
+    String? sendId,
   }) async {
+    sendIds.add(sendId);
     calls.add([
       'sendToChat',
       chatId,
@@ -2407,7 +2423,9 @@ class FakeApi implements ServerApi {
     String text, {
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
+    String? sendId,
   }) {
+    sendIds.add(sendId);
     calls.add([
       'writeInThread',
       threadId,

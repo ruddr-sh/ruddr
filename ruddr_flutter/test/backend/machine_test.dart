@@ -1152,4 +1152,28 @@ void main() {
       );
     },
   );
+
+  test("Given the machine's stream, "
+      "when the server says it's restarting, and one of the app's streams then fails to open again, "
+      'then no reading comes of it, and the server stands reached.', () async {
+    final api = FakeApi();
+    final backend = backendOver(api);
+    addTearDown(backend.reach.dispose);
+    final machines = Heard(backend.watchMachine());
+
+    await api.tellMachine(
+      wire.MachineEvent(kind: wire.MachineEventKind.restarting),
+    );
+    backend.reach.waits(
+      Object(),
+      after: const Duration(seconds: 1),
+      again: true,
+      now: () {},
+    );
+
+    expect(
+      (readings: machines.said.length, lost: backend.reach.value.lost),
+      (readings: 0, lost: false),
+    );
+  });
 }

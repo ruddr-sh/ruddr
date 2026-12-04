@@ -91,14 +91,24 @@ abstract interface class Backend {
   /// clears the chat's draft, unless it [keepsDraft], as a note sent from
   /// Notes does (L153, L156). Its [chips], the skills, commands and files
   /// you picked in it, reach the agent in its own form (S230); one that
-  /// starts with a command its terminal keeps is [Refused].
+  /// starts with a command its terminal keeps is [Refused]. With its
+  /// [sendId], the app's id for it, it's typed once, through a restart
+  /// (S301): a send of an id sent before types nothing, and answers as the
+  /// first did.
   Future<void> send(
     ChatId chat,
     String text, {
     List<YourImage> images = const [],
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
+    String? sendId,
   });
+
+  /// What became of [chat]'s send [sendId], as the server, caught up with
+  /// the chat, says (S307): typed, as the item it became; saved, not typed
+  /// yet; refused, and why; or no record of it, which a caught-up server
+  /// says only of one it never got.
+  Future<SendFate> sendFate(ChatId chat, String sendId);
 
   /// The bytes of [chat]'s image [id], one a message of yours carried, as
   /// [YourMessage.images] names it.
@@ -1189,12 +1199,14 @@ abstract interface class Backend {
 
   /// Your [text] and its [images] in [thread], sent to its agent tagged
   /// with it, its [chips] in the agent's own form; a resolved thread opens
-  /// again. Returns the thread. One the server refuses is [Refused].
+  /// again. Returns the thread. One the server refuses is [Refused]. With
+  /// its [sendId], it's typed once, as [send]'s is.
   Future<ChatThread> writeInThread(
     ChatThreadId thread,
     String text, {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
+    String? sendId,
   });
 
   /// Resolves [thread] as you, as its agent's `ruddr thread resolve`

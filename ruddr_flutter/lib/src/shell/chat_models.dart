@@ -377,9 +377,21 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         _change(chat, (model) => model.copyWith(state: changed));
       case ChatThreadsChanged(:final chat, :final threads):
         _change(chat, (model) => model.copyWith(threads: threads));
+      case ChatCaughtUp(:final chat, :final caughtUp):
+        _change(chat, (model) => model.copyWith(caughtUp: caughtUp));
       case ChatModelsDropped():
         // A read on its way may not fit the models that come whole again.
         _fillReads.dropAll();
+        // Nothing is caught up while the stream is away, each model kept
+        // until its own comes whole again (S301).
+        if (state.values.any((model) => model.caughtUp)) {
+          state = {
+            for (final MapEntry(key: chat, value: model) in state.entries)
+              chat: _listed.contains(chat)
+                  ? model.copyWith(caughtUp: false)
+                  : model,
+          };
+        }
       case ChatFillRead():
       case ChatModelReading():
       case ChatModelFailed():

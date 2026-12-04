@@ -186,14 +186,14 @@ class StartupState extends Notifier<Startup> {
   /// The server answers again, as its streams heard it, or as its machine
   /// was read, whichever comes first. A reading of its machine since says
   /// whether hc's core answers: one that doesn't is waited for, as the
-  /// server starts it as it starts (startup/p1 B). With none yet, the steps
-  /// you started wait for the core, and any other return waits, saying
-  /// nothing, for the next reading.
+  /// server starts it as it starts (startup/p1 B). With none yet, or one
+  /// that doesn't know yet (S301), the steps you started wait for the core,
+  /// and any other return waits, saying nothing, for the next reading.
   void _reached() {
     if (_answers) return;
     _answers = true;
-    if (_readSinceLost case (:final answers)) {
-      answers == false ? _step(StartStep.core) : _idle();
+    if (_readSinceLost case (answers: final answers?)) {
+      answers ? _idle() : _step(StartStep.core);
     } else if (state is StartupOnItsWay) {
       _step(StartStep.core);
     } else {
@@ -204,14 +204,16 @@ class StartupState extends Notifier<Startup> {
   }
 
   /// A reading of the machine came, saying whether hc's core answers:
-  /// [answers] ends the wait for it, as a server that doesn't say does;
-  /// after a return that waited for it, one that doesn't answer is waited
-  /// for.
+  /// [answers] ends the wait for it; after a return that waited for it, one
+  /// that doesn't answer is waited for. One that doesn't know yet, null, as
+  /// the server's start hasn't asked its core (S301), says nothing: the
+  /// wait goes on.
   void _read(bool? answers) {
+    if (answers == null) return;
     switch (state) {
       case StartupReading():
-        answers == false ? _step(StartStep.core) : _idle();
-      case StartupOnItsWay(step: StartStep.core) when answers != false:
+        answers ? _idle() : _step(StartStep.core);
+      case StartupOnItsWay(step: StartStep.core) when answers:
         _idle();
       case StartupCoreRefused() when answers == true:
         _idle();

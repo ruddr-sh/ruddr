@@ -10,7 +10,8 @@ import 'reconnecting_test.dart' show Server;
 // the streams [reconnecting] opens tell it: lost once a stream that dropped
 // failed to open again too, since the drop, unless another heard the server
 // since; reached as soon as one hears it, the others opening again at once;
-// and Try now opens every stream waiting, at once.
+// and Try now opens every stream waiting, at once. A stop the server said
+// it makes, as it restarts, is no loss for 60 s (S301).
 
 /// The app's streams through [reconnecting] with [reach], one on each of
 /// [servers], the waits as the app's; [close] ends them, as the window does
@@ -155,6 +156,59 @@ void main() {
       await streams.close(tester);
 
       expect(lost, false);
+    },
+  );
+
+  group(
+    "Given two of the app's streams open, each on a server of its own, and the server saying it's restarting,",
+    () {
+      testWidgets(
+        'when the server goes away, and comes back 10 s later, its stream hearing it, '
+        'then the server never stood lost.',
+        (tester) async {
+          final first = Server(tester.binding.clock);
+          final second = Server(tester.binding.clock);
+          final reach = Reach(clock: tester.binding.clock);
+          final streams = Streams([first, second], reach);
+          await tester.pump();
+          reach.restarting();
+          final told = <bool>[];
+          reach.addListener(() => told.add(reach.value.lost));
+
+          first.goAway();
+          second.goAway();
+          await tester.pump(const Duration(seconds: 10));
+          first.listening = true;
+          second.listening = true;
+          reach.tryNow();
+          await tester.pump();
+          first.say(1);
+          await tester.pump();
+          await streams.close(tester);
+
+          expect(told, isNot(contains(true)));
+        },
+      );
+
+      testWidgets('when the server goes away and 60 s pass with it still away, '
+          'then the server is lost since it went.', (tester) async {
+        final servers = [
+          Server(tester.binding.clock),
+          Server(tester.binding.clock),
+        ];
+        final reach = Reach(clock: tester.binding.clock);
+        final streams = Streams(servers, reach);
+        await tester.pump();
+        reach.restarting();
+        final went = tester.binding.clock.now();
+
+        servers.forEach(goAway);
+        await tester.pump(Reach.restartWithin);
+        final since = reach.value.since;
+        await streams.close(tester);
+
+        expect(since, went);
+      });
     },
   );
 }

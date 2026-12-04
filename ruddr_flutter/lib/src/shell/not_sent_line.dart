@@ -50,9 +50,7 @@ class NotSentLine extends ConsumerWidget {
       // The composer of the chat it is in, whichever is open when it fails,
       // or the thread's box.
       final thread = this.thread;
-      final composer = thread == null
-          ? ref.read(chatKeysProvider)[chat] ?? chat
-          : threadDraft(thread);
+      final composer = boxOf(chat, thread, ref.read(chatKeysProvider));
       final notifier = thread == null
           ? ref.read(threadProvider(chat).notifier)
           : ref.read(chatThreadItemsProvider((chat, thread)).notifier);

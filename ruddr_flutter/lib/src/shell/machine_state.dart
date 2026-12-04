@@ -12,10 +12,15 @@ import 'time.dart';
 /// The machine as the server read it last (SPEC §23), the last reading
 /// standing while its stream opens again after a drop, each of its windows
 /// as it stands ([standing]). Until the first reading comes, it has no
-/// figure.
-final machineProvider = StreamProvider<Machine>(
-  (ref) => ref.watch(backendProvider).watchMachine().map(standing),
-);
+/// figure; from then on, a figure a reading hasn't read keeps the last one,
+/// as through a restart of the server (S301; [Machine.over]).
+final machineProvider = StreamProvider<Machine>((ref) {
+  Machine? last;
+  return ref
+      .watch(backendProvider)
+      .watchMachine()
+      .map((reading) => standing(last = reading.over(last)));
+});
 
 /// [machine] with the windows that stand (S286; other-agents.md, *Usage,
 /// read alike*): an agent whose account's last read failed keeps those read

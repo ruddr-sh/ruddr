@@ -392,8 +392,15 @@ final class ThreadedBackend extends FakeBackend {
     String text, {
     List<YourImage> images = const [],
     List<MessageChip> chips = const [],
+    String? sendId,
   }) async {
     if (_writing case final writing?) await writing.future;
-    return super.writeInThread(thread, text, images: images, chips: chips);
+    return super.writeInThread(
+      thread,
+      text,
+      images: images,
+      chips: chips,
+      sendId: sendId,
+    );
   }
 }

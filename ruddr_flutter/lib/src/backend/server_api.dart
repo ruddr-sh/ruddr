@@ -39,14 +39,15 @@ abstract interface class ServerApi {
   /// `chat.item(chatId, wholeAt)`: an item whole, from where it is (S154).
   Future<wire.ChatItem> item(int chatId, String wholeAt);
 
-  /// `agents.sendToChat(chatId, text, images:, keepsDraft:, chips:)`:
-  /// whether it waits for the agent.
+  /// `agents.sendToChat(chatId, text, images:, keepsDraft:, chips:,
+  /// sendId:)`: whether it waits for the agent.
   Future<bool> sendToChat(
     int chatId,
     String text, {
     List<wire.ChatImage> images = const [],
     bool keepsDraft = false,
     List<wire.MessageChip>? chips,
+    String? sendId,
   });
 
   /// `agents.watchShortcuts(chatId)` (S230): what a box in the chat lists
@@ -116,6 +117,10 @@ abstract interface class ServerApi {
 
   /// `agents.interrupt(agentId)`.
   Future<void> interrupt(String agentId);
+
+  /// `agents.sendFate(sendId)`: what became of the message sent with
+  /// [sendId] (S307).
+  Future<wire.SendFate> sendFate(String sendId);
 
   /// `agents.pullQueue(chatId)`: your queued messages that came back, their
   /// words a line apart, with their images, or null when none did.
@@ -746,12 +751,13 @@ abstract interface class ServerApi {
     List<wire.MessageChip>? chips,
   });
 
-  /// `threads.write(threadId, text, images:, chips:)`.
+  /// `threads.write(threadId, text, images:, chips:, sendId:)`.
   Future<wire.ChatThread> writeInThread(
     int threadId,
     String text, {
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
+    String? sendId,
   });
 
   /// `threads.resolve(threadId)`.
@@ -978,6 +984,7 @@ class ClientApi implements ServerApi {
     List<wire.ChatImage> images = const [],
     bool keepsDraft = false,
     List<wire.MessageChip>? chips,
+    String? sendId,
   }) => client.agents.sendToChat(
     chatId,
     text,
@@ -986,6 +993,7 @@ class ClientApi implements ServerApi {
     images: images.isEmpty ? null : images,
     keepsDraft: keepsDraft ? true : null,
     chips: chips,
+    sendId: sendId,
   );
 
   @override
@@ -1066,6 +1074,10 @@ class ClientApi implements ServerApi {
 
   @override
   Future<void> interrupt(String agentId) => client.agents.interrupt(agentId);
+
+  @override
+  Future<wire.SendFate> sendFate(String sendId) =>
+      client.agents.sendFate(sendId);
 
   @override
   Future<wire.PulledMessages?> pullQueue(int chatId) =>
@@ -1810,7 +1822,14 @@ class ClientApi implements ServerApi {
     String text, {
     List<wire.ChatImage>? images,
     List<wire.MessageChip>? chips,
-  }) => client.threads.write(threadId, text, images: images, chips: chips);
+    String? sendId,
+  }) => client.threads.write(
+    threadId,
+    text,
+    images: images,
+    chips: chips,
+    sendId: sendId,
+  );
 
   @override
   Future<wire.ChatThread> resolveThread(int threadId) =>

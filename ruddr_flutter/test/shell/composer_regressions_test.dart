@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/model/shortcuts.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 
 import 'composer_test.dart' as composer;
 import 'queue_test.dart' as queue;
@@ -25,6 +26,7 @@ class HeldSend extends FakeBackend {
     List<YourImage> images = const [],
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
+    String? sendId,
   }) {
     sent.add((chat, text));
     return result.future;
@@ -43,12 +45,12 @@ void main() {
     await queue.sendFromComposer(tester, 'B it is.');
     await tester.enterText(composer.field, 'Both widths, please.');
 
-    backend.result.completeError(StateError('Send failed'));
+    backend.result.completeError(const Refused('Send failed'));
     await tester.pump();
     final error = tester.takeException();
     final text = composer.written(tester);
 
-    expect(error, isA<StateError>());
+    expect(error, isA<Refused>());
     expect(text, contains('B it is.'));
     expect(text, contains('Both widths, please.'));
   });
@@ -62,11 +64,11 @@ void main() {
     await queue.sendFromComposer(tester, 'B it is.');
     await composer.showChat(tester, ChatState.home.id);
 
-    backend.result.completeError(StateError('Send failed'));
+    backend.result.completeError(const Refused('Send failed'));
     await tester.pump();
     final error = tester.takeException();
 
-    expect(error, anyOf(isNull, isA<StateError>()));
+    expect(error, anyOf(isNull, isA<Refused>()));
   });
 
   testWidgets(
