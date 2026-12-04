@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:ruddr_server/src/antigravity/antigravity_adapter.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/entry.dart';
@@ -168,4 +170,74 @@ void main() {
       });
     },
   );
+
+  group(
+    'Given L274\'s probe conversation of Antigravity\'s file tools, a write of notes.txt, then an edit of it,',
+    () {
+      late List<TranscriptEntry> entries;
+
+      setUpAll(() {
+        entries = [
+          for (final line in Kit.named(
+            'antigravity',
+          ).lines('transcripts/files.jsonl'))
+            const AntigravityAdapter().parse(line),
+        ];
+      });
+
+      test(
+        'when its steps are read, '
+        'then its write and its edit each lead with notes.txt, the `Path` they name, as their call\'s file.',
+        () {
+          const notes =
+              '/tmp/claude-1000/-home-someone-code-command-light/1f89bc73-0a86-4ad7-89cb-a9cdf10a0a99/scratchpad/l274probe/files-agy/notes.txt';
+
+          expect(
+            [
+              for (final entry in entries)
+                if (entry case ItemEntry(:final item, :final after))
+                  for (final each in [item, ...after])
+                    if (each.kind == ChatItemKind.toolCall)
+                      [each.toolName, ...?each.toolFiles],
+            ],
+            [
+              ['write_file', notes],
+              ['edit_file', notes],
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group('Given the probe\'s write of notes.txt, its `Path` left out,', () {
+    late String line;
+
+    setUpAll(() {
+      final step =
+          jsonDecode(
+                Kit.named('antigravity').lines('transcripts/files.jsonl')[1],
+              )
+              as Map<String, Object?>;
+      final call = (step['tool_calls']! as List).single as Map;
+      (call['args'] as Map).remove('Path');
+      line = jsonEncode(step);
+    });
+
+    test('when its step is read, then its call marks no file.', () {
+      final entry = const AntigravityAdapter().parse(line);
+
+      expect(
+        [
+          if (entry case ItemEntry(:final item, :final after))
+            for (final each in [item, ...after])
+              if (each.kind == ChatItemKind.toolCall)
+                [each.toolName, ...?each.toolFiles],
+        ],
+        [
+          ['write_file'],
+        ],
+      );
+    });
+  });
 }

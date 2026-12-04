@@ -253,11 +253,17 @@ final class AntigravityAdapter implements TranscriptAdapter {
   }
 
   /// The files an agy tool call names by their paths (S290; chat.md, *A
-  /// file's line leads with its name*): `read_file`'s `Path`, the one tool
-  /// of agy's recordings that names one. Null for any other.
+  /// file's line leads with its name*): `read_file`'s, `write_file`'s and
+  /// `edit_file`'s `Path` (L327), the tools of agy's recordings that name
+  /// one. Null for any other.
   static List<String>? _filesOf(String tool, Map<dynamic, dynamic> args) =>
       switch ((tool, args['Path'])) {
-        ('read_file', final String path) when path.trim().isNotEmpty => [path],
+        (
+          'read_file' || 'write_file' || 'edit_file',
+          final String path,
+        )
+            when path.trim().isNotEmpty =>
+          [path],
         _ => null,
       };
 }
