@@ -122,6 +122,7 @@ class Composer extends StatelessWidget {
     this.typeIn,
     this.floats = false,
     this.lists,
+    this.onEdited,
   });
 
   /// What the chat it writes to is known by, which keeps what it holds in
@@ -142,6 +143,9 @@ class Composer extends StatelessWidget {
 
   /// What its `$`, `/` and `#` list ([MessageBox.lists]).
   final BoxLists? lists;
+
+  /// Each edit you make in it ([MessageBox.onEdited]).
+  final VoidCallback? onEdited;
 
   /// Whether what you wrote can go now. When it can't, it stays, as while a
   /// new chat asks for its folder.
@@ -221,6 +225,7 @@ class Composer extends StatelessWidget {
           typeIn: typeIn,
           floats: floats,
           lists: lists,
+          onEdited: onEdited,
         ),
       ),
     );
@@ -885,6 +890,7 @@ class MessageBox extends HookConsumerWidget {
     this.enterSends = true,
     this.cursor,
     this.lists,
+    this.onEdited,
   });
 
   /// What its place is known by, which keeps its images, and its words
@@ -1018,6 +1024,14 @@ class MessageBox extends HookConsumerWidget {
   /// /effort open the agent's card instead, and the box empties.
   final BoxLists? lists;
 
+  /// Each edit you make in it, as you make it: a key, a paste, a cut, a
+  /// pick from its list, an image you paste, pick or a phone's keyboard
+  /// inserts, or one × drops. Never what the app writes in it: words it
+  /// puts back or restores, a draft from elsewhere, or the box emptied as
+  /// what you wrote goes (A206's ruling, where a new chat's row reads when
+  /// you last wrote in it).
+  final VoidCallback? onEdited;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
@@ -1054,7 +1068,17 @@ class MessageBox extends HookConsumerWidget {
     );
     final ownFocus = useFocusNode();
     final focus = this.focus ?? ownFocus;
-    final picker = useBoxPicker(context, ref, controller, focus, lists: lists);
+    // Your edits come here, and only yours: the field's own, and the box's
+    // own Cut, Paste, picks and images, which the field doesn't see.
+    void edited() => onEdited?.call();
+    final picker = useBoxPicker(
+      context,
+      ref,
+      controller,
+      focus,
+      lists: lists,
+      edited: edited,
+    );
     bool? listed(ShortcutChip pick, String before) =>
         chipListed(pick, lists, shortcuts, before);
     controller.listed = listed;
@@ -1291,6 +1315,7 @@ class MessageBox extends HookConsumerWidget {
         text: text,
         selection: TextSelection.collapsed(offset: caret),
       );
+      edited();
     }
 
     // An image's ×: its marker leaves the words, with a space beside it
@@ -1298,6 +1323,7 @@ class MessageBox extends HookConsumerWidget {
     // leaves.
     void drop(MarkedImage image) {
       images.drop(draft, image);
+      edited();
       final value = controller.value;
       final at = value.text.indexOf(image.mark);
       if (at < 0) return;
@@ -1333,6 +1359,7 @@ class MessageBox extends HookConsumerWidget {
             selection.textBefore(value.text) + selection.textAfter(value.text),
         selection: TextSelection.collapsed(offset: selection.start),
       );
+      edited();
     }
 
     // Pasted back here, the tokens Copy or Cut put on the clipboard from
@@ -1363,6 +1390,7 @@ class MessageBox extends HookConsumerWidget {
           offset: selection.start + back.length,
         ),
       );
+      edited();
       return true;
     }
 
@@ -1510,6 +1538,9 @@ class MessageBox extends HookConsumerWidget {
                 controller: controller,
                 focusNode: focus,
                 autofocus: autofocus,
+                // A key, a paste or a cut of yours, never a write of the
+                // app's to the controller.
+                onChanged: (_) => edited(),
                 // Its menu's Copy, Cut and Paste, a long press's on the
                 // phone, carry the images' tokens as the keys do.
                 contextMenuBuilder: (context, field) =>

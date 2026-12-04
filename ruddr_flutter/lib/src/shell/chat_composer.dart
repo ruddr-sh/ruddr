@@ -122,6 +122,10 @@ class ChatComposer extends ConsumerWidget {
         return sending;
       },
       ready: draft == null ? null : ref.read(newChatProvider.notifier).ready,
+      // A new chat's row reads when you last wrote in its box (A206).
+      onEdited: draft == null
+          ? null
+          : () => ref.read(newChatProvider.notifier).edited(draft.key),
       // Ctrl+Enter's stop key goes only to an agent at work, as its Stop
       // does ([Chat.atWork]; A162), and never cuts the turn end a pause
       // waits on.

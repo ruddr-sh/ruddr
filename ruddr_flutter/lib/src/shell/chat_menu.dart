@@ -33,6 +33,7 @@ import 'rail_state.dart' show ProjectPage, railProvider;
 import 'open_chat.dart';
 import 'pause.dart';
 import 'menu_toast.dart';
+import 'new_chat.dart' show NewChat, newChatDraftsProvider;
 import 'review_state.dart' show reviewPlaceProvider;
 import 'roles_view.dart';
 import 'save_template.dart';
@@ -562,6 +563,48 @@ class ChatMenu extends HookWidget {
         ? Row(mainAxisSize: MainAxisSize.min, children: parts)
         : Stack(clipBehavior: Clip.none, children: parts);
   }
+}
+
+/// The menu of the row of a new chat you left with words in its box,
+/// [draft] (shell.md, *A new chat's draft keeps its row*; A206): Discard the
+/// draft alone, which takes its row and its words away. A click on the row
+/// opens it, as a chat's does (n15), and its first message starts its
+/// agent, the chat's own items with it (n5). It opens under the pointer as
+/// [openOn] changes, as a right-click on the row does, or on the phone's
+/// sheet, its name and its project titling it, and tells [onOpen] while
+/// it shows.
+class DraftMenu extends StatelessWidget {
+  const DraftMenu({super.key, required this.draft, this.openOn, this.onOpen});
+
+  final NewChat draft;
+  final Object? openOn;
+  final ValueChanged<bool>? onOpen;
+
+  @override
+  Widget build(BuildContext context) => Popover(
+    openOn: openOn,
+    onOpen: onOpen,
+    anchor: (context, toggle) => const SizedBox.shrink(),
+    panel: (context, close) => Consumer(
+      builder: (context, ref, _) {
+        final chat = draft.chat;
+        return MenuPanel(
+          sheetTitle: SheetTitle(title: Text(chat.name), under: chat.project),
+          children: [
+            MenuItem(
+              glyph: Glyphs.trash,
+              label: 'Discard the draft',
+              negative: true,
+              onTap: () {
+                close();
+                ref.read(newChatDraftsProvider.notifier).discard(draft.key);
+              },
+            ),
+          ],
+        );
+      },
+    ),
+  );
 }
 
 /// ⋯ at a chat's header's end, and ⋮ in the phone's app bar ([appBar]),

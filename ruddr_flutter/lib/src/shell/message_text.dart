@@ -412,7 +412,8 @@ String firstLineOf(String text, {ChatNames chats = ChatNames.none}) =>
 /// A message's words where they show on a line, or a title's few, as its
 /// bubble reads them (A69): their bold, italic, struck and code words drawn
 /// so, a link as its words and an image as its own, and never a mark as
-/// written; after [lead], the app's own words before them, as written.
+/// written; after [lead], the app's own words before them, as written, in
+/// [leadStyle] over the line's when given.
 ///
 /// Its [first] line alone, by default where it shows on one, as [maxLines]
 /// or the [DefaultTextStyle]'s holds it: the words of the first block that
@@ -438,6 +439,7 @@ class MessageLine extends StatelessWidget {
     this.text, {
     super.key,
     this.lead = '',
+    this.leadStyle,
     this.style,
     this.maxLines,
     this.overflow,
@@ -452,6 +454,7 @@ class MessageLine extends StatelessWidget {
 
   final String text;
   final String lead;
+  final TextStyle? leadStyle;
   final TextStyle? style;
   final int? maxLines;
   final TextOverflow? overflow;
@@ -496,7 +499,7 @@ class MessageLine extends StatelessWidget {
     return Text.rich(
       TextSpan(
         children: [
-          if (lead.isNotEmpty) TextSpan(text: lead),
+          if (lead.isNotEmpty) TextSpan(text: lead, style: leadStyle),
           for (final run in runs)
             switch (run.chip) {
               // As tall as the line, so that nothing around the line

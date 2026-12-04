@@ -15,6 +15,7 @@ import '../shell/empty_states.dart';
 import '../shell/on_its_way.dart';
 import '../shell/out_of_reach.dart';
 import '../shell/chat_menu.dart';
+import '../shell/new_chat.dart' show draftRowsProvider;
 import '../shell/projects_rail.dart';
 import '../shell/rail.dart';
 import '../shell/rail_choices.dart';
@@ -99,7 +100,9 @@ class Home extends HookConsumerWidget {
             again: () => ref.invalidate(chatsProvider),
           ),
           builder: (context) => _HomeList(
-            chats: chats!,
+            // The new chats you left with words in their boxes keep their
+            // rows among the chats, as on the desktop (A206).
+            chats: [...chats!, ...ref.watch(draftRowsProvider)],
             projects: projects,
             project: project,
             choices: ref.watch(railChoicesProvider),

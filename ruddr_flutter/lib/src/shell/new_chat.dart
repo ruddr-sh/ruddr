@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
@@ -14,7 +15,10 @@ import '../model/thread.dart';
 import '../model/shortcuts.dart';
 import 'bring_in.dart';
 import 'chat_name.dart' show keptNamesProvider;
+import 'composer.dart' show MessageBox, composerDraftsProvider;
+import 'composer_images.dart' show composerImagesProvider;
 import 'draft_sync.dart';
+import 'image_marks.dart' show withoutImageMarks;
 import 'open_chat.dart';
 import 'rail_state.dart';
 import 'roles_view.dart';
@@ -23,8 +27,10 @@ import 'time.dart';
 /// A chat you opened with +, until its first message starts its agent (the
 /// shell page, new). There's no form: it opens at once in the project open
 /// in Projects, else the open chat's, or with none known it asks for a
-/// folder, with no role unless you choose one (phone.md, *New chat*; L130),
-/// and an empty one you leave goes away.
+/// folder, with no role unless you choose one (phone.md, *New chat*; L130).
+/// An empty one you leave goes away; one you leave with words in its box
+/// keeps a row of its own until they're gone (shell.md, *A new chat's
+/// draft keeps its row*; A206).
 @immutable
 class NewChat {
   const NewChat({
@@ -44,6 +50,8 @@ class NewChat {
     this.starting,
     this.asks = 0,
     this.name,
+    this.row,
+    this.wrote,
   });
 
   /// What [copyWith] takes for a field it leaves as it is.
@@ -144,11 +152,27 @@ class NewChat {
   /// it*; L178).
   final String? name;
 
-  /// It as the rail's row and the chat's header draw it: in its project's
-  /// colours, or with a folder you typed, in its name and teal until its
-  /// chat's row names its project.
-  Chat get chat => Chat(
-    id: id,
+  /// What its row among the chats goes by once you've left it with words in
+  /// its box (A206): an id of its own, below [id], which no chat has, and
+  /// which it keeps as you open it again, so its row stays where it stands;
+  /// null until you first leave it so.
+  final ChatId? row;
+
+  /// When you last wrote in its box, as you last left it, which places its
+  /// row among the chats (A206); null while you never left it with words.
+  final DateTime? wrote;
+
+  /// It as the chat's header draws it, and its row on top while you've
+  /// never left it with words: in its project's colours, or with a folder
+  /// you typed, in its name and teal until its chat's row names its
+  /// project.
+  Chat get chat => chatAs(id);
+
+  /// [chat] as the row of [row] draws it, the id it goes by, by when you
+  /// last wrote in it ([wrote]); the row reads its box's words itself, as
+  /// they are ([draftWordsOf]).
+  Chat chatAs(ChatId row) => Chat(
+    id: row,
     name: name ?? 'New chat',
     titled: name != null,
     project:
@@ -160,7 +184,7 @@ class NewChat {
     projectId: project?.id,
     palette: project?.palette ?? ProjectPalette.teal,
     latest: 'Not started',
-    latestAt: at,
+    latestAt: wrote ?? at,
     seed: seed,
     folder: folder,
   );
@@ -198,6 +222,8 @@ class NewChat {
     Object? starting = _same,
     int? asks,
     Object? name = _same,
+    ChatId? row,
+    DateTime? wrote,
   }) => NewChat(
     key: key,
     seed: seed ?? this.seed,
@@ -221,6 +247,8 @@ class NewChat {
         : starting as Future<ChatId>?,
     asks: asks ?? this.asks,
     name: identical(name, _same) ? this.name : name as String?,
+    row: row ?? this.row,
+    wrote: wrote ?? this.wrote,
   );
 }
 
@@ -291,11 +319,25 @@ class NewChatNotifier extends Notifier<NewChat?> {
     (_) => (key: state?.key, project: state?.project?.id),
   );
 
+  /// When you last wrote in its box, since it opened, which places its row
+  /// once you leave it with words there (A206): your last edit there
+  /// ([edited]), never a write of the app's.
+  DateTime? _wrote;
+
   @override
   NewChat? build() {
     // Once its chat is in the list, the chat takes its place.
     ref.listen(chatsProvider, (_, chats) => _settle(chats.value));
     return null;
+  }
+
+  /// You edited the box of the new chat known by [key], open now: a key, a
+  /// paste, a cut, or an image you paste or drop ([MessageBox.onEdited]),
+  /// which is when you last wrote in it (A206's ruling). The app's own
+  /// writes to the box never come here: a failed send's words put back,
+  /// words restored, or the box emptied as its message goes.
+  void edited(Object key) {
+    if (state?.key == key) _wrote = ref.read(clockProvider).now();
   }
 
   /// Opens a new chat in the project open in Projects, else in the open
@@ -317,6 +359,29 @@ class NewChatNotifier extends Notifier<NewChat?> {
       folder: project?.folder ?? from?.folder,
       at: ref.read(clockProvider).now(),
     );
+    _show(draft);
+  }
+
+  /// Opens again the new chat known by [key] that you left with words in
+  /// its box (A206), as a click on its row does: its words, its chips and
+  /// its images as you left them, in its box, its row staying where it
+  /// stands, as an opened chat's does. One open now is left first, as
+  /// opening a chat leaves it, keeping its own row while it holds words.
+  void reopen(Object key) {
+    if (state?.key == key) return;
+    leave();
+    final draft = ref
+        .read(newChatDraftsProvider)
+        .where((each) => each.key == key)
+        .firstOrNull;
+    if (draft != null) _show(draft);
+  }
+
+  /// Shows [draft] in the window, in place of what it showed, asking the
+  /// server for the roles it can take.
+  void _show(NewChat draft) {
+    _wrote = null;
+    final project = draft.project;
     state = draft;
     ref.read(openChatIdProvider.notifier).close();
     ref.read(railProvider.notifier).leavePage();
@@ -453,9 +518,32 @@ class NewChatNotifier extends Notifier<NewChat?> {
     return false;
   }
 
-  /// Leaves it. One you sent nothing to goes away.
+  /// Leaves it. One you sent nothing to goes away, but one with words in
+  /// its box keeps a row of its own, which opens it again, until you
+  /// discard it or leave it empty (shell.md, *A new chat's draft keeps its
+  /// row*; A206), by when you last wrote in it, which places the row. One
+  /// whose first message is on its way is kept too, its row showing again
+  /// with the words its box takes back should its start fail; its chat
+  /// takes its place once it starts.
   void leave() {
+    final draft = state;
     state = null;
+    if (draft == null) return;
+    final drafts = ref.read(newChatDraftsProvider.notifier);
+    if (draft.started != null ||
+        (draft.starting == null &&
+            draftWordsOf(
+              ref.read(composerDraftsProvider)[draft.key],
+            ).isEmpty)) {
+      drafts._drop(draft.key);
+      return;
+    }
+    drafts._keep(
+      draft.copyWith(
+        row: draft.row ?? drafts._nextRow(),
+        wrote: _wrote ?? draft.wrote ?? draft.at,
+      ),
+    );
   }
 
   /// Sends [text] from the new chat known by [key], with [images]: the first
@@ -495,15 +583,21 @@ class NewChatNotifier extends Notifier<NewChat?> {
     try {
       chat = await launch;
     } catch (_) {
-      // Its start failed: what it starts with is yours to change again.
+      // Its start failed: what it starts with is yours to change again,
+      // open or left, its row showing the words its box takes back.
       if (state case final now? when identical(now.starting, launch)) {
         state = now.copyWith(starting: null);
       }
+      ref.read(newChatDraftsProvider.notifier)._failed(launch);
       rethrow;
     }
     ref.read(chatKeysProvider.notifier).keep(chat, draft.key);
     final now = state;
-    if (now == null || now.key != draft.key) return;
+    if (now == null || now.key != draft.key) {
+      // Left as it started: its chat takes its row.
+      ref.read(newChatDraftsProvider.notifier)._drop(draft.key);
+      return;
+    }
     // A name given as it started renames its chat, as its header would.
     if (now.name != draft.name) {
       ref.read(keptNamesProvider.notifier).keep(chat, now.name ?? '');
@@ -551,3 +645,102 @@ class NewChatNotifier extends Notifier<NewChat?> {
     ref.read(openChatIdProvider.notifier).open(started);
   }
 }
+
+/// The words of a new chat's box, [text], as its row says them after
+/// Draft: (A206): those you wrote, the markers of its images left out; none
+/// while it holds none.
+String draftWordsOf(String? text) => withoutImageMarks(text ?? '').trim();
+
+/// The new chats you left with words in their boxes, or whose first message
+/// was on its way as you left them (shell.md, *A new chat's draft keeps its
+/// row*; A206), the one you left last first, and the one of them open
+/// again: each keeps a row of its own among the chats, by when you last
+/// wrote in it, while its box holds words, until you discard it, open it
+/// again and leave it empty, or its chat starts. This device keeps them
+/// while the app runs, as it keeps their words ([composerDraftsProvider]).
+final newChatDraftsProvider = NotifierProvider<NewChatDrafts, List<NewChat>>(
+  NewChatDrafts.new,
+);
+
+class NewChatDrafts extends Notifier<List<NewChat>> {
+  /// How many rows were given an id, which the next one's follows.
+  var _rows = 0;
+
+  @override
+  List<NewChat> build() => const [];
+
+  /// An id for a row no chat has, nor another new chat's.
+  ChatId _nextRow() => ChatId(NewChat.id.value - ++_rows);
+
+  /// Keeps [draft], in place of what it kept of it.
+  void _keep(NewChat draft) => state = List.unmodifiable([
+    draft,
+    for (final each in state)
+      if (each.key != draft.key) each,
+  ]);
+
+  /// Lets the one known by [key] go: its row with it.
+  void _drop(Object key) {
+    if (!state.any((each) => each.key == key)) return;
+    state = List.unmodifiable([
+      for (final each in state)
+        if (each.key != key) each,
+    ]);
+  }
+
+  /// The start [launch] of one of them failed: it opens again as one that
+  /// hasn't started.
+  void _failed(Future<ChatId> launch) => state = List.unmodifiable([
+    for (final each in state)
+      identical(each.starting, launch) ? each.copyWith(starting: null) : each,
+  ]);
+
+  /// Discards the one known by [key], as its row's menu does: its words and
+  /// its images go, and its row with them; one open stays open, a new chat
+  /// with nothing in its box, its row on top ([draftStands]), until you
+  /// leave it.
+  void discard(Object key) {
+    ref.read(composerDraftsProvider.notifier).take(key, '');
+    final images = ref.read(composerImagesProvider.notifier);
+    for (final image in [...?ref.read(composerImagesProvider)[key]]) {
+      images.drop(key, image);
+    }
+    if (ref.read(newChatProvider)?.key != key) _drop(key);
+  }
+}
+
+/// Whether [draft], open in the window, stands among the chats as its
+/// draft's row, where it stood as you opened it again (A206): once you've
+/// left it with words, while its box holds words, [written], and while its
+/// first message goes on to start its chat, whose row its row becomes.
+/// Emptied, its draft is gone (shell.md, *A new chat's draft keeps its
+/// row*), and it's a new chat with nothing in its box, its row on top.
+bool draftStands(NewChat draft, {required bool written}) =>
+    draft.row != null &&
+    (written || draft.starting != null || draft.started != null);
+
+/// Whether the box of the new chat known by [key] holds words, as its row
+/// reads them ([draftWordsOf]), to watch: it tells only as that changes.
+ProviderListenable<bool> draftWrittenOf(Object key) => composerDraftsProvider
+    .select((drafts) => draftWordsOf(drafts[key]).isNotEmpty);
+
+/// The rows of the new chats you left with words in their boxes, as the
+/// list places them among the chats (A206): each while its box holds words,
+/// and the one open again while it stands there ([draftStands]), where it
+/// stands until you leave it, as an opened chat's row does. The list
+/// filters them as it does the chats (`listedIn`).
+final draftRowsProvider = Provider<List<Chat>>((ref) {
+  final open = ref.watch(newChatProvider);
+  // Each as it stands: the one open as the window has it.
+  final drafts = [
+    for (final left in ref.watch(newChatDraftsProvider))
+      left.key == open?.key ? open! : left,
+  ];
+  return [
+    for (final draft in drafts)
+      if (identical(draft, open)
+          ? draftStands(draft, written: ref.watch(draftWrittenOf(draft.key)))
+          : ref.watch(draftWrittenOf(draft.key)))
+        draft.chatAs(draft.row!),
+  ];
+});

@@ -34,6 +34,7 @@ import 'interrupted.dart';
 import 'mentions.dart' show ChatNames, chatNamesProvider, chatNumbers;
 import 'message_text.dart';
 import 'needs_you.dart';
+import 'composer.dart' show composerDraftsProvider;
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'open_item.dart';
@@ -66,7 +67,11 @@ import 'warm_chat.dart';
 /// stand where their first rows would, so they move only as the list
 /// does; the open chat's row stands where it stood until you leave it,
 /// the groups in their order around it as far as that lets them
-/// ([keptIn]); a new chat's row stays on top. As it groups, its rows glide to
+/// ([keptIn]); a new chat's row stays on top. A new chat you left with
+/// words in its box keeps a row among the chats, by when you last wrote in
+/// it, in Focus under Working and new, and keeps its place there as you
+/// open it again (shell.md, *A new chat's draft keeps its row*; A206). As
+/// it groups, its rows glide to
 /// their groups and each group's name opens in over its first row, and the
 /// reverse as it stops (motion.md, *Lists*).
 ///
@@ -116,19 +121,41 @@ class ChatList extends HookConsumerWidget {
     final waits = ref.watch(chatWaitsProvider);
     final draft = ref.watch(newChatProvider);
     final keys = ref.watch(chatKeysProvider);
+    // The new chats you left with words in their boxes, by the ids their
+    // rows go by among [chats] ([draftRowsProvider]), the one open again as
+    // it stands (A206).
+    final drafts = {
+      for (final left in ref.watch(newChatDraftsProvider))
+        left.row!: left.key == draft?.key ? draft! : left,
+    };
     // A new chat has a row of its own until its chat comes, which carries on
     // in it.
     Key keyOf(Chat chat) => ValueKey<Object?>(
-      chat.id == NewChat.id ? draft!.key : keys[chat.id] ?? chat.id,
+      chat.id == NewChat.id
+          ? draft!.key
+          : keys[chat.id] ?? drafts[chat.id]?.key ?? chat.id,
     );
-    final drafted = switch (draft?.chat) {
-      final chat? when project == null || chat.projectId == project => chat,
+    // A new chat's row opens on top, where you made it; one you left with
+    // words and opened again stands among the chats, where it stood, while
+    // it holds words ([draftStands]).
+    final stands = switch (draft) {
+      NewChat(:final key, row: _?) => draftStands(
+        draft,
+        written: ref.watch(draftWrittenOf(key)),
+      ),
+      _ => false,
+    };
+    final drafted = switch (draft) {
+      final made?
+          when !stands && (project == null || made.project?.id == project) =>
+        made.chat,
       _ => null,
     };
+    final shows = draft != null ? (stands ? draft.row! : NewChat.id) : open;
     final selected = !selecting
         ? null
         : drafted ??
-              switch (chats.where((chat) => chat.id == open).firstOrNull) {
+              switch (chats.where((chat) => chat.id == shows).firstOrNull) {
                 final chat? => listedChatOf(chat, chats),
                 null => null,
               };
@@ -143,6 +170,7 @@ class ChatList extends HookConsumerWidget {
       final row = ChatRow(
         key: key,
         chat: chat,
+        left: drafts[chat.id],
         newsAt: news[chat.id],
         reads: reads,
         selected: identical(chat, selected),
@@ -165,7 +193,9 @@ class ChatList extends HookConsumerWidget {
         if (shown(chat)) chat.id,
     };
     bool dotted(Chat chat) =>
-        rowed.contains(chat.id) && callsYou(rowMarkOf(ref, chat));
+        !drafts.containsKey(chat.id) &&
+        rowed.contains(chat.id) &&
+        callsYou(rowMarkOf(ref, chat));
     final listed = [
       for (final chat in listedChats(
         needsYouFirst(
@@ -178,7 +208,13 @@ class ChatList extends HookConsumerWidget {
     // Its runs of rows: one, or one for each project, each where its first
     // row stands ([byProject]); in Focus, its three parts.
     final runs = focus
-        ? focusParts(listed, waits, chats: chats, fresh: dotted)
+        ? focusParts(
+            listed,
+            waits,
+            chats: chats,
+            // A new chat's draft is among what's new (A206).
+            fresh: (chat) => drafts.containsKey(chat.id) || dotted(chat),
+          )
         : grouped
         ? byProject(listed)
         : [listed];
@@ -753,10 +789,16 @@ enum RowReads { news, needs, notBlocking }
 /// right-click opens its menu under the pointer ([ChatMenu]), and on the
 /// phone a long press, its sheet. An archived chat's says when it was
 /// archived in place of its latest's time.
+///
+/// A new chat you left with words in its box, [left], reads Draft: before
+/// them, and a tap opens it again; its menu holds Discard the draft alone
+/// ([DraftMenu]), and it warms nothing, having no agent yet (shell.md, *A
+/// new chat's draft keeps its row*; A206).
 class ChatRow extends HookConsumerWidget {
   const ChatRow({
     super.key,
     required this.chat,
+    this.left,
     this.newsAt,
     this.selected = false,
     this.working = const [],
@@ -764,6 +806,10 @@ class ChatRow extends HookConsumerWidget {
   });
 
   final Chat chat;
+
+  /// The new chat you left with words in its box that it stands for, and
+  /// the one of them open again; null for a chat's row (A206).
+  final NewChat? left;
 
   /// How its time reads, in Focus's parts.
   final RowReads reads;
@@ -800,6 +846,7 @@ class ChatRow extends HookConsumerWidget {
   /// [DrawnChats]).
   bool drawsAs(ChatRow other) =>
       chat.drawsAs(other.chat) &&
+      left?.key == other.left?.key &&
       newsAt == other.newsAt &&
       reads == other.reads &&
       selected == other.selected &&
@@ -864,8 +911,23 @@ class ChatRow extends HookConsumerWidget {
     final muted = TextStyle(color: palette.ink3);
     // Coming in, where it was found, and the chat it waits for (S100).
     final from = ref.watch(broughtFromProvider.select((from) => from[chat.id]));
-    // The chats its latest names by their numbers, while it names any.
-    final named = chatNumbers.hasMatch(chat.latest ?? '')
+    final left = this.left;
+    // A new chat's draft reads its box's words as they are, from the
+    // moment they change (A206); none for a chat's row.
+    final draftWords = switch (left) {
+      final left? => ref.watch(
+        composerDraftsProvider.select(
+          (drafts) => draftWordsOf(drafts[left.key]),
+        ),
+      ),
+      null => '',
+    };
+    // The chats its line names by their numbers, while it names any: its
+    // latest's, or its draft's.
+    final named =
+        chatNumbers.hasMatch(
+          draftWords.isNotEmpty ? draftWords : chat.latest ?? '',
+        )
         ? ref.watch(chatNamesProvider)
         : ChatNames.none;
     final coordinatorName = chat.comingIn == ComingIn.afterCoordinator
@@ -962,8 +1024,10 @@ class ChatRow extends HookConsumerWidget {
     final ring = rowRing(context, ground: grounded || selected);
     // A new chat's row is the open chat's already.
     final opens = chat.id != NewChat.id;
-    // Passing over it on the way warms nothing; the phone has no rest.
-    final warms = opens && FormFactor.of(context) == FormFactor.desktop;
+    // Passing over it on the way warms nothing; the phone has no rest; a
+    // new chat's draft has no agent to warm.
+    final warms =
+        opens && left == null && FormFactor.of(context) == FormFactor.desktop;
     final warming = ref.read(warmChatProvider.notifier);
     final resting = useRef<Timer?>(null);
     // A row that leaves the rail while its chat warms hears no pointer
@@ -1009,7 +1073,11 @@ class ChatRow extends HookConsumerWidget {
             onTap: opens
                 ? () {
                     hideCard();
-                    openRowsChat(ref, chat);
+                    if (left != null) {
+                      ref.read(newChatProvider.notifier).reopen(left.key);
+                    } else {
+                      openRowsChat(ref, chat);
+                    }
                   }
                 : null,
             child: PendingDim(
@@ -1147,6 +1215,21 @@ class ChatRow extends HookConsumerWidget {
                                   // or an Allow? holding its team's turn,
                                   // the newest (L280), else its latest.
                                   child: switch (waits.turn) {
+                                    // A new chat's draft: Draft:, then
+                                    // its words, while its box holds any
+                                    // (A206).
+                                    _ when draftWords.isNotEmpty => MessageLine(
+                                      draftWords,
+                                      lead: 'Draft: ',
+                                      leadStyle: TextStyle(
+                                        color: palette.ink,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: lineStyle,
+                                      chats: named,
+                                    ),
                                     final need? => Text(
                                       askWords(
                                         need,
@@ -1201,15 +1284,16 @@ class ChatRow extends HookConsumerWidget {
         ),
       ),
     );
+    void menuOpen(bool shows) {
+      if (context.mounted) menuShows.value = shows;
+    }
+
     final menu = RightClickMenu(
-      enabled: opens,
-      menu: (context, asked) => ChatMenu(
-        chat: chat.id,
-        openOn: asked,
-        onOpen: (shows) {
-          if (context.mounted) menuShows.value = shows;
-        },
-      ),
+      // A new chat's draft's, while it has words to discard.
+      enabled: opens && (left == null || draftWords.isNotEmpty),
+      menu: (context, asked) => left != null
+          ? DraftMenu(draft: left, openOn: asked, onOpen: menuOpen)
+          : ChatMenu(chat: chat.id, openOn: asked, onOpen: menuOpen),
       child: row,
     );
     // Beside the row, past the rail's edge, level with its top as far as

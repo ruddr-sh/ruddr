@@ -509,13 +509,15 @@ bool? chipListed(
 /// the words start with a command the agent's terminal keeps, typed whole,
 /// it says so in the list's place. It shows only while the box's field has
 /// [focus], so that a box in a view that doesn't take input, such as a
-/// chat's preview, shows none.
+/// chat's preview, shows none. Each pick is an edit of yours, which it
+/// tells [edited].
 BoxPicker useBoxPicker(
   BuildContext context,
   WidgetRef ref,
   ComposerText controller,
   FocusNode focus, {
   BoxLists? lists,
+  VoidCallback? edited,
 }) {
   final marks = ref.read(mentionMarksProvider);
   final picks = lists != null;
@@ -693,6 +695,7 @@ BoxPicker useBoxPicker(
           text: value.text.replaceRange(at.start, caret, path),
           selection: TextSelection.collapsed(offset: at.start + path.length),
         );
+        edited?.call();
         return;
       case PickListed(chip: final pick?):
         chip = pick;
@@ -705,6 +708,7 @@ BoxPicker useBoxPicker(
       text: value.text.replaceRange(at.start, caret, spaced ? mark : '$mark '),
       selection: TextSelection.collapsed(offset: at.start + mark.length + 1),
     );
+    edited?.call();
   }
 
   void choose(int index) {

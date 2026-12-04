@@ -461,8 +461,13 @@ class _ViewsOf extends HookConsumerWidget {
     final rail = ref.watch(railProvider);
     final projects = rail.view == RailView.projects;
     final scroll = useViewsScroll(rail.view);
-    // The first list shows at once; only what changes after it moves.
-    final chats = ref.watch(chatsProvider).value ?? const [];
+    // The first list shows at once; only what changes after it moves. The
+    // new chats you left with words in their boxes keep their rows among
+    // the chats, which the list filters alike (A206).
+    final chats = [
+      ...?ref.watch(chatsProvider).value,
+      ...ref.watch(draftRowsProvider),
+    ];
     final project = ref.watch(openProjectProvider);
     final choices = ref.watch(railChoicesProvider);
     final listed = listedIn(
