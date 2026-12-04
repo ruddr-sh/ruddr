@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.195.2
+<!-- at eddfc41a -->
+
+- perf: Runs about a third fewer git commands in each land, unit review and patch check, so a land takes less of the machine. <!-- 20261203110616-S312.md -->
+
 ## 0.195.1
 <!-- at 23ca8b2f -->
 
