@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.191.1
+<!-- at 4cf00735 -->
+
+- fix: Counts a Claude subscription out of its week as none in the week's figure in all, even when its usage hasn't been read since a restart, so Providers and the status bar show only what chats can still use. <!-- 20261203140018-A220.md -->
+
 ## 0.191.0
 <!-- at 80da9712 -->
 
