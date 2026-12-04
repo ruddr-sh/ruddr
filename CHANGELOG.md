@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.188.1
+<!-- at b75dbf8d -->
+
+- fix: Lands a commit or unit that touches no part next, after the check under way, ahead even of lands moved or called with `--first`. <!-- 20261203012805-S311.md -->
+- fix: A page's ✕ is one small, discreet button on its tab and in its head, its ground fading in under the pointer on both <!-- 20261203143122-L322.md -->
+
 ## 0.188.0
 <!-- at 0fadf478 -->
 
