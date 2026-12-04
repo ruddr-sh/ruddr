@@ -8,25 +8,65 @@
 # start together install once, and none reads a node_modules being made.
 #
 #   tool/cursor_sdk.sh
+#   tool/cursor_sdk.sh --check
+#
+# With --check, it installs nothing: it says whether they're there as the
+# lock says, and exits 1 when they aren't. The Mac app's build checks so
+# (S308), as nothing gets installed on a Mac.
 #
 # npm is the one on PATH, else nvm's newest Node's: a land's check runs in
 # the server's environment, whose PATH may hold no npm, and Cursor's own
 # folder holds a Node but no npm. What npm says goes to the error output,
 # so a script that prints a path, as tool/test_server.sh does, can call it.
+#
+# On a Mac, which has no flock (S308), the lock is a link whose target is
+# its holder's pid, made whole or not at all, which a call frees when that
+# holder is gone; and where there's no sha256sum, as on an older macOS (27
+# has one in /sbin), the hash is shasum's. The Mac app's build, which has
+# no npm, takes the SDK from Linux: copy cursor/node_modules there, with
+# the stamp in it, as the SDK holds no native code (--omit=optional drops
+# @cursor/sdk-darwin-*).
 set -eu
 
 package=$(cd "$(dirname "$0")/.." && pwd)
 folder="$package/cursor"
-want=$(sha256sum "$folder/package-lock.json" | cut -c1-64)
 stamp="$folder/node_modules/.ruddr-lock"
+
+# The SHA-256 of the file $1.
+hash_of() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1"
+  else
+    shasum -a 256 "$1"
+  fi | cut -c1-64
+}
+want=$(hash_of "$folder/package-lock.json")
 
 installed() {
   [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$want" ]
 }
 
 installed && exit 0
-exec 9>"$folder/.install.lock"
-flock 9
+if [ "${1:-}" = --check ]; then
+  echo "cursor_sdk.sh: Cursor's SDK isn't in cursor/node_modules as cursor/package-lock.json locks it: run tool/cursor_sdk.sh where npm is, as on Linux, and copy cursor/node_modules here, its .ruddr-lock with it" >&2
+  exit 1
+fi
+if command -v flock >/dev/null 2>&1; then
+  exec 9>"$folder/.install.lock"
+  flock 9
+else
+  lock="$folder/.install.lock.holder"
+  until ln -s "$$" "$lock" 2>/dev/null; do
+    holder=$(readlink "$lock" 2>/dev/null || true)
+    if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
+      rm -f "$lock"
+    else
+      sleep 1
+    fi
+  done
+  trap 'rm -f "$lock"' EXIT
+  trap 'exit 1' HUP INT TERM
+fi
 # Another call may have installed them while this one waited.
 installed && exit 0
 

@@ -5,6 +5,11 @@ import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_client/local_server.dart';
 import 'package:serverpod/protocol.dart' as serverpod show RuntimeSettings;
 import 'package:serverpod/serverpod.dart';
+// Serverpod's reader of its arguments, which it doesn't export: the run
+// mode is read by it, the one parser of the server's arguments (S308).
+// ignore: implementation_imports
+import 'package:serverpod/src/server/command_line_args.dart'
+    show CommandLineArgs;
 
 import 'src/agents/agent_programs.dart';
 import 'src/agents/agent_service.dart';
@@ -55,6 +60,7 @@ import 'src/projects/agent_keeps.dart';
 import 'src/projects/project_renames.dart';
 import 'src/projects/project_service.dart';
 import 'src/loopback.dart';
+import 'src/machine/carried_server.dart';
 import 'src/machine/core_start.dart';
 import 'src/machine/disk_service.dart';
 import 'src/machine/late_start.dart';
@@ -115,15 +121,39 @@ import 'src/agents/model_reads.dart';
 /// hc gives it a unit of its own (S232; CoreStart); it serves while none
 /// answers.
 ///
+/// The server the Mac app carries, started with `--from-app`, finds its log
+/// and its data folder itself, which it fills from the app first (S308;
+/// CarriedServer).
+///
 /// Returns the started [Serverpod], whose API port is `pod.server.port`.
 Future<Serverpod> run(List<String> args) async {
   final environment = Platform.environment;
-  // On macOS, the log launchd writes the server's output to, rolled at
-  // 20 MB at this start and at each day's turn (S277; ServerLog).
-  ServerLog.of(
-    environment,
-    log: (message) => stderr.writeln('log: $message'),
-  )?.start();
+  final carried = CarriedServer.startedBy(args);
+  // Serverpod drops every argument when it meets one it doesn't know, the
+  // run mode with them, so the app's is taken out (S308): from here on,
+  // these alone are the server's arguments, for its run mode and for
+  // Serverpod.
+  args = CarriedServer.serverpodArguments(args);
+  if (carried) {
+    // Its log, in ~/Library/Logs, and its data folder, which it runs in,
+    // filled from the app's build, before anything reads either (S308).
+    final started = await CarriedServer.start(
+      environment: environment,
+      executable: Platform.resolvedExecutable,
+      log: (message) => stderr.writeln('app: $message'),
+    );
+    if (!started) {
+      await stderr.flush();
+      exit(1);
+    }
+  } else {
+    // On macOS, the log launchd writes the server's output to, rolled at
+    // 20 MB at this start and at each day's turn (S277; ServerLog).
+    ServerLog.of(
+      environment,
+      log: (message) => stderr.writeln('log: $message'),
+    )?.start();
+  }
   final installed = _runModeOf(args, environment) == 'production';
   // First, so every buffer after it follows it: the installed server's
   // glibc gives back the large buffers it frees (S196), and what it holds
@@ -1185,16 +1215,14 @@ Future<Serverpod> run(List<String> args) async {
 }
 
 /// The run mode Serverpod takes from [args] and [environment]: `--mode`'s
-/// or `-m`'s, else `SERVERPOD_RUN_MODE`, else development.
+/// or `-m`'s, as Serverpod's own CommandLineArgs reads them, else
+/// `SERVERPOD_RUN_MODE`, else development. An argument it doesn't know, or
+/// a value it doesn't allow, drops them all, `--mode` with them, so the
+/// server is never installed where Serverpod runs it as a development run
+/// (S308).
 String _runModeOf(List<String> args, Map<String, String> environment) {
-  for (var i = 0; i < args.length; i++) {
-    final arg = args[i];
-    if ((arg == '--mode' || arg == '-m') && i + 1 < args.length) {
-      return args[i + 1];
-    }
-    if (arg.startsWith('--mode=')) return arg.substring('--mode='.length);
-    if (arg.startsWith('-m') && arg.length > 2) return arg.substring(2);
-  }
+  final mode = CommandLineArgs(args).getRaw<String>('runMode');
+  if (mode != null) return mode;
   final named = environment['SERVERPOD_RUN_MODE'] ?? '';
   return named.isEmpty ? 'development' : named;
 }

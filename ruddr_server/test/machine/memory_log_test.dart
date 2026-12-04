@@ -433,7 +433,7 @@ void main() {
           start = await startToShell(
             directory.path,
             server: server,
-            mode: 'production',
+            arguments: ['--mode', 'production'],
           );
         });
 
@@ -471,7 +471,7 @@ void main() {
           start = await startToShell(
             directory.path,
             server: server,
-            mode: 'development',
+            arguments: ['--mode', 'development'],
           );
         });
 

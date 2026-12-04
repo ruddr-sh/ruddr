@@ -1,0 +1,397 @@
+import 'dart:io';
+
+import 'package:ruddr_server/src/machine/data_fill.dart';
+import 'package:test/test.dart';
+
+import '../support/scratch_files.dart';
+
+/// The data folder filled from the build the Mac app carries (S308;
+/// platform.md, *The app sets up its own server at its first start*):
+/// config/, migrations/, hooks/ and cursor/ replaced whole by the build's,
+/// the agents' CLI at ~/.local/bin/ruddr, the roles by roles.shipped's
+/// record as install.sh keeps it, and team.yaml only when the data folder
+/// has none; once for each build.
+void main() {
+  /// Fills [root]'s data folder, `data/`, from its build [build], with the
+  /// agents' CLI going into `home/.local/bin/ruddr`.
+  Future<bool> fill(String root, String build) => DataFill(
+    from: '$root/$build',
+    to: '$root/data',
+    cli: '$root/home/.local/bin/ruddr',
+  ).fill();
+
+  group(
+    'Given the app\'s build b1, with a config, a migration, a hook, Cursor\'s reader, a role, team.yaml and the agents\' CLI, and no data folder,',
+    () {
+      late String root;
+
+      setUpAll(() async {
+        root = await newScratch('data-fill');
+        await writeFiles(
+          '$root/b1',
+          {
+            'config/production.yaml': 'production of b1\n',
+            'config/changes.json': changesOf('b1'),
+            'migrations/m1/migration.sql': '-- m1\n',
+            'hooks/on-stop.sh': '#!/bin/sh\nexit 0\n',
+            'cursor/reader.mjs': '// reads\n',
+            'roles/implementer.md': 'Implement, b1.\n',
+            'team.yaml': 'team of b1\n',
+            'ruddr': '#!/bin/sh\necho b1\n',
+          },
+          runnable: {'hooks/on-stop.sh', 'ruddr'},
+        );
+      });
+
+      group('when the server fills its data folder,', () {
+        setUpAll(() async {
+          await fill(root, 'b1');
+        });
+
+        test('then each part holds the build\'s file.', () {
+          expect(
+            [
+              textAt('$root/data/config/production.yaml'),
+              textAt('$root/data/migrations/m1/migration.sql'),
+              textAt('$root/data/hooks/on-stop.sh'),
+              textAt('$root/data/cursor/reader.mjs'),
+            ],
+            [
+              'production of b1\n',
+              '-- m1\n',
+              '#!/bin/sh\nexit 0\n',
+              '// reads\n',
+            ],
+          );
+        });
+
+        test('then its hook runs, as the build\'s does.', () {
+          expect(runnableAt('$root/data/hooks/on-stop.sh'), isTrue);
+        });
+
+        test('then the role is copied in.', () {
+          expect(textAt('$root/data/roles/implementer.md'), 'Implement, b1.\n');
+        });
+
+        test(
+          'then roles.shipped records the role as it was shipped, as install.sh does.',
+          () {
+            expect(
+              textAt('$root/data/roles.shipped'),
+              '${hashOf('Implement, b1.\n')}  implementer.md\n',
+            );
+          },
+        );
+
+        test('then team.yaml is copied in.', () {
+          expect(textAt('$root/data/team.yaml'), 'team of b1\n');
+        });
+
+        test('then the agents\' CLI is in ~/.local/bin, runnable.', () {
+          expect(
+            [
+              textAt('$root/home/.local/bin/ruddr'),
+              runnableAt('$root/home/.local/bin/ruddr'),
+            ],
+            ['#!/bin/sh\necho b1\n', isTrue],
+          );
+        });
+      });
+    },
+  );
+
+  group(
+    'Given a data folder filled from the app\'s build b1, whose hook you edited since,',
+    () {
+      late String root;
+
+      setUp(() async {
+        root = await newScratch('data-fill');
+        await writeFiles('$root/b1', {
+          'config/changes.json': changesOf('b1'),
+          'hooks/on-stop.sh': '#!/bin/sh\nexit 0\n',
+        });
+        await fill(root, 'b1');
+        await writeFiles('$root/data', {
+          'hooks/on-stop.sh': '#!/bin/sh\necho yours\n',
+        });
+      });
+
+      test('when the server starts again from b1, '
+          'then the hook stays as you edited it.', () async {
+        await fill(root, 'b1');
+
+        expect(
+          textAt('$root/data/hooks/on-stop.sh'),
+          '#!/bin/sh\necho yours\n',
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a data folder filled from the app\'s build b1, and the app\'s build b2, which drops b1\'s hook on-stop.sh, adds on-start.sh, and changes the config and the agents\' CLI,',
+    () {
+      late String root;
+
+      setUpAll(() async {
+        root = await newScratch('data-fill');
+        await writeFiles('$root/b1', {
+          'config/production.yaml': 'production of b1\n',
+          'config/changes.json': changesOf('b1'),
+          'hooks/on-stop.sh': '#!/bin/sh\nexit 0\n',
+          'ruddr': '#!/bin/sh\necho b1\n',
+        });
+        await fill(root, 'b1');
+        await writeFiles('$root/b2', {
+          'config/production.yaml': 'production of b2\n',
+          'config/changes.json': changesOf('b2'),
+          'hooks/on-start.sh': '#!/bin/sh\nexit 0\n',
+          'ruddr': '#!/bin/sh\necho b2\n',
+        });
+      });
+
+      group('when the server starts from b2,', () {
+        setUpAll(() async {
+          await fill(root, 'b2');
+        });
+
+        test('then the hooks are b2\'s alone.', () {
+          expect(
+            [
+              for (final entity in Directory('$root/data/hooks').listSync())
+                entity.path.split('/').last,
+            ],
+            ['on-start.sh'],
+          );
+        });
+
+        test('then the config is b2\'s.', () {
+          expect(
+            textAt('$root/data/config/production.yaml'),
+            'production of b2\n',
+          );
+        });
+
+        test('then the agents\' CLI is b2\'s.', () {
+          expect(textAt('$root/home/.local/bin/ruddr'), '#!/bin/sh\necho b2\n');
+        });
+      });
+    },
+  );
+
+  group(
+    'Given a role b1 shipped that you haven\'t edited since, and the app\'s builds b2 and b3, which each change it,',
+    () {
+      late String root;
+
+      setUp(() async {
+        root = await newScratch('data-fill');
+        await writeFiles('$root/b1', {
+          'config/changes.json': changesOf('b1'),
+          'roles/implementer.md': 'Implement, b1.\n',
+        });
+        await fill(root, 'b1');
+        await writeFiles('$root/b2', {
+          'config/changes.json': changesOf('b2'),
+          'roles/implementer.md': 'Implement, b2.\n',
+        });
+        await writeFiles('$root/b3', {
+          'config/changes.json': changesOf('b3'),
+          'roles/implementer.md': 'Implement, b3.\n',
+        });
+      });
+
+      test('when the server starts from b2, then from b3, '
+          'then the role is b3\'s.', () async {
+        await fill(root, 'b2');
+        await fill(root, 'b3');
+
+        expect(textAt('$root/data/roles/implementer.md'), 'Implement, b3.\n');
+      });
+    },
+  );
+
+  group(
+    'Given a role b1 shipped that you edited since, and the app\'s builds b2 and b3, which each change it,',
+    () {
+      late String root;
+
+      setUp(() async {
+        root = await newScratch('data-fill');
+        await writeFiles('$root/b1', {
+          'config/changes.json': changesOf('b1'),
+          'roles/implementer.md': 'Implement, b1.\n',
+        });
+        await fill(root, 'b1');
+        await writeFiles('$root/data', {
+          'roles/implementer.md': 'Implement, yours.\n',
+        });
+        await writeFiles('$root/b2', {
+          'config/changes.json': changesOf('b2'),
+          'roles/implementer.md': 'Implement, b2.\n',
+        });
+        await writeFiles('$root/b3', {
+          'config/changes.json': changesOf('b3'),
+          'roles/implementer.md': 'Implement, b3.\n',
+        });
+      });
+
+      test('when the server starts from b2, then from b3, '
+          'then your edit stays.', () async {
+        await fill(root, 'b2');
+        await fill(root, 'b3');
+
+        expect(
+          textAt('$root/data/roles/implementer.md'),
+          'Implement, yours.\n',
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a role of yours from before roles.shipped, and the app\'s build b1, which ships a role of that name,',
+    () {
+      late String root;
+
+      setUp(() async {
+        root = await newScratch('data-fill');
+        await writeFiles('$root/data', {
+          'roles/implementer.md': 'Implement, yours.\n',
+        });
+        await writeFiles('$root/b1', {
+          'config/changes.json': changesOf('b1'),
+          'roles/implementer.md': 'Implement, b1.\n',
+        });
+      });
+
+      test('when the server starts from b1, '
+          'then yours stays.', () async {
+        await fill(root, 'b1');
+
+        expect(
+          textAt('$root/data/roles/implementer.md'),
+          'Implement, yours.\n',
+        );
+      });
+    },
+  );
+
+  group(
+    'Given a role that\'s a link of yours to your own file, and the app\'s build b1, which ships a role of that name,',
+    () {
+      late String root;
+
+      setUp(() async {
+        root = await newScratch('data-fill');
+        await writeFiles('$root/mine', {
+          'implementer.md': 'Implement, mine.\n',
+        });
+        await Directory('$root/data/roles').create(recursive: true);
+        await Link(
+          '$root/data/roles/implementer.md',
+        ).create('$root/mine/implementer.md');
+        await writeFiles('$root/b1', {
+          'config/changes.json': changesOf('b1'),
+          'roles/implementer.md': 'Implement, b1.\n',
+        });
+      });
+
+      test('when the server starts from b1, '
+          'then the link stays, to your file.', () async {
+        await fill(root, 'b1');
+
+        expect(
+          [
+            Link('$root/data/roles/implementer.md').targetSync(),
+            textAt('$root/mine/implementer.md'),
+          ],
+          ['$root/mine/implementer.md', 'Implement, mine.\n'],
+        );
+      });
+    },
+  );
+
+  group(
+    'Given your own team.yaml in the data folder, and the app\'s build b1, which ships another,',
+    () {
+      late String root;
+
+      setUp(() async {
+        root = await newScratch('data-fill');
+        await writeFiles('$root/data', {'team.yaml': 'team of yours\n'});
+        await writeFiles('$root/b1', {
+          'config/changes.json': changesOf('b1'),
+          'team.yaml': 'team of b1\n',
+        });
+      });
+
+      test('when the server starts from b1, '
+          'then yours stays.', () async {
+        await fill(root, 'b1');
+
+        expect(textAt('$root/data/team.yaml'), 'team of yours\n');
+      });
+    },
+  );
+
+  group(
+    'Given the app\'s build b1, with a role, and a data folder whose roles is a file, so its fill fails,',
+    () {
+      late String root;
+
+      setUp(() async {
+        root = await newScratch('data-fill');
+        await writeFiles('$root/b1', {
+          'config/changes.json': changesOf('b1'),
+          'roles/implementer.md': 'Implement, b1.\n',
+        });
+        await writeFiles('$root/data', {'roles': 'not a folder\n'});
+        await fill(root, 'b1');
+      });
+
+      test('when that file goes and the server starts from b1 again, '
+          'then the role is copied in.', () async {
+        await File('$root/data/roles').delete();
+
+        await fill(root, 'b1');
+
+        expect(textAt('$root/data/roles/implementer.md'), 'Implement, b1.\n');
+      });
+    },
+  );
+
+  group(
+    'Given the data folder filled from the app\'s build b1, and a fill from b2, with its own config and a role, that failed at the roles once it had replaced the config,',
+    () {
+      late String root;
+
+      setUp(() async {
+        root = await newScratch('data-fill');
+        await writeFiles('$root/b1', {
+          'config/changes.json': changesOf('b1'),
+          'config/production.yaml': 'production of b1\n',
+        });
+        await writeFiles('$root/b2', {
+          'config/changes.json': changesOf('b2'),
+          'config/production.yaml': 'production of b2\n',
+          'roles/implementer.md': 'Implement, b2.\n',
+        });
+        await fill(root, 'b1');
+        await writeFiles('$root/data', {'roles': 'not a folder\n'});
+        await fill(root, 'b2');
+      });
+
+      test('when the server starts from b1 again, '
+          'then the config is b1\'s.', () async {
+        await fill(root, 'b1');
+
+        expect(
+          textAt('$root/data/config/production.yaml'),
+          'production of b1\n',
+        );
+      });
+    },
+  );
+}

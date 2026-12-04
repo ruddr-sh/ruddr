@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The LaunchAgent of the server the Mac app carries (S308): carry_server.sh
+  puts it in the app's Contents/Library/LaunchAgents, and the app registers
+  it at launch through ServiceManagement (ServerLoginItem). It runs the
+  server the app carries, BundleProgram, a path inside the app, as S277's
+  runs the installed one: from your login; again after it fails; with no
+  limit on its CPU and I/O. It's the same for everyone, so it names no
+  folder of yours: the server, started from the app (its last argument;
+  CarriedServer), finds its log and its data folder itself, and fills that
+  from the app.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>sh.ruddr.server</string>
+	<key>BundleProgram</key>
+	<string>Contents/Resources/server/bundle/bin/main</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>main</string>
+		<string>--mode</string>
+		<string>production</string>
+		<string>--apply-migrations</string>
+		<string>--from-app</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+</dict>
+</plist>

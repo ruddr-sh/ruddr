@@ -220,9 +220,9 @@ Future<(int, String)> startAndStop(
 typedef ShellStart = ({String output, Set<String> shellVariables});
 
 /// Starts [server], the server compiled from the sources
-/// ([compiledServer]), in [mode], `production` as the installed server or
-/// `development`, until it runs its login shell, then stops it and that
-/// shell. The shell is a script that writes down its
+/// ([compiledServer]), with [arguments], such as `--mode production` as the
+/// installed server's or `--mode development`, until it runs its login
+/// shell, then stops it and that shell. The shell is a script that writes down its
 /// environment and holds the start there, so the server never reaches its
 /// database, its port or its backups. The server runs in a scratch
 /// environment under [directory]: its own HOME and XDG folders, so even the
@@ -231,7 +231,7 @@ typedef ShellStart = ({String output, Set<String> shellVariables});
 Future<ShellStart> startToShell(
   String directory, {
   required String server,
-  required String mode,
+  required List<String> arguments,
 }) async {
   final shell = File('$directory/login-shell');
   final written = File('$directory/login-shell.env');
@@ -246,7 +246,7 @@ Future<ShellStart> startToShell(
   await Process.run('chmod', ['+x', shell.path]);
   final started = await Process.start(
     server,
-    ['--mode', mode],
+    arguments,
     workingDirectory: directory,
     environment: {
       'PATH': Platform.environment['PATH'] ?? '/usr/bin:/bin',

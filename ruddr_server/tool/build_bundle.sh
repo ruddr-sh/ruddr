@@ -22,7 +22,9 @@
 # it goes, as <folder>.part, and moved into place whole, so a failed build
 # leaves nothing.
 #
-# DART names another command to run, for tests.
+# DART names another command to run, for tests. CURSOR_SDK=carried takes
+# Cursor's SDK as it is in cursor/node_modules, installing nothing: the Mac
+# app's build, where npm isn't, which carries it from Linux (S308).
 set -eu
 
 source_dir=$(cd "$(dirname "$0")/.." && pwd)
@@ -94,9 +96,15 @@ cp -Rp "$source_dir/migrations/." "$work/migrations/" ||
 cp -Rp "$source_dir/hooks/." "$work/hooks/" || fail "copying hooks/ failed"
 # Cursor's SDK, as its lock has it: the machine it's installed on may have
 # no npm, and Cursor's own folder holds a Node but none.
-"$source_dir/tool/cursor_sdk.sh" || fail "installing Cursor's SDK failed"
+if [ "${CURSOR_SDK:-}" = carried ]; then
+  "$source_dir/tool/cursor_sdk.sh" --check ||
+    fail "Cursor's SDK isn't there as its lock says"
+else
+  "$source_dir/tool/cursor_sdk.sh" || fail "installing Cursor's SDK failed"
+fi
 cp -Rp "$source_dir/cursor/." "$work/cursor/" || fail "copying cursor/ failed"
-rm -f "$work/cursor/.install.lock" "$work/cursor/.gitignore"
+rm -rf "$work/cursor/.install.lock" "$work/cursor/.install.lock.holder" \
+  "$work/cursor/.gitignore"
 if [ -d "$source_dir/roles" ]; then
   cp -Rp "$source_dir/roles/." "$work/roles/" || fail "copying roles/ failed"
 fi
