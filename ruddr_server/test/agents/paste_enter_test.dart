@@ -589,15 +589,19 @@ void main() {
               images: ChatImages(
                 directory: '${(await scratchFolder()).path}/images',
               ),
-              pasteHold: const Duration(seconds: 30),
+              // Outlasting the wait for the note (S306), so its line
+              // alone lets it go in.
+              pasteHold: hangAfter * 2,
             );
-            final queuedAt = DateTime.now().toUtc();
             var queued = false;
             world.chats.terminals.answeringSend = (terminal, text) async {
               if (text.startsWith('Look') && !queued) {
                 queued = true;
+                // Stamped as Claude queues it, once typed (S306): an
+                // enqueue stamped before the server typed it isn't this
+                // message's, and the lane would wait out the hold.
                 await appendLines(world.path, [
-                  claudeEnqueue('[Image #1]Look', queuedAt),
+                  claudeEnqueue('[Image #1]Look', DateTime.now().toUtc()),
                 ]);
               }
             };
@@ -667,15 +671,19 @@ void main() {
               images: ChatImages(
                 directory: '${(await scratchFolder()).path}/images',
               ),
-              pasteHold: const Duration(seconds: 30),
+              // Outlasting the wait for the note (S306), so its line
+              // alone lets it go in.
+              pasteHold: hangAfter * 2,
             );
-            final queuedAt = DateTime.now().toUtc();
             var queued = false;
             world.chats.terminals.answeringSend = (terminal, text) async {
               if (text.startsWith('Look') && !queued) {
                 queued = true;
+                // Stamped as Claude queues it, once typed (S306): an
+                // enqueue stamped before the server typed it isn't this
+                // message's, and the lane would wait out the hold.
                 await appendLines(world.path, [
-                  claudeEnqueue('[Image #1]Look', queuedAt),
+                  claudeEnqueue('[Image #1]Look', DateTime.now().toUtc()),
                 ]);
               }
             };

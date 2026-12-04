@@ -44,6 +44,7 @@ import '../../chats/support/compaction_world.dart'
 import '../../cursor/support/hook_run.dart' show HookRun;
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
+import '../../support/server_process.dart' show compiledServer;
 import '../../team/support/team_support.dart';
 import '../../transcripts/support/fixtures.dart' show appendLines, writeLines;
 
@@ -72,6 +73,7 @@ final class UnitWorld {
     this._landSsh,
     this._languages,
     this._tools,
+    this._landRunner,
   );
 
   /// Starts the services; [team] is the team's settings, team.yaml, when
@@ -84,8 +86,10 @@ final class UnitWorld {
   /// [landGit], as a script that holds one of its steps (S164), and
   /// reaches a checker's host with [landSsh], as a stand-in's (S281); a
   /// land's git and its worktrees' run with [tools] too, as `run` gives
-  /// them the machine's (S303; ThisMachine .toolEnvironment). The roles in
-  /// [codex] run on Codex (S190).
+  /// them the machine's (S303; ThisMachine .toolEnvironment); its runner
+  /// is the compiled one, as the service's is (S306). The roles in [codex]
+  /// run on Codex (S190). The rows it writes go after the test or group
+  /// that started it (S306).
   static Future<UnitWorld> start(
     TestSessionBuilder sessionBuilder, {
     String? team,
@@ -100,6 +104,8 @@ final class UnitWorld {
     Languages languages = Languages.none,
     Map<String, String> tools = const {},
   }) async {
+    // First, so the rows go once all else stopped writing them.
+    await _rowsGoAfter(sessionBuilder);
     final roles = await Directory.systemTemp.createTemp('roles.');
     addTearDown(() => roles.delete(recursive: true));
     for (final role in ['implementer', 'reviewer']) {
@@ -169,6 +175,9 @@ final class UnitWorld {
       landSsh,
       languages,
       tools,
+      // The runner compiled, as the service runs its own (S306): from its
+      // sources, each start compiled it again.
+      [await compiledServer(target: 'bin/land_run.dart')],
     );
     await world._startUnits();
     return world;
@@ -237,6 +246,9 @@ final class UnitWorld {
   /// (S303).
   final Map<String, String> _tools;
 
+  /// What starts a land's runner (Landing.runner).
+  final List<String> _landRunner;
+
   String get teamYaml => '$directory/team.yaml';
 
   /// Starts the state, the units and the decisions, as `run` does: the
@@ -271,6 +283,7 @@ final class UnitWorld {
         git: _landGit,
         ssh: _landSsh,
         environment: _landEnvironment,
+        runner: _landRunner,
       ),
       compactor: compactor,
       state: state,
@@ -1137,6 +1150,32 @@ final class _HeldTimer implements Timer {
 
   @override
   int get tick => _tick;
+}
+
+/// Deletes, after the test or group that calls it, the rows the app's
+/// tables gain from now on, each table's past the id it holds now
+/// (S306; mechanics only). A file's scenarios share its database, and the
+/// units' start asks git of each team and land it finds there, so a world
+/// that left its rows would make every scenario after it start on them
+/// all: the next starts on its own team, as its Given says.
+Future<void> _rowsGoAfter(TestSessionBuilder sessionBuilder) async {
+  final session = sessionBuilder.build();
+  final module = Protocol().getModuleName();
+  final last = <String, int>{};
+  for (final table in Protocol.targetTableDefinitions) {
+    if (table.module != module) continue;
+    final rows = await session.db.unsafeQuery(
+      'SELECT MAX(id) FROM "${table.name}"',
+    );
+    last[table.name] = (rows.first.first as int?) ?? 0;
+  }
+  addTearDown(() async {
+    final session = sessionBuilder.build();
+    // Their foreign keys cascade or set null, so any order deletes.
+    for (final MapEntry(key: table, value: id) in last.entries) {
+      await session.db.unsafeExecute('DELETE FROM "$table" WHERE id > $id');
+    }
+  });
 }
 
 /// A brief for unit [name], titled [title]: its first line names it.

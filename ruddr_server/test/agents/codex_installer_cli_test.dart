@@ -4,7 +4,8 @@ import 'dart:io';
 import 'package:ruddr_server/src/codex/codex_hooks.dart';
 import 'package:test/test.dart';
 
-import '../support/installer_run.dart';
+import '../support/installer_run.dart' show filesIn;
+import '../support/server_process.dart' show compiledServer;
 
 void main() {
   group(
@@ -18,19 +19,13 @@ void main() {
         scratch = await Directory.systemTemp.createTemp('installer.');
         addTearDown(() => scratch.delete(recursive: true));
         final app = await Directory('${scratch.path}/app with spaces').create();
-        await Directory('${app.path}/bin').create();
-        final installer = await File('bin/install_codex_hooks.dart').copy(
-          '${app.path}/bin/install_codex_hooks.dart',
-        );
+        final installer = await _installerIn(app.path);
         await _writeHook('${app.path}/hooks', "the checkout's hook ran");
         serviceHooks = '${scratch.path}/service/hooks';
         await _writeHook(serviceHooks, "the service's hook ran");
         final installed = await Process.run(
-          Platform.resolvedExecutable,
-          [
-            '--packages=${Directory.current.path}/.dart_tool/package_config.json',
-            installer.path,
-          ],
+          installer,
+          const [],
           environment: {
             'HOME': '${scratch.path}/home',
             'CODEX_HOME': '${scratch.path}/codex',
@@ -164,18 +159,10 @@ void main() {
         late List<Object?> commands;
 
         setUpAll(() async {
-          final app = await Directory('${scratch.path}/app/bin').create(
-            recursive: true,
-          );
-          final installer = await File(
-            'bin/install_codex_hooks.dart',
-          ).copy('${app.path}/install_codex_hooks.dart');
+          final installer = await _installerIn('${scratch.path}/app');
           installed = await Process.run(
-            Platform.resolvedExecutable,
-            [
-              '--packages=${Directory.current.path}/.dart_tool/package_config.json',
-              installer.path,
-            ],
+            installer,
+            const [],
             environment: {
               'HOME': '${scratch.path}/home',
               'CODEX_HOME': '${scratch.path}/codex',
@@ -534,6 +521,27 @@ Future<_Run> _runHook(String command, Map<String, String> environment) async {
   );
 }
 
+/// The installer of this checkout, compiled once for the tests that run it
+/// (S306; [compiledServer]), its bundle copied into the checkout's folder
+/// [app]: its executable's path there.
+Future<String> _installerIn(String app) async {
+  final executable = await compiledServer(
+    target: 'bin/install_codex_hooks.dart',
+  );
+  // <bundle>/bin/install_codex_hooks, beside the libraries <bundle>/lib holds.
+  final bundle = File(executable).parent.parent.path;
+  for (final folder in ['bin', 'lib']) {
+    final from = Directory('$bundle/$folder');
+    if (!await from.exists()) continue;
+    await Directory('$app/$folder').create(recursive: true);
+    await for (final file in from.list()) {
+      if (file is! File) continue;
+      await file.copy('$app/$folder/${file.uri.pathSegments.last}');
+    }
+  }
+  return '$app/bin/${executable.split('/').last}';
+}
+
 /// Runs the installer of this checkout, copied into [scratch], on the Codex
 /// home [codexHome], with [bin] first on the PATH, and [arguments].
 Future<ProcessResult> _install(
@@ -542,15 +550,16 @@ Future<ProcessResult> _install(
   String bin, [
   List<String> arguments = const [],
 ]) async {
-  final app = await Directory('$scratch/app/bin').create(recursive: true);
-  final installer = await File(
-    'bin/install_codex_hooks.dart',
-  ).copy('${app.path}/install_codex_hooks.dart');
-  return runInstaller(installer.path, arguments, {
-    'HOME': '$scratch/home',
-    'CODEX_HOME': codexHome,
-    'PATH': '$bin:/usr/bin:/bin',
-  });
+  return Process.run(
+    await _installerIn('$scratch/app'),
+    arguments,
+    environment: {
+      'HOME': '$scratch/home',
+      'CODEX_HOME': codexHome,
+      'PATH': '$bin:/usr/bin:/bin',
+    },
+    includeParentEnvironment: false,
+  );
 }
 
 /// A `codex` in [folder] that leaves `codex-started` in `$CODEX_HOME` as it
