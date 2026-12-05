@@ -15,6 +15,7 @@ import '../theme/tokens.dart';
 import '../widgets/chips.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
+import '../widgets/middle_cut.dart' show EndCut, lineWidthOf;
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import 'chat_avatar.dart';
@@ -60,13 +61,14 @@ class ProjectWorkRows extends KeptFollow<ProjectId, WorkRows> {
 }
 
 /// How many rows of project [id]'s work wait on you, as Code's row in the
-/// project's views counts them.
+/// project's views counts them: those under Waiting on you, and a closed
+/// review's under Reviewed with a thread for you ([WorkRow.waitsOnYou]).
 final workWaitingProvider = Provider.autoDispose.family<int, ProjectId>(
   (ref, project) => ref.watch(
     projectWorkProvider(project).select(
       (work) => [
         for (final row in work.value?.rows ?? const <WorkRow>[])
-          if (row.group == ReviewGroup.waitingOnYou) row,
+          if (row.waitsOnYou) row,
       ].length,
     ),
   ),
@@ -125,7 +127,7 @@ class CodeSwitch extends ConsumerWidget {
 }
 
 /// Why a row of the work waits on you, as its line says it
-/// ([workWhatOf]), and a chat's row's card its review (A188): its agent
+/// ([workWordsOf]), and a chat's row's card its review (A188): its agent
 /// asks you to check its work, or answered your note; on the [phone],
 /// shorter.
 String workWaitsWords(WorkWaits waits, {bool phone = false}) => switch (waits) {
@@ -134,31 +136,42 @@ String workWaitsWords(WorkWaits waits, {bool phone = false}) => switch (waits) {
 };
 
 /// What a row of the work says after its name (round 3 of design page 4,
-/// `.wr .l1`): a chat's its agent, [agent] by its name, as Claude; a
-/// team's that it is one, with
-/// how many units it has once it has any, or that its units landed once
-/// every one has; a PR's review its PR's title. Then that its chat ended,
-/// as its own row says ([hasEnded]), and why it waits on you, while it
-/// does: its agent asks you to check its work, or answered your note. On
-/// the [phone], a row that waits says why alone, and shorter.
-String workWhatOf(WorkRow row, Chat chat, String agent, {bool phone = false}) {
+/// `.wr .l1`), [what] it is and where it [stands]: a chat's its agent,
+/// [agent] by its name, as Claude; a team's that it is one, with how many
+/// units it has once it has any, or that its units landed once every one
+/// has; a PR's review its PR's title; then that its chat ended, as its own
+/// row says ([hasEnded]). Where it stands: how its review closed, merged or
+/// closed, once it did (S291; review.md, *A PR's review closes with its
+/// PR*), and why it waits on you, while it does: its agent asks you to
+/// check its work, or answered your note. On the [phone], a row that waits
+/// says where it stands alone, its why shorter. Its row cuts what it is
+/// short, never where it stands.
+({String what, String stands}) workWordsOf(
+  WorkRow row,
+  Chat chat,
+  String agent, {
+  bool phone = false,
+}) {
   final waits = switch (row.waits) {
     final waits? => workWaitsWords(waits, phone: phone),
     null => null,
   };
-  if (phone && waits != null) return waits;
+  final stands = [?row.closed?.name, ?waits].join(' · ');
+  if (phone && waits != null) return (what: '', stands: stands);
   final units = row.units.length;
-  return [
-    switch (row.kind) {
-      WorkKind.chat => agent,
-      WorkKind.team when row.landed => 'a team · its units landed',
-      WorkKind.team when units == 0 => 'a team',
-      WorkKind.team => 'a team · $units ${units == 1 ? 'unit' : 'units'}',
-      WorkKind.pr => row.title ?? agent,
-    },
-    if (hasEnded(chat)) 'ended',
-    ?waits,
-  ].join(' · ');
+  return (
+    what: [
+      switch (row.kind) {
+        WorkKind.chat => agent,
+        WorkKind.team when row.landed => 'a team · its units landed',
+        WorkKind.team when units == 0 => 'a team',
+        WorkKind.team => 'a team · $units ${units == 1 ? 'unit' : 'units'}',
+        WorkKind.pr => row.title ?? agent,
+      },
+      if (hasEnded(chat)) 'ended',
+    ].join(' · '),
+    stands: stands,
+  );
 }
 
 /// [folder] as its chip names it: its name and branch, or that what it
@@ -424,12 +437,15 @@ class WorkFind extends ConsumerWidget {
 }
 
 /// A row of a project's work (`.wr`): its faces, a team's coordinator's
-/// with a member's; its chat's name and what it is ([workWhatOf]); its
+/// with a member's; its chat's name, what it is and where it stands
+/// ([workWordsOf]), cut short before where it stands, which always shows,
+/// its name cut short too where it leaves no room for that; its
 /// folders as chips, a branch's or one not committed, after a team's units;
 /// and at its end, but on the phone, how many files it changes with their
 /// lines added and removed, and its time. One waiting on you carries the
-/// dot at its start. A click opens its review. It reads its chat and the
-/// chats of its faces, two at the most, each alone.
+/// dot at its start, and so does one whose review closed with a thread for
+/// you, under Reviewed (S291). A click opens its review. It reads its chat
+/// and the chats of its faces, two at the most, each alone.
 class WorkRowTile extends ConsumerWidget {
   const WorkRowTile({
     super.key,
@@ -490,50 +506,76 @@ class WorkRowTile extends ConsumerWidget {
                     spacing: 6,
                     children: [
                       // Its name takes the room it needs, cut short at
-                      // the row's; what it is takes what's left.
+                      // the row's, less where it stands; what it is takes
+                      // what's left, cut short before where it stands,
+                      // which always shows (A202).
                       LayoutBuilder(
-                        builder: (context, room) => Row(
-                          crossAxisAlignment: CrossAxisAlignment.baseline,
-                          textBaseline: TextBaseline.alphabetic,
-                          children: [
-                            ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: room.maxWidth,
-                              ),
-                              child: Text(
-                                chat.name,
-                                maxLines: 1,
-                                softWrap: false,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: phone ? 15 : 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: palette.ink,
+                        builder: (context, room) {
+                          final words = workWordsOf(
+                            row,
+                            chat,
+                            ref.watch(agentProvider(chat.kind)).name,
+                            phone: phone,
+                          );
+                          final detail = TextStyle(
+                            fontSize: FontSizes.s,
+                            color: palette.ink3,
+                          );
+                          final kept = words.stands.isEmpty
+                              ? ''
+                              : words.what.isEmpty
+                              ? words.stands
+                              : ' · ${words.stands}';
+                          // Where it stands, after the least of what it is.
+                          final keeps = kept.isEmpty
+                              ? 0.0
+                              : 8 +
+                                    lineWidthOf(
+                                      context,
+                                      words.what.isEmpty ? kept : '…$kept',
+                                      style: detail,
+                                    );
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: math.max(0, room.maxWidth - keeps),
                                 ),
-                              ),
-                            ),
-                            Flexible(
-                              child: Padding(
-                                padding: const EdgeInsets.only(left: 8),
                                 child: Text(
-                                  workWhatOf(
-                                    row,
-                                    chat,
-                                    ref.watch(agentProvider(chat.kind)).name,
-                                    phone: phone,
-                                  ),
+                                  chat.name,
                                   maxLines: 1,
                                   softWrap: false,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: FontSizes.s,
-                                    color: palette.ink3,
+                                    fontSize: phone ? 15 : 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: palette.ink,
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
+                              Flexible(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(left: 8),
+                                  child: kept.isEmpty
+                                      ? Text(
+                                          words.what,
+                                          maxLines: 1,
+                                          softWrap: false,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: detail,
+                                        )
+                                      : EndCut(
+                                          words.what,
+                                          kept: kept,
+                                          style: detail,
+                                        ),
+                                ),
+                              ),
+                            ],
+                          );
+                        },
                       ),
                       if (chips.isNotEmpty)
                         Wrap(spacing: 6, runSpacing: 6, children: chips),
@@ -562,7 +604,7 @@ class WorkRowTile extends ConsumerWidget {
                 ],
               ],
             ),
-            if (row.group == ReviewGroup.waitingOnYou)
+            if (row.waitsOnYou)
               Positioned(
                 left: -padding.left - 2,
                 top: 0,

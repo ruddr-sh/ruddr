@@ -5,6 +5,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/review.dart' show ReviewClose;
+import 'package:ruddr_flutter/src/model/work.dart' show WorkWaits;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart' show ReviewPane;
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show ChatAvatar;
@@ -17,8 +19,9 @@ import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart'
     show BackButtonGhost;
 import 'package:ruddr_flutter/src/widgets/count_pill.dart';
+import 'package:ruddr_flutter/src/widgets/unread_dot.dart' show UnreadDot;
 
-import '../support/app.dart' show deliver;
+import '../support/app.dart' show deliver, showChat;
 import '../support/calls.dart' show containerOf;
 import '../support/chat_menu.dart' show railRowOf;
 import '../support/decision_panel.dart' show foldShown;
@@ -26,10 +29,12 @@ import '../support/fixtures.dart';
 import '../support/long_lists.dart' show listExtentIn;
 import '../support/motion.dart';
 import '../support/pages.dart';
+import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/system.dart';
 import '../support/work_fixtures.dart';
+import 'chat_doors_test.dart' show doorRead;
 import 'projects_rail_test.dart' show projectView, showView;
 
 // A project's Code (A115; review.md, *Round 3: where Review lives*; round 3
@@ -76,6 +81,20 @@ Finder workRow(String name) => find.ancestor(
   of: find.descendant(of: codeWork, matching: find.text(name)),
   matching: find.byType(WorkRowTile),
 );
+
+/// How many dots the row of the work of the chat named [name] carries.
+int dotsOn(String name) => find
+    .descendant(of: workRow(name), matching: find.byType(UnreadDot))
+    .evaluate()
+    .length;
+
+/// Opens Reviewed's fold in Code's Work, and lets it settle.
+Future<void> openReviewed(WidgetTester tester) async {
+  await tester.tap(
+    find.descendant(of: codeWork, matching: find.byType(FoldingSection)),
+  );
+  await letPageSettle(tester);
+}
 
 /// Opens herdr's Code from its views, and lets it settle.
 Future<void> openCode(WidgetTester tester) async {
@@ -1078,6 +1097,146 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  group(
+    "Given herdr's work: Design pages' review of PR #212, Pick a model from the list, closed as the PR merged, under Reviewed for your note on the picker's lines 42 to 43 in its thread, Projects open on herdr's Overview on the desktop,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = CodeWork.backend(
+          work: [
+            CodeWork.pullClosed(ReviewClose.merged, title: PullReview.title),
+          ],
+          review: PullReview.closedReview(),
+          view: ReviewPage.viewOf([
+            ReviewPage.note,
+            PullReview.closeAs(ReviewClose.merged),
+          ]),
+        ),
+      );
+
+      testWidgets(
+        "when Code is clicked in its views and then Reviewed's heading, "
+        "then the PR's row stands under Reviewed, its title marked merged, with no changes and no dot.",
+        (tester) async {
+          await startOnHerdr(tester, backend);
+          await openCode(tester);
+
+          await openReviewed(tester);
+
+          expect(
+            [workListed(tester), dotsOn('Design pages')],
+            [
+              [
+                'REVIEWED 1',
+                'Design pages / Pick a model from the list · merged / rocket-sled · picker / no changes / 15:10',
+              ],
+              0,
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        "when Code is clicked in its views, then Reviewed's heading, then the PR's row, "
+        "then the PR's review stands given the window, in Code's panel.",
+        (tester) async {
+          await startOnHerdr(tester, backend);
+          await openCode(tester);
+          await openReviewed(tester);
+
+          await tester.tap(workRow('Design pages'));
+          await letPageSettle(tester);
+
+          final panel = containerOf(tester).read(sidePanelProvider);
+          expect(
+            (
+              page: panel.code.review,
+              expanded: panel.expanded,
+              review: theReview.evaluate().length,
+            ),
+            (page: ReviewPage.id, expanded: true, review: 1),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given herdr's work: Design pages' review of PR #212, Pick a model from the list, closed as the PR merged, under Reviewed for your note on the picker's lines 42 to 43 in its thread, which its agent answered since you last read it, Projects open on herdr's Overview on the desktop,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = CodeWork.backend(
+          work: [
+            CodeWork.pullClosed(
+              ReviewClose.merged,
+              title: PullReview.title,
+              waits: WorkWaits.answer,
+            ),
+          ],
+          review: PullReview.closedReview(),
+          view: ReviewPage.viewOf([
+            ReviewPage.note,
+            ReviewPage.reply,
+            PullReview.closeAs(ReviewClose.merged),
+          ]),
+        ),
+      );
+
+      testWidgets(
+        "when Code is clicked in its views and then Reviewed's heading, "
+        "then the PR's row reads its title, merged, and that its agent answered your note, with the dot.",
+        (tester) async {
+          await startOnHerdr(tester, backend);
+          await openCode(tester);
+
+          await openReviewed(tester);
+
+          expect(
+            [workListed(tester), dotsOn('Design pages')],
+            [
+              [
+                'REVIEWED 1',
+                'Design pages / Pick a model from the list · merged · answered your note / rocket-sled · picker / no changes / 15:10',
+              ],
+              1,
+            ],
+          );
+        },
+      );
+
+      testWidgets('when it shows, '
+          "then herdr's Code counts the PR's review, which waits on you.", (
+        tester,
+      ) async {
+        await startOnHerdr(tester, backend);
+
+        expect(
+          find
+              .descendant(
+                of: projectView('Code'),
+                matching: find.byType(CountPill),
+              )
+              .evaluate()
+              .map((pill) => (pill.widget as CountPill).count)
+              .toList(),
+          [1],
+        );
+      });
+
+      testWidgets('when Design pages shows, '
+          'then its Code door reads Code, 1 waits on you.', (tester) async {
+        await startOnHerdr(tester, backend);
+
+        await showChat(tester, CodeWork.designPages.id);
+
+        expect(doorRead(tester, PanelKind.code).label, 'Code, 1 waits on you');
+      });
     },
   );
 }

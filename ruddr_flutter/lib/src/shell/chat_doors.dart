@@ -11,7 +11,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/project.dart';
-import '../model/review.dart' show ReviewGroup;
 import '../model/work.dart' show WorkRow;
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -104,9 +103,7 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
             int? waiting;
             for (final row in work.value?.rows ?? const <WorkRow>[]) {
               if (row.chat != chat) continue;
-              waiting =
-                  (waiting ?? 0) +
-                  (row.group == ReviewGroup.waitingOnYou ? 1 : 0);
+              waiting = (waiting ?? 0) + (row.waitsOnYou ? 1 : 0);
             }
             return waiting;
           }),

@@ -759,6 +759,7 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
     wire.PageEntryKind.discard => PageEntryKind.discard,
     wire.PageEntryKind.posted => PageEntryKind.posted,
     wire.PageEntryKind.agentNote => PageEntryKind.agentNote,
+    wire.PageEntryKind.close => PageEntryKind.close,
     _ => null,
   };
   if (kind == null) return null;
@@ -1440,6 +1441,12 @@ WorkRow? workRowOf(wire.WorkRow row) {
       _ => ReviewGroup.toReview,
     },
     waits: workWaitsOf(row.waits),
+    // A close the app doesn't know yet leaves it open, as before S291.
+    closed: switch (row.closed) {
+      wire.ReviewClose.merged => ReviewClose.merged,
+      wire.ReviewClose.closed => ReviewClose.closed,
+      wire.ReviewClose.unknown || null => null,
+    },
   );
 }
 
@@ -2473,8 +2480,9 @@ ThreadItem? itemOf(wire.ChatItem item) {
     },
     // A page's card, which the window keeps current from the page, and the
     // lines for your notes and writes, for its versions, for its drop and
-    // its coming back (S83), and for its move from one chat to another
-    // (S114), from the page's thread.
+    // its coming back (S83), for its move from one chat to another (S114),
+    // and for a review's commit (S115) and its close (S291), from the
+    // page's thread.
     wire.ChatItemKind.pageCard => switch (item.pageId) {
       final page? => PageCard(
         id: id,
@@ -2502,7 +2510,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
                   PageEntryKind.drop ||
                   PageEntryKind.back ||
                   PageEntryKind.move ||
-                  PageEntryKind.commit,
+                  PageEntryKind.commit ||
+                  PageEntryKind.close,
             ),
       ) =>
         PageLine(

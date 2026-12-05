@@ -207,6 +207,12 @@ enum ReviewGroup {
   final String label;
 }
 
+/// How a review closed (S291; review.md, *A PR's review closes with its
+/// PR*), its [name] the word Work's row of it and its line in the chat say:
+/// its PR merged, or closed unmerged, or its agent closed it, a branch's
+/// review that's done (`ruddr review close`).
+enum ReviewClose { merged, closed }
+
 /// A line of a review's change: its numbers at the base and the head, as
 /// the gutter shows them, its text, and the commit that wrote it, an added
 /// line's, or removed it, a removed line's.

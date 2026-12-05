@@ -17,6 +17,7 @@ import 'decision_fixtures.dart';
 import 'fixtures.dart';
 import 'pages.dart' show FakePageWeb;
 import 'phone.dart' show setPhoneDrawingSize;
+import 'pull_review_fixtures.dart';
 import 'review_fixtures.dart';
 
 /// Starts the app as a desktop drawing on [backend], telling the time by
@@ -220,6 +221,29 @@ abstract final class CodeWork {
   /// Every row, in no order, as the server sends them.
   static final rows = [implementer2Work, briefWork, optimizerWork, teamWork];
 
+  /// Design pages' review of PR #212 ([PullReview]), on its review's page,
+  /// titled [title], as its row stands once the review closed as [closed]
+  /// says, with your thread on it (S291): under Reviewed, with no changes,
+  /// as a closed review keeps none, waiting on you as [waits] says, when
+  /// given. Its PR's head branch is picker; its agent last wrote at 15:10.
+  static WorkRow pullClosed(
+    ReviewClose closed, {
+    required String title,
+    WorkWaits? waits,
+  }) => WorkRow(
+    key: 'pr:${ReviewPage.id.value}',
+    kind: WorkKind.pr,
+    chat: designPages.id,
+    page: ReviewPage.id,
+    faces: [designPages.id],
+    folders: const [WorkFolder(name: 'rocket-sled', branch: 'picker')],
+    title: title,
+    at: DateTime(2026, 11, 19, 15, 10),
+    group: ReviewGroup.reviewed,
+    closed: closed,
+    waits: waits,
+  );
+
   /// The review Brief's row opens, which the server opens on Brief.
   static const briefReview = PageId(42);
   static final briefRow = AgentPage(
@@ -247,33 +271,36 @@ abstract final class CodeWork {
   ];
 
   /// The backend with herdr's [work] and the chats it names, Design pages'
-  /// review listed, and Brief's opening, with any other [pages] listed;
-  /// herdr's [worktrees] and their [files] for Files; the [projects], as
-  /// the server tells them.
+  /// review listed, its code the team's unless [review] gives it, its
+  /// thread empty unless [view] gives it, and Brief's opening, with any
+  /// other [pages] listed; herdr's [worktrees] and their [files] for Files;
+  /// the [projects], as the server tells them.
   static FakeBackend backend({
     List<WorkRow>? work,
+    Review? review,
+    AgentPageView? view,
     List<AgentPage> pages = const [],
     List<FilesWorktree> worktrees = const [],
     List<FilesFile> files = const [],
     List<Project> projects = Projects.all,
   }) {
-    final review = ReviewPage.reviewOf();
+    final team = ReviewPage.reviewOf();
     return FakeBackend(
       chats: chats,
       projects: projects,
       pages: [ReviewPage.row, ...pages],
-      pageViews: {ReviewPage.id: ReviewPage.viewOf()},
+      pageViews: {ReviewPage.id: view ?? ReviewPage.viewOf()},
       reviews: {
-        ReviewPage.id: review,
+        ReviewPage.id: review ?? team,
         briefReview: Review(
           page: briefReview,
           branch: 'projects',
           baseBranch: 'main',
-          base: review.base,
-          head: review.head,
-          files: review.files,
-          commits: review.commits,
-          state: review.state,
+          base: team.base,
+          head: team.head,
+          files: team.files,
+          commits: team.commits,
+          state: team.state,
         ),
       },
       reviewOpens: {brief.id: briefRow},

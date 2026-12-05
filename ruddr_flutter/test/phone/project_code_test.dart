@@ -14,12 +14,16 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart'
     show sidePanelProvider;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayFace;
 import 'package:ruddr_flutter/src/shell/review_pane.dart' show ReviewPane;
+import 'package:ruddr_flutter/src/widgets/count_pill.dart' show CountPill;
 
-import '../shell/project_code_test.dart' show heldOnce, workListed, workRow;
+import '../shell/project_code_test.dart'
+    show dotsOn, heldOnce, openReviewed, workListed, workRow;
 import '../shell/projects_rail_test.dart' show projectView;
 import '../support/calls.dart' show containerOf;
 import '../support/pages.dart';
 import '../support/phone.dart';
+import '../support/pull_review_fixtures.dart';
+import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/reviews.dart';
 import '../support/work_fixtures.dart';
 import 'projects_test.dart' show screenTitle, viewNames;
@@ -387,6 +391,221 @@ void main() {
           expect(reviewList, findsOneWidget);
         },
       );
+    },
+  );
+
+  group(
+    "Given herdr's work: Design pages' review of PR #212, Pick a model from the list, closed as the PR merged, under Reviewed for your note on the picker's lines 42 to 43 in its thread, Home in Projects on herdr on the phone,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = CodeWork.backend(
+          work: [
+            CodeWork.pullClosed(ReviewClose.merged, title: PullReview.title),
+          ],
+          review: PullReview.closedReview(),
+          view: ReviewPage.viewOf([
+            ReviewPage.note,
+            PullReview.closeAs(ReviewClose.merged),
+          ]),
+        ),
+      );
+
+      testWidgets(
+        "when you tap Code and then Reviewed's heading, "
+        "then the PR's row stands under Reviewed, its title marked merged, with no dot.",
+        (tester) async {
+          await startOnHerdrPhone(tester, backend);
+          await tester.tap(projectView('Code'));
+          await letPageSettle(tester);
+
+          await openReviewed(tester);
+
+          // Its title cut short as the phone's room has it, before its
+          // mark, which always shows.
+          expect(
+            [workListed(tester), dotsOn('Design pages')],
+            [
+              [
+                'REVIEWED 1',
+                allOf(
+                  startsWith('Design pages / Pick'),
+                  endsWith(' · merged / rocket-sled · picker'),
+                ),
+              ],
+              0,
+            ],
+          );
+        },
+      );
+
+      testWidgets(
+        "when you tap Code, then Reviewed's heading, then the PR's row, "
+        "then the PR's review stands over Code as the phone's review.",
+        (tester) async {
+          await startOnHerdrPhone(tester, backend);
+          await tester.tap(projectView('Code'));
+          await letPageSettle(tester);
+          await openReviewed(tester);
+
+          await tester.tap(workRow('Design pages'));
+          await letPageSettle(tester);
+
+          expect(
+            (
+              stack: phoneStack(tester).join(' / '),
+              page: tester
+                  .widget<ReviewScreen>(find.byType(ReviewScreen))
+                  .review,
+              review: theReview.evaluate().length,
+            ),
+            (
+              stack: 'Home / ProjectScreen / ReviewScreen',
+              page: ReviewPage.id,
+              review: 1,
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given herdr's work: Design pages' review of PR #212, Pick a model from the list, closed as the PR closed unmerged, under Reviewed for your note on the picker's lines 42 to 43 in its thread, Home in Projects on herdr on the phone, "
+    "when you tap Code and then Reviewed's heading, "
+    "then the PR's row reads its title marked closed.",
+    (tester) async {
+      final backend = CodeWork.backend(
+        work: [
+          CodeWork.pullClosed(ReviewClose.closed, title: PullReview.title),
+        ],
+        review: PullReview.closedReview(),
+        view: ReviewPage.viewOf([
+          ReviewPage.note,
+          PullReview.closeAs(ReviewClose.closed),
+        ]),
+      );
+      await startOnHerdrPhone(tester, backend);
+      await tester.tap(projectView('Code'));
+      await letPageSettle(tester);
+
+      await openReviewed(tester);
+
+      // Its title cut short as the phone's room has it, before its mark,
+      // which always shows.
+      expect(workListed(tester), [
+        'REVIEWED 1',
+        allOf(
+          startsWith('Design pages / Pick'),
+          endsWith(' · closed / rocket-sled · picker'),
+        ),
+      ]);
+    },
+  );
+
+  testWidgets(
+    "Given herdr's work: Design pages' review of PR #212, Keep review threads available after the pull request closes, closed as the PR merged, under Reviewed for your note on the picker's lines 42 to 43 in its thread, Home in Projects on herdr on the phone, "
+    "when you tap Code and then Reviewed's heading, "
+    "then the PR's row cuts its title short, inside the row, and still reads merged after it.",
+    (tester) async {
+      const title =
+          'Keep review threads available after the pull request closes';
+      final backend = CodeWork.backend(
+        work: [CodeWork.pullClosed(ReviewClose.merged, title: title)],
+        review: PullReview.closedReview(),
+        view: ReviewPage.viewOf([
+          ReviewPage.note,
+          PullReview.closeAs(ReviewClose.merged),
+        ]),
+      );
+      await startOnHerdrPhone(tester, backend);
+      await tester.tap(projectView('Code'));
+      await letPageSettle(tester);
+
+      await openReviewed(tester);
+
+      final words = workListed(tester)[1].split(' / ')[1];
+      final shown = find.descendant(
+        of: workRow('Design pages'),
+        matching: find.text(words),
+      );
+      expect(
+        (
+          cut: words.startsWith('Keep') && words.endsWith('… · merged'),
+          inside:
+              tester.getRect(shown).right <=
+              tester.getRect(workRow('Design pages')).right,
+        ),
+        (cut: true, inside: true),
+      );
+    },
+  );
+
+  group(
+    "Given herdr's work: Design pages' review of PR #212, Pick a model from the list, closed as the PR merged, under Reviewed for your note on the picker's lines 42 to 43 in its thread, which its agent answered since you last read it, Home in Projects on herdr on the phone,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = CodeWork.backend(
+          work: [
+            CodeWork.pullClosed(
+              ReviewClose.merged,
+              title: PullReview.title,
+              waits: WorkWaits.answer,
+            ),
+          ],
+          review: PullReview.closedReview(),
+          view: ReviewPage.viewOf([
+            ReviewPage.note,
+            ReviewPage.reply,
+            PullReview.closeAs(ReviewClose.merged),
+          ]),
+        ),
+      );
+
+      testWidgets(
+        "when you tap Code and then Reviewed's heading, "
+        "then the PR's row reads merged, and that its agent answered your note, with the dot.",
+        (tester) async {
+          await startOnHerdrPhone(tester, backend);
+          await tester.tap(projectView('Code'));
+          await letPageSettle(tester);
+
+          await openReviewed(tester);
+
+          expect(
+            [workListed(tester), dotsOn('Design pages')],
+            [
+              [
+                'REVIEWED 1',
+                'Design pages / merged · answered your note / rocket-sled · picker',
+              ],
+              1,
+            ],
+          );
+        },
+      );
+
+      testWidgets('when it shows, '
+          "then herdr's Code counts the PR's review, which waits on you.", (
+        tester,
+      ) async {
+        await startOnHerdrPhone(tester, backend);
+
+        expect(
+          find
+              .descendant(
+                of: projectView('Code'),
+                matching: find.byType(CountPill),
+              )
+              .evaluate()
+              .map((pill) => (pill.widget as CountPill).count)
+              .toList(),
+          [1],
+        );
+      });
     },
   );
 }

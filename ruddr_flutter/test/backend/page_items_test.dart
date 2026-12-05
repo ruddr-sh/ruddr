@@ -135,6 +135,36 @@ void main() {
       },
     );
 
+    test(
+      "when it holds the line for PR #212's review closing as the PR merged, "
+      "then the line is the review's close, merged, with the PR's page.",
+      () {
+        final item = itemOf(
+          itemOfKind(wire.ChatItemKind.pageLine).copyWith(
+            id: 'page:7:close',
+            pageId: 7,
+            pageEntry: wire.PageEntry(
+              kind: wire.PageEntryKind.close,
+              at: DateTime.utc(2026, 12, 1, 10),
+              text: 'merged',
+              url: 'https://github.com/acme/rocket-sled/pull/212',
+            ),
+          ),
+        );
+
+        expect(item, isA<PageLine>());
+        item as PageLine;
+        expect(
+          (item.entry.kind, item.entry.words, item.entry.url),
+          (
+            PageEntryKind.close,
+            'merged',
+            'https://github.com/acme/rocket-sled/pull/212',
+          ),
+        );
+      },
+    );
+
     test("when it holds the line for the decisions page's coming back, "
         "then the line is the page's coming back.", () {
       final item = itemOf(

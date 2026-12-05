@@ -392,7 +392,9 @@ class PageCardQuestion extends StatelessWidget {
 /// questions it opened; or its agent's drop of the page, with the
 /// questions it withdrew, or its coming back (S83); or its move from one
 /// chat to another (S114), which in the chat it came to names the chat it
-/// came from, and in the chat it left the chat it went to. On the desktop
+/// came from, and in the chat it left the chat it went to; or a review's
+/// close (S291), its PR's, as `#191 merged: its review closed`, or its
+/// agent's, as `Review measure tokens closed`. On the desktop
 /// it opens the page there: at the note, or at the version; on the phone,
 /// your words' lines open it full screen. A line of its run, as a
 /// decision's is.
@@ -503,6 +505,21 @@ class PageLineView extends ConsumerWidget {
         what: 'Commit ${shortSha(entry.address ?? '')}',
         detail: words.isEmpty ? null : InfoDetail.plain(words),
       ),
+      // A review's close (S291; review.md, A PR's review closes with its
+      // PR): its PR's, by its number and how it closed; its agent's, by
+      // its label, as a drop names it.
+      PageEntryKind.close => switch (pullNumberOf(entry.url)) {
+        final number? => InfoLineRow(
+          glyph: resting ? Glyphs.chevronRight : Glyphs.pullRequest,
+          what:
+              '#$number ${words.isEmpty ? ReviewClose.closed.name : words}: '
+              'its review closed',
+        ),
+        null => InfoLineRow(
+          glyph: resting ? Glyphs.chevronRight : Glyphs.review,
+          what: '$label closed',
+        ),
+      },
       // A unit's reviewer's finding (S131) stands in its team's review
       // alone, and its agent's own note (S333) in its thread, never as
       // yours.

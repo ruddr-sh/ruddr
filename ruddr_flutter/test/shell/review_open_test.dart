@@ -3,6 +3,10 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/page.dart'
+    show PageEntry, PageEntryKind;
+import 'package:ruddr_flutter/src/model/review.dart' show ReviewClose;
+import 'package:ruddr_flutter/src/model/thread.dart' show PageLine;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
@@ -11,6 +15,7 @@ import '../support/calls.dart' show containerOf;
 import '../support/chat_menu.dart';
 import '../support/fixtures.dart';
 import '../support/pages.dart';
+import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 
@@ -18,8 +23,8 @@ import '../support/reviews.dart';
 // review.md, *Round 4*, Where a review opens): opened by Review its work in
 // the chat's ⋮, beside the chat (A116), once its branch has a commit beyond
 // its base, the server's words in a toast before that; opened by its agent,
-// its card in the chat; and the chat's lines of a commit landing and of
-// your notes sent, each opening the review there.
+// its card in the chat; and the chat's lines of a commit landing, of
+// your notes sent and of its close (S291), each opening the review there.
 
 void main() {
   group(
@@ -250,6 +255,149 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  group(
+    "Given the review of PR #212, and the line in Design pages' chat of its close at 16:30 as the PR merged,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.backend(
+          review: PullReview.closedReview(),
+          view: ReviewPage.viewOf([
+            ReviewPage.note,
+            PullReview.closeAs(ReviewClose.merged),
+          ]),
+          lines: [
+            PageLine(
+              id: 'page:7:close',
+              at: DateTime(2026, 11, 6, 16, 30),
+              page: ReviewPage.id,
+              entry: PageEntry(
+                kind: PageEntryKind.close,
+                at: DateTime(2026, 11, 6, 16, 30),
+                words: 'merged',
+                url: PullReview.url,
+              ),
+            ),
+          ],
+        ),
+      );
+
+      testWidgets('when Design pages shows, '
+          'then the line says #212 merged, and its review closed.', (
+        tester,
+      ) async {
+        await startWithReview(tester, backend);
+
+        expect(find.text('#212 merged: its review closed'), findsOneWidget);
+      });
+
+      testWidgets('when the line is clicked, '
+          'then the review opens beside the chat.', (tester) async {
+        await startWithReview(tester, backend);
+
+        await tester.tap(find.text('#212 merged: its review closed'));
+        await letPageSettle(tester);
+
+        expect(
+          (
+            page: containerOf(tester).read(sidePanelProvider).reviewPageShown,
+            review: theReview.evaluate().length,
+          ),
+          (page: ReviewPage.id, review: 1),
+        );
+      });
+    },
+  );
+
+  testWidgets(
+    "Given the review of PR #212, and the line in Design pages' chat of its close at 16:30 as the PR closed unmerged, "
+    'when Design pages shows, '
+    'then the line says #212 closed, and its review closed.',
+    (tester) async {
+      final backend = ReviewPage.backend(
+        review: PullReview.closedReview(),
+        view: ReviewPage.viewOf([
+          ReviewPage.note,
+          PullReview.closeAs(ReviewClose.closed),
+        ]),
+        lines: [
+          PageLine(
+            id: 'page:7:close',
+            at: DateTime(2026, 11, 6, 16, 30),
+            page: ReviewPage.id,
+            entry: PageEntry(
+              kind: PageEntryKind.close,
+              at: DateTime(2026, 11, 6, 16, 30),
+              words: 'closed',
+              url: PullReview.url,
+            ),
+          ),
+        ],
+      );
+
+      await startWithReview(tester, backend);
+
+      expect(find.text('#212 closed: its review closed'), findsOneWidget);
+    },
+  );
+
+  group(
+    "Given the review, closed by its agent at 16:30, keeping your note on the picker's lines 42 to 43 and none of its code, and the line of its close in Design pages' chat,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.backend(
+          review: ReviewPage.reviewOf(files: const [], commits: const []),
+          view: ReviewPage.viewOf([
+            ReviewPage.note,
+            PageEntry(
+              kind: PageEntryKind.close,
+              at: DateTime(2026, 11, 6, 16, 30),
+              words: 'closed',
+            ),
+          ]),
+          lines: [
+            PageLine(
+              id: 'page:7:close',
+              at: DateTime(2026, 11, 6, 16, 30),
+              page: ReviewPage.id,
+              entry: PageEntry(
+                kind: PageEntryKind.close,
+                at: DateTime(2026, 11, 6, 16, 30),
+                words: 'closed',
+              ),
+            ),
+          ],
+        ),
+      );
+
+      testWidgets('when Design pages shows, '
+          'then the line says Review picker closed.', (tester) async {
+        await startWithReview(tester, backend);
+
+        expect(find.text('Review picker closed'), findsOneWidget);
+      });
+
+      testWidgets('when the line is clicked, '
+          'then the review opens beside the chat.', (tester) async {
+        await startWithReview(tester, backend);
+
+        await tester.tap(find.text('Review picker closed'));
+        await letPageSettle(tester);
+
+        expect(
+          (
+            page: containerOf(tester).read(sidePanelProvider).reviewPageShown,
+            review: theReview.evaluate().length,
+          ),
+          (page: ReviewPage.id, review: 1),
+        );
+      });
     },
   );
 

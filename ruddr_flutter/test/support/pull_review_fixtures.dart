@@ -90,6 +90,35 @@ abstract final class PullReview {
     github: github ?? githubOf(),
   );
 
+  /// The PR's review once it closed (S291; review/p7 A: "A closed review
+  /// keeps its threads, not its code"), as the server reads a closed one:
+  /// no file, no commit and none of GitHub's own parts, your note on the
+  /// picker's lines 42 to 43 ([ReviewPage.note]) outdated, its lines as it
+  /// keeps them.
+  static Review closedReview() => Review(
+    page: ReviewPage.id,
+    source: ReviewSource.pr,
+    url: url,
+    title: title,
+    branch: 'picker',
+    baseBranch: 'main',
+    base: ReviewPage.base,
+    head: ReviewPage.second,
+    state: ReviewState(
+      head: ReviewPage.second,
+      places: {ReviewPage.note.id!: (path: null, side: CodeSide.head)},
+    ),
+  );
+
+  /// Its review's close in its thread at 12:00 on 2026-11-23, as gh's read
+  /// found the PR [how], merged or closed (S291).
+  static PageEntry closeAs(ReviewClose how) => PageEntry(
+    kind: PageEntryKind.close,
+    at: DateTime(2026, 11, 23, 12),
+    words: how.name,
+    url: url,
+  );
+
   /// The PR's review read before gh reads its own parts, as a server just
   /// started sends it first.
   static Review beforeGitHub() =>

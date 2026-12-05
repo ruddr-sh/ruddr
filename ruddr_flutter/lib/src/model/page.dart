@@ -350,6 +350,13 @@ enum PageEntryKind {
   /// which you answer and resolve as your note's, and it stays open until
   /// a resolve, its agent's or yours: never yours to edit or delete.
   agentNote,
+
+  /// A review's close (S291; review.md, *A PR's review closes with its
+  /// PR*): its PR merged or closed, as gh's read found it, its page on
+  /// GitHub in [PageEntry.url], or its agent closed it (`ruddr review
+  /// close`), with none; how in [PageEntry.words], `merged` or `closed`.
+  /// Its line in the chat says so.
+  close,
 }
 
 /// One entry of a page's thread, in the order the server took it.
@@ -898,15 +905,16 @@ List<PageNote> pageNotesOf(
         if (id == null || !firsts.containsKey(id)) continue;
         readUpTo[id] = math.max(readUpTo[id] ?? 0, entry.upTo ?? 0);
       // A view's thread keeps none of these ([AgentPageView.gained]), and
-      // a drop, a coming back, a move or a review's commit is the page's,
-      // no note's.
+      // a drop, a coming back, a move, a review's commit or its close is
+      // the page's, no note's.
       case PageEntryKind.delete ||
           PageEntryKind.send ||
           PageEntryKind.edit ||
           PageEntryKind.drop ||
           PageEntryKind.back ||
           PageEntryKind.move ||
-          PageEntryKind.commit:
+          PageEntryKind.commit ||
+          PageEntryKind.close:
         continue;
     }
   }

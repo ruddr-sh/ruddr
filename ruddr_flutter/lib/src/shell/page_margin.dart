@@ -1747,8 +1747,8 @@ List<Widget> _usePageEntries(
             ),
             // Your reads join no thread, and its view's keeps no
             // delete, no send and no edit ([AgentPageView.gained]).
-            // A drop, a coming back, a move or a review's commit is the
-            // page's, no note's.
+            // A drop, a coming back, a move, a review's commit or its
+            // close is the page's, no note's.
             PageEntryKind.read ||
             PageEntryKind.delete ||
             PageEntryKind.send ||
@@ -1757,6 +1757,7 @@ List<Widget> _usePageEntries(
             PageEntryKind.commit ||
             PageEntryKind.back ||
             PageEntryKind.move ||
+            PageEntryKind.close ||
             PageEntryKind.draft ||
             PageEntryKind.discard => const SizedBox.shrink(),
             // Post review sent its draft (S258): it's on GitHub now, a click

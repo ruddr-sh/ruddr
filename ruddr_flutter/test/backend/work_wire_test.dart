@@ -2,7 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/model/project.dart';
-import 'package:ruddr_flutter/src/model/review.dart' show ReviewGroup;
+import 'package:ruddr_flutter/src/model/review.dart'
+    show ReviewClose, ReviewGroup;
 import 'package:ruddr_flutter/src/model/work.dart';
 
 import '../support/fake_api.dart';
@@ -135,6 +136,59 @@ void main() {
         expect(
           (row.group, row.waits),
           (ReviewGroup.waitingOnYou, WorkWaits.answer),
+        );
+      },
+    );
+
+    test(
+      "when its snapshot comes with Design pages' review of PR #212 closed as the PR merged, and Brief's of PR #213 as the PR closed unmerged, both under Reviewed, "
+      'then the app has them under Reviewed, one merged, the other closed.',
+      () async {
+        api.workStreams[herdr]!.last.add(
+          wire.WorkEvent(
+            kind: wire.WorkEventKind.snapshot,
+            rows: [
+              wire.WorkRow(
+                key: 'pr:7',
+                kind: wire.WorkRowKind.pr,
+                chatId: 3,
+                pageId: 7,
+                faces: [3],
+                folders: [],
+                units: [],
+                title: 'Pick a model from the list',
+                files: 2,
+                added: 9,
+                removed: 1,
+                group: wire.ReviewGroup.reviewed,
+                closed: wire.ReviewClose.merged,
+              ),
+              wire.WorkRow(
+                key: 'pr:8',
+                kind: wire.WorkRowKind.pr,
+                chatId: 9,
+                pageId: 8,
+                faces: [9],
+                folders: [],
+                units: [],
+                title: 'Keep the brief short',
+                files: 1,
+                added: 3,
+                removed: 0,
+                group: wire.ReviewGroup.reviewed,
+                closed: wire.ReviewClose.closed,
+              ),
+            ],
+          ),
+        );
+        final rows = (await work.next).rows;
+
+        expect(
+          [for (final row in rows) (row.key, row.group, row.closed)],
+          [
+            ('pr:7', ReviewGroup.reviewed, ReviewClose.merged),
+            ('pr:8', ReviewGroup.reviewed, ReviewClose.closed),
+          ],
         );
       },
     );

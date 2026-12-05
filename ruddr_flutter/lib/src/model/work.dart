@@ -73,6 +73,7 @@ class WorkRow {
     required this.group,
     this.waits,
     this.landed = false,
+    this.closed,
   });
 
   /// What keys it in the stream: `chat:<id>`, `team:<coordinator>` or
@@ -114,6 +115,17 @@ class WorkRow {
   /// Whether every one of a team's units has landed (S131).
   final bool landed;
 
+  /// How its review closed (S291; review.md, *A PR's review closes with
+  /// its PR*): it stands under Reviewed for your notes on it, marked so;
+  /// null for one open.
+  final ReviewClose? closed;
+
+  /// Whether it waits on you (review.md, *A Code door on each chat*: "its
+  /// reviews that wait on you"): under Waiting on you, or, its review
+  /// closed, under Reviewed with a thread for you (S291), as its dot and
+  /// every count of Code's say.
+  bool get waitsOnYou => group == ReviewGroup.waitingOnYou || waits != null;
+
   @override
   bool operator ==(Object other) =>
       other is WorkRow &&
@@ -131,7 +143,8 @@ class WorkRow {
       other.at == at &&
       other.group == group &&
       other.waits == waits &&
-      other.landed == landed;
+      other.landed == landed &&
+      other.closed == closed;
 
   @override
   int get hashCode => Object.hash(
@@ -150,6 +163,7 @@ class WorkRow {
     group,
     waits,
     landed,
+    closed,
   );
 }
 

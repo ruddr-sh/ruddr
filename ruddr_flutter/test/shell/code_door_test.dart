@@ -155,6 +155,8 @@ void main() {
         },
       );
 
+      // Its agent's name cut short as the panel's room has it, before why
+      // it waits, which always shows (A202).
       testWidgets("when Optimizer's Code door is clicked, "
           "then the side panel's Code lists Optimizer's work alone.", (
         tester,
@@ -165,7 +167,12 @@ void main() {
 
         expect(workListed(tester), [
           'WAITING ON YOU 1',
-          'Optimizer / Claude · asks you to check its work / herdr-optimizer · measure-tokens / herdr · not committed / 4 files · +219 −1 / 15:40',
+          allOf(
+            startsWith('Optimizer / '),
+            endsWith(
+              ' · asks you to check its work / herdr-optimizer · measure-tokens / herdr · not committed / 4 files · +219 −1 / 15:40',
+            ),
+          ),
         ]);
       });
 
