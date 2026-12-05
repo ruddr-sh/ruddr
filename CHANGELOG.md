@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.202.0
+<!-- at d1a2cbeb -->
+
+- feat: Restarts the server once from the Mac app's own build when you open an app newer than the server it carries, the status bar saying "Updating the server…" until it runs that build. <!-- 20261202233442-S309.md -->
+
 ## 0.201.0
 <!-- at 0d56db6a -->
 
