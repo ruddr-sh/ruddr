@@ -279,9 +279,13 @@ final class ResumeWorld {
   ).writeAsString(lines.map((line) => '$line\n').join(), mode: FileMode.append);
 
   /// Waits for chat [chatId]'s transcript at [path] to be read to its end
-  /// as it is now: its row's newest line at the file's last write.
+  /// as it is now: each of its whole lines told, as its live tail reads it
+  /// ([ChatList.readToEnd]), and its row's newest line at the file's last
+  /// write. The date alone never says it: it comes in whole seconds, which
+  /// a read earlier in the same second already bears (L342).
   Future<void> readThrough(int chatId, String path) async {
     final written = File(path).lastModifiedSync().toUtc();
+    await chats.list.readToEnd(chatId);
     await until(() => chats.list.rowOf(chatId)?.latestLineAt == written);
   }
 

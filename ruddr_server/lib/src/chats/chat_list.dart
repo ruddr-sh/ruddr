@@ -539,6 +539,15 @@ final class ChatList {
   /// tail after hc's first snapshot, in the background.
   bool follows(int chatId) => _tails[chatId]?.path != null;
 
+  /// Reads chat [chatId]'s transcript to its end now, through its live
+  /// tail, and completes once each whole line it holds was told, its row
+  /// and every follower of [tailEvents] given it (S219): what a reader
+  /// needs read before it decides, as hc's error on its agent. The file's
+  /// date never tells it: it comes in whole seconds, which a read earlier
+  /// in the same second already bears (L342). Nothing to wait for with no
+  /// live tail.
+  Future<void> readToEnd(int chatId) async => await _tails[chatId]?.caughtUp();
+
   /// Whether the server is caught up with chat [chatId] (S301; startup.md,
   /// *A message is on its way until a caught-up server confirms or refuses
   /// it*): its live agent's tail follows its transcript ([follows]), or it
@@ -961,7 +970,7 @@ final class ChatList {
     unawaited(() async {
       TurnFailure? back;
       try {
-        await _tails[chatId]?.caughtUp();
+        await readToEnd(chatId);
         if (_lastTurn[chatId] == null) back = await _failedTurnBack(chatId);
       } on Object catch (error) {
         _log('could not read chat $chatId\'s transcript to its error: $error');
