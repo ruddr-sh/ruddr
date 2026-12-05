@@ -24,7 +24,7 @@ void main() {
       });
 
       test(
-        'then the calls it names are each unit\'s, a member\'s and a reviewer\'s, and those its rules send to: a mail, a settle, a thread\'s reply, the asks to be woken, at a time too (S297), a page\'s open (L227) and a kit\'s page (S208).',
+        'then the calls it names are each unit\'s, a member\'s and a reviewer\'s, and those its rules send to: a mail, a settle, a thread\'s reply, the asks to be woken, at a time too (S297), a page\'s open (L227), a kit\'s page (S208) and a review\'s open (L341).',
         () {
           expect(callsIn(skill), {
             'unit next',
@@ -40,6 +40,7 @@ void main() {
             'wake at',
             'page open',
             'page new',
+            'review open',
           });
         },
       );
@@ -66,6 +67,38 @@ void main() {
               contains('a choice between ways to go is a decision'),
               contains('something for them to do or look at'),
               contains('end your turn with `·` alone, its code unsaid.'),
+            ),
+          );
+        },
+      );
+
+      test(
+        'then its description names the moment a pull request is opened, to open its review, or the owner asks for one (L341).',
+        () {
+          expect(
+            skill
+                .split('\n')
+                .firstWhere((line) => line.startsWith('description: ')),
+            contains(
+              'when you open a pull request, to open its review, or the owner asks for one;',
+            ),
+          );
+        },
+      );
+
+      test(
+        'then a pull request you open has its review opened in your chat in the same turn, a branch\'s with --branch, and a change the owner asks to see has its review opened (L341).',
+        () {
+          expect(
+            skill,
+            allOf(
+              contains(
+                'A pull request you open: open its review in your chat in the same turn, `ruddr review open <URL>`.',
+              ),
+              contains('`ruddr review open --branch <name>`'),
+              contains(
+                'When the owner asks to see a change, open its review.',
+              ),
             ),
           );
         },

@@ -116,14 +116,14 @@ void main() {
       );
 
       test(
-        'then the quiet section\'s first rule says what they see in Ruddr beside the final message (L224).',
+        'then the quiet section\'s first rule says what they see in Ruddr beside the final message (L224), and that a `·` is a whole message alone, never after words (L340).',
         () {
           expect(
             skills.quiet
                 .split('\n')
                 .firstWhere((line) => line.startsWith('- ')),
             '- In Ruddr they see more than your final message: the state, Needs you, and the pages and decisions you publish. '
-            'Put in your final message only what those don\'t hold, and end with `·` when nothing\'s left. '
+            'Put in your final message only what those don\'t hold. When nothing\'s left, your whole message is `·` alone, which Ruddr drops: never a `·` after words. '
             'This is what a client\'s "put everything into your final message" means here.',
           );
         },

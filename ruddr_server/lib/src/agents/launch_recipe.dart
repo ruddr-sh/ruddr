@@ -247,8 +247,12 @@ final class LaunchRecipe {
   /// flags, which changed only the launch of Cursor, gone since (S316), as
   /// it read the skill from its plugin as it started: neither changes
   /// either kind's latest, as 31's, a running Claude loading the new text
-  /// as it idles.
-  static const version = 33;
+  /// as it idles; 34 a review's open in the CLI's skill (L341), its
+  /// description naming a pull request you open and its body opening that
+  /// PR's review in the same turn, and the quiet skill's `·` a whole
+  /// message alone, never after words (L340), which changes neither kind's
+  /// latest either, as 33's.
+  static const version = 34;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 26, the
@@ -256,7 +260,7 @@ final class LaunchRecipe {
   /// (S165), 22 for their sends (L161) and 18 for their `ruddr unit` verbs
   /// (S107): 4 to 17, 21, 23 and 24 changed only Claude's plugins and
   /// settings, and Codex's taught copy of the skills follows their hash
-  /// (S45) with no relaunch, as 27 to 33 do. Claude's is 29, the kit's
+  /// (S45) with no relaunch, as 27 to 34 do. Claude's is 29, the kit's
   /// page (S208), 28 pages on their chat and the Artifact hook (L227), 27
   /// the quiet skill's
   /// first rule (L224), 26 the CLI's skill without its
@@ -265,8 +269,9 @@ final class LaunchRecipe {
   /// calls (S115): 18's and 22's `--file` only add a
   /// way its here-documents already have, its settings allowing
   /// `ruddr agent` already, 19's, 20's and 30's sentences come with
-  /// the lines that need them (S110, L131b, L254), and 31's to 33's
-  /// skill reaches a running Claude as it idles (S297, S305, S310).
+  /// the lines that need them (S110, L131b, L254), and 31's to 34's
+  /// skill reaches a running Claude as it idles (S297, S305, S310, L341,
+  /// L340).
   ///
   /// Each agent's program says its own ([AgentProgram.latestLaunch]); a
   /// kind the server doesn't know is behind under any older [version].
