@@ -11,8 +11,9 @@ import 'support/chat_world.dart';
 /// (S255; live-line/p1 A; other-agents.md, part 4): its chat's row carries
 /// them in its status's message, the one field the app reads them from to
 /// name each step on the chat's line. Claude's are what it reports to hc,
-/// Codex's its newest progress note in the turn, and an agent that gives
-/// neither has none. Each scenario plays its agent's recorded kit.
+/// Codex's its newest progress note in the turn until its next call, which
+/// then names the line (S321), and an agent that gives neither has none.
+/// Each scenario plays its agent's recorded kit.
 void main() {
   withServerpod(
     'An agent\'s words for what it does now',
@@ -104,7 +105,7 @@ void main() {
               });
 
               test(
-                'then the first row that shows that call running says that note\'s words.',
+                'then the first row that shows that call running says no words, the call naming its line.',
                 () {
                   final running = rows.firstWhere(
                     (row) =>
@@ -112,9 +113,58 @@ void main() {
                         DateTime.utc(2026, 11, 25, 17, 45, 39, 607),
                   );
 
+                  expect(running.status?.message, isNull);
+                },
+              );
+            },
+          );
+
+          group(
+            'when L220\'s probe\'s turn, its first progress note alone and its three later ones left out, is written a call at a time through its fourth call, of 17:45:45.181,',
+            () {
+              late List<ChatListRow> rows;
+
+              setUp(() async {
+                rows = rowsTold(world, agent.chatId);
+                var notes = 0;
+                final turn = [
+                  for (final line in fixtureLines('codex/progress_notes.jsonl'))
+                    if (!line.contains('"phase":"commentary"') || ++notes == 1)
+                      line,
+                ];
+                var written = 0;
+                for (final (nth, at) in [
+                  (1, DateTime.utc(2026, 11, 25, 17, 45, 39, 607)),
+                  (2, DateTime.utc(2026, 11, 25, 17, 45, 41, 286)),
+                  (3, DateTime.utc(2026, 11, 25, 17, 45, 43, 283)),
+                  (4, DateTime.utc(2026, 11, 25, 17, 45, 45, 181)),
+                ]) {
+                  final through = linesOf(turn, '"custom_tool_call"', nth: nth);
+                  await appendLines(path, through.skip(written));
+                  written = through.length;
+                  await until(
+                    () => world.list.rowOf(agent.chatId)?.runningSince == at,
+                  );
+                }
+              });
+
+              test(
+                'then the first row that shows each of its four calls running says no words, each call naming its line in turn.',
+                () {
                   expect(
-                    running.status?.message,
-                    'I’ll call the probe server’s echo tool with `hello`.',
+                    [
+                      for (final at in [
+                        DateTime.utc(2026, 11, 25, 17, 45, 39, 607),
+                        DateTime.utc(2026, 11, 25, 17, 45, 41, 286),
+                        DateTime.utc(2026, 11, 25, 17, 45, 43, 283),
+                        DateTime.utc(2026, 11, 25, 17, 45, 45, 181),
+                      ])
+                        rows
+                            .firstWhere((row) => row.runningSince == at)
+                            .status
+                            ?.message,
+                    ],
+                    [null, null, null, null],
                   );
                 },
               );
@@ -124,7 +174,7 @@ void main() {
       );
 
       group(
-        'Given a live Codex chat hc reports working, its transcript holding L220\'s probe\'s turn through its first progress note and the call of 17:45:39.607 after it, '
+        'Given a live Codex chat hc reports working, its transcript holding L220\'s probe\'s turn through its first progress note, of 17:45:39.068, '
         'and its row saying that note\'s words,',
         () {
           late ChatWorld world;
@@ -139,118 +189,50 @@ void main() {
             world.terminals.status(agent.id, 'working');
             written = linesThrough(
               'codex/progress_notes.jsonl',
-              '"custom_tool_call"',
+              '"phase":"commentary"',
             );
             await appendLines(path, written);
             await rowRead(
               world.list,
               agent.chatId,
               (row) =>
-                  row.runningSince ==
-                      DateTime.utc(2026, 11, 25, 17, 45, 39, 607) &&
                   row.status?.message ==
-                      'I’ll call the probe server’s echo tool with `hello`.',
+                  'I’ll call the probe server’s echo tool with `hello`.',
             );
           });
 
-          group('when that call\'s output is written,', () {
+          group('when the call of 17:45:39.607 after it is written,', () {
+            late List<ChatListRow> rows;
+
             setUp(() async {
+              rows = rowsTold(world, agent.chatId);
               await appendLines(
                 path,
                 linesThrough(
                   'codex/progress_notes.jsonl',
-                  '"custom_tool_call_output"',
+                  '"custom_tool_call"',
                 ).skip(written.length),
               );
               await until(
-                () => world.list.rowOf(agent.chatId)?.runningSince == null,
+                () =>
+                    world.list.rowOf(agent.chatId)?.runningSince ==
+                    DateTime.utc(2026, 11, 25, 17, 45, 39, 607),
               );
             });
 
-            test('then its row still says that note\'s words.', () {
-              expect(
-                world.list.rowOf(agent.chatId)!.status?.message,
-                'I’ll call the probe server’s echo tool with `hello`.',
-              );
-            });
-          });
-
-          group(
-            'when the turn is written on through its second progress note and the call of 17:45:41.286 after it,',
-            () {
-              late List<ChatListRow> rows;
-
-              setUp(() async {
-                rows = rowsTold(world, agent.chatId);
-                await appendLines(
-                  path,
-                  linesThrough(
-                    'codex/progress_notes.jsonl',
-                    '"custom_tool_call"',
-                    nth: 2,
-                  ).skip(written.length),
-                );
-                await until(
-                  () =>
-                      world.list.rowOf(agent.chatId)?.runningSince ==
-                      DateTime.utc(2026, 11, 25, 17, 45, 41, 286),
-                );
-              });
-
-              test(
-                'then the first row that shows that call running says the second note\'s words.',
-                () {
-                  final running = rows.firstWhere(
-                    (row) =>
-                        row.runningSince ==
-                        DateTime.utc(2026, 11, 25, 17, 45, 41, 286),
-                  );
-
-                  expect(
-                    running.status?.message,
-                    'I’ll send `hello` to the probe echo tool now.',
-                  );
-                },
-              );
-            },
-          );
-
-          group(
-            'when the rest of the turn is written, through its end at 17:45:46.482,',
-            () {
-              late List<ChatListRow> rows;
-
-              setUp(() async {
-                rows = rowsTold(world, agent.chatId);
-                await appendLines(
-                  path,
-                  fixtureLines(
-                    'codex/progress_notes.jsonl',
-                  ).skip(written.length),
-                );
-                await rowRead(
-                  world.list,
-                  agent.chatId,
+            test(
+              'then the first row that shows that call running says no words, the call naming its line.',
+              () {
+                final running = rows.firstWhere(
                   (row) =>
-                      row.lastTurnEndedAt ==
-                      DateTime.utc(2026, 11, 25, 17, 45, 46, 482),
+                      row.runningSince ==
+                      DateTime.utc(2026, 11, 25, 17, 45, 39, 607),
                 );
-              });
 
-              test(
-                'then the first row that shows the turn ended says no words.',
-                () {
-                  final ended = rows.firstWhere(
-                    (row) =>
-                        row.lastTurnEndedAt ==
-                        DateTime.utc(2026, 11, 25, 17, 45, 46, 482),
-                  );
-
-                  expect(ended.status?.message, isNull);
-                },
-              );
-            },
-          );
+                expect(running.status?.message, isNull);
+              },
+            );
+          });
 
           group(
             'when hc reports it blocked on a permission, with no words,',
@@ -305,6 +287,233 @@ void main() {
         },
       );
 
+      // Two probes' lines, in the order a turn writes them: the words go by
+      // the order of its lines alone.
+      group(
+        'Given a live Codex chat hc reports working, its transcript holding L220\'s probe\'s turn through its first progress note, '
+        'then the Codex kit\'s call of `sleep 10; echo waited` and its output, naming session 9292, the command left running (background_commands.jsonl), '
+        'then L220\'s second progress note, of 17:45:40.963, and its row saying that note\'s words,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+          late String path;
+
+          setUp(() async {
+            world = await ChatWorld.start(sessionBuilder);
+            agent = await world.launch(kind: AgentKind.codex);
+            path = await sessionOf(world, agent, []);
+            world.terminals.status(agent.id, 'working');
+            final kit = fixtureLines('codex/background_commands.jsonl');
+            await appendLines(path, [
+              ...linesThrough(
+                'codex/progress_notes.jsonl',
+                '"phase":"commentary"',
+              ),
+              kit.singleWhere(
+                (line) =>
+                    line.contains('"custom_tool_call"') &&
+                    line.contains('sleep 10; echo waited'),
+              ),
+              kit.singleWhere(
+                (line) =>
+                    line.contains('"custom_tool_call_output"') &&
+                    line.contains('session_id\\":9292'),
+              ),
+              linesThrough(
+                'codex/progress_notes.jsonl',
+                '"phase":"commentary"',
+                nth: 2,
+              ).last,
+            ]);
+            await rowRead(
+              world.list,
+              agent.chatId,
+              (row) =>
+                  row.status?.message ==
+                  'I’ll send `hello` to the probe echo tool now.',
+            );
+          });
+
+          group(
+            'when the kit\'s write_stdin poll of session 9292 is written,',
+            () {
+              setUp(() async {
+                final poll = fixtureLines(
+                  'codex/background_commands.jsonl',
+                ).singleWhere((line) => line.contains('tools.write_stdin('));
+                final told = world.list.tailEvents.firstWhere(
+                  (told) =>
+                      told.chatId == agent.chatId &&
+                      told.event is TailItems &&
+                      (told.event as TailItems).items.any(
+                        (item) =>
+                            item.id == 'call_54b03d5297bd43f1a482c53df0164abf',
+                      ),
+                );
+                await appendLines(path, [poll]);
+                await told;
+              });
+
+              test(
+                'then its row still says that note\'s words, the poll no step of its own.',
+                () {
+                  expect(
+                    world.list.rowOf(agent.chatId)!.status?.message,
+                    'I’ll send `hello` to the probe echo tool now.',
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a live Codex chat hc reports working, its transcript holding L220\'s probe\'s turn through its first progress note and the call of 17:45:39.607 after it, '
+        'and its row showing that call running with no words,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+          late String path;
+          late List<String> written;
+
+          setUp(() async {
+            world = await ChatWorld.start(sessionBuilder);
+            agent = await world.launch(kind: AgentKind.codex);
+            path = await sessionOf(world, agent, []);
+            world.terminals.status(agent.id, 'working');
+            written = linesThrough(
+              'codex/progress_notes.jsonl',
+              '"custom_tool_call"',
+            );
+            await appendLines(path, written);
+            await rowRead(
+              world.list,
+              agent.chatId,
+              (row) =>
+                  row.runningSince ==
+                      DateTime.utc(2026, 11, 25, 17, 45, 39, 607) &&
+                  row.status?.state == AgentState.working &&
+                  row.status?.message == null,
+            );
+          });
+
+          group('when that call\'s output is written,', () {
+            setUp(() async {
+              await appendLines(
+                path,
+                linesThrough(
+                  'codex/progress_notes.jsonl',
+                  '"custom_tool_call_output"',
+                ).skip(written.length),
+              );
+              await until(
+                () => world.list.rowOf(agent.chatId)?.runningSince == null,
+              );
+            });
+
+            test('then its row still says no words.', () {
+              expect(world.list.rowOf(agent.chatId)!.status?.message, isNull);
+            });
+          });
+
+          group(
+            'when the turn is written on through its second progress note, of 17:45:40.963,',
+            () {
+              setUp(() async {
+                await appendLines(
+                  path,
+                  linesThrough(
+                    'codex/progress_notes.jsonl',
+                    '"phase":"commentary"',
+                    nth: 2,
+                  ).skip(written.length),
+                );
+                await until(
+                  () => world.list.rowOf(agent.chatId)?.status?.message != null,
+                );
+              });
+
+              test('then its row says the second note\'s words.', () {
+                expect(
+                  world.list.rowOf(agent.chatId)!.status?.message,
+                  'I’ll send `hello` to the probe echo tool now.',
+                );
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a live Codex chat hc reports working, its transcript holding L220\'s probe\'s turn through its fourth progress note, of 17:45:44.605, '
+        'and its row saying that note\'s words,',
+        () {
+          late ChatWorld world;
+          late AgentView agent;
+          late String path;
+
+          setUp(() async {
+            world = await ChatWorld.start(sessionBuilder);
+            agent = await world.launch(kind: AgentKind.codex);
+            path = await sessionOf(world, agent, []);
+            world.terminals.status(agent.id, 'working');
+            await appendLines(
+              path,
+              linesThrough(
+                'codex/progress_notes.jsonl',
+                '"phase":"commentary"',
+                nth: 4,
+              ),
+            );
+            await rowRead(
+              world.list,
+              agent.chatId,
+              (row) =>
+                  row.status?.message ==
+                  'I’ll run `ls` in the workspace folder.',
+            );
+          });
+
+          group(
+            'when its reply and its turn\'s end at 17:45:46.482 are written, its last call left out,',
+            () {
+              late List<ChatListRow> rows;
+
+              setUp(() async {
+                rows = rowsTold(world, agent.chatId);
+                await appendLines(
+                  path,
+                  fixtureLines(
+                    'codex/progress_notes.jsonl',
+                  ).skipWhile((line) => !line.contains('"final_answer"')),
+                );
+                await rowRead(
+                  world.list,
+                  agent.chatId,
+                  (row) =>
+                      row.lastTurnEndedAt ==
+                      DateTime.utc(2026, 11, 25, 17, 45, 46, 482),
+                );
+              });
+
+              test(
+                'then the first row that shows the turn ended says no words.',
+                () {
+                  final ended = rows.firstWhere(
+                    (row) =>
+                        row.lastTurnEndedAt ==
+                        DateTime.utc(2026, 11, 25, 17, 45, 46, 482),
+                  );
+
+                  expect(ended.status?.message, isNull);
+                },
+              );
+            },
+          );
+        },
+      );
+
       group('Given a live Codex chat hc reports working,', () {
         late ChatWorld world;
         late AgentView agent;
@@ -316,7 +525,7 @@ void main() {
         });
 
         test(
-          'when its session resumes onto a transcript holding L220\'s probe\'s turn through its second progress note and the call after it, '
+          'when its session resumes onto a transcript holding L220\'s probe\'s turn through its second progress note, '
           'then its row says the second note\'s words.',
           () async {
             await sessionOf(
@@ -324,7 +533,7 @@ void main() {
               agent,
               linesThrough(
                 'codex/progress_notes.jsonl',
-                '"custom_tool_call"',
+                '"phase":"commentary"',
                 nth: 2,
               ),
               source: 'resume',
@@ -342,7 +551,7 @@ void main() {
       });
 
       group(
-        'Given a server whose live Codex chat, hc reporting it working, read L220\'s probe\'s turn through its second progress note and the call of 17:45:41.286 after it,',
+        'Given a server whose live Codex chat, hc reporting it working, read L220\'s probe\'s turn through its second progress note, of 17:45:40.963,',
         () {
           late ChatWorld before;
           late AgentView agent;
@@ -355,15 +564,15 @@ void main() {
               agent,
               linesThrough(
                 'codex/progress_notes.jsonl',
-                '"custom_tool_call"',
+                '"phase":"commentary"',
                 nth: 2,
               ),
             );
             before.terminals.status(agent.id, 'working');
             await until(
               () =>
-                  before.list.rowOf(agent.chatId)?.runningSince ==
-                  DateTime.utc(2026, 11, 25, 17, 45, 41, 286),
+                  before.list.rowOf(agent.chatId)?.status?.message ==
+                  'I’ll send `hello` to the probe echo tool now.',
             );
             await before.close();
           });
@@ -548,19 +757,6 @@ void main() {
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );
-}
-
-/// The lines of the probe fixture [name] through the [nth] that holds
-/// [marker].
-List<String> linesThrough(String name, String marker, {int nth = 1}) {
-  final lines = fixtureLines(name);
-  var seen = 0;
-  for (final (index, line) in lines.indexed) {
-    if (line.contains(marker) && ++seen == nth) {
-      return lines.sublist(0, index + 1);
-    }
-  }
-  throw StateError('$name holds no line $nth with $marker');
 }
 
 /// The rows [world]'s list tells of chat [chatId] from now on, in the

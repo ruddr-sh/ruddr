@@ -539,8 +539,9 @@ enum StepWords {
 
   /// Its newest progress note in the turn under way, which its transcript
   /// labels (ChatTail.words), as Codex's, which reports hc its state
-  /// alone: none from the turn's start until its first note, and none once
-  /// the turn ends.
+  /// alone, until its next step: none from the turn's start until its
+  /// first note, none from a call it makes after the note, its chat's line
+  /// then naming that call (S321), and none once the turn ends.
   progressNotes,
 
   /// Neither: it has none, and its chat's line shows the call it runs.

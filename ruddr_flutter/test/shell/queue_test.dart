@@ -11,7 +11,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
-import 'live_line_test.dart' show clickLiveLine;
+import 'live_line_test.dart' show clickLiveLine, inRun;
 
 /// Finds [text] in the open chat's thread.
 Finder inThread(String text) =>
@@ -289,7 +289,7 @@ void main() {
 
         expect(
           bubbleRect(tester, 'And the same in dark theme.').top,
-          greaterThan(tester.getRect(inThread('cmdr agent ls')).bottom),
+          greaterThan(tester.getRect(inRun('cmdr agent ls')).bottom),
         );
       },
     );
@@ -341,10 +341,10 @@ void main() {
       await tester.pump(motionLimit);
       await tester.pump();
 
-      expect(inThread('cmdr agent ls'), findsOneWidget);
-      expect(inThread('cmdr agent start prototyper'), findsOneWidget);
-      expect(inThread('cmdr agent send prototyper'), findsOneWidget);
-      expect(inThread('cmdr agent status prototyper'), findsOneWidget);
+      expect(inRun('cmdr agent ls'), findsOneWidget);
+      expect(inRun('cmdr agent start prototyper'), findsOneWidget);
+      expect(inRun('cmdr agent send prototyper'), findsOneWidget);
+      expect(inRun('cmdr agent status prototyper'), findsOneWidget);
     },
   );
 

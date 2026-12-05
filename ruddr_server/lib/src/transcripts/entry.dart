@@ -75,7 +75,6 @@ final class ItemEntry extends TranscriptEntry {
     this.transient = false,
     this.context,
     this.peer,
-    this.runsNoCommand = false,
     this.images,
     this.after = const [],
     this.placed = false,
@@ -85,9 +84,22 @@ final class ItemEntry extends TranscriptEntry {
     this.sentAs,
     this.endsTurn = false,
     this.callsInTranscript = false,
+    this.endsSession,
+    this.pollsSession,
   });
 
   final ChatItem item;
+
+  /// The session whose command its line's record ends, as Codex's
+  /// CommandExecution names its `process_id` (S58): one a call left
+  /// running, its output naming it ([CallEnded.session]), whose ended
+  /// line this record takes the place of (S321).
+  final String? endsSession;
+
+  /// The session whose command its line's call polls, as Codex's
+  /// write_stdin names its `session_id` (S58): one a call left running,
+  /// whose command the poll waits on (S321).
+  final String? pollsSession;
 
   /// Whether the call ids its items carry are its transcript's alone, as
   /// Antigravity's, made of its steps' indices, which start again in each
@@ -149,7 +161,6 @@ final class ItemEntry extends TranscriptEntry {
     transient: transient,
     context: context,
     peer: peer,
-    runsNoCommand: runsNoCommand,
     images: images,
     after: after,
     placed: placed,
@@ -159,6 +170,8 @@ final class ItemEntry extends TranscriptEntry {
     sentAs: sentAs,
     endsTurn: endsTurn,
     callsInTranscript: callsInTranscript,
+    endsSession: endsSession,
+    pollsSession: pollsSession,
   );
 
   /// This entry, drawing [after] after its item.
@@ -167,7 +180,6 @@ final class ItemEntry extends TranscriptEntry {
     transient: transient,
     context: context,
     peer: peer,
-    runsNoCommand: runsNoCommand,
     images: images,
     after: after,
     placed: placed,
@@ -177,6 +189,8 @@ final class ItemEntry extends TranscriptEntry {
     sentAs: sentAs,
     endsTurn: endsTurn,
     callsInTranscript: callsInTranscript,
+    endsSession: endsSession,
+    pollsSession: pollsSession,
   );
 
   /// This entry, its line the message [sentAs] in its agent's own queue
@@ -186,7 +200,6 @@ final class ItemEntry extends TranscriptEntry {
     transient: transient,
     context: context,
     peer: peer,
-    runsNoCommand: runsNoCommand,
     images: images,
     after: after,
     placed: placed,
@@ -196,12 +209,9 @@ final class ItemEntry extends TranscriptEntry {
     sentAs: sentAs,
     endsTurn: endsTurn,
     callsInTranscript: callsInTranscript,
+    endsSession: endsSession,
+    pollsSession: pollsSession,
   );
-
-  /// A call that runs no command of its own, as a Codex `exec` script that
-  /// polls a running one with write_stdin (S58): drawn running as any call,
-  /// but never the row's running call, which keeps the command it waits on.
-  final bool runsNoCommand;
 
   /// The other Claude session a message from it, or a message to it,
   /// names (S49): its process, and its socket, for the server to find its
@@ -210,6 +220,8 @@ final class ItemEntry extends TranscriptEntry {
 
   /// Drawn only until its call ends ([CallEnded] with its `toolCallId`):
   /// Codex's call lines, whose CommandExecution item carries the result.
+  /// One whose output names a session it left running stands ended until
+  /// that session's record takes its place (S321).
   final bool transient;
 
   /// The agent's context the line tells, as Claude's assistant lines do.
@@ -302,9 +314,16 @@ final class ContextEntry extends TranscriptEntry {
 /// A call's output that draws nothing itself: it ends the transient item of
 /// [callId].
 final class CallEnded extends TranscriptEntry {
-  const CallEnded(this.callId);
+  const CallEnded(this.callId, {this.session});
 
   final String callId;
+
+  /// The session its output names, as Codex's `exec` prints one for a
+  /// command it gave a short yield (S58): left running past the call, its
+  /// call stands ended until that session's record lands
+  /// ([ItemEntry.endsSession]; S321), unless that record came first, a
+  /// command the call waited on, or the call only polls one.
+  final String? session;
 }
 
 /// The transcript's end-of-turn marker (§9.6): Claude's
@@ -402,9 +421,8 @@ final class RunningCalls {
       for (final item in drawn) {
         if (!runs(item)) continue;
         _running[_idOf(item)] = item;
-        if (entry.runsNoCommand && identical(item, drawn.first)) {
-          _noCommand.add(_idOf(item));
-        }
+        // A poll runs none of its own (S321: [ChatItem.noStep]).
+        if (item.noStep == true) _noCommand.add(_idOf(item));
       }
     }
     final stopped = [

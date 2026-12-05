@@ -151,6 +151,12 @@ final class TranscriptPager {
     final chunks = <List<ChatItem>>[];
     var count = 0;
     var scanned = 0;
+    // The records that landed late, after their call's output and a step
+    // of their agent's since, as a command left running ends, read in any
+    // of its windows: no step (S321). And what each file's reading read of
+    // the commands left running, whose polls name them.
+    final late = <String>{};
+    final runningOn = <_RunningOn>[];
     // A compaction whose context before it lies in lines older than its
     // window's (§22): it takes what they leave, as the stream reads it.
     ({List<ChatItem> chunk, String id})? waiting;
@@ -166,11 +172,21 @@ final class TranscriptPager {
           fill(open, tokens);
         }
       }
-      return (items: [for (final chunk in chunks) ...chunk], before: next);
+      var items = [
+        for (final chunk in chunks)
+          for (final item in chunk)
+            late.contains(item.id) ? item.copyWith(noStep: true) : item,
+      ];
+      for (final read in runningOn) {
+        items = read.waitingOn(items);
+      }
+      return (items: items, before: next);
     }
 
     while (index >= 0) {
       final file = files[index];
+      final reading = _RunningOn(late);
+      runningOn.add(reading);
       final read = await _readBackwards(
         file,
         end: end,
@@ -189,6 +205,7 @@ final class TranscriptPager {
           if (context.open case final id?) waiting = (chunk: chunk, id: id);
         },
         newestAt: () => chunks.expand((c) => c).firstOrNull?.at,
+        runningOn: reading,
       );
       if (read > file.from) return done(PagePosition(index, read));
       index--;
@@ -326,6 +343,9 @@ final class TranscriptPager {
   /// file to its start. Its calls are drawn as what it read after each
   /// leaves it ([RunningCalls], S279): every line's ends count, whether or
   /// not [file] draws its line, and a file the chat [movedPast] runs none.
+  /// What it reads of the commands left running goes in [runningOn]
+  /// (S321): each record that landed late among its late ones, once its
+  /// call's output and the call are read too.
   Future<int> _readBackwards(
     TranscriptFile file, {
     required int? end,
@@ -339,6 +359,7 @@ final class TranscriptPager {
     onChunk,
     required DateTime? Function() newestAt,
     int? firstWindow,
+    _RunningOn? runningOn,
   }) async {
     final source = File(file.path);
     if (!await source.exists()) return 0;
@@ -360,12 +381,19 @@ final class TranscriptPager {
       // the chat moved past ran its calls to their ends.
       final calls = RunningCalls();
       if (movedPast) calls.movedPast();
+      // Calls that left their command running, read newest first (S321).
+      runningOn ??= _RunningOn(<String>{});
       final ahead = await _read(raf, stop, _min(length, stop + lookAhead));
       final aheadEnd = ahead.lastIndexOf(0x0a);
       if (aheadEnd >= 0) {
-        for (final line in linesIn(ahead, 0, aheadEnd + 1)) {
-          calls.takeNewer(inTranscript(adapter.parse(line), file.key));
+        final read = [
+          for (final line in linesIn(ahead, 0, aheadEnd + 1))
+            inTranscript(adapter.parse(line), file.key),
+        ];
+        for (final entry in read) {
+          calls.takeNewer(entry);
         }
+        read.reversed.forEach(runningOn.take);
         // What it read there is newer than the page, and draws nothing.
         adapter.settle(const []);
       }
@@ -426,9 +454,12 @@ final class TranscriptPager {
         final drawn = <List<ChatItem>>[];
         for (final (:entry, drawn: draws) in read.reversed) {
           calls.takeNewer(entry);
+          // Its records and its calls' outputs, newer than what it draws
+          // (S321).
+          if (draws) runningOn.take(entry);
           if (draws && entry is ItemEntry) {
             drawn.add([
-              ?_drawn(entry, calls),
+              ?_drawn(entry, calls, runningOn),
               for (final item in entry.after) calls.of(item),
             ]);
           }
@@ -454,11 +485,17 @@ final class TranscriptPager {
 
   /// [entry]'s item as a page draws it, as what was read after it leaves
   /// it ([RunningCalls.of]): a transient call whose own end came is not
-  /// drawn at all, its turn's end before it or not.
-  static ChatItem? _drawn(ItemEntry entry, RunningCalls calls) {
+  /// drawn at all, its turn's end before it or not, unless it left its
+  /// command running and that command's record isn't read, which takes its
+  /// place ([_RunningOn.stands]; S321).
+  static ChatItem? _drawn(
+    ItemEntry entry,
+    RunningCalls calls,
+    _RunningOn runningOn,
+  ) {
     final item = entry.item;
     if (entry.transient && RunningCalls.runs(item) && calls.answered(item)) {
-      return null;
+      return runningOn.stands(item) ? calls.of(item) : null;
     }
     return calls.of(item);
   }
@@ -681,3 +718,111 @@ Iterable<({int offset, String text})> _linesAt(
 
 int _min(int a, int b) => a < b ? a : b;
 int _max(int a, int b) => a > b ? a : b;
+
+/// What a reading backwards, newest first, has read of the calls whose
+/// commands may run on past them (S58, S321), as Codex's `exec` leaves a
+/// command given a short yield running: its output names the command's
+/// session ([CallEnded.session]), a poll names it as the session it writes
+/// to ([ItemEntry.pollsSession]), and the command's record, written once it
+/// ends, names it too ([ItemEntry.endsSession]). Entries go in newest first.
+final class _RunningOn {
+  _RunningOn(this.late);
+
+  /// The records that landed late, by id: after their call's output, or
+  /// their latest poll, and a step of their agent's since, no step
+  /// ([ChatItem.noStep]).
+  final Set<String> late;
+
+  /// The records read, by the session they end: their ids.
+  final _records = <String, String>{};
+
+  /// The sessions whose record is read and neither the output naming them
+  /// nor a poll of them is yet, and of those, the ones a step of their
+  /// agent's came between.
+  final _open = <String>{};
+  final _passed = <String>{};
+
+  /// The session each call's output named, by the call's id.
+  final _named = <String, String>{};
+
+  /// The record of the session each call's output named, read before that
+  /// output with a step of its agent's between them, by the call's id.
+  final _after = <String, String>{};
+
+  /// The session each poll writes to, by the poll's id.
+  final _polls = <String, String>{};
+
+  /// Takes [entry], older than those it took.
+  void take(TranscriptEntry entry) {
+    switch (entry) {
+      case ItemEntry(:final item, endsSession: final session?):
+        _records[session] = item.id;
+        _open.add(session);
+        return;
+      case CallEnded(:final callId, session: final session?):
+        _named[callId] = session;
+        if (_records[session] case final record?) {
+          _open.remove(session);
+          if (_passed.remove(session)) _after[callId] = record;
+        }
+        return;
+      // A poll is a step of its agent's, naming the command it waits on
+      // (chat.md, *Its next step*, 3): between every other record read and
+      // its call's output, and its own command's record, newer, stands for
+      // it, as no older step passes it.
+      case ItemEntry(:final item, :final pollsSession?):
+        _polls[item.id] = pollsSession;
+        _open.remove(pollsSession);
+        _passed.addAll(_open);
+        return;
+      // The call that left the command running, no poll of it: its
+      // record, newer than its output, landed late.
+      case ItemEntry(:final item, transient: true) when item.noStep != true:
+        if (_after.remove(item.toolCallId) case final record?) {
+          late.add(record);
+        }
+      default:
+    }
+    // A step of its agent's, between the records read and the outputs
+    // that named their sessions, as an item it draws that is no poll, or
+    // its turn's start or end.
+    final steps = switch (entry) {
+      ItemEntry(:final item) => item.noStep != true,
+      _ => turnStartOf(entry) != null || turnEndIn(entry) != null,
+    };
+    if (steps) _passed.addAll(_open);
+  }
+
+  /// Whether [call], ended, stands ended: it left its command running,
+  /// no poll of it, and that command's record isn't read.
+  bool stands(ChatItem call) =>
+      call.noStep != true &&
+      switch (_named[call.toolCallId]) {
+        final session? => !_records.containsKey(session),
+        null => false,
+      };
+
+  /// [items], the page's, each poll of a command left running naming it
+  /// ([ChatItem.waitsOn]) as the call that left it running does, when the
+  /// page holds that call.
+  List<ChatItem> waitingOn(List<ChatItem> items) {
+    if (_polls.isEmpty) return items;
+    final commands = <String, String>{
+      for (final item in items)
+        if (item.noStep != true)
+          if ((_named[item.toolCallId], item.toolSummary) case (
+            final session?,
+            final command?,
+          ))
+            session: command,
+    };
+    return [
+      for (final item in items)
+        switch ((_polls[item.id], item.running)) {
+          (final session?, true) when commands[session] != null =>
+            item.copyWith(waitsOn: commands[session]),
+          _ => item,
+        },
+    ];
+  }
+}

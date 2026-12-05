@@ -33,6 +33,22 @@ String codexIndexLine(String name, {required String thread}) {
 /// The lines of the probe fixture [name].
 List<String> fixtureLines(String name) => File(fixture(name)).readAsLinesSync();
 
+/// The lines of the probe fixture [name] through the [nth] that holds
+/// [marker].
+List<String> linesThrough(String name, String marker, {int nth = 1}) =>
+    linesOf(fixtureLines(name), marker, nth: nth);
+
+/// [lines] through the [nth] that holds [marker].
+List<String> linesOf(List<String> lines, String marker, {int nth = 1}) {
+  var seen = 0;
+  for (final (index, line) in lines.indexed) {
+    if (line.contains(marker) && ++seen == nth) {
+      return lines.sublist(0, index + 1);
+    }
+  }
+  throw StateError('no line $nth holds $marker');
+}
+
 /// What [adapter] makes of each line of the probe fixture [name].
 List<TranscriptEntry> entriesOf(TranscriptAdapter adapter, String name) => [
   for (final line in fixtureLines(name)) adapter.parse(line),

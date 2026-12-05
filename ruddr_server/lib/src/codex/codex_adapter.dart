@@ -24,13 +24,17 @@ final class CodexAdapter implements TranscriptAdapter {
   List<String> get queueHints => const [];
 
   /// A message that went in, the agent's words, a turn's end, or one
-  /// stopped short.
+  /// stopped short; and a call it makes, which ends the words of its
+  /// progress note before it (S321; ChatTail.words), never a call's
+  /// output.
   @override
   bool mayTellAnswer(String line) =>
       line.contains('"task_complete"') ||
       line.contains('"turn_aborted"') ||
       line.contains('"UserMessage"') ||
-      line.contains('"AgentMessage"');
+      line.contains('"AgentMessage"') ||
+      line.contains('"custom_tool_call"') ||
+      line.contains('"function_call"');
 
   /// Its id, as its line writes it.
   @override
@@ -91,7 +95,10 @@ final class CodexAdapter implements TranscriptAdapter {
         'custom_tool_call_output' || 'function_call_output',
       ) =>
         switch (payload['call_id']) {
-          final String id => CallEnded(id),
+          final String id => CallEnded(
+            id,
+            session: sessionOf(payload['output']),
+          ),
           _ => const Skipped(),
         },
       _ => const Skipped(),
@@ -203,6 +210,11 @@ final class CodexAdapter implements TranscriptAdapter {
       limit: toolLimit,
     );
     final script = _command(item['command']);
+    // The session of a command left running, which this record ends.
+    final session = switch (item['process_id']) {
+      null => null,
+      final id => '$id',
+    };
     if (teamCallOf(script) case final call?) {
       // One line holds the call and what the CLI printed.
       return ItemEntry(
@@ -218,6 +230,7 @@ final class CodexAdapter implements TranscriptAdapter {
           truncated: output.truncated,
           wholeLength: output.whole,
         ),
+        endsSession: session,
       );
     }
     if (stateCallOf(script) case final call?) {
@@ -235,6 +248,7 @@ final class CodexAdapter implements TranscriptAdapter {
           truncated: output.truncated,
           wholeLength: output.whole,
         ),
+        endsSession: session,
       );
     }
     return ItemEntry(
@@ -249,6 +263,7 @@ final class CodexAdapter implements TranscriptAdapter {
         truncated: output.truncated,
         wholeLength: output.whole,
       ),
+      endsSession: session,
     );
   }
 
@@ -317,10 +332,15 @@ final class CodexAdapter implements TranscriptAdapter {
   }
 
   /// A call the model made: drawn running until its output line, while its
-  /// CommandExecution item, which lands in between, carries the result.
+  /// CommandExecution item, which lands in between, carries the result; one
+  /// whose output names a command it left running stands ended until that
+  /// command's item lands (CallEnded.session; S321). A poll is no step
+  /// ([ChatItem.noStep]; S58), and names the session it polls
+  /// ([ItemEntry.pollsSession]).
   TranscriptEntry _call(Map<dynamic, dynamic> payload, DateTime at) {
     final callId = payload['call_id'];
     if (callId is! String) return const Skipped();
+    final polls = pollsOnly(payload);
     return ItemEntry(
       chatItem(
         id: callId,
@@ -330,11 +350,19 @@ final class CodexAdapter implements TranscriptAdapter {
         toolCallId: callId,
         toolSummary: oneLine(callSummary(payload)),
         running: true,
+        noStep: polls ? true : null,
       ),
       transient: true,
-      runsNoCommand: pollsOnly(payload),
+      pollsSession: polls ? polledSession(payload) : null,
     );
   }
+
+  /// The session [payload], a poll ([pollsOnly]), writes to: its
+  /// `session_id`, as write_stdin's arguments give it, or as an `exec`
+  /// script passes it, `{session_id: 9292, …}`; null when it names none.
+  static String? polledSession(Map<dynamic, dynamic> payload) =>
+      _polled.firstMatch('${payload['input'] ?? payload['arguments']}')?[1];
+  static final _polled = RegExp(r'''session_id["']?\s*:\s*["']?(\d+)''');
 
   /// What [payload], a call, shows: the command it runs ([_execCommand]),
   /// else its input.
@@ -344,6 +372,15 @@ final class CodexAdapter implements TranscriptAdapter {
         final String input => input,
         _ => '',
       };
+
+  /// The session a call's [output] names, as `exec` prints the one a
+  /// command given a short yield runs on (S58's probes): left running, or
+  /// waited on with write_stdin, which prints it after the command's
+  /// CommandExecution; null when it names none.
+  static String? sessionOf(Object? output) =>
+      _session.firstMatch('$output')?[1];
+
+  static final _session = RegExp(r'"session_id"\s*:\s*"?(\d+)');
 
   /// Whether [payload], a call, only polls a command already running (S58):
   /// a write_stdin call, or an `exec` script that calls write_stdin and no

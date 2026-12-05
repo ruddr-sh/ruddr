@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/chat_tail.dart';
+import 'package:ruddr_server/src/antigravity/antigravity_adapter.dart';
 import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:ruddr_server/src/codex/codex_adapter.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
@@ -273,6 +274,110 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given L220\'s probe\'s Codex transcript through its second progress note, of 17:45:40.963, and the call of 17:45:41.286 after it,',
+    () {
+      late String path;
+
+      setUp(() async {
+        path = '${(await scratchFolder()).path}/codex.jsonl';
+        await writeLines(
+          path,
+          linesThrough(
+            'codex/progress_notes.jsonl',
+            '"custom_tool_call"',
+            nth: 2,
+          ),
+        );
+      });
+
+      test(
+        'when a tail follows it from its end, as after a restart, '
+        'then its words are none, the call naming its line (S321).',
+        () async {
+          final tail = ChatTail(adapter: codex, key: 'codex', path: path);
+          collect(tail);
+          await tail.ready;
+
+          expect(tail.words, isNull);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the Antigravity kit\'s turn through its call of `ls`, the step that calls it holding the words "I\'ll list them." (turn.jsonl\'s first two lines),',
+    () {
+      const antigravity = AntigravityAdapter();
+      late String path;
+      late List<String> turn;
+
+      /// The kit's step that calls `ls`, made the next step, of 10:48:18,
+      /// calling `ruddr state fact s1 'Lists' 'done'` alone, with no words.
+      String factStep() {
+        final step = jsonDecode(turn[1]) as Map<String, Object?>;
+        return jsonEncode({
+          ...step,
+          'step_index': 5,
+          'created_at': '2026-11-30T10:48:18Z',
+          'tool_calls': [
+            {
+              'name': 'run_command',
+              'args': {'CommandLine': "ruddr state fact s1 'Lists' 'done'"},
+            },
+          ],
+        });
+      }
+
+      setUp(() async {
+        path = '${(await scratchFolder()).path}/steps.jsonl';
+        turn = fixtureLines('antigravity/turn.jsonl');
+        await writeLines(path, [
+          turn[0],
+          jsonEncode({
+            ...jsonDecode(turn[1]) as Map<String, Object?>,
+            'content': 'I\'ll list them.',
+          }),
+        ]);
+      });
+
+      test(
+        'when a tail follows it, and a step calling `ruddr state fact` alone, with no words, is written, '
+        'then its words are none, that call its step (S321).',
+        () async {
+          final tail = ChatTail(
+            adapter: antigravity,
+            key: 'antigravity',
+            path: path,
+          );
+          final events = collect(tail);
+          await tail.ready;
+          await appendLines(path, [factStep()]);
+          await until(() => tailItems(events).isNotEmpty);
+
+          expect(tail.words, isNull);
+        },
+      );
+
+      test(
+        'when a step calling `ruddr state fact` alone, with no words, is written, and a tail follows it from its end, as after a restart, '
+        'then its words are none, that call its step (S321).',
+        () async {
+          await appendLines(path, [factStep()]);
+          final tail = ChatTail(
+            adapter: antigravity,
+            key: 'antigravity',
+            path: path,
+          );
+          collect(tail);
+          await tail.ready;
+
+          expect(tail.words, isNull);
+        },
+      );
+    },
+  );
 
   group('Given a tail at the end of the main Claude transcript,', () {
     late String folder;

@@ -44,6 +44,8 @@ abstract class ChatItem
     this.artifactPath,
     this.artifactVersion,
     required this.running,
+    this.noStep,
+    this.waitsOn,
     required this.queued,
     bool? held,
     this.ruddrResume,
@@ -100,6 +102,8 @@ abstract class ChatItem
     String? artifactPath,
     int? artifactVersion,
     required bool running,
+    bool? noStep,
+    String? waitsOn,
     required bool queued,
     bool? held,
     bool? ruddrResume,
@@ -163,6 +167,10 @@ abstract class ChatItem
       artifactPath: jsonSerialization['artifactPath'] as String?,
       artifactVersion: jsonSerialization['artifactVersion'] as int?,
       running: _is.BoolJsonExtension.fromJson(jsonSerialization['running']),
+      noStep: jsonSerialization['noStep'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['noStep']),
+      waitsOn: jsonSerialization['waitsOn'] as String?,
       queued: _is.BoolJsonExtension.fromJson(jsonSerialization['queued']),
       held: jsonSerialization['held'] == null
           ? null
@@ -317,6 +325,23 @@ abstract class ChatItem
   /// A call with no result in what the server read after it. A later
   /// result with the same toolCallId ends it.
   bool running;
+
+  /// No step of its agent's (S321), drawn as any item: a call that runs no
+  /// command of its own, a Codex `exec` script that only polls a command
+  /// left running, with write_stdin (S58), drawn running, the chat's row
+  /// and its line naming the command it waits on; or a command's record
+  /// that lands once its agent took another step since its call's output,
+  /// or since its latest poll of that command, ended, as Codex's
+  /// CommandExecution of a command left running does, taking the place of
+  /// that call. Its agent's words, and the step that names its line, stay
+  /// as they were. A record that lands before any other step stands for
+  /// its call, or its poll, a step. Null for any other item.
+  bool? noStep;
+
+  /// The command a poll waits on (S321): the one the call whose output
+  /// named the session it polls left running, as that call names it. Null
+  /// for any other item, and for a poll whose session no call read names.
+  String? waitsOn;
 
   /// A message you sent mid-turn that the agent hasn't taken yet: live
   /// only, never on a page. Its id starts with `live:q:`, or `held:` for
@@ -507,6 +532,8 @@ abstract class ChatItem
     String? artifactPath,
     int? artifactVersion,
     bool? running,
+    bool? noStep,
+    String? waitsOn,
     bool? queued,
     bool? held,
     bool? ruddrResume,
@@ -567,6 +594,8 @@ abstract class ChatItem
       if (artifactPath != null) 'artifactPath': artifactPath,
       if (artifactVersion != null) 'artifactVersion': artifactVersion,
       'running': running,
+      if (noStep != null) 'noStep': noStep,
+      if (waitsOn != null) 'waitsOn': waitsOn,
       'queued': queued,
       'held': held,
       if (ruddrResume != null) 'ruddrResume': ruddrResume,
@@ -626,6 +655,8 @@ abstract class ChatItem
       if (artifactUrl != null) 'artifactUrl': artifactUrl,
       if (artifactTitle != null) 'artifactTitle': artifactTitle,
       'running': running,
+      if (noStep != null) 'noStep': noStep,
+      if (waitsOn != null) 'waitsOn': waitsOn,
       'queued': queued,
       'held': held,
       if (ruddrResume != null) 'ruddrResume': ruddrResume,
@@ -727,6 +758,8 @@ class _ChatItemImpl extends ChatItem {
     String? artifactPath,
     int? artifactVersion,
     required bool running,
+    bool? noStep,
+    String? waitsOn,
     required bool queued,
     bool? held,
     bool? ruddrResume,
@@ -781,6 +814,8 @@ class _ChatItemImpl extends ChatItem {
          artifactPath: artifactPath,
          artifactVersion: artifactVersion,
          running: running,
+         noStep: noStep,
+         waitsOn: waitsOn,
          queued: queued,
          held: held,
          ruddrResume: ruddrResume,
@@ -841,6 +876,8 @@ class _ChatItemImpl extends ChatItem {
     Object? artifactPath = _Undefined,
     Object? artifactVersion = _Undefined,
     bool? running,
+    Object? noStep = _Undefined,
+    Object? waitsOn = _Undefined,
     bool? queued,
     bool? held,
     Object? ruddrResume = _Undefined,
@@ -904,6 +941,8 @@ class _ChatItemImpl extends ChatItem {
           ? artifactVersion
           : this.artifactVersion,
       running: running ?? this.running,
+      noStep: noStep is bool? ? noStep : this.noStep,
+      waitsOn: waitsOn is String? ? waitsOn : this.waitsOn,
       queued: queued ?? this.queued,
       held: held ?? this.held,
       ruddrResume: ruddrResume is bool? ? ruddrResume : this.ruddrResume,

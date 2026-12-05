@@ -20,7 +20,7 @@ import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/system.dart';
 import '../support/thread_pages.dart';
-import 'live_line_test.dart' show clickLiveLine, lineStop;
+import 'live_line_test.dart' show clickLiveLine, inRun, lineStop;
 import 'thread_leave_test.dart' show threadScroll;
 
 /// A block of the agent's message whose blocks lie on four pages.
@@ -70,9 +70,13 @@ Rect bubbleRect(WidgetTester tester, String text) =>
     tester.getRect(messageOf(text));
 
 /// How tall the piece of the thread nearest [text] shows as it opens or
-/// folds: a line in its run, or else the bubble or run it is in.
-double shownOf(WidgetTester tester, String text) =>
-    tester.getSize(foldAround(inThread(text))).height;
+/// folds: a line in its run, or else the bubble or run it is in, as [where]
+/// finds [text], anywhere in the thread unless it says where.
+double shownOf(
+  WidgetTester tester,
+  String text, {
+  Finder Function(String text) where = inThread,
+}) => tester.getSize(foldAround(where(text))).height;
 
 /// The fold of the run that holds [text], which opens it from the line of
 /// what the agent does now and folds it back into that line, or opens it in
@@ -270,7 +274,7 @@ void main() {
       await tester.pump();
 
       for (var i = 1; i <= 5; i++) {
-        expect(inThread('call $i'), findsOneWidget);
+        expect(inRun('call $i'), findsOneWidget);
       }
       expect(find.byTooltip('Show the rest'), findsNothing);
     },
@@ -311,7 +315,7 @@ void main() {
         await settle(tester);
 
         for (var i = 1; i <= 6; i++) {
-          expect(inThread('call $i'), findsOneWidget);
+          expect(inRun('call $i'), findsOneWidget);
         }
       });
 
@@ -339,7 +343,7 @@ void main() {
           await settle(tester);
 
           for (var i = 1; i <= 5; i++) {
-            expect(inThread('call $i'), findsNothing);
+            expect(inRun('call $i'), findsNothing);
           }
         },
       );
@@ -968,7 +972,7 @@ void main() {
         await showChat(tester, ChatState.designPages.id);
 
         for (final call in calls) {
-          expect(inThread(call), findsNothing);
+          expect(inRun(call), findsNothing);
         }
       },
     );
@@ -986,7 +990,7 @@ void main() {
         await deliver(tester);
         await tester.pump(motionLimit);
 
-        expect(inThread('cmdr agent capture prototyper'), findsNothing);
+        expect(inRun('cmdr agent capture prototyper'), findsNothing);
       },
     );
 
@@ -1017,7 +1021,7 @@ void main() {
       final live = tester.getRect(find.byType(LiveLine));
       expect(threadMoves(tester), isFalse);
       for (final call in calls) {
-        expect(tester.getRect(inThread(call)).bottom, lessThan(live.top));
+        expect(tester.getRect(inRun(call)).bottom, lessThan(live.top));
       }
     });
 
@@ -1035,17 +1039,25 @@ void main() {
         await deliver(tester);
         final moving = threadMoves(tester);
         await tester.pump(midMotion);
-        final shown = shownOf(tester, 'cmdr agent capture prototyper');
+        final shown = shownOf(
+          tester,
+          'cmdr agent capture prototyper',
+          where: inRun,
+        );
         await tester.pump(motionLimit);
-        final full = shownOf(tester, 'cmdr agent capture prototyper');
+        final full = shownOf(
+          tester,
+          'cmdr agent capture prototyper',
+          where: inRun,
+        );
 
         expect(moving, isTrue);
         expect(threadMoves(tester), isFalse);
         expect(shown, inExclusiveRange(0, full));
         expect(
-          tester.getRect(inThread('cmdr agent capture prototyper')).top,
+          tester.getRect(inRun('cmdr agent capture prototyper')).top,
           greaterThan(
-            tester.getRect(inThread('cmdr agent status prototyper')).top,
+            tester.getRect(inRun('cmdr agent status prototyper')).top,
           ),
         );
       },
@@ -1129,7 +1141,7 @@ void main() {
       await clickLiveLine(tester);
 
       for (final call in calls) {
-        expect(inThread(call), findsNothing);
+        expect(inRun(call), findsNothing);
       }
     });
 
@@ -1147,7 +1159,7 @@ void main() {
         await tester.pump();
 
         for (final call in calls) {
-          expect(inThread(call), findsNothing);
+          expect(inRun(call), findsNothing);
         }
       },
     );
@@ -1162,7 +1174,7 @@ void main() {
       await tester.pump(motionLimit);
 
       for (final call in calls) {
-        expect(inThread(call), findsNothing);
+        expect(inRun(call), findsNothing);
       }
     });
 
@@ -1364,8 +1376,8 @@ void main() {
         await clickLiveLine(tester);
 
         expect(inThreadSaying('Thinking'), findsNothing);
-        expect(inThread('cmdr agent ls'), findsOneWidget);
-        expect(inThread('cmdr agent start prototyper'), findsOneWidget);
+        expect(inRun('cmdr agent ls'), findsOneWidget);
+        expect(inRun('cmdr agent start prototyper'), findsOneWidget);
       },
     );
 
@@ -1452,43 +1464,44 @@ void main() {
     expect(inThread('cmdr agent ls'), findsOneWidget);
   });
 
-  testWidgets('Given an agent at work whose long thread ends on its thinking, '
-      'scrolled up from its end, '
-      'when its next call arrives, '
-      'then its line says Working…, as at the end, no longer that it thinks.', (
-    tester,
-  ) async {
-    final backend = FakeBackend(
-      chats: ChatState.chats,
-      threads: {
-        ChatState.designPages.id: [
-          ...messages(40),
-          Thinking(id: 'think', at: DateTime(2026, 11, 6, 14, 12)),
-        ],
-      },
-    );
-    await pumpApp(tester, backend: backend);
-    await showChat(tester, ChatState.designPages.id);
-    await tester.drag(find.byType(ThreadView), const Offset(0, 100));
-    await settle(tester);
+  testWidgets(
+    'Given an agent at work whose long thread ends on its thinking, scrolled up from its end, '
+    'when its next call arrives, '
+    'then its line names that call, as at the end, no longer that it thinks.',
+    (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        threads: {
+          ChatState.designPages.id: [
+            ...messages(40),
+            Thinking(id: 'think', at: DateTime(2026, 11, 6, 14, 12)),
+          ],
+        },
+      );
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+      await tester.drag(find.byType(ThreadView), const Offset(0, 100));
+      await settle(tester);
 
-    backend.write(ChatState.designPages.id, [bash('ls', 'cmdr agent ls')]);
-    await deliver(tester);
-    await settle(tester);
+      backend.write(ChatState.designPages.id, [bash('ls', 'cmdr agent ls')]);
+      await deliver(tester);
+      await settle(tester);
 
-    Finder onItsLine(String words) => find.descendant(
-      of: find.byType(LiveLine, skipOffstage: false),
-      matching: find.text(words, skipOffstage: false),
-      skipOffstage: false,
-    );
-    expect(
-      (
-        working: onItsLine('Working…').evaluate().length,
-        thinking: onItsLine('Thinking…').evaluate().length,
-      ),
-      (working: 1, thinking: 0),
-    );
-  });
+      Finder onItsLine(String words) => find.descendant(
+        of: find.byType(LiveLine, skipOffstage: false),
+        matching: find.text(words, skipOffstage: false),
+        skipOffstage: false,
+      );
+      expect(
+        (
+          call: onItsLine('cmdr agent ls').evaluate().length,
+          working: onItsLine('Working…').evaluate().length,
+          thinking: onItsLine('Thinking…').evaluate().length,
+        ),
+        (call: 1, working: 0, thinking: 0),
+      );
+    },
+  );
 
   testWidgets('Given a call, '
       'when the chat opens, '

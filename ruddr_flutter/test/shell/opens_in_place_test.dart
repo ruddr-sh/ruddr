@@ -15,7 +15,7 @@ import '../support/motion.dart';
 import '../support/system.dart';
 import 'attention_test.dart' as attention;
 import 'card_place_test.dart' as card;
-import 'live_line_test.dart' show clickLiveLine;
+import 'live_line_test.dart' show clickLiveLine, inRun;
 import 'needs_you_test.dart' as needs;
 import 'queue_test.dart' as queue;
 import 'thread_leave_test.dart' as leaves;
@@ -182,12 +182,15 @@ void main() {
       backend.write(ChatState.designPages.id, [queue.bash('capture', command)]);
       await deliver(tester);
       await tester.pump(midMotion);
-      final opening = topOf(tester, command);
-      final shown = thread.shownOf(tester, command);
+      final opening = tester.getTopLeft(inRun(command)).dy;
+      final shown = thread.shownOf(tester, command, where: inRun);
       await tester.pump(motionLimit);
 
-      expect(opening, moreOrLessEquals(topOf(tester, command)));
-      expect(shown, inExclusiveRange(0, thread.shownOf(tester, command)));
+      expect(opening, moreOrLessEquals(tester.getTopLeft(inRun(command)).dy));
+      expect(
+        shown,
+        inExclusiveRange(0, thread.shownOf(tester, command, where: inRun)),
+      );
       expect(thread.threadMoves(tester), isFalse);
     },
   );

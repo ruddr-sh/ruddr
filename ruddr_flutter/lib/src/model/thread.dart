@@ -282,6 +282,8 @@ final class ToolCall extends ThreadItem {
     this.files,
     this.callId,
     this.running = false,
+    this.noStep = false,
+    this.waitsOn,
   });
 
   final String name;
@@ -298,6 +300,24 @@ final class ToolCall extends ThreadItem {
   /// Whether it runs still: no result of it has come.
   final bool running;
 
+  /// Whether it is no step of its agent's, as the server marks it (S321),
+  /// drawn as any call in the run: a poll of a command its agent left
+  /// running (S58), [running] while it polls, the line naming the command
+  /// it waits on ([waitsOn]); or, ended, a command's record that landed
+  /// once its agent took another step since its call's output, or since
+  /// its latest poll of it, the line naming that step still. A record that
+  /// lands before any other step stands for its call, or its poll, a step.
+  final bool noStep;
+
+  /// The command it waits on, as a poll ([polls]), as the call that left
+  /// it running names it, when the server knows that call (S321); null
+  /// for any other call.
+  final String? waitsOn;
+
+  /// Whether it polls a command its agent left running ([noStep]): a poll
+  /// is drawn only while it runs, as a record is never.
+  bool get polls => noStep && running;
+
   /// It once its result has come.
   ToolCall get ended => running
       ? ToolCall(
@@ -310,6 +330,8 @@ final class ToolCall extends ThreadItem {
           summary: summary,
           files: files,
           callId: callId,
+          noStep: noStep,
+          waitsOn: waitsOn,
         )
       : this;
 }
@@ -1376,17 +1398,31 @@ final class Attention extends ThreadEntry {
 /// What the agent does now, which ends the thread while it works, above what
 /// you queued (chat.md, *Thinking*): a line of no item of its own, which
 /// says Thinking while the agent's latest step is a thinking, and names the
-/// call it runs (*Its next step*).
+/// call it runs, or ran last, until its next step (*Its next step*).
 final class NowLine extends ThreadEntry {
-  const NowLine({this.thinking = false, this.call, this.left, this.leftSince});
+  const NowLine({
+    this.thinking = false,
+    this.call,
+    this.waitsOn,
+    this.left,
+    this.leftSince,
+  });
 
   /// Whether the agent thinks now.
   final bool thinking;
 
-  /// The call the agent runs now, once the thread has it, which the line
-  /// draws as its run would, but for its tool's name (chat.md, *Its next
-  /// step*).
-  final ToolCall? call;
+  /// The agent's latest step, a call, once the thread has it: running, or
+  /// ended since the agent went to work, as a call's end changes nothing
+  /// (chat.md, *Its next step*, 3; S321); or the line drawn in place of its
+  /// call of the agents' CLI, a [StateChange] or a [TeamCall] (quiet.md).
+  /// The line draws it as its run would, but for its tool's name and its
+  /// glyph.
+  final ThreadItem? call;
+
+  /// The command the agent's poll waits on (S58; [ToolCall.polls]), as the
+  /// chat's row names it, while its latest call is a poll, which is no step
+  /// of its own (S321).
+  final String? waitsOn;
 
   /// The command the agent left running once its turn ended, as its card
   /// names it (A162), and since when, which counts from its own start; null
@@ -1443,7 +1479,9 @@ final class NowLine extends ThreadEntry {
 /// or folds only once you're back there. What it says is the agent's now:
 /// its step, the call and the thinking, from the whole thread, [latest],
 /// what waits below what's drawn too, while it works on a turn now,
-/// [atWork], nothing underway; the command it left running, [left], given
+/// [atWork], nothing underway, its calls counted since it went to work,
+/// [atWorkSince], and a poll naming the command it waits on as the chat's
+/// row names it, [command] (S321); the command it left running, [left], given
 /// only while it runs it in the background now. Both default to the
 /// [items] and the line's place, as at the foot.
 ///
@@ -1505,6 +1543,8 @@ List<ThreadEntry> entriesOf(
   DateTime? leftSince,
   List<ThreadItem>? latest,
   bool? atWork,
+  DateTime? atWorkSince,
+  String? command,
   DateTime? createdAt,
 }) {
   final entries = <ThreadEntry>[];
@@ -1518,15 +1558,37 @@ List<ThreadEntry> entriesOf(
   // the line while the agent works on a turn as kept, so that what's drawn
   // stays as it is while you read further up (A185).
   final running = _runningAtFoot(working && !underway ? items : const []);
-  // The call the line names: the latest running at the foot of the whole
-  // thread, while the agent works on a turn now.
-  final now = stepping && stands
-      ? thread.reversed
-            .where((item) => !_waitsAtFoot(item))
-            .takeWhile((item) => item is ToolCall)
-            .whereType<ToolCall>()
-            .firstOrNull
-      : null;
+  // The agent's latest step at the foot of the whole thread, while it works
+  // on a turn now, a poll or a late record no step of its own (S321): the
+  // call the line names, running, or ended since the agent went to work,
+  // [atWorkSince], until its next step (chat.md, *Its next step*, 3), or
+  // the line drawn in place of its call of the agents' CLI, a change to
+  // its chat's state or a call of its team (quiet.md). Before its first
+  // since then, the line says Working.
+  final foot = stepping && stands
+      ? thread.reversed.where((item) => !_waitsAtFoot(item))
+      : const Iterable<ThreadItem>.empty();
+  final now = switch (foot.where((item) => !_noStep(item)).firstOrNull) {
+    final ToolCall call when call.running => call,
+    final ThreadItem step
+        when (step is ToolCall || step is StateChange || step is TeamCall) &&
+            (atWorkSince == null || !step.at.isBefore(atWorkSince)) =>
+      step,
+    _ => null,
+  };
+  // While a poll of a command it left running is its latest call, among
+  // what is no step since its latest step, the line names that command:
+  // the one the poll names, else the chat's row's, the newest it left
+  // running (S58), [command], as when the call that left it running came
+  // before the server read the transcript, as after a restart.
+  final waitsOn = switch (foot
+      .takeWhile(_noStep)
+      .whereType<ToolCall>()
+      .where((call) => call.polls)
+      .firstOrNull) {
+    final poll? => poll.waitsOn ?? command,
+    null => null,
+  };
   // Where [lead] holds from: the first item, or past what K2 reads.
   final leadAt = lead == null ? items.length : leadPast(items, untold);
   // Where the turns stand as the items begin, as their page says, unless
@@ -1672,12 +1734,14 @@ List<ThreadEntry> entriesOf(
             thread
                     .where(
                       (item) =>
-                          item is! YourMessage ||
-                          (!item.queued && item.sending == null),
+                          !_noStep(item) &&
+                          (item is! YourMessage ||
+                              (!item.queued && item.sending == null)),
                     )
                     .lastOrNull
                 is Thinking,
-        call: now != null && now.running ? now : null,
+        call: now,
+        waitsOn: waitsOn,
         left: stepping ? null : left,
         leftSince: stepping ? null : leftSince,
       ),
@@ -1705,6 +1769,10 @@ Set<String> _runningAtFoot(List<ThreadItem> items) => {
           .takeWhile((item) => item is ToolCall))
     if (item case ToolCall(running: true, :final id)) id,
 };
+
+/// Whether [item] is no step of its agent's ([ToolCall.noStep]; S321): a
+/// poll, or a record that landed after its call's output.
+bool _noStep(ThreadItem item) => item is ToolCall && item.noStep;
 
 bool _waitsAtFoot(ThreadItem item) => switch (item) {
   YourMessage(:final queued, :final sending) => queued || sending != null,

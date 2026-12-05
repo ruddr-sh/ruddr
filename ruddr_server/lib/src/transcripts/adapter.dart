@@ -20,8 +20,10 @@ abstract interface class TranscriptAdapter {
 
   /// Whether [line] may tell whether a turn answers you (S82; TurnAnswers):
   /// a message that went in, the agent's words, an interrupt or a turn's
-  /// end. A cheap test before [parse]: a line it says no to is none of them,
-  /// such as a call's output.
+  /// end; and, for an agent whose words are its progress notes, a call it
+  /// makes, which ends them (S321; ChatTail.words). A cheap test before
+  /// [parse]: a line it says no to is none of them, such as a call's
+  /// output.
   bool mayTellAnswer(String line);
 
   /// What a line that holds item [itemId], or an item after its first,
@@ -154,6 +156,7 @@ ChatItem chatItem({
   String? artifactPath,
   int? artifactVersion,
   bool running = false,
+  bool? noStep,
   bool queued = false,
   String? fromTerminal,
   String? fromName,
@@ -177,6 +180,7 @@ ChatItem chatItem({
   artifactPath: artifactPath,
   artifactVersion: artifactVersion,
   running: running,
+  noStep: noStep,
   queued: queued,
   fromTerminal: fromTerminal,
   fromName: fromName,

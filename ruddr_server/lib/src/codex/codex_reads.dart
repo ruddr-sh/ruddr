@@ -164,8 +164,6 @@ final class _CommandScan extends TranscriptScan {
   final _ended = <String>{};
   static const _keptEnds = 1024;
 
-  static final _session = RegExp(r'"session_id"\s*:\s*"?(\d+)');
-
   static final _needles = ScanNeedles([
     '_tool_call',
     'function_call',
@@ -205,7 +203,7 @@ final class _CommandScan extends TranscriptScan {
         'custom_tool_call_output' || 'function_call_output',
       ):
         final call = _calls.remove(payload['call_id']);
-        final session = _session.firstMatch('${payload['output']}')?[1];
+        final session = CodexAdapter.sessionOf(payload['output']);
         if (call != null && session != null && !_ended.contains(session)) {
           _sessions[session] ??= call;
         }

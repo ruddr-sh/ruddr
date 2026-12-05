@@ -233,8 +233,9 @@ class ThreadView extends HookConsumerWidget {
     // What the oldest page holds is drawn at once as the page says its turns
     // stand (A64); from a server that doesn't say, a turn whose start is on
     // a page not read yet waits for it, undrawn, while the thread reads on
-    // (K2). The call the agent runs shows on that line alone until it ends,
-    // as the thread tells of it (chat.md, *Its next step*). A session
+    // (K2). The call the agent runs, or ran last, shows on that line until
+    // its next step, as the thread tells of it (chat.md, *Its next step*,
+    // 3; S321). A session
     // brought in reads as yours up to when it came in (quiet.md).
     final entries = entriesOf(
       drawnItems,
@@ -254,6 +255,10 @@ class ThreadView extends HookConsumerWidget {
       // that turn.
       latest: thread.items,
       atWork: chat.atWork && !underwayOf(chat),
+      // Its step counts the calls since it went to work, and a poll names
+      // the command it waits on as its card does (S321).
+      atWorkSince: chat.since,
+      command: chat.command,
       left: chat.runsInBackground ? chat.command : null,
       leftSince: chat.runsInBackground ? chat.commandSince : null,
       createdAt: chat.createdAt,
@@ -1764,6 +1769,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
           NowLine(
             :final thinking,
             :final call,
+            :final waitsOn,
             :final left,
             :final leftSince,
           ) =>
@@ -1776,6 +1782,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
                   : widget.chat,
               thinking: thinking,
               call: widget.leaving ? null : call,
+              waitsOn: widget.leaving ? null : waitsOn,
               left: widget.leaving ? null : left,
               leftSince: leftSince,
               // As it folds away, it says what it said: the step of the

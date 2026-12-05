@@ -21,25 +21,20 @@ sealed class TailEvent {
 /// New items, oldest first, and the ids of items that went: queued messages
 /// the agent took, Esc put back or Up pulled back, and Codex calls that
 /// ended. [pulledIds] names again those Up pulled back into Claude's input
-/// (`popAll`, S57), which no line draws. [noCommandIds] names the calls
-/// among [items] that run no command of their own, as a Codex write_stdin
-/// poll (S58), which the row's running call skips. [ended] holds the calls
-/// that stopped running (S279; [RunningCalls]), each as its item, no
-/// longer running, to settle in its place wherever it's held: never a new
-/// line.
+/// (`popAll`, S57), which no line draws. [ended] holds the calls that
+/// stopped running (S279; [RunningCalls]), each as its item, no longer
+/// running, to settle in its place wherever it's held: never a new line.
 final class TailItems extends TailEvent {
   const TailItems(
     this.items,
     this.removedIds, {
     this.pulledIds = const [],
-    this.noCommandIds = const [],
     this.ended = const [],
   });
 
   final List<ChatItem> items;
   final List<String> removedIds;
   final List<String> pulledIds;
-  final List<String> noCommandIds;
   final List<ChatItem> ended;
 }
 
@@ -386,6 +381,9 @@ final class ChatTail {
   String? _turnWords;
   String? _wordsTold;
 
+  /// The calls whose commands may run on past them (S58, S321).
+  final _leftRunning = _LeftRunning();
+
   /// Which thread the lines go to (S94).
   var _routing = ThreadRouting();
 
@@ -412,26 +410,58 @@ final class ChatTail {
 
   /// The agent's words for what it does now, as its transcript tells them
   /// (S255; other-agents.md, part 4): its newest progress note in the turn
-  /// under way, its text as the thread has it. None from the turn's start
-  /// until its first note, and none once the turn ends; a newer note
-  /// replaces it, and its calls and their output leave it. A transcript it
-  /// follows from its end, as after a restart or a resume, gives its open
-  /// turn's, read back as its turn is ([_readBack]). Each change is told
-  /// as [TailWords].
+  /// under way, its text as the thread has it, until its next step (S321;
+  /// chat.md, *Its next step*). None from the turn's start until its first
+  /// note, none from a call it makes after the note, its chat's line then
+  /// naming the call it runs, and none once the turn ends; a newer note
+  /// names the line again. A transcript it follows from its end, as after
+  /// a restart or a resume, gives its open turn's, read back as its turn is
+  /// ([_readBack]). Each change is told as [TailWords].
   String? get words => _wordsTold;
 
   /// The turn's words once [entry], a line after those that left [words],
-  /// is read: a line that starts a turn, or ends one, leaves none, and a
-  /// progress note gives its own.
+  /// is read: a line that starts a turn, or ends one, leaves none; a
+  /// progress note gives its own, through the calls of its own line, its
+  /// step, as Antigravity's ahead of the calls it makes; and a call made on
+  /// a later line, drawn running as it's made, or a team's or state's line
+  /// drawn in its place, leaves none (S321). A call's record or its end, as
+  /// Codex's CommandExecution, whose call left none already, a record that
+  /// lands after later steps, for a command left running, and a poll of
+  /// that command ([ChatItem.noStep]; S58), are no step, and leave them as
+  /// they were.
   static String? _wordsAfter(String? words, TranscriptEntry entry) {
     var now = turnStartOf(entry) == null ? words : null;
     if (entry case ItemEntry(:final item, :final after)) {
-      for (final each in [item, ...after]) {
-        if (each.kind == ChatItemKind.progressNote) now = each.text;
+      final drawn = [item, ...after];
+      final note = drawn
+          .where((each) => each.kind == ChatItemKind.progressNote)
+          .lastOrNull;
+      if (note != null) {
+        now = note.text;
+      } else if (drawn.any(_startsCall)) {
+        now = null;
       }
     }
     return endsTurn(entry) ? null : now;
   }
+
+  /// Whether [item] is a call its agent makes, a step: drawn running as
+  /// it's made, as a Codex call's line or Antigravity's call is, or a line
+  /// drawn in place of its call of the agents' CLI, a team's or the chat's
+  /// state's, as Antigravity draws it with its step (S321); never one that
+  /// is no step ([ChatItem.noStep]), a poll or a late record.
+  static bool _startsCall(ChatItem item) =>
+      item.noStep != true &&
+      switch (item.kind) {
+        ChatItemKind.toolCall => item.running,
+        ChatItemKind.startedAgent ||
+        ChatItemKind.toAgent ||
+        ChatItemKind.madeWorktree ||
+        ChatItemKind.freshAgent ||
+        ChatItemKind.stateUpdated ||
+        ChatItemKind.stateDropped => true,
+        _ => false,
+      };
 
   /// Tells the turn's words as the lines read leave them, once they
   /// changed.
@@ -664,10 +694,11 @@ final class ChatTail {
   /// transcript shows the queue empty (a turn's end, or the file's start),
   /// however far that is, then replays from there the queue's operations
   /// (SPEC §9.4), the lines its messages turned into (S220), what tells
-  /// whether the turn answers you (S82), and its progress notes, for its
-  /// words ([words], S255); and the calls its open turn runs (S279), back
-  /// to its last turn's end, a failure's included, each as live delivery
-  /// draws it: its line's placed id in its transcript, and its thread.
+  /// whether the turn answers you (S82), and its progress notes and the
+  /// calls it makes after them, for its words ([words], S255, S321); and
+  /// the calls its open turn runs (S279), back to its last turn's end, a
+  /// failure's included, each as live delivery draws it: its line's placed
+  /// id in its transcript, and its thread.
   ///
   /// The open turn's lines are parsed whole, for its calls and their ends;
   /// before its last end, only the lines the adapter's cheap tests pick:
@@ -849,7 +880,6 @@ final class ChatTail {
     final items = <ChatItem>[];
     final removed = <String>[];
     final pulled = <String>[];
-    final noCommand = <String>[];
     // The calls that stopped running (S279).
     final ended = <ChatItem>[];
     // The newest context reading the lines told.
@@ -861,14 +891,12 @@ final class ChatTail {
             adapter.settle(List.of(items)),
             List.of(removed),
             pulledIds: List.of(pulled),
-            noCommandIds: List.of(noCommand),
             ended: List.of(ended),
           ),
         );
         items.clear();
         removed.clear();
         pulled.clear();
-        noCommand.clear();
         ended.clear();
       }
       if (reading case final reading?) _tell(TailContext(reading));
@@ -963,11 +991,17 @@ final class ChatTail {
         );
         continue;
       }
-      final entry = withWholeAt(
-        placedAt(adapter.parse(text), _key, line.offset),
-        _key,
-        line.offset,
+      // A record that ends a command its call left running is no step
+      // once its agent took another since, and a poll of it names it
+      // (S321), before the words read it.
+      final entry = _leftRunning.marked(
+        withWholeAt(
+          placedAt(adapter.parse(text), _key, line.offset),
+          _key,
+          line.offset,
+        ),
       );
+      _leftRunning.took(entry);
       // The words it leaves, before what it tells (S255), after what the
       // lines before it drew: the row that shows its call running, or its
       // turn's start or end, says them already.
@@ -990,10 +1024,11 @@ final class ChatTail {
           :final item,
           :final after,
           :final context,
-          :final runsNoCommand,
           :final failure,
           :final startsTurn,
           :final endsTurn,
+          :final transient,
+          :final endsSession,
         ):
           // The turn it begins, before its words and its end.
           if (startsTurn) {
@@ -1008,7 +1043,14 @@ final class ChatTail {
           drawn.forEach(_turn.take);
           // Its calls run, and those its results answer stop (S279).
           ended.addAll(_calls.take(entry, drawn));
-          if (runsNoCommand) noCommand.add(item.id);
+          if (transient) _leftRunning.made(drawn.first);
+          // Its record takes the place of the call that left its command
+          // running, ended until now (S321).
+          if (endsSession case final session?) {
+            if (_leftRunning.ends(session) case final callId?) {
+              removed.add(callId);
+            }
+          }
           if (context != null) reading = context;
           spans(step, line, item.at);
           // Its words first, then why its turn ended short (S146): with
@@ -1020,10 +1062,16 @@ final class ChatTail {
         case ContextEntry(reading: final read):
           reading = read;
         // Its transient call goes, ended or stopped already by its turn's
-        // end (S279): its line goes whole.
-        case CallEnded(:final callId):
+        // end (S279): its line goes whole; one that left its command
+        // running stands, ended, until that command's record lands (S321).
+        case CallEnded(:final callId, :final session):
           _calls.take(entry);
-          removed.add(callId);
+          if (_leftRunning.left(callId, session) case final call?) {
+            items.add(call);
+            flush();
+          } else {
+            removed.add(callId);
+          }
         case final Enqueued enqueued:
           final message = _queue(enqueued);
           if (message.item case final item?) items.add(item);
@@ -1165,5 +1213,109 @@ final class ChatTail {
       text: text,
       queued: true,
     );
+  }
+}
+
+/// The calls a tail read whose commands may run on past them (S58, S321),
+/// as Codex's `exec` leaves a command given a short yield running: its
+/// output names the command's session ([CallEnded.session]), a poll names
+/// it as the session it writes to ([ItemEntry.pollsSession]), and the
+/// command's record, written once it ends, names it too
+/// ([ItemEntry.endsSession]).
+final class _LeftRunning {
+  /// The calls drawn running as they're made, whose end hasn't come, by
+  /// id, the newest [_keptCalls].
+  final _calls = <String, ChatItem>{};
+  static const _keptCalls = 64;
+
+  /// The calls that left their command running, ended, by its session,
+  /// until its record lands.
+  final _bySession = <String, ChatItem>{};
+
+  /// The sessions whose agent took a step since the output of the call
+  /// that left their command running, or since its latest poll of it: their
+  /// record lands late, no step.
+  final _passed = <String>{};
+
+  /// The sessions whose record came before any call's output named them,
+  /// as a command a call waits on, the newest [_keptEnds].
+  final _ended = <String>{};
+  static const _keptEnds = 1024;
+
+  /// [entry] as it's drawn: a command's record no step
+  /// ([ChatItem.noStep]) when it lands late, its agent having taken a step
+  /// since the output of the call that left it running, or since its latest
+  /// poll of it, which it takes the place of all the same; and a poll of
+  /// that command naming it ([ChatItem.waitsOn]), as that call names it.
+  TranscriptEntry marked(TranscriptEntry entry) => switch (entry) {
+    ItemEntry(:final item, endsSession: final session?)
+        when _passed.contains(session) =>
+      entry.drawing(item.copyWith(noStep: true)),
+    ItemEntry(:final item, pollsSession: final session?) =>
+      switch (_bySession[session]?.toolSummary) {
+        final command? => entry.drawing(item.copyWith(waitsOn: command)),
+        null => entry,
+      },
+    _ => entry,
+  };
+
+  /// Takes [entry], read after the calls that left their commands running
+  /// so far: a step of their agent's passes each, as an item it draws that
+  /// is no poll nor a command's record, or its turn's start or end. A poll
+  /// is a step too, naming the command it waits on (chat.md, *Its next
+  /// step*, 3): it passes every other, and its own command's record stands
+  /// for it again.
+  void took(TranscriptEntry entry) {
+    if (_bySession.isEmpty) return;
+    if (entry case ItemEntry(pollsSession: final session?)) {
+      _passed
+        ..addAll(_bySession.keys)
+        ..remove(session);
+      return;
+    }
+    final steps = switch (entry) {
+      ItemEntry(:final item, endsSession: null) => item.noStep != true,
+      _ => turnStartOf(entry) != null || turnEndIn(entry) != null,
+    };
+    if (steps) _passed.addAll(_bySession.keys);
+  }
+
+  /// Takes [call], drawn running as it's made.
+  void made(ChatItem call) {
+    if (call.kind != ChatItemKind.toolCall || !call.running) return;
+    _calls[call.id] = call;
+    if (_calls.length > _keptCalls) _calls.remove(_calls.keys.first);
+  }
+
+  /// Call [callId] once its output came, naming [session]: the call, ended,
+  /// when it left that session's command running, to stand until its
+  /// record lands; null when it goes with its end, as one that names no
+  /// session, one whose command ended first, which it waited on, or a poll
+  /// ([ChatItem.noStep]), which runs no command of its own.
+  ChatItem? left(String callId, String? session) {
+    final call = _calls.remove(callId);
+    if (call == null ||
+        session == null ||
+        call.noStep == true ||
+        _ended.contains(session)) {
+      return null;
+    }
+    final ended = call.copyWith(running: false);
+    _bySession[session] = ended;
+    _passed.remove(session);
+    return ended;
+  }
+
+  /// The id of the call whose place the record of [session] takes, the
+  /// call that left its command running; null for a command no call's
+  /// output named yet.
+  String? ends(String session) {
+    final call = _bySession.remove(session);
+    _passed.remove(session);
+    if (call == null) {
+      _ended.add(session);
+      if (_ended.length > _keptEnds) _ended.remove(_ended.first);
+    }
+    return call?.id;
   }
 }

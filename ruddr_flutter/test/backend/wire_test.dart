@@ -736,6 +736,73 @@ void main() {
       );
     });
 
+    test(
+      'when the app maps a running call the server marks as no step of its agent\'s, a poll of a command left running (S58), '
+      'then it is a call that polls.',
+      () {
+        final item = itemOf(
+          itemOfKind(
+            wire.ChatItemKind.toolCall,
+            toolName: 'exec',
+            toolSummary:
+                'const r = await tools.write_stdin({session_id: 9292});',
+            running: true,
+            noStep: true,
+          ),
+        );
+
+        expect(item, isA<ToolCall>());
+        expect((item! as ToolCall).polls, isTrue);
+      },
+    );
+
+    test(
+      'when the app maps a poll the server names the command of, dart test, the one the call that left it running ran (S321), '
+      'then it is a call that polls, waiting on dart test.',
+      () {
+        final item = itemOf(
+          itemOfKind(
+            wire.ChatItemKind.toolCall,
+            toolName: 'exec',
+            toolSummary:
+                'const r = await tools.write_stdin({session_id: 9292});',
+            running: true,
+            noStep: true,
+            waitsOn: 'dart test',
+          ),
+        );
+
+        expect(item, isA<ToolCall>());
+        final call = item! as ToolCall;
+        expect(
+          (polls: call.polls, waitsOn: call.waitsOn),
+          (polls: true, waitsOn: 'dart test'),
+        );
+      },
+    );
+
+    test(
+      'when the app maps an ended call the server marks as no step of its agent\'s, the record of a command left running that landed once its agent took another step since its call\'s output (S321), '
+      'then it is no step, and no poll.',
+      () {
+        final item = itemOf(
+          itemOfKind(
+            wire.ChatItemKind.toolCall,
+            toolName: 'command',
+            toolSummary: 'sleep 15; echo probe-done',
+            noStep: true,
+          ),
+        );
+
+        expect(item, isA<ToolCall>());
+        final call = item! as ToolCall;
+        expect(
+          (noStep: call.noStep, polls: call.polls),
+          (noStep: true, polls: false),
+        );
+      },
+    );
+
     test('when the app maps an Artifact call the server marks a file of, '
         'then it is a call of Artifact naming that file.', () {
       final item = itemOf(

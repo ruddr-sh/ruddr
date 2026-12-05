@@ -2134,6 +2134,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
       files: item.toolFiles,
       callId: item.toolCallId,
       running: item.running,
+      noStep: item.noStep ?? false,
+      waitsOn: item.waitsOn,
     ),
     wire.ChatItemKind.artifact => Artifact(
       id: id,

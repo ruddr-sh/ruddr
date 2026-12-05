@@ -849,12 +849,13 @@ final class ChatList {
   /// [status], hc's of [row]'s agent, with the agent's words for what it
   /// does now as its program gives them (S255; AgentProgram.stepWords;
   /// other-agents.md, part 4): what it reports to hc; [notes], its newest
-  /// progress note in the turn under way as its live tail reads it
-  /// ([ChatTail.words]); else none, and its chat's line shows the call it
-  /// runs. Its status's message carries them, the one field the app reads
-  /// them from for every agent. They are what it does while it works: a
-  /// blocked or resting agent's message is hc's own, the words its stop
-  /// is told by when it reports one (SPEC §10), none from its transcript.
+  /// progress note in the turn under way until its next call, as its live
+  /// tail reads it ([ChatTail.words]); else none, and its chat's line shows
+  /// the call it runs. Its status's message carries them, the one field the
+  /// app reads them from for every agent. They are what it does while it
+  /// works: a blocked or resting agent's message is hc's own, the words its
+  /// stop is told by when it reports one (SPEC §10), none from its
+  /// transcript.
   static AgentStatusView? _withWords(
     ChatListRow row,
     AgentStatusView? status,
@@ -1245,7 +1246,6 @@ final class ChatList {
         :final items,
         :final removedIds,
         :final pulledIds,
-        :final noCommandIds,
         :final ended,
       ):
         // What the server held for the agent goes once its transcript
@@ -1277,8 +1277,7 @@ final class ChatList {
                 latestMessageAt: item.at,
               );
             // A poll shows the command it waits on, not itself (S58).
-            case ChatItemKind.toolCall
-                when item.running && !noCommandIds.contains(item.id):
+            case ChatItemKind.toolCall when item.running && item.noStep != true:
               running[item.toolCallId ?? item.id] = item;
             default:
           }

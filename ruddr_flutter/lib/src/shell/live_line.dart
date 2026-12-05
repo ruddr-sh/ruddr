@@ -45,26 +45,29 @@ String underwayLabel(Underway step, AgentContext? context) {
 /// one source names each step, and one count times them all, the turn's,
 /// from when its agent went to work (chat.md, *Its next step*): the agent's
 /// own words for it, as hc has them from the agent; with none, the call it
-/// runs, its command or its file alone, from the call the thread has, never
-/// from its card, so that a call has one form; and with neither, or a call
-/// that names nothing, Thinking while its latest step is a thinking, else
-/// Working. Words that name a file's path show it as the run draws a file,
-/// its whole path its tip (*Its next step*, 6). A command it left running
-/// once its turn ended names itself, as its card does, counted from its own
-/// start (A162). While a pause or a compaction goes on, it says what that
-/// is at over all of them ([underwayLabel]), a compaction timed from its
-/// start. With none of these, its agent at rest, as when its place is kept
-/// while you read further up, it says nothing and counts nothing, at its
-/// height (A185). A click on it
-/// opens the run over it, or folds it back (shell.md, *Information lines
-/// pass by*), and while the agent works on a turn, a Stop just before its
-/// time presses the agent's stop key (chat.md, *Thinking*, 5).
+/// runs, or ran last, until its next step, its command or its file alone,
+/// from the call the thread has, never from its card, so that a call has
+/// one form; while its latest call polls a command it left running, which
+/// is no step, that command as its card names it (S58, S321); and with
+/// none, or a call that names nothing, Thinking while its latest step is a
+/// thinking, else Working. Words that name a file's path show it as the
+/// run draws a file, its whole path its tip (*Its next step*, 6). A
+/// command it left running once its turn ended names itself, as its card
+/// does, counted from its own start (A162). While a pause or a compaction
+/// goes on, it says what that is at over all of them ([underwayLabel]), a
+/// compaction timed from its start. With none of these, its agent at rest,
+/// as when its place is kept while you read further up, it says nothing
+/// and counts nothing, at its height (A185). A click on it opens the run
+/// over it, or folds it back (shell.md, *Information lines pass by*), and
+/// while the agent works on a turn, a Stop just before its time presses
+/// the agent's stop key (chat.md, *Thinking*, 5).
 class LiveLine extends HookConsumerWidget {
   const LiveLine({
     super.key,
     required this.chat,
     this.thinking = false,
     this.call,
+    this.waitsOn,
     this.left,
     this.leftSince,
     this.stepping,
@@ -84,8 +87,14 @@ class LiveLine extends HookConsumerWidget {
   /// a thinking.
   final bool thinking;
 
-  /// The call the agent runs, once the thread has it.
-  final ToolCall? call;
+  /// The agent's latest step, a call, once the thread has it: running, or
+  /// ended until its next step; or the line drawn in place of its call of
+  /// the agents' CLI, a [StateChange] or a [TeamCall] (quiet.md).
+  final ThreadItem? call;
+
+  /// The command the agent's poll waits on, as its card names it, while its
+  /// latest call is a poll (S58, S321).
+  final String? waitsOn;
 
   /// The command the agent left running once its turn ended, as its card
   /// names it, and since when, which counts from its own start; null within
@@ -124,13 +133,18 @@ class LiveLine extends HookConsumerWidget {
         ? chat.status
         : null;
     // The call it runs, when it names something: one with no summary, as
-    // a to-do list's read, leaves the step to Thinking or Working.
+    // a to-do list's read, leaves the step to Thinking or Working. A change
+    // to its state or a call of its team names itself as its run does.
     final call = switch (this.call) {
-      ToolCall(:final summary?) && final call
-          when underway == null && summary.trim().isNotEmpty =>
+      _ when underway != null => null,
+      ToolCall(:final summary?) && final call when summary.trim().isNotEmpty =>
         call,
+      final StateChange line => line,
+      final TeamCall line => line,
       _ => null,
     };
+    // The command its poll waits on, within its turn, as its card names it.
+    final waitsOn = underway == null && stepping ? this.waitsOn : null;
     final since = switch (underway) {
       _ when held || interruption != null || switching != null => null,
       Underway.pauseCompacting || Underway.compacting => chat.compactingSince,
@@ -188,6 +202,12 @@ class LiveLine extends HookConsumerWidget {
       return null;
     }
 
+    // A command as its card names it: its command, or its file, alone, with
+    // no … after it.
+    Widget asCard(String command) =>
+        file(command) ??
+        InfoLineRow(what: '', detail: InfoDetail.plain(command));
+
     final line = LineBox(
       fontSize: FontSizes.s,
       child: Row(
@@ -216,12 +236,9 @@ class LiveLine extends HookConsumerWidget {
               (final step?, _, _, _) => words(
                 underwayLabel(step, chat.context),
               ),
-              // As its card names it: its command, or its file, alone, with
-              // no … after it.
-              (_, final left?, _, _) =>
-                file(left) ??
-                    InfoLineRow(what: '', detail: InfoDetail.plain(left)),
+              (_, final left?, _, _) => asCard(left),
               (_, _, final says?, _) => file(says) ?? agentWords(says),
+              _ when waitsOn != null => asCard(waitsOn),
               (_, _, _, final call?) => InfoLine(
                 item: call,
                 chat: chat,

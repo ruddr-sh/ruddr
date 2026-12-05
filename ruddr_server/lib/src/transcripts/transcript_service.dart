@@ -1823,7 +1823,6 @@ final class TranscriptService {
               items,
               removedIds,
               pulledIds: event.pulledIds,
-              noCommandIds: event.noCommandIds,
               ended: [
                 ...settled,
                 for (final call in ended)

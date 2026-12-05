@@ -634,14 +634,15 @@ class _InfoLineState extends ConsumerState<InfoLine> {
         resting: widget.resting,
       ),
       // The live line names what the agent does in words alone, with no
-      // glyph for their kind (L94), nor a tool's name (live-line/p1 A).
+      // glyph for their kind (L94), nor a tool's name (live-line/p1 A): a
+      // change to its state keeps its words, Updated S24.
       _ => InfoLineRow(
         glyph: widget.resting
             ? Glyphs.chevronRight
             : widget.live
             ? null
             : _glyphOf(item),
-        what: widget.live
+        what: widget.live && item is ToolCall
             ? ''
             : _whatOf(item, ref.watch(agentProvider(widget.chat.kind)).name),
         detail: _detailOf(item, widget.chat.folder),
@@ -851,13 +852,14 @@ class _InfoLineState extends ConsumerState<InfoLine> {
             colors: AvatarPalettes.of(member?.palette ?? widget.chat.palette),
             way: item.kind == TeamCallKind.sent ? Glyphs.messageOut : null,
           );
+    // On the live line, its words alone (L94).
     return InfoLineRow(
       glyph: widget.resting
           ? Glyphs.chevronRight
-          : face == null
+          : face == null && !widget.live
           ? Glyphs.branch
           : null,
-      face: face,
+      face: widget.live ? null : face,
       what: switch ((item.kind, reason)) {
         (TeamCallKind.started, null) => 'Started $name',
         (TeamCallKind.started, _?) => 'Not started: $name',

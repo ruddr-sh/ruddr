@@ -6,7 +6,7 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
-import 'live_line_test.dart' show clickLiveLine;
+import 'live_line_test.dart' show clickLiveLine, inRun;
 import 'opens_in_place_test.dart' as arrival;
 import 'queue_test.dart' as queue;
 import 'thread_view_test.dart' as thread;
@@ -34,12 +34,15 @@ void main() {
       backend.write(ChatState.designPages.id, [queue.bash('start', command)]);
       await deliver(tester);
       await tester.pump(midMotion);
-      final opening = tester.getRect(queue.inThread(command));
-      final shown = thread.shownOf(tester, command);
+      final opening = tester.getRect(inRun(command));
+      final shown = thread.shownOf(tester, command, where: inRun);
       await tester.pump(motionLimit);
-      final settled = tester.getRect(queue.inThread(command));
+      final settled = tester.getRect(inRun(command));
 
-      expect(shown, inExclusiveRange(0, thread.shownOf(tester, command)));
+      expect(
+        shown,
+        inExclusiveRange(0, thread.shownOf(tester, command, where: inRun)),
+      );
       expect(opening.bottom, moreOrLessEquals(settled.bottom));
       expect(thread.threadMoves(tester), isFalse);
     },
@@ -141,14 +144,14 @@ void main() {
       backend.write(ChatState.designPages.id, [queue.bash('capture', command)]);
       await deliver(tester);
       await tester.pump(midMotion);
-      final opening = tester.getRect(queue.inThread(command));
-      final openingHeight = thread.shownOf(tester, command);
+      final opening = tester.getRect(inRun(command));
+      final openingHeight = thread.shownOf(tester, command, where: inRun);
 
       backend.write(ChatState.designPages.id, const [], gone: ['capture']);
       await deliver(tester);
       await tester.pump(midMotion ~/ 2);
-      final closing = tester.getRect(queue.inThread(command));
-      final closingHeight = thread.shownOf(tester, command);
+      final closing = tester.getRect(inRun(command));
+      final closingHeight = thread.shownOf(tester, command, where: inRun);
       await tester.pump(motionLimit);
       await tester.pump();
 

@@ -719,8 +719,9 @@ class Chat {
   final bool running;
 
   /// The call its agent runs now, as its card names it, and since when; null
-  /// while it runs none. The thread's live line names it only once the turn
-  /// ended, as a command left running (A162; chat.md, *Its next step*).
+  /// while it runs none. The thread's live line names it once the turn
+  /// ended, as a command left running (A162; chat.md, *Its next step*), and
+  /// within a turn only while the agent's latest call polls it (S58, S321).
   final String? command;
   final DateTime? commandSince;
 

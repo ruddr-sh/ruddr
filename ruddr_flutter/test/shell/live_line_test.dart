@@ -1109,24 +1109,27 @@ void main() {
         },
       );
 
-      testWidgets('when its call of dart test ends before its card says so, '
-          "then the line reads Working… and the turn's 6 s.", (tester) async {
-        await pumpApp(tester, backend: backend);
-        await showChat(tester, ChatState.designPages.id);
-        backend.write(ChatState.designPages.id, [dartTest]);
-        backend.chats = chatsWith(
-          working.copyWith(
-            command: 'dart test',
-            commandSince: DateTime(2026, 11, 6, 14, 30, 58),
-          ),
-        );
-        await deliver(tester);
+      testWidgets(
+        'when its call of dart test ends before its card says so, '
+        "then the line still reads dart test, its next step not yet come, and the turn's 6 s.",
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+          await showChat(tester, ChatState.designPages.id);
+          backend.write(ChatState.designPages.id, [dartTest]);
+          backend.chats = chatsWith(
+            working.copyWith(
+              command: 'dart test',
+              commandSince: DateTime(2026, 11, 6, 14, 30, 58),
+            ),
+          );
+          await deliver(tester);
 
-        backend.endCall(ChatState.designPages.id, 'toolu-dart-test');
-        await deliver(tester);
+          backend.endCall(ChatState.designPages.id, 'toolu-dart-test');
+          await deliver(tester);
 
-        expect(lineReads(tester), ['Working…', '6 s']);
-      });
+          expect(lineReads(tester), ['dart test', '6 s']);
+        },
+      );
 
       testWidgets(
         'when its call of dart test ends as it takes a message you queued while the call ran, '
@@ -1397,7 +1400,7 @@ void main() {
 
       testWidgets(
         'when its call of dart test ends, as its execution comes, before its card says it ended, '
-        "then the line reads Working… and the turn's 6 s.",
+        "then the line still reads the call's command, its next step not yet come, and the turn's 6 s.",
         (tester) async {
           await pumpApp(tester, backend: backend);
           await showChat(tester, ChatState.designPages.id);
@@ -1424,7 +1427,7 @@ void main() {
           );
           await deliver(tester);
 
-          expect(lineReads(tester), ['Working…', '6 s']);
+          expect(lineReads(tester), ['dart test', '6 s']);
         },
       );
 
@@ -1442,6 +1445,396 @@ void main() {
           await deliver(tester);
 
           expect(lineReads(tester), ['Running the tests…', '6 s']);
+        },
+      );
+
+      testWidgets(
+        'when its call of dart test ends, as its execution comes, and a thinking of 14:30:59 comes after it, '
+        "then the line reads Thinking… and the turn's 6 s.",
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+          await showChat(tester, ChatState.designPages.id);
+          backend.write(ChatState.designPages.id, [dartTest]);
+          await deliver(tester);
+
+          backend.write(
+            ChatState.designPages.id,
+            [
+              ToolCall(
+                id: 'execution-dart-test',
+                at: DateTime(2026, 11, 6, 14, 30, 59),
+                name: 'command',
+                summary: 'dart test',
+              ),
+              Thinking(id: 'thinking', at: DateTime(2026, 11, 6, 14, 30, 59)),
+            ],
+            gone: ['call-dart-test'],
+          );
+          await deliver(tester);
+
+          expect(lineReads(tester), ['Thinking…', '6 s']);
+        },
+      );
+
+      testWidgets(
+        'when its call of dart test ends, as its execution comes, and its call of dart analyze comes after it, '
+        "then the line reads dart analyze and the turn's 6 s.",
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+          await showChat(tester, ChatState.designPages.id);
+          backend.write(ChatState.designPages.id, [dartTest]);
+          await deliver(tester);
+
+          backend.write(
+            ChatState.designPages.id,
+            [
+              ToolCall(
+                id: 'execution-dart-test',
+                at: DateTime(2026, 11, 6, 14, 30, 59),
+                name: 'command',
+                summary: 'dart test',
+              ),
+              ToolCall(
+                id: 'call-dart-analyze',
+                at: DateTime(2026, 11, 6, 14, 30, 59),
+                name: 'exec_command',
+                summary: 'dart analyze',
+                callId: 'call-dart-analyze',
+                running: true,
+              ),
+            ],
+            gone: ['call-dart-test'],
+          );
+          await deliver(tester);
+
+          expect(lineReads(tester), ['dart analyze', '6 s']);
+        },
+      );
+
+      testWidgets(
+        'when its call of dart test ends, leaving dart test running, the server keeping the call ended until its record lands, '
+        "then the line still reads dart test, its next step not yet come, and the turn's 6 s.",
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+          await showChat(tester, ChatState.designPages.id);
+          backend.write(ChatState.designPages.id, [dartTest]);
+          await deliver(tester);
+
+          backend.write(ChatState.designPages.id, [dartTest.ended]);
+          await deliver(tester);
+
+          expect(lineReads(tester), ['dart test', '6 s']);
+        },
+      );
+
+      testWidgets(
+        'when its call of dart test ends, leaving dart test running, its call of dart analyze comes after it, and the record of dart test lands last, no step of its own, '
+        "then the line reads dart analyze and the turn's 6 s.",
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+          await showChat(tester, ChatState.designPages.id);
+          backend.write(ChatState.designPages.id, [dartTest]);
+          await deliver(tester);
+          backend.write(ChatState.designPages.id, [
+            dartTest.ended,
+            ToolCall(
+              id: 'call-dart-analyze',
+              at: DateTime(2026, 11, 6, 14, 30, 59),
+              name: 'exec_command',
+              summary: 'dart analyze',
+              callId: 'call-dart-analyze',
+              running: true,
+            ),
+          ]);
+          await deliver(tester);
+
+          backend.write(
+            ChatState.designPages.id,
+            [
+              ToolCall(
+                id: 'execution-dart-test',
+                at: DateTime(2026, 11, 6, 14, 30, 59),
+                name: 'command',
+                summary: 'dart test',
+                noStep: true,
+              ),
+            ],
+            gone: ['call-dart-test'],
+          );
+          await deliver(tester);
+
+          expect(lineReads(tester), ['dart analyze', '6 s']);
+        },
+      );
+
+      testWidgets(
+        'when its call of dart test ends, leaving dart test running, a thinking of 14:30:59 comes after it, and the record of dart test lands last, no step of its own, '
+        "then the line reads Thinking… and the turn's 6 s.",
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+          await showChat(tester, ChatState.designPages.id);
+          backend.write(ChatState.designPages.id, [dartTest]);
+          await deliver(tester);
+          backend.write(ChatState.designPages.id, [
+            dartTest.ended,
+            Thinking(id: 'thinking', at: DateTime(2026, 11, 6, 14, 30, 59)),
+          ]);
+          await deliver(tester);
+
+          backend.write(
+            ChatState.designPages.id,
+            [
+              ToolCall(
+                id: 'execution-dart-test',
+                at: DateTime(2026, 11, 6, 14, 30, 59),
+                name: 'command',
+                summary: 'dart test',
+                noStep: true,
+              ),
+            ],
+            gone: ['call-dart-test'],
+          );
+          await deliver(tester);
+
+          expect(lineReads(tester), ['Thinking…', '6 s']);
+        },
+      );
+
+      testWidgets(
+        'when its thread brings a poll of dart test, which it left running, its card naming dart test since 14:30:58, '
+        "then the line reads dart test, the command the poll waits on, never the poll's script, and the turn's 6 s.",
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+          await showChat(tester, ChatState.designPages.id);
+
+          backend.write(ChatState.designPages.id, [
+            ToolCall(
+              id: 'call-poll',
+              at: DateTime(2026, 11, 6, 14, 30, 59),
+              name: 'exec',
+              summary:
+                  'const r = await tools.write_stdin({session_id: 9292, yield_time_ms: 15000});',
+              callId: 'call-poll',
+              running: true,
+              noStep: true,
+            ),
+          ]);
+          backend.chats = chatsWith(
+            working.copyWith(
+              command: 'dart test',
+              commandSince: DateTime(2026, 11, 6, 14, 30, 58),
+            ),
+          );
+          await deliver(tester);
+
+          expect(lineReads(tester), ['dart test', '6 s']);
+        },
+      );
+
+      testWidgets(
+        'when its call of dart test ends, leaving dart test running, and the record of dart test lands before any other step, standing for the call, '
+        "then the line still reads dart test and the turn's 6 s.",
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+          await showChat(tester, ChatState.designPages.id);
+          backend.write(ChatState.designPages.id, [dartTest]);
+          await deliver(tester);
+          backend.write(ChatState.designPages.id, [dartTest.ended]);
+          await deliver(tester);
+
+          backend.write(
+            ChatState.designPages.id,
+            [
+              ToolCall(
+                id: 'execution-dart-test',
+                at: DateTime(2026, 11, 6, 14, 30, 59),
+                name: 'command',
+                summary: 'dart test',
+              ),
+            ],
+            gone: ['call-dart-test'],
+          );
+          await deliver(tester);
+
+          expect(lineReads(tester), ['dart test', '6 s']);
+        },
+      );
+
+      testWidgets(
+        'when it left dart test running, then dart analyze, and its thread brings a poll of dart test, its card naming dart analyze, the newest it left running, '
+        "then the line reads dart test, the command the poll waits on, and the turn's 6 s.",
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+          await showChat(tester, ChatState.designPages.id);
+
+          backend.write(ChatState.designPages.id, [
+            dartTest.ended,
+            ToolCall(
+              id: 'call-dart-analyze',
+              at: DateTime(2026, 11, 6, 14, 30, 59),
+              name: 'exec_command',
+              summary: 'dart analyze',
+              callId: 'call-dart-analyze',
+            ),
+            ToolCall(
+              id: 'call-poll',
+              at: DateTime(2026, 11, 6, 14, 30, 59),
+              name: 'exec',
+              summary:
+                  'const r = await tools.write_stdin({session_id: 9292, yield_time_ms: 15000});',
+              callId: 'call-poll',
+              running: true,
+              noStep: true,
+              waitsOn: 'dart test',
+            ),
+          ]);
+          backend.chats = chatsWith(
+            working.copyWith(
+              command: 'dart analyze',
+              commandSince: DateTime(2026, 11, 6, 14, 30, 59),
+            ),
+          );
+          await deliver(tester);
+
+          expect(lineReads(tester), ['dart test', '6 s']);
+        },
+      );
+
+      testWidgets(
+        'when it left dart test running, then dart analyze, polls dart test, its card naming dart analyze, the newest it left running, and the record of dart analyze lands in its call\'s place, no step of its own as the poll came after the call, '
+        "then the line still reads dart test, the command the poll waits on, and the turn's 6 s.",
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+          await showChat(tester, ChatState.designPages.id);
+          backend.write(ChatState.designPages.id, [
+            dartTest.ended,
+            ToolCall(
+              id: 'call-dart-analyze',
+              at: DateTime(2026, 11, 6, 14, 30, 59),
+              name: 'exec_command',
+              summary: 'dart analyze',
+              callId: 'call-dart-analyze',
+            ),
+            ToolCall(
+              id: 'call-poll',
+              at: DateTime(2026, 11, 6, 14, 30, 59),
+              name: 'exec',
+              summary:
+                  'const r = await tools.write_stdin({session_id: 9292, yield_time_ms: 15000});',
+              callId: 'call-poll',
+              running: true,
+              noStep: true,
+              waitsOn: 'dart test',
+            ),
+          ]);
+          backend.chats = chatsWith(
+            working.copyWith(
+              command: 'dart analyze',
+              commandSince: DateTime(2026, 11, 6, 14, 30, 59),
+            ),
+          );
+          await deliver(tester);
+
+          backend.write(
+            ChatState.designPages.id,
+            [
+              ToolCall(
+                id: 'execution-dart-analyze',
+                at: DateTime(2026, 11, 6, 14, 31),
+                name: 'command',
+                summary: 'dart analyze',
+                noStep: true,
+              ),
+            ],
+            gone: ['call-dart-analyze'],
+          );
+          await deliver(tester);
+
+          expect(lineReads(tester), ['dart test', '6 s']);
+        },
+      );
+
+      testWidgets(
+        'when its thread brings a poll of dart test, which it left running, then the record of another command it left running, no step of its own, '
+        "then the line still reads dart test, the command the poll waits on, and the turn's 6 s.",
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+          await showChat(tester, ChatState.designPages.id);
+
+          backend.write(ChatState.designPages.id, [
+            ToolCall(
+              id: 'call-poll',
+              at: DateTime(2026, 11, 6, 14, 30, 59),
+              name: 'exec',
+              summary:
+                  'const r = await tools.write_stdin({session_id: 9292, yield_time_ms: 15000});',
+              callId: 'call-poll',
+              running: true,
+              noStep: true,
+              waitsOn: 'dart test',
+            ),
+            ToolCall(
+              id: 'execution-sleep',
+              at: DateTime(2026, 11, 6, 14, 30, 59),
+              name: 'command',
+              summary: 'sleep 5',
+              noStep: true,
+            ),
+          ]);
+          await deliver(tester);
+
+          expect(lineReads(tester), ['dart test', '6 s']);
+        },
+      );
+
+      testWidgets(
+        'when its thread brings its change to its state\'s Lists, "Projects view drawn", in place of its call of ruddr state, with no words of its own, '
+        "then the line reads the change as its run does, Updated Lists, Projects view drawn, and the turn's 6 s.",
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+          await showChat(tester, ChatState.designPages.id);
+
+          backend.write(ChatState.designPages.id, [
+            StateChange(
+              id: 'state-lists',
+              at: DateTime(2026, 11, 6, 14, 30, 59),
+              block: 'lists',
+              line: 'Projects view drawn',
+            ),
+          ]);
+          await deliver(tester);
+
+          expect(lineReads(tester), [
+            'Updated Lists',
+            'Projects view drawn',
+            '6 s',
+          ]);
+        },
+      );
+
+      testWidgets(
+        'when its thread brings its message to reviewer, "Review the Projects view", in place of its call of ruddr agent send, with no words of its own, '
+        "then the line reads the message as its run does, To reviewer, Review the Projects view, and the turn's 6 s.",
+        (tester) async {
+          await pumpApp(tester, backend: backend);
+          await showChat(tester, ChatState.designPages.id);
+
+          backend.write(ChatState.designPages.id, [
+            TeamCall(
+              id: 'to-reviewer',
+              at: DateTime(2026, 11, 6, 14, 30, 59),
+              kind: TeamCallKind.sent,
+              text: 'Review the Projects view',
+              toName: 'reviewer',
+            ),
+          ]);
+          await deliver(tester);
+
+          expect(lineReads(tester), [
+            'To reviewer',
+            'Review the Projects view',
+            '6 s',
+          ]);
         },
       );
 
@@ -1474,6 +1867,51 @@ void main() {
           expect(lineReads(tester), ['Running the tests…', '6 s']);
         },
       );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages open, its Codex agent at work again since 14:30:59, as hc tells it, its call of dart test of 14:30:58 ended before then, with no words of its own, '
+    'when the chat is shown, '
+    "then the line reads Working…, its first step since not yet come, and the 1 s since it went back to work.",
+    (tester) async {
+      final backend = FakeBackend(
+        chats: chatsWith(
+          Chat(
+            id: ChatState.designPages.id,
+            name: ChatState.designPages.name,
+            project: ChatState.designPages.project,
+            projectId: ChatState.designPages.projectId,
+            palette: ChatState.designPages.palette,
+            folder: ChatState.designPages.folder,
+            seed: ChatState.designPages.seed,
+            kind: AgentKind.codex,
+            state: AgentState.working,
+            running: true,
+            since: DateTime(2026, 11, 6, 14, 30, 59),
+          ),
+        ),
+        threads: {
+          ChatState.designPages.id: [
+            YourMessage(
+              id: 'ask',
+              at: DateTime(2026, 11, 6, 14, 30, 54),
+              text: 'Run the tests.',
+            ),
+            ToolCall(
+              id: 'execution-dart-test',
+              at: DateTime(2026, 11, 6, 14, 30, 58),
+              name: 'command',
+              summary: 'dart test',
+            ),
+          ],
+        },
+      );
+
+      await pumpApp(tester, backend: backend);
+      await showChat(tester, ChatState.designPages.id);
+
+      expect(lineReads(tester), ['Working…', '1 s']);
     },
   );
 
