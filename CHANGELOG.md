@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.198.1
+<!-- at 678f3c31 -->
+
+- fix: Quotes an outdated GitHub thread's lines in a pull request's review as they were when its first comment was written, as an outdated note's are, in its file's pile and under its row in Threads. <!-- 20261204031244-A223.md -->
+
 ## 0.198.0
 <!-- at 1b2fb04f -->
 
