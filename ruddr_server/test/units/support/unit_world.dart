@@ -75,6 +75,7 @@ final class UnitWorld {
     this._tools,
     this._landRunner,
     this._repositories,
+    this._reviewGit,
   );
 
   /// Starts the services; [team] is the team's settings, team.yaml, when
@@ -88,7 +89,9 @@ final class UnitWorld {
   /// reaches a checker's host with [landSsh], as a stand-in's (S281); a
   /// land's git and its worktrees' run with [tools] too, as `run` gives
   /// them the machine's (S303; ThisMachine .toolEnvironment); its runner
-  /// is the compiled one, as the service's is (S306). The roles in [codex]
+  /// is the compiled one, as the service's is (S306). A unit's review
+  /// worktree is made by [reviewGit], with [reviewGitEnvironment] too, as
+  /// a HeldGit's script and its folder (L335). The roles in [codex]
   /// run on Codex (S190). The rows it writes go after the test or group
   /// that started it (S306).
   static Future<UnitWorld> start(
@@ -102,6 +105,8 @@ final class UnitWorld {
     Map<String, String> gitEnvironment = const {},
     String landGit = 'git',
     String landSsh = 'ssh',
+    String reviewGit = 'git',
+    Map<String, String> reviewGitEnvironment = const {},
     Languages languages = Languages.none,
     Map<String, String> tools = const {},
   }) async {
@@ -185,6 +190,7 @@ final class UnitWorld {
       // sources, each start compiled it again.
       [await compiledServer(target: 'bin/land_run.dart')],
       repositories.path,
+      (git: reviewGit, environment: reviewGitEnvironment),
     );
     await world._startUnits();
     return world;
@@ -259,6 +265,10 @@ final class UnitWorld {
   /// Where its repositories are made, deleted once its services closed.
   final String _repositories;
 
+  /// The git a unit's review worktree is made by, and what it runs with
+  /// beside the scratch configuration and [_tools] (L335).
+  final ({String git, Map<String, String> environment}) _reviewGit;
+
   String get teamYaml => '$directory/team.yaml';
 
   /// Starts the state, the units and the decisions, as `run` does: the
@@ -288,7 +298,10 @@ final class UnitWorld {
       team: chats.team,
       files: UnitFiles(directory: directory),
       settings: TeamSettings(path: teamYaml, log: logLines.add),
-      worktrees: ReviewWorktrees(environment: {...scratchGit, ..._tools}),
+      worktrees: ReviewWorktrees(
+        git: _reviewGit.git,
+        environment: {...scratchGit, ..._tools, ..._reviewGit.environment},
+      ),
       landing: Landing(
         git: _landGit,
         ssh: _landSsh,

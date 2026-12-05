@@ -215,6 +215,11 @@ final class Units implements OwedLines, TeamUnits {
   final _handing = <int>{};
   final _again = <int>{};
 
+  /// The hands under way ([_hand]), each until it ends, done or failed,
+  /// which [close] waits for (L335): git may still be making a review's
+  /// worktree in the coordinator's repository.
+  final _hands = <Future<void>>{};
+
   /// Since when each member chat rests with nothing of its own running in
   /// the background, as last seen: its stall counts from then (S297, d1).
   final _restingSince = <int, DateTime>{};
@@ -480,6 +485,9 @@ final class Units implements OwedLines, TeamUnits {
     await _gone;
     await lands;
     await _steps;
+    // A hand under way ends first, its worktree made or not, and none
+    // starts now (L335).
+    await Future.wait([..._hands]);
     for (final id in [..._counted.keys]) {
       _uncount(id);
     }
@@ -5084,8 +5092,29 @@ final class Units implements OwedLines, TeamUnits {
   /// isn't handed. A patch that no longer applies goes back to its member.
   /// Returns the unit handed, or null when it went back, waits for a fresh
   /// start or a compaction, or changed meanwhile: another status, round or
-  /// holder.
+  /// holder. None starts once the units close, and one under way ends
+  /// before they do ([close]; L335), its wait for a fresh start or a
+  /// compaction cut short.
   Future<TeamUnit?> _hand(
+    int chatId,
+    TeamUnit unit, {
+    required bool line,
+  }) async {
+    if (_closed) return null;
+    final hand = _handOn(chatId, unit, line: line);
+    final ended = hand.then<void>((_) {}, onError: (Object _) {});
+    _hands.add(ended);
+    try {
+      return await hand;
+    } on _Stopped {
+      return null;
+    } finally {
+      _hands.remove(ended);
+    }
+  }
+
+  /// [_hand]'s steps.
+  Future<TeamUnit?> _handOn(
     int chatId,
     TeamUnit unit, {
     required bool line,
@@ -5210,24 +5239,28 @@ final class Units implements OwedLines, TeamUnits {
   /// unit is handed on the session as it stands.
   Future<bool> _startFresh(int chatId) async {
     try {
-      if (!await agents.startFreshByRole(chatId)) {
+      if (!await _unlessClosed(agents.startFreshByRole(chatId))) {
         _log(
           'chat $chatId didn\'t rest to start fresh: its unit waits for its '
           'next rest',
         );
         return false;
       }
+    } on _Stopped {
+      rethrow;
     } on Object catch (error) {
       _log('chat $chatId didn\'t start fresh before its unit: $error');
       return true;
     }
-    final rested = await agents.until(
-      chatId,
-      (record) =>
-          !record.choices.fresh &&
-          record.openMove == null &&
-          record.phase == m.AgentPhase.resting,
-      timeout: freshWait,
+    final rested = await _unlessClosed(
+      agents.until(
+        chatId,
+        (record) =>
+            !record.choices.fresh &&
+            record.openMove == null &&
+            record.phase == m.AgentPhase.resting,
+        timeout: freshWait,
+      ),
     );
     if (rested == null) {
       _log('chat $chatId didn\'t rest in time once fresh: its unit goes on');
@@ -5261,9 +5294,8 @@ final class Units implements OwedLines, TeamUnits {
         it.asks.any(
           (ask) => ask.cause == m.CompactionFor.unit && ask.unit == unit.name,
         );
-    await agents.until(
-      chatId,
-      (record) => !record.compactions.any(asks),
+    await _unlessClosed(
+      agents.until(chatId, (record) => !record.compactions.any(asks)),
     );
     return true;
   }

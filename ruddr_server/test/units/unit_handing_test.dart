@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
@@ -5,7 +6,9 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/chat_world.dart' show scratchGit;
+import '../hc/support/waits.dart' show until;
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../reviews/support/review_repos.dart' show HeldGit;
 import '../team/support/team_support.dart';
 import 'support/unit_world.dart';
 
@@ -762,6 +765,77 @@ void main() {
                 contains('its lane, shared: you rewrite its tests'),
               );
             });
+          });
+        },
+      );
+
+      group(
+        'Given a coordinator on our settings, its server-implementer and its server-reviewer, and S79 said done by the implementer, the git making its review\'s worktree held as the reviewer rests,',
+        () {
+          late UnitWorld world;
+          late HeldGit git;
+
+          setUp(() async {
+            git = await HeldGit.make();
+            world = await UnitWorld.start(
+              sessionBuilder,
+              team: quietTeam,
+              reviewGit: git.git,
+              reviewGitEnvironment: git.environment,
+            );
+            final coordinator = await world.coordinator();
+            final implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            final reviewer = await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            await world.units.add(
+              coordinator.token,
+              member: 'server-implementer',
+              brief: briefOf('S79', 'The first'),
+            );
+            await world.watchWith(implementer, 'unit S79 is yours');
+            // The reviewer works on a message till S79 is done, so its
+            // review waits for its rest, after done's own check of the patch.
+            await world.chats.team.send(
+              coordinator.token,
+              'server-reviewer',
+              'Look at S78 first',
+            );
+            await until(
+              () => world.typedInto(reviewer).contains('Look at S78 first'),
+            );
+            await world.units.done(
+              implementer.token,
+              'S79',
+              await world.patchAdding(coordinator, 'from S79'),
+              '',
+            );
+            // Its worktree is added at the coordinator's HEAD, git's last
+            // word.
+            await git.holdLast(
+              await world.git(world.repositoryOf(coordinator), [
+                'rev-parse',
+                'HEAD',
+              ]),
+            );
+            await world.endTurn(reviewer);
+            await until(() => git.held, what: 'the review\'s worktree held');
+          });
+
+          test('when the units close, git let go once they had their turn, '
+              'then they close only once git has made the worktree.', () async {
+            unawaited(pumpEventQueue().then((_) => git.release()));
+            final madeAsClosed = await world.units.close().then(
+              (_) => git.heldEnded,
+            );
+
+            expect(madeAsClosed, isTrue);
           });
         },
       );
