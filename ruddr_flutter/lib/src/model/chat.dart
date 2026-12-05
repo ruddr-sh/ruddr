@@ -97,7 +97,8 @@ enum ComingIn {
 }
 
 /// What an agent runs on (picker.md): one of its agent's models, and an
-/// effort.
+/// effort, none (`''`) for a model that takes none, as Claude's Haiku 4.5
+/// (S324).
 @immutable
 class RunsOn {
   const RunsOn(this.model, this.effort);
@@ -105,8 +106,9 @@ class RunsOn {
   final String model;
   final String effort;
 
-  /// As its tip and its line say it: `Opus · high`.
-  String get label => '$model · $effort';
+  /// As its tip and its line say it: `Opus · high`, or its model alone
+  /// where it takes no effort.
+  String get label => effort.isEmpty ? model : '$model · $effort';
 
   @override
   bool operator ==(Object other) =>
@@ -138,15 +140,38 @@ class TakenRole {
   String toString() => 'TakenRole(${role ?? 'no role'})';
 }
 
+/// A model an agent lists (L274; other-agents.md, *Models from the agent*):
+/// its [name], as a card shows it and a pick names it, and the [efforts] it
+/// takes, in its agent's order, none for one that takes none, as Claude's
+/// Haiku 4.5.
+@immutable
+class ListedModel {
+  const ListedModel(this.name, this.efforts);
+
+  final String name;
+  final List<String> efforts;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ListedModel &&
+      other.name == name &&
+      listEquals(other.efforts, efforts);
+
+  @override
+  int get hashCode => Object.hash(name, Object.hashAll(efforts));
+}
+
 /// An agent's models and efforts, as the server lists them (picker.md, *The
-/// lists*): Claude's or Codex's, each in its order, each model by its name
-/// (`Opus`, `terra`), its version the server's.
+/// lists*): its main [models], the card's tabs, each by its name (`Opus`,
+/// `terra`), its version the server's; the [efforts] they take, together;
+/// and every model it lists, [listed], each with its own.
 @immutable
 class AgentModels {
   const AgentModels({
     required this.agent,
     required this.models,
     required this.efforts,
+    this.listed,
     this.own,
   });
 
@@ -154,11 +179,110 @@ class AgentModels {
   final List<String> models;
   final List<String> efforts;
 
+  /// Every model the agent lists (L274), in its order, each by its name,
+  /// the tabs' among them, with the efforts it takes: what ⋯ searches
+  /// (picker.md, *Model*). Null while the server never read its list, or
+  /// from a server before L274.
+  final List<ListedModel>? listed;
+
   /// What the agent runs on when nothing names it, its own default, its
   /// model by its name: a new chat's with no role, or with a role that names
   /// another agent (picker.md, *A new chat*); null while the server knows
   /// neither its model nor its effort (S98).
   final RunsOn? own;
+
+  /// The efforts [model] takes (other-agents.md, *Each model carries its
+  /// efforts*): those the agent lists for it, none where it lists none;
+  /// for one it doesn't list, or none, or while its list was never read,
+  /// [efforts].
+  List<String> effortsOf(String? model) {
+    for (final each in listed ?? const <ListedModel>[]) {
+      if (each.name == model) return each.efforts;
+    }
+    return efforts;
+  }
+
+  /// The effort [model] runs at where [effort] is named for it, its own
+  /// or one it takes from elsewhere, as a role's file, a launch's settings,
+  /// a draft or the agent's own (the owner's ruling, A191 rounds 4 and 5).
+  /// The model's own list decides first, whatever is known yet of the
+  /// agent's own: [effort] where the model takes it, else `''`, none, as
+  /// Haiku 4.5 at a role's high is, or at no effort known, so that none is
+  /// what a card shows and what a pick carries ([effortWith]). Only while
+  /// the model's own list is unknown, as for one the agent doesn't list or
+  /// before its list is read, does [effort] stand as it is, null included.
+  String? effortAt(String? model, String? effort) {
+    final own = [
+      for (final each in listed ?? const <ListedModel>[])
+        if (each.name == model) each.efforts,
+    ].firstOrNull;
+    if (own == null) return effort;
+    return own.contains(effort) ? effort : '';
+  }
+
+  /// The effort that goes with [model] once it's picked at [effort]
+  /// (picker.md, *Effort*): [effort] where it takes it, else the highest
+  /// it takes below it, else its lowest, as sol · max, then luna, is luna
+  /// · xhigh, and a model picked from one that takes none, at `''`, takes
+  /// its lowest; `''`, none, for one that takes none; null where [effort]
+  /// is null, which names none.
+  String? effortWith(String model, String? effort) {
+    final takes = effortsOf(model);
+    if (takes.isEmpty) return '';
+    if (effort == null) return null;
+    if (takes.contains(effort)) return effort;
+    final levels = _levels();
+    int rank(String effort) => levels.indexOf(effort);
+    final below = [
+      for (final each in takes)
+        if (rank(each) < rank(effort)) each,
+    ];
+    return below.isNotEmpty
+        ? below.reduce((a, b) => rank(a) >= rank(b) ? a : b)
+        : takes.reduce((a, b) => rank(a) <= rank(b) ? a : b);
+  }
+
+  /// Every effort its models take, lowest first, in the order each listed
+  /// model's own efforts give them, lowest to highest (L274): one stands
+  /// before another where any model lists it first. [efforts], the tabs'
+  /// together, which the server gathers model by model rather than in
+  /// one order, only settles which of two comes first where no model's
+  /// own list does, as for an agent whose list was never read.
+  List<String> _levels() {
+    final lists = [
+      for (final model in listed ?? const <ListedModel>[]) model.efforts,
+    ];
+    final all = {...efforts, for (final list in lists) ...list}.toList();
+    // Each effort's efforts just above it in some model's list, and how
+    // many stand just below it in one.
+    final above = {for (final effort in all) effort: <String>{}};
+    final below = {for (final effort in all) effort: 0};
+    for (final list in lists) {
+      for (var at = 1; at < list.length; at++) {
+        if (above[list[at - 1]]!.add(list[at])) {
+          below[list[at]] = below[list[at]]! + 1;
+        }
+      }
+    }
+    // The lowest left each time: the first, in [all]'s order, that no
+    // effort left stands below. Lists that disagree leave the rest in
+    // [all]'s order.
+    final levels = <String>[];
+    while (levels.length < all.length) {
+      final next = all
+          .where((effort) => !levels.contains(effort) && below[effort] == 0)
+          .firstOrNull;
+      if (next == null) {
+        levels.addAll(all.where((effort) => !levels.contains(effort)));
+        break;
+      }
+      levels.add(next);
+      for (final effort in above[next]!) {
+        below[effort] = below[effort]! - 1;
+      }
+    }
+    return levels;
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -166,11 +290,20 @@ class AgentModels {
       other.agent == agent &&
       listEquals(other.models, models) &&
       listEquals(other.efforts, efforts) &&
+      listEquals(other.listed, listed) &&
       other.own == own;
 
   @override
-  int get hashCode =>
-      Object.hash(agent, Object.hashAll(models), Object.hashAll(efforts), own);
+  int get hashCode => Object.hash(
+    agent,
+    Object.hashAll(models),
+    Object.hashAll(efforts),
+    switch (listed) {
+      final listed? => Object.hashAll(listed),
+      null => null,
+    },
+    own,
+  );
 }
 
 /// Where an Allow? comes from (SPEC §10).

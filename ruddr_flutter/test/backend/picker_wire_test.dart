@@ -147,6 +147,36 @@ void main() {
   );
 
   test(
+    "Given the server's lists, Claude listing Opus at low to max and Haiku 4.5 at none, "
+    'when the app reads them, '
+    "then Claude's listed models are Opus at low to max and Haiku 4.5 at none, in its order.",
+    () async {
+      final api = FakeApi()
+        ..agentModels = [
+          wire.AgentModels(
+            agent: wire.AgentKind.claude,
+            models: ['Opus'],
+            efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+            listed: [
+              wire.ListedAgentModel(
+                name: 'Opus',
+                efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+              ),
+              wire.ListedAgentModel(name: 'Haiku 4.5', efforts: []),
+            ],
+          ),
+        ];
+
+      final lists = await ServerBackend(api).agentModels();
+
+      expect(lists.single.listed, const [
+        ListedModel('Opus', ['low', 'medium', 'high', 'xhigh', 'max']),
+        ListedModel('Haiku 4.5', []),
+      ]);
+    },
+  );
+
+  test(
     "Given the server's lists naming Claude's own Opus · high and Codex's own terra · high, "
     'when the app reads them, '
     "then Claude's own is Opus · high and Codex's terra · high.",
@@ -187,6 +217,21 @@ void main() {
 
     expect(api.calls.last, ['pick', 1, 'Opus', 'high']);
   });
+
+  test(
+    "Given Retry fix's chat, "
+    'when you pick Haiku 4.5, which takes no effort, for it, '
+    'then the server is asked to have chat 1 run on Haiku 4.5 at none.',
+    () async {
+      final api = FakeApi();
+
+      await ServerBackend(
+        api,
+      ).pick(const ChatId(1), const RunsOn('Haiku 4.5', ''));
+
+      expect(api.calls.last, ['pick', 1, 'Haiku 4.5', '']);
+    },
+  );
 
   test('Given a new chat with Sonnet picked and no effort, '
       'when its agent starts, '

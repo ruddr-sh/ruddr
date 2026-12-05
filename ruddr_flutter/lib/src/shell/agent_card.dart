@@ -14,10 +14,13 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
+import '../widgets/cross_fade.dart';
 import '../widgets/fold.dart';
+import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/section_label.dart';
 import '../widgets/stair_slider.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
@@ -25,6 +28,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/unselected.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_avatar.dart';
+import 'find_field.dart';
 import 'kept_asks.dart';
 import 'machine_state.dart' show machineProvider;
 import 'new_chat.dart';
@@ -424,9 +428,10 @@ class AgentCard extends ConsumerWidget {
       lists: shown == null ? null : lists,
       model: shown?.model,
       effort: shown?.effort,
-      onModel: (model) => ref
+      // A model that takes no effort is picked with none (S324).
+      onModel: (model, effort) => ref
           .read(keptPicksProvider.notifier)
-          .pick(chat, RunsOn(model, shown!.effort)),
+          .pick(chat, RunsOn(model, effort ?? '')),
       onEffort: (effort) => ref
           .read(keptPicksProvider.notifier)
           .pick(chat, RunsOn(shown!.model, effort)),
@@ -491,9 +496,12 @@ class RoleChoice {
 ///   rows with its models and efforts.
 /// - **Role,** with [role]: the role's name, which opens the roles as a
 ///   dropdown; with no role, Add a role.
-/// - **Model:** tabs for [lists]' models, [model] marked.
-/// - **Effort:** a slider with a stop for each of [lists]' efforts, its
-///   thumb on [effort], stepping from light gray to dark between its stops.
+/// - **Model:** tabs for [lists]' models, [model] marked, among them where
+///   none is it, and ⋯ for the rest, which turns them into a search
+///   ([_ModelRow]).
+/// - **Effort:** a slider with a stop for each effort [model] takes
+///   ([AgentModels.effortsOf]), its thumb on [effort], stepping from light
+///   gray to dark between its stops; none for a model that takes none.
 /// - **Subscription,** with [subscription]: its row, opening in place as it
 ///   comes ([SubscriptionRow]).
 ///
@@ -541,7 +549,11 @@ class RunsOnCard extends ConsumerWidget {
   final String? model;
   final String? effort;
 
-  final ValueChanged<String> onModel;
+  /// Takes the model picked, with the effort that goes with it
+  /// ([AgentModels.effortWith]): [effort] where it takes it, else the
+  /// highest it takes below it, else its lowest; `''`, none, where it
+  /// takes none; null where [effort] is null.
+  final void Function(String model, String? effort) onModel;
   final ValueChanged<String> onEffort;
 
   final Widget? subscription;
@@ -580,13 +592,16 @@ class RunsOnCard extends ConsumerWidget {
     // The labels' column is as wide as its widest label, at least the
     // page's, as Subscription needs more (the limits page's `.pk3`).
     // A row with nothing to offer stands out, as an agent's list a role's
-    // model alone makes, with no efforts (model_lists.dart).
+    // model alone makes, with no efforts (model_lists.dart). Its models
+    // offer something while it lists any, its tabs all retired too.
     final models = lists?.models ?? const <String>[];
-    final efforts = lists?.efforts ?? const <String>[];
+    final offersModels =
+        models.isNotEmpty || (lists?.listed?.isNotEmpty ?? false);
+    final efforts = lists?.effortsOf(model) ?? const <String>[];
     final names = [
       'Agent',
       if (role != null) 'Role',
-      if (models.isNotEmpty) 'Model',
+      if (offersModels) 'Model',
       if (efforts.isNotEmpty) 'Effort',
       if (subscription != null) 'Subscription',
     ];
@@ -689,38 +704,47 @@ class RunsOnCard extends ConsumerWidget {
                       ? null
                       : row('Role', RoleValue(role: role), words: true),
                 ),
-                if (models.isNotEmpty)
+                if (lists != null && offersModels)
                   row(
                     'Model',
-                    SizedBox(
-                      height: line,
-                      child: Center(
-                        child: Tabs<String?>(
-                          values: models,
-                          chosen: model,
-                          labelOf: (model) => model!,
-                          onChosen: (picked) {
-                            if (picked != null && picked != model) {
-                              onModel(picked);
-                            }
-                          },
-                          fill: true,
-                          height: sheet ? SheetSizes.tabs : 24,
+                    _ModelRow(
+                      agent: agent.name,
+                      lists: lists,
+                      chosen: model,
+                      line: line,
+                      tabs: sheet ? SheetSizes.tabs : 24,
+                      // What it carries is the current model's own effort,
+                      // none where that model doesn't take the one shown,
+                      // whatever it came from (the owner's ruling, A191).
+                      onChosen: (picked) {
+                        if (picked != model) {
+                          onModel(
+                            picked,
+                            lists.effortWith(
+                              picked,
+                              lists.effortAt(model, effort),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                // A model that takes no effort has no slider, which folds
+                // away as it's picked, and opens in as another is.
+                Fold(
+                  child: efforts.isEmpty
+                      ? null
+                      : row(
+                          'Effort',
+                          StairSlider(
+                            values: efforts,
+                            chosen: effort,
+                            label: 'Effort',
+                            large: sheet,
+                            onChosen: onEffort,
+                          ),
                         ),
-                      ),
-                    ),
-                  ),
-                if (efforts.isNotEmpty)
-                  row(
-                    'Effort',
-                    StairSlider(
-                      values: efforts,
-                      chosen: effort,
-                      label: 'Effort',
-                      large: sheet,
-                      onChosen: onEffort,
-                    ),
-                  ),
+                ),
                 Fold(
                   child: switch (subscription) {
                     final subscription? => row('Subscription', subscription),
@@ -750,6 +774,243 @@ class RunsOnCard extends ConsumerWidget {
     final width = painter.width.ceilToDouble();
     painter.dispose();
     return width;
+  }
+}
+
+/// A card's Model row (picker.md, *Model*; page 28's `#pmodel`): tabs
+/// for [lists]' models, [chosen] after them where none of them is it, as a
+/// model picked from the rest shows among them, and ⋯ at their end while
+/// the agent lists any ([AgentModels.listed]). ⋯ turns the row into a
+/// search in place, as tall as the tabs' row, [line], the cursor in it
+/// ([FindField.inPlace]), the agent's models dropping down under it, over
+/// the card: Latest, the tabs' models, then Others, the rest in the
+/// agent's order, what you type narrowing them, [chosen] checked. A pick
+/// tells [onChosen], and the tabs come back, as Escape, × or a click
+/// outside it brings them.
+class _ModelRow extends StatefulWidget {
+  const _ModelRow({
+    required this.agent,
+    required this.lists,
+    required this.chosen,
+    required this.line,
+    required this.tabs,
+    required this.onChosen,
+  });
+
+  /// The agent's name, as its search names its models.
+  final String agent;
+
+  final AgentModels lists;
+  final String? chosen;
+
+  /// How tall the row is, and its tabs.
+  final double line;
+  final double tabs;
+
+  final ValueChanged<String> onChosen;
+
+  @override
+  State<_ModelRow> createState() => _ModelRowState();
+}
+
+class _ModelRowState extends State<_ModelRow> {
+  /// Whether the row is its search.
+  var _searching = false;
+
+  /// What you typed in it.
+  var _typed = '';
+
+  /// Whether its models are dropped down under it.
+  var _dropped = false;
+
+  /// Asks its models to drop down, once the search shows.
+  final _drop = PopoverAsks();
+
+  @override
+  void dispose() {
+    _drop.dispose();
+    super.dispose();
+  }
+
+  /// ⋯: the row turns into its search, its models dropping down once it
+  /// shows.
+  void _search() {
+    setState(() {
+      _searching = true;
+      _typed = '';
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _searching) _drop.ask();
+    });
+  }
+
+  /// The tabs come back.
+  void _leave() {
+    if (_searching) setState(() => _searching = false);
+  }
+
+  /// Those of [models] whose name holds [typed], as a Find reads it
+  /// ([findsIn]).
+  static List<String> _named(Iterable<String> models, String typed) => [
+    for (final model in models)
+      if (findsIn(typed, [model])) model,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final lists = widget.lists;
+    final chosen = widget.chosen;
+    final listed = lists.listed ?? const <ListedModel>[];
+    final tabs = [
+      ...lists.models,
+      if (chosen != null && !lists.models.contains(chosen)) chosen,
+    ];
+    final Widget shown;
+    if (_searching) {
+      shown = LayoutBuilder(
+        key: const ValueKey('search'),
+        builder: (context, room) => Popover(
+          asks: _drop,
+          floats: true,
+          gap: 4,
+          // On the phone, short of room under the search, as in the sheet
+          // over the keyboard, they drop over it instead, where there is
+          // more (picker.md, *Model*); on the desktop, under it always.
+          orAbove: FormFactor.of(context) == FormFactor.phone,
+          onOpen: (open) {
+            _dropped = open;
+            if (!open) _leave();
+          },
+          anchor: (context, toggle) => FindField.inPlace(
+            hint: "Search ${widget.agent}'s models",
+            text: _typed,
+            onChanged: (typed) => setState(() => _typed = typed),
+            // Its models fold back up as the tabs come back.
+            onLeave: () => _dropped ? toggle() : _leave(),
+            leaveLabel: 'Back to the tabs',
+            height: widget.line,
+          ),
+          panel: (context, close) => ModelMenuPanel(
+            width: room.maxWidth - 2,
+            latest: _named(lists.models, _typed),
+            others: _named([
+              for (final model in listed)
+                if (!lists.models.contains(model.name)) model.name,
+            ], _typed),
+            chosen: chosen,
+            onChosen: (model) {
+              close();
+              widget.onChosen(model);
+            },
+          ),
+        ),
+      );
+    } else {
+      shown = Center(
+        key: const ValueKey('tabs'),
+        child: Tabs<String?>(
+          values: tabs,
+          chosen: chosen,
+          labelOf: (model) => model!,
+          onChosen: (picked) {
+            if (picked != null) widget.onChosen(picked);
+          },
+          fill: true,
+          height: widget.tabs,
+          // ⋯, More models, as the card's other icons are (`.tabs .mo`).
+          end: listed.isEmpty
+              ? null
+              : Center(
+                  child: IconButtonGhost(
+                    glyph: Glyphs.moreAcross,
+                    label: 'More models',
+                    onPressed: _search,
+                  ),
+                ),
+        ),
+      );
+    }
+    return SizedBox(
+      height: widget.line,
+      // The tab row turns into its search in place, and back (picker.md,
+      // *Motion*).
+      child: CrossFade(alignment: Alignment.centerLeft, child: shown),
+    );
+  }
+}
+
+/// The models that drop down under a card's search (picker.md, *Model*;
+/// page 28's `.mres`), [width] wide: Latest, the tabs' models, [latest],
+/// then Others, the rest in the agent's order, [others], each under its
+/// head while any shows, [chosen] checked; Nothing found while none does.
+/// A pick tells [onChosen].
+class ModelMenuPanel extends StatelessWidget {
+  const ModelMenuPanel({
+    super.key,
+    required this.width,
+    required this.latest,
+    required this.others,
+    required this.chosen,
+    required this.onChosen,
+  });
+
+  final double width;
+  final List<String> latest;
+  final List<String> others;
+  final String? chosen;
+  final ValueChanged<String> onChosen;
+
+  /// The room around a head (page 28's `.ddg`).
+  static const _head = EdgeInsets.fromLTRB(8, 6, 8, 2);
+
+  @override
+  Widget build(BuildContext context) {
+    MenuItem item(String model) => MenuItem(
+      label: model,
+      chosen: model == chosen,
+      onTap: () => onChosen(model),
+    );
+    // What you type folds away the rows it no longer names, and opens in
+    // those it names again, the rest gliding to their places (motion.md).
+    return MenuPanel(
+      width: width,
+      least: 0,
+      children: [
+        GlideColumn(
+          children: [
+            if (latest.isNotEmpty) ...[
+              const SectionLabel(
+                'Latest',
+                key: ValueKey(('head', 'Latest')),
+                padding: _head,
+              ),
+              for (final model in latest)
+                KeyedSubtree(
+                  key: ValueKey(('model', model)),
+                  child: item(model),
+                ),
+            ],
+            if (others.isNotEmpty) ...[
+              const SectionLabel(
+                'Others',
+                key: ValueKey(('head', 'Others')),
+                padding: _head,
+              ),
+              for (final model in others)
+                KeyedSubtree(
+                  key: ValueKey(('model', model)),
+                  child: item(model),
+                ),
+            ],
+            if (latest.isEmpty && others.isEmpty)
+              const MenuItem.line(
+                key: ValueKey(('none',)),
+                label: 'Nothing found',
+              ),
+          ],
+        ),
+      ],
+    );
   }
 }
 
@@ -1233,7 +1494,14 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
       lists: lists,
       model: draft.modelOf(lists),
       effort: draft.effortOf(lists),
-      onModel: notifier.pickModel,
+      // Its effort too, where the model doesn't take the one it shows
+      // (picker.md, *Effort*).
+      onModel: (model, effort) {
+        notifier.pickModel(model);
+        if (effort != null && effort != draft.effortOf(lists)) {
+          notifier.pickEffort(effort);
+        }
+      },
       onEffort: notifier.pickEffort,
       foot: _whose(draft, ref.watch(agentProvider(kind)), Palette.of(context)),
     );
@@ -1278,9 +1546,13 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
 /// What an agent runs on, as a role or a team's member names it, in one
 /// line, as resting on an agent's avatar shows it (design page 17, Roles
 /// and teams, A team): its agent by its name, then its model and its
-/// effort where they're named, `Codex · astra · xhigh`.
-String runsOnLine(AgentDescriptor agent, String? model, String? effort) =>
-    [agent.name, ?model, ?effort].join(' · ');
+/// effort where they're named, `Codex · astra · xhigh`; none for `''`, as
+/// a model that takes none has, `Claude · Haiku 4.5`.
+String runsOnLine(AgentDescriptor agent, String? model, String? effort) => [
+  agent.name,
+  ?model,
+  if (effort != null && effort.isNotEmpty) effort,
+].join(' · ');
 
 /// The agents' models and efforts the server lists for [agent], if any,
 /// for a card that reads them.

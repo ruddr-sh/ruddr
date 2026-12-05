@@ -399,7 +399,9 @@ class RolesView extends Notifier<RolesAndTeams?> {
   }
 
   /// Has the picked role run on [kind], [model] and [effort], written to
-  /// its file at once: another agent takes back its model and effort.
+  /// its file at once: another agent takes back its model and effort, and
+  /// an [effort] of `''`, as a model that takes none has, takes back its
+  /// effort.
   void runOn({AgentKind? kind, String? model, String? effort}) {
     final shown = state;
     final file = shown?.file;
@@ -409,7 +411,12 @@ class RolesView extends Notifier<RolesAndTeams?> {
         ? role.copyWith(agent: kind, model: null, effort: null)
         : role.copyWith(
             model: model ?? role.model,
-            effort: effort ?? role.effort,
+            // `''`, none, as a model that takes none has, unwritten.
+            effort: switch (effort) {
+              null => role.effort,
+              '' => null,
+              final effort => effort,
+            },
           );
     final written = file.copyWith(role: changed);
     state = shown.copyWith(file: written);
@@ -1315,6 +1322,11 @@ class _RunsOnLine extends HookConsumerWidget {
       role.model,
       role.effort,
     );
+    // What its card shows it runs on: its file's, else its agent's own;
+    // none for an effort its model doesn't take ([AgentModels.effortAt]).
+    final model = role.model ?? lists?.own?.model;
+    final inherited = role.effort ?? lists?.own?.effort;
+    final effort = lists == null ? inherited : lists.effortAt(model, inherited);
     return Popover(
       gap: 10,
       anchor: (context, toggle) => TouchTarget(
@@ -1347,10 +1359,13 @@ class _RunsOnLine extends HookConsumerWidget {
       panel: (context, close) => RunsOnCard(
         kind: role.agent,
         lists: lists,
-        model: role.model ?? lists?.own?.model,
-        effort: role.effort ?? lists?.own?.effort,
+        model: model,
+        effort: effort,
         onKind: (kind) => onRunOn(kind: kind),
-        onModel: (model) => onRunOn(model: model),
+        // The effort it shows stays unwritten, unless the model doesn't
+        // take it (picker.md, *Effort*).
+        onModel: (picked, taken) =>
+            onRunOn(model: picked, effort: taken == effort ? null : taken),
         onEffort: (effort) => onRunOn(effort: effort),
         foot: const TextSpan(
           text:
@@ -1564,8 +1579,19 @@ class _TeamPane extends ConsumerWidget {
                             effort: null,
                           ),
                   ),
-                  onModel: (key, model) =>
-                      change(key, (agent) => agent.copyWith(model: model)),
+                  // Both at once, from the rows as they are, so that the
+                  // effort doesn't write over the model; none unwritten.
+                  onModel: (key, model, effort) => change(
+                    key,
+                    (agent) => agent.copyWith(
+                      model: model,
+                      effort: switch (effort) {
+                        null => agent.effort,
+                        '' => null,
+                        final effort => effort,
+                      },
+                    ),
+                  ),
                   onEffort: (key, effort) =>
                       change(key, (agent) => agent.copyWith(effort: effort)),
                   onLeaveOut: (key) => views.changeRows([

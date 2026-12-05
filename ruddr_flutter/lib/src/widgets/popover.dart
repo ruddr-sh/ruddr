@@ -55,6 +55,7 @@ class Popover extends StatefulWidget {
     this.sheetWidth,
     this.openAtStart = false,
     this.hover = false,
+    this.floats = false,
     this.onOpen,
   });
 
@@ -96,6 +97,12 @@ class Popover extends StatefulWidget {
   /// it has left both the control and what floats, as a tip does (design
   /// page 13: resting on a golden Reopen lists what it brings).
   final bool hover;
+
+  /// Whether it floats under the control on the phone too, rather than
+  /// rising as the phone's sheet, a menu's sizes and all, as an agent's
+  /// card's models drop down under its search (picker.md, *Model*): a sheet
+  /// over the field would hide what you type in it.
+  final bool floats;
 
   /// Tells as it opens, and as it closes.
   final ValueChanged<bool>? onOpen;
@@ -150,7 +157,7 @@ class Popover extends StatefulWidget {
   /// system's bar, its grab still on top, as Changes' All changes does; it
   /// stays so until it goes back down. Nothing outside a sheet.
   static void growSheet(BuildContext context) =>
-      _Sheet.of(context)?.route._grow();
+      _Sheet.of(context)?.route!._grow();
 
   @override
   State<Popover> createState() => _PopoverState();
@@ -222,7 +229,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     _motion = Motion.of(context);
     _within = _Within.of(context);
     _growth.duration = _motion.short;
-    _asSheet = FormFactor.of(context) == FormFactor.phone;
+    _asSheet = FormFactor.of(context) == FormFactor.phone && !widget.floats;
     _followTickerMode();
     // The sheet over the window, built apart from here, takes again the
     // themes it takes from here ([_float]) once they change.
@@ -595,12 +602,17 @@ class _PopoverState extends State<Popover> implements TickerProvider {
         // it out spans the window.
         child: PointerGate.around(
           this.context,
-          _resting(_owned(widget.panel(context, _close))),
+          _resting(_owned(_outOfSheet(widget.panel(context, _close)))),
         ),
       ),
       child: anchor,
     );
   }
+
+  /// [panel], floating from a control in the phone's sheet ([Popover.floats]),
+  /// as a menu rather than as the sheet's, whose sizes it doesn't take.
+  Widget _outOfSheet(Widget panel) =>
+      widget.floats ? _Sheet(route: null, child: panel) : panel;
 
   /// What floats, growing from its corner [from], on the control's side.
   Widget _floating(BuildContext context, {required Alignment from}) =>
@@ -1468,12 +1480,17 @@ class _SheetPageState extends State<_SheetPage>
 class _Sheet extends InheritedWidget {
   const _Sheet({required this.route, required super.child});
 
-  final _SheetRoute route;
+  /// The sheet's route; none under a menu that floats from inside it
+  /// ([Popover.floats]), which isn't in the sheet.
+  final _SheetRoute? route;
 
-  ScrollController get scroll => route._scroll;
+  ScrollController get scroll => route!._scroll;
 
   static _Sheet? of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_Sheet>();
+      switch (context.dependOnInheritedWidgetOfExactType<_Sheet>()) {
+        final sheet? when sheet.route != null => sheet,
+        _ => null,
+      };
 
   @override
   bool updateShouldNotify(_Sheet oldWidget) => route != oldWidget.route;
@@ -1585,14 +1602,20 @@ class MenuPanel extends StatelessWidget {
   const MenuPanel({
     super.key,
     this.width,
+    this.least = 216,
     this.sheetTitle,
     required this.children,
   });
 
   /// Its surface's width, as the page gives a menu's, or as wide as its
-  /// widest item, from 216. Its line goes around it, as the page's outline
-  /// does.
+  /// widest item, from [least]. Its line goes around it, as the page's
+  /// outline does.
   final double? width;
+
+  /// The narrowest its surface goes: 216, as app.css's menus; 0 for one
+  /// as wide as the field it drops from, however narrow (page 28's
+  /// `.mres`).
+  final double least;
 
   /// Its title in the phone's sheet, over its items, as ⋮'s chat's name
   /// (design page 21, A menu); none on the desktop.
@@ -1662,7 +1685,7 @@ class MenuPanel extends StatelessWidget {
         final width? => width + 2 * _line,
         null => null,
       },
-      constraints: const BoxConstraints(minWidth: 216 + 2 * _line),
+      constraints: BoxConstraints(minWidth: least + 2 * _line),
       // In the phone's sheet, its ground runs under the system's bar at the
       // screen's foot.
       padding: sheet != null

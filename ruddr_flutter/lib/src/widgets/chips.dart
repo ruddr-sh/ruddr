@@ -201,6 +201,7 @@ class Tabs<T> extends StatelessWidget {
     this.takes,
     this.tipOf,
     this.held,
+    this.end,
   });
 
   final List<T> values;
@@ -244,6 +245,14 @@ class Tabs<T> extends StatelessWidget {
 
   /// What resting on each says, as why one takes no pick; none for null.
   final String? Function(T value)? tipOf;
+
+  /// What stands after them in their well, [Tabs.endWidth] wide, as ⋯ after
+  /// an agent's card's models (page 28's `.tabs .mo`), while they [fill]
+  /// the row.
+  final Widget? end;
+
+  /// How wide [end] stands.
+  static const endWidth = 30.0;
 
   /// Where a finger holds the raised ground, [fill]ing, as a place among
   /// [values], from 0 for the first, as 0.4 for four tenths of the way to
@@ -326,8 +335,11 @@ class Tabs<T> extends StatelessWidget {
       child: fill
           ? LayoutBuilder(
               builder: (context, room) {
+                final end = this.end;
                 final width =
-                    (room.maxWidth - _gap * (values.length - 1)) /
+                    (room.maxWidth -
+                        _gap * (values.length - 1) -
+                        (end == null ? 0 : endWidth + _gap)) /
                     values.length;
                 if (wraps &&
                     values.any((value) => _widthOf(context, value) > width)) {
@@ -339,6 +351,8 @@ class Tabs<T> extends StatelessWidget {
                         IntrinsicWidth(
                           child: _tab(context, value, raised: true),
                         ),
+                      if (end != null)
+                        SizedBox(width: endWidth, height: height, child: end),
                     ],
                   );
                 }
@@ -367,6 +381,8 @@ class Tabs<T> extends StatelessWidget {
                               width: width,
                               child: _tab(context, value, raised: false),
                             ),
+                          if (end != null)
+                            SizedBox(width: endWidth, child: end),
                         ],
                       ),
                     ],

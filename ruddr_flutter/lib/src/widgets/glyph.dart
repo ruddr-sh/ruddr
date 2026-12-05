@@ -1063,6 +1063,14 @@ abstract final class Glyphs {
     CircleMark(8, 12.5, 1.3),
   ]);
 
+  /// `#i-more` as design page 40 draws it: three dots side by side, as
+  /// ⋯ after an agent's card's models (page 28's `.tabs .mo`).
+  static const moreAcross = GlyphData([
+    CircleMark(3.8, 8, 1.2),
+    CircleMark(8, 8, 1.2),
+    CircleMark(12.2, 8, 1.2),
+  ]);
+
   /// `#i-new` (design page 13): a four-pointed star, for a change that is
   /// new.
   static const added = GlyphData([

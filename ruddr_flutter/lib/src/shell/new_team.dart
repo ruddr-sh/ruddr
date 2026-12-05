@@ -140,7 +140,8 @@ Role? _roleIn(List<Role> roles, String? name) =>
 
 /// What [row] runs on, standing on [kind], given its agent's [lists]: what
 /// the template names or you picked, else what its role's file names for
-/// its agent, else its agent's own, as a new chat's third chip finds it.
+/// its agent, else its agent's own, as a new chat's third chip finds it;
+/// none for an effort its model doesn't take ([AgentModels.effortAt]).
 ({String? model, String? effort}) runsOnOf(
   TeamRow row,
   AgentKind kind,
@@ -149,9 +150,11 @@ Role? _roleIn(List<Role> roles, String? name) =>
 ) {
   final file = _roleIn(roles, row.agent.role);
   final named = file?.agent == kind ? file : null;
+  final model = row.agent.model ?? named?.model ?? lists?.own?.model;
+  final effort = row.agent.effort ?? named?.effort ?? lists?.own?.effort;
   return (
-    model: row.agent.model ?? named?.model ?? lists?.own?.model,
-    effort: row.agent.effort ?? named?.effort ?? lists?.own?.effort,
+    model: model,
+    effort: lists == null ? effort : lists.effortAt(model, effort),
   );
 }
 
@@ -377,8 +380,12 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
         : agent.copyWith(agent: kind, model: null, effort: null),
   );
 
-  void pickModel(int key, String model) =>
-      _change(key, (agent) => agent.copyWith(model: model));
+  /// Runs the agent [key] on [model], at [effort] where it names one
+  /// ([TeamRows.onModel]): `''` for none, as a model that takes none.
+  void pickModel(int key, String model, String? effort) => _change(
+    key,
+    (agent) => agent.copyWith(model: model, effort: effort ?? agent.effort),
+  );
 
   void pickEffort(int key, String effort) =>
       _change(key, (agent) => agent.copyWith(effort: effort));
@@ -729,7 +736,11 @@ class TeamRows extends StatelessWidget {
   final void Function(int key, String name) onRename;
   final void Function(int key, String? role) onRole;
   final void Function(int key, AgentKind kind) onKind;
-  final void Function(int key, String model) onModel;
+
+  /// A model picked for the agent [key], with the effort that goes with
+  /// it, null where that's the one it shows, or `''` for none, as one
+  /// that takes none has ([AgentModels.effortWith]): both at once.
+  final void Function(int key, String model, String? effort) onModel;
   final void Function(int key, String effort) onEffort;
   final ValueChanged<int> onLeaveOut;
   final ValueChanged<String> onAdd;
@@ -756,7 +767,7 @@ class TeamRows extends StatelessWidget {
                 onRename: (name) => onRename(row.key, name),
                 onRole: (role) => onRole(row.key, role),
                 onKind: (kind) => onKind(row.key, kind),
-                onModel: (model) => onModel(row.key, model),
+                onModel: (model, effort) => onModel(row.key, model, effort),
                 onEffort: (effort) => onEffort(row.key, effort),
                 onLeaveOut: () => onLeaveOut(row.key),
               ),
@@ -889,7 +900,9 @@ class TeamRowView extends HookConsumerWidget {
   final ValueChanged<String> onRename;
   final ValueChanged<String?> onRole;
   final ValueChanged<AgentKind> onKind;
-  final ValueChanged<String> onModel;
+
+  /// A model picked, with its effort, as [TeamRows.onModel] has it.
+  final void Function(String model, String? effort) onModel;
   final ValueChanged<String> onEffort;
   final VoidCallback onLeaveOut;
 
@@ -1052,7 +1065,10 @@ class TeamRowView extends HookConsumerWidget {
                         model: model,
                         effort: effort,
                         onKind: onKind,
-                        onModel: onModel,
+                        // Its effort too, where the model doesn't take
+                        // the one it shows (picker.md, *Effort*).
+                        onModel: (picked, taken) =>
+                            onModel(picked, taken == effort ? null : taken),
                         onEffort: onEffort,
                         foot: TextSpan(
                           text: lead

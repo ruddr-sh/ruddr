@@ -123,10 +123,12 @@ class NewChat {
   String? modelOf(AgentModels? lists) =>
       lists == null ? null : pickedModel ?? roleFile?.model ?? lists.own?.model;
 
-  /// The effort it starts on, as [modelOf] finds its model.
-  String? effortOf(AgentModels? lists) => lists == null
-      ? null
-      : pickedEffort ?? roleFile?.effort ?? lists.own?.effort;
+  /// The effort it starts on, as [modelOf] finds its model; none for an
+  /// effort that model doesn't take ([AgentModels.effortAt]).
+  String? effortOf(AgentModels? lists) => lists?.effortAt(
+    modelOf(lists),
+    pickedEffort ?? roleFile?.effort ?? lists.own?.effort,
+  );
 
   /// Its role's file while it names [kind], whose model and effort, each
   /// alone, it starts on unless you pick others.

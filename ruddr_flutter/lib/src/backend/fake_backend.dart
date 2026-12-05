@@ -2689,21 +2689,42 @@ class FakeBackend implements Backend {
 
   /// Each agent's models and efforts, as picker.md lists them, and its own:
   /// Codex's terra · high, as design page 12 has it, and Claude's Opus ·
-  /// high, which no drawing names.
+  /// high, which no drawing names. Each lists older models too, as design
+  /// page 28's ⋯ finds Claude's, Haiku 4.5 taking no effort.
   List<AgentModels> models = const [
     AgentModels(
       agent: AgentKind.claude,
       models: ['Haiku', 'Sonnet', 'Opus', 'Fable'],
-      efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+      efforts: _claudeEfforts,
+      listed: [
+        ListedModel('Fable', _claudeEfforts),
+        ListedModel('Opus', _claudeEfforts),
+        ListedModel('Sonnet', _claudeEfforts),
+        ListedModel('Haiku', _claudeEfforts),
+        ListedModel('Opus 5', _claudeEfforts),
+        ListedModel('Opus 4.8', ['low', 'medium', 'high', 'max']),
+        ListedModel('Sonnet 5', ['low', 'medium', 'high', 'max']),
+        ListedModel('Haiku 4.5', []),
+      ],
       own: RunsOn('Opus', 'high'),
     ),
     AgentModels(
       agent: AgentKind.codex,
       models: ['luna', 'terra', 'sol', 'astra'],
-      efforts: ['low', 'medium', 'high', 'xhigh'],
+      efforts: _codexEfforts,
+      listed: [
+        ListedModel('luna', _codexEfforts),
+        ListedModel('terra', _codexEfforts),
+        ListedModel('sol', _codexEfforts),
+        ListedModel('astra', _codexEfforts),
+        ListedModel('gpt-5.5', ['low', 'medium', 'high']),
+      ],
       own: RunsOn('terra', 'high'),
     ),
   ];
+
+  static const _claudeEfforts = ['low', 'medium', 'high', 'xhigh', 'max'];
+  static const _codexEfforts = ['low', 'medium', 'high', 'xhigh'];
 
   @override
   Future<List<AgentModels>> agentModels() async => List.unmodifiable(models);

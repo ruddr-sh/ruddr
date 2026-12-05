@@ -18,7 +18,9 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
 import '../support/templates.dart';
-import 'agent_card_test.dart' show openRoles;
+import 'agent_card_models_test.dart'
+    show claudeBeyondItsTabs, modelMenu, modelSearch, pickFound, searchModels;
+import 'agent_card_test.dart' show openRoles, tabOf;
 import 'lists_glide_test.dart' show scrolledAt, scrolledIn, shortWindow;
 
 // Roles and teams (A90; agents.md, *Templates*, *A role*; design page 17,
@@ -1245,6 +1247,235 @@ void main() {
           expect(next, resting);
         },
       );
+    },
+  );
+
+  group(
+    "Given Design pages open in herdr, with page 17's roles and team templates, Claude listing Opus 4.8 at low, medium and high and Haiku 4.5 at none beyond its tabs,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () =>
+            backend = TemplatesPage.backend()
+              ..models = const [claudeBeyondItsTabs],
+      );
+
+      testWidgets(
+        "when you pick Build team, click app-implementer's Claude · Opus · max, search its models for 4.8 and pick Opus 4.8, "
+        "then herdr's Build team is written with app-implementer on Opus 4.8 at high, the highest it takes below max.",
+        (tester) async {
+          await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+          await openRolesAndTeams(tester);
+          await tester.tap(listRowSaying('Build team'));
+          await settle(tester);
+
+          await tester.tap(
+            inTeamRow('app-implementer', chipSaying('Claude · Opus · max')),
+          );
+          await settle(tester);
+          await searchModels(tester);
+          await tester.enterText(modelSearch, '4.8');
+          await settle(tester);
+          await pickFound(tester, 'Opus 4.8');
+          await settle(tester);
+
+          final (team, _) = backend.teamsSaved.last;
+          final member = team.members.singleWhere(
+            (member) => member.name == 'app-implementer',
+          );
+          expect((member.model, member.effort), ('Opus 4.8', 'high'));
+        },
+      );
+
+      testWidgets(
+        "when you pick Build team in a window 640 tall, click light-implementer's Claude · Opus · high, whose card's search stands lower in it than its models are tall, and ⋯, "
+        'then its models drop under the search, as on the desktop they always do.',
+        (tester) async {
+          await showAgentsPage(
+            tester,
+            backend,
+            chat: ChatState.designPages.id,
+            window: const Size(1280, 640),
+          );
+          await openRolesAndTeams(tester);
+          await tester.tap(listRowSaying('Build team'));
+          await settle(tester);
+
+          await tester.tap(
+            inTeamRow('light-implementer', chipSaying('Claude · Opus · high')),
+          );
+          await settle(tester);
+          await searchModels(tester);
+
+          expect(
+            tester.getRect(modelMenu).top >= tester.getRect(modelSearch).bottom,
+            isTrue,
+          );
+        },
+      );
+
+      testWidgets(
+        "when you pick Build team, click app-implementer's Claude · Opus · max and pick Haiku 4.5 from ⋯, "
+        "then app-implementer's chip reads Claude · Haiku 4.5, with no effort.",
+        (tester) async {
+          await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+          await openRolesAndTeams(tester);
+          await tester.tap(listRowSaying('Build team'));
+          await settle(tester);
+
+          await tester.tap(
+            inTeamRow('app-implementer', chipSaying('Claude · Opus · max')),
+          );
+          await settle(tester);
+          await searchModels(tester);
+          await pickFound(tester, 'Haiku 4.5');
+          await settle(tester);
+
+          expect(
+            inTeamRow(
+              'app-implementer',
+              chipSaying('Claude · Haiku 4.5'),
+            ).evaluate().length,
+            1,
+          );
+        },
+      );
+
+      testWidgets(
+        'when you pick implementer, click its Claude · Opus · high and pick Haiku 4.5 from ⋯, '
+        "then your implementer's file runs it on Haiku 4.5, its effort unwritten.",
+        (tester) async {
+          await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+          await openRolesAndTeams(tester);
+          await tester.tap(listRowSaying('implementer'));
+          await settle(tester);
+
+          await tester.tap(inRolesView(find.text('Claude · Opus · high')));
+          await settle(tester);
+          await searchModels(tester);
+          await pickFound(tester, 'Haiku 4.5');
+          await settle(tester);
+
+          final (file, _) = backend.rolesSaved.last;
+          expect(
+            (
+              name: file.role.name,
+              model: file.role.model,
+              effort: file.role.effort,
+            ),
+            (name: 'implementer', model: 'Haiku 4.5', effort: null),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Design pages open in herdr, with page 17's roles and team templates, Claude listing Opus 4.8 and Haiku 4.5 beyond its tabs, its own Opus · high, and your implementer on Haiku 4.5 picked from its card, its effort unwritten, "
+    'when its card is opened again and Opus picked, '
+    "then your implementer's file runs it on Opus at low, the lowest it takes, as Haiku 4.5 took none.",
+    (tester) async {
+      final backend = TemplatesPage.backend()
+        ..models = [
+          AgentModels(
+            agent: claudeBeyondItsTabs.agent,
+            models: claudeBeyondItsTabs.models,
+            efforts: claudeBeyondItsTabs.efforts,
+            listed: claudeBeyondItsTabs.listed,
+            own: const RunsOn('Opus', 'high'),
+          ),
+        ];
+      await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+      await openRolesAndTeams(tester);
+      await tester.tap(listRowSaying('implementer'));
+      await settle(tester);
+      await tester.tap(inRolesView(find.text('Claude · Opus · high')));
+      await settle(tester);
+      await searchModels(tester);
+      await pickFound(tester, 'Haiku 4.5');
+      await settle(tester);
+      // Its card closes, from its line.
+      await tester.tap(inRolesView(find.text('Claude · Haiku 4.5')));
+      await settle(tester);
+
+      await tester.tap(inRolesView(find.text('Claude · Haiku 4.5')));
+      await settle(tester);
+      await tester.tap(tabOf('Opus'));
+      await settle(tester);
+
+      final (file, _) = backend.rolesSaved.last;
+      expect((file.role.model, file.role.effort), ('Opus', 'low'));
+    },
+  );
+
+  testWidgets(
+    "Given Design pages open in herdr, with page 17's roles and herdr's Pair team, its builder an implementer on Haiku 4.5, at the high your implementer's file names, Claude listing Opus 4.8 and Haiku 4.5 beyond its tabs, "
+    "when you pick Pair, click builder's Claude · Haiku 4.5 and pick Opus, "
+    'then herdr\'s Pair is written with builder on Opus at low, its lowest, as Haiku 4.5 takes none.',
+    (tester) async {
+      final backend = TemplatesPage.backend(
+        herdrTeams: [
+          TeamTemplate(
+            name: 'pair',
+            coordinator: const TeamAgent(role: 'coordinator'),
+            members: const [
+              TeamAgent(
+                name: 'builder',
+                role: 'implementer',
+                model: 'Haiku 4.5',
+              ),
+            ],
+            place: TemplatePlace.project,
+            path: '${Projects.herdr.folder}/.agents/teams/pair.md',
+          ),
+        ],
+      )..models = const [claudeBeyondItsTabs];
+      await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+      await openRolesAndTeams(tester);
+      await tester.tap(listRowSaying('Pair'));
+      await settle(tester);
+
+      await tester.tap(inTeamRow('builder', chipSaying('Claude · Haiku 4.5')));
+      await settle(tester);
+      await tester.tap(tabOf('Opus'));
+      await settle(tester);
+
+      final (team, _) = backend.teamsSaved.last;
+      final builder = team.members.singleWhere(
+        (member) => member.name == 'builder',
+      );
+      expect((builder.model, builder.effort), ('Opus', 'low'));
+    },
+  );
+
+  testWidgets(
+    "Given Design pages open in herdr, with page 17's roles and team templates, Claude listing Opus 4.8 and Haiku 4.5 beyond its tabs, its own not known yet, and your implementer on Haiku 4.5 picked from its card, its effort unwritten, "
+    'when its card is opened again and Opus picked, '
+    "then your implementer's file runs it on Opus at low, the lowest it takes, as Haiku 4.5 took none.",
+    (tester) async {
+      final backend = TemplatesPage.backend()
+        ..models = const [claudeBeyondItsTabs];
+      await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+      await openRolesAndTeams(tester);
+      await tester.tap(listRowSaying('implementer'));
+      await settle(tester);
+      await tester.tap(inRolesView(find.text('Claude · Opus · high')));
+      await settle(tester);
+      await searchModels(tester);
+      await pickFound(tester, 'Haiku 4.5');
+      await settle(tester);
+      // Its card closes, from its line.
+      await tester.tap(inRolesView(find.text('Claude · Haiku 4.5')));
+      await settle(tester);
+
+      await tester.tap(inRolesView(find.text('Claude · Haiku 4.5')));
+      await settle(tester);
+      await tester.tap(tabOf('Opus'));
+      await settle(tester);
+
+      final (file, _) = backend.rolesSaved.last;
+      expect((file.role.model, file.role.effort), ('Opus', 'low'));
     },
   );
 }

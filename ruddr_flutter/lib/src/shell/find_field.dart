@@ -60,7 +60,8 @@ abstract final class FindKeys {
 /// its count gives way first, then its glass, then its ×, so that nothing
 /// runs past its end and your words keep what room there is. In the phone's
 /// app bar it takes what room its [FindHolder] gives it, and tells it
-/// whether it holds words. As a sheet's box ([sheet]), it is Go to's.
+/// whether it holds words. As a sheet's box ([sheet]), it is Go to's; in
+/// place of what it searches ([onLeave]), an agent's card's models'.
 class FindField extends HookWidget {
   const FindField({
     super.key,
@@ -72,7 +73,29 @@ class FindField extends HookWidget {
     this.focusNode,
     this.sheet = false,
     this.label,
-  });
+  }) : onLeave = null,
+       leaveLabel = '',
+       height = 30;
+
+  /// A search in place of what it searches, as an agent's card's tab row
+  /// of models turns into it (picker.md, *Model*; page 28's `.msr`): on
+  /// the page's ground ringed in the accent, [height] tall, the glass, your
+  /// words with the cursor in them as it shows, and × at its end, named
+  /// [leaveLabel], which leaves it, [onLeave], as Escape does, your words
+  /// or none. Ctrl+F leaves it be.
+  const FindField.inPlace({
+    super.key,
+    required this.hint,
+    required this.text,
+    required this.onChanged,
+    required VoidCallback this.onLeave,
+    required this.leaveLabel,
+    required this.height,
+    this.focusNode,
+    this.label,
+  }) : found = null,
+       maxWidth = double.infinity,
+       sheet = false;
 
   /// What it says while empty, as "Find a decision".
   final String hint;
@@ -104,6 +127,16 @@ class FindField extends HookWidget {
   /// What screen readers name your words; none but its hint unless given.
   final String? label;
 
+  /// Leaves it, in place of what it searches ([FindField.inPlace]); none
+  /// for a Find.
+  final VoidCallback? onLeave;
+
+  /// What its × does, in place ([FindField.inPlace]), as its tip says.
+  final String leaveLabel;
+
+  /// How tall it is in place ([FindField.inPlace]).
+  final double height;
+
   /// Its width, at most (`.dv-find`).
   static const width = 280.0;
 
@@ -133,11 +166,13 @@ class FindField extends HookWidget {
     // chat's, out of sight, never, nor a sheet's box.
     final warm = WarmScope.of(context) != null;
     final panel = PanelWidths.of(context) != null;
-    useEffect(() => warm || sheet ? null : FindKeys.join(focus, panel: panel), [
+    final onLeave = this.onLeave;
+    final apart = sheet || onLeave != null;
+    useEffect(() => warm || apart ? null : FindKeys.join(focus, panel: panel), [
       focus,
       warm,
       panel,
-      sheet,
+      apart,
     ]);
     // What its place clears or sets elsewhere comes into the field.
     useEffect(() {
@@ -161,6 +196,7 @@ class FindField extends HookWidget {
       onChanged('');
     }
 
+    if (onLeave != null) return _inPlace(palette, controller, focus, onLeave);
     final x = IconButtonGhost(
       glyph: Glyphs.x,
       label: clearLabel,
@@ -224,6 +260,47 @@ class FindField extends HookWidget {
     );
   }
 
+  /// It in place of what it searches ([FindField.inPlace]): Escape and ×
+  /// leave it, [onLeave].
+  Widget _inPlace(
+    Palette palette,
+    TextEditingController controller,
+    FocusNode focus,
+    VoidCallback onLeave,
+  ) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    onKeyEvent: (node, event) {
+      if (event is KeyUpEvent ||
+          event.logicalKey != LogicalKeyboardKey.escape) {
+        return KeyEventResult.ignored;
+      }
+      onLeave();
+      return KeyEventResult.handled;
+    },
+    child: Container(
+      height: height,
+      padding: const EdgeInsetsDirectional.only(start: 10, end: 4),
+      decoration: BoxDecoration(
+        color: palette.page,
+        borderRadius: BorderRadius.circular(Radii.control(height)),
+        border: Border.all(color: palette.accent, width: 1.5),
+      ),
+      child: Row(
+        spacing: 8,
+        children: [
+          Glyph(Glyphs.search, size: 13, color: palette.ink3),
+          Expanded(child: _words(palette, controller, focus, autofocus: true)),
+          IconButtonGhost(
+            glyph: Glyphs.x,
+            label: leaveLabel,
+            onPressed: onLeave,
+          ),
+        ],
+      ),
+    ),
+  );
+
   /// What it holds, [width] wide: as many of its parts as fit.
   Widget _parts(
     double width, {
@@ -273,8 +350,9 @@ class FindField extends HookWidget {
   Widget _words(
     Palette palette,
     TextEditingController controller,
-    FocusNode focus,
-  ) {
+    FocusNode focus, {
+    bool autofocus = false,
+  }) {
     // Material's field asks for a Material over it; what it stands on is
     // the field's ground.
     final field = Material(
@@ -283,7 +361,7 @@ class FindField extends HookWidget {
         controller: controller,
         focusNode: focus,
         onChanged: onChanged,
-        autofocus: sheet,
+        autofocus: sheet || autofocus,
         maxLines: 1,
         cursorColor: sheet ? palette.accent : palette.ink,
         cursorWidth: 1.5,

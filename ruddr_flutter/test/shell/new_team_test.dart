@@ -16,6 +16,8 @@ import '../support/motion.dart';
 import '../support/system.dart';
 import '../support/templates.dart';
 import '../support/buttons.dart';
+import 'agent_card_models_test.dart'
+    show claudeBeyondItsTabs, pickFound, searchModels;
 import 'agent_card_test.dart' show chooseAgent;
 import 'lists_glide_test.dart' show scrolledAt, shortWindow;
 
@@ -600,6 +602,45 @@ void main() {
             ),
             findsOneWidget,
           );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Design pages open in herdr, with page 17's roles and team templates, Claude listing Haiku 4.5 at none beyond its tabs,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () =>
+            backend = TemplatesPage.backend()
+              ..models = const [claudeBeyondItsTabs],
+      );
+
+      testWidgets(
+        "when you choose New team… in +, Haiku 4.5 from ⋯ in app-implementer's runs-on card, on Opus · max, and Start the team, "
+        'then app-implementer starts on Haiku 4.5 at none.',
+        (tester) async {
+          await showAgentsPage(tester, backend, chat: ChatState.designPages.id);
+          await openNewTeam(tester);
+
+          await tester.tap(
+            inTeamRow('app-implementer', chipSaying('Claude · Opus · max')),
+          );
+          await settle(tester);
+          await searchModels(tester);
+          await pickFound(tester, 'Haiku 4.5');
+          await tester.tap(inTeamSheet(find.text('New team')));
+          await settle(tester);
+          await tester.tap(inTeamSheet(buttonSaying('Start the team')));
+          await settle(tester);
+
+          final (_, team) = backend.teamsStarted.last;
+          final member = team.members.singleWhere(
+            (member) => member.name == 'app-implementer',
+          );
+          expect((member.model, member.effort), ('Haiku 4.5', ''));
         },
       );
     },
