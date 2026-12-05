@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.200.0
+<!-- at ff7289c3 -->
+
+- feat: Finds any of an agent's models from ⋯ at the end of its card's models, the tabs turning into a search with its models under it, Latest then Others. <!-- 20261204002220-A191.md -->
+- feat: Gives the card's effort a stop for each level the chosen model takes, none for a model that takes none, and a model picked that doesn't take the effort takes the highest it takes below it, else its lowest. <!-- 20261204002220-A191.md -->
+
 ## 0.199.0
 <!-- at 88431829 -->
 
