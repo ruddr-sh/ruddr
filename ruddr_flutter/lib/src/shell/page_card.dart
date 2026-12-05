@@ -504,8 +504,10 @@ class PageLineView extends ConsumerWidget {
         detail: words.isEmpty ? null : InfoDetail.plain(words),
       ),
       // A unit's reviewer's finding (S131) stands in its team's review
-      // alone.
+      // alone, and its agent's own note (S333) in its thread, never as
+      // yours.
       PageEntryKind.reply ||
+      PageEntryKind.agentNote ||
       PageEntryKind.resolve ||
       PageEntryKind.read ||
       PageEntryKind.delete ||

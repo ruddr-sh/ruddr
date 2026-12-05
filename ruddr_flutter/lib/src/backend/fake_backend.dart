@@ -5026,8 +5026,9 @@ class FakeBackend implements Backend {
 
   /// Resolves [note] on page [id] as you, as the server's
   /// `pages.resolveNote` does: its view's thread gains the resolve, closing
-  /// up to your last words in it. One the page hasn't, or one resolved
-  /// already, is refused, in the server's words.
+  /// up to your last words in it, or its agent's own note that starts it
+  /// (S333). One the page hasn't, or one resolved already, is refused, in
+  /// the server's words.
   @override
   Future<PageEntry> resolvePageNote(PageId id, String note) async {
     pageNotesResolved.add((id, note));
@@ -5043,8 +5044,9 @@ class FakeBackend implements Backend {
       note: note,
       upTo: found.thread.fold<int>(
         0,
-        (last, each) =>
-            each.yours ? math.max(last, entryNumberOf(each.id)) : last,
+        (last, each) => each.yours || each.kind == PageEntryKind.agentNote
+            ? math.max(last, entryNumberOf(each.id))
+            : last,
       ),
       byYou: true,
     );
@@ -5402,6 +5404,18 @@ class FakeBackend implements Backend {
     ];
   }
 
+  /// Opens its agent's own note on page [id] (S333; `ruddr note open`),
+  /// [entry], as the server tells it: its view's thread gains it, which
+  /// marks it as one you haven't read, and the page's row marks a word
+  /// unseen, as a reply does ([replyInPageNote]).
+  void openAgentNote(PageId id, PageEntry entry) {
+    tellPage(id, _pageViews[id]!.gained(entry));
+    agentPages = [
+      for (final each in _pages)
+        each.id == id ? each.copyWith(replyUnseen: true) : each,
+    ];
+  }
+
   /// The number of the latest note, write or reply in [view]'s thread, as
   /// 3 for `n3`; 0 for none.
   static int _lastNumberIn(AgentPageView view) => view.thread.fold(
@@ -5414,7 +5428,8 @@ class FakeBackend implements Backend {
 
   /// Reads note [note]'s replies as the server does: while it has one you
   /// haven't read, its view's thread gains your read up to its latest
-  /// reply, which clears the mark on every watch.
+  /// reply, its agent's own note that starts it one too (S333), which
+  /// clears the mark on every watch.
   @override
   Future<void> readPageNote(PageId id, String note) async {
     pageReads.add((id, note));
@@ -5430,7 +5445,8 @@ class FakeBackend implements Backend {
           upTo: view.thread.fold<int>(
             0,
             (last, each) =>
-                each.kind == PageEntryKind.reply && each.note == note
+                (each.kind == PageEntryKind.reply && each.note == note) ||
+                    (each.kind == PageEntryKind.agentNote && each.id == note)
                 ? math.max(last, entryNumberOf(each.id))
                 : last,
           ),

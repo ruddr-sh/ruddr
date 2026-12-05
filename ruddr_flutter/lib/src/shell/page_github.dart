@@ -251,8 +251,12 @@ class GitHubThreadFold extends ConsumerWidget {
                     ),
                     if (_draftIn(note) != null)
                       const DraftChip()
-                    else if (stands.isNotEmpty)
-                      _Replies(stands, unread: note!.unread, style: small),
+                    else
+                      ?ThreadReplies.of(
+                        stands,
+                        unread: note?.unread ?? false,
+                        style: small,
+                      ),
                   ],
                 ),
               ),

@@ -159,15 +159,15 @@ bool reviewThreadWaitsOnYou(ReviewThread thread) {
 
 /// Whether [note]'s agent said the last word in its thread, as the server
 /// counts it for Waiting on you: your note and your writes are yours, its
-/// replies and its drafts for GitHub its agent's (S258), and your edit of
-/// a draft is no word of either.
+/// replies, its drafts for GitHub (S258) and its own note (S333) its
+/// agent's, and your edit of a draft is no word of either.
 bool _agentSaidLast(PageNote note) {
   var agents = false;
   for (final entry in note.thread) {
     switch (entry.kind) {
       case PageEntryKind.note || PageEntryKind.write:
         agents = false;
-      case PageEntryKind.reply:
+      case PageEntryKind.reply || PageEntryKind.agentNote:
         agents = true;
       case PageEntryKind.draft when !entry.byYou:
         agents = true;

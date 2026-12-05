@@ -1625,6 +1625,12 @@ ReviewDraftKind? reviewDraftKindOf(PageEntry note) => switch (note) {
   _ => null,
 };
 
+/// Whether [entry], of a PR's review's thread, starts a thread whose
+/// drafts for GitHub its note holds (S258): your note, or its agent's own
+/// (S333), as the server holds them.
+bool _startsADraftsThread(PageEntry entry) =>
+    entry.kind == PageEntryKind.note || entry.kind == PageEntryKind.agentNote;
+
 /// Each draft for GitHub of a PR's review's [thread] (S258), by its note's
 /// id, as the server reads them: the latest draft in its note's thread
 /// after its last discard, or after the post that sent it; none for a
@@ -1632,7 +1638,7 @@ ReviewDraftKind? reviewDraftKindOf(PageEntry note) => switch (note) {
 Map<String, PageEntry> reviewDraftsOf(List<PageEntry> thread) {
   final notes = {
     for (final entry in thread)
-      if (entry.kind == PageEntryKind.note) ?entry.id,
+      if (_startsADraftsThread(entry)) ?entry.id,
   };
   final drafts = <String, PageEntry>{};
   for (final entry in thread) {
@@ -1674,7 +1680,7 @@ class ReviewToPost {
   factory ReviewToPost.of(Review review, List<PageEntry> thread) {
     final notes = {
       for (final entry in thread)
-        if (entry.kind == PageEntryKind.note) ?entry.id: entry,
+        if (_startsADraftsThread(entry)) ?entry.id: entry,
     };
     var lines = 0;
     var replies = 0;

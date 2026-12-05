@@ -666,7 +666,11 @@ class SheetThread extends HookConsumerWidget {
               ),
               child: Semantics(
                 container: true,
-                label: threadLabelOf(found, noteOnOf(ref, page, found).element),
+                label: threadLabelOf(
+                  ref,
+                  found,
+                  noteOnOf(ref, page, found).element,
+                ),
                 child: _CardThread(
                   page: page,
                   note: found,

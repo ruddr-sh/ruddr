@@ -340,6 +340,16 @@ enum PageEntryKind {
   /// Post review sent a thread's draft (S258): its page on GitHub in
   /// [PageEntry.url], and the draft it sent in [PageEntry.sent].
   posted,
+
+  /// Its agent's own note on a review's lines, or on the review itself
+  /// (S333; `ruddr note open`), as yours are: its file and lines in
+  /// [PageEntry.path] at the commit [PageEntry.address] names, those
+  /// lines' text there in [PageEntry.text]; its Markdown in
+  /// [PageEntry.words], and the chat whose agent wrote it in
+  /// [PageEntry.byChat], whose face it keeps. It starts its own thread,
+  /// which you answer and resolve as your note's, and it stays open until
+  /// a resolve, its agent's or yours: never yours to edit or delete.
+  agentNote,
 }
 
 /// One entry of a page's thread, in the order the server took it.
@@ -367,6 +377,7 @@ class PageEntry {
     this.toChat,
     this.by,
     this.round,
+    this.byChat,
     this.asksDraft = false,
     this.github,
     this.url,
@@ -449,6 +460,10 @@ class PageEntry {
   final String? by;
   final int? round;
 
+  /// Its agent's own note's (S333): the chat whose agent wrote it, whose
+  /// face it keeps wherever the page goes after.
+  final ChatId? byChat;
+
   /// Whether your note or write in a PR's review is Draft comment (S258),
   /// asking its agent for your words for GitHub.
   final bool asksDraft;
@@ -496,6 +511,7 @@ class PageEntry {
     toChat: toChat,
     by: by,
     round: round,
+    byChat: byChat,
     asksDraft: asksDraft,
     github: github,
     url: url,
@@ -526,6 +542,7 @@ class PageEntry {
       other.toChat == toChat &&
       other.by == by &&
       other.round == round &&
+      other.byChat == byChat &&
       other.asksDraft == asksDraft &&
       other.github == github &&
       other.url == url &&
@@ -551,7 +568,7 @@ class PageEntry {
     byYou,
     fromChat,
     toChat,
-    Object.hash(by, round, asksDraft, github, url, sent),
+    Object.hash(by, round, byChat, asksDraft, github, url, sent),
   );
 
   @override
@@ -595,8 +612,9 @@ class AgentPageView {
   List<PageNote> get notes => pageNotesOf(thread, unread: unread);
 
   /// It with [entry], the next of its thread, as the server streams it: a
-  /// reply marks its note as one with a reply you haven't read, and a read
-  /// of yours that reaches the note's latest reply clears the mark. Your
+  /// reply marks its note as one with a reply you haven't read, as its
+  /// agent's own note marks itself (S333), and a read of yours that reaches
+  /// the note's latest reply clears the mark. Your
   /// delete takes the note or write it deletes out of the thread, a note's
   /// writes with it, and is kept no more than a send is (S81). Your edit
   /// puts its words and images in the note's or the write's place, and
@@ -607,6 +625,9 @@ class AgentPageView {
     switch (entry) {
       case PageEntry(kind: PageEntryKind.reply, :final note?):
         unread.add(note);
+        thread.add(entry);
+      case PageEntry(kind: PageEntryKind.agentNote, :final id?):
+        unread.add(id);
         thread.add(entry);
       case PageEntry(kind: PageEntryKind.read, :final note?)
           when (entry.upTo ?? 0) >= _latestReplyIn(note):
@@ -656,11 +677,13 @@ class AgentPageView {
       if (entry.yours && page.waits(entryNumberOf(entry.id))) entry,
   ];
 
-  /// The number of the latest reply in [note]'s thread, as 5 for `n5`; 0
-  /// for none.
+  /// The number of the latest reply in [note]'s thread, its agent's own
+  /// note that starts it one too (S333), as 5 for `n5`; 0 for none.
   int _latestReplyIn(String note) => thread.fold(
     0,
-    (latest, entry) => entry.kind == PageEntryKind.reply && entry.note == note
+    (latest, entry) =>
+        (entry.kind == PageEntryKind.reply && entry.note == note) ||
+            (entry.kind == PageEntryKind.agentNote && entry.id == note)
         ? math.max(latest, entryNumberOf(entry.id))
         : latest,
   );
@@ -729,15 +752,25 @@ class PageNote {
   /// yours: its thread is the reviewer's, read-only to you.
   bool get finding => first.kind == PageEntryKind.finding;
 
-  /// Whether its last word is its agent's: a reply after all of yours, as
-  /// a thread that waits on you says it (navigation.md, *Every list in
-  /// three groups*).
-  bool get repliedLast =>
-      thread
-          .where((entry) => entry.yours || entry.kind == PageEntryKind.reply)
-          .lastOrNull
-          ?.kind ==
-      PageEntryKind.reply;
+  /// Whether it is its agent's own note (S333), not yours: you answer it
+  /// and resolve it as yours, but it is never yours to edit or delete.
+  bool get agents => first.kind == PageEntryKind.agentNote;
+
+  /// Whether its last word is its agent's: a reply after all of yours, or
+  /// its own note with none of yours after it (S333), as a thread that
+  /// waits on you says it (navigation.md, *Every list in three groups*).
+  bool get repliedLast => switch (thread
+      .where(
+        (entry) =>
+            entry.yours ||
+            entry.kind == PageEntryKind.reply ||
+            entry.kind == PageEntryKind.agentNote,
+      )
+      .lastOrNull
+      ?.kind) {
+    PageEntryKind.reply || PageEntryKind.agentNote => true,
+    _ => false,
+  };
 
   /// Whether words of yours in it, its note or a write, wait to be sent on
   /// [page], its page's row (S81).
@@ -751,11 +784,13 @@ class PageNote {
   );
 
   /// The ids of the replies a mark for one you haven't read is on, while
-  /// it is [unread]: those after the latest your reads reached.
+  /// it is [unread]: those after the latest your reads reached, its
+  /// agent's own note that starts it among them (S333).
   List<String> get unreadReplies => [
     if (unread)
       for (final entry in thread)
-        if (entry.kind == PageEntryKind.reply &&
+        if ((entry.kind == PageEntryKind.reply ||
+                entry.kind == PageEntryKind.agentNote) &&
             entryNumberOf(entry.id) > readUpTo)
           ?entry.id,
   ];
@@ -769,7 +804,8 @@ class PageNote {
   /// The page's address as it was written, with its state.
   String get address => first.address ?? '';
 
-  /// Your words, as the note has them.
+  /// Its words as the note has them: yours, or its agent's in its own
+  /// (S333).
   String get words => first.words ?? '';
 
   @override
@@ -824,8 +860,11 @@ List<PageNote> pageNotesOf(
   for (final entry in thread) {
     switch (entry.kind) {
       // A unit's reviewer's finding (S131) starts its thread as your note
-      // does, and its reviewer's resolve closes it.
-      case PageEntryKind.note || PageEntryKind.finding:
+      // does, and its reviewer's resolve closes it; so does its agent's
+      // own note (S333), which a resolve, its agent's or yours, closes.
+      case PageEntryKind.note ||
+          PageEntryKind.finding ||
+          PageEntryKind.agentNote:
         final id = entry.note ?? entry.id;
         if (id == null || firsts.containsKey(id)) continue;
         firsts[id] = entry;

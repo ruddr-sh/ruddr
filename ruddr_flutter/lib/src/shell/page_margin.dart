@@ -1082,7 +1082,7 @@ class NoteCard extends HookConsumerWidget {
     // The margin's one card, a chat's thread's too (threads.md, *One core*;
     // A187), folded in page 9's own look.
     return MarginThreadCard(
-      label: threadLabelOf(note, noteOnOf(ref, page, note).element),
+      label: threadLabelOf(ref, note, noteOnOf(ref, page, note).element),
       look: whole ? ThreadCardLook.whole : ThreadCardLook.line,
       focused: focused,
       raised: raised,
@@ -1111,8 +1111,7 @@ class NoteCard extends HookConsumerWidget {
                     ),
                   ),
                 ),
-                if (replies.isNotEmpty)
-                  _Replies(replies, unread: note.unread, style: small),
+                ?ThreadReplies.of(replies, unread: note.unread, style: small),
               ],
             ),
             if (on case final on?)
@@ -1233,11 +1232,12 @@ Set<Object> _callsIn(PageNote note) => {
 /// A note's thread folded to one line inline, under the lines it's on, as
 /// the review's are (review.md, *Threads inline*; round 4's `.th-fold`;
 /// A151): its thread's icon, a check once resolved; the face of the agent
-/// in it, its page's, or a finding's reviewer's (S131); your note's words,
-/// then its latest reply's, muted; and where it stands at its end, as its
-/// folded card says it ([standsOf]), a dot before it while a reply is one
-/// you haven't read. Its card's ground and line, folded (n65). A click
-/// opens it, [onOpen].
+/// in it, its page's, a finding's reviewer's (S131), or the chat's whose
+/// agent wrote its own note (S333); its note's words, then its latest
+/// reply's, muted; and where it stands at its end, as its folded card says
+/// it ([standsOf]), a dot before it while a reply, or the agent's own
+/// note, is one you haven't read. Its card's ground and line, folded
+/// (n65). A click opens it, [onOpen].
 class NoteFold extends ConsumerWidget {
   const NoteFold({
     super.key,
@@ -1259,23 +1259,27 @@ class NoteFold extends ConsumerWidget {
     final row = ref.watch(agentPageProvider(page));
     final reading = ref.watch(pageReadingProvider(page));
     final faded = !note.open || reading.gone(note.id);
-    final chat = ref.watch(
-      chatsProvider.select((chats) {
-        final all = chats.value ?? const <Chat>[];
-        final holder = all.where((each) => each.id == row?.chat).firstOrNull;
-        // A finding's reviewer, by its name in the holder's team (S131).
-        if (note.first case PageEntry(
-          kind: PageEntryKind.finding,
-          :final by?,
-        )) {
-          final member = (holder?.members ?? const <Member>[])
-              .where((each) => each.name == by)
-              .firstOrNull;
-          return all.where((each) => each.id == member?.chat).firstOrNull;
-        }
-        return holder;
-      }),
-    );
+    final chat = note.agents
+        ? writerOf(ref, note.first)
+        : ref.watch(
+            chatsProvider.select((chats) {
+              final all = chats.value ?? const <Chat>[];
+              final holder = all
+                  .where((each) => each.id == row?.chat)
+                  .firstOrNull;
+              // A finding's reviewer, by its name in the holder's team (S131).
+              if (note.first case PageEntry(
+                kind: PageEntryKind.finding,
+                :final by?,
+              )) {
+                final member = (holder?.members ?? const <Member>[])
+                    .where((each) => each.name == by)
+                    .firstOrNull;
+                return all.where((each) => each.id == member?.chat).firstOrNull;
+              }
+              return holder;
+            }),
+          );
     final latest = note.thread
         .where((entry) => entry.kind == PageEntryKind.reply)
         .lastOrNull
@@ -1284,7 +1288,7 @@ class NoteFold extends ConsumerWidget {
     return Semantics(
       container: true,
       button: true,
-      label: threadLabelOf(note, noteOnOf(ref, page, note).element),
+      label: threadLabelOf(ref, note, noteOnOf(ref, page, note).element),
       onTap: onOpen,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
@@ -1351,9 +1355,11 @@ class NoteFold extends ConsumerWidget {
                         null => const SizedBox.shrink(),
                       },
                     ),
-                    if (standsOf(note, row) case final stands
-                        when stands.isNotEmpty)
-                      _Replies(stands, unread: note.unread, style: small),
+                    ?ThreadReplies.of(
+                      standsOf(note, row),
+                      unread: note.unread,
+                      style: small,
+                    ),
                   ],
                 ),
               ),
@@ -1493,8 +1499,9 @@ _LinesAsTheyWere? _quoteOf(WidgetRef ref, PageId page, ReviewThread thread) {
 /// that a write deleted leaves alone: your note and what you wrote since,
 /// each dimmed while it waits for Send notes, saying so, with Delete
 /// ([WaitingToSend]; S81), then while it is Queued for its agent (L96);
-/// its agent's replies and a reviewer's findings, each with its face, its
-/// name and when, a dot before each reply [unread] names; and each version
+/// its agent's replies, a reviewer's findings and its agent's own note
+/// (S333), each with its face, its name and when, a dot before each reply
+/// or own note [unread] names; and each version
 /// that answered it, and what resolved it. Each message is drawn as the
 /// chat's in a thread ([ThreadNote]; threads.md, *One core*; A187), with
 /// its Copy and its words the chat's; what joins no thread stands as
@@ -1547,6 +1554,8 @@ List<Widget> _usePageEntries(
     ),
     _ => null,
   };
+  // Its agent's own note's chat, whose agent wrote it (S333).
+  final writer = writerOf(ref, note.first);
   final unit = !note.finding
       ? null
       : ref.watch(
@@ -1698,6 +1707,24 @@ List<Widget> _usePageEntries(
                   'Fixed in round ${round + 1}',
                 _ => 'Resolved',
               },
+            ),
+            // Its agent's own note (S333), as its reply is drawn, by the
+            // chat whose agent wrote it, never yours to edit or delete.
+            PageEntryKind.agentNote => ThreadNote(
+              chat: row?.chat,
+              bubble: Bubble([
+                AgentMessage(
+                  id: entry.id ?? '',
+                  at: entry.at,
+                  text: entry.words ?? '',
+                ),
+              ]),
+              face: writer,
+              // The agent's name over its words (threads.md, *The panel
+              // is a page's margin*), the chat's that wrote it.
+              name: writerNameOf(ref, entry),
+              now: now,
+              unread: unread.contains(entry.id),
             ),
             // A unit's reviewer's finding (S131): its name and round
             // over its words, its face its chat's in the team.

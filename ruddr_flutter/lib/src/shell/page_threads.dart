@@ -22,11 +22,43 @@ String elementTitleOf(String text, String path) =>
     elementNameOf(text, tagOfPath(path));
 
 /// What [note]'s thread is called for a screen reader, on [element]: your
-/// note on it, or, a unit's reviewer's finding (S131), the reviewer's.
-String threadLabelOf(PageNote note, String element) => switch (note.first) {
-  PageEntry(kind: PageEntryKind.finding, :final by) =>
-    "${by ?? 'Its reviewer'}'s finding on $element",
-  _ => 'Your note on $element',
+/// note on it, or, a unit's reviewer's finding (S131), the reviewer's, or,
+/// its agent's own note (S333), the agent's, by the name of the chat that
+/// wrote it.
+String threadLabelOf(WidgetRef ref, PageNote note, String element) =>
+    switch (note.first) {
+      PageEntry(kind: PageEntryKind.finding, :final by) =>
+        "${by ?? 'Its reviewer'}'s finding on $element",
+      PageEntry(kind: PageEntryKind.agentNote) =>
+        "${writerNameOf(ref, note.first) ?? 'Its agent'}'s note on $element",
+      _ => 'Your note on $element',
+    };
+
+/// The chat whose agent wrote [entry], its own note (S333), as the window
+/// lists it: the one whose face it keeps; null for any other entry, or a
+/// chat the window doesn't list.
+Chat? writerOf(WidgetRef ref, PageEntry entry) => switch (entry) {
+  PageEntry(kind: PageEntryKind.agentNote, :final byChat?) => ref.watch(
+    chatsProvider.select(
+      (chats) => chats.value?.where((each) => each.id == byChat).firstOrNull,
+    ),
+  ),
+  _ => null,
+};
+
+/// The name of the chat whose agent wrote [entry], its own note (S333), as
+/// the window lists it: the agent's name over its words (threads.md, *The
+/// panel is a page's margin*); null for any other entry, or a chat the
+/// window doesn't list. It reads the name alone, so that the chat's other
+/// changes, as its latest message, build nothing again.
+String? writerNameOf(WidgetRef ref, PageEntry entry) => switch (entry) {
+  PageEntry(kind: PageEntryKind.agentNote, :final byChat?) => ref.watch(
+    chatsProvider.select(
+      (chats) =>
+          chats.value?.where((each) => each.id == byChat).firstOrNull?.name,
+    ),
+  ),
+  _ => null,
 };
 
 /// What [note] on page [page] is on, as its card's `On “…”` says it, and
@@ -585,10 +617,27 @@ String repliesOf(PageNote note) {
 }
 
 /// [replies], how many a thread has, as its row and its folded card say
-/// it, led by a dot while one is a reply you haven't read (design page 9's
-/// `.c .new`).
-class _Replies extends StatelessWidget {
-  const _Replies(this.replies, {required this.unread, required this.style});
+/// it, a review's row in Threads too, led by a dot while one is a reply you
+/// haven't read (design page 9's `.c .new`): the dot alone for a thread
+/// with none to count, its agent's own note it opened that you haven't
+/// read (S333).
+class ThreadReplies extends StatelessWidget {
+  const ThreadReplies(
+    this.replies, {
+    super.key,
+    required this.unread,
+    required this.style,
+  });
+
+  /// It saying [replies], led by its dot while [unread], in [style]; none
+  /// while it would say nothing, with no reply to count and none unread.
+  static ThreadReplies? of(
+    String replies, {
+    required bool unread,
+    required TextStyle style,
+  }) => replies.isEmpty && !unread
+      ? null
+      : ThreadReplies(replies, unread: unread, style: style);
 
   final String replies;
   final bool unread;
@@ -602,8 +651,7 @@ class _Replies extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         const UnreadDot(),
-        const SizedBox(width: UnreadDot.gap),
-        text,
+        if (replies.isNotEmpty) ...[const SizedBox(width: UnreadDot.gap), text],
       ],
     );
   }
@@ -940,8 +988,11 @@ class _ListRow extends HookWidget {
                                   ),
                                 ),
                               ),
-                              if (stands.isNotEmpty)
-                                _Replies(stands, unread: unread, style: small),
+                              ?ThreadReplies.of(
+                                stands,
+                                unread: unread,
+                                style: small,
+                              ),
                             ],
                           ),
                           Text(on, style: small),

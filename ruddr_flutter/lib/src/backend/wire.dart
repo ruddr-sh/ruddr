@@ -758,6 +758,7 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
     wire.PageEntryKind.draft => PageEntryKind.draft,
     wire.PageEntryKind.discard => PageEntryKind.discard,
     wire.PageEntryKind.posted => PageEntryKind.posted,
+    wire.PageEntryKind.agentNote => PageEntryKind.agentNote,
     _ => null,
   };
   if (kind == null) return null;
@@ -767,9 +768,12 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
     kind: kind,
     at: entry.at,
     id: entry.id,
-    note: kind == PageEntryKind.note || kind == PageEntryKind.finding
-        ? entry.note ?? entry.id
-        : entry.note,
+    note: switch (kind) {
+      PageEntryKind.note ||
+      PageEntryKind.finding ||
+      PageEntryKind.agentNote => entry.note ?? entry.id,
+      _ => entry.note,
+    },
     words: entry.text,
     images: List.unmodifiable(entry.images ?? const <String>[]),
     chips: messageChipsOf(entry.chips),
@@ -783,6 +787,10 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
     byYou: entry.yours ?? false,
     by: entry.by,
     round: entry.round,
+    byChat: switch (entry.byChatId) {
+      final chat? => ChatId(chat),
+      null => null,
+    },
     asksDraft: entry.draft ?? false,
     github: entry.github,
     url: entry.url,

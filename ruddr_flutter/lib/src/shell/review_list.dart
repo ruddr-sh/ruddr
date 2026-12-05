@@ -22,7 +22,7 @@ import 'list_groups.dart';
 import 'message_text.dart' show messageLineSpans;
 import '../widgets/share_bar.dart';
 import 'files_state.dart' show FilesTree;
-import 'page_pane.dart' show standsOf;
+import 'page_pane.dart' show ThreadReplies, standsOf;
 import 'pages_state.dart'
     show agentPageProvider, noteStandingOf, pageViewProvider;
 import 'path_tree.dart';
@@ -876,17 +876,11 @@ class _ThreadRow extends StatelessWidget {
           ? Glyph(Glyphs.check, size: 12, color: palette.positive)
           : drafted
           ? const DraftChip()
-          : stands.isEmpty
-          ? null
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (note?.unread ?? false) ...[
-                  const UnreadDot(),
-                  const SizedBox(width: UnreadDot.gap),
-                ],
-                Text(stands, style: small),
-              ],
+          // As a page's list and a fold say it.
+          : ThreadReplies.of(
+              stands,
+              unread: note?.unread ?? false,
+              style: small,
             ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.baseline,

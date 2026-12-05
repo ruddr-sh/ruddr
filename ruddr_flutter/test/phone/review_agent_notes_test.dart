@@ -1,0 +1,106 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/backend/wire.dart' show reviewPageViewOf;
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show SheetThread;
+import 'package:ruddr_flutter/src/widgets/unread_dot.dart';
+
+import '../shell/review_agent_notes_test.dart'
+    show countIn, facesIn, onLines42To43;
+import '../support/pages.dart';
+import '../support/review_fixtures.dart';
+import '../support/reviews.dart';
+import 'review_phone_test.dart' show phoneThreads;
+
+// Its agent's own note on a review on the phone (S333; A231): the same
+// thread as on the desktop, in the review's sheet, with the face of the
+// chat whose agent wrote it, its dot until you see it, and the box to
+// answer it, never yours to edit or delete.
+
+/// The thread the sheet shows.
+Finder get sheetThread => inReviewSheet(find.byType(SheetThread));
+
+void main() {
+  group(
+    "Given Design pages open on the phone, and its agent's own note on the review's lines 42 to 43, which you haven't read,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.backend(
+          view: reviewPageViewOf(
+            ReviewPage.id,
+            [onLines42To43()],
+            unread: ['n2'],
+          ),
+        ),
+      );
+
+      testWidgets(
+        'when Open review and Threads are tapped, '
+        "then the sheet lists it, the agent's words with a dot as one you haven't read.",
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+
+          await tester.tap(phoneThreads);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              words: countIn(
+                reviewSheet,
+                find.text(
+                  'A second pick of the same model keeps it again.',
+                  findRichText: true,
+                ),
+              ),
+              dots: countIn(reviewSheet, find.byType(UnreadDot)),
+            ),
+            (words: 1, dots: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Open review, its list's Threads and the note's row are tapped, "
+        "then the sheet comes up on its thread, the agent's words under Design pages' face and name, and a box to answer them, with no Edit and no Delete.",
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
+
+          await tester.tap(threadsKey);
+          await letPageSettle(tester);
+          await tester.tap(inReviewList(find.text('Lines 42–43  picker.dart')));
+          await letPageSettle(tester);
+
+          expect(
+            (
+              words: countIn(
+                sheetThread,
+                find.text(
+                  'A second pick of the same model keeps it again.',
+                  findRichText: true,
+                ),
+              ),
+              faces: facesIn(tester, sheetThread).join(', '),
+              named: countIn(
+                sheetThread,
+                find.textContaining(RegExp('^Design pages · ')),
+              ),
+              box: countIn(reviewSheet, find.byType(EditableText)),
+              edit: countIn(reviewSheet, find.byTooltip('Edit')),
+              delete: countIn(reviewSheet, find.byTooltip('Delete')),
+            ),
+            (
+              words: 1,
+              faces: ReviewPage.chat.avatarSeed,
+              named: 1,
+              box: 1,
+              edit: 0,
+              delete: 0,
+            ),
+          );
+        },
+      );
+    },
+  );
+}
