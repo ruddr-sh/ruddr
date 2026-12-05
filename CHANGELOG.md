@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.195.3
+<!-- at 32869158 -->
+
+- fix: On the phone, scrolling the agent's terminal no longer brings the keyboard up <!-- 20261204041330-L331.md -->
+
 ## 0.195.2
 <!-- at eddfc41a -->
 
