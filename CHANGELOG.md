@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.205.0
+<!-- at 029af532 -->
+
+- feat: Marks a closed review's row under Work's Reviewed as merged or closed, on the desktop and the phone, with a dot, counted in Code's count and the chat's Code door, while its agent's answer to your note waits unread. <!-- 20261204173545-A202.md -->
+- feat: Keeps where a Work row stands, merged or closed and why it waits on you, whole after its title or its agent, which are cut short first. <!-- 20261204173545-A202.md -->
+- feat: Shows a review's close in its chat, as `#191 merged: its review closed` or, closed by its agent, `Review measure tokens closed`, a click opening the review. <!-- 20261204173545-A202.md -->
+
 ## 0.204.0
 <!-- at da64f0fb -->
 
