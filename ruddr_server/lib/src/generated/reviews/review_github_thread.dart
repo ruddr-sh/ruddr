@@ -29,6 +29,7 @@ abstract class ReviewGitHubThread
     this.originalStartLine,
     required this.side,
     required this.commit,
+    this.text,
     required this.outdated,
     required this.resolved,
     required this.comments,
@@ -43,6 +44,7 @@ abstract class ReviewGitHubThread
     int? originalStartLine,
     required _ixl038y9.ReviewSide side,
     required String commit,
+    String? text,
     required bool outdated,
     required bool resolved,
     required List<_ixxyzhr9.ReviewGitHubComment> comments,
@@ -60,6 +62,7 @@ abstract class ReviewGitHubThread
         (jsonSerialization['side'] as String),
       ),
       commit: jsonSerialization['commit'] as String,
+      text: jsonSerialization['text'] as String?,
       outdated: _is.BoolJsonExtension.fromJson(jsonSerialization['outdated']),
       resolved: _is.BoolJsonExtension.fromJson(jsonSerialization['resolved']),
       comments: _i9eg9cwp.Protocol()
@@ -93,6 +96,16 @@ abstract class ReviewGitHubThread
   /// The commit its first comment was written on.
   String commit;
 
+  /// Its lines' text where it was written (S323; review.md: an outdated
+  /// thread shows its lines as they were): [originalStartLine] to
+  /// [originalLine] at [commit] on the head's side; GitHub's own record
+  /// of them, its first comment's hunk, on the base's, whose commit
+  /// GitHub doesn't name, and on the head's when the review's clone
+  /// lacks [commit], as after a force push. Null for one on the whole
+  /// file. An app before it reads none, and one after it reads a server
+  /// before it as none.
+  String? text;
+
   /// Whether the head no longer has its lines, which piles it at its
   /// file's foot.
   bool outdated;
@@ -117,6 +130,7 @@ abstract class ReviewGitHubThread
     int? originalStartLine,
     _ixl038y9.ReviewSide? side,
     String? commit,
+    String? text,
     bool? outdated,
     bool? resolved,
     List<_ixxyzhr9.ReviewGitHubComment>? comments,
@@ -133,6 +147,7 @@ abstract class ReviewGitHubThread
       if (originalStartLine != null) 'originalStartLine': originalStartLine,
       'side': side.toJson(),
       'commit': commit,
+      if (text != null) 'text': text,
       'outdated': outdated,
       'resolved': resolved,
       'comments': comments.toJson(valueToJson: (v) => v.toJson()),
@@ -151,6 +166,7 @@ abstract class ReviewGitHubThread
       if (originalStartLine != null) 'originalStartLine': originalStartLine,
       'side': side.toJson(),
       'commit': commit,
+      if (text != null) 'text': text,
       'outdated': outdated,
       'resolved': resolved,
       'comments': comments.toJson(valueToJson: (v) => v.toJsonForProtocol()),
@@ -175,6 +191,7 @@ class _ReviewGitHubThreadImpl extends ReviewGitHubThread {
     int? originalStartLine,
     required _ixl038y9.ReviewSide side,
     required String commit,
+    String? text,
     required bool outdated,
     required bool resolved,
     required List<_ixxyzhr9.ReviewGitHubComment> comments,
@@ -187,6 +204,7 @@ class _ReviewGitHubThreadImpl extends ReviewGitHubThread {
          originalStartLine: originalStartLine,
          side: side,
          commit: commit,
+         text: text,
          outdated: outdated,
          resolved: resolved,
          comments: comments,
@@ -205,6 +223,7 @@ class _ReviewGitHubThreadImpl extends ReviewGitHubThread {
     Object? originalStartLine = _Undefined,
     _ixl038y9.ReviewSide? side,
     String? commit,
+    Object? text = _Undefined,
     bool? outdated,
     bool? resolved,
     List<_ixxyzhr9.ReviewGitHubComment>? comments,
@@ -220,6 +239,7 @@ class _ReviewGitHubThreadImpl extends ReviewGitHubThread {
           : this.originalStartLine,
       side: side ?? this.side,
       commit: commit ?? this.commit,
+      text: text is String? ? text : this.text,
       outdated: outdated ?? this.outdated,
       resolved: resolved ?? this.resolved,
       comments: comments ?? this.comments.map((e0) => e0.copyWith()).toList(),

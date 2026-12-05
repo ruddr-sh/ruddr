@@ -151,7 +151,9 @@ Map<String, Object?> forcePushedEvent({
 /// [path]'s [line] (and from [startLine]) at the head, written on
 /// [commit]; a reply to [inReplyTo] when given. With [outdated], the head
 /// no longer has its lines: GitHub's `line` is null, its `original_line`
-/// [line].
+/// [line]. With [onFile], it's on the whole file, with no lines. Its
+/// [hunk] is GitHub's `diff_hunk`, the diff it was written on, ending on
+/// its last line.
 Map<String, Object?> reviewCommentShape({
   required int id,
   required int review,
@@ -159,12 +161,14 @@ Map<String, Object?> reviewCommentShape({
   required DateTime at,
   required String body,
   required String path,
-  required int line,
+  int? line,
   int? startLine,
   String side = 'RIGHT',
   required String commit,
   int? inReplyTo,
   bool outdated = false,
+  bool onFile = false,
+  String? hunk,
   required String repository,
   required int number,
 }) => {
@@ -184,8 +188,9 @@ Map<String, Object?> reviewCommentShape({
   'original_start_line': startLine,
   'side': side,
   'start_side': startLine == null ? null : side,
-  'subject_type': 'line',
+  'subject_type': onFile ? 'file' : 'line',
   'in_reply_to_id': ?inReplyTo,
+  'diff_hunk': ?hunk,
 };
 
 /// A review [id] of a PR's list of reviews, by [who], in [state] as GitHub

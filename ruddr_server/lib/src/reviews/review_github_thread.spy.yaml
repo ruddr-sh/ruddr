@@ -19,6 +19,15 @@ fields:
   side: ReviewSide
   ### The commit its first comment was written on.
   commit: String
+  ### Its lines' text where it was written (S323; review.md: an outdated
+  ### thread shows its lines as they were): [originalStartLine] to
+  ### [originalLine] at [commit] on the head's side; GitHub's own record
+  ### of them, its first comment's hunk, on the base's, whose commit
+  ### GitHub doesn't name, and on the head's when the review's clone
+  ### lacks [commit], as after a force push. Null for one on the whole
+  ### file. An app before it reads none, and one after it reads a server
+  ### before it as none.
+  text: String?
   ### Whether the head no longer has its lines, which piles it at its
   ### file's foot.
   outdated: bool

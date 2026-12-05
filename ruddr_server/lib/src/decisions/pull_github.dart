@@ -14,7 +14,10 @@ part of 'decision_service.dart';
 /// unchanged PR costs a 304 for each, and tells nothing. A thread's
 /// resolved state isn't in REST: it's read through GraphQL
 /// (`reviewThreads { isResolved }`) only after a read of the comments that
-/// changed, never on a 304. What moved is told to every device as a
+/// changed, never on a 304. A thread carries its lines' text where it was
+/// written, read once, as it's first read, in the review's clone or its
+/// first comment's hunk (S323; [_PullGitHub._withTexts]). What moved is
+/// told to every device as a
 /// [ReviewEventKind.github] event; a snapshot carries what was read last.
 ///
 /// **Drafts.** GitHub's threads are read, never written into the page's
@@ -147,10 +150,15 @@ final class _PullGitHub {
       }
       now = ReviewGitHub(
         talk: _talkOf(pull.description, timeline.items, comments.items),
-        threads: _threadsOf(
-          comments.items,
-          pendingId: pending?.id,
-          resolved: _resolved[pageId] ?? const {},
+        threads: await _withTexts(
+          row.folder,
+          _threadsOf(
+            comments.items,
+            pendingId: pending?.id,
+            resolved: _resolved[pageId] ?? const {},
+          ),
+          comments: comments.items,
+          before: _read[pageId],
         ),
         pending: pending,
         login: login,
@@ -471,6 +479,90 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
             ],
           ),
     ];
+  }
+
+  /// [threads] of a PR's review whose clone is [folder], each with its
+  /// lines' text where it was written (S323; [ReviewGitHubThread.text]),
+  /// its first comment's hunk among [comments]. A thread [before] held,
+  /// the review's last read, keeps the text read then: a comment's lines,
+  /// its commit and its hunk never change on GitHub, so only a new
+  /// thread's are read.
+  Future<List<ReviewGitHubThread>> _withTexts(
+    String folder,
+    List<ReviewGitHubThread> threads, {
+    required List<Object?> comments,
+    required ReviewGitHub? before,
+  }) async {
+    final known = {
+      for (final thread in before?.threads ?? const <ReviewGitHubThread>[])
+        thread.id: thread.text,
+    };
+    final hunks = {
+      for (final comment in comments.whereType<Map<String, Object?>>())
+        if ((_int(comment['id']), comment['diff_hunk']) case (
+          final int id,
+          final String hunk,
+        ))
+          id: hunk,
+    };
+    return [
+      for (final thread in threads)
+        thread.copyWith(
+          text: known.containsKey(thread.id)
+              ? known[thread.id]
+              : await _textOf(folder, thread, hunks[thread.id]),
+        ),
+    ];
+  }
+
+  /// [thread]'s lines' text where it was written, in the review's clone
+  /// [folder]: on the head's side, its lines at its commit. On the base's
+  /// side, they're its [hunk]'s, GitHub's own record of them: GitHub names
+  /// no commit for them, the base its diff had then, which a retarget has
+  /// moved since. The head's are its hunk's too when the clone lacks its
+  /// commit, as after a force push, whose replaced commits no ref the
+  /// clone fetches holds. Null for a thread on the whole file, or one
+  /// neither holds.
+  Future<String?> _textOf(
+    String folder,
+    ReviewGitHubThread thread,
+    String? hunk,
+  ) async {
+    final last = thread.originalLine;
+    if (last == null) return null;
+    final first = thread.originalStartLine ?? last;
+    if (thread.side != ReviewSide.base) {
+      final git = _reviews._git;
+      if (await git.commitOf(folder, thread.commit) case final at?) {
+        if (await git.show(folder, at, thread.path) case final text?) {
+          final lines = ReviewService._linesIn(text);
+          if (first >= 1 && first <= last && last <= lines.length) {
+            return lines.sublist(first - 1, last).join('\n');
+          }
+        }
+      }
+    }
+    return hunk == null ? null : _hunkLinesOf(hunk, thread.side, first, last);
+  }
+
+  /// Lines [first] to [last] on [side] of GitHub's [hunk] of a comment
+  /// (`diff_hunk`), as its diff numbers them ([hunksIn]): the head's its
+  /// context and added lines, the base's its context and removed ones.
+  /// Null for a hunk without them all.
+  static String? _hunkLinesOf(
+    String hunk,
+    ReviewSide side,
+    int first,
+    int last,
+  ) {
+    final lines = [
+      for (final each in hunksIn(hunk))
+        for (final line in each.lines)
+          if ((side == ReviewSide.base ? line.oldLine : line.newLine)
+              case final number? when number >= first && number <= last)
+            line.text,
+    ];
+    return lines.length == last - first + 1 ? lines.join('\n') : null;
   }
 
   /// Your note in GitHub's thread [thread] of review [pageId] (S258;

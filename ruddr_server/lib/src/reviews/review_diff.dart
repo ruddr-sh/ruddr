@@ -349,6 +349,12 @@ bool _isBinary(List<String> block) {
 
 final _hunkHead = RegExp(r'^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@');
 
+/// The hunks of [text], a unified diff's with no file's header, each line
+/// with its numbers ([_hunksOf]): GitHub's `diff_hunk` of a comment on
+/// lines, its hunk as it was written on, which ends on its last line
+/// (S323).
+List<DiffHunk> hunksIn(String text) => _hunksOf(['', ...text.split('\n')]);
+
 /// [block]'s hunks, each line with its numbers, git's `\ No newline`
 /// markers left out.
 List<DiffHunk> _hunksOf(List<String> block) {

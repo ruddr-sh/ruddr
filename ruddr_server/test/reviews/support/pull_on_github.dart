@@ -99,7 +99,9 @@ final class PullOnGitHub {
 /// those before them, written an hour apart from 09:00 on 2026-11-29;
 /// its decisions typing your notes into the agents with [typesNotes], and
 /// reading the PR again every [pullEvery] when given; gh signed in as
-/// [login].
+/// [login]. With [onto], the PR goes onto that branch, which holds the
+/// first [onto.holds] of [commits], as one retargeted there, in place of
+/// main.
 Future<PullOnGitHub> pullOnGitHub(
   TestSessionBuilder sessionBuilder, {
   required String author,
@@ -108,6 +110,7 @@ Future<PullOnGitHub> pullOnGitHub(
   bool typesNotes = false,
   String login = 'you',
   Duration? pullEvery,
+  ({String branch, int holds})? onto,
 }) async {
   final repository = await gitRepository(name: 'rocket-sled');
   final main = await commitChanges(
@@ -136,6 +139,11 @@ Future<PullOnGitHub> pullOnGitHub(
   final bare = await bareRepository();
   await pushTo(repository, bare, main, 'refs/heads/main');
   await pushTo(repository, bare, shas.last, 'refs/pull/7/head');
+  final held = onto?.holds ?? 0;
+  final base = held == 0 ? main : shas[held - 1];
+  if (onto != null) {
+    await pushTo(repository, bare, base, 'refs/heads/${onto.branch}');
+  }
   final gh = await FakeGh.make(token: 'gho_reviews');
   final github = await FakeGitHub.start(token: 'gho_reviews', login: login);
   final modified = DateTime.utc(2026, 11, 29, 9);
@@ -149,21 +157,22 @@ Future<PullOnGitHub> pullOnGitHub(
     body: description,
     head: shas.last,
     headRef: 'brakes',
-    base: main,
-    baseRef: 'main',
+    base: base,
+    baseRef: onto?.branch ?? 'main',
     cloneUrl: bare,
   );
   github
     ..put('$api/pulls/7', shape, modified: modified)
     ..putList('$api/pulls/7/commits', [
       for (final (index, sha) in shas.indexed)
-        pullCommitShape(
-          sha,
-          parent: index == 0 ? main : shas[index - 1],
-          message: commits[index].message,
-          author: author,
-          at: DateTime.utc(2026, 11, 29, 9 + index),
-        ),
+        if (index >= held)
+          pullCommitShape(
+            sha,
+            parent: index == 0 ? main : shas[index - 1],
+            message: commits[index].message,
+            author: author,
+            at: DateTime.utc(2026, 11, 29, 9 + index),
+          ),
     ], modified: modified)
     ..putList('$api/issues/7/timeline', [], modified: modified)
     ..putList('$api/pulls/7/comments', [], modified: modified)
