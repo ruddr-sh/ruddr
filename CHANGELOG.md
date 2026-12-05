@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.199.0
+<!-- at 88431829 -->
+
+- feat: Draws Threads' filter, Code's switch, a review's keys and the timeline's zoom as the rail's All and Focus, in a track at its size, with Threads' and the Code door's on a row of their own under the panel's title. <!-- 20261204053513-A222.md -->
+- fix: Counts what WSL's disk holds on C: by the space its image takes there rather than its file's length, so the Machine panel and the disk report follow a trim, and Windows' own share is no longer short by the difference. <!-- 20261204144520-S332.md -->
+
 ## 0.198.1
 <!-- at 678f3c31 -->
 
