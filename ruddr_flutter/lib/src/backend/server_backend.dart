@@ -3060,6 +3060,9 @@ final class ServerBackend implements Backend {
   Future<void> startCore() => _refusedIn(_api.startCore);
 
   @override
+  Future<bool> restartServer() => _refusedIn(_api.restart);
+
+  @override
   Future<void> startLoop() => _api.startLoop();
 
   @override

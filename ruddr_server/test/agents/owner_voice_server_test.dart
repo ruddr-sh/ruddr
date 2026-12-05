@@ -17,8 +17,8 @@ import '../server_start_test.dart' show StartedServer;
 /// waiting one's delete (S81) and edit (S136), a question on the state, a new project and
 /// a project's colour (S106), a watch of a chat's live terminal, which
 /// shows whatever its agent saw (S142), and a note posted as an issue
-/// (S150), and a phone's push target and a code that pairs another device
-/// (S269). Then a launch
+/// (S150), a phone's push target and a code that pairs another device
+/// (S269), and a restart from the Mac app's build (S309). Then a launch
 /// with no task and a read of the server's changes (S90), which speak for
 /// no one. One line each:
 /// `<call> ok`, or `<call> <kind>: <message>` for a refusal.
@@ -143,6 +143,7 @@ Future<void> main(List<String> args) async {
       () => client.devices.register(DevicePlatform.android, 'phone-s269'),
     );
     await call('pairing.code', () => client.pairing.code());
+    await call('machine.restart', () => client.machine.restart());
     await call(
       'agents.launch with no task',
       () => client.agents.launch(
@@ -190,6 +191,7 @@ const spoken = [
   'notes.postIssue',
   'devices.register',
   'pairing.code',
+  'machine.restart',
 ];
 
 /// Only the app speaks for the owner (SPEC §20, Only the app speaks for

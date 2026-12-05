@@ -8,7 +8,7 @@ import 'package:serverpod/src/server/command_line_args.dart'
 import 'package:test/test.dart';
 
 import '../support/server_process.dart'
-    show ShellStart, compiledServer, startToShell;
+    show ShellStart, appCarrying, startToShell;
 import '../support/scratch_files.dart';
 
 /// The server the Mac app carries, as its LaunchAgent starts it (S308;
@@ -44,21 +44,15 @@ void main() {
 
       setUpAll(() async {
         directory = await newScratch('carried-server');
-        final build = '$directory/Ruddr.app/Contents/Resources/server';
-        final compiled = File(await compiledServer()).parent.parent.path;
-        await Directory(build).create(recursive: true);
-        final copied = await Process.run('cp', [
-          '-R',
-          compiled,
-          '$build/bundle',
-        ]);
-        if (copied.exitCode != 0) throw StateError('${copied.stderr}');
         config = await File('config/production.yaml').readAsString();
-        await writeFiles(build, {
-          'config/production.yaml': config,
-          'config/changes.json': changesOf('b1'),
-        });
-        server = '$build/bundle/bin/main';
+        final carried = await appCarrying(
+          directory,
+          files: {
+            'config/production.yaml': config,
+            'config/changes.json': changesOf('b1'),
+          },
+        );
+        server = '$carried/bundle/bin/main';
       });
 
       group(

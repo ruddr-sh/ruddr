@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import '../hc/support/waits.dart';
 import 'executables.dart' show writeExecutable;
+import 'scratch_files.dart';
 
 /// The server the tests run as a process: one executable compiled from the
 /// current sources by `tool/test_server.sh`, reused by every test until the
@@ -34,6 +35,24 @@ Future<String> _build(String target) async {
     throw StateError('Building $target for the tests failed:\n${built.stderr}');
   }
   return (built.stdout as String).trim();
+}
+
+/// The Mac app in [directory], `Ruddr.app`, carrying the server compiled
+/// from the sources ([compiledServer]) in its `Contents/Resources/server`,
+/// as carry_server.sh puts the bundle there, with [files] beside the
+/// server's program, by their path in that folder. Returns that folder:
+/// its program is `bundle/bin/main` in it.
+Future<String> appCarrying(
+  String directory, {
+  required Map<String, String> files,
+}) async {
+  final carried = '$directory/Ruddr.app/Contents/Resources/server';
+  final compiled = File(await compiledServer()).parent.parent.path;
+  await Directory(carried).create(recursive: true);
+  final copied = await Process.run('cp', ['-R', compiled, '$carried/bundle']);
+  if (copied.exitCode != 0) throw StateError('${copied.stderr}');
+  await writeFiles(carried, files);
+  return carried;
 }
 
 /// A TCP socket a process listens on.

@@ -40,6 +40,19 @@ class MachineEndpoint extends Endpoint {
         }
       });
 
+  /// Restarts the server from the Mac app's binary, as an app newer than
+  /// the server it carries asks once as it starts (S309; AppRestart), for
+  /// the owner alone: the server the app carries stops as a planned stop
+  /// does, [watch] telling it's restarting, and its LaunchAgent starts it
+  /// again from the app's binary. Returns whether it restarts: any other
+  /// server, whose binary isn't the app's, keeps running.
+  ///
+  /// Throws [AgentException] `unauthorized` for an agent's process.
+  Future<bool> restart(Session session) => RuddrServices.ownerVoice.speak(
+    session,
+    () async => RuddrServices.appRestart?.ask() ?? false,
+  );
+
   /// Where the disk goes, by project (S144): the last reading, first, with
   /// a walk at once when there's none or it's over ten minutes old, as
   /// when Disk opens; then each new reading.

@@ -2489,6 +2489,13 @@ class FakeApi implements ServerApi {
     if (coreStartFailure case final failure?) throw failure;
   }
 
+  /// `machine.restart()`, with the token it carried: it restarts.
+  @override
+  Future<bool> restart() async {
+    calls.add(['restart', pairedToken]);
+    return true;
+  }
+
   @override
   Future<void> startLoop() async => calls.add(['startLoop']);
 

@@ -118,6 +118,7 @@ files:
 machine:
   - watch:
   - startCore:
+  - restart:
   - watchDisk:
   - measureDisk:
   - startLoop:

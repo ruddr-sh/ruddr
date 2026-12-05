@@ -7,6 +7,8 @@ import '../backend/backend.dart';
 import '../backend/reach.dart';
 import '../model/pairing.dart';
 import '../widgets/buttons.dart';
+import 'carried_server.dart';
+import 'changes_state.dart';
 import 'machine_state.dart';
 import 'on_its_way.dart';
 import 'out_of_reach.dart';
@@ -19,7 +21,9 @@ import 'wsl.dart';
 // Start the WSL, and each step after your click says what it waits for,
 // WSL, the server, then hc's core, a step that fails saying so in its own
 // words, which try again. With the server up and no core answering it, the
-// foot says so once, and starts it on a click.
+// foot says so once, and starts it on a click. A Mac app whose server runs
+// another build than the one it carries asks it once to restart from its
+// own, and says so until it does (S309).
 
 /// A step of the way back, by what it waits for, with its words and how
 /// long it may take (startup.md's timeouts).
@@ -31,7 +35,11 @@ enum StartStep {
   server('Starting the server', Duration(seconds: 60)),
 
   /// hc's core starts, until the server says its core answers.
-  core("Starting hc's core", Duration(seconds: 15));
+  core("Starting hc's core", Duration(seconds: 15)),
+
+  /// The server the Mac app carries restarts from the app's build, until
+  /// it says it runs that one (S309), in the server's time.
+  update('Updating the server', Duration(seconds: 60));
 
   const StartStep(this.words, this.within);
 
@@ -122,6 +130,10 @@ class StartupState extends Notifier<Startup> {
   /// of hc's core; none while no reading came since.
   ({bool? answers})? _readSinceLost;
 
+  /// Whether this start asked the server to restart from the build the app
+  /// carries (S309): once at most.
+  var _updateAsked = false;
+
   @override
   Startup build() {
     ref.onDispose(() => _limit?.cancel());
@@ -137,6 +149,11 @@ class StartupState extends Notifier<Startup> {
         _answers ? _read(value.coreAnswers) : _reached();
       }
     });
+    ref.listen(
+      changesProvider.select((known) => known.serverBuild),
+      (_, _) => _compareBuilds(),
+    );
+    ref.listen(appPairingProvider, (_, _) => _compareBuilds());
     _answers =
         !ref.read(serverReachProvider).lost &&
         ref.read(serverFoundAtStartProvider);
@@ -219,6 +236,41 @@ class StartupState extends Notifier<Startup> {
         _idle();
       case _:
     }
+  }
+
+  /// The server said the build it runs, or this app's pairing moved
+  /// (S309; run-anywhere/p1 A). On a Mac whose app carries another build
+  /// than the server runs, the start asks the server once to restart from
+  /// the app's, and Updating the server… is on its way until the server
+  /// says it runs the app's; a server that won't, or an ask that fails,
+  /// ends it. The ask speaks for you, so it goes once the app is paired,
+  /// with its token: one sent while its claim is under way would be
+  /// refused. Either build unknown asks nothing.
+  void _compareBuilds() {
+    final carried = ref.read(carriedServerBuildProvider) ?? '';
+    final build = ref.read(changesProvider).serverBuild;
+    if (carried.isEmpty || build.isEmpty) return;
+    if (build == carried) {
+      if (state case StartupOnItsWay(step: StartStep.update)) _idle();
+      return;
+    }
+    if (_updateAsked || ref.read(appPairingProvider) != AppPairing.paired) {
+      return;
+    }
+    _updateAsked = true;
+    unawaited(_update(_step(StartStep.update)));
+  }
+
+  /// Asks the server to restart from the app's build; one that won't ends
+  /// the step at once.
+  Future<void> _update(int course) async {
+    var restarts = false;
+    try {
+      restarts = await ref.read(backendProvider).restartServer();
+    } catch (_) {
+      // Not restarting: the server keeps running what it runs.
+    }
+    if (!restarts && ref.mounted && course == _course) _idle();
   }
 
   /// Asks WSL whether it runs, where there's a WSL to ask.

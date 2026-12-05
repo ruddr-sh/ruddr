@@ -7384,6 +7384,23 @@ class FakeBackend implements Backend {
     machine = _machine.copyWith(coreAnswers: true);
   }
 
+  /// How many times the server was asked to restart from the build the
+  /// Mac app carries (S309).
+  var serverRestarts = 0;
+
+  /// Whether the server restarts when asked: as the server the Mac app
+  /// carries, unless set otherwise.
+  var restartsServer = true;
+
+  /// Counts the ask, and answers whether the server restarts. Its return,
+  /// running the app's build, comes when the test gives it ([serverRuns],
+  /// [relist]).
+  @override
+  Future<bool> restartServer() async {
+    serverRestarts++;
+    return restartsServer;
+  }
+
   /// How many times Windows' PowerShell loop was asked to start again, as
   /// ↻ Start again asks.
   var loopStarts = 0;

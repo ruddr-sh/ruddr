@@ -17,6 +17,7 @@ import 'chats/compactions.dart';
 import 'chats/pauses.dart';
 import 'chats/picks.dart';
 import 'decisions/decision_service.dart';
+import 'machine/app_restart.dart';
 import 'machine/core_start.dart';
 import 'machine/disk_service.dart';
 import 'machine/late_start.dart';
@@ -328,6 +329,11 @@ abstract final class RuddrServices {
       _machine ?? (throw StateError('the machine is not watched'));
 
   static set machine(MachineService? machine) => _machine = machine;
+
+  /// The restart a Mac app newer than the server it carries asks for
+  /// (S309); none before `run` sets it up, which a server asked then
+  /// answers as one that doesn't restart.
+  static AppRestart? appRestart;
 
   /// The late start after a boot (S278): the app's `machine.watch` tells it
   /// an app connected. None before `run` set it up, as in a test.

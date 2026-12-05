@@ -1247,6 +1247,14 @@ abstract interface class Backend {
   /// in its words.
   Future<void> startCore();
 
+  /// Asks this machine's server to restart from the build the Mac app
+  /// carries (S309), as an app whose server runs another asks once as it
+  /// starts: the server the app carries stops as a planned stop does, and
+  /// its LaunchAgent starts it again from the app's binary. Returns whether
+  /// it restarts: one the app doesn't carry keeps running. One the server
+  /// refuses is [Refused], in its words.
+  Future<bool> restartServer();
+
   /// Starts the PowerShell loop that reads Windows' figures again once it
   /// stopped (S270; platform.md, *Windows with WSL*), as ↻ Start again
   /// asks: [watchMachine]'s `windowsStopped` goes at once, and Windows'

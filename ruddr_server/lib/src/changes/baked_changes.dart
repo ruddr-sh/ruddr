@@ -1,20 +1,14 @@
-import 'dart:convert';
 import 'dart:io';
+
+import 'package:ruddr_client/baked_changes.dart';
 
 import '../generated/protocol.dart';
 
 /// The server's build and its changes, as its install baked them (S90; the
 /// changelog, design/changelog/index.html): [path], `config/changes.json`
 /// in the server's folder, which `tool/build_bundle.sh` bakes from the
-/// checkout's git at the commit it builds, and `tool/install.sh` installs:
-///
-/// ```json
-/// {"build": "<commit>", "changes": [
-///   {"file": "20261112192552-S88.md", "unit": "S88", "type": "fix",
-///    "text": "Reads …", "commit": "<commit>", "at": "<UTC time>",
-///    "only": null, "version": "0.2.0"}
-/// ]}
-/// ```
+/// checkout's git at the commit it builds, and `tool/install.sh` installs,
+/// read as [bakedChangesIn] reads it.
 ///
 /// `changes` is `tool/changelog.dart bake --for server`'s output as it
 /// prints it, the newest landing first. Read at each call, as the install
@@ -34,17 +28,11 @@ final class BakedChanges {
     final file = File(path);
     if (!await file.exists()) return _none;
     try {
-      final baked = jsonDecode(await file.readAsString());
-      if (baked case {
-        'build': final String build,
-        'changes': final List<dynamic> changes,
-      }) {
-        return ServerChanges(
-          build: build,
-          changes: [for (final change in changes) _changeOf(change)],
-        );
-      }
-      throw const FormatException('no build and changes');
+      final baked = bakedChangesIn(await file.readAsString());
+      return ServerChanges(
+        build: baked.build,
+        changes: [for (final change in baked.changes) _changeOf(change)],
+      );
     } on Object catch (error) {
       _log('could not read $path: $error');
       return _none;

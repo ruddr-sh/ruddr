@@ -781,6 +781,9 @@ abstract interface class ServerApi {
   /// `machine.startCore()` (S232).
   Future<void> startCore();
 
+  /// `machine.restart()` (S309).
+  Future<bool> restart();
+
   /// `machine.startLoop()` (S270).
   Future<void> startLoop();
 
@@ -1856,6 +1859,9 @@ class ClientApi implements ServerApi {
 
   @override
   Future<void> startCore() => client.machine.startCore();
+
+  @override
+  Future<bool> restart() => client.machine.restart();
 
   @override
   Future<void> startLoop() => client.machine.startLoop();

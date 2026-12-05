@@ -60,6 +60,7 @@ import 'src/projects/agent_keeps.dart';
 import 'src/projects/project_renames.dart';
 import 'src/projects/project_service.dart';
 import 'src/loopback.dart';
+import 'src/machine/app_restart.dart';
 import 'src/machine/carried_server.dart';
 import 'src/machine/core_start.dart';
 import 'src/machine/cursor_hooks_left.dart';
@@ -1059,6 +1060,18 @@ Future<Serverpod> run(List<String> args) async {
   // A planned stop says so (S301; startup.md): each machine watch hears
   // the server is restarting before the stop closes the streams.
   pod.beforeShutdown = machine.restarting;
+  // A Mac app newer than the server it carries asks it, once as it starts,
+  // to restart from the app's binary (S309): a planned stop, then an end
+  // its LaunchAgent starts again.
+  RuddrServices.appRestart = AppRestart(
+    carried: carried,
+    stop: () => pod.shutdown(exitProcess: false),
+    exit: (code) async {
+      await stdout.flush();
+      await stderr.flush();
+      exit(code);
+    },
+  );
   await onLoopbackOnly(pod.start);
   await _writePort(thisMachine.dataFolder, pod.server.port);
   // Serverpod's own log tells each call of 100 ms or more, with where its
