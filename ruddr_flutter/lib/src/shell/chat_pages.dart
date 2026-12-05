@@ -650,7 +650,8 @@ class _Picture extends StatelessWidget {
     final pixels = width * MediaQuery.devicePixelRatioOf(context);
     final decoded =
         (pixels / PagePicture.decodeStep).ceil() * PagePicture.decodeStep;
-    final shape = BorderRadius.circular(Radii.control);
+    // A picture alone in the page, a box (look.md, *Corners*).
+    final shape = BorderRadius.circular(Radii.card);
     return SizedBox(
       width: width,
       child: AspectRatio(
@@ -1771,7 +1772,6 @@ class ListedRow extends HookWidget {
       onTap: onTap,
       onHover: (on) => hovered.value = on,
       ground: ground,
-      radius: large ? Radii.card : Radii.control,
       minHeight: large ? 56 : 0,
       child: Stack(
         clipBehavior: Clip.none,

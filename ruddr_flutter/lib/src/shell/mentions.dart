@@ -785,6 +785,13 @@ class MentionList extends StatelessWidget {
   /// How tall it grows at the most before it scrolls.
   static const _tallest = 320.0;
 
+  /// The room around its rows, inside its edge.
+  static const room = 6.0;
+
+  /// Its rows' corners: its own less how far in they stand (look.md,
+  /// *Corners*).
+  static final rowCorner = Radii.inside(Radii.float, room);
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
@@ -792,7 +799,7 @@ class MentionList extends StatelessWidget {
     return Container(
       width: width,
       constraints: const BoxConstraints(maxHeight: _tallest),
-      padding: const EdgeInsets.all(6),
+      padding: const EdgeInsets.all(room),
       decoration: BoxDecoration(
         color: palette.page,
         borderRadius: BorderRadius.circular(Radii.float),
@@ -817,12 +824,14 @@ class MentionList extends StatelessWidget {
               switch (each) {
                 AgentListed(:final found) => MentionRow(
                   found: found,
+                  corner: rowCorner,
                   selected: index == selected,
                   onTap: () => onPick(index),
                   onRest: () => onRest(index),
                 ),
                 final PickListed row => PickRow(
                   row: row,
+                  corner: rowCorner,
                   selected: index == selected,
                   onTap: () => onPick(index),
                   onRest: () => onRest(index),
@@ -843,12 +852,18 @@ class MentionRow extends StatelessWidget {
   const MentionRow({
     super.key,
     required this.found,
+    required this.corner,
     required this.selected,
     required this.onTap,
     required this.onRest,
   });
 
   final Found found;
+
+  /// Its corners: its holder's less how far in it stands (look.md,
+  /// *Corners*).
+  final double corner;
+
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback onRest;
@@ -896,7 +911,7 @@ class MentionRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(
               color: selected ? palette.hover : null,
-              borderRadius: BorderRadius.circular(Radii.control),
+              borderRadius: BorderRadius.circular(corner),
             ),
             child: Row(
               spacing: 10,
@@ -954,12 +969,18 @@ class PickRow extends StatelessWidget {
   const PickRow({
     super.key,
     required this.row,
+    required this.corner,
     required this.selected,
     required this.onTap,
     required this.onRest,
   });
 
   final PickListed row;
+
+  /// Its corners: its list's less how far in it stands (look.md,
+  /// *Corners*).
+  final double corner;
+
   final bool selected;
   final VoidCallback onTap;
   final VoidCallback onRest;
@@ -998,7 +1019,7 @@ class PickRow extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: palette.hoverRaised,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(Radii.control(22)),
       ),
       child: switch (row.glyph) {
         ListGlyph.skill || ListGlyph.command => Text(
@@ -1041,7 +1062,7 @@ class PickRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(
               color: selected ? palette.hover : null,
-              borderRadius: BorderRadius.circular(Radii.control),
+              borderRadius: BorderRadius.circular(corner),
             ),
             child: Row(
               spacing: 10,
@@ -1253,7 +1274,7 @@ Widget _chipPill(
   required List<Widget> children,
 }) {
   final palette = Palette.of(context);
-  final pill = BorderRadius.circular(999);
+  final pill = BorderRadius.circular(Radii.round);
   return Container(
     height: height,
     margin: const EdgeInsets.symmetric(horizontal: 1),

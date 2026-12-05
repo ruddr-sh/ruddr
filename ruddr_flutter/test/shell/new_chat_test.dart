@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/theme/tokens.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
@@ -19,6 +20,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
+import '../support/corners.dart' show cornerIn;
 import 'agent_card_test.dart'
     show agentValue, chooseAgent, openAgents, openRoles;
 import '../support/fixtures.dart';
@@ -636,6 +638,42 @@ void main() {
       expect(menu.left, anchor.left);
       expect(menu.top, greaterThanOrEqualTo(anchor.bottom));
     });
+
+    testWidgets(
+      'when you tap Another folder… in its project menu, '
+      "then within motion.md's limit its field takes the menu's corners less how far in from the menu's edge it stands.",
+      (tester) async {
+        final backend = FakeBackend(chats: ChatState.atRest);
+        await pumpApp(tester, backend: backend, seeds: () => 'as56');
+        await showChat(tester, ChatState.search.id);
+        await tapPlus(tester);
+        await tester.pump(motionLimit);
+        await tester.pump();
+        await tester.tap(chip('Larch'));
+        await tester.pump();
+        await tester.pump(motionLimit);
+
+        await tester.tap(item('Another folder…'));
+        await tester.pump();
+        await tester.pump(motionLimit);
+
+        final palette = Palette.of(tester.element(pathField));
+        final (:corner, :inset) = cornerIn(
+          tester,
+          find.ancestor(
+            of: pathField,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is DecoratedBox &&
+                  widget.decoration is BoxDecoration &&
+                  (widget.decoration as BoxDecoration).color == palette.well,
+            ),
+          ),
+          find.byType(MenuPanel),
+        );
+        expect(corner, Radii.inside(Radii.float, inset));
+      },
+    );
 
     testWidgets('when you tap Another folder… in its project menu, '
         'then the path\'s field starts opening in its place.', (tester) async {

@@ -238,7 +238,7 @@ class _Figures extends ConsumerWidget {
       height: 40,
       decoration: BoxDecoration(
         color: palette.surface,
-        borderRadius: BorderRadius.circular(Radii.card),
+        borderRadius: BorderRadius.circular(Radii.control(40)),
       ),
       // Its halves at its ends, every part the same room from the next,
       // the line between the halves too, or on a phone too narrow for them,

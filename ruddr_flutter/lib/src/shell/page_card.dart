@@ -178,7 +178,7 @@ class PageCardView extends ConsumerWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: palette.surface,
-              borderRadius: BorderRadius.circular(Radii.float),
+              borderRadius: BorderRadius.circular(Radii.card),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -315,15 +315,19 @@ class PageCardQuestion extends StatelessWidget {
   static const _letter = 20.0;
   static const _between = 4.0;
 
+  /// How far in from its card's sides it stands, its corners the card's
+  /// less that (look.md, *Corners*).
+  static const _inCard = 12.0;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      margin: const EdgeInsets.fromLTRB(_inCard, 0, _inCard, 8),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
         color: palette.page,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(Radii.inside(Radii.card, _inCard)),
       ),
       child: Row(
         spacing: 8,
@@ -359,7 +363,9 @@ class PageCardQuestion extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: palette.well,
-                      borderRadius: BorderRadius.circular(Radii.control),
+                      borderRadius: BorderRadius.circular(
+                        Radii.control(_letter),
+                      ),
                     ),
                     child: Text(
                       letter,

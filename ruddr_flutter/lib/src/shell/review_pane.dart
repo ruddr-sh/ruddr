@@ -4543,7 +4543,7 @@ class _BarLens extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 9),
             decoration: BoxDecoration(
               color: on ? palette.hoverRaised : null,
-              borderRadius: BorderRadius.circular(13),
+              borderRadius: BorderRadius.circular(Radii.round),
               border: Border.all(color: palette.line2),
             ),
             child: Row(

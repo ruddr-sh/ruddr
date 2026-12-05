@@ -174,7 +174,10 @@ class _CopyButtonState extends State<CopyButton>
         ],
       ),
     };
-    final corners = BorderRadius.circular(Radii.control);
+    // A control's, by its height: the chip's 24, else its side.
+    final corners = BorderRadius.circular(
+      Radii.control(widget.chip ? 24 : side),
+    );
     Widget button = MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => _hover(true),

@@ -1292,7 +1292,7 @@ class NoteFold extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
                 color: palette.page,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(Radii.control(height)),
                 border: PixelBorder.allOf(context, color: palette.line2),
               ),
               child: DefaultTextStyle.merge(
@@ -2117,7 +2117,7 @@ class _LinesAsTheyWere extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 4),
       decoration: BoxDecoration(
         color: palette.page,
-        borderRadius: BorderRadius.circular(Radii.control),
+        borderRadius: BorderRadius.circular(Radii.card),
         border: Border.all(color: palette.line),
       ),
       child: Column(

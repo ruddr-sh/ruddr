@@ -306,7 +306,7 @@ class _DonutButton extends HookWidget {
                   color: palette.hoverRaised.withValues(
                     alpha: palette.hoverRaised.a * t,
                   ),
-                  borderRadius: BorderRadius.circular(Radii.control),
+                  borderRadius: BorderRadius.circular(Radii.control(24)),
                 ),
                 child: content,
               ),
@@ -663,7 +663,7 @@ class ContextMeter extends StatelessWidget {
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: palette.well,
-                        borderRadius: BorderRadius.circular(3),
+                        borderRadius: BorderRadius.circular(Radii.meterMark),
                         border: PixelBorder.allOf(context, color: palette.line),
                       ),
                     ),
@@ -682,7 +682,7 @@ class ContextMeter extends StatelessWidget {
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           color: filled > mark ? palette.ink2 : palette.ink3,
-                          borderRadius: BorderRadius.circular(3),
+                          borderRadius: BorderRadius.circular(Radii.meterMark),
                         ),
                       ),
                     ),
@@ -695,7 +695,7 @@ class ContextMeter extends StatelessWidget {
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: palette.ink,
-                        borderRadius: BorderRadius.circular(1),
+                        borderRadius: BorderRadius.circular(Radii.round),
                       ),
                     ),
                   ),

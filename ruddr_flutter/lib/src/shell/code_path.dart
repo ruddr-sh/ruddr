@@ -221,7 +221,7 @@ class _Hovered extends HookWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 5),
                   decoration: BoxDecoration(
                     color: palette.hover.withValues(alpha: palette.hover.a * t),
-                    borderRadius: BorderRadius.circular(5),
+                    borderRadius: BorderRadius.circular(Radii.control(24)),
                   ),
                   alignment: Alignment.centerLeft,
                   child: child,
@@ -307,7 +307,10 @@ class _SymbolMarkPainter extends CustomPainter {
     if (type) {
       canvas
         ..drawRRect(
-          RRect.fromRectAndRadius(box.deflate(.75), const Radius.circular(3)),
+          RRect.fromRectAndRadius(
+            box.deflate(.75),
+            const Radius.circular(Radii.typeMark),
+          ),
           paint,
         )
         ..drawLine(

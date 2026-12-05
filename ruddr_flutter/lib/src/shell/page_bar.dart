@@ -923,7 +923,9 @@ class _BarButtonState extends State<_BarButton> {
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
                   color: Color.lerp(ground, hover, t),
-                  borderRadius: BorderRadius.circular(Radii.control),
+                  borderRadius: BorderRadius.circular(
+                    Radii.control(widget.height),
+                  ),
                 ),
                 child: row,
               ),
@@ -963,7 +965,7 @@ class _BarButtonState extends State<_BarButton> {
                             : widget.on
                             ? palette.page
                             : palette.hoverRaised,
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(Radii.round),
                       ),
                       style: TextStyle(
                         fontSize: 10.5,

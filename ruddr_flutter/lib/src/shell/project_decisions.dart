@@ -892,7 +892,7 @@ class _MoreRow extends HookWidget {
           alignment: Alignment.centerLeft,
           decoration: BoxDecoration(
             color: palette.hover.withValues(alpha: palette.hover.a * t),
-            borderRadius: BorderRadius.circular(Radii.control),
+            borderRadius: BorderRadius.circular(Radii.control(28)),
           ),
           child: Text(
             words,
@@ -1355,9 +1355,8 @@ class _DecisionRow extends HookConsumerWidget {
               vertical: twoLines ? 6 : 0,
             ),
             alignment: Alignment.centerLeft,
-            decoration: BoxDecoration(
+            decoration: ControlDecoration(
               color: palette.hover.withValues(alpha: palette.hover.a * t),
-              borderRadius: BorderRadius.circular(Radii.control),
             ),
             child: content,
           ),

@@ -84,10 +84,14 @@ class _HeaderChipState extends State<HeaderChip> {
                           color: palette.hover.withValues(
                             alpha: palette.hover.a * t,
                           ),
-                          borderRadius: BorderRadius.circular(Radii.control),
+                          borderRadius: BorderRadius.circular(
+                            Radii.control(small ? 24 : 28),
+                          ),
                         ),
                         foregroundDecoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(Radii.control),
+                          borderRadius: BorderRadius.circular(
+                            Radii.control(small ? 24 : 28),
+                          ),
                           border: PixelBorder.allOf(
                             context,
                             color: palette.line2,
@@ -106,7 +110,7 @@ class _HeaderChipState extends State<HeaderChip> {
                             palette.hoverRaised,
                             t,
                           ),
-                          borderRadius: BorderRadius.circular(999),
+                          borderRadius: BorderRadius.circular(Radii.round),
                         ),
                         child: row,
                       ),
@@ -250,11 +254,18 @@ class Tabs<T> extends StatelessWidget {
   /// How tall tabs of [height] stand in their well.
   static double inWell(double height) => height + 2 * _gap;
 
-  /// The room between tiles, and around them in their well, and their
-  /// well's and their own corners.
+  /// The room between tiles, and around them in their well, a box in the
+  /// page (look.md, *Corners*).
   static const _tileGap = 3.0;
-  static const _tilesRadius = 12.0;
-  static const tileRadius = 9.0;
+
+  /// A tile's corners, inside its well: the well's less the room around
+  /// it ([Radii.inside]).
+  static const tileRadius = Radii.card - _tileGap;
+
+  /// A tab's corners, [height] tall, inside its well, a control as tall as
+  /// it stands ([inWell]): the well's less the room around it.
+  static double tabRadius(double height) =>
+      Radii.inside(Radii.control(inWell(height)), _gap);
 
   @override
   Widget build(BuildContext context) {
@@ -271,7 +282,7 @@ class Tabs<T> extends StatelessWidget {
         padding: const EdgeInsets.all(_tileGap),
         decoration: BoxDecoration(
           color: palette.well,
-          borderRadius: BorderRadius.circular(_tilesRadius),
+          borderRadius: BorderRadius.circular(Radii.card),
         ),
         child: LayoutBuilder(
           builder: (context, room) {
@@ -289,7 +300,7 @@ class Tabs<T> extends StatelessWidget {
                     top: 0,
                     bottom: 0,
                     width: width,
-                    child: const TabMark(tile: true),
+                    child: const TabMark(corner: tileRadius, tile: true),
                   ),
                 IntrinsicHeight(
                   child: Row(
@@ -314,7 +325,7 @@ class Tabs<T> extends StatelessWidget {
       padding: const EdgeInsets.all(_gap),
       decoration: BoxDecoration(
         color: palette.well,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(Radii.control(inWell(height))),
       ),
       child: fill
           ? LayoutBuilder(
@@ -350,7 +361,7 @@ class Tabs<T> extends StatelessWidget {
                           top: 0,
                           bottom: 0,
                           width: width,
-                          child: const TabMark(),
+                          child: TabMark(corner: tabRadius(height)),
                         ),
                       Row(
                         spacing: _gap,
@@ -402,7 +413,8 @@ class Tabs<T> extends StatelessWidget {
                     color: palette.hoverRaised.withValues(
                       alpha: palette.hoverRaised.a * t,
                     ),
-                    borderRadius: BorderRadius.circular(Radii.control),
+                    // As built, as A222 takes the compact tab out.
+                    borderRadius: BorderRadius.circular(Radii.control(28)),
                   ),
                   child: Text.rich(
                     TextSpan(
@@ -507,7 +519,9 @@ class Tabs<T> extends StatelessWidget {
                   decoration: raised
                       ? BoxDecoration(
                           color: palette.page.withValues(alpha: t),
-                          borderRadius: BorderRadius.circular(Radii.control),
+                          borderRadius: BorderRadius.circular(
+                            tabRadius(height),
+                          ),
                           // The raise fades in with the ground under it.
                           boxShadow: [
                             for (final shadow in Shadows.raised(brightness))
@@ -548,11 +562,12 @@ class Tabs<T> extends StatelessWidget {
 }
 
 /// The raised ground under a filling row's chosen tab ([Tabs.fill]), which
-/// slides to the next one chosen; a [tile]'s rounder, with a line round it
-/// ([Tabs.tileOf]).
+/// slides to the next one chosen, in a tab's [corner]; a [tile]'s with a
+/// line round it ([Tabs.tileOf]).
 class TabMark extends StatelessWidget {
-  const TabMark({super.key, this.tile = false});
+  const TabMark({super.key, required this.corner, this.tile = false});
 
+  final double corner;
   final bool tile;
 
   @override
@@ -561,9 +576,7 @@ class TabMark extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: palette.page,
-        borderRadius: BorderRadius.circular(
-          tile ? Tabs.tileRadius : Radii.control,
-        ),
+        borderRadius: BorderRadius.circular(corner),
         boxShadow: [
           ...Shadows.raised(Theme.of(context).brightness),
           if (tile) BoxShadow(color: palette.line, spreadRadius: 1),

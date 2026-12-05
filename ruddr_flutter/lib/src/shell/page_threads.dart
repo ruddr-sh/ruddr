@@ -896,9 +896,8 @@ class _ListRow extends HookWidget {
               on: hovered.value,
               builder: (context, t, row) => Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-                decoration: BoxDecoration(
+                decoration: ControlDecoration(
                   color: palette.hover.withValues(alpha: palette.hover.a * t),
-                  borderRadius: BorderRadius.circular(Radii.control),
                 ),
                 child: row,
               ),

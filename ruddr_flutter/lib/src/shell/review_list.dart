@@ -1485,11 +1485,10 @@ class _Row extends HookWidget {
           padding: sub == null
               ? const EdgeInsets.symmetric(horizontal: 8)
               : const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          decoration: BoxDecoration(
+          decoration: ControlDecoration(
             color: selected
                 ? palette.hoverRaised
                 : palette.hover.withValues(alpha: palette.hover.a * t),
-            borderRadius: BorderRadius.circular(Radii.control),
           ),
           child: Row(
             crossAxisAlignment: sub == null

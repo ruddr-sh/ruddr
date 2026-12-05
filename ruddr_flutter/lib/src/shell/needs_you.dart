@@ -597,9 +597,8 @@ class NeedRow extends HookConsumerWidget {
             on: hovered.value,
             builder: (context, t, row) => Container(
               padding: sizes.rowPadding,
-              decoration: BoxDecoration(
-                color: ground.withValues(alpha: ground.a * t),
-                borderRadius: BorderRadius.circular(sizes.rowRadius),
+              decoration: sizes.rowDecoration(
+                ground.withValues(alpha: ground.a * t),
               ),
               child: row,
             ),
@@ -722,6 +721,10 @@ class NeedCard extends HookConsumerWidget {
   /// How wide it is (the page's `.qpop`).
   static const width = 360.0;
 
+  /// How far in from its sides its rows stand, their corners its own less
+  /// that (look.md, *Corners*).
+  static const side = 8.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
@@ -799,7 +802,7 @@ class NeedCard extends HookConsumerWidget {
 
     return Container(
       width: width,
-      padding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
+      padding: const EdgeInsets.fromLTRB(side, 10, side, 8),
       decoration: BoxDecoration(
         color: palette.page,
         borderRadius: BorderRadius.circular(Radii.float),
@@ -904,15 +907,18 @@ class _CardRow extends HookWidget {
   final VoidCallback onOpen;
   final Widget child;
   final bool under;
+
+  /// Its corners, its card's less how far in it stands (look.md,
+  /// *Corners*), its left ones square [under] a page's line.
+  static final _corner = Radius.circular(
+    Radii.inside(Radii.float, NeedCard.side),
+  );
   final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final hovered = useState(false);
-    final radius = under
-        ? const BorderRadius.horizontal(right: Radius.circular(Radii.control))
-        : BorderRadius.circular(Radii.control);
     return Padding(
       padding: EdgeInsets.only(left: under ? 18 : 0),
       child: MouseRegion(
@@ -930,7 +936,9 @@ class _CardRow extends HookWidget {
                 color: palette.hoverRaised.withValues(
                   alpha: palette.hoverRaised.a * t,
                 ),
-                borderRadius: radius,
+                borderRadius: under
+                    ? BorderRadius.horizontal(right: _corner)
+                    : BorderRadius.all(_corner),
                 border: under
                     ? PixelBorder.of(
                         context,

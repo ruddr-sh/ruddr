@@ -400,8 +400,10 @@ class AnyColourPanel extends HookWidget {
       children: [
         Listener(
           onPointerUp: letGo,
+          // A box inside its panel, 12 in from its side: the panel's
+          // corner less that (look.md, *Corners*).
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(Radii.control),
+            borderRadius: BorderRadius.circular(Radii.inside(Radii.float, 12)),
             child: SizedBox(
               height: _area,
               child: ColorPickerArea(
@@ -425,10 +427,10 @@ class AnyColourPanel extends HookWidget {
           alignment: Alignment.centerLeft,
           decoration: BoxDecoration(
             color: palette.well,
-            borderRadius: BorderRadius.circular(Radii.control),
+            borderRadius: BorderRadius.circular(Radii.control(28)),
           ),
           foregroundDecoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(Radii.control),
+            borderRadius: BorderRadius.circular(Radii.control(28)),
             border: Border.all(color: palette.line),
           ),
           child: Material(

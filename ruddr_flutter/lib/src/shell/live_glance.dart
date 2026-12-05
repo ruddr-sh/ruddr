@@ -490,7 +490,7 @@ class _GlanceEdge extends CustomPainter {
             width: 36,
             height: 3,
           ),
-          const Radius.circular(2),
+          const Radius.circular(Radii.round),
         ),
         Paint()..color = grip.withValues(alpha: grip.a * .6),
       );

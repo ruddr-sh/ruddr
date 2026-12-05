@@ -410,6 +410,13 @@ class HistoryRow extends HookWidget {
   final BorderRadius? radius;
   final VoidCallback? onTap;
 
+  /// Its ground in [color]: a row's, a control's, its corners its height's;
+  /// in the corners [radius] gives, as a card's part.
+  BoxDecoration _groundIn(Color color) => switch (radius) {
+    final radius? => BoxDecoration(color: color, borderRadius: radius),
+    null => ControlDecoration(color: color),
+  };
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
@@ -418,13 +425,11 @@ class HistoryRow extends HookWidget {
     final row = StateFade(
       on: onTap != null && (hovered.value || selected),
       builder: (context, t, _) => DecoratedBox(
-        decoration: BoxDecoration(
-          color:
-              ground ??
+        decoration: _groundIn(
+          ground ??
               (selected
                   ? palette.hoverRaised
                   : palette.hover.withValues(alpha: palette.hover.a * t)),
-          borderRadius: radius ?? BorderRadius.circular(Radii.control),
         ),
         child: CustomPaint(
           // A row with no mark, the open commit's detail, carries the line
@@ -486,10 +491,7 @@ class _KindTag extends StatelessWidget {
     final palette = Palette.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-      decoration: BoxDecoration(
-        color: palette.hoverRaised,
-        borderRadius: BorderRadius.circular(4),
-      ),
+      decoration: ControlDecoration(color: palette.hoverRaised),
       child: Text(
         type,
         style: TextStyle(
@@ -515,10 +517,7 @@ class _UnitChip extends StatelessWidget {
     final palette = Palette.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-      decoration: BoxDecoration(
-        color: palette.accentSoft,
-        borderRadius: BorderRadius.circular(4),
-      ),
+      decoration: ControlDecoration(color: palette.accentSoft),
       child: Text(
         unit,
         style: TextStyle(
@@ -631,6 +630,7 @@ class HistoryListHead extends HookWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final hovered = useState(false);
+    final height = FormFactor.of(context) == FormFactor.phone ? 40.0 : 30.0;
     return ListButton(
       hovered: hovered,
       label: 'History',
@@ -638,11 +638,11 @@ class HistoryListHead extends HookWidget {
       child: StateFade(
         on: hovered.value,
         builder: (context, t, _) => Container(
-          height: FormFactor.of(context) == FormFactor.phone ? 40 : 30,
+          height: height,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             color: palette.hover.withValues(alpha: palette.hover.a * t),
-            borderRadius: BorderRadius.circular(Radii.control),
+            borderRadius: BorderRadius.circular(Radii.control(height)),
           ),
           child: Row(
             spacing: 8,
@@ -731,6 +731,7 @@ class _Radio extends HookWidget {
     final palette = Palette.of(context);
     final hovered = useState(false);
     final count = this.count;
+    final height = FormFactor.of(context) == FormFactor.phone ? 40.0 : 32.0;
     return Semantics(
       inMutuallyExclusiveGroup: true,
       checked: on,
@@ -742,13 +743,13 @@ class _Radio extends HookWidget {
         child: StateFade(
           on: hovered.value || on,
           builder: (context, t, _) => Container(
-            height: FormFactor.of(context) == FormFactor.phone ? 40 : 32,
+            height: height,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
               color: on
                   ? palette.hoverRaised
                   : palette.hover.withValues(alpha: palette.hover.a * t),
-              borderRadius: BorderRadius.circular(Radii.control),
+              borderRadius: BorderRadius.circular(Radii.control(height)),
             ),
             child: Row(
               spacing: 10,
@@ -1352,7 +1353,9 @@ class ReviewHistory extends HookConsumerWidget {
                   label: 'Diff of ${file.path}',
                   ground: palette.surface,
                   radius: at == panels.length - 1
-                      ? const BorderRadius.vertical(bottom: Radius.circular(10))
+                      ? const BorderRadius.vertical(
+                          bottom: Radius.circular(Radii.card),
+                        )
                       : BorderRadius.zero,
                   child: HistoryDiff(
                     review: review,
@@ -1569,7 +1572,7 @@ class _PageCommit extends StatelessWidget {
       selected: opened,
       ground: opened ? palette.surface : null,
       radius: opened
-          ? const BorderRadius.vertical(top: Radius.circular(10))
+          ? const BorderRadius.vertical(top: Radius.circular(Radii.card))
           : null,
       onTap: onTap,
       trailing: _Count(mark: mark, left: left, big: true),
@@ -1755,7 +1758,7 @@ class HistoryCommitDetail extends StatelessWidget {
           'in detail',
       ground: palette.surface,
       radius: foot
-          ? const BorderRadius.vertical(bottom: Radius.circular(10))
+          ? const BorderRadius.vertical(bottom: Radius.circular(Radii.card))
           : BorderRadius.zero,
       child: LayoutBuilder(
         builder: (context, room) {

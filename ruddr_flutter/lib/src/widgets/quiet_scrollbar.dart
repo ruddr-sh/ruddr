@@ -10,6 +10,7 @@ import 'package:flutter/rendering.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/tokens.dart';
 
 // The app's one scrollbar (scroll.md; design page 18): a slim thumb that
 // fades in as you scroll, or point at what scrolls, and out a second after
@@ -913,12 +914,15 @@ class ScrollThumbPainter extends CustomPainter {
           ? Rect.fromLTWH(size.width - across, 0, reached, size.height)
           : Rect.fromLTWH(0, size.height - across, size.width, reached);
       canvas.drawRRect(
-        RRect.fromRectAndRadius(track, const Radius.circular(999)),
+        RRect.fromRectAndRadius(track, const Radius.circular(Radii.round)),
         Paint()..color = ink.withValues(alpha: ink.a * .06 * wide * shown),
       );
     }
     canvas.drawRRect(
-      RRect.fromRectAndRadius(thumbIn(size), const Radius.circular(999)),
+      RRect.fromRectAndRadius(
+        thumbIn(size),
+        const Radius.circular(Radii.round),
+      ),
       Paint()..color = ink.withValues(alpha: ink.a * darkness * shown),
     );
   }
@@ -956,9 +960,8 @@ class ThumbLabel extends StatelessWidget {
       color: palette.page,
     );
     return DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: ControlDecoration(
         color: palette.ink,
-        borderRadius: BorderRadius.circular(7),
         boxShadow: const [
           BoxShadow(
             color: Color(0x1F000000),

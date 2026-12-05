@@ -532,7 +532,7 @@ class _KeyState extends State<_Key> {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: Color.lerp(palette.surface, palette.hoverRaised, t),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(Radii.control(_Key.height)),
               ),
               child: label,
             ),

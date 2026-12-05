@@ -1005,7 +1005,7 @@ class _ListItem extends HookWidget {
                     palette.hoverRaised,
                     t,
                   ),
-                  borderRadius: BorderRadius.circular(Radii.control),
+                  borderRadius: BorderRadius.circular(Radii.control(30)),
                 ),
                 child: child,
               ),
@@ -1329,10 +1329,7 @@ class _RunsOnLine extends HookConsumerWidget {
               onTap: toggle,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                decoration: BoxDecoration(
-                  color: palette.ink,
-                  borderRadius: BorderRadius.circular(6),
-                ),
+                decoration: ControlDecoration(color: palette.ink),
                 child: Text(
                   line,
                   maxLines: 1,
@@ -1451,7 +1448,7 @@ class _InUse extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(4, 0, 9, 0),
             decoration: BoxDecoration(
               color: palette.surface,
-              borderRadius: BorderRadius.circular(13),
+              borderRadius: BorderRadius.circular(Radii.round),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,

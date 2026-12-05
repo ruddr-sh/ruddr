@@ -90,8 +90,9 @@ class DecisionPane extends HookConsumerWidget {
   /// decision's own ground in a shape with rounded corners.
   final bool inset;
 
-  /// The corners of its own ground, [inset].
-  static const insetRadius = 16.0;
+  /// The corners of its own ground, [inset]: a box in the page's
+  /// (look.md, *Corners*).
+  static const insetRadius = Radii.card;
 
   final DecisionId id;
 
@@ -1401,7 +1402,7 @@ class _DecisionPillState extends State<DecisionPill> {
       padding: const EdgeInsets.symmetric(horizontal: 9),
       decoration: BoxDecoration(
         color: ground,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(Radii.round),
         border: ring == null ? null : PixelBorder.allOf(context, color: ring),
       ),
       child: Row(
@@ -1554,10 +1555,7 @@ class _Band extends HookConsumerWidget {
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: ground,
-        borderRadius: BorderRadius.circular(Radii.control),
-      ),
+      decoration: ControlDecoration(color: ground),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
@@ -1667,10 +1665,7 @@ class _PassedBand extends ConsumerWidget {
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: palette.hoverRaised,
-        borderRadius: BorderRadius.circular(Radii.control),
-      ),
+      decoration: ControlDecoration(color: palette.hoverRaised),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
@@ -1884,11 +1879,16 @@ class _Switch<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final brightness = Theme.of(context).brightness;
+    // Its well a control as tall as its tabs and the room around them, each
+    // tab inside it, its corner the well's less that room (look.md,
+    // *Corners*).
+    final tall = large ? 26.0 : 22.0;
+    final well = Radii.control(tall + 2 * 2);
     return Container(
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
         color: palette.well,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(well),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1910,7 +1910,7 @@ class _Switch<T> extends StatelessWidget {
                       builder: (context, t, _) {
                         final icon = glyph?.call(value);
                         return Container(
-                          height: large ? 26 : 22,
+                          height: tall,
                           width: icon == null ? null : (large ? 30 : 24),
                           padding: icon == null
                               ? EdgeInsets.symmetric(horizontal: large ? 9 : 8)
@@ -1918,7 +1918,9 @@ class _Switch<T> extends StatelessWidget {
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             color: palette.page.withValues(alpha: t),
-                            borderRadius: BorderRadius.circular(Radii.control),
+                            borderRadius: BorderRadius.circular(
+                              Radii.inside(well, 2),
+                            ),
                             boxShadow: [
                               for (final shadow in Shadows.raised(brightness))
                                 BoxShadow(
@@ -2116,6 +2118,11 @@ class _OptionState extends State<_Option> {
     );
     // Under its title, in a column across its whole width.
     final indent = EdgeInsets.only(left: column ? 0 : 46);
+    final padding = column
+        ? const EdgeInsets.fromLTRB(16, 14, 16, 16)
+        : const EdgeInsets.fromLTRB(12, 10, 12, 11);
+    // Its card, a box in the page (look.md, *Corners*).
+    final radius = BorderRadius.circular(Radii.card);
     // Its capture folds away in place as the decision settles on another
     // (motion.md).
     final body = GlideColumn(
@@ -2150,6 +2157,9 @@ class _OptionState extends State<_Option> {
               bytes: look.read[capture],
               read: look.view.capturesReading,
               shape: look.shape,
+              // A picture inside its option's card: the card's corner less
+              // the room around it.
+              radius: Radii.inside(Radii.card, padding.left + indent.left),
             ),
           ),
         if (what.isNotEmpty || onThePage)
@@ -2190,10 +2200,6 @@ class _OptionState extends State<_Option> {
           ),
       ],
     );
-    final radius = BorderRadius.circular(column ? Radii.float : Radii.card);
-    final padding = column
-        ? const EdgeInsets.fromLTRB(16, 14, 16, 16)
-        : const EdgeInsets.fromLTRB(12, 10, 12, 11);
     void pick() => onPick?.call(option);
     // A radio button or a checkbox, picked or not, and once settled, the
     // choice made, with what it holds read after it.
@@ -2275,32 +2281,41 @@ class ChoiceMark extends StatelessWidget {
     return StateFade(
       on: picked,
       // On the screen's pixels, its ring as thick as the whole pixels it
-      // covers, as a browser snaps the page's 1.5 px border.
-      builder: (context, t, _) => WholePixelBox(
-        decoration: BoxDecoration(
-          color: several ? Color.lerp(palette.page, fill, t) : palette.page,
-          shape: several ? BoxShape.rectangle : BoxShape.circle,
-          borderRadius: several ? BorderRadius.circular(4) : null,
-          border: PixelBorder.allOf(
-            context,
-            color: Color.lerp(palette.ink4, fill, t)!,
-            width: 1.5,
+      // covers, as a browser snaps the page's 1.5 px border. A checkbox is a
+      // control, its corner its height's (look.md, *Corners*).
+      builder: (context, t, _) => LayoutBuilder(
+        builder: (context, room) => WholePixelBox(
+          decoration: BoxDecoration(
+            color: several ? Color.lerp(palette.page, fill, t) : palette.page,
+            shape: several ? BoxShape.rectangle : BoxShape.circle,
+            borderRadius: several
+                ? BorderRadius.circular(Radii.control(room.maxHeight))
+                : null,
+            border: PixelBorder.allOf(
+              context,
+              color: Color.lerp(palette.ink4, fill, t)!,
+              width: 1.5,
+            ),
           ),
-        ),
-        child: Center(
-          child: several
-              ? Opacity(
-                  opacity: t,
-                  child: Glyph(Glyphs.check, size: 12, color: palette.onAccent),
-                )
-              : Container(
-                  width: 7 * t,
-                  height: 7 * t,
-                  decoration: BoxDecoration(
-                    color: fill,
-                    shape: BoxShape.circle,
+          child: Center(
+            child: several
+                ? Opacity(
+                    opacity: t,
+                    child: Glyph(
+                      Glyphs.check,
+                      size: 12,
+                      color: palette.onAccent,
+                    ),
+                  )
+                : Container(
+                    width: 7 * t,
+                    height: 7 * t,
+                    decoration: BoxDecoration(
+                      color: fill,
+                      shape: BoxShape.circle,
+                    ),
                   ),
-                ),
+          ),
         ),
       ),
     );
@@ -2322,9 +2337,8 @@ class _Changed extends StatelessWidget {
       on: picked,
       builder: (context, on, _) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-        decoration: BoxDecoration(
+        decoration: ControlDecoration(
           color: Color.lerp(palette.hoverRaised, palette.page, on),
-          borderRadius: BorderRadius.circular(3),
         ),
         child: Text(
           'changed',
@@ -2347,7 +2361,7 @@ class _Changed extends StatelessWidget {
 class _PatchFlash extends StatefulWidget {
   const _PatchFlash({
     required this.patched,
-    this.radius = const BorderRadius.all(Radius.circular(4)),
+    this.radius = const BorderRadius.all(Radius.circular(Radii.flashMark)),
     required this.child,
   });
 
@@ -2433,8 +2447,9 @@ class Recommended extends StatelessWidget {
 /// make, [name] null, is an empty well of its siblings' shape that says so.
 /// Another choice, or the capture read again, cross-fades in, every
 /// option's at once (motion.md, *A decision*). Screen readers find it by
-/// its option and the bar's choice, [label]. On the phone its corners are
-/// rounder, [radius] (`.pd-cap .cap`).
+/// its option and the bar's choice, [label]. Its corners are [radius]: a
+/// picture's, alone in the page or inside what holds it (look.md,
+/// *Corners*).
 class CaptureWell extends StatelessWidget {
   const CaptureWell({
     super.key,
@@ -2443,7 +2458,7 @@ class CaptureWell extends StatelessWidget {
     required this.bytes,
     required this.read,
     required this.shape,
-    this.radius = 6,
+    required this.radius,
   });
 
   final String? name;

@@ -159,10 +159,7 @@ class _RailSelection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: rowGround(context),
-      borderRadius: BorderRadius.circular(Sizes.of(context).rowRadius),
-    ),
+    decoration: Sizes.of(context).rowDecoration(rowGround(context)),
   );
 }
 
@@ -224,11 +221,8 @@ class ProjectViewRow extends HookWidget {
                 padding: sizes.viewRowPadding,
                 // The selection's ground is drawn under it; a hovered row
                 // takes its own.
-                decoration: BoxDecoration(
-                  color: selected
-                      ? null
-                      : ground.withValues(alpha: ground.a * t),
-                  borderRadius: BorderRadius.circular(sizes.rowRadius),
+                decoration: sizes.rowDecoration(
+                  selected ? null : ground.withValues(alpha: ground.a * t),
                 ),
                 child: Row(
                   children: [
@@ -435,9 +429,8 @@ class ProjectRow extends HookConsumerWidget {
                 height: sizes.menuRow,
                 padding: sizes.projectRowPadding,
                 // The open one's ground is the selection's, drawn under it.
-                decoration: BoxDecoration(
-                  color: open ? null : ground.withValues(alpha: ground.a * t),
-                  borderRadius: BorderRadius.circular(sizes.rowRadius),
+                decoration: sizes.rowDecoration(
+                  open ? null : ground.withValues(alpha: ground.a * t),
                 ),
                 child: Row(
                   children: [

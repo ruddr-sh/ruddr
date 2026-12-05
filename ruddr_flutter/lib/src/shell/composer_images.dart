@@ -398,12 +398,12 @@ class ImageChip extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(3, 0, 6, 0),
       decoration: BoxDecoration(
         color: palette.page,
-        borderRadius: BorderRadius.circular(Radii.control),
+        borderRadius: BorderRadius.circular(Radii.control(28)),
       ),
       // Its ring inside its edge, as the page's inset shadow, so it takes
       // no room.
       foregroundDecoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(Radii.control),
+        borderRadius: BorderRadius.circular(Radii.control(28)),
         border: PixelBorder.allOf(context, color: palette.line),
       ),
       child: Row(
@@ -420,10 +420,14 @@ class ImageChip extends StatelessWidget {
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
                 color: palette.surface,
-                borderRadius: BorderRadius.circular(3),
+                borderRadius: BorderRadius.circular(
+                  Radii.inside(Radii.control(28), 3),
+                ),
               ),
               foregroundDecoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(3),
+                borderRadius: BorderRadius.circular(
+                  Radii.inside(Radii.control(28), 3),
+                ),
                 border: PixelBorder.allOf(context, color: palette.line),
               ),
               child: Image(

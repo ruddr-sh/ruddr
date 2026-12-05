@@ -41,6 +41,9 @@ class StackedBar extends StatelessWidget {
   /// How tall it is: 6 in a tile, 14 as the big bar, 4 in a row.
   final double height;
 
+  /// How tall a thin bar stands at the most, its ends round.
+  static const _thin = 6.0;
+
   /// The ground the lines between its parts take; the surface's without
   /// one.
   final Color? separator;
@@ -53,7 +56,9 @@ class StackedBar extends StatelessWidget {
       child: CustomPaint(
         painter: _StackedBarPainter(
           parts: parts,
-          radius: math.min(height / 2, 4),
+          // A thin bar's ends round; the big bar's corner its height's, as
+          // a bar's (look.md, *Corners*).
+          radius: height > _thin ? Radii.control(height) : height / 2,
           track: barTrack(palette),
           separator: separator ?? palette.surface,
           colourOf: (group) => groupColour(palette, group),
@@ -80,7 +85,7 @@ class GroupMark extends StatelessWidget {
       child: CustomPaint(
         painter: _StackedBarPainter(
           parts: [BarPart(group, 1)],
-          radius: 2,
+          radius: Radii.partMark,
           track: const Color(0x00000000),
           separator: palette.surface,
           colourOf: (group) => groupColour(palette, group),
@@ -150,7 +155,7 @@ class MachineBigBar extends StatelessWidget {
                             bottom: BorderSide(color: palette.ink4, width: 1.5),
                           ),
                           borderRadius: const BorderRadius.vertical(
-                            bottom: Radius.circular(4),
+                            bottom: Radius.circular(Radii.bracketMark),
                           ),
                         ),
                       ),

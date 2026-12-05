@@ -43,7 +43,7 @@ final cardGround = find.descendant(
         widget is DecoratedBox &&
         widget.decoration is BoxDecoration &&
         (widget.decoration as BoxDecoration).borderRadius ==
-            BorderRadius.circular(Radii.float),
+            BorderRadius.circular(Radii.card),
   ),
 );
 
@@ -240,7 +240,7 @@ void main() {
 
     testWidgets(
       'when you hover a chat row, '
-      'then its ground is the page\'s hover, with the phone\'s row corners, and its avatar is ringed with it.',
+      'then its ground is the page\'s hover, square as the phone\'s rows are, and its avatar is ringed with it.',
       (tester) async {
         await pumpList(tester);
         final row = rowOf('Search · Larch');
@@ -261,7 +261,7 @@ void main() {
                     .decoration!
                 as BoxDecoration;
         expect(ground.color, Palette.light.hover);
-        expect(ground.borderRadius, BorderRadius.circular(phone.rowRadius));
+        expect(ground.borderRadius, isNull);
         expect(
           tester
               .widget<ChatAvatar>(

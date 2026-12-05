@@ -190,7 +190,7 @@ class FootWords extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6),
       decoration: BoxDecoration(
         color: ground,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(Radii.control(22)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

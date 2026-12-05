@@ -573,7 +573,7 @@ class ThreadTalk extends StatelessWidget {
                           ),
                           decoration: BoxDecoration(
                             color: palette.me,
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(Radii.card),
                           ),
                           // As wide as your words are, as your messages'
                           // are.

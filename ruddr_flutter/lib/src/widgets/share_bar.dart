@@ -3,6 +3,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/tokens.dart';
 import 'whole_pixels.dart';
 
 /// What moved a bar's reading to where it stands (A135's ruling): your own
@@ -122,7 +123,7 @@ class _ShareBarState extends State<ShareBar>
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final shape = BorderRadius.circular(3);
+    final shape = BorderRadius.circular(Radii.round);
     return SizedBox(
       height: widget.height,
       child: Stack(

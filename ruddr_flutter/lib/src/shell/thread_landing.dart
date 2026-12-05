@@ -7,6 +7,7 @@ import '../model/page.dart';
 import '../model/thread.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/tokens.dart';
 import 'decisions_state.dart';
 import 'open_chat.dart';
 import 'open_item.dart';
@@ -136,9 +137,10 @@ class CardRing extends StatelessWidget {
   /// What the ring itself is known by, apart from the card it rings.
   static const ring = ValueKey('card ring');
 
-  /// How far outside the card it stands, and its corners (`.cring`).
+  /// How far outside the card it stands, and its corners, the card's and
+  /// that (`.cring`; look.md, *Corners*).
   static const _out = 5.0;
-  static const _corners = 16.0;
+  static final _corners = Radii.around(Radii.card, _out);
 
   @override
   Widget build(BuildContext context) {

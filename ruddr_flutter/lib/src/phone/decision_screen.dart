@@ -616,10 +616,7 @@ class _AnswerBand extends StatelessWidget {
     final palette = Palette.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: palette.hoverRaised,
-        borderRadius: BorderRadius.circular(Radii.control),
-      ),
+      decoration: ControlDecoration(color: palette.hoverRaised),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
@@ -698,7 +695,7 @@ class _OptionBrief extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
                 color: palette.surface,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(Radii.card),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -860,7 +857,8 @@ class _OptionPage extends StatelessWidget {
               bytes: read[capture],
               read: view.capturesReading,
               shape: shape,
-              radius: 12,
+              // A picture alone in the page, a box (look.md, *Corners*).
+              radius: Radii.card,
             ),
           ),
           LayoutId(
@@ -1325,7 +1323,9 @@ class AnswerSheet extends HookConsumerWidget {
         ),
         decoration: BoxDecoration(
           color: palette.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(Radii.sheet),
+          ),
           boxShadow: Shadows.float(Theme.of(context).brightness),
         ),
         // What you picked and your note scroll when the sheet has less room
@@ -1480,9 +1480,8 @@ class _SettledBand extends StatelessWidget {
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
+      decoration: ControlDecoration(
         color: withdrawn ? palette.hoverRaised : palette.positiveSoft,
-        borderRadius: BorderRadius.circular(Radii.control),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,

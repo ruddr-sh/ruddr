@@ -244,10 +244,7 @@ class _IssueField extends StatelessWidget {
       textField: true,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: palette.well,
-          borderRadius: BorderRadius.circular(Radii.control),
-        ),
+        decoration: ControlDecoration(color: palette.well),
         child: Material(
           type: MaterialType.transparency,
           child: TextField(

@@ -408,7 +408,7 @@ class _TimelineGoesOnState extends State<TimelineGoesOn> {
                           alpha: palette.hoverRaised.a * t,
                         )
                       : null,
-                  borderRadius: BorderRadius.circular(Radii.control),
+                  borderRadius: BorderRadius.circular(Radii.control(height)),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -795,7 +795,7 @@ class _NameButtonState extends State<_NameButton> {
                 color: palette.hoverRaised.withValues(
                   alpha: palette.hoverRaised.a * t,
                 ),
-                borderRadius: BorderRadius.circular(Radii.control),
+                borderRadius: BorderRadius.circular(Radii.control(28)),
               ),
               child: child,
             ),

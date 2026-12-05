@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../theme/tokens.dart';
+
 // What a line of code shows of the cursor that reads it (A152; review.md,
 // *Round 4*: a cursor that reads, its symbol's places boxed, its writes
 // darker; brackets by depth, the pair around the cursor boxed, the guide of
@@ -279,7 +281,7 @@ class RenderCodeMarks extends RenderProxyBox {
       for (final box in _boxesOf(paragraph, run.start, run.end)) {
         final rect = RRect.fromRectAndRadius(
           box.toRect().shift(at),
-          const Radius.circular(2),
+          const Radius.circular(Radii.runMark),
         );
         canvas
           ..drawRRect(rect, Paint()..color = run.fill)
@@ -336,7 +338,8 @@ class RenderCodeMarks extends RenderProxyBox {
         canvas.drawRRect(
           RRect.fromRectAndRadius(
             Rect.fromLTWH(at.dx + x - 1, at.dy, 2, textHeight),
-            const Radius.circular(1),
+            // A thin bar's ends, round.
+            const Radius.circular(Radii.round),
           ),
           Paint()..color = _caret,
         );

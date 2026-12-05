@@ -763,13 +763,11 @@ class FoundRow extends HookConsumerWidget {
               horizontal: phone ? 4 : 10,
               vertical: 6,
             ),
-            decoration: BoxDecoration(
+            decoration: ControlDecoration(
               color: palette.hover.withValues(alpha: palette.hover.a * t),
-              borderRadius: BorderRadius.circular(Radii.control),
             ),
             foregroundDecoration: target
-                ? BoxDecoration(
-                    borderRadius: BorderRadius.circular(Radii.control),
+                ? ControlDecoration(
                     border: Border.all(color: palette.accent, width: 1.5),
                   )
                 : null,
@@ -1017,9 +1015,8 @@ class _Lifted extends StatelessWidget {
     final palette = Palette.of(context);
     return Container(
       padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
-      decoration: BoxDecoration(
+      decoration: ControlDecoration(
         color: palette.surface,
-        borderRadius: BorderRadius.circular(Radii.control),
         border: PixelBorder.allOf(context, color: palette.line),
         boxShadow: Shadows.float(Theme.of(context).brightness),
       ),

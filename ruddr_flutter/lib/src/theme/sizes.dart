@@ -14,7 +14,7 @@ class Sizes {
     required this.rowName,
     required this.rowText,
     required this.rowPadding,
-    required this.rowRadius,
+    required this.roundRows,
     required this.rowSpacing,
     required this.rowsGap,
     required this.rowsOnPage,
@@ -46,7 +46,7 @@ class Sizes {
     rowName: FontSizes.m,
     rowText: FontSizes.s,
     rowPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-    rowRadius: Radii.control,
+    roundRows: true,
     rowSpacing: 10,
     rowsGap: 2,
     rowsOnPage: false,
@@ -78,7 +78,7 @@ class Sizes {
     rowName: 15,
     rowText: 13.5,
     rowPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-    rowRadius: 0,
+    roundRows: false,
     rowSpacing: 12,
     rowsGap: 0,
     rowsOnPage: true,
@@ -121,8 +121,15 @@ class Sizes {
   /// The room around a list row's content.
   final EdgeInsets rowPadding;
 
-  /// The corners of a list row's ground, as it is hovered or chosen.
-  final double rowRadius;
+  /// Whether a list row's ground, as it is hovered or chosen, takes a
+  /// control's corners, its height's (look.md, *Corners*): on the desktop;
+  /// on the phone it runs square from edge to edge.
+  final bool roundRows;
+
+  /// A list row's ground in [color], as it is hovered or chosen, its
+  /// corners as [roundRows] has them.
+  BoxDecoration rowDecoration(Color? color) =>
+      roundRows ? ControlDecoration(color: color) : BoxDecoration(color: color);
 
   /// The room between a list row's columns: its avatar, its words and its
   /// time.

@@ -9,6 +9,23 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart';
 /// are round, its corners half its height.
 typedef ButtonFace = ({Color? ground, Color? words, bool round});
 
+/// The corner of the one [Button] at [button], or inside it, over the
+/// height it's drawn at.
+double cornerShareOf(WidgetTester tester, Finder button) {
+  final face = find.descendant(
+    of: find.descendant(
+      of: button,
+      matching: find.byType(Button),
+      matchRoot: true,
+    ),
+    matching: find.byType(DecoratedBox),
+  );
+  final decoration =
+      tester.widget<DecoratedBox>(face.first).decoration as BoxDecoration;
+  final corner = (decoration.borderRadius! as BorderRadius).topLeft.x;
+  return corner / tester.getSize(face.first).height;
+}
+
 /// How the one [Button] at [button], or inside it, is drawn.
 ButtonFace faceOf(WidgetTester tester, Finder button) {
   final at = find.descendant(
@@ -68,10 +85,11 @@ Palette paletteOf(WidgetTester tester, Finder finder) =>
     Palette.of(tester.element(finder));
 
 /// How [palette] draws what you do on your own time: on the ink, its words
-/// in the page's ground, with round ends, as Send (shell.md, *What you do
-/// on your own time is ink*).
+/// in the page's ground, as Send (shell.md, *What you do on your own time
+/// is ink*), its corners a control's, as every look's (look.md,
+/// *Buttons*).
 ButtonFace inkFace(Palette palette) =>
-    (ground: palette.ink, words: palette.page, round: true);
+    (ground: palette.ink, words: palette.page, round: false);
 
 /// How [palette] draws what answers what waits on you: on the accent, its
 /// words in the ink drawn on it, its corners a control's.

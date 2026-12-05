@@ -519,10 +519,7 @@ class _Diff extends StatelessWidget {
     final title = made.title;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(Radii.control),
-      ),
+      decoration: ControlDecoration(color: palette.surface),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 4,

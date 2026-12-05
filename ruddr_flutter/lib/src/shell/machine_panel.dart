@@ -1633,11 +1633,10 @@ class _LineRow extends HookWidget {
                 child: StateFade(
                   on: lit,
                   builder: (context, t, _) => DecoratedBox(
-                    decoration: BoxDecoration(
+                    decoration: ControlDecoration(
                       color: palette.hoverRaised.withValues(
                         alpha: palette.hoverRaised.a * t,
                       ),
-                      borderRadius: BorderRadius.circular(Radii.control),
                     ),
                   ),
                 ),
@@ -1695,7 +1694,7 @@ class _ProjectSquare extends StatelessWidget {
     height: size,
     decoration: BoxDecoration(
       color: colour,
-      borderRadius: BorderRadius.circular(3),
+      borderRadius: BorderRadius.circular(Radii.projectMark),
     ),
   );
 }

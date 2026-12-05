@@ -7,6 +7,7 @@ import '../shell/list_groups.dart' show ListSection;
 import '../shell/live_pages.dart';
 import '../shell/web_page_pane.dart';
 import '../theme/palette.dart';
+import '../theme/tokens.dart';
 import '../widgets/count_pill.dart';
 import '../widgets/popover.dart';
 import '../widgets/over_keyboard.dart';
@@ -151,7 +152,7 @@ class LiveOpenPages extends ConsumerWidget {
                   across: _ring,
                   side: 6,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(7),
+                    borderRadius: BorderRadius.circular(Radii.control(_ring)),
                     border: Border.all(color: palette.ink2, width: 1.5),
                   ),
                   style: TextStyle(

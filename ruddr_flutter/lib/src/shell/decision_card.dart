@@ -295,7 +295,7 @@ class DecisionCardView extends ConsumerWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: palette.surface,
-            borderRadius: BorderRadius.circular(Radii.float),
+            borderRadius: BorderRadius.circular(Radii.card),
           ),
           // Settled, all but its question and its foot fold away, as
           // its foot cross-fades into what the settle says, each drawn
@@ -440,9 +440,8 @@ class _CardOption extends StatelessWidget {
     return Container(
       constraints: const BoxConstraints(minHeight: 32),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      decoration: BoxDecoration(
+      decoration: ControlDecoration(
         color: palette.page,
-        borderRadius: BorderRadius.circular(Radii.control),
         border: answer ?? false
             ? PixelBorder.allOf(context, color: palette.line2)
             : null,
@@ -456,7 +455,7 @@ class _CardOption extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: palette.surface,
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: BorderRadius.circular(Radii.control(20)),
             ),
             child: Text(
               option.id,

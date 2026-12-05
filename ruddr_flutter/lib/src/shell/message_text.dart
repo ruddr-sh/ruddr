@@ -1143,7 +1143,8 @@ class _MessageTextState extends ConsumerState<MessageText>
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
             color: palette.surface,
-            borderRadius: BorderRadius.circular(8),
+            // A table, a box in the page (look.md, *Corners*).
+            borderRadius: BorderRadius.circular(Radii.card),
           ),
           child: table,
         );
@@ -1225,7 +1226,7 @@ class _MessageTextState extends ConsumerState<MessageText>
       codeblockPadding: const EdgeInsets.fromLTRB(9, 7, 35, 7),
       codeblockDecoration: BoxDecoration(
         color: _codeGround(palette),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(Radii.card),
         border: PixelBorder.allOf(
           context,
           color: palette.line,

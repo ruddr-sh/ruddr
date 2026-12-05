@@ -253,7 +253,7 @@ class _RemoveLink extends StatelessWidget {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: palette.hoverRaised,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(Radii.control(26)),
                 ),
                 child: Glyph(Glyphs.x, size: 12, color: palette.ink2),
               ),

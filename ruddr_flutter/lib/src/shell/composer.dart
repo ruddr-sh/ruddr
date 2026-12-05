@@ -262,7 +262,7 @@ class BoxLook {
   /// edge, as you write in it too (the owner, 2026-11-14).
   static const chat = BoxLook(
     padding: EdgeInsets.fromLTRB(13, 9, 10, 9),
-    radius: 14,
+    radius: Radii.card,
     fontSize: 14,
     lines: 10,
     rows: true,
@@ -275,7 +275,7 @@ class BoxLook {
   /// `.fld`): its edge drawn while it holds words, and Send's arrow then.
   static const card = BoxLook(
     padding: EdgeInsets.fromLTRB(11, 5, 5, 5),
-    radius: 8,
+    radius: Radii.ofHeight * 32,
     least: 32,
     fontSize: 13,
     lines: 6,
@@ -286,7 +286,7 @@ class BoxLook {
   /// A decision's, at its foot (the decisions page's `.dfield`).
   static const decision = BoxLook(
     padding: EdgeInsets.fromLTRB(8, 4, 4, 4),
-    radius: 10,
+    radius: Radii.ofHeight * 36,
     least: 36,
     fontSize: FontSizes.m,
     lines: 6,
@@ -297,7 +297,7 @@ class BoxLook {
   /// `.phone input.dinp`).
   static const phone = BoxLook(
     padding: EdgeInsets.fromLTRB(14, 6, 4, 6),
-    radius: 22,
+    radius: Radii.ofHeight * 44,
     least: 44,
     fontSize: FontSizes.l,
     lines: 6,
@@ -325,7 +325,7 @@ class BoxLook {
   /// to the chat's most lines.
   static const quickNote = BoxLook(
     padding: EdgeInsets.fromLTRB(11, 9, 11, 9),
-    radius: Radii.control,
+    radius: Radii.card,
     least: 76,
     fontSize: 14,
     lines: 10,

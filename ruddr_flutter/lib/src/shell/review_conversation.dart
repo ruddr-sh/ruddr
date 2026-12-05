@@ -350,7 +350,7 @@ class _Tag extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
       decoration: BoxDecoration(
         color: palette.hoverRaised,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(Radii.round),
       ),
       child: Text(label, style: TextStyle(fontSize: 11, color: palette.ink2)),
     );
@@ -384,10 +384,7 @@ class ThreadLink extends StatelessWidget {
     final line = Container(
       margin: const EdgeInsets.only(top: 4),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(8),
-      ),
+      decoration: ControlDecoration(color: palette.surface),
       child: Row(
         spacing: 8,
         children: [
@@ -589,9 +586,8 @@ class DraftChip extends StatelessWidget {
     final palette = Palette.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
+      decoration: ControlDecoration(
         color: palette.accent.withValues(alpha: .26),
-        borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
         'DRAFT',

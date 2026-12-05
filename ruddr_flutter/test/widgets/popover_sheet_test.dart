@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart' show openRunsOn;
+import '../support/corners.dart' show cornerIn;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
@@ -130,7 +131,7 @@ void main() {
 
     testWidgets(
       'when you open its project chip, '
-      'then its menu is drawn on the surface with the top corners of what floats, a square foot and no outline, as a sheet is.',
+      "then its menu is drawn on the surface with the top corners of the phone's sheets, a square foot and no outline, as a sheet is.",
       (tester) async {
         setPhoneDrawingSize(tester);
         await pumpNewChat(tester);
@@ -143,7 +144,7 @@ void main() {
         final decoration = ground.decoration! as BoxDecoration;
         expect(
           decoration.borderRadius,
-          const BorderRadius.vertical(top: Radius.circular(Radii.float)),
+          const BorderRadius.vertical(top: Radius.circular(Radii.sheet)),
         );
         expect(decoration.color, Palette.light.surface);
         expect(decoration.border, isNull);
@@ -332,6 +333,36 @@ void main() {
         isTrue,
       );
     });
+
+    testWidgets(
+      'when you choose Another folder… in its project menu, '
+      "then its field takes the sheet's corners less how far in from the sheet's edge it stands.",
+      (tester) async {
+        setPhoneDrawingSize(tester);
+        await pumpNewChat(tester);
+        await openMenu(tester, 'Larch');
+
+        await tester.tap(item('Another folder…'));
+        await tester.pump();
+        await tester.pump(motionLimit);
+
+        final palette = Palette.of(tester.element(pathField));
+        final (:corner, :inset) = cornerIn(
+          tester,
+          find.ancestor(
+            of: pathField,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is DecoratedBox &&
+                  widget.decoration is BoxDecoration &&
+                  (widget.decoration as BoxDecoration).color == palette.well,
+            ),
+          ),
+          menu,
+        );
+        expect(corner, Radii.inside(Radii.sheet, inset));
+      },
+    );
 
     testWidgets(
       'when you open its project menu, focus a typed path and dismiss it, '

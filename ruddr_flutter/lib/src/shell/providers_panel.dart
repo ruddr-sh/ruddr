@@ -583,11 +583,10 @@ class _Window extends HookWidget {
               child: StateFade(
                 on: hovered.value,
                 builder: (context, t, _) => DecoratedBox(
-                  decoration: BoxDecoration(
+                  decoration: ControlDecoration(
                     color: palette.hoverRaised.withValues(
                       alpha: palette.hoverRaised.a * t,
                     ),
-                    borderRadius: BorderRadius.circular(Radii.control),
                   ),
                 ),
               ),
@@ -1055,7 +1054,7 @@ class AddSubscription extends HookConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             color: palette.page,
-            borderRadius: BorderRadius.circular(Radii.control),
+            borderRadius: BorderRadius.circular(Radii.control(_field)),
             border: Border.all(color: palette.line2),
           ),
           child: Row(

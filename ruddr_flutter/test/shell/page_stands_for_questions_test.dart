@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart' show Size;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/app.dart';
@@ -10,9 +10,11 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_card.dart';
 import 'package:ruddr_flutter/src/shell/pages_state.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
+import 'package:ruddr_flutter/src/theme/tokens.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import '../support/app.dart';
+import '../support/corners.dart' show cornerIn;
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart' show foldShown, wordsIn;
 import 'page_question_options_test.dart' show drawnBackend;
@@ -743,6 +745,40 @@ void main() {
         tester.getTopLeft(inView(find.text('Decisions page P10'))).dx,
       );
       expect(tester.hasRunningAnimations, isFalse);
+    },
+  );
+
+  testWidgets(
+    'Given Design pages holding the decisions page, P9 the one question waiting on you on it, '
+    "when the chat shows the page's card, "
+    "then P9's line takes the card's corners less how far in from the card's edge it stands.",
+    (tester) async {
+      await startWithPage(
+        tester,
+        PagesPage.backend(questions: [PagesPage.p9]),
+        FakePageWeb(),
+      );
+
+      final (:corner, :inset) = cornerIn(
+        tester,
+        find
+            .descendant(
+              of: onPageCard(find.byType(PageCardQuestion)),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+        find.descendant(
+          of: find.byType(PageCardView),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is DecoratedBox &&
+                widget.decoration is BoxDecoration &&
+                (widget.decoration as BoxDecoration).borderRadius ==
+                    BorderRadius.circular(Radii.card),
+          ),
+        ),
+      );
+      expect(corner, Radii.inside(Radii.card, inset));
     },
   );
 }

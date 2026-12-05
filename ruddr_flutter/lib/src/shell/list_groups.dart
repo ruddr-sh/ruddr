@@ -156,7 +156,7 @@ class GroupRow extends HookWidget {
           padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
             color: palette.hover.withValues(alpha: palette.hover.a * t),
-            borderRadius: BorderRadius.circular(Radii.control),
+            borderRadius: BorderRadius.circular(Radii.control(28)),
           ),
           child: Row(
             children: [
@@ -303,7 +303,8 @@ class FoldingSection extends HookWidget {
 /// until the pointer rests on it, then the hover's, as a small change of
 /// state, telling [onHover] as the pointer comes and goes; a click on it
 /// opens what it lists. One given its [ground] keeps it at rest, as the page on
-/// screen in the phone's sheet, in corners [radius] round.
+/// screen in the phone's sheet. It's a control, its corners its height's
+/// (look.md, *Corners*).
 class ListRowGround extends HookWidget {
   const ListRowGround({
     super.key,
@@ -311,7 +312,6 @@ class ListRowGround extends HookWidget {
     required this.onTap,
     this.onHover,
     this.ground,
-    this.radius = Radii.control,
     this.minHeight = 0,
     required this.child,
   });
@@ -320,7 +320,6 @@ class ListRowGround extends HookWidget {
   final VoidCallback onTap;
   final ValueChanged<bool>? onHover;
   final Color? ground;
-  final double radius;
 
   /// How tall it is at the least.
   final double minHeight;
@@ -353,11 +352,10 @@ class ListRowGround extends HookWidget {
                 constraints: BoxConstraints(minHeight: minHeight),
                 alignment: minHeight > 0 ? Alignment.centerLeft : null,
                 padding: padding,
-                decoration: BoxDecoration(
+                decoration: ControlDecoration(
                   color:
                       ground ??
                       palette.hover.withValues(alpha: palette.hover.a * t),
-                  borderRadius: BorderRadius.circular(radius),
                 ),
                 child: row,
               ),

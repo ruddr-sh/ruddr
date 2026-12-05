@@ -53,13 +53,12 @@ class HeadLink extends HookWidget {
                 child: StateFade(
                   on: hovered.value,
                   builder: (context, t, _) => DecoratedBox(
-                    decoration: BoxDecoration(
+                    decoration: ControlDecoration(
                       color: Color.lerp(
                         palette.hoverRaised.withValues(alpha: 0),
                         palette.hoverRaised,
                         t,
                       ),
-                      borderRadius: BorderRadius.circular(Radii.control),
                     ),
                   ),
                 ),

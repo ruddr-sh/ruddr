@@ -3,14 +3,18 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
+import 'package:ruddr_flutter/src/shell/needs_you.dart' show NeedCard;
+import 'package:ruddr_flutter/src/theme/tokens.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
+import '../support/corners.dart' show cornerIn;
 import '../support/fixtures.dart';
 import '../support/focus.dart';
 import '../support/motion.dart';
+import 'forward_test.dart' show restOnSearch;
 
 /// The chat's row with a line that reads [line]: its name and project, or
 /// what it says under them, as the newest thing that needs you there.
@@ -391,4 +395,50 @@ void main() {
     expect(shownOf(tester, 'Search'), greaterThanOrEqualTo(full));
     expect(tester.hasRunningAnimations, isFalse);
   });
+
+  testWidgets(
+    "Given Search's agent stopped on the desktop, "
+    'when the pointer rests on its row, '
+    "then its card's Stopped row takes the card's corners less how far in from the card's edge it stands.",
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: FakeBackend(
+          chats: [
+            stopped(TeamState.search, AgentStop.error, ChatState.drawnAt),
+          ],
+        ),
+      );
+
+      await restOnSearch(tester);
+
+      final card = find.byType(NeedCard);
+      final (:corner, :inset) = cornerIn(
+        tester,
+        find
+            .ancestor(
+              of: find.descendant(
+                of: card,
+                matching: find.textContaining('Stopped'),
+              ),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+        find
+            .descendant(
+              of: card,
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is DecoratedBox &&
+                    widget.decoration is BoxDecoration &&
+                    (widget.decoration as BoxDecoration).borderRadius ==
+                        BorderRadius.circular(Radii.float),
+              ),
+            )
+            .first,
+      );
+      expect(corner, Radii.inside(Radii.float, inset));
+    },
+  );
 }

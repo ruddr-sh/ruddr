@@ -2166,7 +2166,7 @@ class _BubbleViewState extends State<BubbleView> {
     final chat? => ThreadFromRing(
       chat: chat,
       items: _shown,
-      corners: yours ? _yourCorners : BorderRadius.circular(Radii.control),
+      corners: yours ? _yourCorners : BorderRadius.circular(Radii.card),
       child: drawn,
     ),
     null => drawn,
@@ -2466,8 +2466,9 @@ class ThreadNote extends ConsumerWidget {
     final chat = this.chat;
     return MessageFrame(
       text: [for (final block in bubble.blocks) _textOf(block)].join('\n\n'),
-      // Yours has no bubble for a tap's mark to ring but its words' box.
-      ring: bubble.yours ? BorderRadius.circular(Radii.control) : null,
+      // Yours has no bubble for a tap's mark to ring but its words' box, a
+      // box in the page.
+      ring: bubble.yours ? BorderRadius.circular(Radii.card) : null,
       actions: actions,
       copyGround: Palette.of(context).page,
       child: BubbleView(
@@ -2506,13 +2507,13 @@ class ThreadNote extends ConsumerWidget {
   }
 }
 
-/// Your bubble's corners, its tail at the foot of your side (app.css's
-/// `.msg.me .bubble`).
+/// Your bubble's corners, a box in the page's, its tail at the foot of your
+/// side (app.css's `.msg.me .bubble`).
 const _yourCorners = BorderRadius.only(
-  topLeft: Radius.circular(14),
-  topRight: Radius.circular(14),
-  bottomLeft: Radius.circular(14),
-  bottomRight: Radius.circular(4),
+  topLeft: Radius.circular(Radii.card),
+  topRight: Radius.circular(Radii.card),
+  bottomLeft: Radius.circular(Radii.card),
+  bottomRight: Radius.circular(Radii.tail),
 );
 
 /// Its child at its own width, and a height that moves from [from] to the

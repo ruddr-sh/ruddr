@@ -446,12 +446,10 @@ class NameField extends StatelessWidget {
         padding: ringed
             ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
             : const EdgeInsets.symmetric(horizontal: 6),
-        decoration: BoxDecoration(
+        decoration: ControlDecoration(
           color: ringed ? palette.page : palette.well,
-          borderRadius: BorderRadius.circular(Radii.control),
         ),
-        foregroundDecoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(Radii.control),
+        foregroundDecoration: ControlDecoration(
           border: ringed
               ? Border.all(color: palette.accent, width: 1.5)
               : PixelBorder.allOf(context, color: palette.line),

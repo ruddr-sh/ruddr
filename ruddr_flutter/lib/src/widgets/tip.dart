@@ -125,9 +125,8 @@ class Tip extends ConsumerWidget {
         color: palette.page,
       ),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
+      decoration: ControlDecoration(
         color: palette.ink,
-        borderRadius: BorderRadius.circular(Radii.control),
         boxShadow: palette.shadow2,
       ),
       excludeFromSemantics: excludeFromSemantics,

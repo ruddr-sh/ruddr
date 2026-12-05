@@ -14,8 +14,9 @@ import '../support/buttons.dart';
 import '../support/templates.dart' show buttonSaying;
 import '../support/motion.dart';
 
-// A148: what you do on your own time is ink with round ends, as Send
-// (review-code/p4 A; shell.md, *What you do on your own time is ink*).
+// A148: what you do on your own time is ink, as Send (review-code/p4 A;
+// shell.md, *What you do on your own time is ink*); its corners a
+// control's, its round ends gone (buttons/p1 A; A221).
 
 /// [children] side by side on [theme]'s page, in the app's provider scope,
 /// where their tips read whether it runs on the phone.
@@ -49,7 +50,7 @@ void main() {
   testWidgets(
     'Given Save, an ink button, in the light theme, '
     'when it is drawn, '
-    "then it stands on the ink with round ends, its words in the page's ground.",
+    "then it stands on the ink, its words in the page's ground, its ends not round.",
     (tester) async {
       await tester.pumpWidget(
         onPage(AppTheme.light, [
@@ -64,7 +65,7 @@ void main() {
   testWidgets(
     'Given Save, an ink button, in the dark theme, '
     'when it is drawn, '
-    "then it stands on the ink with round ends, its words in the page's ground.",
+    "then it stands on the ink, its words in the page's ground, its ends not round.",
     (tester) async {
       await tester.pumpWidget(
         onPage(AppTheme.dark, [
@@ -78,7 +79,7 @@ void main() {
 
   testWidgets('Given Save, an ink button, small, in the light theme, '
       'when it is drawn, '
-      'then its ends are round still.', (tester) async {
+      'then its ends are not round.', (tester) async {
     await tester.pumpWidget(
       onPage(AppTheme.light, [
         Button(
@@ -90,7 +91,7 @@ void main() {
       ]),
     );
 
-    expect(faceOf(tester, buttonSaying('Save')).round, isTrue);
+    expect(faceOf(tester, buttonSaying('Save')).round, isFalse);
   });
 
   testWidgets(

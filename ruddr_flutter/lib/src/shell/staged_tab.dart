@@ -49,9 +49,6 @@ class StagedTab extends HookConsumerWidget {
 
   static const _fromEnd = 24.0;
 
-  /// How round its top corners are, and its corners flowing into the box.
-  static const _round = 9.0;
-
   /// How far past its end the list stands, to page 22's (`.stg`, 8 px from
   /// the box's end).
   static const _listPast = _fromEnd - 8;
@@ -80,7 +77,12 @@ class StagedTab extends HookConsumerWidget {
           onTap: () => notifier.bringBack(chat),
           onLongPress: phone ? toggle : null,
           child: CustomPaint(
-            painter: _TabGround(color: palette.well, round: _round),
+            // A tab: its top corners, and those flowing into the box, its
+            // height's (look.md, *Corners*).
+            painter: _TabGround(
+              color: palette.well,
+              round: Radii.control(height),
+            ),
             child: Container(
               height: height + under,
               padding: EdgeInsets.fromLTRB(
@@ -342,11 +344,10 @@ class _StagedRow extends HookConsumerWidget {
             padding: phone
                 ? const EdgeInsets.symmetric(horizontal: 6, vertical: 10)
                 : const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-            decoration: BoxDecoration(
+            decoration: ControlDecoration(
               color: palette.hoverRaised.withValues(
                 alpha: palette.hoverRaised.a * t,
               ),
-              borderRadius: BorderRadius.circular(8),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,

@@ -1206,9 +1206,8 @@ class PathTip extends StatelessWidget {
       textStyle: pathStyle,
       padding: EdgeInsets.fromLTRB(10, 7, 10, copies ? 7 - _gap : 7),
       constraints: const BoxConstraints(maxWidth: _width),
-      decoration: BoxDecoration(
+      decoration: ControlDecoration(
         color: palette.ink,
-        borderRadius: BorderRadius.circular(7),
         boxShadow: palette.shadow2,
       ),
       child: child,
@@ -1247,9 +1246,8 @@ class InfoLineGround extends StatelessWidget {
             right: -_past.right,
             bottom: -_past.bottom,
             child: DecoratedBox(
-              decoration: BoxDecoration(
+              decoration: ControlDecoration(
                 color: hover.withValues(alpha: hover.a * t),
-                borderRadius: BorderRadius.circular(5),
               ),
             ),
           ),

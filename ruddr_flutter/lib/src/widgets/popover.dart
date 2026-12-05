@@ -1603,9 +1603,21 @@ class MenuPanel extends StatelessWidget {
   /// How thick its line is.
   static const _line = 1.0;
 
+  /// The room around its items, inside its line, so that they stand 6 in
+  /// from its edge (page 59, section 4).
+  static const _room = 5.0;
+
   /// The room between the sheet's sides and its items, whose own padding
   /// takes their words the rest of [SheetSizes.side] in.
   static const _sheetInset = 8.0;
+
+  /// The corners of what stands among its items, in the phone's [sheet]
+  /// or the desktop's menu, [further] in than they do, as a field: its own
+  /// less how far in from its edge that stands (look.md, *Corners*). Its
+  /// items' own are 6 in its 12, or 8 in the phone's sheet's 16.
+  static double cornerOf({required bool sheet, double further = 0}) => sheet
+      ? Radii.inside(Radii.sheet, _sheetInset + further)
+      : Radii.inside(Radii.float, _room + _line + further);
 
   /// How far a part that isn't an item stands its words in from the
   /// panel's room, so that they line up with its items': as an item's
@@ -1660,11 +1672,11 @@ class MenuPanel extends StatelessWidget {
               _sheetInset,
               SheetSizes.overBar + MediaQuery.paddingOf(context).bottom,
             )
-          : const EdgeInsets.all(4),
+          : const EdgeInsets.all(_room),
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: sheet != null
-            ? const BorderRadius.vertical(top: Radius.circular(Radii.float))
+            ? const BorderRadius.vertical(top: Radius.circular(Radii.sheet))
             : BorderRadius.circular(Radii.float),
         // In the phone's sheet, raised on its shadow alone, as every sheet is
         // (page 21's `.sh`), its words [SheetSizes.side] from its edge.
@@ -1839,7 +1851,7 @@ class PopPanel extends StatelessWidget {
       decoration: BoxDecoration(
         color: palette.surface,
         borderRadius: sheet != null
-            ? const BorderRadius.vertical(top: Radius.circular(Radii.float))
+            ? const BorderRadius.vertical(top: Radius.circular(Radii.sheet))
             : BorderRadius.circular(Radii.float),
         // In the phone's sheet, raised on its shadow alone (page 21's `.sh`).
         border: sheet != null
@@ -1894,6 +1906,21 @@ class SheetPanel extends StatelessWidget {
 
   final Widget child;
 
+  /// How thick its line is on the desktop.
+  static const _line = 1.0;
+
+  /// The corners of a row of a panel [padding]ed so, standing at its
+  /// room's edge, in [context]'s sheet or on the desktop: its own less how
+  /// far in the row stands, past its line and [padding], or the phone's
+  /// [phoneSides] (look.md, *Corners*).
+  static double rowCorner(
+    BuildContext context, {
+    required EdgeInsets padding,
+    double phoneSides = SheetSizes.side,
+  }) => _Sheet.of(context) != null
+      ? Radii.inside(Radii.sheet, phoneSides)
+      : Radii.inside(Radii.float, _line + padding.left);
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
@@ -1913,11 +1940,11 @@ class SheetPanel extends StatelessWidget {
         decoration: BoxDecoration(
           color: palette.surface,
           borderRadius: phone
-              ? const BorderRadius.vertical(top: Radius.circular(16))
+              ? const BorderRadius.vertical(top: Radius.circular(Radii.sheet))
               : BorderRadius.circular(Radii.float),
           border: phone
               ? null
-              : PixelBorder.allOf(context, color: palette.line, width: 1),
+              : PixelBorder.allOf(context, color: palette.line, width: _line),
           boxShadow: palette.shadow2,
         ),
         child: phone
@@ -2108,7 +2135,9 @@ class _MenuItemState extends State<MenuItem> {
                     : palette.hoverRaised.withValues(
                         alpha: palette.hoverRaised.a * (widget.chosen ? 1 : t),
                       ),
-                borderRadius: BorderRadius.circular(Radii.control),
+                borderRadius: BorderRadius.circular(
+                  MenuPanel.cornerOf(sheet: sheet),
+                ),
               ),
               child: row,
             ),
@@ -2220,7 +2249,7 @@ class SheetGrab extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: Palette.of(context).line2,
-          borderRadius: BorderRadius.circular(2),
+          borderRadius: BorderRadius.circular(Radii.round),
         ),
         child: const SizedBox(width: 36, height: 4),
       ),

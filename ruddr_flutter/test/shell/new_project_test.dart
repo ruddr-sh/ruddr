@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/shell/project_colour.dart';
 import 'package:ruddr_flutter/src/shell/projects_rail.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/theme/tokens.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/beam.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -22,6 +23,7 @@ import 'package:ruddr_flutter/src/widgets/popover.dart';
 import '../support/app.dart';
 import '../support/avatars.dart';
 import '../support/chat_menu.dart';
+import '../support/corners.dart' show cornerIn;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/new_project_fixtures.dart';
@@ -582,6 +584,41 @@ void main() {
           paths: '~/Codes/sketches, ~/Codes/skills-demo, ~/Codes/skyline',
           highlighted: '~/Codes/sketches',
         ));
+      },
+    );
+
+    testWidgets(
+      'when you type ~/Codes/sk in Another folder…, '
+      "then the highlighted ~/Codes/sketches takes its list's corners less how far in from the list's edge it stands.",
+      (tester) async {
+        await showAgentsPage(tester, backend);
+        await openNewProject(tester);
+
+        await typePath(tester, '~/Codes/sk');
+
+        final sketches = find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics &&
+              widget.properties.selected == true &&
+              widget.properties.label == '~/Codes/sketches',
+        );
+        final (:corner, :inset) = cornerIn(
+          tester,
+          find.descendant(of: sketches, matching: find.byType(DecoratedBox)),
+          find
+              .ancestor(
+                of: sketches,
+                matching: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is DecoratedBox &&
+                      widget.decoration is BoxDecoration &&
+                      (widget.decoration as BoxDecoration).borderRadius ==
+                          BorderRadius.circular(Radii.card),
+                ),
+              )
+              .first,
+        );
+        expect(corner, Radii.inside(Radii.card, inset));
       },
     );
 

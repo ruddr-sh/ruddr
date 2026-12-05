@@ -10,6 +10,7 @@ import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/tokens.dart';
 import '../widgets/coming_picture.dart';
 import '../widgets/whole_pixels.dart';
 import 'image_marks.dart';
@@ -178,7 +179,9 @@ class MessageShot extends StatelessWidget {
   /// The drawing's box.
   static const size = Size(160, 80);
 
-  static const _radius = 6.0;
+  /// Its corners: a picture's inside your bubble or a note, 12 in from
+  /// their side, their corner less that (look.md, *Corners*), so square.
+  static final _radius = Radii.inside(Radii.card, 12);
 
   /// How far its marker stands in from its top left corner.
   static const _inset = 5.0;

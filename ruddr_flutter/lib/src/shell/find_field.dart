@@ -207,7 +207,7 @@ class FindField extends HookWidget {
                 ),
                 decoration: BoxDecoration(
                   color: palette.well,
-                  borderRadius: BorderRadius.circular(Radii.control),
+                  borderRadius: BorderRadius.circular(Radii.control(30)),
                 ),
                 child: LayoutBuilder(
                   builder: (context, room) => _parts(

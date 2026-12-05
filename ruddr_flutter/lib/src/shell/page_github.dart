@@ -187,7 +187,9 @@ class GitHubThreadFold extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
                 color: palette.page,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(
+                  Radii.control(NoteFold.height),
+                ),
                 border: PixelBorder.allOf(context, color: palette.line2),
               ),
               child: DefaultTextStyle.merge(
@@ -393,10 +395,7 @@ class GitHubTag extends StatelessWidget {
     final palette = Palette.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: palette.hoverRaised,
-        borderRadius: BorderRadius.circular(5),
-      ),
+      decoration: ControlDecoration(color: palette.hoverRaised),
       child: Text(
         'GitHub',
         style: TextStyle(
@@ -612,7 +611,7 @@ class ThreadDraft extends ConsumerWidget {
             palette.accent.withValues(alpha: .07),
             palette.page,
           ),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(Radii.card),
           border: Border.all(color: palette.accent.withValues(alpha: .70)),
         ),
         child: Column(
@@ -715,7 +714,7 @@ class DraftCommentChip extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 9),
                 decoration: BoxDecoration(
                   color: drafted ? palette.hoverRaised : null,
-                  borderRadius: BorderRadius.circular(13),
+                  borderRadius: BorderRadius.circular(Radii.round),
                   border: drafted
                       ? null
                       : PixelBorder.allOf(context, color: palette.line2),

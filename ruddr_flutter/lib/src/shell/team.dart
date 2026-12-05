@@ -532,7 +532,7 @@ class _TeamButtonState extends State<TeamButton> {
                       t,
                     ),
                     borderRadius: BorderRadius.circular(
-                      widget.doors ? 16 : Radii.control,
+                      widget.doors ? Radii.float : Radii.control(28),
                     ),
                   ),
                   child: Center(
@@ -832,8 +832,9 @@ class StripRow extends HookConsumerWidget {
             builder: (context, t, _) {
               final ring = Color.lerp(ground, palette.hoverRaised, t)!;
               // In the phone's team sheet, a sheet's row (L128).
+              final height = sheet ? SheetSizes.row : 30.0;
               return Container(
-                height: sheet ? SheetSizes.row : 30,
+                height: height,
                 padding: EdgeInsets.symmetric(
                   horizontal: MenuPanel.wordsInset(context),
                 ),
@@ -841,7 +842,7 @@ class StripRow extends HookConsumerWidget {
                   color: palette.hoverRaised.withValues(
                     alpha: palette.hoverRaised.a * t,
                   ),
-                  borderRadius: BorderRadius.circular(Radii.control),
+                  borderRadius: BorderRadius.circular(Radii.control(height)),
                 ),
                 child: DefaultTextStyle.merge(
                   style: TextStyle(
@@ -1435,7 +1436,7 @@ class StatusWord extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: _inset),
       decoration: BoxDecoration(
         color: ground,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(Radii.control(18)),
         border: _outlined(look) ? _outline(context, palette.line2) : null,
       ),
       child: Row(

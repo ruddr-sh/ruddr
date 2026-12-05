@@ -514,7 +514,7 @@ class _Pills extends StatelessWidget {
               height: 24,
               padding: const EdgeInsets.fromLTRB(8, 0, 10, 0),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(Radii.round),
                 border: Border.all(color: palette.line2),
               ),
               child: Row(
@@ -882,9 +882,8 @@ class StateRow extends HookConsumerWidget {
               child: StateFade(
                 on: (hovered.value && !phone) || open,
                 builder: (context, t, child) => DecoratedBox(
-                  decoration: BoxDecoration(
+                  decoration: ControlDecoration(
                     color: palette.hover.withValues(alpha: palette.hover.a * t),
-                    borderRadius: BorderRadius.circular(Radii.control),
                   ),
                   child: child,
                 ),
@@ -961,7 +960,8 @@ class _Ack extends HookWidget {
                       color: palette.hoverRaised.withValues(
                         alpha: palette.hoverRaised.a * t,
                       ),
-                      borderRadius: BorderRadius.circular(6),
+                      // A control, as tall as it stands (22).
+                      borderRadius: BorderRadius.circular(Radii.control(22)),
                     ),
                     child: Center(
                       child: Glyph(
@@ -1353,7 +1353,7 @@ class _Entry extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
               color: yours ? palette.me : palette.surface,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(Radii.card),
             ),
             child: DefaultTextStyle.merge(
               style: TextStyle(

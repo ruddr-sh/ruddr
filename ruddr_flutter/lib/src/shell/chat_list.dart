@@ -739,12 +739,7 @@ class RowSelection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sizes = Sizes.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: rowGround(context),
-        borderRadius: BorderRadius.circular(sizes.rowRadius),
-      ),
-    );
+    return DecoratedBox(decoration: sizes.rowDecoration(rowGround(context)));
   }
 }
 
@@ -1137,9 +1132,8 @@ class ChatRow extends HookConsumerWidget {
                 on: grounded,
                 builder: (context, t, row) => Container(
                   padding: sizes.rowPadding,
-                  decoration: BoxDecoration(
-                    color: ground.withValues(alpha: ground.a * t),
-                    borderRadius: BorderRadius.circular(sizes.rowRadius),
+                  decoration: sizes.rowDecoration(
+                    ground.withValues(alpha: ground.a * t),
                   ),
                   child: row,
                 ),

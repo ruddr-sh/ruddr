@@ -404,7 +404,7 @@ class _PageSheetState extends State<PageSheet>
                                         color: palette.surface,
                                         borderRadius:
                                             const BorderRadius.vertical(
-                                              top: Radius.circular(16),
+                                              top: Radius.circular(Radii.sheet),
                                             ),
                                         boxShadow: palette.shadow2,
                                       ),
@@ -874,7 +874,9 @@ class _StepButton extends HookWidget {
                               palette.accentSoft,
                               t,
                             ),
-                      borderRadius: BorderRadius.circular(Radii.control),
+                      borderRadius: BorderRadius.circular(
+                        Radii.control(small ? 24 : _navHeight),
+                      ),
                     ),
                     child: glyph,
                   ),

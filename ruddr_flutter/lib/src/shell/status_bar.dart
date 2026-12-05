@@ -575,7 +575,7 @@ class _Item extends HookWidget {
                     color: palette.hoverRaised.withValues(
                       alpha: palette.hoverRaised.a * t,
                     ),
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: BorderRadius.circular(Radii.control(22)),
                   ),
                   child: content,
                 ),
@@ -716,7 +716,8 @@ class MiniBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final shape = BorderRadius.circular(2);
+    // A thin bar's ends, round.
+    final shape = BorderRadius.circular(Radii.round);
     return SizedBox(
       width: 24,
       height: 3,

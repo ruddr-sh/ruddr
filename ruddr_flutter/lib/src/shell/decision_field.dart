@@ -491,7 +491,7 @@ class PinChip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6),
       decoration: BoxDecoration(
         color: palette.page,
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(Radii.control(20)),
         border: PixelBorder.allOf(context, color: palette.line2),
       ),
       child: Row(

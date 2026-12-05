@@ -821,7 +821,7 @@ class TreeRowFrame extends HookWidget {
           color: palette.hoverRaised.withValues(
             alpha: palette.hoverRaised.a * t,
           ),
-          borderRadius: BorderRadius.circular(Radii.control),
+          borderRadius: BorderRadius.circular(Radii.control(height)),
         ),
         child: row,
       ),
@@ -895,7 +895,8 @@ class HangLine extends CustomPainter {
   /// the screen (lineRatioOf).
   final double? ratio;
 
-  static const _radius = 4.0;
+  /// How far its elbow bends: a line's curve, no box's corner.
+  static const _bend = 4.0;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -903,13 +904,13 @@ class HangLine extends CustomPainter {
       _paintOnPixels(canvas, size, ratio);
       return;
     }
-    const radius = _radius;
+    const bend = _bend;
     final path = Path()
       ..moveTo(.5, 0)
-      ..lineTo(.5, size.height - radius)
+      ..lineTo(.5, size.height - bend)
       ..arcToPoint(
-        Offset(.5 + radius, size.height - .5),
-        radius: const Radius.circular(radius),
+        Offset(.5 + bend, size.height - .5),
+        radius: const Radius.circular(bend),
         clockwise: false,
       )
       ..lineTo(size.width, size.height - .5);
@@ -932,17 +933,12 @@ class HangLine extends CustomPainter {
       ..color = color
       ..isAntiAlias = false;
     canvas
-      ..drawRect(Rect.fromLTRB(0, 0, thick, size.height - _radius), sharp)
+      ..drawRect(Rect.fromLTRB(0, 0, thick, size.height - _bend), sharp)
       ..drawRect(
-        Rect.fromLTRB(_radius, size.height - thick, size.width, size.height),
+        Rect.fromLTRB(_bend, size.height - thick, size.width, size.height),
         sharp,
       );
-    final corner = Rect.fromLTRB(
-      0,
-      size.height - _radius,
-      _radius,
-      size.height,
-    );
+    final corner = Rect.fromLTRB(0, size.height - _bend, _bend, size.height);
     canvas
       ..save()
       ..clipRect(corner, doAntiAlias: false)
@@ -951,7 +947,7 @@ class HangLine extends CustomPainter {
           ..moveTo(thick / 2, corner.top)
           ..arcToPoint(
             Offset(corner.right, size.height - thick / 2),
-            radius: Radius.circular(_radius - thick / 2),
+            radius: Radius.circular(_bend - thick / 2),
             clockwise: false,
           ),
         Paint()

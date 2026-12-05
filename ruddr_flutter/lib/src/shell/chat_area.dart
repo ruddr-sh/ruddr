@@ -1136,7 +1136,7 @@ class _PreviewTag extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: palette.well,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(Radii.round),
       ),
       child: Text(
         'Preview',
@@ -1515,19 +1515,27 @@ class _PathField extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    // In the phone's sheet, as tall as its rows ask a thumb for (L128).
+    final height = Popover.inSheet(context) ? 40.0 : 28.0;
+    // Inside the menu, its corners are the menu's less how far in it
+    // stands (look.md, *Corners*).
+    const room = 4.0;
+    final corner = MenuPanel.cornerOf(
+      sheet: Popover.inSheet(context),
+      further: room,
+    );
     return Padding(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(room),
       child: Container(
-        // In the phone's sheet, as tall as its rows ask a thumb for (L128).
-        height: Popover.inSheet(context) ? 40 : 28,
+        height: height,
         padding: const EdgeInsets.symmetric(horizontal: 8),
         alignment: Alignment.centerLeft,
         decoration: BoxDecoration(
           color: palette.well,
-          borderRadius: BorderRadius.circular(Radii.control),
+          borderRadius: BorderRadius.circular(corner),
         ),
         foregroundDecoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(Radii.control),
+          borderRadius: BorderRadius.circular(corner),
           border: PixelBorder.allOf(context, color: palette.line),
         ),
         child: Material(

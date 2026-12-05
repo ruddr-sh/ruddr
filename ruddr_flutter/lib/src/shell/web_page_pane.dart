@@ -1245,7 +1245,8 @@ class SiteIcon extends StatelessWidget {
     Widget shown = switch (icon) {
       final icon? when icon.isScheme('http') || icon.isScheme('https') =>
         ClipRRect(
-          borderRadius: BorderRadius.circular(4),
+          // A site's icon takes 3/14 of its side (look.md, *Corners*).
+          borderRadius: BorderRadius.circular(Radii.control(size)),
           child: Image.network(
             '$icon',
             width: size,
@@ -1891,7 +1892,7 @@ class _Tab extends HookConsumerWidget {
 /// Ruddr's beside the tabs never takes it (rule 30).
 BoxDecoration _tabGround(Palette palette, double t) => BoxDecoration(
   color: palette.page.withValues(alpha: palette.page.a * t),
-  borderRadius: BorderRadius.circular(Radii.control),
+  borderRadius: BorderRadius.circular(Radii.control(28)),
   boxShadow: [
     for (final shadow in palette.shadow1)
       shadow.copyWith(
@@ -2169,7 +2170,7 @@ class LiveAddressField extends HookConsumerWidget {
       }
     }
 
-    final ring = BorderRadius.circular(Radii.control);
+    final ring = BorderRadius.circular(Radii.control(30));
     return LayoutBuilder(
       builder: (context, room) {
         final roomy = room.maxWidth >= 320;
@@ -2271,7 +2272,7 @@ class NewPageField extends HookConsumerWidget {
       if (now.typed != typed.text) typed.text = now.typed;
       if (was == null) typing.requestFocus();
     });
-    final ring = BorderRadius.circular(Radii.control);
+    final ring = BorderRadius.circular(Radii.control(30));
     return TapRegion(
       groupId: newPageGroup,
       onTapOutside: (_) => asked.close(),
@@ -2337,7 +2338,7 @@ class _FieldLeaving extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final ring = BorderRadius.circular(Radii.control);
+    final ring = BorderRadius.circular(Radii.control(30));
     return Container(
       height: 30,
       decoration: BoxDecoration(color: palette.page, borderRadius: ring),
@@ -2394,10 +2395,7 @@ class NewPageOptions extends ConsumerWidget {
                           horizontal: 10,
                           vertical: 9,
                         ),
-                        decoration: BoxDecoration(
-                          color: palette.hover,
-                          borderRadius: BorderRadius.circular(Radii.control),
-                        ),
+                        decoration: ControlDecoration(color: palette.hover),
                         child: Row(
                           spacing: 10,
                           children: [

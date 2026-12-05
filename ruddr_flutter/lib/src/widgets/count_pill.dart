@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../theme/palette.dart';
+import '../theme/tokens.dart';
 import 'whole_pixels.dart';
 
 /// A count on a pill or in a ring (the design pages' `.cnt` and the doors'
@@ -65,10 +66,10 @@ class CountBadge extends StatelessWidget {
       decoration: gold
           ? BoxDecoration(
               color: palette.accent,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(Radii.round),
             )
           : BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(Radii.round),
               border: PixelBorder.allOf(context, color: palette.line2),
             ),
       style: TextStyle(

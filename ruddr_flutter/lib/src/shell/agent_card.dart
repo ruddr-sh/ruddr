@@ -854,7 +854,9 @@ class _CardValueState extends State<_CardValue> {
           color: palette.hoverRaised.withValues(
             alpha: palette.hoverRaised.a * t,
           ),
-          borderRadius: BorderRadius.circular(Radii.control),
+          borderRadius: BorderRadius.circular(
+            Radii.control(RunsOnCard.lineOf(context)),
+          ),
         ),
         child: row,
       ),

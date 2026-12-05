@@ -465,7 +465,6 @@ class WorkRowTile extends ConsumerWidget {
       label: chat.name,
       child: ListRowGround(
         padding: padding,
-        radius: Radii.card,
         onTap: onTap,
         child: Stack(
           clipBehavior: Clip.none,
@@ -638,7 +637,7 @@ class WorkChip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 7),
       decoration: BoxDecoration(
         color: outlined ? null : palette.hoverRaised,
-        borderRadius: BorderRadius.circular(Radii.control),
+        borderRadius: BorderRadius.circular(Radii.control(21)),
         border: outlined ? Border.all(color: palette.line2) : null,
       ),
       child: Row(

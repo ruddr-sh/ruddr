@@ -5912,7 +5912,8 @@ class ReviewHover extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: palette.surface,
-            borderRadius: BorderRadius.circular(Radii.card),
+            // Over the code, as a popover floats (look.md, *Corners*).
+            borderRadius: BorderRadius.circular(Radii.float),
             border: Border.all(color: palette.line),
             boxShadow: Shadows.float(Theme.of(context).brightness),
           ),
@@ -6964,7 +6965,7 @@ class ReviewPill extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
           color: palette.surface,
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(Radii.round),
           border: Border.all(color: palette.line),
           boxShadow: Shadows.float(Theme.of(context).brightness),
         ),

@@ -292,7 +292,7 @@ class DoorFace extends StatelessWidget {
         color: palette.hoverRaised.withValues(
           alpha: palette.hoverRaised.a * ground,
         ),
-        borderRadius: BorderRadius.circular(Radii.control),
+        borderRadius: BorderRadius.circular(Radii.control(28)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -325,7 +325,7 @@ class DoorFace extends StatelessWidget {
                 side: 4,
                 decoration: BoxDecoration(
                   color: palette.accent,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(Radii.round),
                 ),
                 style: TextStyle(
                   fontSize: 10.5,
@@ -391,7 +391,7 @@ class _PhoneDoor extends StatelessWidget {
         height: 36,
         decoration: BoxDecoration(
           color: color,
-          borderRadius: BorderRadius.circular(Radii.control),
+          borderRadius: BorderRadius.circular(Radii.control(36)),
         ),
         child: Stack(
           clipBehavior: Clip.none,
@@ -413,7 +413,7 @@ class _PhoneDoor extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         color: color,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(Radii.float),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

@@ -225,7 +225,8 @@ class TokenSheet extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: colour,
                         border: Border.all(color: palette.line2),
-                        borderRadius: BorderRadius.circular(Radii.control),
+                        // The kit's --r-control, a 28-tall control's.
+                        borderRadius: BorderRadius.circular(Radii.control(28)),
                       ),
                     ),
                 ],
@@ -234,7 +235,7 @@ class TokenSheet extends StatelessWidget {
               Row(
                 children: [
                   for (final (radius, shadow) in [
-                    (Radii.control, null),
+                    (Radii.control(28), null),
                     (Radii.card, null),
                     (Radii.float, palette.shadow1),
                     (Radii.float, palette.shadow2),

@@ -506,11 +506,10 @@ class NewProjectRow extends HookConsumerWidget {
                   builder: (context, t, _) => Container(
                     height: sizes.menuRow,
                     padding: sizes.projectRowPadding,
-                    decoration: BoxDecoration(
-                      color: palette.hoverRaised.withValues(
+                    decoration: sizes.rowDecoration(
+                      palette.hoverRaised.withValues(
                         alpha: palette.hoverRaised.a * t,
                       ),
-                      borderRadius: BorderRadius.circular(sizes.rowRadius),
                     ),
                     child: Row(
                       children: [
@@ -833,8 +832,7 @@ class _FolderField extends HookConsumerWidget {
                       horizontal: 10,
                       vertical: 4,
                     ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(Radii.control),
+                    decoration: ControlDecoration(
                       border: Border.all(
                         color: Color.lerp(palette.line2, palette.accent, t)!,
                         width: 1 + .5 * t,
@@ -1098,7 +1096,7 @@ class _PathField extends HookConsumerWidget {
             height: 40,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(Radii.control),
+              borderRadius: BorderRadius.circular(Radii.control(40)),
               border: Border.all(color: palette.accent, width: 1.5),
             ),
             child: Row(
@@ -1144,11 +1142,11 @@ class _PathField extends HookConsumerWidget {
         ),
         if (shown.completions.isNotEmpty)
           Container(
-            padding: const EdgeInsets.all(4),
+            padding: const EdgeInsets.all(_Completion.room),
             decoration: BoxDecoration(
               color: palette.surface,
-              borderRadius: BorderRadius.circular(Radii.control),
-              border: Border.all(color: palette.line),
+              borderRadius: BorderRadius.circular(Radii.card),
+              border: Border.all(color: palette.line, width: _Completion.line),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1183,6 +1181,10 @@ class _Completion extends StatelessWidget {
   final bool highlighted;
   final VoidCallback onTap;
 
+  /// Its list's line, and the room inside it around its rows.
+  static const line = 1.0;
+  static const room = 4.0;
+
   @override
   Widget build(BuildContext context) =>
       KeptInSight(kept: highlighted, child: _row(context));
@@ -1204,9 +1206,13 @@ class _Completion extends StatelessWidget {
             child: Container(
               constraints: const BoxConstraints(minHeight: 28),
               padding: const EdgeInsets.symmetric(horizontal: 10),
+              // A row inside its list, in by its line and its room: the
+              // list's corner less that (look.md, *Corners*).
               decoration: BoxDecoration(
                 color: highlighted ? palette.hoverRaised : null,
-                borderRadius: BorderRadius.circular(Radii.control),
+                borderRadius: BorderRadius.circular(
+                  Radii.inside(Radii.card, line + room),
+                ),
               ),
               child: Row(
                 children: [
@@ -1268,7 +1274,7 @@ class _NameField extends HookConsumerWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10),
       alignment: Alignment.centerLeft,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(Radii.control),
+        borderRadius: BorderRadius.circular(Radii.control(32)),
         border: Border.all(color: palette.line2),
       ),
       child: Material(

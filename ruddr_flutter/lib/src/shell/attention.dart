@@ -280,7 +280,7 @@ class _AskCard extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: palette.surface,
-            borderRadius: BorderRadius.circular(Radii.float),
+            borderRadius: BorderRadius.circular(Radii.card),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -394,7 +394,7 @@ class _ScreenCard extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             color: palette.surface,
-            borderRadius: BorderRadius.circular(Radii.float),
+            borderRadius: BorderRadius.circular(Radii.card),
             border: PixelBorder.allOf(context, color: palette.negative),
           ),
           child: Column(
@@ -407,8 +407,9 @@ class _ScreenCard extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   color: palette.negativeSoft,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(Radii.float - 1),
+                  // Inside the card's 1 px edge.
+                  borderRadius: BorderRadius.vertical(
+                    top: Radius.circular(Radii.inside(Radii.card, 1)),
                   ),
                 ),
                 child: Row(
@@ -441,7 +442,11 @@ class _ScreenCard extends StatelessWidget {
                   clipBehavior: Clip.hardEdge,
                   decoration: BoxDecoration(
                     color: palette.screenBg,
-                    borderRadius: BorderRadius.circular(Radii.card),
+                    // A picture of the screen inside the card, 12 in from
+                    // its side: the card's corner less that (look.md).
+                    borderRadius: BorderRadius.circular(
+                      Radii.inside(Radii.card, 12),
+                    ),
                   ),
                   // Lines never wrap, so the agent's layout holds.
                   child: Text.rich(

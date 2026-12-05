@@ -1817,7 +1817,7 @@ List<Widget> _pieceViews(
       left: shownLeft,
       top: 6,
       width: shownRight - shownLeft,
-      height: 20,
+      height: TodayBar.height,
       child: _ofUnit(
         unit: span.unit,
         card: card,
@@ -1878,12 +1878,18 @@ class TodayBar extends StatelessWidget {
   /// has less room; narrower, only words that fit whole show.
   static const _titleLeast = 44.0;
 
+  /// How tall it stands on its lane.
+  static const height = 20.0;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    // A bar with its title in it, a control, its corner its height's
+    // (look.md, *Corners*), square where the day's edge cuts it.
+    const corner = Radius.circular(height * Radii.ofHeight);
     final radius = BorderRadius.horizontal(
-      left: Radius.circular(cutStart ? 0 : 6),
-      right: Radius.circular(cutEnd ? 0 : 6),
+      left: cutStart ? Radius.zero : corner,
+      right: cutEnd ? Radius.zero : corner,
     );
     if (span.work == TodayWork.wait) {
       return CustomPaint(
@@ -2348,7 +2354,7 @@ class _Scrollbar extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: Palette.of(context).ink4,
-                  borderRadius: BorderRadius.circular(2),
+                  borderRadius: BorderRadius.circular(Radii.round),
                 ),
               ),
             ),
@@ -2607,7 +2613,7 @@ class NextBlock extends HookWidget {
           padding: const EdgeInsets.symmetric(horizontal: 6),
           decoration: BoxDecoration(
             color: palette.page,
-            borderRadius: BorderRadius.circular(Radii.control),
+            borderRadius: BorderRadius.circular(Radii.control(height)),
             border: Border.all(
               color: Color.lerp(palette.line2, palette.ink3, t)!,
             ),
@@ -2830,7 +2836,9 @@ class UnitDot extends HookWidget {
                     decoration: BoxDecoration(
                       color: ink.withValues(alpha: ink.a * filled),
                       shape: fix ? BoxShape.rectangle : BoxShape.circle,
-                      borderRadius: fix ? BorderRadius.circular(1) : null,
+                      borderRadius: fix
+                          ? BorderRadius.circular(Radii.fixMark)
+                          : null,
                       border: Border.all(color: ring, width: 1.5),
                       boxShadow: [
                         BoxShadow(

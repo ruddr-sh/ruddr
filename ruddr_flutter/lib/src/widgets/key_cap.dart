@@ -17,9 +17,8 @@ class KeyCap extends StatelessWidget {
     return Container(
       constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
       padding: const EdgeInsets.symmetric(horizontal: 5),
-      decoration: BoxDecoration(
+      decoration: ControlDecoration(
         color: palette.hoverRaised,
-        borderRadius: BorderRadius.circular(4),
         border: Border(bottom: BorderSide(color: palette.line2)),
       ),
       child: Center(

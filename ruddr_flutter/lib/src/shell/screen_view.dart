@@ -375,7 +375,10 @@ class BoxSliver extends StatelessWidget {
           alignment: Alignment.topCenter,
           decoration: BoxDecoration(
             color: palette.well,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
+            // The box's own top corners, a box in the page's.
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(Radii.card),
+            ),
             // A line along its top, outside it.
             boxShadow: [
               BoxShadow(color: palette.line, offset: const Offset(0, -1)),
@@ -386,7 +389,7 @@ class BoxSliver extends StatelessWidget {
             height: 3,
             decoration: BoxDecoration(
               color: palette.ink4,
-              borderRadius: BorderRadius.circular(2),
+              borderRadius: BorderRadius.circular(Radii.round),
             ),
           ),
         ),

@@ -766,7 +766,7 @@ class GoToRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         color: chosen ? palette.accentSoft : null,
-        borderRadius: BorderRadius.circular(Radii.control),
+        borderRadius: BorderRadius.circular(Radii.control(34)),
       ),
       child: Row(
         spacing: 10,

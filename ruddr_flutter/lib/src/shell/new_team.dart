@@ -972,9 +972,8 @@ class TeamRowView extends HookConsumerWidget {
       child: StateFade(
         on: hovered.value,
         builder: (context, t, child) => DecoratedBox(
-          decoration: BoxDecoration(
+          decoration: ControlDecoration(
             color: palette.hover.withValues(alpha: palette.hover.a * t),
-            borderRadius: BorderRadius.circular(Radii.control),
           ),
           child: child,
         ),

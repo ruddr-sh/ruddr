@@ -227,7 +227,12 @@ class _IconButtonGhostState extends State<IconButtonGhost> {
                           palette.accentSoft,
                           on,
                         ),
-                        borderRadius: BorderRadius.circular(Radii.control),
+                        // A control, by its side (look.md, *Buttons*).
+                        borderRadius: BorderRadius.circular(
+                          Radii.control(
+                            IconButtonGhost.sideOf(small: widget.small),
+                          ),
+                        ),
                       ),
                       child: AnimatedSwitcher(
                         duration: Motion.of(context).short,
@@ -276,8 +281,9 @@ enum ButtonLook {
   /// On the accent: what answers what waits on you.
   primary,
 
-  /// On the ink, with round ends, its words in the page's ground, as the
-  /// composer's Send (app.css's `.btn.ink`): what you do on your own time.
+  /// On the ink, its words in the page's ground, as the composer's Send
+  /// (app.css's `.btn.ink`): what you do on your own time. Its corners are
+  /// its size's, as every other look's (look.md, *Buttons*).
   ink,
 
   /// On no ground until hovered, muted.
@@ -340,8 +346,7 @@ class Button extends StatefulWidget {
   final bool small;
 
   /// Whether it is `.btn.wide`, as the phone's decision's Choose: as wide
-  /// as its place, 42 px tall, its corners rounder and its words larger,
-  /// in its middle.
+  /// as its place, 42 px tall, its words larger, in its middle.
   final bool wide;
 
   /// Whether it stands at a phone sheet's foot, as What's new's Close
@@ -351,8 +356,7 @@ class Button extends StatefulWidget {
 
   /// Whether it is the hold at a phone sheet's foot, as the machine's
   /// Pause all (design page 21's `.hold`; L129): as wide as its place,
-  /// 52 px tall, its corners 14, its words 15 px and its icon 18, in its
-  /// middle.
+  /// 52 px tall, its words 15 px and its icon 18, in its middle.
   final bool large;
 
   /// What it says after its words, muted, as `· 18 chats` (design page
@@ -361,9 +365,8 @@ class Button extends StatefulWidget {
 
   final VoidCallback? onPressed;
 
-  /// A [large] one's height, corners and room between its parts.
+  /// A [large] one's height, and the room between its parts.
   static const largeHeight = 52.0;
-  static const _largeRadius = 14.0;
   static const _largeGap = 10.0;
 
   /// How wide a button of [label] alone, with no icon, is drawn under
@@ -391,18 +394,14 @@ class Button extends StatefulWidget {
     }
   }
 
-  /// The room on each side of its words: an ink one's a little more, as
-  /// its round ends take some (app.css's `.btn.ink`), but small.
+  /// The room on each side of its words: an ink one's a little more
+  /// (app.css's `.btn.ink`), but small.
   static double _padding(bool small, {ButtonLook look = ButtonLook.plain}) =>
       small
       ? 9
       : look == ButtonLook.ink
       ? 14
       : 12;
-
-  /// Corners past half of any of its heights, which Flutter draws as round
-  /// ends.
-  static const _round = 999.0;
 
   /// How its words are set, but for their ink.
   static TextStyle _labelStyle(bool small) => TextStyle(
@@ -482,6 +481,15 @@ class _ButtonState extends State<Button> {
 
     final wide = widget.wide;
     final large = widget.large;
+    final height = large
+        ? Button.largeHeight
+        : wide
+        ? 42.0
+        : widget.tall
+        ? 40.0
+        : widget.small
+        ? 24.0
+        : 28.0;
     final onPress = widget.onPress;
     final words = Text(
       widget.label,
@@ -515,15 +523,7 @@ class _ButtonState extends State<Button> {
               on: _hovered && enabled,
               builder: (context, t, row) => Container(
                 width: wide || large ? double.infinity : null,
-                height: large
-                    ? Button.largeHeight
-                    : wide
-                    ? 42
-                    : widget.tall
-                    ? 40
-                    : widget.small
-                    ? 24
-                    : 28,
+                height: height,
                 padding: EdgeInsets.symmetric(
                   horizontal: widget.tall || large
                       ? 18
@@ -533,16 +533,8 @@ class _ButtonState extends State<Button> {
                 decoration: BoxDecoration(
                   color: fill > 0 ? null : Color.lerp(ground, hover, t),
                   gradient: fill > 0 ? filled(t) : null,
-                  // An ink one's ends are round, half its height.
-                  borderRadius: BorderRadius.circular(
-                    widget.look == ButtonLook.ink
-                        ? Button._round
-                        : large
-                        ? Button._largeRadius
-                        : wide
-                        ? Radii.card
-                        : Radii.control,
-                  ),
+                  // Every look's corners its height's (look.md, *Corners*).
+                  borderRadius: BorderRadius.circular(Radii.control(height)),
                 ),
                 child: row,
               ),
@@ -583,7 +575,7 @@ class _ButtonState extends State<Button> {
                             color: widget.look == ButtonLook.ink
                                 ? Color.lerp(palette.ink, palette.page, .26)
                                 : palette.hoverRaised,
-                            borderRadius: BorderRadius.circular(Button._round),
+                            borderRadius: BorderRadius.circular(Radii.round),
                           ),
                           style: TextStyle(
                             fontSize: 11,

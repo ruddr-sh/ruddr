@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/info_run.dart';
 import 'package:ruddr_flutter/src/shell/phone_decision.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/theme/tokens.dart';
 
 import '../support/app.dart';
 import '../support/captures.dart';
@@ -152,6 +153,23 @@ void main() {
           ]);
         },
       );
+
+      testWidgets('when the chat shows, '
+          "then the card's corners are those of a box in the page.", (
+        tester,
+      ) async {
+        await showChatOn(tester, backend, DecisionsPage.designPages.id);
+
+        final ground = tester.widget<DecoratedBox>(
+          find
+              .descendant(of: decisionCard, matching: find.byType(DecoratedBox))
+              .first,
+        );
+        expect(
+          (ground.decoration as BoxDecoration).borderRadius,
+          BorderRadius.circular(Radii.card),
+        );
+      });
 
       testWidgets(
         'when you open the run under its card, which rests on the patch, '

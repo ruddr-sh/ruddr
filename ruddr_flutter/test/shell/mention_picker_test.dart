@@ -6,8 +6,10 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/draft_sync.dart';
+import 'package:ruddr_flutter/src/theme/tokens.dart';
 
 import '../support/app.dart';
+import '../support/corners.dart' show cornerIn;
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart';
 import '../support/fixtures.dart';
@@ -821,4 +823,44 @@ void main() {
       },
     );
   });
+
+  testWidgets(
+    'Given Design pages open on the desktop, its team app-implementer, app-reviewer and light-implementer, '
+    'when you type @ in its composer, '
+    "then the selected app-implementer takes the list's corners less how far in from the list's edge it stands.",
+    (tester) async {
+      await showDesignPages(tester, MentionsPage.backend());
+
+      await writeAndSettle(tester, '@');
+
+      final selected = find.descendant(
+        of: mentionList,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics &&
+              widget.properties.label == 'app-implementer' &&
+              widget.properties.selected == true,
+        ),
+      );
+      final (:corner, :inset) = cornerIn(
+        tester,
+        find
+            .descendant(of: selected, matching: find.byType(DecoratedBox))
+            .first,
+        find
+            .descendant(
+              of: mentionList,
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is DecoratedBox &&
+                    widget.decoration is BoxDecoration &&
+                    (widget.decoration as BoxDecoration).borderRadius ==
+                        BorderRadius.circular(Radii.float),
+              ),
+            )
+            .first,
+      );
+      expect(corner, Radii.inside(Radii.float, inset));
+    },
+  );
 }

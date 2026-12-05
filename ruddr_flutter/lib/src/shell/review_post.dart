@@ -412,10 +412,7 @@ class _PostLine extends StatelessWidget {
               if (touched && !moved)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 5),
-                  decoration: BoxDecoration(
-                    color: palette.accentSoft,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
+                  decoration: ControlDecoration(color: palette.accentSoft),
                   child: Text(
                     'Its file changed since',
                     style: small.copyWith(color: palette.ink),

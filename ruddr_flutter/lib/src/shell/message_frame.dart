@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
 import '../widgets/tip.dart';
 import 'copy_button.dart';
@@ -507,7 +508,8 @@ class _MarkPainter extends CustomPainter {
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           rect.inflate(_agents),
-          const Radius.circular(_agents * 2),
+          // A ground around a message, a box in the page (look.md).
+          const Radius.circular(Radii.card),
         ),
         paint,
       );

@@ -70,9 +70,11 @@ class SendNoteSheet extends HookConsumerWidget {
     final phone = Popover.inSheet(context);
     // Words in from the panel's sides as the rows' are.
     final inset = EdgeInsets.symmetric(horizontal: phone ? 0 : 8);
+    const padding = EdgeInsets.fromLTRB(6, 14, 6, 6);
+    final corner = SheetPanel.rowCorner(context, padding: padding);
     return SheetPanel(
       width: width,
-      padding: const EdgeInsets.fromLTRB(6, 14, 6, 6),
+      padding: padding,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -107,6 +109,7 @@ class SendNoteSheet extends HookConsumerWidget {
                     for (final chat in chats)
                       MentionRow(
                         key: ValueKey(chat.id),
+                        corner: corner,
                         found: (
                           row: Mentionable(
                             chat: chat,

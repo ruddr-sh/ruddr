@@ -1,9 +1,11 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/decision_screen.dart';
 import 'package:ruddr_flutter/src/phone/page_screen.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/project_decisions.dart';
+import 'package:ruddr_flutter/src/theme/tokens.dart';
 
 import '../shell/chat_doors_test.dart' show drawnInDoor, inDecisions;
 import '../support/app.dart';
@@ -34,6 +36,37 @@ void main() {
         await startPhoneWithPage(tester, backend, FakePageWeb());
         await showChat(tester, PagesPage.chat.id);
       }
+
+      testWidgets('when it shows, '
+          'then Pages and Decisions take the corners of what floats.', (
+        tester,
+      ) async {
+        await show(tester);
+
+        BorderRadiusGeometry? cornersOf(PanelKind kind) =>
+            (tester
+                        .widget<Container>(
+                          find
+                              .descendant(
+                                of: doorTo(kind),
+                                matching: find.byType(Container),
+                              )
+                              .first,
+                        )
+                        .decoration!
+                    as BoxDecoration)
+                .borderRadius;
+        expect(
+          (
+            pages: cornersOf(PanelKind.pages),
+            decisions: cornersOf(PanelKind.decisions),
+          ),
+          (
+            pages: BorderRadius.circular(Radii.float),
+            decisions: BorderRadius.circular(Radii.float),
+          ),
+        );
+      });
 
       testWidgets(
         'when it shows, '

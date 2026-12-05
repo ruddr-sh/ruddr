@@ -460,7 +460,7 @@ class _LinePill extends HookWidget {
                     color: palette.hoverRaised.withValues(
                       alpha: palette.hoverRaised.a * ground,
                     ),
-                    borderRadius: BorderRadius.circular(Radii.control),
+                    borderRadius: BorderRadius.circular(Radii.control(28)),
                     // Its ring gives way to its ground, as `.tl.sel` has it.
                     border: done
                         ? null
@@ -1481,10 +1481,7 @@ class ResolvedBand extends ConsumerWidget {
     final at = thread.resolvedAt;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: palette.well,
-        borderRadius: BorderRadius.circular(Radii.control),
-      ),
+      decoration: ControlDecoration(color: palette.well),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 8,
@@ -1822,7 +1819,7 @@ class NewThreadTitle extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 6),
             alignment: Alignment.centerLeft,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(Radii.control(26)),
               border: Border.all(color: palette.line2),
             ),
             child: _TitleField(

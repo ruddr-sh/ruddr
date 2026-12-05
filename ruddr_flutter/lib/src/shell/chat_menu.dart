@@ -863,7 +863,7 @@ class ArchivedBar extends HookConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
             decoration: BoxDecoration(
               color: palette.well,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(Radii.card),
             ),
             child: Row(
               spacing: 12,
@@ -1009,7 +1009,7 @@ class ArchivedFoot extends HookWidget {
                     color: palette.hoverRaised.withValues(
                       alpha: palette.hoverRaised.a * t,
                     ),
-                    borderRadius: BorderRadius.circular(Radii.control),
+                    borderRadius: BorderRadius.circular(Radii.control(36)),
                   ),
                   child: row,
                 ),

@@ -201,11 +201,11 @@ class ImageMarker extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 4),
           decoration: BoxDecoration(
             color: palette.page,
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(Radii.control(height)),
           ),
           // Its ring inside its edge, as a chip's, so it takes no room.
           foregroundDecoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(Radii.control(height)),
             border: PixelBorder.allOf(context, color: palette.line),
           ),
           child: Row(
