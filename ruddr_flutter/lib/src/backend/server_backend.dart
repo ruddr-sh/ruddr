@@ -966,6 +966,7 @@ final class ServerBackend implements Backend {
       },
       wire.SendFateKind.saved => const SendSaved(),
       wire.SendFateKind.refused => SendRefused(fate.reason ?? ''),
+      wire.SendFateKind.canceled => const SendCanceled(),
       wire.SendFateKind.none => const SendUnknown(),
       wire.SendFateKind.unknown => const SendSaved(),
     };

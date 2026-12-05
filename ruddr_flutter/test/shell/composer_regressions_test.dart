@@ -47,10 +47,8 @@ void main() {
 
     backend.result.completeError(const Refused('Send failed'));
     await tester.pump();
-    final error = tester.takeException();
     final text = composer.written(tester);
 
-    expect(error, isA<Refused>());
     expect(text, contains('B it is.'));
     expect(text, contains('Both widths, please.'));
   });

@@ -495,6 +495,14 @@ class ThreadNotifier extends Notifier<Thread> {
   /// the chat.
   final _saved = <String>{};
 
+  /// Yours on their way from this window that a copy the server keeps for
+  /// its agent took (SPEC §21), by that kept copy's id, each with its send
+  /// (A228): the kept copy is that send until a later copy of it takes it,
+  /// its line by the send's id too ([_pair]), and should it leave with no
+  /// line of its, yours is on its way again in its place, and the server
+  /// says what became of it ([_noLine]).
+  final _heldSends = <String, YourMessage>{};
+
   /// Whether the server is caught up with the chat, as the thread follows
   /// it while something of yours waits on it ([_followCatchingUp]).
   ProviderSubscription<bool>? _catchingUp;
@@ -565,6 +573,7 @@ class ThreadNotifier extends Notifier<Thread> {
     _sentAlone.clear();
     _unanswered.clear();
     _saved.clear();
+    _heldSends.clear();
     _catchingUp = null;
     _answers.clear();
     _lines.clear();
@@ -584,9 +593,13 @@ class ThreadNotifier extends Notifier<Thread> {
       _landings.clear();
       _kept = null;
     });
-    // Once nothing of yours is on its way, the thread goes with its chat.
+    // Once nothing of yours is on its way, nor kept for its agent in the
+    // place of one that was (A228), the thread goes with its chat.
     listenSelf((_, thread) {
-      if (_kept != null && !thread.items.any(_onItsWay)) {
+      if (_kept != null &&
+          !thread.items.any(
+            (item) => _onItsWay(item) || _heldSends.containsKey(item.id),
+          )) {
         _kept!.close();
         _kept = null;
       }
@@ -1278,7 +1291,11 @@ class ThreadNotifier extends Notifier<Thread> {
       final byId = item.sendId;
       bool takesById(YourMessage other) {
         if (other.id == item.id) return false;
-        if ((other.sending?.sendId ?? other.sendId) != byId) return false;
+        final sendId =
+            other.sending?.sendId ??
+            other.sendId ??
+            _heldSends[other.id]?.sending?.sendId;
+        if (sendId != byId) return false;
         if (_sentAlone.contains(other.id)) return stage == 3 && took < 0;
         if (!waits(other)) return false;
         final at = _stageOf(other)!;
@@ -1307,6 +1324,11 @@ class ThreadNotifier extends Notifier<Thread> {
       if (pick == null) continue;
       final at = list.indexWhere((each) => each.id == pick);
       final picked = list[at] as YourMessage;
+      // A copy the server keeps for its agent that takes yours on its way
+      // from this window is its send now (A228); one a later copy takes
+      // went in, and its send with it.
+      _heldSends.remove(pick);
+      if (stage == 1 && picked.sending != null) _heldSends[item.id] = picked;
       // Every one waiting above it that it could take by its words went in
       // too; one already Not sent stopped waiting, and stays so, to send
       // again; and one whose send's answer was lost may never have gone
@@ -1349,6 +1371,7 @@ class ThreadNotifier extends Notifier<Thread> {
   YourMessage _wentIn(YourMessage message, Map<String, String> taken) {
     _gone.add(message.id);
     _sentAlone.add(message.id);
+    _heldSends.remove(message.id);
     _landings.remove(message.id)?.cancel();
     _waits.remove(message.id)?.cancel();
     taken.remove(message.id);
@@ -1652,7 +1675,14 @@ class ThreadNotifier extends Notifier<Thread> {
       taken: taken,
     );
     // One that left a queue while the window couldn't hear, whose line this
-    // page doesn't bring, didn't go in: it goes ([_requeue]).
+    // page doesn't bring, didn't go in: it goes ([_requeue]); one the server
+    // kept for its agent in the place of yours on its way from this window
+    // gives it its place back, as its wait for its line ends ([_noLine]).
+    for (final id in taken.keys) {
+      if (!_waits.containsKey(id) && _heldSends.containsKey(id)) {
+        _waits[id] = Timer(Duration.zero, () => _noLine(id));
+      }
+    }
     final unheard = {
       for (final id in taken.keys)
         if (!_waits.containsKey(id)) id,
@@ -1845,8 +1875,9 @@ class ThreadNotifier extends Notifier<Thread> {
       if (state.loaded && news) arrived.add(item.id);
     }
     // What was pulled back leaves, whether the thread held it or this change
-    // brought it.
+    // brought it: its words are in the agent's box.
     next.removeWhere((item) => pulled.contains(item.id));
+    pulled.forEach(_heldSends.remove);
     // A page that moved to another chat takes its card from this one, as a
     // read of it after shows it, its move's line in its place (S114).
     final left = _leftIn(change.items);
@@ -1865,7 +1896,7 @@ class ThreadNotifier extends Notifier<Thread> {
     // can bring.
     for (final id in taken.keys) {
       if (state.taken.containsKey(id)) continue;
-      _waits[id] = Timer(_taking, () => _letGo(id));
+      _waits[id] = Timer(_taking, () => _noLine(id));
     }
     state = state.copyWith(
       // What comes takes its time among the window's own pieces: an Allow?
@@ -1925,6 +1956,54 @@ class ThreadNotifier extends Notifier<Thread> {
   bool _placedByTime(ThreadItem item) =>
       item is ApprovalLine || _movedAway(item) != null;
 
+  /// The queued copy of yours [id] went, and its message hasn't come for
+  /// as long as one the agent took waits ([_taking]), or the newest page,
+  /// read again as the window couldn't hear, doesn't bring it. One the
+  /// server kept for its agent in the place of yours on its way from this
+  /// window ([_heldSends]) gives it its place back: it is on its way again,
+  /// where it waited, its 10 s long run, and the server says what became
+  /// of it as of one whose 10 s ran out ([_askFate]), once caught up with
+  /// the chat (A228): refused, it goes back to its box, with why; canceled
+  /// on any device, it leaves; left in its agent's box, its line says Not
+  /// sent, with Send again (S335). Any other leaves as removed ([_letGo]).
+  void _noLine(String id) {
+    _waits.remove(id);
+    final message = _heldSends.remove(id);
+    final sending = message?.sending;
+    if (!ref.mounted) return;
+    if (message == null ||
+        sending == null ||
+        !state.items.any((item) => item.id == id)) {
+      return _letGo(id);
+    }
+    state = state.copyWith(
+      items: [
+        for (final item in state.items)
+          if (item.id == id)
+            YourMessage(
+              id: id,
+              at: item.at,
+              text: message.text,
+              sending: Sending(
+                behind: true,
+                images: sending.images,
+                words: sending.words,
+                chips: sending.chips,
+                sendId: sending.sendId,
+                keepsDraft: sending.keepsDraft,
+              ),
+            )
+          else
+            item,
+      ],
+      taken: {
+        for (final MapEntry(:key, :value) in state.taken.entries)
+          if (key != id) key: value,
+      },
+    );
+    _land(id, after: Duration.zero);
+  }
+
   /// Lets the queued message [id] go once its message hasn't come for as
   /// long as a message the agent took waits: it leaves as removed, and a
   /// message with its words that comes later is a new one.
@@ -1948,6 +2027,7 @@ class ThreadNotifier extends Notifier<Thread> {
   void takenBack(String id) {
     if (!ref.mounted) return;
     _waits[id]?.cancel();
+    _heldSends.remove(id);
     _letGo(id);
   }
 
@@ -2119,12 +2199,12 @@ class ThreadNotifier extends Notifier<Thread> {
     _land(id);
   }
 
-  /// [id], on its way, waits 10 s for its message while its chat is caught
-  /// up ([_landing]).
-  void _land(String id) {
+  /// [id], on its way, waits [after], 10 s ([_landing]) unless said, for
+  /// its message while its chat is caught up.
+  void _land(String id, {Duration after = _landing}) {
     if (!ref.mounted || !state.items.any((item) => item.id == id)) return;
     _followCatchingUp();
-    final landing = _landings[id] = _Landing(_landing);
+    final landing = _landings[id] = _Landing(after);
     if (_caughtUp) {
       landing.run(ref.read(clockProvider).now(), () => _notLanded(id));
     }
@@ -2141,9 +2221,10 @@ class ThreadNotifier extends Notifier<Thread> {
   /// by its send's id, and goes by its word (S307): typed, it waits for
   /// the item it became, which takes its place by its id; saved, it stays
   /// on its way, asked again as the server next catches up; refused, it
-  /// goes back to its box, the refusal in the server's words; and of one
-  /// the caught-up server holds no record, its line says it wasn't sent,
-  /// with Send again under the same id. One with no id, or an ask the
+  /// goes back to its box, with why in the server's words; canceled, as
+  /// Cancel took it back on any device, it leaves (SPEC §21; A228); and of
+  /// one the caught-up server holds no record, its line says it wasn't
+  /// sent, with Send again under the same id. One with no id, or an ask the
   /// server doesn't answer, is asked again as it next catches up.
   Future<void> _askFate(String id) async {
     final sendId = _sendingOf(id)?.sending?.sendId;
@@ -2164,7 +2245,9 @@ class ThreadNotifier extends Notifier<Thread> {
       case SendSaved():
         _saved.add(id);
       case SendRefused(:final reason):
-        _backToItsBox(message, Refused(reason), StackTrace.current);
+        _backToItsBox(message, reason);
+      case SendCanceled():
+        takenBack(id);
       case SendUnknown():
         _restate(id, notSent: true);
     }
@@ -2178,8 +2261,9 @@ class ThreadNotifier extends Notifier<Thread> {
       .firstOrNull;
 
   /// Takes [message] out of the thread and gives its words and images back
-  /// to the box it was written in, as a refusal does, [error] reported.
-  void _backToItsBox(YourMessage message, Object error, StackTrace stack) {
+  /// to the box it was written in, as a refused send does, which says
+  /// [why] under it (A228).
+  void _backToItsBox(YourMessage message, String why) {
     _unanswered.remove(message.id);
     _saved.remove(message.id);
     _landings.remove(message.id)?.cancel();
@@ -2196,15 +2280,8 @@ class ThreadNotifier extends Notifier<Thread> {
           boxOf(chat, thread, ref.read(chatKeysProvider)),
           sending.words ?? message.text,
           images: sending.images,
+          why: why,
         );
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription('while sending a message'),
-      ),
-    );
   }
 
   /// Says whether [id], a message of yours on its way, was [notSent].

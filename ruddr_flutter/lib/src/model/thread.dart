@@ -170,6 +170,12 @@ final class SendRefused extends SendFate {
   final String reason;
 }
 
+/// You took it back before it went in, with Cancel on this device or
+/// another (SPEC §21): it leaves, its words with it (A228).
+final class SendCanceled extends SendFate {
+  const SendCanceled();
+}
+
 /// The server, caught up, holds no record of it: it never got it, and it
 /// says it wasn't sent, with Send again, under the same id.
 final class SendUnknown extends SendFate {

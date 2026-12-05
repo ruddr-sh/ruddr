@@ -25,7 +25,7 @@ import '../support/fixtures.dart';
 import '../support/images.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
-import 'composer_test.dart' show written;
+import 'composer_test.dart' show notSentUnderBox, written;
 import 'queue_test.dart' as queue;
 import 'thread_leave_test.dart' show pieceShown;
 
@@ -414,9 +414,7 @@ void main() {
       backend.answerSend(refusal);
       await deliver(tester);
       await tester.pump(midMotion);
-      final reported = tester.takeException();
 
-      expect(reported, same(refusal));
       expect(pieceShown(tester, words), inExclusiveRange(0, full));
     });
 
@@ -435,11 +433,33 @@ void main() {
       await deliver(tester);
       await tester.pump(motionLimit);
       await tester.pump();
-      final reported = tester.takeException();
 
-      expect(reported, same(refusal));
       expect(queue.inThread(words), findsNothing);
     });
+
+    testWidgets(
+      'when you send a message, the server refuses it, and you send it again, '
+      'then why folds away from under the box, done at the motion limit.',
+      (tester) async {
+        const words = 'B it is.';
+        const refusal = Refused('The server is down.');
+        final backend = SlowToAnswer(
+          chats: ChatState.atRest,
+          threads: {ChatState.search.id: ChatState.searchThread},
+        );
+        await open(tester, backend, ChatState.search.id);
+        await send(tester, words);
+        backend.answerSend(refusal);
+        await deliver(tester);
+        await tester.pump(motionLimit);
+
+        await ctrlEnter(tester);
+        await tester.pump();
+        await tester.pump(motionLimit);
+
+        expect(notSentUnderBox('The server is down.').evaluate().length, 0);
+      },
+    );
 
     testWidgets(
       'when the server answers your message 10 s after you sent it and 5 s more pass, '
@@ -824,127 +844,80 @@ void main() {
     },
   );
 
-  group(
-    'Given your message to Search not sent after 10 s, its agent done,',
-    () {
-      testWidgets('when you press Send again, '
-          'then the server is sent it again as it was.', (tester) async {
-        const words = 'B it is.';
-        final backend = Unwritten(
-          chats: ChatState.atRest,
-          threads: {ChatState.search.id: ChatState.searchThread},
-        );
-        await open(tester, backend, ChatState.search.id);
-        await send(tester, words);
-        await tester.pump(const Duration(seconds: 10));
-        await tester.pump(motionLimit);
+  group('Given your message to Search not sent after 10 s, its agent done,', () {
+    testWidgets('when you press Send again, '
+        'then the server is sent it again as it was.', (tester) async {
+      const words = 'B it is.';
+      final backend = Unwritten(
+        chats: ChatState.atRest,
+        threads: {ChatState.search.id: ChatState.searchThread},
+      );
+      await open(tester, backend, ChatState.search.id);
+      await send(tester, words);
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump(motionLimit);
 
-        await tester.tap(find.text('Send again'));
-        await tester.pump();
+      await tester.tap(find.text('Send again'));
+      await tester.pump();
 
-        expect(backend.sent, [
-          (ChatState.search.id, words),
-          (ChatState.search.id, words),
-        ]);
-      });
+      expect(backend.sent, [
+        (ChatState.search.id, words),
+        (ChatState.search.id, words),
+      ]);
+    });
 
-      testWidgets('when you press Send again, '
-          'then its line starts folding away.', (tester) async {
-        const words = 'B it is.';
-        await open(
-          tester,
-          Unwritten(
-            chats: ChatState.atRest,
-            threads: {ChatState.search.id: ChatState.searchThread},
-          ),
-          ChatState.search.id,
-        );
-        await send(tester, words);
-        await tester.pump(const Duration(seconds: 10));
-        await tester.pump(motionLimit);
-        final full = lineShown(tester, 'Send again');
-
-        await tester.tap(find.text('Send again'));
-        await tester.pump();
-        await tester.pump(midMotion);
-
-        expect(lineShown(tester, 'Send again'), inExclusiveRange(0, full));
-      });
-
-      testWidgets('when you press Send again and 10 s pass, '
-          'then its line says Not sent again.', (tester) async {
-        const words = 'B it is.';
-        await open(
-          tester,
-          Unwritten(
-            chats: ChatState.atRest,
-            threads: {ChatState.search.id: ChatState.searchThread},
-          ),
-          ChatState.search.id,
-        );
-        await send(tester, words);
-        await tester.pump(const Duration(seconds: 10));
-        await tester.pump(motionLimit);
-
-        await tester.tap(find.text('Send again'));
-        await tester.pump();
-        await tester.pump(const Duration(seconds: 10));
-        await tester.pump(motionLimit);
-
-        expect(notSent, findsOneWidget);
-      });
-
-      testWidgets('when you press Send again and the server refuses it, '
-          'then its words come back to the composer.', (tester) async {
-        const words = 'B it is.';
-        const refusal = Refused('The server is down.');
-        final backend = Unwritten(
-          chats: ChatState.atRest,
-          threads: {ChatState.search.id: ChatState.searchThread},
-        );
-        await open(tester, backend, ChatState.search.id);
-        await send(tester, words);
-        await tester.pump(const Duration(seconds: 10));
-        await tester.pump(motionLimit);
-
-        backend.refusal = refusal;
-        await tester.tap(find.text('Send again'));
-        await tester.pump();
-        final reported = tester.takeException();
-
-        expect(reported, same(refusal));
-        expect(written(tester), words);
-      });
-
-      testWidgets('when you press Send again and the server refuses it, '
-          'then no bubble of it stays.', (tester) async {
-        const words = 'B it is.';
-        const refusal = Refused('The server is down.');
-        final backend = Unwritten(
-          chats: ChatState.atRest,
-          threads: {ChatState.search.id: ChatState.searchThread},
-        );
-        await open(tester, backend, ChatState.search.id);
-        await send(tester, words);
-        await tester.pump(const Duration(seconds: 10));
-        await tester.pump(motionLimit);
-
-        backend.refusal = refusal;
-        await tester.tap(find.text('Send again'));
-        await tester.pump();
-        await tester.pump(motionLimit);
-        await tester.pump();
-        final reported = tester.takeException();
-
-        expect(reported, same(refusal));
-        expect(queue.inThread(words), findsNothing);
-      });
-
-      testWidgets('when the transcript records it after all, '
-          'then it shows once, at full, with nothing said under it.', (
+    testWidgets('when you press Send again, '
+        'then its line starts folding away.', (tester) async {
+      const words = 'B it is.';
+      await open(
         tester,
-      ) async {
+        Unwritten(
+          chats: ChatState.atRest,
+          threads: {ChatState.search.id: ChatState.searchThread},
+        ),
+        ChatState.search.id,
+      );
+      await send(tester, words);
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump(motionLimit);
+      final full = lineShown(tester, 'Send again');
+
+      await tester.tap(find.text('Send again'));
+      await tester.pump();
+      await tester.pump(midMotion);
+
+      expect(lineShown(tester, 'Send again'), inExclusiveRange(0, full));
+    });
+
+    testWidgets('when you press Send again and 10 s pass, '
+        'then its line says Not sent again.', (tester) async {
+      const words = 'B it is.';
+      await open(
+        tester,
+        Unwritten(
+          chats: ChatState.atRest,
+          threads: {ChatState.search.id: ChatState.searchThread},
+        ),
+        ChatState.search.id,
+      );
+      await send(tester, words);
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump(motionLimit);
+
+      await tester.tap(find.text('Send again'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump(motionLimit);
+
+      expect(notSent, findsOneWidget);
+    });
+
+    testWidgets(
+      'when you press Send again and the server refuses it, '
+      "then its words come back to the composer, with why under the box in the server's words.",
+      (tester) async {
         const words = 'B it is.';
+        const refusal = Refused('The server is down.');
         final backend = Unwritten(
           chats: ChatState.atRest,
           threads: {ChatState.search.id: ChatState.searchThread},
@@ -954,16 +927,66 @@ void main() {
         await tester.pump(const Duration(seconds: 10));
         await tester.pump(motionLimit);
 
-        await land(tester, backend, ChatState.search.id, recorded('m1', words));
-        await tester.pump(motionLimit);
+        backend.refusal = refusal;
+        await tester.tap(find.text('Send again'));
         await tester.pump();
+        await tester.pump(motionLimit);
 
-        expect(queue.inThread(words), findsOneWidget);
-        expect(queue.groundColour(tester, words), Palette.light.me);
-        expect(underBubble(tester, words), 0);
-      });
-    },
-  );
+        expect(
+          (
+            box: written(tester),
+            why: notSentUnderBox('The server is down.').evaluate().length,
+          ),
+          (box: words, why: 1),
+        );
+      },
+    );
+
+    testWidgets('when you press Send again and the server refuses it, '
+        'then no bubble of it stays.', (tester) async {
+      const words = 'B it is.';
+      const refusal = Refused('The server is down.');
+      final backend = Unwritten(
+        chats: ChatState.atRest,
+        threads: {ChatState.search.id: ChatState.searchThread},
+      );
+      await open(tester, backend, ChatState.search.id);
+      await send(tester, words);
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump(motionLimit);
+
+      backend.refusal = refusal;
+      await tester.tap(find.text('Send again'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      expect(queue.inThread(words), findsNothing);
+    });
+
+    testWidgets('when the transcript records it after all, '
+        'then it shows once, at full, with nothing said under it.', (
+      tester,
+    ) async {
+      const words = 'B it is.';
+      final backend = Unwritten(
+        chats: ChatState.atRest,
+        threads: {ChatState.search.id: ChatState.searchThread},
+      );
+      await open(tester, backend, ChatState.search.id);
+      await send(tester, words);
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump(motionLimit);
+
+      await land(tester, backend, ChatState.search.id, recorded('m1', words));
+      await tester.pump(motionLimit);
+      await tester.pump();
+
+      expect(queue.inThread(words), findsOneWidget);
+      expect(queue.groundColour(tester, words), Palette.light.me);
+      expect(underBubble(tester, words), 0);
+    });
+  });
 
   group(
     "Given your message on its way to Design pages while its agent works, three paragraphs with a screenshot's marker after the second's first word, as Claude gives back a message with an image: its placeholder first, which the server takes out, the screenshot by the id the server keeps it by, and no blank line,",
@@ -1540,7 +1563,7 @@ void main() {
 
       testWidgets(
         "when you send a message and 10 s pass, the server saying it refused it, 'Answer the card first.', "
-        'then it leaves the thread, its words back in the composer, and the refusal is reported in its words.',
+        "then it leaves the thread, its words back in the composer, with why under the box in the server's words.",
         (tester) async {
           const words = 'B it is.';
           await open(tester, backend, ChatState.search.id);
@@ -1551,15 +1574,14 @@ void main() {
 
           await tester.pump(const Duration(seconds: 10));
           await tester.pump(motionLimit);
-          final reported = tester.takeException();
 
           expect(
             (
               shown: queue.inThread(words).evaluate().length,
               box: written(tester),
-              reported: reported is Refused ? reported.reason : reported,
+              why: notSentUnderBox('Answer the card first.').evaluate().length,
             ),
-            (shown: 0, box: words, reported: 'Answer the card first.'),
+            (shown: 0, box: words, why: 1),
           );
         },
       );

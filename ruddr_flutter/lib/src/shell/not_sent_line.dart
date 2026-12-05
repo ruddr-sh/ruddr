@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/backend.dart' show Refused;
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/thread.dart';
@@ -59,11 +60,14 @@ class NotSentLine extends ConsumerWidget {
           Object error,
           StackTrace stack,
         ) {
+          // A refusal says why under the box, as a send's does (A228).
           drafts.restore(
             composer,
             message.text,
             images: message.sending?.images ?? const [],
+            why: error is Refused ? error.reason : null,
           );
+          if (error is Refused) return;
           FlutterError.reportError(
             FlutterErrorDetails(
               exception: error,

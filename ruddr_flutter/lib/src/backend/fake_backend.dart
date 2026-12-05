@@ -3663,10 +3663,19 @@ class FakeBackend implements Backend {
     ];
   }
 
-  /// Takes [message] back from [chat]'s thread, as the server deletes it.
+  /// Takes [message] back from [chat]'s thread, as the server deletes it,
+  /// its send canceled (A228).
   @override
   Future<void> cancel(ChatId chat, String message) async {
     cancelled.add((chat, message));
+    if (_threads[chat]
+            ?.whereType<YourMessage>()
+            .where((each) => each.id == message)
+            .firstOrNull
+            ?.sendId
+        case final sendId?) {
+      fates[sendId] = const SendCanceled();
+    }
     write(chat, const [], gone: [message]);
   }
 

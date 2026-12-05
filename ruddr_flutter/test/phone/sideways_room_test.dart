@@ -1,7 +1,9 @@
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/phone/emergency_screen.dart';
+import 'package:ruddr_flutter/src/shell/chat_threads.dart' show ThreadWhole;
 import 'package:ruddr_flutter/src/shell/composer.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:flutter/widgets.dart';
@@ -10,7 +12,10 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/pages.dart' show goThrough;
 import '../support/phone.dart';
+import '../support/thread_fixtures.dart';
+import '../support/threads.dart' show cardOf, iconNamed, tapThenSettle;
 import 'emergency_test.dart' show enterKey, stagedTab;
 import 'sideways_test.dart' show setKeyboard, setSideways, sideways;
 
@@ -391,6 +396,56 @@ void main() {
       final after = tester.getRect(enterKey).top;
 
       expect(midway, inExclusiveRange(before, after));
+    },
+  );
+
+  testWidgets(
+    "Given Design pages' thread A context with no window open on its own screen on a phone 360 px tall turned sideways, and your reply there refused, "
+    'when you open a 180 px keyboard to edit it again, '
+    "then nothing overflows, and why it didn't go and Send stand above the keyboard.",
+    (tester) async {
+      const why =
+          "Claude's box still holds your message that wasn't sent: send it again, or clear it in its terminal";
+      setShortSideways(tester);
+      await pumpApp(tester, backend: Threaded.backend()..threadRefusal = why);
+      await readDecisions(tester);
+      openChat(tester, Threaded.chat.id);
+      await settle(tester);
+      await goThrough(tester, PanelKind.threads);
+      await tapThenSettle(tester, cardOf(Threaded.context));
+      await tapThenSettle(tester, iconNamed('Open in the panel'));
+      final screen = find.byType(ThreadWhole);
+      final field = find.descendant(
+        of: screen,
+        matching: find.byType(EditableText),
+      );
+      final sendReply = find.descendant(
+        of: screen,
+        matching: find.byType(SendButton),
+      );
+      await tester.enterText(field, 'Check the tests.');
+      await settle(tester);
+      await tester.tap(sendReply);
+      await settle(tester);
+
+      await tester.tap(field);
+      setKeyboard(tester, 180);
+      await settle(tester);
+
+      final keyboardTop = shortSideways.height - 180;
+      expect(tester.takeException(), isNull);
+      expect(
+        tester
+            .getRect(
+              find.descendant(
+                of: screen,
+                matching: find.text('Not sent: $why'),
+              ),
+            )
+            .bottom,
+        lessThanOrEqualTo(keyboardTop),
+      );
+      expect(tester.getRect(sendReply).bottom, lessThanOrEqualTo(keyboardTop));
     },
   );
 }

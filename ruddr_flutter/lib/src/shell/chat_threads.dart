@@ -29,6 +29,7 @@ import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import 'box_lists.dart';
+import 'chat_composer.dart' show ComposerPart, ComposerUnder;
 import 'composer.dart';
 import 'decisions_state.dart';
 import 'find_field.dart';
@@ -1676,20 +1677,29 @@ class ThreadBox extends ConsumerWidget {
   final FocusNode? focus;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => MessageBox(
-    draft: threadDraft(thread.id),
-    look: look,
-    send: BoxSend.whileWritten,
-    growsUp: look != BoxLook.card,
-    focus: focus,
-    hint: 'Reply in ${thread.topic}…',
-    // Its words reach the agent inside the thread's note: `$`, `#` and @
-    // list, `/` doesn't (shortcuts.md, *Whose lists*).
-    lists: listsForChat(ref, chat),
-    onSend: (text, images, chips) => ref
-        .read(chatThreadItemsProvider((chat, thread.id)).notifier)
-        .send(text, images: images, chips: chips),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final draft = threadDraft(thread.id);
+    // What comes back to it refused says why under it, as the chat's
+    // composer does (A228).
+    return SaysWhyNotSent(
+      draft: draft,
+      box: (notSent) => MessageBox(
+        draft: draft,
+        look: look,
+        send: BoxSend.whileWritten,
+        growsUp: look != BoxLook.card,
+        focus: focus,
+        hint: 'Reply in ${thread.topic}…',
+        // Its words reach the agent inside the thread's note: `$`, `#` and
+        // @ list, `/` doesn't (shortcuts.md, *Whose lists*).
+        lists: listsForChat(ref, chat),
+        onSend: (text, images, chips) => ref
+            .read(chatThreadItemsProvider((chat, thread.id)).notifier)
+            .send(text, images: images, chips: chips),
+        onNotSent: notSent,
+      ),
+    );
+  }
 }
 
 /// A new thread's card from chat [chat]'s message [from], by its id, on
@@ -2167,66 +2177,94 @@ class ThreadWhole extends HookConsumerWidget {
                   ],
                 ),
               ),
+            // Its box on its foot, as tall as it needs up to all the room,
+            // and its thread in what it leaves, as the chat's composer
+            // stands under its thread: over a keyboard that leaves little,
+            // what you write scrolls inside the box, and why a reply didn't
+            // go stays above the keyboard (A228).
             Expanded(
-              // With none of its messages drawn yet, its agent's face stands
-              // in its middle while they come, and they rise in under it as
-              // it rises ahead of them; else at their top while older ones
-              // come (design page 57; L324).
-              child: Stack(
+              child: CustomMultiChildLayout(
+                delegate: ComposerUnder(),
                 children: [
-                  Positioned.fill(
-                    child: WaitsFor(
-                      wait: face.middle,
-                      chat: row,
-                      rises: true,
-                      builder: (_) => FollowsFoot(
-                        entries: notes.length,
-                        calls: arrivedCalls(items),
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-                        // It rests on its newest message as the chat does,
-                        // so that what comes at its foot opens there
-                        // (motion.md, The thread).
-                        child: RestsOnFoot(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (face.top case final top?)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 10),
-                                  child: top,
-                                ),
-                              GlideColumn(
-                                gap: 10,
-                                children: [
-                                  if (from != null)
-                                    Text(
-                                      from,
-                                      key: const ValueKey('from'),
-                                      style: small,
-                                    ),
-                                  ...risenIn(notes, face),
-                                  if (!thread.open)
-                                    ResolvedBand(
-                                      key: const ValueKey('resolved'),
-                                      chat: chat,
-                                      thread: thread,
-                                    ),
-                                ],
+                  LayoutId(
+                    id: ComposerPart.above,
+                    // With none of its messages drawn yet, its agent's face
+                    // stands in its middle while they come, and they rise in
+                    // under it as it rises ahead of them; else at their top
+                    // while older ones come (design page 57; L324).
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: WaitsFor(
+                            wait: face.middle,
+                            chat: row,
+                            rises: true,
+                            builder: (_) => FollowsFoot(
+                              entries: notes.length,
+                              calls: arrivedCalls(items),
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                14,
+                                16,
+                                12,
                               ),
-                            ],
+                              // It rests on its newest message as the chat
+                              // does, so that what comes at its foot opens
+                              // there (motion.md, The thread).
+                              child: RestsOnFoot(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (face.top case final top?)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 10,
+                                        ),
+                                        child: top,
+                                      ),
+                                    GlideColumn(
+                                      gap: 10,
+                                      children: [
+                                        if (from != null)
+                                          Text(
+                                            from,
+                                            key: const ValueKey('from'),
+                                            style: small,
+                                          ),
+                                        ...risenIn(notes, face),
+                                        if (!thread.open)
+                                          ResolvedBand(
+                                            key: const ValueKey('resolved'),
+                                            chat: chat,
+                                            thread: thread,
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
                         ),
+                        Positioned.fill(child: face.leaving),
+                      ],
+                    ),
+                  ),
+                  LayoutId(
+                    id: ComposerPart.composer,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                      child: ThreadBox(
+                        chat: chat,
+                        thread: thread,
+                        look: BoxLook.chat,
                       ),
                     ),
                   ),
-                  Positioned.fill(child: face.leaving),
                 ],
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              child: ThreadBox(chat: chat, thread: thread, look: BoxLook.chat),
             ),
           ],
         ),

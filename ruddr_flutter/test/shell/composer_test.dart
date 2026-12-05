@@ -13,6 +13,7 @@ import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
+import '../support/state_strip.dart' show openedOf;
 import '../support/system.dart';
 
 /// The composer's field.
@@ -24,6 +25,13 @@ final field = find.descendant(
 /// What the composer's field holds.
 String written(WidgetTester tester) =>
     tester.widget<EditableText>(field).controller.text;
+
+/// What the composer says under its box of why what came back to it
+/// didn't go, [why] in the server's words (A228).
+Finder notSentUnderBox(String why) => find.descendant(
+  of: find.byType(Composer),
+  matching: find.text('Not sent: $why'),
+);
 
 /// How much of the composer's edge shows: its line's opacity, over its
 /// box or on it, 0 when it draws none.
@@ -246,23 +254,47 @@ void main() {
       await tester.enterText(field, 'B it is.');
       await ctrlEnter(tester);
       await tester.pump();
-      final reported = tester.takeException();
 
-      expect(reported, isA<Refused>());
       expect(written(tester), 'B it is.');
     });
 
+    testWidgets(
+      'when you send what you wrote, '
+      "then why shows under the box, in the server's words, and nothing is reported.",
+      (tester) async {
+        await pumpApp(tester, backend: FailingSends(chats: ChatState.atRest));
+        await showChat(tester, ChatState.search.id);
+
+        await tester.enterText(field, 'B it is.');
+        await ctrlEnter(tester);
+        await tester.pump();
+        await tester.pump(motionLimit);
+        final reported = tester.takeException();
+
+        expect(
+          (
+            why: notSentUnderBox('The server is down.').evaluate().length,
+            reported: reported,
+          ),
+          (why: 1, reported: null),
+        );
+      },
+    );
+
     testWidgets('when you send what you wrote, '
-        'then the refusal is reported.', (tester) async {
+        'then midway why is opening in under the box.', (tester) async {
       await pumpApp(tester, backend: FailingSends(chats: ChatState.atRest));
       await showChat(tester, ChatState.search.id);
 
       await tester.enterText(field, 'B it is.');
       await ctrlEnter(tester);
       await tester.pump();
-      final reported = tester.takeException();
+      await tester.pump(midMotion);
 
-      expect(reported, isA<Refused>());
+      expect(
+        openedOf(tester, notSentUnderBox('The server is down.')),
+        inExclusiveRange(0, 1),
+      );
     });
   });
 

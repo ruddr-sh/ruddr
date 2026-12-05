@@ -71,18 +71,26 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
   }
 
   /// Empties [chat]'s composer, whose text went as a message, which the
-  /// server clears its draft for.
+  /// server clears its draft for; why what came back to it before didn't
+  /// go folds away ([composerNotSentProvider]).
   void sent(Object? chat) {
     ref.read(draftSyncProvider).sent(chat);
+    ref.read(composerNotSentProvider.notifier).sent(chat);
     take(chat, '');
   }
 
   /// Puts [back], what you sent that comes back to you, with the [images]
   /// it carried, into [chat]'s composer, ahead of what you wrote since, with
-  /// a blank line between: a message that didn't go, or what Up pulled back
-  /// from the agent's queue. Each image waits again where its token stood
-  /// in the words, and one no token names after them (A66).
-  void restore(Object? chat, String back, {List<YourImage> images = const []}) {
+  /// a blank line between: a message that didn't go, with [why] when it
+  /// says, or what Up pulled back from the agent's queue. Each image waits
+  /// again where its token stood in the words, and one no token names after
+  /// them (A66).
+  void restore(
+    Object? chat,
+    String back, {
+    List<YourImage> images = const [],
+    String? why,
+  }) {
     final words = back.trim().isEmpty ? '' : back;
     final field = ref
         .read(composerImagesProvider.notifier)
@@ -90,6 +98,41 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
     if (field.isEmpty) return;
     final since = state[chat] ?? '';
     write(chat, since.isEmpty ? field : '$field\n\n$since');
+    if (why != null) notSent(chat, why);
+  }
+
+  /// Says why what you sent from [chat]'s composer didn't go, [why]: the
+  /// server's reason as it refuses, or that it didn't take it, which the
+  /// chat's composer shows under its box until you send from it again
+  /// (A228), wherever the refusal comes from, its send or the copy the
+  /// server kept for its agent.
+  void notSent(Object? chat, String why) =>
+      ref.read(composerNotSentProvider.notifier).say(chat, why);
+}
+
+/// Why what came back to each composer didn't go, by the key its place is
+/// known by, as [ComposerDrafts.notSent] says, until you send from it again
+/// (A228): what the chat's composer shows under its box, as its siblings
+/// show theirs under theirs.
+final composerNotSentProvider =
+    NotifierProvider<ComposerNotSent, Map<Object?, String>>(
+      ComposerNotSent.new,
+    );
+
+class ComposerNotSent extends Notifier<Map<Object?, String>> {
+  @override
+  Map<Object?, String> build() => const {};
+
+  /// [chat]'s composer says [why] what came back to it didn't go.
+  void say(Object? chat, String why) => state = {...state, chat: why};
+
+  /// [chat]'s composer sent again: why the last didn't go folds away.
+  void sent(Object? chat) {
+    if (!state.containsKey(chat)) return;
+    state = {
+      for (final MapEntry(:key, :value) in state.entries)
+        if (key != chat) key: value,
+    };
   }
 }
 
@@ -103,7 +146,9 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
 /// you queued back to edit (shell.md, *Up takes the queue back*). A
 /// right-click on Send, a long press on it on the phone, or Ctrl+S stages
 /// what you wrote, and Ctrl+S with no words brings the newest staged back
-/// (chat.md, *Stage a message, send another, bring it back*).
+/// (chat.md, *Stage a message, send another, bring it back*). What you sent
+/// that comes back, refused, says why under the box, "Not sent: " and the
+/// server's reason, until you send again (A228), as its siblings' boxes do.
 class Composer extends StatelessWidget {
   const Composer({
     super.key,
@@ -209,25 +254,81 @@ class Composer extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(top: margin.top, bottom: margin.bottom),
       child: ComposerColumn(
-        child: MessageBox(
+        child: SaysWhyNotSent(
           draft: draft,
-          hint: hint,
-          onSend: onSend,
-          ready: ready,
-          interrupt: interrupt,
-          queued: queued,
-          pull: pull,
-          onStage: stage,
-          onBringBack: bringBack,
-          beside: beside,
-          over: over,
-          autofocus: autofocus,
-          typeIn: typeIn,
-          floats: floats,
-          lists: lists,
-          onEdited: onEdited,
+          box: (notSent) => MessageBox(
+            draft: draft,
+            hint: hint,
+            onSend: onSend,
+            onNotSent: notSent,
+            ready: ready,
+            interrupt: interrupt,
+            queued: queued,
+            pull: pull,
+            onStage: stage,
+            onBringBack: bringBack,
+            beside: beside,
+            over: over,
+            autofocus: autofocus,
+            typeIn: typeIn,
+            floats: floats,
+            lists: lists,
+            onEdited: onEdited,
+          ),
         ),
       ),
+    );
+  }
+}
+
+/// A message box to a chat's agent, as [box] builds it, with why what came
+/// back to it didn't go under it, "Not sent: " and the server's reason,
+/// until you send from it again (A228), as its siblings' boxes say theirs:
+/// the chat's composer and a thread's box, which send through the one
+/// thread (threads.md, *One core*), and so say it the one way, whether the
+/// refusal answered the box's send or the thread's copy the server kept
+/// ([ComposerDrafts.notSent]). The box gives way to it, as to a keyboard
+/// that leaves little: what you write scrolls inside it then.
+class SaysWhyNotSent extends ConsumerWidget {
+  const SaysWhyNotSent({super.key, required this.draft, required this.box});
+
+  /// What the box's place is known by ([MessageBox.draft]).
+  final Object? draft;
+
+  /// Builds the box, which says why what you sent didn't go through the
+  /// [MessageBox.onNotSent] it's given.
+  final Widget Function(void Function(String reason) notSent) box;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    // Read now, for a refusal that answers once the box went.
+    final drafts = ref.read(composerDraftsProvider.notifier);
+    final why = ref.watch(
+      composerNotSentProvider.select((said) => said[draft]),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Flexible(child: box((reason) => drafts.notSent(draft, reason))),
+        // Why it didn't go opens in under the box, and folds away as you
+        // send again.
+        Fold(
+          child: why == null
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Not sent: $why',
+                    style: TextStyle(
+                      fontSize: FontSizes.xs,
+                      color: palette.ink3,
+                    ),
+                  ),
+                ),
+        ),
+      ],
     );
   }
 }

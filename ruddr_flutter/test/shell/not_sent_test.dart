@@ -4,7 +4,6 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:serverpod_client/serverpod_client.dart'
     show ServerpodClientNetworkException;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 
 import '../support/app.dart' show deliver;
 import '../support/fake_api.dart';
@@ -112,22 +111,25 @@ Future<void> passWithNoCopy(WidgetTester tester) async {
 void main() {
   testWidgets('Given Retry fix open while hc types nothing into its agent yet, '
       'when you send a message the server reports as not sent, '
-      'then the message comes back to the composer.', (tester) async {
+      'then the message comes back to the composer, with why under the box.', (
+    tester,
+  ) async {
     final api = StillStarting();
     await ended.openRetryFix(tester, api);
 
     await queue.sendFromComposer(tester, 'Both widths, please.');
     await tester.pump();
-    final error = tester.takeException();
+    await tester.pump(motionLimit);
 
-    expect(composer.written(tester), 'Both widths, please.');
     expect(
-      error,
-      isA<Refused>().having(
-        (error) => error.reason,
-        'reason',
-        'still starting… nothing was typed',
+      (
+        written: composer.written(tester),
+        why: composer
+            .notSentUnderBox('still starting… nothing was typed')
+            .evaluate()
+            .length,
       ),
+      (written: 'Both widths, please.', why: 1),
     );
   });
 
@@ -189,7 +191,7 @@ void main() {
 
       testWidgets(
         "when 10 s pass with no copy of it, the server saying it refused the send as 'Retry fix's agent stopped', "
-        'then the message comes back to the composer, with why.',
+        'then the message comes back to the composer, with why under the box.',
         (tester) async {
           await ended.openRetryFix(tester, api);
           await sendAndOpenIn(tester, 'Both widths, please.');
@@ -199,19 +201,17 @@ void main() {
           );
 
           await passWithNoCopy(tester);
-          final error = tester.takeException();
 
           expect(
             (
               inThread: yoursIn(tester, ended.retryFix).length,
               written: composer.written(tester),
-              why: error is Refused ? error.reason : error,
+              why: composer
+                  .notSentUnderBox("Retry fix's agent stopped")
+                  .evaluate()
+                  .length,
             ),
-            (
-              inThread: 0,
-              written: 'Both widths, please.',
-              why: "Retry fix's agent stopped",
-            ),
+            (inThread: 0, written: 'Both widths, please.', why: 1),
           );
         },
       );
