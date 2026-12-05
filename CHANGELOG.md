@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.196.1
+<!-- at 001038fe -->
+
+- fix: Names each step on a chat's line as its agent takes it: a Codex or Antigravity chat's newest note until its next call, then that call, or its change to its state or message to its team as its run draws it, which stays once it ends until the next step, and while Codex polls a command it left running, the command it polls, never the poll. <!-- 20261203221543-S321.md -->
+- fix: Keeps a command Codex left running in the run as one line until it reports back, its report naming the chat's line only when Codex took no other step since it started or last polled it. <!-- 20261203221543-S321.md -->
+
 ## 0.196.0
 <!-- at 4199c7c2 -->
 
