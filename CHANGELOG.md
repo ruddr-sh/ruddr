@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.196.2
+<!-- at 6015f072 -->
+
+- fix: Your answer on a decision reaches its agent ending with the command that settles it, so an answer acted on no longer stays answered <!-- 20261204052948-L332.md -->
+
 ## 0.196.1
 <!-- at 001038fe -->
 
