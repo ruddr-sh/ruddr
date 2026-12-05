@@ -1569,6 +1569,7 @@ class ThreadCardBody extends StatelessWidget {
     required this.head,
     this.onHead,
     this.above,
+    this.over,
     required this.entries,
     this.calls = const {},
     this.whole = true,
@@ -1582,7 +1583,15 @@ class ThreadCardBody extends StatelessWidget {
 
   final Widget head;
   final VoidCallback? onHead;
+
+  /// What stands above its entries, at the top of what scrolls, such as
+  /// the face where its older history will come ([useHistoryFace]).
   final Widget? above;
+
+  /// What's drawn over what scrolls, filling it, such as that face as it
+  /// leaves.
+  final Widget? over;
+
   final List<Widget> entries;
   final Set<Object> calls;
   final bool whole;
@@ -1634,17 +1643,31 @@ class ThreadCardBody extends StatelessWidget {
           ),
         ),
         Flexible(
-          child: FollowsFoot(
-            entries: entries.length,
-            calls: calls,
-            opensAtFoot: opensAtFoot,
-            padding: EdgeInsets.fromLTRB(left, _gap, right, _gap),
-            // It rests on its newest entry as the chat does, so that what
-            // comes at its foot opens there (motion.md, *The thread*).
-            child: RestsOnFoot(
-              child: GlideColumn(
-                gap: _gap,
-                children: [?above, ...shown, ?band],
+          child: _Over(
+            over: over,
+            child: FollowsFoot(
+              entries: entries.length,
+              calls: calls,
+              opensAtFoot: opensAtFoot,
+              padding: EdgeInsets.fromLTRB(left, _gap, right, _gap),
+              // It rests on its newest entry as the chat does, so that what
+              // comes at its foot opens there (motion.md, *The thread*).
+              child: RestsOnFoot(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Where it stands, and goes, at once, as the face
+                    // where a chat's older history will come does: [over]
+                    // draws it leaving (design page 57, 3).
+                    if (above case final above?)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: _gap),
+                        child: above,
+                      ),
+                    GlideColumn(gap: _gap, children: [...shown, ?band]),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1680,6 +1703,26 @@ class ThreadCardBody extends StatelessWidget {
       ),
     );
   }
+}
+
+/// [child], with [over] drawn over it, filling it, when there's one.
+class _Over extends StatelessWidget {
+  const _Over({required this.over, required this.child});
+
+  final Widget? over;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => switch (over) {
+    final over? => Stack(
+      fit: StackFit.passthrough,
+      children: [
+        child,
+        Positioned.fill(child: over),
+      ],
+    ),
+    null => child,
+  };
 }
 
 /// A thread's card's head ([ThreadCardBody]), a page's note's and a chat's

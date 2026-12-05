@@ -1,9 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
-import 'package:ruddr_flutter/src/shell/history_wait.dart';
 import 'package:ruddr_flutter/src/shell/on_its_way.dart'
-    show FaceLeaves, OnItsWayFace;
+    show FaceLeaves, OnItsWayFace, OnItsWayLine;
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 
@@ -39,7 +38,7 @@ List<ThreadItem> shortTalk(int count) => [
 /// way.
 final historyLine = find.descendant(
   of: find.byType(ThreadView),
-  matching: find.byType(HistoryOnItsWay),
+  matching: find.byType(OnItsWayLine),
 );
 
 /// How tall [line] stands, folding or not; 0 once it's gone.
@@ -228,45 +227,95 @@ void main() {
       backend = ThreadedBackend(threadPageSize: 2)..holdOlderPages();
     });
 
-    /// The line at the top of A context with no window's card while its
-    /// messages are on their way.
-    final cardLine = find.descendant(
+    /// The face at the top of A context with no window's card while its
+    /// messages are on their way, and as it leaves.
+    final cardFace = find.descendant(
       of: cardOf(Threaded.context),
-      matching: find.byType(HistoryOnItsWay),
+      matching: find.byType(OnItsWayFace),
     );
 
-    testWidgets('when its card opens and half a second passes, '
-        'then a line stands at the top of its messages.', (tester) async {
-      await startThreaded(tester, backend);
-      await settle(tester);
-
-      await tester.tap(pillOf(Threaded.context));
-      await tester.pump();
-      await tester.pump(halfASecond);
-      await tester.pump(motionLimit);
-
-      expect(cardLine, findsOneWidget);
-      expect(
-        tester.getRect(cardLine).bottom,
-        lessThanOrEqualTo(
-          tester
-              .getRect(
-                find.descendant(
-                  of: cardOf(Threaded.context),
-                  matching: find.text(
-                    'Good. And the phone?',
-                    findRichText: true,
-                  ),
-                ),
-              )
-              .top,
-        ),
-      );
-    });
+    /// What A context with no window's card draws of [text].
+    Finder inCard(String text) => find.descendant(
+      of: cardOf(Threaded.context),
+      matching: find.textContaining(text, findRichText: true),
+    );
 
     testWidgets(
-      'when its card opens, half a second passes, and its pages come, '
-      'then the line goes, your question it started from shown.',
+      'when its card opens and half a second passes, '
+      'then its agent\'s face stands at the top of its messages over "Reading the history…", above your question on its newest page.',
+      (tester) async {
+        await startThreaded(tester, backend);
+        await settle(tester);
+
+        await tester.tap(pillOf(Threaded.context));
+        await tester.pump();
+        await tester.pump(halfASecond);
+        await tester.pump(motionLimit);
+
+        expect(
+          (
+            says: find
+                .descendant(
+                  of: cardFace,
+                  matching: find.text('Reading the history…'),
+                )
+                .evaluate()
+                .length,
+            above:
+                tester.getRect(cardFace).bottom <=
+                tester.getRect(inCard('Good. And the phone?')).top,
+            line: find
+                .descendant(
+                  of: cardOf(Threaded.context),
+                  matching: find.byType(OnItsWayLine),
+                )
+                .evaluate()
+                .length,
+          ),
+          (says: 1, above: true, line: 0),
+        );
+      },
+    );
+
+    testWidgets(
+      'when its card opens, half a second passes, its pages come and half the rise passes, '
+      'then its face has risen from where it stood, fading, as your question it started from rises in under it, part shown.',
+      (tester) async {
+        await startThreaded(tester, backend);
+        await settle(tester);
+        await tester.tap(pillOf(Threaded.context));
+        await tester.pump();
+        await tester.pump(halfASecond);
+        await tester.pump(motionLimit);
+        final stood = tester.getCenter(cardFace);
+
+        backend.letOlderPagesCome();
+        await deliver(tester);
+        await deliver(tester);
+        await deliver(tester);
+        await tester.pump(Motion.full.long ~/ 2);
+        final leaving = find.descendant(
+          of: find.byType(FaceLeaves),
+          matching: cardFace,
+        );
+        final question = opacityOf(tester, inCard('Before L67'));
+
+        expect(
+          (
+            risen: tester.getCenter(leaving).dy < stood.dy,
+            fading:
+                opacityOf(tester, leaving) > 0 &&
+                opacityOf(tester, leaving) < 1,
+            question: question > 0 && question < 1,
+          ),
+          (risen: true, fading: true, question: true),
+        );
+      },
+    );
+
+    testWidgets(
+      'when its card opens, half a second passes, its pages come and the rise ends, '
+      'then your question it started from shows whole, and no face stands in its card.',
       (tester) async {
         await startThreaded(tester, backend);
         await settle(tester);
@@ -278,13 +327,12 @@ void main() {
         backend.letOlderPagesCome();
         await settle(tester);
 
-        expect(cardLine, findsNothing);
         expect(
-          find.descendant(
-            of: cardOf(Threaded.context),
-            matching: find.textContaining('Before L67', findRichText: true),
+          (
+            question: opacityOf(tester, inCard('Before L67')),
+            face: cardFace.evaluate().length,
           ),
-          findsOneWidget,
+          (question: 1.0, face: 0),
         );
       },
     );

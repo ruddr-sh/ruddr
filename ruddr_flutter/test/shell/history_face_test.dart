@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/chat_avatar.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show AgentState;
-import 'package:ruddr_flutter/src/shell/history_wait.dart';
 import 'package:ruddr_flutter/src/shell/live_line.dart' show LiveLine;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
@@ -47,7 +46,7 @@ Finder historyFaceSays(String words) =>
 /// The line at the top of the open chat's thread while its history comes.
 Finder get historyLine => find.descendant(
   of: find.byType(ThreadView),
-  matching: find.byType(HistoryOnItsWay),
+  matching: find.byType(OnItsWayLine),
 );
 
 /// The line of what the open chat's agent does now, as its thread draws

@@ -28,7 +28,6 @@ import 'chat_models.dart';
 import 'decision_card.dart';
 import 'page_card.dart';
 import 'file_place.dart';
-import 'history_wait.dart';
 import 'interrupted.dart' show limitWaitSays;
 import 'message_text.dart';
 import 'on_its_way.dart';
@@ -441,7 +440,7 @@ class _RestLines extends ConsumerWidget {
         ),
         chat: chat,
       ),
-      _ => HistoryOnItsWay(chat: chat, wait: HistoryWait.reading),
+      _ => OnItsWayLine(what: 'Reading the history', chat: chat),
     };
   }
 }

@@ -1383,7 +1383,8 @@ Future<void> resolveThread(
 /// before each reply you hadn't read as it showed whole, the first and the
 /// last with N more between unless [whole], a band saying who resolved it
 /// once resolved, the box while [boxed], and [foot] under it. While they're
-/// on their way, the line where their history will stand heads them.
+/// on their way, its agent's face heads them, and they rise in under it as
+/// it leaves ([useThreadFace]).
 class _CardBody extends HookConsumerWidget {
   const _CardBody({
     required this.chat,
@@ -1411,10 +1412,14 @@ class _CardBody extends HookConsumerWidget {
       unread: unreadRepliesOf(thread, items),
     );
     final notes = useThreadNotes(ref, chat, thread, unread: marks);
+    // A card has no middle: its agent's face stands at its top while its
+    // messages come, with none of them drawn yet too (design page 57, 3).
+    final face = useThreadFace(ref, chat, thread.id, notes, middle: false);
     return ThreadCardBody(
       head: head,
-      above: useThreadOnItsWay(ref, chat, thread.id),
-      entries: notes,
+      above: face.top,
+      over: face.leaving,
+      entries: risenIn(notes, face),
       calls: arrivedCalls(items),
       whole: whole,
       onMore: onMore,
@@ -1599,31 +1604,56 @@ bool _isTitle(ThreadEntry? entry, String title) => switch (entry) {
   _ => false,
 };
 
-/// The line at the top of [thread]'s messages, chat [chat]'s, while they
-/// are on their way, the one where a chat's history will stand (L100), its
-/// agent's avatar moving: from its newest page asked for, through every page
-/// it reads back, to the message it started from, once the wait has held
-/// [onItsWayAfter]; none from there (L145). One that failed says in how
-/// many seconds it's asked for again, counting down.
-Widget? useThreadOnItsWay(WidgetRef ref, ChatId chat, ChatThreadId thread) {
+/// How [thread]'s messages, chat [chat]'s, come in under its agent's face
+/// while they're on their way, [notes] as [useThreadNotes] draws them, as
+/// a chat's history does ([useHistoryFace]; design page 57): from its
+/// newest page asked for, through every page it reads back, to the
+/// message it started from, once the wait has held [onItsWayAfter] (L145).
+/// Not [middle], as its card, the face stands at its top with none of
+/// them drawn too.
+HistoryFace useThreadFace(
+  WidgetRef ref,
+  ChatId chat,
+  ChatThreadId thread,
+  List<Widget> notes, {
+  bool middle = true,
+}) {
   final items = ref.watch(chatThreadItemsProvider((chat, thread)));
-  // It reads back until it reaches its start, between its pages too.
-  final wait = useOnItsWay(historyWaitOf(items, readsOlder: !items.atStart));
   final row = ref.watch(
     chatsProvider.select(
       (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
     ),
   );
-  return switch ((wait, row)) {
-    (final wait?, final row?) => HistoryOnItsWay(
-      key: const ValueKey('on its way'),
-      chat: row,
-      wait: wait,
-      retryAt: items.retryAt,
-    ),
-    _ => null,
-  };
+  return useHistoryFace(
+    chat: row,
+    // It reads back until it reaches its start, between its pages too.
+    wait: historyWaitOf(items, readsOlder: !items.atStart),
+    failed: items.failed,
+    again: () =>
+        ref.read(chatThreadItemsProvider((chat, thread)).notifier).readAgain(),
+    history: [
+      for (final note in notes)
+        if (note.key case ValueKey<String>(:final value)) value,
+    ],
+    middle: middle,
+  );
 }
+
+/// [notes], each as it comes in under [face] ([RisesIn]): hidden while the
+/// face stands over it and rising in as it goes, or whole as it was.
+List<Widget> risenIn(List<Widget> notes, HistoryFace face) => [
+  for (final note in notes)
+    RisesIn(
+      key: note.key,
+      rise:
+          switch (note.key) {
+            ValueKey<String>(:final value) => face.risesBy(value),
+            _ => null,
+          } ??
+          kAlwaysCompleteAnimation,
+      child: note,
+    ),
+];
 
 /// The box at [thread]'s card's foot, or its whole panel's (design page
 /// 11's `.tfl`, `.tfld`): the one message box (A70), in a card's look, or
@@ -2026,8 +2056,10 @@ class ThreadResolve extends StatelessWidget {
 /// panel*): ‹ Threads, its topic, how many replies and Resolve at its top;
 /// where it started, from your message or its agent's, then its messages
 /// drawn as its card draws them, following what comes in at its foot
-/// (L69); its box at the foot. ‹ Threads and Escape fold it back into its
-/// card. Showing, its replies are read. Without its [bar], as on the
+/// (L69), and while they're on their way, coming in under its agent's
+/// face, in its middle with none of them drawn yet, else at their top
+/// ([useThreadFace]); its box at the foot. ‹ Threads and Escape fold it
+/// back into its card. Showing, its replies are read. Without its [bar], as on the
 /// phone, whose app bar says its topic and Back folds it.
 class ThreadWhole extends HookConsumerWidget {
   const ThreadWhole({
@@ -2053,7 +2085,12 @@ class ThreadWhole extends HookConsumerWidget {
       unread: unreadRepliesOf(thread, items),
     );
     final notes = useThreadNotes(ref, chat, thread, unread: marks);
-    final onItsWay = useThreadOnItsWay(ref, chat, thread.id);
+    final face = useThreadFace(ref, chat, thread.id, notes);
+    final row = ref.watch(
+      chatsProvider.select(
+        (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
+      ),
+    );
     // Read once it shows its agent's words up to its latest, never before
     // you could see them.
     final read =
@@ -2131,30 +2168,60 @@ class ThreadWhole extends HookConsumerWidget {
                 ),
               ),
             Expanded(
-              child: FollowsFoot(
-                entries: notes.length,
-                calls: arrivedCalls(items),
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-                // It rests on its newest message as the chat does, so that
-                // what comes at its foot opens there (motion.md, The
-                // thread).
-                child: RestsOnFoot(
-                  child: GlideColumn(
-                    gap: 10,
-                    children: [
-                      if (from != null)
-                        Text(from, key: const ValueKey('from'), style: small),
-                      ?onItsWay,
-                      ...notes,
-                      if (!thread.open)
-                        ResolvedBand(
-                          key: const ValueKey('resolved'),
-                          chat: chat,
-                          thread: thread,
+              // With none of its messages drawn yet, its agent's face stands
+              // in its middle while they come, and they rise in under it as
+              // it rises ahead of them; else at their top while older ones
+              // come (design page 57; L324).
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: WaitsFor(
+                      wait: face.middle,
+                      chat: row,
+                      rises: true,
+                      builder: (_) => FollowsFoot(
+                        entries: notes.length,
+                        calls: arrivedCalls(items),
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                        // It rests on its newest message as the chat does,
+                        // so that what comes at its foot opens there
+                        // (motion.md, The thread).
+                        child: RestsOnFoot(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (face.top case final top?)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: top,
+                                ),
+                              GlideColumn(
+                                gap: 10,
+                                children: [
+                                  if (from != null)
+                                    Text(
+                                      from,
+                                      key: const ValueKey('from'),
+                                      style: small,
+                                    ),
+                                  ...risenIn(notes, face),
+                                  if (!thread.open)
+                                    ResolvedBand(
+                                      key: const ValueKey('resolved'),
+                                      chat: chat,
+                                      thread: thread,
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
-                    ],
+                      ),
+                    ),
                   ),
-                ),
+                  Positioned.fill(child: face.leaving),
+                ],
               ),
             ),
             Padding(

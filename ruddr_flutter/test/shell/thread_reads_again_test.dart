@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:ruddr_flutter/src/app.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/chat_avatar.dart' show ChatAvatar;
+import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayFace;
 import 'package:ruddr_flutter/src/shell/thread_state.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:flutter/widgets.dart';
@@ -45,7 +47,7 @@ Finder _inContext(String text) => find.descendant(
   matching: find.text(text, findRichText: true),
 );
 
-/// The seconds A context's line says it waits before it tries again, while
+/// The seconds A context's card says it waits before it tries again, while
 /// it says so.
 int? _secondsToTry(WidgetTester tester) {
   for (final text in tester.widgetList<RichText>(
@@ -187,18 +189,33 @@ void main() {
 
   testWidgets(
     'Given A context with no window opened in Design pages, its newest page failing twice before it answers, '
-    'when its line has said for a moment when it tries again, and a second passes, '
-    'then it says a second less.',
+    'when a moment passes, '
+    'then its agent\'s face stands working at the top of its card over "Reading the history…", saying no time to try again.',
     (tester) async {
       final backend = ThreadedBackend()..newestFails[Threaded.context.id] = 2;
       await _openContext(tester, backend);
+
       await tester.pump(const Duration(milliseconds: 1200));
-      final before = _secondsToTry(tester);
 
-      await tester.pump(const Duration(seconds: 1));
-      final after = _secondsToTry(tester);
-
-      expect(after, before! - 1);
+      final face = find.descendant(
+        of: cardOf(Threaded.context),
+        matching: find.byType(OnItsWayFace),
+      );
+      expect(
+        (
+          says: find
+              .descendant(of: face, matching: find.text('Reading the history…'))
+              .evaluate()
+              .length,
+          working: tester
+              .widget<ChatAvatar>(
+                find.descendant(of: face, matching: find.byType(ChatAvatar)),
+              )
+              .moving,
+          seconds: _secondsToTry(tester),
+        ),
+        (says: 1, working: true, seconds: null),
+      );
     },
   );
 
