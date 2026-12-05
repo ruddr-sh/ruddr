@@ -174,11 +174,12 @@ void main() {
               );
 
               test(
-                'then its agent is typed its line, naming its [image 1] the message\'s image 1, then red.png\'s path on a line of its own.',
+                'then its agent is typed its line, naming its [image 1] the message\'s image 1, ending with the command that settles it on A, then red.png\'s path on a line of its own.',
                 () {
                   expect(
                     given,
-                    "shell/p1 answer n1: A · “Like [image 1]” · [image 1] is this message's image 1\n"
+                    "shell/p1 answer n1: A · “Like [image 1]” · [image 1] is this message's image 1 · "
+                    'ruddr decision settle shell/p1 A\n'
                     '${keptAt('20261109T143000.000Z-red.png')}',
                   );
                 },
@@ -212,11 +213,12 @@ void main() {
               });
 
               test(
-                'then its agent is typed its line, naming its [image 1] and [image 2] the message\'s images 1 and 2, then red.png\'s path and blue.png\'s, each on a line of its own.',
+                'then its agent is typed its line, naming its [image 1] and [image 2] the message\'s images 1 and 2, ending with the command that settles it on A, then red.png\'s path and blue.png\'s, each on a line of its own.',
                 () {
                   expect(
                     given,
-                    "shell/p1 answer n1: A · “[image 1], not [image 2]” · [image 1] and [image 2] are this message's images 1 and 2\n"
+                    "shell/p1 answer n1: A · “[image 1], not [image 2]” · [image 1] and [image 2] are this message's images 1 and 2 · "
+                    'ruddr decision settle shell/p1 A\n'
                     '${keptAt('20261109T143000.000Z-red.png')}\n'
                     '${keptAt('20261109T143000.001Z-blue.png')}',
                   );

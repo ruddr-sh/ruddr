@@ -519,7 +519,7 @@ void main() {
                 () {
                   expect(first, [
                     'design/p1 note n1 on the question · “Overlay?”',
-                    'design/p1 answer n2: A',
+                    'design/p1 answer n2: A · ruddr decision settle design/p1 A',
                   ]);
                 },
               );

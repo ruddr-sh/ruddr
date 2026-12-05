@@ -152,7 +152,7 @@ void main() {
 
                 test('then its agent is typed both, oldest first.', () {
                   expect(watched, [
-                    'design/p1 answer n1: A',
+                    'design/p1 answer n1: A · ruddr decision settle design/p1 A',
                     'design page note n1 on #rules > li:nth-of-type(7) “Rule 7” · “Too hard?”',
                   ]);
                 });

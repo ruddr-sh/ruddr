@@ -75,15 +75,22 @@ final class ChatImages {
   /// Claude attaches a typed note's images before its words, in its paths'
   /// order, numbered by what its session took before, so their place tells
   /// its agent whose each is; a watch's output and Codex keep the paths
-  /// where they stand. [line] alone with none.
-  static String watchLineWith(String line, List<String> paths, int first) {
-    if (paths.isEmpty) return line;
+  /// where they stand. [line] alone with none. The command that answers
+  /// it, [then], ends its line, after its images' names (L332).
+  static String watchLineWith(
+    String line,
+    List<String> paths,
+    int first, {
+    String? then,
+  }) {
+    final answers = then == null ? '' : ' · $then';
+    if (paths.isEmpty) return '$line$answers';
     final own = [for (var n = 1; n <= paths.length; n++) '[image $n]'];
     final places = [for (var n = 0; n < paths.length; n++) '${first + n}'];
     final named = paths.length == 1
         ? "${own.single} is this message's image ${places.single}"
         : "${_inWords(own)} are this message's images ${_inWords(places)}";
-    return messageWith('$line · $named', paths);
+    return messageWith('$line · $named$answers', paths);
   }
 
   /// [items] as words: `a and b`, `a, b and c`.

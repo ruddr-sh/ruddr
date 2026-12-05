@@ -209,7 +209,7 @@ void main() {
                   expect(watched, [
                     'design page note n1 on #rules “Rules” · “Fewer?”',
                     'design/p1 note n1 on the question · “Overlay?”',
-                    'design/p1 answer n2: A · “Go”',
+                    'design/p1 answer n2: A · “Go” · ruddr decision settle design/p1 A',
                   ]);
                 },
               );
@@ -263,7 +263,7 @@ void main() {
 
               expect(
                 await world.nextWatch(coordinator),
-                'design/p1 answer n2: B · “Better”',
+                'design/p1 answer n2: B · “Better” · ruddr decision settle design/p1 B',
               );
             },
           );
@@ -286,7 +286,7 @@ void main() {
 
               expect(
                 await world.nextWatch(coordinator),
-                'design/p1 answer n2: B',
+                'design/p1 answer n2: B · ruddr decision settle design/p1 B',
               );
             },
           );
@@ -351,7 +351,7 @@ void main() {
 
               expect(
                 await world.nextWatch(coordinator),
-                'design/p1 answer n1: A',
+                'design/p1 answer n1: A · ruddr decision settle design/p1 A',
               );
             },
           );
@@ -465,7 +465,10 @@ void main() {
               test(
                 'then the first line typed into its agent is c1\'s Done, as you sent its notes.',
                 () {
-                  expect(second, 'design/c1 answer n1: Done');
+                  expect(
+                    second,
+                    'design/c1 answer n1: Done · ruddr decision settle design/c1',
+                  );
                 },
               );
             },
@@ -519,7 +522,7 @@ void main() {
 
               expect(
                 await world.nextWatch(coordinator),
-                'design/p1 answer n1: A',
+                'design/p1 answer n1: A · ruddr decision settle design/p1 A',
               );
             },
           );
@@ -606,7 +609,10 @@ void main() {
               });
 
               test('then its agent is typed your answer A.', () {
-                expect(watched, 'design/p1 answer n2: A');
+                expect(
+                  watched,
+                  'design/p1 answer n2: A · ruddr decision settle design/p1 A',
+                );
               });
 
               test('then p1 waits on its agent with your answer A.', () {
@@ -711,7 +717,10 @@ void main() {
               });
 
               test('then its agent is typed your answer A, as it waited.', () {
-                expect(watched, 'design/p1 answer n1: A');
+                expect(
+                  watched,
+                  'design/p1 answer n1: A · ruddr decision settle design/p1 A',
+                );
               });
             },
           );
@@ -793,7 +802,10 @@ void main() {
               });
 
               test('then its agent is typed your answer A, as it waited.', () {
-                expect(watched, 'design/p1 answer n1: A');
+                expect(
+                  watched,
+                  'design/p1 answer n1: A · ruddr decision settle design/p1 A',
+                );
               });
             },
           );
@@ -875,7 +887,10 @@ void main() {
               test(
                 'then its agent is typed your answer B: A was never gone without it.',
                 () {
-                  expect(watched, 'design/p1 answer n2: B');
+                  expect(
+                    watched,
+                    'design/p1 answer n2: B · ruddr decision settle design/p1 B',
+                  );
                 },
               );
             },

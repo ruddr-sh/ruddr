@@ -2299,6 +2299,7 @@ final class PageService {
           taken: _decisions._takenOrder['page:${row.id}:${entry['id']}'] ?? 0,
           line: _watchedLineOf(row, _asGiven(row, _givenAs(thread, entry))),
           paths: _decisions._pathsOf(row.chatId, entry),
+          then: null,
         ));
         if (number > last) last = number;
       }
@@ -2316,7 +2317,7 @@ final class PageService {
   /// decisions', the order by time.
   static List<_OwedLine> _itselfFirst(List<_OwedLine> owed, Set<int> itself) {
     if (itself.isEmpty) return owed;
-    final (:at, :taken, line: _, paths: _) = owed.first;
+    final (:at, :taken, line: _, paths: _, then: _) = owed.first;
     return [
       for (final index in itself)
         (
@@ -2324,6 +2325,7 @@ final class PageService {
           taken: taken,
           line: owed[index].line,
           paths: owed[index].paths,
+          then: owed[index].then,
         ),
       for (final (index, line) in owed.indexed)
         if (!itself.contains(index)) line,
@@ -3167,5 +3169,13 @@ typedef _Tag = ({
 
 /// A line a chat's agent is owed of a page's note or write, as
 /// [PageService._owedTo] gives it: its time, its place in the order the
-/// server took it, its line as a watch prints it, and its images' paths.
-typedef _OwedLine = ({DateTime at, int taken, String line, List<String> paths});
+/// server took it, its line as a watch prints it, its images' paths, and
+/// the command that answers it, which ends its line, as an answer's settle
+/// does (L332; [ChatImages.watchLineWith]).
+typedef _OwedLine = ({
+  DateTime at,
+  int taken,
+  String line,
+  List<String> paths,
+  String? then,
+});

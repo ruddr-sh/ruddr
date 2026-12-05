@@ -29,7 +29,7 @@ const tooSmall =
 /// server types it in.
 const docked =
     '<ruddr-watch>\n'
-    'shell/p1 answer n2: A · “Docked.”\n'
+    'shell/p1 answer n2: A · “Docked.” · ruddr decision settle shell/p1 A\n'
     '</ruddr-watch>';
 
 /// Each of your notes and answers reaches its agent once (decisions.md;
@@ -469,7 +469,8 @@ void main() {
             expect(world.typedInto(back.id), [
               '<ruddr-watch>\n'
                   'shell/p1 note n1 on A · “Too small”\n'
-                  'shell/p1 answer n2: A · “Docked.”\n'
+                  'shell/p1 answer n2: A · “Docked.” · '
+                  'ruddr decision settle shell/p1 A\n'
                   '</ruddr-watch>',
             ]);
           },

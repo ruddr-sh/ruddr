@@ -202,11 +202,15 @@ void main() {
 
           test(
             'when it is typed into its coordinator, '
-            'then it is "shell/p1 answer n1: A at v1 · “Docked.”".',
+            'then it is "shell/p1 answer n1: A at v1 · “Docked.” · ruddr decision settle shell/p1 A", ending with the command that settles it on A.',
             () async {
               final given = await world.nextWatch(coordinator);
 
-              expect(given, 'shell/p1 answer n1: A at v1 · “Docked.”');
+              expect(
+                given,
+                'shell/p1 answer n1: A at v1 · “Docked.” · '
+                'ruddr decision settle shell/p1 A',
+              );
             },
           );
 
@@ -253,11 +257,15 @@ void main() {
 
           test(
             'when it is typed into its coordinator, '
-            'then it is "prototypes/p1 answer n1: 1, 3".',
+            'then it is "prototypes/p1 answer n1: 1, 3 · ruddr decision settle prototypes/p1 1 3", ending with the command that settles it on each.',
             () async {
               final given = await world.nextWatch(coordinator);
 
-              expect(given, 'prototypes/p1 answer n1: 1, 3');
+              expect(
+                given,
+                'prototypes/p1 answer n1: 1, 3 · '
+                'ruddr decision settle prototypes/p1 1 3',
+              );
             },
           );
         },
@@ -289,11 +297,15 @@ void main() {
 
           test(
             'when it is typed into its coordinator, '
-            'then it is "prototypes/p1 answer n1: none".',
+            'then it is "prototypes/p1 answer n1: none · ruddr decision settle prototypes/p1", ending with the command that settles it on none.',
             () async {
               final given = await world.nextWatch(coordinator);
 
-              expect(given, 'prototypes/p1 answer n1: none');
+              expect(
+                given,
+                'prototypes/p1 answer n1: none · '
+                'ruddr decision settle prototypes/p1',
+              );
             },
           );
         },
@@ -325,11 +337,14 @@ void main() {
 
           test(
             'when it is typed into its coordinator, '
-            'then it is "round2/c1 answer n1: Done".',
+            'then it is "round2/c1 answer n1: Done · ruddr decision settle round2/c1", ending with the command that settles it, with no option.',
             () async {
               final given = await world.nextWatch(coordinator);
 
-              expect(given, 'round2/c1 answer n1: Done');
+              expect(
+                given,
+                'round2/c1 answer n1: Done · ruddr decision settle round2/c1',
+              );
             },
           );
         },

@@ -261,9 +261,16 @@ void main() {
               answer = (await world.viewing(checkId)).first.thread!.last;
             });
 
-            test('then its agent is typed "merge/c1 answer n1: Approve".', () {
-              expect(watched, 'merge/c1 answer n1: Approve');
-            });
+            test(
+              'then its agent is typed "merge/c1 answer n1: Approve · ruddr decision settle merge/c1".',
+              () {
+                expect(
+                  watched,
+                  'merge/c1 answer n1: Approve · '
+                  'ruddr decision settle merge/c1',
+                );
+              },
+            );
 
             test('then the thread\'s answer says Approve.', () {
               expect(
@@ -355,9 +362,15 @@ void main() {
               answer = (await world.viewing(checkId)).first.thread!.last;
             });
 
-            test('then its agent is typed "look/c1 answer n1: Done".', () {
-              expect(watched, 'look/c1 answer n1: Done');
-            });
+            test(
+              'then its agent is typed "look/c1 answer n1: Done · ruddr decision settle look/c1".',
+              () {
+                expect(
+                  watched,
+                  'look/c1 answer n1: Done · ruddr decision settle look/c1',
+                );
+              },
+            );
 
             test('then the thread\'s answer says Done.', () {
               expect(
@@ -444,9 +457,15 @@ void main() {
               );
             });
 
-            test('then its agent is typed "look/c1 answer n1: Done".', () {
-              expect(watched, 'look/c1 answer n1: Done');
-            });
+            test(
+              'then its agent is typed "look/c1 answer n1: Done · ruddr decision settle look/c1".',
+              () {
+                expect(
+                  watched,
+                  'look/c1 answer n1: Done · ruddr decision settle look/c1',
+                );
+              },
+            );
 
             test('then the settle prints "look/c1 · done".', () {
               expect(settled, 'look/c1 · done');

@@ -2466,11 +2466,17 @@ final class DecisionService {
     final asked = {
       for (final source in _lineSources) source: source.owedTo(chatId),
     };
-    final owed = <({DateTime at, int taken, String line, List<String> paths})>[
+    final owed = <_OwedLine>[
       ...onPages.lines,
       for (final lines in asked.values)
         for (final ask in lines)
-          (at: ask.at, taken: 0, line: ask.line, paths: const <String>[]),
+          (
+            at: ask.at,
+            taken: 0,
+            line: ask.line,
+            paths: const <String>[],
+            then: null,
+          ),
     ];
     final upTo = <int, int>{};
     for (final row in _rows.values.toList()) {
@@ -2491,6 +2497,7 @@ final class DecisionService {
             taken: _takenOrder['decision:${row.id}:${entry['id']}'] ?? 0,
             line: _watchedLineOf(row, entry),
             paths: _pathsOf(row.chatId, entry),
+            then: _settleOf(row, entry),
           ));
         }
         if (number > last) last = number;
@@ -2510,7 +2517,9 @@ final class DecisionService {
     final lines = <String>[];
     var first = 1;
     for (final (_, note) in ordered) {
-      lines.add(ChatImages.watchLineWith(note.line, note.paths, first));
+      lines.add(
+        ChatImages.watchLineWith(note.line, note.paths, first, then: note.then),
+      );
       first += note.paths.length;
     }
     return (
@@ -2698,6 +2707,20 @@ final class DecisionService {
         ? 'none'
         : options.join(', ');
     return '${_idOf(row)} answer ${entry['id']}: $picked$seen$said';
+  }
+
+  /// The command that settles [row] on [entry], your answer, as its watch
+  /// line ends with it (L332), as a unit's lines end with their next
+  /// command, so that an answer acted on is settled too: `ruddr decision
+  /// settle shell/p1 A`, the options you chose, each, or none for a check,
+  /// whose one answer settles it. Null for a note.
+  static String? _settleOf(Decision row, Map<String, Object?> entry) {
+    if (entry['kind'] != 'answer') return null;
+    return [
+      'ruddr decision settle ${_idOf(row)}',
+      if (row.kind != DecisionKind.check)
+        ...(entry['options'] as List).cast<String>(),
+    ].join(' ');
   }
 
   /// Refuses [list], the images of your note, answer or write, as a

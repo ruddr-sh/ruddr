@@ -130,7 +130,10 @@ void main() {
             });
 
             test('then they are the answer\'s line.', () {
-              expect(typed, 'plan/p1 answer n1: B');
+              expect(
+                typed,
+                'plan/p1 answer n1: B · ruddr decision settle plan/p1 B',
+              );
             });
           },
         );
