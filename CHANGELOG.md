@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.201.0
+<!-- at 0d56db6a -->
+
+- feat: A thread's messages come in under its agent's face as a chat's history does: in the middle of a thread given the whole panel while none has come, and at the top of its card or its whole view while earlier ones come, in place of their line <!-- 20261204122049-L324.md -->
+- feat: An Antigravity chat takes the title Antigravity gives its conversation, and each /rename's, until you name it <!-- 20261205011642-L337.md -->
+
 ## 0.200.0
 <!-- at ff7289c3 -->
 
