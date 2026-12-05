@@ -978,26 +978,18 @@ class _FilterHead extends ConsumerWidget {
   final ChatThreadId? focused;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Padding(
-    padding: const EdgeInsets.fromLTRB(marginSide, 8, marginSide, 0),
-    child: Align(
-      alignment: Alignment.centerLeft,
-      child: ThreadsFilterTabs(
-        chosen: filter.value,
-        onChosen: (chosen) {
-          final open = threads
-              .where((thread) => thread.id == focused)
-              .firstOrNull
-              ?.open;
-          if (open != null && !chosen.shows(open: open)) {
-            ref
-                .read(sidePanelProvider.notifier)
-                .showThreads(const ThreadList());
-          }
-          filter.value = chosen;
-        },
-      ),
-    ),
+  Widget build(BuildContext context, WidgetRef ref) => ThreadsFilterTabs(
+    chosen: filter.value,
+    onChosen: (chosen) {
+      final open = threads
+          .where((thread) => thread.id == focused)
+          .firstOrNull
+          ?.open;
+      if (open != null && !chosen.shows(open: open)) {
+        ref.read(sidePanelProvider.notifier).showThreads(const ThreadList());
+      }
+      filter.value = chosen;
+    },
   );
 }
 

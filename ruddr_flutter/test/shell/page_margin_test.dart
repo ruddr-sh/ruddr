@@ -29,7 +29,7 @@ FakeBackend twoNotesBackend() => PagesPage.backend(
 );
 
 /// Where n4's element, P9's and n1's are in the page's window.
-const n4Rule = Rect.fromLTWH(98, 60, 592, 22);
+const n4Rule = Rect.fromLTWH(98, 100, 592, 22);
 const p9Rule = Rect.fromLTWH(98, 300, 592, 22);
 const n1Rule = Rect.fromLTWH(98, 420, 592, 22);
 
@@ -118,7 +118,7 @@ Matcher endsBeside(Rect element) => predicate<Offset>(
 
 void main() {
   group(
-    "Given v1 given the window, its threads beside it, P9 and your two open notes, n4 the newer, their elements 60, 300 and 420 points down the page's window,",
+    "Given v1 given the window, its threads beside it, P9 and your two open notes, n4 the newer, their elements 100, 300 and 420 points down the page's window,",
     () {
       late FakePageWeb web;
 

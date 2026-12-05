@@ -104,9 +104,12 @@ Widget _codeView(Project project, CodeShows shows, {ChatId? chat}) => ViewSwap(
 );
 
 /// A chat's code in its Code door (A156; review.md, *Round 4*, Where a
-/// review opens): Code's switch over what it shows, [shows], as the
-/// door keeps it: the chat's work, as Code's Work lists it for the chat,
-/// a row opening its review in the door; or its worktree's files, as
+/// review opens): Code's switch over what it shows, [shows], as the door
+/// keeps it, the rail's tabs on a row of their own under the door's title,
+/// from the edge both views stand their content on, Files' Find's and
+/// Work's rows' ([codeColumnSide]; look.md, *Tabs*; buttons/p3 A): the
+/// chat's work, as Code's Work lists it for the chat, a row opening its
+/// review in the door; or its worktree's files, as
 /// Code's Files reads them, its own ([FilesOf]): the worktree the chat
 /// works in, its file and folders where the door left them, the
 /// project's Files untouched.
@@ -139,7 +142,12 @@ class ChatCode extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          padding: const EdgeInsets.fromLTRB(
+            codeColumnSide,
+            12,
+            codeColumnSide,
+            0,
+          ),
           child: Align(
             alignment: Alignment.centerLeft,
             child: Tabs<CodeShows>(
@@ -147,7 +155,7 @@ class ChatCode extends ConsumerWidget {
               chosen: shows,
               labelOf: (shows) => shows.label,
               onChosen: ref.read(sidePanelProvider.notifier).showCode,
-              compact: true,
+              height: Tabs.heightOn(context),
             ),
           ),
         ),
@@ -590,7 +598,12 @@ class _FilesColumn extends HookConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
+          padding: const EdgeInsets.fromLTRB(
+            codeColumnSide,
+            10,
+            codeColumnSide,
+            6,
+          ),
           child: FindField(
             hint: 'Find a file, or words in all',
             text: find,

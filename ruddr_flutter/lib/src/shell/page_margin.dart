@@ -162,33 +162,53 @@ class _PageMarginState extends ConsumerState<PageMargin> {
                             ),
                           ),
                         ),
-                        // Until the page's view comes, its agent's face where
-                        // its cards will stand, under the head, once it has
-                        // been on its way a while (loading.md, *No empty
-                        // state before the view knows*).
-                        _ => WaitsFor(
+                        // Under the head, its filter on a row of its own
+                        // (look.md, *Tabs*), then, until the page's view
+                        // comes, its agent's face where its cards will
+                        // stand, once it has been on its way a while
+                        // (loading.md, *No empty state before the view
+                        // knows*).
+                        _ => Stack(
                           key: const ValueKey(PageList),
-                          wait: waits.wait,
-                          chat: waits.chat,
-                          frame: (face) => Padding(
-                            padding: const EdgeInsets.only(top: marginHead),
-                            child: face,
-                          ),
-                          builder: (_) => _MarginCards(
-                            page: page,
-                            shows: shows,
-                            active: active,
-                            places: places,
-                            showingNotes: showingNotes,
-                            showingQuestions: showingQuestions,
-                            pageWidth: pageWidth,
-                            cards: cards,
-                            rested: rested,
-                            onShowVersion: onShowVersion,
-                            composer: composer,
-                            filter: _filter,
-                            onLevel: widget.onLevel,
-                          ),
+                          fit: StackFit.expand,
+                          children: [
+                            WaitsFor(
+                              wait: waits.wait,
+                              chat: waits.chat,
+                              frame: (face) => Padding(
+                                padding: EdgeInsets.only(
+                                  top:
+                                      marginHead +
+                                      ThreadsFilterTabs.heightOn(context),
+                                ),
+                                child: face,
+                              ),
+                              builder: (_) => _MarginCards(
+                                page: page,
+                                shows: shows,
+                                active: active,
+                                places: places,
+                                showingNotes: showingNotes,
+                                showingQuestions: showingQuestions,
+                                pageWidth: pageWidth,
+                                cards: cards,
+                                rested: rested,
+                                onShowVersion: onShowVersion,
+                                composer: composer,
+                                filter: _filter,
+                                onLevel: widget.onLevel,
+                              ),
+                            ),
+                            Positioned(
+                              left: 0,
+                              top: marginHead,
+                              right: 0,
+                              child: ThreadsFilterTabs(
+                                chosen: _filter,
+                                onChosen: _choose,
+                              ),
+                            ),
+                          ],
                         ),
                       },
                     ),
@@ -201,8 +221,6 @@ class _PageMarginState extends ConsumerState<PageMargin> {
                         page: page,
                         shows: shows,
                         onClose: onClose,
-                        filter: _filter,
-                        onFilter: _choose,
                       ),
                     ),
                   ],
@@ -218,9 +236,8 @@ class _PageMarginState extends ConsumerState<PageMargin> {
 
 /// The margin's head (design page 14's `.mh`), on the surface with its line
 /// under it: over the cards, Threads and how many questions and threads
-/// wait open, its filter, Open, Resolved and All ([ThreadsFilterTabs];
-/// patches/c6, rule 10), and ×, which puts the margin away, back to the
-/// page; over a
+/// wait open, and ×, which puts the margin away, back to the page, its
+/// filter on a row of its own under it ([ThreadsFilterTabs]); over a
 /// question, ‹
 /// Threads, back to the cards, which it is of the page's open questions in
 /// page order, as `1 of 2`, ‹ and › to the one before and the one after,
@@ -231,15 +248,11 @@ class _MarginHead extends ConsumerWidget {
     required this.page,
     required this.shows,
     required this.onClose,
-    required this.filter,
-    required this.onFilter,
   });
 
   final PageId page;
   final PageShows shows;
   final VoidCallback onClose;
-  final ThreadsFilter filter;
-  final ValueChanged<ThreadsFilter> onFilter;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -307,17 +320,7 @@ class _MarginHead extends ConsumerWidget {
             ),
           ),
           if (count != null) Text('$count', style: small),
-          // At its end, and as narrow as the margin goes, narrowing with
-          // it.
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: ThreadsFilterTabs(chosen: filter, onChosen: onFilter),
-              ),
-            ),
-          ),
+          const Spacer(),
           close,
         ],
       );
@@ -855,7 +858,8 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
         };
 
     return MarginCards(
-      top: marginHead + marginSide,
+      // Under the head and the filter's row.
+      top: marginHead + ThreadsFilterTabs.heightOn(context) + marginSide,
       // In the page's pixels, as the page scrolls.
       onLevel: switch (widget.onLevel) {
         final onLevel? => (by) {
@@ -979,7 +983,12 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
           ),
       ],
       empty: Padding(
-        padding: const EdgeInsets.fromLTRB(20, marginHead + 16, 20, 0),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          marginHead + ThreadsFilterTabs.heightOn(context) + 16,
+          20,
+          0,
+        ),
         child: Text(
           filter == ThreadsFilter.resolved
               ? 'No resolved threads'

@@ -87,8 +87,10 @@ enum ThreadsFilter {
   };
 }
 
-/// A margin's filter at its head (patches/c6, rule 10): Open, Resolved and
-/// All, as small tabs, the one [chosen] raised.
+/// A margin's filter (patches/c6, rule 10): Open, Resolved and All, the
+/// rail's tabs, the one [chosen] raised, on a row of their own under the
+/// margin's head, from its cards' left edge (look.md, *Tabs*; buttons/p3
+/// A), in a page's margin and a chat's Threads alike.
 class ThreadsFilterTabs extends StatelessWidget {
   const ThreadsFilterTabs({
     super.key,
@@ -99,13 +101,27 @@ class ThreadsFilterTabs extends StatelessWidget {
   final ThreadsFilter chosen;
   final ValueChanged<ThreadsFilter> onChosen;
 
+  /// The room over the tabs, under the margin's head.
+  static const _over = 8.0;
+
+  /// How tall its row stands on [context]'s device, the room over its
+  /// tabs and their track.
+  static double heightOn(BuildContext context) =>
+      _over + Tabs.inWell(Tabs.heightOn(context));
+
   @override
-  Widget build(BuildContext context) => Tabs<ThreadsFilter>(
-    values: ThreadsFilter.values,
-    chosen: chosen,
-    labelOf: (filter) => filter.label,
-    onChosen: onChosen,
-    compact: true,
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(marginSide, _over, marginSide, 0),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: Tabs<ThreadsFilter>(
+        values: ThreadsFilter.values,
+        chosen: chosen,
+        labelOf: (filter) => filter.label,
+        onChosen: onChosen,
+        height: Tabs.heightOn(context),
+      ),
+    ),
   );
 }
 

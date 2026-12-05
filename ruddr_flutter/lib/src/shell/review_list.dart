@@ -734,7 +734,7 @@ class ReviewList extends HookConsumerWidget {
                         ? standing[Standing.waiting]?.length
                         : null,
                     onChosen: onKey,
-                    compact: true,
+                    height: Tabs.heightOn(context),
                   ),
                 ),
               ),

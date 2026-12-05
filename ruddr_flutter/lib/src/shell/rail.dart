@@ -326,7 +326,7 @@ class LensTabs extends ConsumerWidget {
         onChosen: ref.read(railChoicesProvider.notifier).look,
         fill: true,
         held: toFocus,
-        height: FormFactor.of(context) == FormFactor.phone ? 36 : 24,
+        height: Tabs.heightOn(context),
       ),
     );
   }

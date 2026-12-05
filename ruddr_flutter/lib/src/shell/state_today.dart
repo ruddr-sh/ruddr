@@ -250,29 +250,27 @@ class TodayAndNext extends HookConsumerWidget {
     // The selector takes a row of its own over the axis: with Next among
     // them, its choices no longer fit the lanes' heads' column, the
     // desktop's 112 px as the phone's 30 (design page 8's round 2, side).
-    final selector = SizedBox(
-      height: look.selector,
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Tabs<_Zoom>(
-          compact: true,
-          values: const [_Zoom.hour, _Zoom.four, _Zoom.today, _Zoom.next],
-          chosen: chosen,
-          labelOf: (zoom) => zoom.label,
-          onChosen: (zoom) {
-            alone.value = zoom == _Zoom.next;
-            if (zoom == _Zoom.next) return;
-            moveTo(
-              switch (zoom) {
-                _Zoom.hour => _Window(60, aim.back),
-                _Zoom.four => _Window(240, aim.back),
-                _ => _Window(today, 0),
-              },
-              motion.medium,
-              isToday: zoom == _Zoom.today,
-            );
-          },
-        ),
+    // It's the rail's tabs, as tall as they stand (look.md, *Tabs*).
+    final selector = Align(
+      alignment: Alignment.centerLeft,
+      child: Tabs<_Zoom>(
+        height: Tabs.heightOn(context),
+        values: const [_Zoom.hour, _Zoom.four, _Zoom.today, _Zoom.next],
+        chosen: chosen,
+        labelOf: (zoom) => zoom.label,
+        onChosen: (zoom) {
+          alone.value = zoom == _Zoom.next;
+          if (zoom == _Zoom.next) return;
+          moveTo(
+            switch (zoom) {
+              _Zoom.hour => _Window(60, aim.back),
+              _Zoom.four => _Window(240, aim.back),
+              _ => _Window(today, 0),
+            },
+            motion.medium,
+            isToday: zoom == _Zoom.today,
+          );
+        },
       ),
     );
 
@@ -693,7 +691,6 @@ class TodayAndNext extends HookConsumerWidget {
 class _Look {
   const _Look({
     required this.padding,
-    required this.selector,
     required this.heads,
     required this.named,
     required this.axis,
@@ -709,10 +706,9 @@ class _Look {
     required this.alone,
   });
 
-  /// The room around it, the selector's row's height over it, the lanes'
-  /// heads' width, and whether they name their agents beside their faces.
+  /// The room around it, the lanes' heads' width, and whether they name
+  /// their agents beside their faces.
   final EdgeInsets padding;
-  final double selector;
   final double heads;
   final bool named;
 
@@ -741,7 +737,6 @@ class _Look {
 
   static const desktop = _Look(
     padding: EdgeInsets.fromLTRB(26, 2, 10, 0),
-    selector: 26,
     heads: 112,
     named: true,
     axis: 26,
@@ -758,7 +753,6 @@ class _Look {
 
   static const sideways = _Look(
     padding: EdgeInsets.fromLTRB(14, 2, 6, 0),
-    selector: 26,
     heads: 118,
     named: true,
     axis: 26,
@@ -776,7 +770,6 @@ class _Look {
 
   static const upright = _Look(
     padding: EdgeInsets.fromLTRB(4, 0, 6, 0),
-    selector: 30,
     heads: 30,
     named: false,
     axis: 22,

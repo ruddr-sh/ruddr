@@ -23,7 +23,7 @@ import 'chat_threads_test.dart' show headingOf;
 import 'page_margin_test.dart'
     show endsBeside, lineOf, n1Card, n4Card, onScreen;
 import 'page_one_margin_test.dart'
-    show marginBackend, marginWeb, n1At, n4At, resolvedBackend, resolvedTab;
+    show marginBackend, marginWeb, n1At, resolvedBackend, resolvedTab;
 import 'thread_fold_test.dart' show longN4Reply, n4Head;
 import 'thread_hover_test.dart' show showThreads;
 
@@ -596,11 +596,16 @@ void main() {
   );
 
   testWidgets(
-    'Given v1 given the window, its threads beside it, n4 open on it and n1 resolved, '
+    "Given v1 given the window, its threads beside it, n4 open on it, its element 200 points down the page's window, and n1 resolved, "
     "when the margin's All is chosen, "
     "then n4's card stands level with its element, and n1's, resolved, under it in page order.",
     (tester) async {
-      await startWithPage(tester, resolvedBackend(), marginWeb());
+      const n4Lower = Rect.fromLTWH(98, 200, 592, 22);
+      await startWithPage(
+        tester,
+        resolvedBackend(),
+        marginWeb()..notePlaces['n4'] = n4Lower,
+      );
       await openPageExpanded(tester);
       await openThreads(tester);
 
@@ -613,7 +618,7 @@ void main() {
           n1Under:
               tester.getTopLeft(n1Card).dy > tester.getBottomLeft(n4Card).dy,
         ),
-        (n4: onScreen(tester, n4At).top, n1Under: true),
+        (n4: onScreen(tester, n4Lower).top, n1Under: true),
       );
     },
   );

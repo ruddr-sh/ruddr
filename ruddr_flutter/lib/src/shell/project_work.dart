@@ -101,8 +101,14 @@ class CodeShown extends Notifier<CodeShows> {
   void show(CodeShows shows) => state = shows;
 }
 
+/// How far in from their side Code's views stand what a narrow column of
+/// them holds: Files' Find, and in a chat's Code door its Work's rows and
+/// the door's switch over both, so that the three share one edge
+/// (look.md, *Tabs*).
+const codeColumnSide = 10.0;
+
 /// Code's switch (`.ct-sw`), in its head and, on the phone, over its list:
-/// Work, then Files.
+/// Work, then Files, the rail's tabs (look.md, *Tabs*).
 class CodeSwitch extends ConsumerWidget {
   const CodeSwitch({super.key, required this.project});
 
@@ -114,7 +120,7 @@ class CodeSwitch extends ConsumerWidget {
     chosen: ref.watch(codeShowsProvider(project)),
     labelOf: (shows) => shows.label,
     onChosen: ref.read(codeShowsProvider(project).notifier).show,
-    compact: true,
+    height: Tabs.heightOn(context),
   );
 }
 
@@ -314,9 +320,11 @@ class ProjectWork extends HookConsumerWidget {
         // show, however many it holds (L236).
         child: LayoutBuilder(
           builder: (context, room) {
+            // In a chat's Code door, its rows stand on the edge its switch
+            // and Files' Find stand on.
             final (side, top, foot) = phone
-                ? (8.0, 6.0, 16.0)
-                : (24.0, 14.0, 24.0);
+                ? (chat == null ? 8.0 : codeColumnSide, 6.0, 16.0)
+                : (chat == null ? 24.0 : codeColumnSide, 14.0, 24.0);
             return GlideScrollView.slivers(
               padding: EdgeInsets.fromLTRB(
                 side,

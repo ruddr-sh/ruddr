@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
+import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -193,7 +196,6 @@ class Tabs<T> extends StatelessWidget {
     this.fill = false,
     this.wraps = false,
     this.height = 24,
-    this.compact = false,
     this.tileOf,
     this.countOf,
     this.takes,
@@ -214,18 +216,18 @@ class Tabs<T> extends StatelessWidget {
   /// raised, as an agent's card's roles do (L215).
   final bool wraps;
 
-  /// How tall each is: 24, or 36 for the thumb, as in the phone's sheet.
+  /// How tall each is: 24, or 36 for the thumb, as in the phone's sheet
+  /// ([heightOn]).
   final double height;
 
-  /// Whether they are small, as page 8's `.seg` since its round 2: 18 tall,
-  /// the timeline's type, no line around them, and the chosen one on the
-  /// raised hover's ground (the owner, 2026-11-15: "Remove the border … to
-  /// make it cleaner").
-  final bool compact;
+  /// How tall the rail's tabs stand on [context]'s device, and a panel's
+  /// with them (look.md, *Tabs*): 24, or 36 on the phone, for the thumb.
+  static double heightOn(BuildContext context) =>
+      FormFactor.of(context) == FormFactor.phone ? 36 : 24;
 
-  /// How many of what each holds wait on you, which a compact one says
-  /// after its label in the accent, as a review's Threads (A151); none at
-  /// none, or for none, and none on another.
+  /// How many of what each holds wait on you, which its tab says after its
+  /// label in the accent, as a review's Threads (A151); none at none, or
+  /// for none.
   final int? Function(T value)? countOf;
 
   /// What each shows in place of its label, as Machine's tiles (design page
@@ -271,12 +273,6 @@ class Tabs<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final motion = Motion.of(context);
-    if (compact) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [for (final value in values) _compactTab(context, value)],
-      );
-    }
     if (tileOf case final tileOf?) {
       return Container(
         padding: const EdgeInsets.all(_tileGap),
@@ -378,72 +374,39 @@ class Tabs<T> extends StatelessWidget {
                 );
               },
             )
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: _gap,
-              children: [
-                for (final value in values) _tab(context, value, raised: true),
-              ],
+          // Short of room, their sides narrow so that they stay whole on
+          // one row (look.md, *Tabs*).
+          : LayoutBuilder(
+              builder: (context, room) {
+                final sides = _sidesIn(context, room.maxWidth);
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: _gap,
+                  children: [
+                    for (final value in values)
+                      _tab(context, value, raised: true, sides: sides),
+                  ],
+                );
+              },
             ),
     );
   }
 
-  /// [value]'s tab, [compact]: its label, and the raised hover's ground
-  /// fading in under it while it is chosen. On the phone it takes a
-  /// finger's touch around it.
-  Widget _compactTab(BuildContext context, T value) {
-    final palette = Palette.of(context);
-    return Semantics(
-      button: true,
-      selected: value == chosen,
-      child: TouchTarget(
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: Unselected(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onChosen(value),
-              child: StateFade(
-                on: value == chosen,
-                builder: (context, t, _) => Container(
-                  height: 18,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: palette.hoverRaised.withValues(
-                      alpha: palette.hoverRaised.a * t,
-                    ),
-                    // As built, as A222 takes the compact tab out.
-                    borderRadius: BorderRadius.circular(Radii.control(28)),
-                  ),
-                  child: Text.rich(
-                    TextSpan(
-                      text: labelOf(value),
-                      children: [
-                        if (countOf?.call(value) case final count?
-                            when count > 0)
-                          TextSpan(
-                            text: ' $count',
-                            style: TextStyle(color: palette.accent),
-                          ),
-                      ],
-                    ),
-                    maxLines: 1,
-                    softWrap: false,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w500,
-                      height: 1,
-                      color: Color.lerp(palette.ink3, palette.ink, t),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+  /// The room at its tabs' labels' sides in a row [width] wide: [_sides],
+  /// or, where the row can't hold them whole with that, as little less as
+  /// it takes, down to [_narrowest] (look.md, *Tabs*: a picker short of
+  /// room narrows its tabs' sides).
+  double _sidesIn(BuildContext context, double width) {
+    if (!width.isFinite) return _sides;
+    var words = 0.0;
+    for (final value in values) {
+      words += _wordsWidthOf(context, value);
+    }
+    final room = width - _gap * (values.length - 1) - words;
+    final fits = room / (2 * values.length);
+    if (fits >= _sides) return _sides;
+    // A tenth under, so that the words' widths, measured apart, still fit.
+    return math.max(_narrowest, (fits * 10).floorToDouble() / 10);
   }
 
   /// [value]'s tile, [child], chosen by a click or a tap anywhere on it.
@@ -466,23 +429,44 @@ class Tabs<T> extends StatelessWidget {
 
   /// How wide [value]'s tab is with its label whole: its words, in its
   /// label's style, and the room at their sides.
-  double _widthOf(BuildContext context, T value) {
+  double _widthOf(BuildContext context, T value) =>
+      _wordsWidthOf(context, value) + _sides * 2;
+
+  /// How wide [value]'s words are, in its label's style.
+  double _wordsWidthOf(BuildContext context, T value) {
     final painter = TextPainter(
       text: TextSpan(
-        text: labelOf(value),
+        text: _wordsOf(value),
         style: DefaultTextStyle.of(context).style.merge(_labelStyle()),
       ),
       maxLines: 1,
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
     )..layout();
-    final width = painter.width + _sides * 2;
+    final width = painter.width;
     painter.dispose();
     return width;
   }
 
+  /// [value]'s label, and its count after it ([countOf]) when it has one.
+  String _wordsOf(T value) => switch (_countOf(value)) {
+    final count? => '${labelOf(value)} $count',
+    null => labelOf(value),
+  };
+
+  /// How many of what [value] holds wait on you ([countOf]); null at none.
+  int? _countOf(T value) => switch (countOf?.call(value)) {
+    final count? when count > 0 => count,
+    _ => null,
+  };
+
   /// The room at a tab's label's sides: less, tall, in the phone's sheet.
   double get _sides => height > 24 ? 6 : 10;
+
+  /// The least room at a tab's label's sides, as far as a row short of
+  /// room narrows them ([_sidesIn]; look.md, *Tabs*): a team review's four
+  /// keys hold "Threads 123" whole in its list.
+  static const _narrowest = 4.0;
 
   /// A tab's label's style, but for its colour.
   TextStyle _labelStyle() => TextStyle(
@@ -493,7 +477,12 @@ class Tabs<T> extends StatelessWidget {
 
   /// [value]'s tab: its label, and, [raised], the raised ground fading in
   /// under it while it is chosen.
-  Widget _tab(BuildContext context, T value, {required bool raised}) {
+  Widget _tab(
+    BuildContext context,
+    T value, {
+    required bool raised,
+    double? sides,
+  }) {
     final palette = Palette.of(context);
     final brightness = Theme.of(context).brightness;
     final takes = this.takes?.call(value) ?? true;
@@ -514,7 +503,7 @@ class Tabs<T> extends StatelessWidget {
                   height: height,
                   // Tall, in the phone's sheet, its words take the room a
                   // thumb's five tabs leave them (page 21's `.sh .tabs`).
-                  padding: EdgeInsets.symmetric(horizontal: _sides),
+                  padding: EdgeInsets.symmetric(horizontal: sides ?? _sides),
                   alignment: Alignment.center,
                   decoration: raised
                       ? BoxDecoration(
@@ -536,8 +525,17 @@ class Tabs<T> extends StatelessWidget {
                           ],
                         )
                       : null,
-                  child: Text(
-                    labelOf(value),
+                  child: Text.rich(
+                    TextSpan(
+                      text: labelOf(value),
+                      children: [
+                        if (_countOf(value) case final count?)
+                          TextSpan(
+                            text: ' $count',
+                            style: TextStyle(color: palette.accent),
+                          ),
+                      ],
+                    ),
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
