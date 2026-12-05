@@ -24,9 +24,9 @@ abstract interface class TitleIndex {
 /// by the agent's name. An agent keeps its own in its transcript, as
 /// Claude does in its `ai-title` lines, the last one winning, which its
 /// adapter reads as a [TitleEntry], or in an index beside its sessions, as
-/// Codex does, which its program opens ([AgentProgram.titleIndexIn]). An
-/// agent that keeps none, as Antigravity's until its probe, leaves its
-/// chats New chat until you name them.
+/// Codex does and Antigravity does in a file for each conversation, which
+/// its program opens ([AgentProgram.titleIndexIn]). An agent that keeps
+/// none leaves its chats New chat until you name them.
 final class SessionTitles {
   SessionTitles([this._indexes = const {}]);
 

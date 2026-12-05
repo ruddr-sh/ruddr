@@ -13,12 +13,14 @@ import '../projects/agent_keeps.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
+import '../transcripts/session_titles.dart';
 import 'antigravity_adapter.dart';
 import 'antigravity_dialog.dart';
 import 'antigravity_reads.dart';
 import 'antigravity_sessions.dart';
 import 'antigravity_settings.dart';
 import 'antigravity_shortcuts.dart';
+import 'antigravity_titles.dart';
 import 'antigravity_usage.dart';
 import 'antigravity_models.dart';
 import '../agents/model_part.dart';
@@ -281,6 +283,14 @@ final class AntigravityProgram extends AgentProgram {
 
   @override
   String get loginHow => 'Run `agy` in a terminal and follow its login link';
+
+  // 10. Its sessions' titles.
+
+  /// Its conversations' titles, `annotations/<conversation>.pbtxt` in its
+  /// home (L337; AntigravityTitles).
+  @override
+  TitleIndex titleIndexIn(String home, {void Function(String message)? log}) =>
+      AntigravityTitles(home, log: log);
 
   // 12. Its skills and commands.
 
