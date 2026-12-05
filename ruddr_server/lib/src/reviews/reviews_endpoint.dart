@@ -20,6 +20,16 @@ class ReviewsEndpoint extends Endpoint {
         return RuddrServices.reviews.openForChat(chatId);
       });
 
+  /// Reopen, on a closed review (S334; A218): review [pageId] open again,
+  /// a PR's, a branch's or a local one's, as its agent's `ruddr review
+  /// open` brings it back, on the chat that holds it; an open one stays as
+  /// it is. Returns its page. A page that's no review is `notFound`. An
+  /// agent's process is refused (§20, Only the app speaks for you).
+  Future<Page> reopen(Session session, int pageId) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        return RuddrServices.reviews.reopen(pageId);
+      });
+
   /// `ruddr review open [<PR URL>]`: opens the review of the PR at [url],
   /// or with none of the caller's work, on the caller's chat, and asks you
   /// to look at it (S130). With [branch] or [repo], `--branch <name>`,

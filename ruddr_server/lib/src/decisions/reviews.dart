@@ -1012,7 +1012,8 @@ final class ReviewService {
   /// [same] says it's this one, brought back or, a PR's, moved here. One
   /// brought back, dropped or closed, is open again (S291), and takes its
   /// PR's close as [review] read it, so a PR closed already closes it no
-  /// more. Its head is followed, and read once more.
+  /// more, in the write that brings it back ([_openRow]), then is read
+  /// live again ([_readOpen]). Its head is followed, and read once more.
   Future<({String topic, String line})> _openOn(
     _Caller caller,
     String topic,
@@ -1024,15 +1025,14 @@ final class ReviewService {
     // Read before the decisions' write, which never waits on git.
     final held = _pages._pageOf(caller.projectId, topic);
     final heldReview = held == null ? null : _rows[held.id];
-    final away =
-        heldReview != null &&
-        (held!.droppedAt != null || heldReview.closed != null);
     if (heldReview != null && !await same(heldReview)) {
       throw DecisionService._invalid(
         '$topic is another review\'s, of ${heldReview.url ?? heldReview.branch}: '
         'one topic has one page',
       );
     }
+    // Whether this open brought it back, in the decisions' write.
+    var back = false;
     final line = await _pages._openOrTake(
       caller,
       topic,
@@ -1079,32 +1079,79 @@ final class ReviewService {
       },
       line: (_) => '$topic · review',
       taken: (_) async {},
+      brought: (page) async {
+        back = true;
+        await _openRow(page.id!, pullClosedAt: review.pullClosedAt);
+      },
     );
     final page = _pages._pageOf(caller.projectId, topic)!;
     final pageId = page.id!;
-    if (away) {
-      await _inReview(pageId, () async {
-        final row = _rows[pageId];
-        if (row == null) return;
-        _rows[pageId] = await _updated(
-          row.copyWith(closed: null, pullClosedAt: review.pullClosedAt),
-          (t) => [t.closed, t.pullClosedAt],
-        );
-        // Open again, its code is read live again (review/p7 A): a
-        // branch's where its head stands now, before Work reads its row.
-        await _readAgain(pageId);
-        if (row.source != ReviewSource.pr) {
-          try {
-            await _readHead(pageId);
-          } on Object catch (error) {
-            _decisions._log('could not read review $pageId\'s head: $error');
-          }
-        }
-        _workMoved(pageId);
-      });
-    }
+    if (back) await _inReview(pageId, () => _readOpen(pageId));
     _follow(pageId);
     return (topic: topic, line: line);
+  }
+
+  /// Reopen, on a closed review in the app (S334; review.md, A PR's review
+  /// closes with its PR: "Opening it again brings it back"): review
+  /// [pageId] open again, as its agent's `ruddr review open` brings one
+  /// back ([_openOn]), on the chat that holds it. In one decisions'
+  /// write, its page comes back, with its thread's entry
+  /// ([PageService._bringBack]), and its close is cleared, the PR's close
+  /// it took kept, so the next read of its PR closes it no more
+  /// ([_openRow]); then it's read live again ([_readOpen]) and followed.
+  /// An open one stays as it is, as one its agent's open brought back
+  /// meanwhile. Returns its page.
+  ///
+  /// Throws [AgentException] `notFound` for no review [pageId], as a page
+  /// that's no review.
+  Future<Page> reopen(int pageId) async {
+    await _reviewOf(pageId);
+    final back = await _decisions._write(() async {
+      final page = _pages._rows[pageId];
+      final row = _rows[pageId];
+      if (page == null || row == null || row.closed == null) return false;
+      await _pages._bringBack(page);
+      await _openRow(pageId, pullClosedAt: row.pullClosedAt);
+      return true;
+    });
+    if (back) {
+      await _inReview(pageId, () => _readOpen(pageId));
+      _follow(pageId);
+    }
+    return _pages._rows[pageId]!;
+  }
+
+  /// Review [pageId]'s row open again, brought back as it was dropped or
+  /// closed (S291): its close cleared, with [pullClosedAt] as the PR's
+  /// close it took, so a PR closed already closes it no more. Runs in the
+  /// decisions' write that brings its page back with its thread's entry
+  /// ([PageService._bringBack]), as its close is written in its close's
+  /// (S334; [_closeOn]): whoever sees that entry finds it open, and an
+  /// open of it after, its agent's or yours, brings back nothing more.
+  Future<void> _openRow(int pageId, {required DateTime? pullClosedAt}) async {
+    final row = _rows[pageId];
+    if (row == null) return;
+    _rows[pageId] = await _updated(
+      row.copyWith(closed: null, pullClosedAt: pullClosedAt),
+      (t) => [t.closed, t.pullClosedAt],
+    );
+  }
+
+  /// Review [pageId], open again ([_openRow]), its code read live again
+  /// (review/p7 A): a branch's where its head stands now, before Work
+  /// reads its row. Runs in its review's work.
+  Future<void> _readOpen(int pageId) async {
+    final row = _rows[pageId];
+    if (row == null) return;
+    await _readAgain(pageId);
+    if (row.source != ReviewSource.pr) {
+      try {
+        await _readHead(pageId);
+      } on Object catch (error) {
+        _decisions._log('could not read review $pageId\'s head: $error');
+      }
+    }
+    _workMoved(pageId);
   }
 
   /// Whether review [pageId] closed (S291).

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart';
@@ -17,7 +20,7 @@ import 'support/work_events.dart';
 /// is dropped and its row leaves Work. Never while your notes on it wait
 /// for its agent's answer; opening it again brings it back.
 void main() {
-  withServerpod('A review closes', (sessionBuilder, _) {
+  withServerpod('A review closes', (sessionBuilder, endpoints) {
     group(
       'Given PR acme/rocket-sled#7\'s review on a coordinator\'s chat, the PR read again every 50 ms, with no note of yours, and the app following its project\'s work,',
       () {
@@ -882,6 +885,379 @@ void main() {
             });
           });
         });
+      },
+    );
+
+    group(
+      'Given PR acme/rocket-sled#7, one commit, "feat: Tune the brakes", on lib/sled.dart\'s line 2, its review on a coordinator\'s chat, the PR read again every 50 ms, with no note of yours, '
+      'and the PR merged on GitHub at 10:00 on 2026-12-01, its review closed and its page dropped as gh read it, '
+      'and the app following its project\'s work, and the review as you look at it closed,',
+      () {
+        late PullOnGitHub pull;
+        late List<WorkEvent> work;
+        late List<ReviewEvent> viewed;
+
+        setUpAll(() async {
+          pull = await pullOnGitHub(
+            sessionBuilder,
+            author: 'sled-maker',
+            description: 'Softer brakes for the hill.',
+            commits: [
+              (message: 'feat: Tune the brakes', lines: {2: 'brakes 2'}),
+            ],
+            pullEvery: const Duration(milliseconds: 50),
+          );
+          await pull.open();
+          RuddrServices.decisions = pull.world.decisions;
+          addTearDown(() => RuddrServices.decisions = null);
+          work = await _followingWork(pull.world, pull.first);
+          await until(
+            () => rowsHeld(work).containsKey('pr:${pull.pageId}'),
+            what: 'its row of Work',
+          );
+          pull.closeOnGitHub(at: DateTime.utc(2026, 12, 1, 10), merged: true);
+          await _closed(pull.world, pull.first, PullOnGitHub.topic);
+          await until(
+            () => !rowsHeld(work).containsKey('pr:${pull.pageId}'),
+            what: 'its row to leave Work',
+          );
+          viewed = await pull.world.reviewViewing(pull.pageId);
+        });
+
+        group(
+          'when you reopen it from the app, and gh reads the merged PR twice since,',
+          () {
+            late Page reopened;
+            late WorkRow row;
+            late List<Map<String, Object?>> thread;
+            late ReviewView view;
+
+            setUpAll(() async {
+              reopened = await endpoints.reviews.reopen(
+                sessionBuilder,
+                pull.pageId,
+              );
+              await _readAgain(pull, 2);
+              row = await _openRowIn(work, 'pr:${pull.pageId}');
+              thread = pull.world.pageThreadOf(
+                pull.first,
+                PullOnGitHub.topic,
+              );
+              view = viewed.lastWhere((event) => event.view != null).view!;
+            });
+
+            test('then the call returns its page, back on its chat.', () {
+              expect(
+                (reopened.id, reopened.chatId, reopened.droppedAt),
+                (pull.pageId, pull.first.chatId, null),
+              );
+            });
+
+            test('then its row stands in Work, with no close.', () {
+              expect((row.pageId, row.closed), (pull.pageId, null));
+            });
+
+            test(
+              'then its thread holds its close, then its coming back, and no close after.',
+              () {
+                expect(
+                  [
+                    for (final entry in thread)
+                      if (entry['kind'] == 'close' || entry['kind'] == 'back')
+                        entry['kind'],
+                  ],
+                  ['close', 'back'],
+                );
+              },
+            );
+
+            test(
+              'then the review you look at holds its commit, "feat: Tune the brakes", and lib/sled.dart again.',
+              () {
+                expect(
+                  [
+                    [for (final commit in view.commits) commit.subject],
+                    [for (final file in view.files) file.path],
+                  ],
+                  [
+                    ['feat: Tune the brakes'],
+                    ['lib/sled.dart'],
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the review of a coordinator\'s branch "picker", one commit beyond main, "feat: Draw the picker", which adds lib/picker.dart\'s five lines, opened with `ruddr review open`, '
+      'and your note n1 on its lines 2 to 3 at its head, "Why two lines?", sent and answered by its agent, "One each.", '
+      'and the review closed by its agent with `ruddr review close review-picker`, '
+      'and the app following its project\'s work,',
+      () {
+        late DecisionWorld world;
+        late Teammate first;
+        late int pageId;
+        late List<WorkEvent> work;
+
+        setUpAll(() async {
+          world = await DecisionWorld.start(sessionBuilder, typesNotes: true);
+          RuddrServices.decisions = world.decisions;
+          addTearDown(() => RuddrServices.decisions = null);
+          final repository = await gitRepository(name: 'app');
+          final draw = await commitChanges(
+            repository,
+            'feat: Draw the picker',
+            branch: 'picker',
+            at: '2026-11-15T09:00:00Z',
+            files: {'lib/picker.dart': numberedLines(5)},
+          );
+          first = await world.coordinatorInRepository(repository);
+          await world.reviews.openFor(first.token, null);
+          pageId = (await world.pageRowsOf(first)).single.id!;
+          await _noted(
+            world,
+            pageId,
+            path: 'lib/picker.dart:2-3',
+            at: draw,
+            text: 'Why two lines?',
+          );
+          await world.pages.reply(first.token, 'review-picker/n1', 'One each.');
+          work = await _followingWork(world, first);
+          await world.reviews.closeFor(first.token, 'review-picker');
+          await until(
+            () =>
+                rowsHeld(work)['chat:${first.chatId}']?.closed ==
+                ReviewClose.closed,
+            what: 'its row to be marked closed',
+          );
+        });
+
+        group('when you reopen it from the app,', () {
+          late WorkRow row;
+          late List<Map<String, Object?>> thread;
+          late ReviewEvent snapshot;
+
+          setUpAll(() async {
+            await endpoints.reviews.reopen(sessionBuilder, pageId);
+            row = await _openRowIn(work, 'chat:${first.chatId}');
+            thread = world.pageThreadOf(first, 'review-picker');
+            snapshot = await world.reviews.get(pageId).first;
+          });
+
+          test('then its row stands in Work, with no close.', () {
+            expect((row.chatId, row.closed), (first.chatId, null));
+          });
+
+          test(
+            'then its thread holds n1, its answer, its close and its coming back, in that order.',
+            () {
+              expect(
+                [
+                  for (final entry in thread)
+                    if (const {
+                      'note',
+                      'reply',
+                      'close',
+                      'back',
+                    }.contains(entry['kind']))
+                      (entry['kind'], entry['text']),
+                ],
+                [
+                  ('note', 'Why two lines?'),
+                  ('reply', 'One each.'),
+                  ('close', 'closed'),
+                  ('back', null),
+                ],
+              );
+            },
+          );
+
+          test(
+            'then the app\'s read of it holds n1 on lib/picker.dart\'s lines 2 to 3 again.',
+            () {
+              expect(
+                [
+                  for (final lines in snapshot.state!.lines!)
+                    (lines.note, lines.path),
+                ],
+                [('n1', 'lib/picker.dart:2-3')],
+              );
+            },
+          );
+        });
+      },
+    );
+
+    group(
+      'Given PR acme/rocket-sled#7\'s review on a coordinator\'s chat, open, the PR read again every 50 ms, with no note of yours,',
+      () {
+        late PullOnGitHub pull;
+
+        setUp(() async {
+          pull = await _pullOnGitHub(sessionBuilder);
+          RuddrServices.decisions = pull.world.decisions;
+          addTearDown(() => RuddrServices.decisions = null);
+        });
+
+        test(
+          'when you reopen it from the app, '
+          'then the call returns its page as it was, and its thread is as it was.',
+          () async {
+            final thread = pull.world.pageThreadOf(
+              pull.first,
+              PullOnGitHub.topic,
+            );
+            final page = (await pull.world.pageRowsOf(pull.first)).single;
+
+            final reopened = await endpoints.reviews.reopen(
+              sessionBuilder,
+              pull.pageId,
+            );
+
+            expect(
+              [
+                (reopened.id, reopened.chatId, reopened.droppedAt),
+                pull.world.pageThreadOf(pull.first, PullOnGitHub.topic),
+              ],
+              [(page.id, page.chatId, page.droppedAt), thread],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the page "design", drawn in design/index.html, opened on a coordinator\'s chat, a page that\'s no review,',
+      () {
+        late DecisionWorld world;
+        late int pageId;
+
+        setUp(() async {
+          world = await DecisionWorld.start(sessionBuilder);
+          RuddrServices.decisions = world.decisions;
+          addTearDown(() => RuddrServices.decisions = null);
+          final repository = await gitRepository(name: 'app');
+          final coordinator = await world.coordinatorInRepository(repository);
+          await writeIn(repository, 'design/index.html', '<p>Drawn</p>');
+          await world.pages.open(
+            coordinator.token,
+            file: '$repository/design/index.html',
+            topic: 'design',
+          );
+          pageId = (await world.pageRowsOf(coordinator)).single.id!;
+        });
+
+        test(
+          'when you reopen it from the app, '
+          'then it is refused as not found: no review has its id.',
+          () async {
+            final refusal = await failureOf(
+              () => endpoints.reviews.reopen(sessionBuilder, pageId),
+            );
+
+            expect(
+              refusal,
+              agentError(AgentErrorKind.notFound, 'no review $pageId'),
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given the review of a coordinator\'s branch "picker", one commit beyond main, "feat: Draw the picker", opened with `ruddr review open`, with no note of yours, '
+      'and closed by its agent with `ruddr review close review-picker`,',
+      () {
+        // The agent's calls, as the decisions' sessions tell them apart.
+        final agentsCall = Object();
+        late DecisionWorld world;
+        late Teammate first;
+        late int pageId;
+        late Completer<void> held;
+        late Completer<void> release;
+        var holding = false;
+
+        setUp(() async {
+          held = Completer<void>();
+          release = Completer<void>();
+          holding = false;
+          world = await DecisionWorld.start(
+            sessionBuilder,
+            // Once armed, the agent's write that brings the review back is
+            // held at its next row, once its coming back is in its thread.
+            decisionSessions: <T>(action) async {
+              if (holding &&
+                  Zone.current[agentsCall] == true &&
+                  !held.isCompleted &&
+                  world
+                      .pageThreadOf(first, 'review-picker')
+                      .any((entry) => entry['kind'] == 'back')) {
+                held.complete();
+                await release.future;
+              }
+              return action(sessionBuilder.build());
+            },
+          );
+          addTearDown(() {
+            if (!release.isCompleted) release.complete();
+          });
+          RuddrServices.decisions = world.decisions;
+          addTearDown(() => RuddrServices.decisions = null);
+          final repository = await gitRepository(name: 'app');
+          await commitChanges(
+            repository,
+            'feat: Draw the picker',
+            branch: 'picker',
+            at: '2026-11-15T09:00:00Z',
+            files: {'lib/picker.dart': numberedLines(5)},
+          );
+          first = await world.coordinatorInRepository(repository);
+          await world.reviews.openFor(first.token, null);
+          pageId = (await world.pageRowsOf(first)).single.id!;
+          await world.reviews.closeFor(first.token, 'review-picker');
+        });
+
+        group(
+          'when its agent runs `ruddr review open`, held in its write once its coming back is in its thread, '
+          'and you reopen it from the app meanwhile, '
+          'and the agent\'s open then goes on,',
+          () {
+            late List<Map<String, Object?>> thread;
+
+            setUp(() async {
+              holding = true;
+              final agents = runZoned(
+                () => endpoints.reviews.openFor(
+                  sessionBuilder,
+                  first.token,
+                  null,
+                ),
+                zoneValues: {agentsCall: true},
+              );
+              await held.future;
+              final yours = endpoints.reviews.reopen(sessionBuilder, pageId);
+              // Yours as far as it goes while the agent's write is held.
+              await pumpEventQueue();
+              release.complete();
+              await Future.wait([agents, yours]);
+              thread = world.pageThreadOf(first, 'review-picker');
+            });
+
+            test('then its thread holds its close and one coming back.', () {
+              expect(
+                [
+                  for (final entry in thread)
+                    if (entry['kind'] == 'close' || entry['kind'] == 'back')
+                      entry['kind'],
+                ],
+                ['close', 'back'],
+              );
+            });
+          },
+        );
       },
     );
   }, rollbackDatabase: RollbackDatabase.disabled);

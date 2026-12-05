@@ -4481,6 +4481,25 @@ class Endpoints extends _is.EndpointDispatch {
                     params['chatId'],
                   ),
         ),
+        'reopen': _is.MethodConnector(
+          name: 'reopen',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).reopen(
+                    session,
+                    params['pageId'],
+                  ),
+        ),
         'openFor': _is.MethodConnector(
           name: 'openFor',
           params: {

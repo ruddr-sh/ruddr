@@ -492,7 +492,9 @@ final class PageService {
   /// same page, which comes back when its agent dropped it, or a review's
   /// when it closed (S291; [_bringBack]), and moves to the caller's chat
   /// when another holds it ([_moveTo]), once what goes into that chat went
-  /// in. Each passes the row it's at after to [taken] when given. Returns
+  /// in. Each passes the row it's at after to [taken] when given; one
+  /// brought back passes it to [brought] first, when given, in the same
+  /// write, as a review's close is cleared with its entry (S334). Returns
   /// the CLI's line: [line]'s of the page, with `· back` and `· moved here`
   /// as they happened.
   Future<String> _openOrTake(
@@ -502,6 +504,7 @@ final class PageService {
     required void Function(Page held) check,
     required String Function(Page held) line,
     Future<void> Function(Page taken)? taken,
+    Future<void> Function(Page back)? brought,
   }) async {
     while (true) {
       final opened = await _decisions._write(() async {
@@ -513,14 +516,20 @@ final class PageService {
         final back =
             held.droppedAt != null || _decisions.reviews._isClosed(held.id!);
         if (held.chatId == caller.chatId) {
-          if (back) await _bringBack(held);
+          if (back) {
+            await _bringBack(held);
+            await brought?.call(_rows[held.id]!);
+          }
           await taken?.call(_rows[held.id]!);
           return [line(held), if (back) 'back'].join(' · ');
         }
         // What goes into the chat that holds it goes in first.
         if (_decisions._typing.contains(held.chatId)) return null;
         final moved = await _moveTo(held, caller.chatId);
-        if (back) await _bringBack(moved);
+        if (back) {
+          await _bringBack(moved);
+          await brought?.call(_rows[held.id]!);
+        }
         await taken?.call(_rows[held.id]!);
         return [line(held), if (back) 'back', 'moved here'].join(' · ');
       });
