@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.197.0
+<!-- at 3a854cf9 -->
+
+- feat: Opens a review's file picked under Waiting on you at its first thread with an answer you haven't read, in the file's order, resolved or not; on the phone, at its lines with the thread's sheet over them. <!-- 20261204030647-A215.md -->
+
 ## 0.196.2
 <!-- at 6015f072 -->
 
