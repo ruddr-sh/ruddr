@@ -62,6 +62,7 @@ import 'src/projects/project_service.dart';
 import 'src/loopback.dart';
 import 'src/machine/carried_server.dart';
 import 'src/machine/core_start.dart';
+import 'src/machine/cursor_hooks_left.dart';
 import 'src/machine/disk_service.dart';
 import 'src/machine/late_start.dart';
 import 'src/machine/machine_holders.dart';
@@ -296,6 +297,14 @@ Future<Serverpod> run(List<String> args) async {
       await program.prepareHome(home, stderr.writeln);
     }
   }
+  // Ruddr's entries in your Cursor's `hooks.json`, which its launches
+  // added (L242), taken back out now that Cursor is gone (S316), by the
+  // installed server alone; yours stay.
+  await retireRuddrCursorEntries(
+    installed: installed,
+    home: home,
+    log: stderr.writeln,
+  );
   // Each agent's own settings, read only: its own model and effort (S98),
   // and the auto-compact windows they give its models (§22).
   final settings = {
@@ -394,8 +403,8 @@ Future<Serverpod> run(List<String> args) async {
     // token's file for its shell (S203): the server's own folder, swept as
     // it starts.
     credentials: '${thisMachine.dataFolder}/credentials',
-    // What each agent's program prepares in its home before each launch of
-    // it (L242): Cursor's entries in its `hooks.json`.
+    // What each agent's home gives a launch of it (S189), as its labels
+    // mark it.
     homes: thisMachine.homes,
     // Where the agents keep their sessions: read only, to bring a session
     // in (SPEC §8.5); each agent's whose home was found.
@@ -583,22 +592,10 @@ Future<Serverpod> run(List<String> args) async {
         ],
         _ => null,
       };
-  // A read's command line as its part says it (Cursor's is a script of
-  // the server's, beside its hooks).
-  List<String>? readOf(AgentProgram program) =>
-      switch ((thisMachine.commandOf(program), program.account)) {
-        (final command?, final part?) => switch (part.commandOf(
-          command,
-          pod.serverDirectory.path,
-        )) {
-          final read? => [...loginShell.exec, ...read],
-          null => null,
-        },
-        _ => null,
-      };
   final accounts = ProviderAccounts(
     reads: {
-      for (final program in agentPrograms) program.kind: ?readOf(program),
+      for (final program in agentPrograms)
+        program.kind: ?accountOf(program, program.account?.flags),
     },
     checks: {
       for (final program in agentPrograms)

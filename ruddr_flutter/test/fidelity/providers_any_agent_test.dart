@@ -18,18 +18,19 @@ import '../support/threads.dart' show restOn;
 
 // Captures of Providers and the status bar for any agent (A192), for the
 // coordinator to hold to design page 28's `#usage` (design/other-agents):
-// four agents, Antigravity standing as one the registry doesn't describe;
+// four agents, Antigravity in Cursor's place (S316), and Gemini standing
+// as one the registry doesn't describe;
 // the pointer on Claude's Week, its eye open, and Fable's crossed; the
 // status bar as every window starts on it; and the phone's sheet with the
 // windows' longer names.
 
-/// Design page 28's Claude, Codex, Cursor and Antigravity, on the shell
-/// page's chats, with Cursor in the registry.
+/// Design page 28's Claude, Codex, Antigravity and Gemini, on the shell
+/// page's chats, with Antigravity in the registry.
 FakeBackend usageBackend(Machine machine) => FakeBackend(
   chats: ChatState.chats,
   threads: {ChatState.search.id: ChatState.searchThread},
   machine: machine,
-  described: FakeAgents.withCursor,
+  described: FakeAgents.withAntigravity,
 );
 
 /// Starts the app as a desktop drawing on design page 28's windows, with
@@ -40,7 +41,7 @@ Future<void> showSearchWithUsage(
 }) async {
   await showDesktop(
     tester,
-    usageBackend(UsageDrawn.withAntigravity),
+    usageBackend(UsageDrawn.withGemini),
     overrides: overrides,
   );
   openChat(tester, ChatState.search.id);
@@ -123,7 +124,7 @@ void main() {
     'then the capture is the size of a phone drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await showPhone(tester, usageBackend(UsageDrawn.withAntigravity));
+      await showPhone(tester, usageBackend(UsageDrawn.withGemini));
 
       await openProvidersSheet(tester);
       final size = await captureWindow(tester, 'usage-sheet.light');

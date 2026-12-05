@@ -216,71 +216,21 @@ void main() {
     },
   );
 
-  group(
-    'Given Cursor\'s recorded lists, asked in a folder holding the probe\'s skills and Claude\'s command,',
-    () {
-      group('when a box asks for them,', () {
-        late ChatShortcuts listed;
-
-        setUpAll(() async {
-          listed = await listsOf(AgentKind.cursor)
-              .watch(
-                AgentKind.cursor,
-                (await scratchFolder()).path,
-                const LeftOut(),
-              )
-              .last;
-        });
-
-        test(
-          'then its available_commands_update is both its skills and its commands, with where each comes from unknown.',
-          () {
-            expect(
-              names(listed.skills),
-              allOf(
-                equals(names(listed.commands)),
-                containsAll(['probe-pineapple', 'probe-mango']),
-              ),
-            );
-            expect(
-              {
-                for (final skill in listed.skills) skill.source,
-              },
-              {ShortcutSource.unknown},
-            );
-          },
-        );
-
-        test(
-          'then model, which its card picks, is kept for its terminal.',
-          () {
-            expect(listed.kept, ['model']);
-            expect(listed.card, ['model']);
-          },
-        );
-      });
-    },
-  );
-
-  group('Given Cursor that opens its talk but refuses a session,', () {
+  group('Given Antigravity whose skills command ends refused,', () {
     late ShortcutLists lists;
     late String folder;
 
     setUp(() async {
       folder = (await scratchFolder()).path;
-      final cursor = File('$folder/cursor.sh')
+      final antigravity = File('$folder/agy.sh')
         ..writeAsStringSync(
-          'IFS= read -r request || exit 1\n'
-          'printf \'%s\\n\' \'{"jsonrpc":"2.0","id":1,"result":{}}\'\n'
-          'IFS= read -r request || exit 1\n'
-          'printf \'%s\\n\' \'{"jsonrpc":"2.0","id":2,"error":'
-          '{"code":-32603,"message":"Could not open session"}}\'\n',
+          'printf \'%s\\n\' \'{"status":"ERROR",'
+          '"error":"Could not open session"}\'\n',
         );
       lists = ShortcutLists(
         programs: {
-          AgentKind.cursor: ['/bin/sh', cursor.path],
+          AgentKind.antigravity: ['/bin/sh', antigravity.path],
         },
-        under: Directory(folder),
       );
       addTearDown(lists.close);
     });
@@ -290,7 +240,7 @@ void main() {
       'then the box is told they\'re unavailable, and nothing else fails.',
       () async {
         await expectLater(
-          lists.watch(AgentKind.cursor, folder, const LeftOut()).last,
+          lists.watch(AgentKind.antigravity, folder, const LeftOut()).last,
           throwsA(
             isA<AgentException>().having(
               (error) => error.kind,

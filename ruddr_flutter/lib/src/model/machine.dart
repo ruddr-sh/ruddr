@@ -731,8 +731,8 @@ abstract final class WindowLength {
 }
 
 /// One of an agent's usage windows, as last read (SPEC §23): Claude's from
-/// its status line, Codex's from its rollouts, Cursor's from its
-/// dashboard's endpoint, any agent's alike.
+/// its status line, Codex's from its rollouts, Antigravity's from its
+/// `/usage`, any agent's alike.
 @immutable
 class UsageWindow {
   const UsageWindow({
@@ -760,7 +760,7 @@ class UsageWindow {
   final DateTime? resetsAt;
 
   /// How long it runs, in minutes (S145): 300 for the five hours, 10080 for
-  /// a week, a billing period's for Cursor's pools; null when unknown,
+  /// a week, a billing period's for a pool of a month; null when unknown,
   /// which places no pace mark.
   final int? minutes;
 

@@ -1,0 +1,185 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+/// The fake `hc` and `ruddr` of [HookRun]: each call recorded in `calls`
+/// under PROBE_ROOT, its command's name and its arguments; `hc` failing
+/// while `refuses` is there, as an hc unavailable does; and `ruddr hook`,
+/// as the CLI's, reading its input to its end (S268), kept in `hooked`
+/// there.
+const fakeCommands = '''#!/usr/bin/python3
+import json
+import os
+import sys
+
+root = os.environ['PROBE_ROOT']
+with open(os.path.join(root, 'calls'), 'a') as log:
+    log.write(json.dumps([os.path.basename(sys.argv[0])] + sys.argv[1:]) + '\\n')
+if os.path.basename(sys.argv[0]) == 'hc' and os.path.exists(os.path.join(root, 'refuses')):
+    sys.exit(1)
+if sys.argv[1:2] == ['hook']:
+    with open(os.path.join(root, 'hooked'), 'a') as hooked:
+        hooked.write(sys.stdin.read())
+''';
+
+/// The fake `date`: PROBE_NOW, the seconds the caller asks for.
+const fakeDate = '#!/bin/sh\necho "\$PROBE_NOW"\n';
+
+/// What the hooks call besides `hc`, `ruddr` and `date`, each of which a
+/// Mac has (S268, S276): its system's tools, and no jq.
+const macTools = [
+  'cat',
+  'sed',
+  'grep',
+  'tail',
+  'wc',
+  'cut',
+  'mkdir',
+  'rm',
+  'sleep',
+  'dirname',
+  'ls',
+  'tr',
+];
+
+/// Makes [folder] the system folder of a Mac's PATH, as the hooks call it:
+/// a link to each of [macTools] as this machine has it, and nothing else
+/// (mechanics only).
+Future<void> macSystem(String folder) async {
+  await Directory(folder).create(recursive: true);
+  for (final tool in macTools) {
+    final found = Process.runSync('/bin/sh', ['-c', 'command -v $tool']);
+    await Link('$folder/$tool').create((found.stdout as String).trim());
+  }
+}
+
+/// The `date` of a Mac's PATH, as the hooks may call it (S268): `date +%s`,
+/// which BSD's and GNU's both write, PROBE_NOW; any other format, as GNU's
+/// `%N`, `%3N` or `-u`, it refuses, as no BSD `date` writes it so.
+const macDate = r'''#!/bin/sh
+if [ "$#" = 1 ] && [ "$1" = '+%s' ]; then
+  echo "$PROBE_NOW"
+else
+  echo "date: illegal time format: $*" >&2
+  exit 1
+fi
+''';
+
+/// Ruddr's real hooks, in `hooks/`, run as an agent runs them, with a
+/// fake `hc` and a fake `ruddr` that record their calls ([fakeCommands]),
+/// a fake `date` that reads the run's time, and a file in place of its
+/// agent's terminal; its folders are scratch ones of its own, removed
+/// after the test or group that made it (mechanics only).
+final class HookRun {
+  HookRun._(this.root, this.commands, {this.asOnAMac = false});
+
+  /// With the fake `hc` and `ruddr` on the hooks' PATH, or, with
+  /// [commandsOnPath] false, in a folder of their own off it, where only
+  /// their full paths, [hc] and [cli], reach them. With [asOnAMac], the
+  /// hooks' PATH holds what a Mac has of what they call alone ([macTools]),
+  /// and no jq, and its `date` writes only what BSD's and GNU's both do,
+  /// the seconds, `date +%s`, and refuses anything else ([macDate]).
+  static Future<HookRun> create({
+    bool commandsOnPath = true,
+    bool asOnAMac = false,
+  }) async {
+    final root = await Directory.systemTemp.createTemp('hook-run.');
+    addTearDown(() => root.delete(recursive: true));
+    final commands = '${root.path}/${commandsOnPath ? 'bin' : 'given'}';
+    await Directory('${root.path}/bin').create();
+    await Directory(commands).create(recursive: true);
+    final hc = File('$commands/hc');
+    await hc.writeAsString(fakeCommands);
+    final ruddr = File('$commands/ruddr');
+    await ruddr.writeAsString(fakeCommands);
+    final date = File('${root.path}/bin/date');
+    await date.writeAsString(asOnAMac ? macDate : fakeDate);
+    await Process.run('/bin/chmod', ['+x', hc.path, ruddr.path, date.path]);
+    if (asOnAMac) await macSystem('${root.path}/system');
+    return HookRun._(root.path, commands, asOnAMac: asOnAMac);
+  }
+
+  /// Whether the hooks' PATH is a Mac's ([create]).
+  final bool asOnAMac;
+
+  final String root;
+
+  /// The folder of the fake `hc` and `ruddr`.
+  final String commands;
+
+  /// The fake `hc`'s full path.
+  String get hc => '$commands/hc';
+
+  /// The fake `ruddr`'s full path.
+  String get cli => '$commands/ruddr';
+
+  /// The file that stands for its agent's terminal.
+  String get terminal => '$root/terminal';
+
+  /// Runs the hook [script], in `hooks/`, with [arguments] on [input], or
+  /// on [text], as given, in its place, in an agent launched as
+  /// [environment] says, at [now], `date`'s seconds: what it answered.
+  Future<String> run(
+    String script, {
+    List<String> arguments = const [],
+    required Map<String, String> environment,
+    Map<String, Object?> input = const {},
+    String? text,
+    int? now = 0,
+  }) async {
+    final process = await Process.start(
+      '/bin/sh',
+      ['hooks/$script', ...arguments],
+      environment: {
+        'PATH': asOnAMac ? '$root/bin:$root/system' : '$root/bin:/usr/bin:/bin',
+        'HOME': '$root/home',
+        'XDG_RUNTIME_DIR': root,
+        'PROBE_ROOT': root,
+        'PROBE_NOW': ?now?.toString(),
+        ...environment,
+      },
+      includeParentEnvironment: false,
+    );
+    process.stdin.write(text ?? jsonEncode(input));
+    await process.stdin.close();
+    final answer = await process.stdout.transform(utf8.decoder).join();
+    await process.stderr.drain<void>();
+    await process.exitCode;
+    return answer;
+  }
+
+  /// Has the fake `hc` refuse each call from now on, as one unavailable
+  /// does, with [refuses]; else take them.
+  Future<void> hcRefuses(bool refuses) async {
+    final refusing = File('$root/refuses');
+    if (refuses) {
+      await refusing.writeAsString('');
+    } else if (await refusing.exists()) {
+      await refusing.delete();
+    }
+  }
+
+  /// What the `ruddr hook` calls it made read, as one text.
+  Future<String> hooked() async {
+    final file = File('$root/hooked');
+    return await file.exists() ? file.readAsString() : '';
+  }
+
+  /// What was written to its agent's terminal, as text.
+  Future<String> written() async {
+    final file = File(terminal);
+    return await file.exists() ? file.readAsString() : '';
+  }
+
+  /// The calls of `hc` and `ruddr` it made, each the command's name and
+  /// its arguments.
+  Future<List<List<String>>> calls() async {
+    final file = File('$root/calls');
+    if (!await file.exists()) return const [];
+    return [
+      for (final line in await file.readAsLines())
+        (jsonDecode(line) as List).cast<String>(),
+    ];
+  }
+}

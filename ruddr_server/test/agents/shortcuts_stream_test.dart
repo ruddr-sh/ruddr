@@ -14,7 +14,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 void main() {
   withServerpod('A box\'s lists on the wire', (sessionBuilder, endpoints) {
     group(
-      'Given a Cursor chat, its lists asked of Cursor as its kit recorded them,',
+      'Given an Antigravity chat, its lists asked of Antigravity as its kit recorded them,',
       () {
         late AgentView agent;
 
@@ -22,8 +22,8 @@ void main() {
           final world = await ChatWorld.start(sessionBuilder);
           final lists = ShortcutLists(
             programs: {
-              AgentKind.cursor: Player(
-                Kit.named('cursor'),
+              AgentKind.antigravity: Player(
+                Kit.named('antigravity'),
               ).programTaking('shortcuts.jsonl'),
             },
           );
@@ -31,12 +31,12 @@ void main() {
           world.agents.shortcutLists = lists;
           RuddrServices.agents = world.agents;
           addTearDown(() => RuddrServices.agents = null);
-          agent = await world.launch(kind: AgentKind.cursor);
+          agent = await world.launch(kind: AgentKind.antigravity);
         });
 
         test(
           'when the app watches its box\'s lists, '
-          'then they come as one lists event holding Cursor\'s.',
+          'then they come as one lists event holding Antigravity\'s.',
           () async {
             final events = await endpoints.agents
                 .watchShortcuts(sessionBuilder, agent.chatId)
@@ -47,7 +47,7 @@ void main() {
                 for (final event in events)
                   (event.kind, event.shortcuts?.agent),
               ],
-              [(ShortcutsEventKind.lists, AgentKind.cursor)],
+              [(ShortcutsEventKind.lists, AgentKind.antigravity)],
             );
           },
         );

@@ -647,8 +647,8 @@ void contract(Kit kit) {
             );
           });
 
-          // SPEC §8.3: a launch in its folder starts trusted, as Cursor's
-          // `--trust` and Antigravity's `trustedWorkspaces` trust it (L314).
+          // SPEC §8.3: a launch in its folder starts trusted, as
+          // Antigravity's `trustedWorkspaces` trusts it (L314).
           test(
             'then its agent came to its prompt blocked on nothing, no trust question on the way.',
             () {
@@ -1285,9 +1285,9 @@ void contract(Kit kit) {
             },
       );
 
-      // An agent whose own dialog its hooks tell hc as a permission it's
-      // blocked on, as Cursor's (other-agents/p12 A): its card, and its
-      // keys, which its live run pressed and saw take (AgentProgram
+      // An agent whose own dialog it tells hc as a permission it's blocked
+      // on, as Antigravity's (other-agents/p12 A): its card, and its keys,
+      // which its live run pressed and saw take (AgentProgram
       // .dialogAnswer).
       group(
         'Given a watched chat of the agent, whose Allow? is its own dialog\'s card, and its recorded turn that asked to run a command,',

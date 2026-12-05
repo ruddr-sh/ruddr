@@ -69,15 +69,6 @@ abstract base class AccountPart {
   /// The flags after its program for an account's read.
   List<String> get flags;
 
-  /// The command line of an account's read, after the login shell: its
-  /// [program], as the machine finds it, then its [flags]; for a part whose
-  /// read is a script of the server's, as Cursor's, that script in
-  /// [serverFolder]. Null for none.
-  List<String>? commandOf(String program, String serverFolder) => [
-    program,
-    ...flags,
-  ];
-
   /// The flags after its program for a token's check; null for an agent
   /// without subscriptions.
   List<String>? get checkFlags => null;
@@ -361,9 +352,7 @@ final class ProviderAccounts implements AccountReads {
 /// its talk as it starts and once it's over, [failed] each error of
 /// [body]'s, and [log] a program that didn't end. An account's read is one
 /// ([ProviderAccounts]), and so is the installer's trust of Codex's hook
-/// (S189), and an agent's lists (S230; ShortcutLists). With [jsonRpc],
-/// each request and notification says it is JSON-RPC 2.0, as an ACP
-/// agent's, Cursor's, takes them.
+/// (S189), and an agent's lists (S230; ShortcutLists).
 ///
 /// Throws [AccountException] when the program doesn't start, and as
 /// [body] throws it.
@@ -374,7 +363,6 @@ Future<T> talkWith<T>(
   required String folder,
   required Duration wait,
   Map<String, String>? environment,
-  bool jsonRpc = false,
   void Function(AccountTalk talk)? started,
   void Function(AccountTalk talk)? ended,
   void Function(AccountException error)? failed,
@@ -391,7 +379,7 @@ Future<T> talkWith<T>(
   } on ProcessException catch (error) {
     throw AccountException('$vendor didn\'t start: ${error.message}');
   }
-  final talk = AccountTalk._(process, vendor, jsonRpc);
+  final talk = AccountTalk._(process, vendor);
   started?.call(talk);
   final timer = Timer(wait, () {
     talk.fail(
@@ -418,7 +406,7 @@ Future<T> talkWith<T>(
 /// line it wrote on its error output, as it wrote it, as a logged-out
 /// `agy usage` says why there (L317).
 final class AccountTalk {
-  AccountTalk._(this._process, this._vendor, [this._jsonRpc = false]) {
+  AccountTalk._(this._process, this._vendor) {
     final errorsEnded = _process.stderr
         .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
@@ -452,9 +440,6 @@ final class AccountTalk {
 
   final Process _process;
   final String _vendor;
-
-  /// Whether each request and notification says it is JSON-RPC 2.0.
-  final bool _jsonRpc;
   late final StreamSubscription<String> _lines;
   int? _exit;
 
@@ -577,7 +562,6 @@ final class AccountTalk {
   ) {
     final id = _next++;
     return _ask('$id', {
-      if (_jsonRpc) 'jsonrpc': '2.0',
       'id': id,
       'method': method,
       'params': params,
@@ -615,7 +599,7 @@ final class AccountTalk {
   void tell(String method) {
     try {
       _process.stdin.writeln(
-        jsonEncode({if (_jsonRpc) 'jsonrpc': '2.0', 'method': method}),
+        jsonEncode({'method': method}),
       );
     } on Object {
       // It ended: the next call fails for it.

@@ -55,8 +55,7 @@ final class ApprovalService {
 
   /// How long a deny's reason, the words an agent's own dialog takes after
   /// its keys (AgentProgram.dialogAnswer), waits for hc to report the agent
-  /// out of its block, as hc refuses words to a blocked program: Cursor's
-  /// watcher reads its screen every half second (`hooks/cursor/allow.sh`).
+  /// out of its block, as hc refuses words to a blocked program.
   final Duration wordsWithin;
   final DateTime Function() _now;
   final void Function(String message) _log;
@@ -135,8 +134,8 @@ final class ApprovalService {
   ///
   /// A deny's [reason] (S55) goes to a hook's ask with it, as what Claude
   /// reads, under the same gate: only the answer that counts carries one.
-  /// An agent's own dialog takes it where its keys take words, as Cursor's
-  /// does (AgentProgram.dialogAnswer); Claude's takes none.
+  /// An agent's own dialog takes it where its keys take words, as
+  /// Antigravity's does (AgentProgram.dialogAnswer); Claude's takes none.
   Future<ApprovalAnswer> answer(
     String approvalId, {
     required bool allow,

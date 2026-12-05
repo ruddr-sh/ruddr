@@ -107,8 +107,7 @@ final class Kit {
   final String folder;
 
   /// The agent it records, by its name: one the server runs, or one it
-  /// runs once its folder is behind the contract, as Cursor's kit holds
-  /// its history's recordings before S187 (S186).
+  /// runs once its folder is behind the contract.
   final String agent;
 
   /// The agent it records, as the server runs it.
@@ -204,7 +203,7 @@ final class Kit {
   ];
 
   /// The program the agent's CLI is, as its program names it
-  /// (AgentProgram.command): `claude`, `codex`, `cursor-agent`.
+  /// (AgentProgram.command): `claude`, `codex`, `agy`.
   String get program => programOf(kind)?.command ?? kind.name;
 
   /// The CLI [program] is, resolved once for a whole live run, which
@@ -309,7 +308,7 @@ final class Kit {
   /// The variable a live run gives the suite it runs [program]'s resolved
   /// CLI in, so the suite reads the version of the CLI the run ran: its
   /// name's letters and digits, each other character an underscore, as
-  /// `RUDDR_CONTRACT_CLI_CURSOR_AGENT`.
+  /// `RUDDR_CONTRACT_CLI_AGY` for `agy`.
   static String cliVariable(String program) =>
       'RUDDR_CONTRACT_CLI_'
       '${program.toUpperCase().replaceAll(RegExp('[^A-Z0-9]'), '_')}';

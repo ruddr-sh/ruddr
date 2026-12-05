@@ -51,10 +51,7 @@ final class ClaudeShortcuts extends ShortcutPart {
   /// The claude.ai connectors left out with them, as its launch leaves them
   /// out.
   @override
-  Future<Map<String, String>> environmentFor(
-    LeftOut leftOut,
-    String folder,
-  ) async => leftOut.env;
+  Map<String, String> environmentFor(LeftOut leftOut) => leftOut.env;
 
   @override
   Future<AgentLists> read(AccountTalk talk, {String? version}) async {

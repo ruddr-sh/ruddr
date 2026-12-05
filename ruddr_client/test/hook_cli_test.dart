@@ -210,24 +210,6 @@ void main() {
     },
   );
 
-  test(
-    'Given a Cursor agent the server launched, as RUDDR_AGENT_KIND cursor names it, in hc terminal t7, with your status line, '
-    'when Claude\'s status line runs in it, '
-    'then it sends the server nothing, and prints your line.',
-    () async {
-      final root = await homeWith(yours: yours);
-
-      final ran = await cli.run(
-        ['hook', 'statusline'],
-        replies: [],
-        input: lineIn(root),
-        environment: {...agentIn(root), 'RUDDR_AGENT_KIND': 'cursor'},
-      );
-
-      expect([ran['requests'], ran['out']], [<Object?>[], 'your line\n']);
-    },
-  );
-
   group(
     'Given an Antigravity agent the server launched, as RUDDR_AGENT_KIND antigravity names it, in hc terminal t7, with your status line in agy\'s settings, and another in Claude\'s,',
     () {

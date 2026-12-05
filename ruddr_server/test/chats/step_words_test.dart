@@ -12,8 +12,8 @@ import 'support/chat_world.dart';
 /// them in its status's message, the one field the app reads them from to
 /// name each step on the chat's line. Claude's are what it reports to hc,
 /// Codex's its newest progress note in the turn until its next call, which
-/// then names the line (S321), and an agent that gives neither has none.
-/// Each scenario plays its agent's recorded kit.
+/// then names the line (S321). Each scenario plays its agent's recorded
+/// kit.
 void main() {
   withServerpod(
     'An agent\'s words for what it does now',
@@ -639,117 +639,6 @@ void main() {
                 world.list.rowOf(agent.chatId)!.status?.message,
                 'Listing entries in the working directory',
               );
-            },
-          );
-        },
-      );
-
-      group(
-        'Given a live Cursor chat hc reports working, its state alone as its kit recorded it,',
-        () {
-          late ChatWorld world;
-          late AgentView agent;
-          late String path;
-
-          setUp(() async {
-            world = await ChatWorld.start(sessionBuilder);
-            agent = await world.launch(kind: AgentKind.cursor);
-            path = await sessionOf(world, agent, []);
-            world.terminals.status(agent.id, 'working');
-            await until(
-              () =>
-                  world.list.rowOf(agent.chatId)?.status?.state ==
-                  AgentState.working,
-            );
-          });
-
-          test(
-            'when its kit\'s turn is written through its shell call of 18:16:31.212, short of its result, '
-            'then its row names the command it runs, with no words.',
-            () async {
-              await appendLines(
-                path,
-                linesThrough('cursor/turn.jsonl', '"type":"toolCall"'),
-              );
-              await until(
-                () =>
-                    world.list.rowOf(agent.chatId)?.runningSince ==
-                    DateTime.utc(2026, 11, 27, 18, 16, 31, 212),
-              );
-
-              final row = world.list.rowOf(agent.chatId)!;
-              expect(
-                (row.runningCommand, row.status?.message),
-                ('ls | wc -l', null),
-              );
-            },
-          );
-
-          test(
-            'when its kit\'s turn is written through its shell call and its words of 18:16:33.505, short of its end, '
-            'then its row says it at work with no words.',
-            () async {
-              await appendLines(
-                path,
-                linesThrough('cursor/turn.jsonl', '"type":"assistantText"'),
-              );
-              await until(
-                () =>
-                    world.list.rowOf(agent.chatId)?.latestMessageAt ==
-                    DateTime.utc(2026, 11, 27, 18, 16, 33, 505),
-              );
-
-              final status = world.list.rowOf(agent.chatId)!.status;
-              expect(
-                (status?.state, status?.message),
-                (AgentState.working, null),
-              );
-            },
-          );
-        },
-      );
-
-      group(
-        'Given a live Cursor chat hc reports working, its kit\'s turn written through its shell call of 18:16:31.212, '
-        'and its row naming that command,',
-        () {
-          late ChatWorld world;
-          late AgentView agent;
-          late String path;
-          late List<String> written;
-
-          setUp(() async {
-            world = await ChatWorld.start(sessionBuilder);
-            agent = await world.launch(kind: AgentKind.cursor);
-            path = await sessionOf(world, agent, []);
-            world.terminals.status(agent.id, 'working');
-            written = linesThrough('cursor/turn.jsonl', '"type":"toolCall"');
-            await appendLines(path, written);
-            await rowRead(
-              world.list,
-              agent.chatId,
-              (row) => row.runningCommand == 'ls | wc -l',
-            );
-          });
-
-          test(
-            'when its result of 18:16:32.849 is written, '
-            'then its row names no command running.',
-            () async {
-              final read = world.list.tailEvents.firstWhere(
-                (told) =>
-                    told.chatId == agent.chatId && told.event is TailWrote,
-              );
-              await appendLines(
-                path,
-                linesThrough(
-                  'cursor/turn.jsonl',
-                  '"type":"toolResult"',
-                ).skip(written.length),
-              );
-              await read;
-
-              expect(world.list.rowOf(agent.chatId)!.runningCommand, isNull);
             },
           );
         },

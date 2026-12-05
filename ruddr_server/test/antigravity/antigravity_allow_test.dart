@@ -2,18 +2,18 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../approvals/support/approval_world.dart';
+import '../contract/support/kit.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 
-/// Cursor's Allow? (S187; other-agents/p12 A): its own question, which its
-/// watcher tells hc as a permission it's blocked on (`hooks/cursor/
-/// allow.sh`), shows as Allow?'s card after the wait Claude's own dialog
-/// has, and your answer goes in as Cursor's keys
-/// (CursorProgram.dialogAnswer): `y` runs it once; `n` skips it, then your
-/// reason goes in as what Cursor tells the agent instead, or Enter alone
-/// skips it with none.
+/// Antigravity's Allow? (S259; other-agents/p12 A): its own dialog, which
+/// agy tells hc as a permission it's blocked on, shows as Allow?'s card
+/// after the wait Claude's own dialog has, and your answer goes in as the
+/// keys its screen numbers (AntigravityProgram.dialogAnswer): `1` runs it
+/// once; `4` cancels it, then your reason goes in at the question it asks
+/// then, or Enter alone skips it with none.
 void main() {
-  withServerpod('Cursor\'s Allow?', (sessionBuilder, _) {
+  withServerpod('Antigravity\'s Allow?', (sessionBuilder, _) {
     /// What the server typed into [agentId] as words, in order.
     List<String> typedInto(ApprovalWorld world, String agentId) => [
       for (final (method, params) in world.core.calls)
@@ -22,19 +22,22 @@ void main() {
     ];
 
     group(
-      'Given a Cursor agent hc reports blocked on a permission to run `rm -rf build in .`, at turn 5,',
+      'Given an Antigravity agent hc reports blocked on its recorded dialog asking to run `touch notes.txt`, "1. Yes, run command" to "4. No, cancel", at turn 5,',
       () {
         late ApprovalWorld world;
         late AgentView agent;
 
         setUpAll(() async {
           world = await ApprovalWorld.start(sessionBuilder);
-          agent = await world.launch(kind: AgentKind.cursor);
+          agent = await world.launch(kind: AgentKind.antigravity);
+          world.terminals.screens[agent.id] =
+              Kit.named('antigravity').json('screens/permission.json')['text']!
+                  as String;
           world.terminals.status(
             agent.id,
             'blocked',
             kind: 'permission',
-            msg: 'approve Shell: rm -rf build in .',
+            msg: 'Approve Bash: touch notes.txt',
             turn: 5,
           );
         });
@@ -50,10 +53,10 @@ void main() {
             card = world.agents.agents[agent.id]!.pendingApprovals.single;
           });
 
-          test('then it asks for its shell, on `rm -rf build in .`.', () {
+          test('then it asks for its shell, on `touch notes.txt`.', () {
             expect(
               (card.kind, card.tool, card.summary),
-              (ApprovalKind.dialog, 'Shell', 'rm -rf build in .'),
+              (ApprovalKind.dialog, 'Bash', 'touch notes.txt'),
             );
           });
         });
@@ -82,8 +85,8 @@ void main() {
             );
           });
 
-          test('then y was pressed in its terminal, once.', () {
-            expect(world.terminals.pressed, ['${agent.id} y']);
+          test('then 1 was pressed in its terminal, once.', () {
+            expect(world.terminals.pressed, ['${agent.id} 1']);
           });
 
           test('then no words were typed into it.', () {
@@ -94,7 +97,7 @@ void main() {
     );
 
     group(
-      'Given a Cursor agent hc reports blocked on a permission to run `rm -rf build in .`, at turn 5, '
+      'Given an Antigravity agent hc reports blocked on its recorded dialog asking to run `touch notes.txt`, "1. Yes, run command" to "4. No, cancel", at turn 5, '
       'and hc refusing words to it while it reports it blocked, as hc does,',
       () {
         late ApprovalWorld world;
@@ -102,19 +105,22 @@ void main() {
 
         setUpAll(() async {
           world = await ApprovalWorld.start(sessionBuilder);
-          agent = await world.launch(kind: AgentKind.cursor);
+          agent = await world.launch(kind: AgentKind.antigravity);
+          world.terminals.screens[agent.id] =
+              Kit.named('antigravity').json('screens/permission.json')['text']!
+                  as String;
           world.terminals.status(
             agent.id,
             'blocked',
             kind: 'permission',
-            msg: 'approve Shell: rm -rf build in .',
+            msg: 'Approve Bash: touch notes.txt',
             turn: 5,
           );
           world.terminals.refuseSend = 'blocked';
         });
 
         group(
-          'when you deny its card, once it shows, with the reason "Stay inside build/.", and once n went in, its watcher tells hc it\'s working again,',
+          'when you deny its card, once it shows, with the reason "Use a scratch file.", and once 4 went in, agy tells hc it\'s working again,',
           () {
             setUpAll(() async {
               await until(
@@ -125,25 +131,25 @@ void main() {
               final answering = world.approvals.answer(
                 'dialog:${agent.id}:5',
                 allow: false,
-                reason: 'Stay inside build/.',
+                reason: 'Use a scratch file.',
               );
               await until(
                 () => world.terminals.pressed.isNotEmpty,
-                what: 'n',
+                what: '4',
               );
               world.terminals.refuseSend = null;
               world.terminals.status(agent.id, 'working');
               await answering;
             });
 
-            test('then n was pressed in its terminal, once.', () {
-              expect(world.terminals.pressed, ['${agent.id} n']);
+            test('then 4 was pressed in its terminal, once.', () {
+              expect(world.terminals.pressed, ['${agent.id} 4']);
             });
 
             test(
-              'then your reason was typed into it, as what Cursor tells the agent instead.',
+              'then your reason was typed into it, at the question it asks then.',
               () {
-                expect(typedInto(world, agent.id), ['Stay inside build/.']);
+                expect(typedInto(world, agent.id), ['Use a scratch file.']);
               },
             );
           },
@@ -152,19 +158,22 @@ void main() {
     );
 
     group(
-      'Given a Cursor agent hc reports blocked on a permission to run `rm -rf build in .`, at turn 5,',
+      'Given an Antigravity agent hc reports blocked on its recorded dialog asking to run `touch notes.txt`, "1. Yes, run command" to "4. No, cancel", at turn 5,',
       () {
         late ApprovalWorld world;
         late AgentView agent;
 
         setUpAll(() async {
           world = await ApprovalWorld.start(sessionBuilder);
-          agent = await world.launch(kind: AgentKind.cursor);
+          agent = await world.launch(kind: AgentKind.antigravity);
+          world.terminals.screens[agent.id] =
+              Kit.named('antigravity').json('screens/permission.json')['text']!
+                  as String;
           world.terminals.status(
             agent.id,
             'blocked',
             kind: 'permission',
-            msg: 'approve Shell: rm -rf build in .',
+            msg: 'Approve Bash: touch notes.txt',
             turn: 5,
           );
         });
@@ -182,10 +191,10 @@ void main() {
           });
 
           test(
-            'then n, then Enter alone, were pressed in its terminal, so it skips it.',
+            'then 4, then Enter alone, were pressed in its terminal, so it skips it.',
             () {
               expect(world.terminals.pressed, [
-                '${agent.id} n',
+                '${agent.id} 4',
                 '${agent.id} enter',
               ]);
             },

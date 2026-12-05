@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/machine/login_shell.dart';
 import 'package:test/test.dart';
 
 import '../../tool/live/agents.dart';
@@ -87,93 +86,6 @@ void main() {
           },
         );
       });
-    },
-    tags: ['hc'],
-  );
-
-  group(
-    'Given a cursor-agent resolved by its absolute path, and a hooks folder whose cursor/launch.sh writes the CLI its environment names, then each argument it was given,',
-    () {
-      late Directory scratch;
-      late String cli;
-      late String hooks;
-      late String ran;
-
-      setUpAll(() async {
-        scratch = await Directory.systemTemp.createTemp('probe-script.');
-        hooks = '${scratch.path}/hooks';
-        ran = '${scratch.path}/ran';
-        writeExecutable(
-          '${scratch.path}/bin/cursor-agent',
-          '#!/bin/sh\nexit 0\n',
-        );
-        writeExecutable(
-          '$hooks/cursor/launch.sh',
-          '#!/bin/sh\nprintf \'%s\\n\' "\$RUDDR_CURSOR_CLI" "\$@" > \'$ran\'\n',
-        );
-        cli = Kit.resolve(
-          'cursor-agent',
-          path: '${scratch.path}/bin',
-          home: '${scratch.path}/home',
-        )!;
-      });
-
-      tearDownAll(() => scratch.delete(recursive: true));
-
-      group(
-        'when a scratch core launches Cursor\'s recipe through it, its CLI exported, with the run\'s own --disable-auto-update,',
-        () {
-          late LaunchRecipe recipe;
-          late List<String> given;
-          late List<Object?> recorded;
-
-          setUpAll(() async {
-            recipe = LaunchRecipe.forAgent(
-              kind: AgentKind.cursor,
-              chatId: 1,
-              hooksDirectory: hooks,
-              model: 'gpt-5.6-luna',
-              effort: 'low',
-            );
-            final probe = await ProbeCore.startIn(
-              owner: '${scratch.path}/home',
-              cli: cli,
-              exports: {'RUDDR_CURSOR_CLI': cli},
-              flags: ['--disable-auto-update'],
-            );
-            try {
-              final terminal = await probe.run(recipe);
-              given = await until(() async {
-                final file = File(ran);
-                if (!file.existsSync()) return null;
-                final lines = file.readAsLinesSync();
-                return lines.isEmpty ? null : lines;
-              }, 'what its launch script was given');
-              recorded = await probe.launchedArgv(terminal);
-            } finally {
-              await probe.stop();
-            }
-          });
-
-          test(
-            'then its launch script ran as it is, given that CLI, then the server\'s arguments, then the run\'s flag.',
-            () {
-              expect(given, [
-                cli,
-                ...recipe.argv.skip(LoginShell.bash.exec.length + 1),
-                '--disable-auto-update',
-              ]);
-            },
-          );
-
-          test(
-            'then its argv, as a kit records it, is the server\'s recipe\'s, with none of the run\'s flags.',
-            () {
-              expect(recorded, recipe.argv);
-            },
-          );
-        },
-      );
     },
     tags: ['hc'],
   );

@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-import '../cursor/support/hook_run.dart';
+import '../support/hook_run.dart';
 
 /// The hooks call hc and the agents' CLI by the full paths each launch
 /// gives them, `RUDDR_HC` and `RUDDR_CLI` (S267; platform.md, What every

@@ -5,6 +5,5 @@ default: unknown
 values:
   - claude
   - codex
-  - cursor
   - antigravity
   - unknown

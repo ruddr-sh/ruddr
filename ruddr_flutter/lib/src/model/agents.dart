@@ -89,8 +89,8 @@ class AgentDescriptor {
   /// The mark it takes before a skill's name, a command's at a message's
   /// start, and a file's path, in a message for it (S230; shortcuts.md,
   /// *What the agent gets*), from which a bubble draws your chips back:
-  /// Claude's `/`, `/` and `@`; Codex's `$`, `/` and none; Cursor's `/`,
-  /// `/` and none. None for a file that goes as its path alone, which
+  /// Claude's `/`, `/` and `@`; Codex's `$`, `/` and none; Antigravity's
+  /// `/`, `/` and none. None for a file that goes as its path alone, which
   /// draws back as words, and none for a skill's or a command's of an
   /// agent that lists none.
   final String? skillMark;

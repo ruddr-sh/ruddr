@@ -7,7 +7,7 @@ import 'package:ruddr_server/src/codex/codex_hooks.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
-import '../cursor/support/hook_run.dart' show macSystem;
+import '../support/hook_run.dart' show macSystem;
 import '../hc/support/waits.dart';
 import '../support/executables.dart' show copyExecutable, writeExecutable;
 

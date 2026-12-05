@@ -135,10 +135,6 @@ WantedBy=default.target
               'bundle/lib/libsqlite3.so',
               'config/models.yaml',
               'config/production.yaml',
-              'cursor/node_modules/.ruddr-lock',
-              'cursor/node_modules/@cursor/sdk/package.json',
-              'cursor/package-lock.json',
-              'cursor/reader.mjs',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
               'hooks/start-core.sh',
@@ -210,10 +206,6 @@ WantedBy=default.target
               'config/changes.json',
               'config/models.yaml',
               'config/production.yaml',
-              'cursor/node_modules/.ruddr-lock',
-              'cursor/node_modules/@cursor/sdk/package.json',
-              'cursor/package-lock.json',
-              'cursor/reader.mjs',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
               'hooks/start-core.sh',
@@ -1062,6 +1054,77 @@ WantedBy=default.target
   );
 
   group(
+    'Given an installed service whose folder holds cursor/, Cursor\'s reader, and hooks/cursor/, Cursor\'s hooks, as an earlier release installed them,',
+    () {
+      late _Scripts scripts;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'retired-cursor');
+        await scripts.run('install_service.sh');
+        await scripts.leaveCursorBehind();
+        scripts.clearCalls();
+      });
+
+      group('when the service is installed again,', () {
+        late ProcessResult installed;
+
+        setUpAll(() async {
+          installed = await scripts.run('install_service.sh');
+        });
+
+        test(
+          'then the script succeeds, and the service\'s folder holds neither cursor/ nor hooks/cursor/, and nothing it set aside.',
+          () {
+            expect(installed.exitCode, 0, reason: '${installed.stderr}');
+            expect(
+              scripts.serviceFiles().where(
+                (file) =>
+                    file.startsWith('cursor/') ||
+                    file.startsWith('hooks/cursor/') ||
+                    file.contains('.old/'),
+              ),
+              isEmpty,
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
+    'Given an installed service whose folder holds cursor/ and hooks/cursor/ as an earlier release installed them, and a newer server that systemd fails to start, once, with status 31,',
+    () {
+      late _Scripts scripts;
+      late Map<String, String> published;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'retired-cursor-failed-start');
+        await scripts.run('install_service.sh');
+        await scripts.leaveCursorBehind();
+        published = scripts.publishedContents();
+        scripts.clearCalls();
+        await scripts.failRestartOnce(31);
+      });
+
+      group('when the service is installed again,', () {
+        late ProcessResult installed;
+
+        setUpAll(() async {
+          installed = await scripts.run('install_service.sh');
+        });
+
+        test(
+          'then it fails with systemd\'s status, and cursor/ and hooks/cursor/ are back with the rest as they were.',
+          () {
+            expect(installed.exitCode, 31, reason: '${installed.stderr}');
+            expect(scripts.publishedContents(), published);
+          },
+        );
+      });
+    },
+  );
+
+  group(
     'Given an installed service, its server "old binary" and its CLI "old cli", and a newer server, "new binary", with its CLI "new cli", that systemd fails to start, once, with status 31,',
     () {
       late _Scripts scripts;
@@ -1719,10 +1782,6 @@ exec /usr/bin/mv "$@"
               'bundle/lib/libsqlite3.so',
               'config/models.yaml',
               'config/production.yaml',
-              'cursor/node_modules/.ruddr-lock',
-              'cursor/node_modules/@cursor/sdk/package.json',
-              'cursor/package-lock.json',
-              'cursor/reader.mjs',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
               'hooks/start-core.sh',
@@ -1829,10 +1888,6 @@ exec /usr/bin/mv "$@"
               'bundle/lib/libsqlite3.so',
               'config/models.yaml',
               'config/production.yaml',
-              'cursor/node_modules/.ruddr-lock',
-              'cursor/node_modules/@cursor/sdk/package.json',
-              'cursor/package-lock.json',
-              'cursor/reader.mjs',
               'hooks/claude-settings.json',
               'hooks/on-permission.sh',
               'hooks/start-core.sh',
@@ -3754,7 +3809,6 @@ final class _Scripts {
       '$source/config',
       '$source/migrations/20261107054943678',
       '$source/hooks',
-      '$source/cursor',
       '$root/bin',
       '$root/$dataFolder',
       '$root/config home',
@@ -3771,7 +3825,6 @@ final class _Scripts {
       'restore.sh',
       'install_service.sh',
       'remove_service.sh',
-      'cursor_sdk.sh',
     ]) {
       copyExecutable('tool/$script', '$source/tool/$script');
     }
@@ -3792,21 +3845,11 @@ final class _Scripts {
     writeExecutable('$source/hooks/on-permission.sh', '#!/bin/sh\nexit 0\n');
     // The start of hc's core the install runs (S232), as it ships.
     copyExecutable('hooks/start-core.sh', '$source/hooks/start-core.sh');
-    // Cursor's reader and the lock of the SDK it runs on, which the fake
-    // npm installs as `npm ci` does.
-    await File('$source/cursor/reader.mjs').writeAsString('// reads\n');
-    await File('$source/cursor/package-lock.json').writeAsString('{}\n');
-    await _script('$root/bin/npm', r'''
-#!/bin/sh
-printf '%s | %s\n' "$PWD" "$*" >> "$LOGS/npm.log"
-mkdir -p node_modules/@cursor/sdk
-printf '{}\n' > node_modules/@cursor/sdk/package.json
-''');
     await _script('$root/bin/dart', r'''
-#!/bin/sh
-printf '%s | %s\n' "$PWD" "$*" >> "$LOGS/dart.log"
-if [ "$1" = run ]; then exec "$REAL_DART" "$@"; fi
-if [ "$1" = compile ]; then
+  #!/bin/sh
+  printf '%s | %s\n' "$PWD" "$*" >> "$LOGS/dart.log"
+  if [ "$1" = run ]; then exec "$REAL_DART" "$@"; fi
+  if [ "$1" = compile ]; then
   out=""
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -3822,46 +3865,46 @@ if [ "$1" = compile ]; then
   fi
   chmod 755 "$out"
   exit 0
-fi
-out=""
-while [ $# -gt 0 ]; do
+  fi
+  out=""
+  while [ $# -gt 0 ]; do
   case "$1" in
     --output) out="$2"; shift 2 ;;
     *) shift ;;
   esac
-done
-mkdir -p "$out/bundle/bin" "$out/bundle/lib"
-printf '#!/bin/sh\nexit 0\n' > "$out/bundle/bin/main"
-chmod 755 "$out/bundle/bin/main"
-: > "$out/bundle/lib/libsqlite3.so"
-if [ -e "$LOGS/build-version" ]; then cat "$LOGS/build-version" > "$out/bundle/bin/main"; fi
-if [ -e "$LOGS/fail-build" ]; then exit 23; fi
-''');
+  done
+  mkdir -p "$out/bundle/bin" "$out/bundle/lib"
+  printf '#!/bin/sh\nexit 0\n' > "$out/bundle/bin/main"
+  chmod 755 "$out/bundle/bin/main"
+  : > "$out/bundle/lib/libsqlite3.so"
+  if [ -e "$LOGS/build-version" ]; then cat "$LOGS/build-version" > "$out/bundle/bin/main"; fi
+  if [ -e "$LOGS/fail-build" ]; then exit 23; fi
+  ''');
     // Each restart notes whether the agents' CLI was in ~/.local/bin as
     // the server started, which looks for it then.
     await _script('$root/bin/systemctl', r'''
-#!/bin/sh
-printf '%s\n' "$*" >> "$LOGS/systemctl.log"
-case "$*" in
+  #!/bin/sh
+  printf '%s\n' "$*" >> "$LOGS/systemctl.log"
+  case "$*" in
   *restart*)
     if [ -x "$HOME/.local/bin/ruddr" ]; then echo 'CLI there'; else echo 'no CLI'; fi \
       >> "$LOGS/cli-at-restart.log"
     ;;
-esac
-''');
+  esac
+  ''');
     // Lingering is off until it's turned on, which fails while fail-linger
     // is there.
     await _script('$root/bin/loginctl', r'''
-#!/bin/sh
-printf '%s\n' "$*" >> "$LOGS/loginctl.log"
-case "$1" in
+  #!/bin/sh
+  printf '%s\n' "$*" >> "$LOGS/loginctl.log"
+  case "$1" in
   show-user) if [ -e "$LOGS/linger" ]; then echo yes; else echo no; fi ;;
   enable-linger)
     if [ -e "$LOGS/fail-linger" ]; then exit 1; fi
     : > "$LOGS/linger"
     ;;
-esac
-''');
+  esac
+  ''');
     return scripts;
   }
 
@@ -4313,6 +4356,20 @@ exit 1
       if (!file.contains('.new/') && !file.contains('.old/'))
         file: File('$serviceDir/$file').readAsStringSync(),
   };
+
+  /// Puts in the service's folder what a release from before S316 installed
+  /// of Cursor's: its reader, cursor/, and its hooks, hooks/cursor/
+  /// (mechanics only).
+  Future<void> leaveCursorBehind() async {
+    for (final (path, text) in const [
+      ('cursor/reader.mjs', '// reads\n'),
+      ('hooks/cursor/launch.sh', '#!/bin/sh\nexit 0\n'),
+    ]) {
+      final file = File('$serviceDir/$path');
+      await file.parent.create(recursive: true);
+      await file.writeAsString(text);
+    }
+  }
 
   /// Observes the real filesystem immediately after each rename while the
   /// fake systemctl reports that the old service has not yet been stopped.

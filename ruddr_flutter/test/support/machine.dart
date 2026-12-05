@@ -79,12 +79,12 @@ Future<void> tellMachine(
   await deliver(tester);
 }
 
-/// Claude's, Codex's and Cursor's marks, as the fake's registry describes them
-/// ([FakeAgents]): what the status bar, Providers and Home's foot draw of
-/// each.
+/// Claude's, Codex's and Antigravity's marks, as the fake's registry
+/// describes them ([FakeAgents]): what the status bar, Providers and Home's
+/// foot draw of each.
 final claudeMark = agentMarkOf(FakeAgents.claude);
 final codexMark = agentMarkOf(FakeAgents.codex);
-final cursorMark = agentMarkOf(FakeAgents.cursor);
+final antigravityMark = agentMarkOf(FakeAgents.antigravity);
 
 /// The status bar at the window's foot.
 final statusBar = find.byType(StatusBar);

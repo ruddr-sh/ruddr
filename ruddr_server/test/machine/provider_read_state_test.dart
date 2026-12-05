@@ -21,8 +21,8 @@ import 'support/subscriptions.dart';
 /// machine. An agent not
 /// read yet has no row, as before. The accounts are the players of Codex's
 /// recorded kit (S179), Codex's stand-in for the failure and the reset no
-/// live run records (fake_accounts.dart), and Cursor's answers as its
-/// script gives them.
+/// live run records (fake_accounts.dart), and Antigravity's answers as
+/// its `/usage` gives them.
 void main() {
   final codex = Player(Kit.named('codex'));
   final now = DateTime.utc(2026, 11, 10, 9);
@@ -354,7 +354,7 @@ void main() {
   );
 
   group(
-    'Given Cursor\'s account answering its auto models\' pool 38% used in its period from Nov 1 to Dec 1, read as Providers opened at 08:50,',
+    'Given Antigravity\'s account answering its Gemini models\' week 38% used, read as Providers opened at 08:50,',
     () {
       late File answer;
       late MachineWorld world;
@@ -364,17 +364,26 @@ void main() {
         answer = File('${await scratch()}/usage.json');
         await answer.writeAsString(
           '${jsonEncode({
-            'usage': {
-              'billingCycleStart': '${DateTime.utc(2026, 11).millisecondsSinceEpoch}',
-              'billingCycleEnd': '${DateTime.utc(2026, 12).millisecondsSinceEpoch}',
-              'planUsage': {'autoPercentUsed': 38},
+            'status': 'SUCCESS',
+            'command': {
+              'name': 'usage',
+              'data': {
+                'groups': [
+                  {
+                    'name': 'Gemini Models',
+                    'buckets': [
+                      {'window': 'weekly', 'remaining_fraction': 0.62},
+                    ],
+                  },
+                ],
+              },
             },
           })}\n',
         );
         world = await MachineWorld.start(
           accounts: ProviderAccounts(
             reads: {
-              AgentKind.cursor: ['/bin/cat', answer.path],
+              AgentKind.antigravity: ['/bin/cat', answer.path],
             },
             now: () => DateTime.utc(2026, 11, 10, 8, 50),
           ),
@@ -385,15 +394,11 @@ void main() {
       });
 
       test(
-        'when its answer moves its period out of where Ruddr reads it, and Providers opens again, '
-        'then Cursor, read at 08:50 before, reads as failed, with its reader\'s words, its pool read at 08:50 standing.',
+        'when its answer fails, "authentication failed or timed out", and Providers opens again, '
+        'then Antigravity, read at 08:50 before, reads as failed, with its words, its week read at 08:50 standing.',
         () async {
           await answer.writeAsString(
-            '${jsonEncode({
-              'usage': {
-                'planUsage': {'autoPercentUsed': 38},
-              },
-            })}\n',
+            '${jsonEncode({'status': 'ERROR', 'error': 'authentication failed or timed out'})}\n',
           );
           await world.machine.readProviders();
 
@@ -414,7 +419,7 @@ void main() {
             [
               [
                 [
-                  AgentKind.cursor,
+                  AgentKind.antigravity,
                   ProviderReadState.read,
                   null,
                   DateTime.utc(2026, 11, 10, 8, 50),
@@ -422,16 +427,16 @@ void main() {
               ],
               [
                 [
-                  AgentKind.cursor,
+                  AgentKind.antigravity,
                   ProviderReadState.failed,
-                  'Cursor\'s usage answered in a form Ruddr doesn\'t read',
+                  'authentication failed or timed out',
                   DateTime.utc(2026, 11, 10, 8, 50),
                 ],
               ],
               [
                 [
-                  AgentKind.cursor,
-                  'Auto',
+                  AgentKind.antigravity,
+                  'Gemini Models',
                   38.0,
                   DateTime.utc(2026, 11, 10, 8, 50),
                 ],
@@ -444,22 +449,18 @@ void main() {
   );
 
   test(
-    'Given Cursor\'s account answering with its period moved out of where Ruddr reads it, and nothing read before, '
+    'Given Antigravity\'s account answering its error, "authentication failed or timed out", and nothing read before, '
     'when Providers opens, '
-    'then Cursor reads as failed, with its reader\'s words, and no windows.',
+    'then Antigravity reads as failed, with its words, and no windows.',
     () async {
       final answer = File('${await scratch()}/usage.json');
       await answer.writeAsString(
-        '${jsonEncode({
-          'usage': {
-            'planUsage': {'autoPercentUsed': 38},
-          },
-        })}\n',
+        '${jsonEncode({'status': 'ERROR', 'error': 'authentication failed or timed out'})}\n',
       );
       final world = await MachineWorld.start(
         accounts: ProviderAccounts(
           reads: {
-            AgentKind.cursor: ['/bin/cat', answer.path],
+            AgentKind.antigravity: ['/bin/cat', answer.path],
           },
           now: () => DateTime.utc(2026, 11, 10, 8, 50),
         ),
@@ -470,9 +471,9 @@ void main() {
 
       expect(statesOf(world.machine.machine.providers!), [
         [
-          AgentKind.cursor,
+          AgentKind.antigravity,
           ProviderReadState.failed,
-          'Cursor\'s usage answered in a form Ruddr doesn\'t read',
+          'authentication failed or timed out',
           null,
         ],
       ]);
@@ -480,7 +481,7 @@ void main() {
   );
 
   group(
-    'Given a machine whose start found no cursor-agent, and no agent read yet,',
+    'Given a machine whose start found no agy, and no agent read yet,',
     () {
       late MachineWorld world;
 
@@ -488,9 +489,9 @@ void main() {
         world = await MachineWorld.start(
           missing: [
             MachineGap(
-              what: 'cursor-agent',
+              what: 'agy',
               words:
-                  'Cursor agents can\'t start: there\'s no cursor-agent on '
+                  'Antigravity agents can\'t start: there\'s no agy on '
                   'your login shell\'s PATH or in the usual places. Install '
                   'it, or name it in settings.yaml.',
             ),
@@ -501,13 +502,13 @@ void main() {
 
       test(
         'when the app watches the machine, '
-        'then Cursor alone has a row, as not on this machine.',
+        'then Antigravity alone has a row, as not on this machine.',
         () async {
           final events = world.watching();
           await until(() => events.isNotEmpty);
 
           expect(statesOf(events.last.machine!.providers!), [
-            [AgentKind.cursor, ProviderReadState.notHere, null, null],
+            [AgentKind.antigravity, ProviderReadState.notHere, null, null],
           ]);
         },
       );

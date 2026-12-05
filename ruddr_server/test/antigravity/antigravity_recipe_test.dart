@@ -6,8 +6,7 @@ import 'package:test/test.dart';
 
 /// Antigravity's launch recipe (S259; L314): agy through the login shell,
 /// with settings for its session alone, which agy never saves: its status
-/// line, and the folder it runs in trusted, as Cursor's `--trust` trusts
-/// its own, since agy 1.5.22 trusts only the very folder you trusted and
+/// line, and the folder it runs in trusted, since agy 1.5.22 trusts only the very folder you trusted and
 /// asks of any folder inside it.
 void main() {
   group(

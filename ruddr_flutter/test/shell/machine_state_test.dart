@@ -445,7 +445,7 @@ void main() {
     expect(windowNameOf(lasting(10080, name: 'Fable')), 'Fable · week');
   });
 
-  test("Given Cursor's Auto pool of a 30-day billing period, "
+  test("Given an agent's Auto pool of a 30-day billing period, "
       'when its name is read, '
       'then it reads Auto · month.', () {
     expect(windowNameOf(lasting(30 * 24 * 60, name: 'Auto')), 'Auto · month');
@@ -518,13 +518,13 @@ void main() {
   });
 
   test(
-    "Given design page 28's Cursor, its Auto pool with 38% of its month left and its API pool with 90%, "
-    "when Cursor's tip is read, "
-    "then it reads Cursor: 38% of Auto's month left, resets in 24 days 9 hours; API's own limit has 90% left.",
+    "Given design page 28's Antigravity, its Auto pool with 38% of its month left and its API pool with 90%, "
+    "when Antigravity's tip is read, "
+    "then it reads Antigravity: 38% of Auto's month left, resets in 24 days 9 hours; API's own limit has 90% left.",
     () {
       expect(
-        vendorTip(UsageDrawn.machine, FakeAgents.cursor, UsageDrawn.now),
-        "Cursor: 38% of Auto's month left, resets in 24 days 9 hours; API's own limit has 90% left",
+        vendorTip(UsageDrawn.machine, FakeAgents.antigravity, UsageDrawn.now),
+        "Antigravity: 38% of Auto's month left, resets in 24 days 9 hours; API's own limit has 90% left",
       );
     },
   );

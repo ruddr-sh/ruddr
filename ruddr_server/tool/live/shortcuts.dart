@@ -3,9 +3,7 @@
 // server asks it (ShortcutLists), run by the run's CLI through the
 // recorder, in a scratch folder holding the probe's skills and command,
 // for a role that leaves out one of them, with a scratch home of its own,
-// so no skill of the owner's is recorded. Cursor's talk needs its login: it
-// runs on a copy of the owner's Cursor config, its login linked, as the
-// server's does (CursorShortcuts).
+// so no skill of the owner's is recorded.
 import 'dart:io';
 
 import 'package:ruddr_server/src/agents/agent_programs.dart';
@@ -19,8 +17,8 @@ import 'agents.dart';
 const leftOutSkill = 'probe-kiwi';
 
 /// The probe's files in the scratch folder, by their paths there: a skill
-/// for Claude and Cursor, and for Codex, each also the one the role leaves
-/// out, and a command of Claude's.
+/// for Claude, and for Codex, each also the one the role leaves out, and a
+/// command of Claude's.
 const probeFiles = {
   '.claude/skills/probe-pineapple/SKILL.md': _pineapple,
   '.claude/skills/$leftOutSkill/SKILL.md': _kiwi,
@@ -76,7 +74,6 @@ Future<void> recordShortcuts(
     for (final path in const [
       '.claude/skills/probe-user/SKILL.md',
       '.agents/skills/probe-user/SKILL.md',
-      '.cursor/skills/probe-user/SKILL.md',
       '.gemini/config/skills/probe-user/SKILL.md',
     ]) {
       final file = File('${home.path}/$path');

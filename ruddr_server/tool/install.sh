@@ -22,11 +22,13 @@
 # ruddr_client/lib/local_server.dart): ruddr in $XDG_DATA_HOME when that's an
 # absolute path, else in ~/.local/share. The database there, ruddr.db,
 # outlives every reinstall. Beside it go the bundle's server, bundle/, and its
-# config/, migrations/, hooks/ and cursor/. An install stages all five in
+# config/, migrations/ and hooks/. An install stages all four in
 # build.new/ first; only once they're all there does it stop the service,
 # swap them in and start it, so the service never runs a half-new set. What it
-# replaces, the five parts, the agents' CLI and the unit, waits in
-# build.old/ until the new server has started: the CLI goes in with the
+# replaces, the four parts, the agents' CLI and the unit, waits in
+# build.old/ until the new server has started, with cursor/, Cursor's
+# reader, which an earlier release installed and none ships since Cursor
+# went (S316): the CLI goes in with the
 # parts, so the new server finds it as it starts (S267), and a swap or a
 # start that fails puts it all back, takes away what the install added where
 # there was none, and starts the old server again.
@@ -100,7 +102,11 @@ stage=$service_dir/build.new
 old=$service_dir/build.old
 unpacked=$service_dir/archive.new
 record=$service_dir/roles.shipped
-parts="bundle config migrations hooks cursor"
+parts="bundle config migrations hooks"
+# The parts an earlier release installed and this one doesn't ship: the swap
+# sets each aside in build.old/ with the rest, so it goes once the new server
+# starts, and comes back with them when it doesn't.
+retired="cursor"
 unit_dir=$config_home/systemd/user
 unit=ruddr-server.service
 systemctl=${SYSTEMCTL:-systemctl}
@@ -238,7 +244,7 @@ replace_cli() {
 # and says so.
 put_back() {
   back=0
-  for part in $parts; do
+  for part in $parts $retired; do
     if [ -e "$old/$part" ] || [ -L "$old/$part" ]; then
       { rm -rf "${service_dir:?}/$part" &&
         mv "$old/$part" "$service_dir/$part"; } || back=1
@@ -491,6 +497,11 @@ swap() {
       : > "$old/$part.none" || return 1
     fi
     mv "$stage/$part" "$service_dir/$part" || return 1
+  done
+  for part in $retired; do
+    if [ -e "$service_dir/$part" ] || [ -L "$service_dir/$part" ]; then
+      mv "$service_dir/$part" "$old/$part" || return 1
+    fi
   done
   # The agents' CLI on PATH, in before the new server starts, which looks
   # for it as it starts (S267): whole or not at all, beside nothing else

@@ -368,15 +368,15 @@ void main() {
     );
 
     test(
-      "when a reading comes with Cursor's Auto pool of a 30-day billing period, and a Codex window of 3 days of a kind the server doesn't name, "
-      "then the machine has Cursor's pool by its own name, and Codex's as a window of another length.",
+      "when a reading comes with Antigravity's Auto pool of a 30-day billing period, and a Codex window of 3 days of a kind the server doesn't name, "
+      "then the machine has Antigravity's pool by its own name, and Codex's as a window of another length.",
       () async {
         await api.tellMachine(
           reading(
             wire.Machine(
               remaining: [
                 wire.UsageWindow(
-                  vendor: wire.AgentKind.cursor,
+                  vendor: wire.AgentKind.antigravity,
                   kind: wire.UsageWindowKind.model,
                   name: 'Auto',
                   usedPercent: 62,
@@ -401,7 +401,7 @@ void main() {
           ],
           [
             (
-              const AgentKind('cursor'),
+              const AgentKind('antigravity'),
               UsageWindowKind.model,
               'Auto',
               30 * 24 * 60,
@@ -542,8 +542,8 @@ void main() {
     });
 
     test(
-      "when a reading comes with Claude read, Cursor's last read failed at 14:29 in its reader's words, and Antigravity not on this machine, "
-      "then the machine says Claude's read, Cursor's failed, why and since 14:29, and Antigravity isn't here.",
+      "when a reading comes with Claude read, Codex's last read failed at 14:29 in its reader's words, and Antigravity not on this machine, "
+      "then the machine says Claude's read, Codex's failed, why and since 14:29, and Antigravity isn't here.",
       () async {
         final failedAt = DateTime.utc(2026, 11, 6, 14, 29);
         await api.tellMachine(
@@ -555,10 +555,10 @@ void main() {
                   state: wire.ProviderReadState.read,
                 ),
                 wire.ProviderReading(
-                  vendor: wire.AgentKind.cursor,
+                  vendor: wire.AgentKind.codex,
                   state: wire.ProviderReadState.failed,
                   failure:
-                      "Cursor's usage answered in a form Ruddr doesn't read",
+                      "Codex's usage answered in a form Ruddr doesn't read",
                   failedAt: failedAt,
                 ),
                 wire.ProviderReading(
@@ -578,9 +578,9 @@ void main() {
           [
             ('claude', ProviderReadState.read, null, null),
             (
-              'cursor',
+              'codex',
               ProviderReadState.failed,
-              "Cursor's usage answered in a form Ruddr doesn't read",
+              "Codex's usage answered in a form Ruddr doesn't read",
               failedAt,
             ),
             ('antigravity', ProviderReadState.notHere, null, null),

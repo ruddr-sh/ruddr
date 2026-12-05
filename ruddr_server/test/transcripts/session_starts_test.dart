@@ -8,7 +8,7 @@ import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/fake_terminals.dart';
-import '../cursor/support/hook_run.dart';
+import '../support/hook_run.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';

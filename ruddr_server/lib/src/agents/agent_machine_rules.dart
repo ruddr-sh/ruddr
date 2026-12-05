@@ -1018,8 +1018,9 @@ abstract final class _Rules {
         when !record.pickWaits &&
             !s.world.subscriptionOut &&
             (programOf(record.kind)?.picksByRelaunch ?? false)) {
-      // An agent whose launch names what it runs on, as Cursor's, takes its
-      // pick as a relaunch at its rest (S187; AgentProgram.picksByRelaunch):
+      // An agent whose launch names what it runs on, as Antigravity's, takes
+      // its pick as a relaunch at its rest (S259;
+      // AgentProgram.picksByRelaunch):
       // its session resumed on the pick, which its launch takes out of what
       // waits ([_Commands.launch]). It waits, shown waiting, until it
       // launches: what's held for it goes in first; and, as any pick, while

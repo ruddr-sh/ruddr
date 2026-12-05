@@ -189,9 +189,8 @@ final class AgentService {
   final String? home;
 
   /// Each agent's own home, as the server found it (ThisMachine.homes):
-  /// what its program prepares before each launch of it
-  /// ([AgentProgram.prepareLaunch]; L242). An agent with none here has
-  /// nothing prepared.
+  /// what it gives a launch of it ([_homeMarkOf]; S189). An agent with
+  /// none here has no mark.
   final Map<AgentKind, String> homes;
 
   /// Whether the server runs in WSL (WslDistro): a restart's pause line
@@ -4298,9 +4297,9 @@ final class AgentService {
     model: model,
     effort: effort,
     launchKept: true,
-    // A Codex session's skills (S45), a new Cursor session's role, held as
-    // its first message (other-agents/p8 B), with its skills for an
-    // Antigravity one (S259), and what its launch leaves out (S121, S124).
+    // A Codex session's skills (S45), a new Antigravity session's role and
+    // skills, held as its first message (other-agents/p8 B, S259), and what
+    // its launch leaves out (S121, S124).
     skillsHash: session != null
         ? null
         : _hashAtStart(request.kind, body: roleBody, skills: skills),
@@ -4331,7 +4330,6 @@ final class AgentService {
       await _keepSessionChoices(chatId, fresh.found.path, commandLine);
     }
     final kept = _chats[chatId]!;
-    await _prepareLaunch(request.kind);
     final ({int subscription, String file})? credential;
     try {
       credential = await _credentialOf(kept);
@@ -5051,7 +5049,6 @@ final class AgentService {
     // A member's, as a child of its coordinator's terminal (S54).
     final coordinator = chat.coordinatorChatId;
     final parent = coordinator == null ? null : agentOf(coordinator);
-    await _prepareLaunch(chat.agentKind);
     final credential = await _credentialOf(kept);
     final recipe = LaunchRecipe.forAgent(
       kind: chat.agentKind,
@@ -6205,11 +6202,11 @@ final class AgentService {
   /// What [chat]'s session is typed when it lacks it, and the hash its chat
   /// keeps once it went in ([_asText]): an agent's that takes Ruddr's
   /// skills as text, as Codex's, those skills ([skillsNote], S45); one's
-  /// that takes its role as text, as Cursor's, its role's body
-  /// ([roleNote]; other-agents/p8 B), which goes again once its session is
-  /// summarized ([_summarizedSince]), with its skills, for one that takes
-  /// both, as Antigravity's (S259); none for any other agent, or a chat
-  /// that has neither.
+  /// that takes its role as text, its role's body ([roleNote];
+  /// other-agents/p8 B), which goes again once its session is summarized
+  /// ([_summarizedSince]), with its skills, for one that takes both, as
+  /// Antigravity's (S259); none for any other agent, or a chat that has
+  /// neither.
   ({String note, String hash})? _typedOf(Chat chat) => _asText(
     chat.agentKind,
     body: chat.roleBody,
@@ -6290,9 +6287,9 @@ final class AgentService {
       : null;
 
   /// Whether [chatId]'s session lacks what it's typed ([_typedOf]) as it
-  /// is now: a Codex chat whose hash isn't its skills', a Cursor one whose
-  /// hash isn't its role's, or whose session was summarized since its role
-  /// last went in ([_summarizedSince]).
+  /// is now: a Codex chat whose hash isn't its skills', an Antigravity one
+  /// whose hash isn't its role's and skills', or whose session was
+  /// summarized since its role last went in ([_summarizedSince]).
   bool _owesSkills(int chatId) {
     if (_skillsChanged(chatId)) return true;
     final chat = _chats[chatId];
@@ -6313,7 +6310,7 @@ final class AgentService {
 
   /// The summary [chatId]'s live agent had since its role last went in,
   /// for an agent that takes its role as text (other-agents/p8 B): its
-  /// hook's [LaunchRecipe.summarizedLabel], newer than the
+  /// terminal's [LaunchRecipe.summarizedLabel] ([summarizedAt]), newer than the
   /// [LaunchRecipe.roleAfterLabel] its role's typing left; null for none.
   /// Both are its terminal's, so a summary while the server was away
   /// counts once it's back.
@@ -6334,20 +6331,14 @@ final class AgentService {
   }
 
   /// Labels chat [chatId]'s live agent summarized at [at], the time of its
-  /// transcript's compaction line, for an agent that takes its role as text
-  /// and whose hooks tell no summary ([AgentProgram.hookTellsSummary]), as
-  /// Antigravity's, which runs none (S259): its role goes again, as a
-  /// Cursor hook's label sends Cursor's ([_summarizedSince]). A line no
-  /// newer than the label its terminal holds leaves it, so a line read
-  /// again labels nothing.
+  /// transcript's compaction line, for an agent that takes its role as text,
+  /// as Antigravity's, which runs no hook that tells it (S259): its role
+  /// goes again ([_summarizedSince]). A line no newer than the label its
+  /// terminal holds leaves it, so a line read again labels nothing.
   Future<void> summarizedAt(int chatId, DateTime at) async {
     final chat = _chats[chatId];
     final program = chat == null ? null : programOf(chat.agentKind);
-    if (program == null ||
-        !program.takesRoleAsText ||
-        program.hookTellsSummary) {
-      return;
-    }
+    if (program == null || !program.takesRoleAsText) return;
     final view = _liveAgentOf(chatId);
     if (view == null) return;
     final ms = at.millisecondsSinceEpoch;
@@ -8975,15 +8966,6 @@ final class AgentService {
     );
   }
 
-  /// What [kind]'s program prepares in its home before each launch of it
-  /// (L242): Cursor's entries in its `hooks.json`. It never fails the
-  /// launch.
-  Future<void> _prepareLaunch(AgentKind kind) async {
-    if (homes[kind] case final home?) {
-      await programOf(kind)?.prepareLaunch(home, _log);
-    }
-  }
-
   /// The latest failure of each chat's launch, for the resume that waits
   /// on it ([_untilBack]).
   final _launchErrors = <int, Object>{};
@@ -9025,7 +9007,6 @@ final class AgentService {
     // Your pick that waits is what it comes back on (S85; picker.md, When a
     // pick applies), and what its session runs from then.
     final pick = launch.pick;
-    await _prepareLaunch(chat.agentKind);
     // On the subscription it ran on (S203): a resume as it ran (§8.6).
     final ({int subscription, String file})? credential;
     try {
@@ -9068,9 +9049,9 @@ final class AgentService {
           ? 'starting chat $chatId fresh'
           : 'resuming chat $chatId\'s session $session',
     );
-    // Started fresh, a Cursor session is given its role as its first
-    // message, ahead of all its line holds (other-agents/p8 B), and an
-    // Antigravity one its skills with it (S259).
+    // Started fresh, an Antigravity session is given its role and its
+    // skills as its first message, ahead of all its line holds
+    // (other-agents/p8 B, S259).
     final held = fresh
         ? _heldAtStart(chat.agentKind, body: body, skills: skills)
         : null;
@@ -9080,7 +9061,7 @@ final class AgentService {
     }
     // What it runs on and as from here, in its terminal's own write: on
     // your pick, kept as its launch's (S85); started fresh, a Codex
-    // session holds its skills (S101), a Cursor one its role, held; what
+    // session holds its skills (S101), an Antigravity one its role, held; what
     // it left out (S121, S124); a role it was given since it was made is
     // its own (S133).
     _launchRows[(chatId, attempt)] = (

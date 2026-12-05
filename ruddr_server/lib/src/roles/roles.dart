@@ -28,7 +28,7 @@ typedef RoleFile = ({AgentRole role, String body});
 /// You coordinate this chat's work…
 /// ```
 ///
-/// `agent` is `claude`, `codex` or `cursor`; `model` and `effort` may be
+/// `agent` is `claude`, `codex` or `antigravity`; `model` and `effort` may be
 /// left out, and other keys are ignored. Four more say what its agents
 /// leave out (S121, S124), and a role without them leaves out nothing:
 ///

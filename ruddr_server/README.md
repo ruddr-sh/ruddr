@@ -297,18 +297,6 @@ dart test
 
 Tests take free ports, never 8080 to 8082 or 8740 to 8742.
 
-The tests of Cursor's history (`test/cursor`) read it through Cursor's own
-SDK, by the Node reader beside the server (`cursor/reader.mjs`, S186).
-`tool/cursor_sdk.sh` installs the SDK beside it, as `dart pub get` gets the
-server's packages: what `cursor/package-lock.json` locks, with `npm ci`,
-into `cursor/node_modules`, once until the lock changes, with the npm on
-your PATH or nvm's newest. `tool/test_server.sh` runs it too. Without it
-those tests fail, naming it. They run the reader on Cursor's own Node, the
-one beside the CLI its kit names, `agent`, found on your PATH, then in
-`~/.local/bin` and the usual places, through its link; where there's none
-they fail too, never skip. So do the tests of Cursor's launch and hooks,
-which read and stamp on that Node (`cursor/hook.mjs`, S276).
-
 A test that starts the server as a process, here or in the app's
 `--tags server` tests, runs one executable, which `tool/test_server.sh`
 builds with `dart build cli` into `.dart_tool/test_server/`. The build is

@@ -22,7 +22,7 @@ fields:
   ### (S230; shortcuts.md, What the agent gets, p3 A), each the mark it
   ### writes before the name or the path, so a bubble draws the chips back
   ### from the agent's words: Claude's `/`, `/` and `@`; Codex's `$`,
-  ### `/` and none; Cursor's `/`, `/` and none. Null for none: a file
+  ### `/` and none; Antigravity's `/`, `/` and none. Null for none: a file
   ### goes as its path alone, and an agent that lists nothing
   ### ([AgentCan.lists]) has no skill's or command's.
   skillMark: String?

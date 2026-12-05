@@ -39,8 +39,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are sixty-six of them.', () {
-      expect(fixtures.length, 66);
+        'then there are sixty-two of them.', () {
+      expect(fixtures.length, 62);
     });
 
     test(
@@ -235,21 +235,6 @@ void main() {
           'payload.item.arguments.*',
           'payload.item.changes{}.type',
         };
-        // Cursor's lines, its reader's and its hooks' (S187): none of a
-        // tool's result, which is what a command printed.
-        const cursor = {
-          'type',
-          'id',
-          'at',
-          'title',
-          'model',
-          'text',
-          'callId',
-          'tool',
-          'args.*',
-          'status',
-          'failure',
-        };
         // Antigravity's steps (S259): its words, its calls and what its
         // request read; none of a call's result, which is what a command
         // printed, nor a compaction's summary.
@@ -313,8 +298,6 @@ void main() {
                   if (!allowed(
                     file.contains('/codex/')
                         ? codex
-                        : file.contains('/cursor/')
-                        ? cursor
                         : file.contains('/antigravity/')
                         ? antigravity
                         : claude,
@@ -517,8 +500,8 @@ void main() {
 /// [file]'s text, and a terminal recording's bytes as text too: its
 /// output and its input, which a kit keeps in base64, each way as one
 /// stream, so a word two chunks split reads whole; and a store's bytes,
-/// as Cursor's kit keeps its CLI's (S186), each a character, so the text
-/// its blobs hold reads as it is.
+/// as a kit may keep its CLI's, each a character, so the text its blobs
+/// hold reads as it is.
 String _readable(File file) {
   if (file.path.endsWith('.sqlite')) {
     return latin1.decode(file.readAsBytesSync());

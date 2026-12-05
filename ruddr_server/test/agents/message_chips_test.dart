@@ -222,16 +222,16 @@ void main() {
       );
     });
 
-    group('Given an idle Cursor chat,', () {
+    group('Given an idle Antigravity chat,', () {
       late AgentView agent;
 
       setUp(() async {
-        agent = await idleChat(AgentKind.cursor);
+        agent = await idleChat(AgentKind.antigravity);
       });
 
       test(
         'when you send "compact then use test on docs/notes.md" with the command compact, the skill test and the file docs/notes.md picked, '
-        'then Cursor gets "/compact then use /test on docs/notes.md".',
+        'then Antigravity gets "/compact then use /test on docs/notes.md".',
         () async {
           final typed = await sent(agent, message, chips);
 

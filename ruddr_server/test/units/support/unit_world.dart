@@ -41,7 +41,7 @@ import '../../chats/support/compaction_world.dart'
         codexSessionMeta,
         codexTokenCount,
         codexTurnEnd;
-import '../../cursor/support/hook_run.dart' show HookRun;
+import '../../support/hook_run.dart' show HookRun;
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../support/server_process.dart' show compiledServer;

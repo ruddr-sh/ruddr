@@ -34,17 +34,17 @@ Machine agentAs(
   ],
 );
 
-/// Design page 28's machine with Cursor's last read failed at [at], [why]
+/// Design page 28's machine with Antigravity's last read failed at [at], [why]
 /// in its reader's words, and its [pools] as last read, each at its own
 /// time, the reading's the newest of theirs, as the server gives it.
-Machine cursorFailed({
+Machine antigravityFailed({
   required String why,
   required DateTime at,
   required List<UsageWindow> pools,
 }) => agentAs(
-  UsageDrawn.cursor,
+  UsageDrawn.antigravity,
   ProviderReading(
-    vendor: UsageDrawn.cursor,
+    vendor: UsageDrawn.antigravity,
     readAt: [
       for (final pool in pools) ?pool.readAt,
     ].reduce((a, b) => a.isAfter(b) ? a : b),
@@ -113,39 +113,42 @@ List<String> claudesWords(WidgetTester tester) {
 
 void main() {
   group(
-    "Given Cursor's last read failed 2 minutes before, its endpoint answering in a form Ruddr doesn't read, its Auto and API pools read 4 minutes before,",
+    "Given Antigravity's last read failed 2 minutes before, its endpoint answering in a form Ruddr doesn't read, its Auto and API pools read 4 minutes before,",
     () {
       late FakeBackend backend;
 
       setUp(() {
         final poolsReadAt = UsageDrawn.now.subtract(const Duration(minutes: 4));
         backend = FakeBackend(
-          machine: cursorFailed(
-            why: "Cursor's usage answered in a form Ruddr doesn't read",
+          machine: antigravityFailed(
+            why: "Antigravity's usage answered in a form Ruddr doesn't read",
             at: UsageDrawn.now.subtract(const Duration(minutes: 2)),
             pools: [
-              readAt(UsageDrawn.cursorAuto, poolsReadAt),
-              readAt(UsageDrawn.cursorApi, poolsReadAt),
+              readAt(UsageDrawn.antigravityAuto, poolsReadAt),
+              readAt(UsageDrawn.antigravityApi, poolsReadAt),
             ],
           ),
-          described: FakeAgents.withCursor,
+          described: FakeAgents.withAntigravity,
         );
       });
 
       testWidgets('when you click Claude, '
-          'then Providers reads Cursor last, not reported, with no row.', (
+          'then Providers reads Antigravity last, not reported, with no row.', (
         tester,
       ) async {
         await showDesktop(tester, backend);
 
         await openProvidersPanel(tester, claudeMark);
 
-        expect(wordsFrom(tester, 'Cursor'), ['Cursor', 'not reported']);
+        expect(wordsFrom(tester, 'Antigravity'), [
+          'Antigravity',
+          'not reported',
+        ]);
       });
 
       testWidgets(
-        'when you click Claude and rest on Cursor\'s "not reported", '
-        "then its tip says why: Cursor's usage answered in a form Ruddr doesn't read.",
+        'when you click Claude and rest on Antigravity\'s "not reported", '
+        "then its tip says why: Antigravity's usage answered in a form Ruddr doesn't read.",
         (tester) async {
           await showDesktop(tester, backend);
           await openProvidersPanel(tester, claudeMark);
@@ -154,7 +157,9 @@ void main() {
 
           expect(
             inProvidersPanel(
-              find.text("Cursor's usage answered in a form Ruddr doesn't read"),
+              find.text(
+                "Antigravity's usage answered in a form Ruddr doesn't read",
+              ),
             ),
             findsOneWidget,
           );
@@ -162,7 +167,7 @@ void main() {
       );
 
       testWidgets('when the window opens, '
-          "then the status bar's Cursor reads – after Codex's figures.", (
+          "then the status bar's Antigravity reads – after Codex's figures.", (
         tester,
       ) async {
         await showDesktop(tester, backend);
@@ -179,14 +184,14 @@ void main() {
 
       testWidgets(
         'when the window opens, '
-        "then the status bar's Cursor has the tip \"Cursor: not reported · Cursor's usage answered in a form Ruddr doesn't read\".",
+        "then the status bar's Antigravity has the tip \"Antigravity: not reported · Antigravity's usage answered in a form Ruddr doesn't read\".",
         (tester) async {
           await showDesktop(tester, backend);
 
           expect(
             onBar(
               tipped(
-                "Cursor: not reported · Cursor's usage answered in a form Ruddr doesn't read",
+                "Antigravity: not reported · Antigravity's usage answered in a form Ruddr doesn't read",
               ),
             ),
             findsOneWidget,
@@ -195,8 +200,8 @@ void main() {
       );
 
       testWidgets(
-        'when you click Claude and Cursor\'s next read works, its pools read again a minute before, '
-        'then Providers reads Cursor read 1 min ago, with its Auto · month and API · month.',
+        'when you click Claude and Antigravity\'s next read works, its pools read again a minute before, '
+        'then Providers reads Antigravity read 1 min ago, with its Auto · month and API · month.',
         (tester) async {
           final again = UsageDrawn.now.subtract(const Duration(minutes: 1));
           await showDesktop(tester, backend);
@@ -206,22 +211,22 @@ void main() {
             tester,
             backend,
             agentAs(
-              UsageDrawn.cursor,
+              UsageDrawn.antigravity,
               ProviderReading(
-                vendor: UsageDrawn.cursor,
+                vendor: UsageDrawn.antigravity,
                 readAt: again,
                 state: ProviderReadState.read,
               ),
               windows: [
-                readAt(UsageDrawn.cursorAuto, again),
-                readAt(UsageDrawn.cursorApi, again),
+                readAt(UsageDrawn.antigravityAuto, again),
+                readAt(UsageDrawn.antigravityApi, again),
               ],
             ),
           );
           await tester.pump(motionLimit);
 
-          expect(wordsFrom(tester, 'Cursor'), [
-            'Cursor',
+          expect(wordsFrom(tester, 'Antigravity'), [
+            'Antigravity',
             'read 1 min ago',
             'Auto · month',
             '38% left',
@@ -236,7 +241,7 @@ void main() {
   );
 
   group(
-    "Given design page 28's Cursor, its Auto and API pools read 4 minutes before,",
+    "Given Antigravity with design page 28's Auto and API pools, read 4 minutes before,",
     () {
       final poolsReadAt = UsageDrawn.now.subtract(const Duration(minutes: 4));
       late FakeBackend backend;
@@ -244,24 +249,24 @@ void main() {
       setUp(() {
         backend = FakeBackend(
           machine: agentAs(
-            UsageDrawn.cursor,
+            UsageDrawn.antigravity,
             ProviderReading(
-              vendor: UsageDrawn.cursor,
+              vendor: UsageDrawn.antigravity,
               readAt: poolsReadAt,
               state: ProviderReadState.read,
             ),
             windows: [
-              readAt(UsageDrawn.cursorAuto, poolsReadAt),
-              readAt(UsageDrawn.cursorApi, poolsReadAt),
+              readAt(UsageDrawn.antigravityAuto, poolsReadAt),
+              readAt(UsageDrawn.antigravityApi, poolsReadAt),
             ],
           ),
-          described: FakeAgents.withCursor,
+          described: FakeAgents.withAntigravity,
         );
       });
 
       testWidgets(
-        "when you click Claude and Cursor's next read fails a minute before, its pools and their time as they were, "
-        'then Providers reads Cursor not reported, with no row.',
+        "when you click Claude and Antigravity's next read fails a minute before, its pools and their time as they were, "
+        'then Providers reads Antigravity not reported, with no row.',
         (tester) async {
           await showDesktop(tester, backend);
           await openProvidersPanel(tester, claudeMark);
@@ -269,36 +274,39 @@ void main() {
           await tellMachine(
             tester,
             backend,
-            cursorFailed(
-              why: "Cursor's usage answered in a form Ruddr doesn't read",
+            antigravityFailed(
+              why: "Antigravity's usage answered in a form Ruddr doesn't read",
               at: UsageDrawn.now.subtract(const Duration(minutes: 1)),
               pools: [
-                readAt(UsageDrawn.cursorAuto, poolsReadAt),
-                readAt(UsageDrawn.cursorApi, poolsReadAt),
+                readAt(UsageDrawn.antigravityAuto, poolsReadAt),
+                readAt(UsageDrawn.antigravityApi, poolsReadAt),
               ],
             ),
           );
           await tester.pump(motionLimit);
 
-          expect(wordsFrom(tester, 'Cursor'), ['Cursor', 'not reported']);
+          expect(wordsFrom(tester, 'Antigravity'), [
+            'Antigravity',
+            'not reported',
+          ]);
         },
       );
 
       testWidgets(
-        "when Cursor's next read fails a minute before, its pools and their time as they were, "
-        "then the status bar's Cursor reads – after Codex's figures.",
+        "when Antigravity's next read fails a minute before, its pools and their time as they were, "
+        "then the status bar's Antigravity reads – after Codex's figures.",
         (tester) async {
           await showDesktop(tester, backend);
 
           await tellMachine(
             tester,
             backend,
-            cursorFailed(
-              why: "Cursor's usage answered in a form Ruddr doesn't read",
+            antigravityFailed(
+              why: "Antigravity's usage answered in a form Ruddr doesn't read",
               at: UsageDrawn.now.subtract(const Duration(minutes: 1)),
               pools: [
-                readAt(UsageDrawn.cursorAuto, poolsReadAt),
-                readAt(UsageDrawn.cursorApi, poolsReadAt),
+                readAt(UsageDrawn.antigravityAuto, poolsReadAt),
+                readAt(UsageDrawn.antigravityApi, poolsReadAt),
               ],
             ),
           );
@@ -342,7 +350,7 @@ void main() {
               ),
             ],
           ),
-          described: FakeAgents.withCursor,
+          described: FakeAgents.withAntigravity,
         );
       });
 
@@ -423,7 +431,7 @@ void main() {
             ),
             windows: [UsageDrawn.codexFiveHours, ProvidersDrawn.codexWeek],
           ),
-          described: FakeAgents.withCursor,
+          described: FakeAgents.withAntigravity,
         );
       });
 
@@ -438,7 +446,7 @@ void main() {
           expect(wordsFrom(tester, 'Codex').sublist(0, 3), [
             'Codex',
             'not reported',
-            'Cursor',
+            'Antigravity',
           ]);
         },
       );
@@ -758,26 +766,26 @@ void main() {
   );
 
   group(
-    "Given Cursor not on this machine, beside design page 28's Claude and Codex,",
+    "Given Antigravity not on this machine, beside design page 28's Claude and Codex,",
     () {
       late FakeBackend backend;
 
       setUp(() {
         backend = FakeBackend(
           machine: agentAs(
-            UsageDrawn.cursor,
+            UsageDrawn.antigravity,
             const ProviderReading(
-              vendor: UsageDrawn.cursor,
+              vendor: UsageDrawn.antigravity,
               state: ProviderReadState.notHere,
             ),
             windows: const [],
           ),
-          described: FakeAgents.withCursor,
+          described: FakeAgents.withAntigravity,
         );
       });
 
       testWidgets('when you click Claude, '
-          'then Providers reads Claude and Codex, with no Cursor.', (
+          'then Providers reads Claude and Codex, with no Antigravity.', (
         tester,
       ) async {
         await showDesktop(tester, backend);
@@ -787,17 +795,17 @@ void main() {
         expect(
           [
             for (final word in providersWords(tester))
-              if (const {'Claude', 'Codex', 'Cursor'}.contains(word)) word,
+              if (const {'Claude', 'Codex', 'Antigravity'}.contains(word)) word,
           ],
           ['Claude', 'Codex'],
         );
       });
 
       testWidgets('when the window opens, '
-          "then the status bar has no Cursor's mark.", (tester) async {
+          "then the status bar has no Antigravity's mark.", (tester) async {
         await showDesktop(tester, backend);
 
-        expect(barFigure(cursorMark), findsNothing);
+        expect(barFigure(antigravityMark), findsNothing);
       });
     },
   );

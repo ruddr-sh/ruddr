@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:test/test.dart';
 
-import '../cursor/support/hook_run.dart';
+import '../support/hook_run.dart';
 
 /// The SessionStart hook labels its terminal with the session its agent
 /// runs (SPEC §9.1), its input as it came, under that session's own label,

@@ -43,7 +43,7 @@ Future<void> main(List<String> args) async {
         process.stdin.writeln(line);
       }, onDone: () => process.stdin.close());
   // Told to end by a signal, as a talk ends a program its input's close
-  // doesn't end (S230, Cursor's): its program is too, and its end kept.
+  // doesn't end (S230): its program is too, and its end kept.
   final signals = ProcessSignal.sigterm.watch().listen((_) {
     process.kill();
   });

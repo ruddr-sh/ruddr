@@ -242,11 +242,12 @@ final class LaunchRecipe {
   /// next idle moment, as any change of a Ruddr skill it loaded, and
   /// Codex's taught copy follows its hash; 32 where a page's file goes,
   /// `.ruddr/pages/`, which git doesn't list, in the CLI's skill (S305),
-  /// which changes Cursor's launch alone, as it reads the skill from its
-  /// plugin as it starts: a running Claude loads the new text as it idles,
-  /// as 31's; 33 the reviewer's findings and pass in the CLI's skill
-  /// (S310), a blocker's `meets:` or `regression:` from round 2 and a
-  /// pass's nits and flags, which changes Cursor's launch alone, as 32's.
+  /// and 33 the reviewer's findings and pass in the CLI's skill (S310), a
+  /// blocker's `meets:` or `regression:` from round 2 and a pass's nits and
+  /// flags, which changed only the launch of Cursor, gone since (S316), as
+  /// it read the skill from its plugin as it started: neither changes
+  /// either kind's latest, as 31's, a running Claude loading the new text
+  /// as it idles.
   static const version = 33;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
@@ -255,9 +256,7 @@ final class LaunchRecipe {
   /// (S165), 22 for their sends (L161) and 18 for their `ruddr unit` verbs
   /// (S107): 4 to 17, 21, 23 and 24 changed only Claude's plugins and
   /// settings, and Codex's taught copy of the skills follows their hash
-  /// (S45) with no relaunch, as 27 to 33 do. Cursor's is 33, the
-  /// reviewer's findings and pass (S310), 32 where a page's file goes
-  /// (S305), its first since 1. Claude's is 29, the kit's
+  /// (S45) with no relaunch, as 27 to 33 do. Claude's is 29, the kit's
   /// page (S208), 28 pages on their chat and the Artifact hook (L227), 27
   /// the quiet skill's
   /// first rule (L224), 26 the CLI's skill without its
@@ -287,11 +286,11 @@ final class LaunchRecipe {
   static const modelLabel = 'ruddr.model';
   static const effortLabel = 'ruddr.effort';
 
-  /// The label an agent that takes its role as text has its hook set as
-  /// its session is summarized (other-agents/p8 B; Cursor's `preCompact`,
-  /// `hooks/cursor/on-event.sh`): when, in milliseconds since the epoch;
-  /// and the one the server sets once its role went in again after it,
-  /// to that summary's time.
+  /// The label the server sets on an agent that takes its role as text as
+  /// its session is summarized (other-agents/p8 B; S259), from its
+  /// transcript's compaction line: when, in milliseconds since the epoch;
+  /// and the one it sets once its role went in again after it, to that
+  /// summary's time.
   static const summarizedLabel = 'ruddr.summarized';
   static const roleAfterLabel = 'ruddr.role-after';
 
@@ -315,10 +314,9 @@ final class LaunchRecipe {
       (model: null, effort: null, permissionMode: null);
 
   /// The session a launch of [kind] resumed, as [argv], its command line as
-  /// hc keeps it, names it (S314; AgentProgram.resumedIn): Claude's and
-  /// Cursor's `--resume`, Codex's `resume`, Antigravity's
-  /// `--conversation`. Null for a fresh launch's, and for a kind the
-  /// server doesn't know.
+  /// hc keeps it, names it (S314; AgentProgram.resumedIn): Claude's
+  /// `--resume`, Codex's `resume`, Antigravity's `--conversation`. Null for
+  /// a fresh launch's, and for a kind the server doesn't know.
   static String? resumedIn(AgentKind kind, List<String> argv) =>
       programOf(kind)?.resumedIn(argv);
 

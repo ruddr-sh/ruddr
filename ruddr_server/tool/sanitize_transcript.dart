@@ -6,7 +6,7 @@
 // CLAUDE.md, memory, the prompt snapshot, account ids, Codex's injected
 // context, the classifier's context.
 //
-//   dart run tool/sanitize_transcript.dart <claude|codex|cursor|antigravity> <in.jsonl> <out.jsonl>
+//   dart run tool/sanitize_transcript.dart <claude|codex|antigravity> <in.jsonl> <out.jsonl>
 //
 // Run it on probe sessions only, never on the owner's own transcripts.
 import 'dart:convert';
@@ -213,23 +213,6 @@ const codexRunsOn = {
   'payload.thread_settings.reasoning_effort',
 };
 
-/// The fields the Cursor adapter reads, of its reader's and its hooks'
-/// lines (S187; CursorAdapter): none of a tool's result, which is what a
-/// command printed, and nothing a line it skips holds beyond its kind.
-const cursorDrawn = {
-  'type',
-  'id',
-  'at',
-  'title',
-  'model',
-  'text',
-  'callId',
-  'tool',
-  'args.*',
-  'status',
-  'failure',
-};
-
 /// The fields the Antigravity adapter reads to draw a step (S259;
 /// AntigravityAdapter): its words, its calls and what its request read.
 const antigravityDrawn = {
@@ -272,7 +255,7 @@ Future<void> main(List<String> args) async {
   if (args.length != 3) {
     stderr.writeln(
       'usage: dart run tool/sanitize_transcript.dart '
-      '<claude|codex|cursor|antigravity> <in.jsonl> <out.jsonl>',
+      '<claude|codex|antigravity> <in.jsonl> <out.jsonl>',
     );
     exit(64);
   }
@@ -300,14 +283,6 @@ String sanitizeLine(AgentKind kind, String line) {
           antigravityClassified,
         _ => antigravityDrawn,
       }),
-    );
-  }
-  if (kind == AgentKind.cursor) {
-    return jsonEncode(
-      project(
-        json,
-        adapterFor(kind).parse(line) is Skipped ? const {'type'} : cursorDrawn,
-      ),
     );
   }
   final codex = kind == AgentKind.codex;

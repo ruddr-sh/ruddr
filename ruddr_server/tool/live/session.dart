@@ -53,16 +53,7 @@ Future<void> recordSession(
   OwnerSettings? settings,
 }) async {
   await Directory(out).create(recursive: true);
-  // Its home, where it can't run in the owner's: raw, as the run's other
-  // recordings are, gone with them.
-  final owner = Platform.environment['HOME']!;
-  final home = await agent.home?.call(out, owner);
-  final probe = await ProbeCore.start(
-    cli: cli,
-    home: home,
-    exports: {...agent.launchEnv(cli, home ?? owner), ...exports},
-    flags: agent.runFlags,
-  );
+  final probe = await ProbeCore.start(cli: cli, exports: exports);
   var phase = 'launch';
   final events = <Map<String, Object?>>[];
   try {
@@ -71,12 +62,6 @@ Future<void> recordSession(
       '${probe.root}/hooks',
       '$out/hooks',
     );
-    // What its hooks reach beside them, as the bundle lays them out:
-    // Cursor's reader, which its launch starts.
-    final beside = Directory('${Directory(repoHooks).parent.path}/cursor');
-    if (beside.existsSync()) {
-      await Link('${probe.root}/cursor').create(beside.path);
-    }
     final subscription = await probe.hc.subscribe({'app': 'ruddr'});
     subscription.notifications.listen(
       (notification) {
@@ -120,7 +105,7 @@ Future<void> recordSession(
     // for its session alone unsaved (LiveAgent.launchKeeps).
     final kept = switch (agent.launchKeeps) {
       (:final file, :final key) => (
-        file: File('${exports['HOME'] ?? home ?? owner}/$file'),
+        file: File('${exports['HOME'] ?? Platform.environment['HOME']!}/$file'),
         key: key,
       ),
       null => null,

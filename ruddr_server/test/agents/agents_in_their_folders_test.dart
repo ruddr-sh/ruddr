@@ -5,8 +5,8 @@ import 'package:test/test.dart';
 /// Only an agent's own folder names it (S180; other-agents.md, *The
 /// contract*): the server's pieces speak to the contract, and adding an
 /// agent adds a folder and a row in the registry. Outside `lib/src/claude/`,
-/// `lib/src/codex/`, `lib/src/cursor/` and the registry, a line of code
-/// names an agent only in
+/// `lib/src/codex/` and the registry, a line of code names an agent only
+/// in
 /// the entry points from before S180 that S179's contract suite and the
 /// wire still call by an agent's name, each delegating to the contract.
 /// Two names that aren't an agent's code count for none: the subscriptions'
@@ -17,7 +17,6 @@ void main() {
   bool isTheAgents(String path) =>
       path.startsWith('lib/src/claude/') ||
       path.startsWith('lib/src/codex/') ||
-      path.startsWith('lib/src/cursor/') ||
       path == 'lib/src/agents/agent_programs.dart';
 
   /// The server's own code, its generated wire aside, by path.

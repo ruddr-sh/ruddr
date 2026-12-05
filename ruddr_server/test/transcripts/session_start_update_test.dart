@@ -5,7 +5,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/pause_world.dart';
-import '../cursor/support/hook_run.dart';
+import '../support/hook_run.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/executables.dart' show copyExecutable, writeExecutable;

@@ -11,10 +11,11 @@ import '../changes/baked_changes.dart';
 /// one implementation of what a data folder takes from a build, the rules
 /// install.sh kept until now:
 ///
-/// - **The build's [parts]**, config/, migrations/, hooks/ and cursor/: each
+/// - **The build's [parts]**, config/, migrations/ and hooks/: each
 ///   replaced whole by the build's, staged beside the data folder's in
 ///   `fill.new/` first and swapped in by a rename, so the server never
-///   reads half of one. A part the build lacks stays as it is.
+///   reads half of one. A part the build lacks stays as it is, but for a
+///   [retired] one, which goes.
 /// - **The agents' CLI**, the build's `ruddr`, at [cli], replaced whole.
 /// - **The roles**, roles/*.md, which are yours to change (SPEC §19): one
 ///   the build ships that the data folder hasn't is copied in, and one you
@@ -44,7 +45,12 @@ final class DataFill {
   }) : _log = log ?? ((_) {});
 
   /// The parts a build's own replace whole.
-  static const parts = ['config', 'migrations', 'hooks', 'cursor'];
+  static const parts = ['config', 'migrations', 'hooks'];
+
+  /// The parts no build has any more, which a fill takes out of the data
+  /// folder, as install.sh takes them out of the service's folder: cursor/,
+  /// Cursor's reader, gone with Cursor (S316).
+  static const retired = ['cursor'];
 
   /// The file in the data folder that names the build it was last filled
   /// from.
@@ -82,6 +88,9 @@ final class DataFill {
       await _deleteIfThere(record);
       for (final part in parts) {
         await _replace(part);
+      }
+      for (final part in retired) {
+        await _deleteIfThere('$to/$part');
       }
       await _deleteIfThere('$to/fill.new');
       await _deleteIfThere('$to/fill.old');

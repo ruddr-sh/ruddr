@@ -39,34 +39,34 @@ double foldedWidthOf(WidgetTester tester, Finder finder) => tester
     .getSize(find.ancestor(of: finder, matching: find.byType(Fold)).first)
     .width;
 
-/// Each of design page 28's windows of Claude, Codex and Cursor, by its
-/// agent and its name, as their eyes keep them off the bar.
+/// Each of design page 28's windows of Claude, Codex and Antigravity, by
+/// its agent and its name, as their eyes keep them off the bar.
 final everyWindow = {
   (AgentKind.claude, '5 h'),
   (AgentKind.claude, 'Week'),
   (AgentKind.claude, 'Fable · week'),
   (AgentKind.codex, '5 h'),
   (AgentKind.codex, 'Week'),
-  (AgentKind('cursor'), 'Auto · month'),
-  (AgentKind('cursor'), 'API · month'),
+  (AgentKind('antigravity'), 'Auto · month'),
+  (AgentKind('antigravity'), 'API · month'),
 };
 
 void main() {
   group(
-    "Given Claude, Codex and Cursor in the registry, with design page 28's windows: Claude's 5 h, its week and Fable's, Codex's 5 h and its week, and Cursor's Auto and API pools of a 30-day month,",
+    "Given Claude, Codex and Antigravity in the registry, with design page 28's windows: Claude's 5 h, its week and Fable's, Codex's 5 h and its week, and Antigravity's Auto and API pools of a 30-day month,",
     () {
       late FakeBackend backend;
 
       setUp(() {
         backend = FakeBackend(
           machine: UsageDrawn.machine,
-          described: FakeAgents.withCursor,
+          described: FakeAgents.withAntigravity,
         );
       });
 
       testWidgets(
         'when you click Claude, '
-        "then Providers reads each agent under its name with a row for each of its windows, each by its own name and its length: Claude's 5 h, Week and Fable · week, Codex's 5 h, Week and its resets, and Cursor's Auto · month and API · month, each resetting Dec 1.",
+        "then Providers reads each agent under its name with a row for each of its windows, each by its own name and its length: Claude's 5 h, Week and Fable · week, Codex's 5 h, Week and its resets, and Antigravity's Auto · month and API · month, each resetting Dec 1.",
         (tester) async {
           await showDesktop(tester, backend);
 
@@ -96,7 +96,7 @@ void main() {
             'Resets',
             '2 available',
             'Reset now',
-            'Cursor',
+            'Antigravity',
             'read 4 min ago',
             'Auto · month',
             '38% left',
@@ -110,7 +110,7 @@ void main() {
 
       testWidgets(
         'when the window opens, '
-        "then the status bar reads every window of each agent, its week leading, or Cursor's first pool of its month: Claude's week, its 5 h and Fable · week, Codex's week and its 5 h, and Cursor's Auto and API · month.",
+        "then the status bar reads every window of each agent, its week leading, or Antigravity's first pool of its month: Claude's week, its 5 h and Fable · week, Codex's week and its 5 h, and Antigravity's Auto and API · month.",
         (tester) async {
           await showDesktop(tester, backend);
 
@@ -273,14 +273,14 @@ void main() {
   );
 
   group(
-    "Given Antigravity's windows beside design page 28's, an agent the registry doesn't describe,",
+    "Given Gemini's windows beside design page 28's, an agent the registry doesn't describe,",
     () {
       late FakeBackend backend;
 
       setUp(() {
         backend = FakeBackend(
-          machine: UsageDrawn.withAntigravity,
-          described: FakeAgents.withCursor,
+          machine: UsageDrawn.withGemini,
+          described: FakeAgents.withAntigravity,
         );
       });
 
@@ -311,39 +311,43 @@ void main() {
   );
 
   group(
-    "Given Cursor in the registry with none of its windows read, beside design page 24's Claude and Codex,",
+    "Given Antigravity in the registry with none of its windows read, beside design page 24's Claude and Codex,",
     () {
       late FakeBackend backend;
 
       setUp(() {
         backend = FakeBackend(
           machine: ProvidersDrawn.machine,
-          described: FakeAgents.withCursor,
+          described: FakeAgents.withAntigravity,
         );
       });
 
-      testWidgets('when you click Claude, '
-          'then Providers reads Cursor last, with no reading yet and no row.', (
-        tester,
-      ) async {
-        await showDesktop(tester, backend);
+      testWidgets(
+        'when you click Claude, '
+        'then Providers reads Antigravity last, with no reading yet and no row.',
+        (tester) async {
+          await showDesktop(tester, backend);
 
-        await openProvidersPanel(tester, claudeMark);
+          await openProvidersPanel(tester, claudeMark);
 
-        expect(wordsFrom(tester, 'Cursor'), ['Cursor', 'no reading yet']);
-      });
+          expect(wordsFrom(tester, 'Antigravity'), [
+            'Antigravity',
+            'no reading yet',
+          ]);
+        },
+      );
     },
   );
 
   group(
-    "Given design page 28's Claude, Codex and Cursor with every window kept off the status bar,",
+    "Given design page 28's Claude, Codex and Antigravity with every window kept off the status bar,",
     () {
       late FakeBackend backend;
 
       setUp(() {
         backend = FakeBackend(
           machine: UsageDrawn.machine,
-          described: FakeAgents.withCursor,
+          described: FakeAgents.withAntigravity,
         );
       });
 
@@ -368,7 +372,7 @@ void main() {
               marks: [
                 claudeMark,
                 codexMark,
-                cursorMark,
+                antigravityMark,
               ].where((mark) => barFigure(mark).evaluate().isNotEmpty).length,
             ),
             (door: 1, marks: 0),
@@ -406,14 +410,14 @@ void main() {
   );
 
   group(
-    "Given design page 28's Claude, Codex and Cursor with every window kept off the status bar but Claude's Week,",
+    "Given design page 28's Claude, Codex and Antigravity with every window kept off the status bar but Claude's Week,",
     () {
       late FakeBackend backend;
 
       setUp(() {
         backend = FakeBackend(
           machine: UsageDrawn.machine,
-          described: FakeAgents.withCursor,
+          described: FakeAgents.withAntigravity,
         );
       });
 
@@ -448,20 +452,20 @@ void main() {
   );
 
   group(
-    "Given design page 28's Claude, Codex and Cursor, Codex's 5 h kept off the status bar,",
+    "Given design page 28's Claude, Codex and Antigravity, Codex's 5 h kept off the status bar,",
     () {
       late FakeBackend backend;
 
       setUp(() {
         backend = FakeBackend(
           machine: UsageDrawn.machine,
-          described: FakeAgents.withCursor,
+          described: FakeAgents.withAntigravity,
         );
       });
 
       testWidgets(
         "when you click Claude, rest on Codex's Week and click its eye, "
-        "then Codex's mark leaves the status bar, with none of its figures, Claude's and Cursor's standing.",
+        "then Codex's mark leaves the status bar, with none of its figures, Claude's and Antigravity's standing.",
         (tester) async {
           await showDesktop(
             tester,
@@ -480,9 +484,9 @@ void main() {
             (
               codex: barFigure(codexMark).evaluate().length,
               claude: barFigure(claudeMark).evaluate().length,
-              cursor: barText('API · month').evaluate().length,
+              antigravity: barText('API · month').evaluate().length,
             ),
-            (codex: 0, claude: 1, cursor: 1),
+            (codex: 0, claude: 1, antigravity: 1),
           );
         },
       );
@@ -490,14 +494,14 @@ void main() {
   );
 
   group(
-    "Given design page 28's Claude, Codex and Cursor, Codex's 5 h kept off the status bar, and reduced motion,",
+    "Given design page 28's Claude, Codex and Antigravity, Codex's 5 h kept off the status bar, and reduced motion,",
     () {
       late FakeBackend backend;
 
       setUp(() {
         backend = FakeBackend(
           machine: UsageDrawn.machine,
-          described: FakeAgents.withCursor,
+          described: FakeAgents.withAntigravity,
         );
       });
 

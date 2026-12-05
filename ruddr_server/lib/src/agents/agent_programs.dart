@@ -1,7 +1,6 @@
 import '../antigravity/antigravity_program.dart';
 import '../claude/claude_program.dart';
 import '../codex/codex_program.dart';
-import '../cursor/cursor_program.dart';
 import '../generated/protocol.dart';
 import 'agent_program.dart';
 
@@ -12,7 +11,6 @@ export 'agent_program.dart';
 const List<AgentProgram> agentPrograms = [
   ClaudeProgram(),
   CodexProgram(),
-  CursorProgram(),
   AntigravityProgram(),
 ];
 

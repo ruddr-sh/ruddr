@@ -14,8 +14,8 @@ import 'package:serverpod/serverpod.dart' as _is;
 
 /// Where a skill or a command an agent lists comes from, as the agent
 /// itself says (S230; shortcuts.md, The box's four lists: "each shows its
-/// description and where it comes from"); [unknown] for an agent that
-/// doesn't say, as Cursor.
+/// description and where it comes from"); [unknown] for one the agent
+/// doesn't place, as Antigravity's skills that aren't its own.
 enum ShortcutSource implements _is.SerializableModel {
   /// The agent's own, built in: "Claude Code's".
   agent,

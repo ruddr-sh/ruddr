@@ -4,7 +4,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/model/machine.dart';
 
-import '../shell/providers_read_state_test.dart' show cursorFailed, readAt;
+import '../shell/providers_read_state_test.dart' show antigravityFailed, readAt;
 import '../support/app.dart' show openChat;
 import '../support/captures.dart';
 import '../support/fixtures.dart';
@@ -15,31 +15,31 @@ import '../support/system.dart';
 import '../support/threads.dart' show restOn;
 
 // Captures of how each agent's usage stands (A198), for the coordinator to
-// hold to design page 28's `#usage` (design/other-agents): Cursor not
+// hold to design page 28's `#usage` (design/other-agents): Antigravity not
 // reported, its why in its head's tip and in its figure's on the status
 // bar; and Claude's account read failed with its 5 h and week read since,
 // Fable's week, read before, gone.
 
-/// Design page 28's machine with Cursor's last read failed 2 minutes
+/// Design page 28's machine with Antigravity's last read failed 2 minutes
 /// before, its pools read 4 minutes before, and Claude's account read
 /// failed 3 minutes before, its 5 h and week read since, Fable's week 5
 /// minutes before.
 final failedReads = () {
-  final cursor = cursorFailed(
-    why: "Cursor's usage answered in a form Ruddr doesn't read",
+  final antigravity = antigravityFailed(
+    why: "Antigravity's usage answered in a form Ruddr doesn't read",
     at: UsageDrawn.now.subtract(const Duration(minutes: 2)),
-    pools: [UsageDrawn.cursorAuto, UsageDrawn.cursorApi],
+    pools: [UsageDrawn.antigravityAuto, UsageDrawn.antigravityApi],
   );
-  return cursor.copyWith(
+  return antigravity.copyWith(
     remaining: [
-      for (final window in cursor.remaining)
+      for (final window in antigravity.remaining)
         if (window.vendor == AgentKind.claude && window.name == 'Fable')
           readAt(window, UsageDrawn.now.subtract(const Duration(minutes: 5)))
         else
           window,
     ],
     providers: [
-      for (final reading in cursor.providers)
+      for (final reading in antigravity.providers)
         if (reading.vendor == AgentKind.claude)
           ProviderReading(
             vendor: AgentKind.claude,
@@ -63,7 +63,7 @@ Future<void> showSearchWithFailedReads(WidgetTester tester) async {
       chats: ChatState.chats,
       threads: {ChatState.search.id: ChatState.searchThread},
       machine: failedReads,
-      described: FakeAgents.withCursor,
+      described: FakeAgents.withAntigravity,
     ),
   );
   openChat(tester, ChatState.search.id);
@@ -76,9 +76,9 @@ Future<void> showSearchWithFailedReads(WidgetTester tester) async {
 
 void main() {
   testWidgets(
-    "Given Search's chat with Cursor's read failed and Claude's account read failed, its 5 h and week read since, in the light theme, "
-    'when Providers opens from Claude, the pointer rests on Cursor\'s "not reported", and the window is captured, '
-    "then the capture shows Claude's 5 h and Week without Fable · week, and Cursor's why in its tip.",
+    "Given Search's chat with Antigravity's read failed and Claude's account read failed, its 5 h and week read since, in the light theme, "
+    'when Providers opens from Claude, the pointer rests on Antigravity\'s "not reported", and the window is captured, '
+    "then the capture shows Claude's 5 h and Week without Fable · week, and Antigravity's why in its tip.",
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showSearchWithFailedReads(tester);
@@ -89,7 +89,9 @@ void main() {
 
       expect(
         inProvidersPanel(
-          find.text("Cursor's usage answered in a form Ruddr doesn't read"),
+          find.text(
+            "Antigravity's usage answered in a form Ruddr doesn't read",
+          ),
         ),
         findsOneWidget,
       );
@@ -97,9 +99,9 @@ void main() {
   );
 
   testWidgets(
-    "Given Search's chat with Cursor's read failed and Claude's account read failed, its 5 h and week read since, in the dark theme, "
+    "Given Search's chat with Antigravity's read failed and Claude's account read failed, its 5 h and week read since, in the dark theme, "
     'when Providers opens from Claude and the window is captured, '
-    'then the capture shows Cursor not reported.',
+    'then the capture shows Antigravity not reported.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
       await showSearchWithFailedReads(tester);
@@ -112,19 +114,19 @@ void main() {
   );
 
   testWidgets(
-    "Given Search's chat with Cursor's read failed, in the light theme, "
-    "when the pointer rests on Cursor's figure on the status bar and the window is captured, "
+    "Given Search's chat with Antigravity's read failed, in the light theme, "
+    "when the pointer rests on Antigravity's figure on the status bar and the window is captured, "
     'then the capture shows its – and its tip saying it is not reported, and why.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
       await showSearchWithFailedReads(tester);
 
-      await restOn(tester, barFigure(cursorMark));
+      await restOn(tester, barFigure(antigravityMark));
       await captureWindow(tester, 'read-failed-bar.light');
 
       expect(
         find.text(
-          "Cursor: not reported · Cursor's usage answered in a form Ruddr doesn't read",
+          "Antigravity: not reported · Antigravity's usage answered in a form Ruddr doesn't read",
         ),
         findsOneWidget,
       );

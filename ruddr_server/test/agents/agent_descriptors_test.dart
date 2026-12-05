@@ -17,7 +17,7 @@ void main() {
       });
 
       test(
-        'then they name Claude, Codex, Cursor and Antigravity, in the registry\'s order.',
+        'then they name Claude, Codex and Antigravity, in the registry\'s order.',
         () {
           expect(
             [
@@ -27,7 +27,6 @@ void main() {
             [
               (AgentKind.claude, 'Claude'),
               (AgentKind.codex, 'Codex'),
-              (AgentKind.cursor, 'Cursor'),
               (AgentKind.antigravity, 'Antigravity'),
             ],
           );
@@ -58,21 +57,14 @@ void main() {
       );
 
       test(
-        'then Cursor can only bring its own asking to Allow?\'s card (other-agents/p12 A), and list its skills and commands.',
+        'then Antigravity can only bring its own asking to Allow?\'s card, and list its skills.',
         () {
           expect(descriptors[2].can, [AgentCan.allowHook, AgentCan.lists]);
         },
       );
 
       test(
-        'then Antigravity can only bring its own asking to Allow?\'s card, and list its skills.',
-        () {
-          expect(descriptors[3].can, [AgentCan.allowHook, AgentCan.lists]);
-        },
-      );
-
-      test(
-        'then each names the marks a skill, a command and a file take in a message for it (S230, p3 A): Claude\'s /, / and @, Codex\'s \$, / and none, Cursor\'s and Antigravity\'s /, / and none.',
+        'then each names the marks a skill, a command and a file take in a message for it (S230, p3 A): Claude\'s /, / and @, Codex\'s \$, / and none, Antigravity\'s /, / and none.',
         () {
           expect(
             [
@@ -86,7 +78,6 @@ void main() {
             [
               ('/', '/', '@'),
               (r'$', '/', null),
-              ('/', '/', null),
               ('/', '/', null),
             ],
           );
@@ -114,20 +105,10 @@ void main() {
       );
 
       test(
-        'then Cursor\'s names its program "Cursor Agent", and it doesn\'t compact when idle.',
-        () {
-          expect(
-            (descriptors[2].program, descriptors[2].compactsWhenIdle),
-            ('Cursor Agent', false),
-          );
-        },
-      );
-
-      test(
         'then Antigravity\'s names its program "Antigravity CLI", and it doesn\'t compact when idle.',
         () {
           expect(
-            (descriptors[3].program, descriptors[3].compactsWhenIdle),
+            (descriptors[2].program, descriptors[2].compactsWhenIdle),
             ('Antigravity CLI', false),
           );
         },
@@ -144,11 +125,11 @@ void main() {
                   descriptor.mark.contains('viewBox="0 0 24 24"'),
                 ),
             ],
-            [(true, true), (true, true), (true, true), (true, true)],
+            [(true, true), (true, true), (true, true)],
           );
           expect({
             for (final descriptor in descriptors) descriptor.mark,
-          }, hasLength(4));
+          }, hasLength(3));
         },
       );
     });

@@ -1,62 +1,24 @@
 import 'package:test/test.dart';
 
-import 'support/hook_run.dart';
+import '../support/hook_run.dart';
 
-/// Each of Ruddr's hooks acts only in the agent it is for (S187): Claude's,
-/// Codex's and Cursor's agents can reach hooks that aren't theirs, as
-/// Cursor runs the hooks of the Claude plugins it loads, and a hook in an
-/// agent it isn't for reads its input and does nothing. Claude and Codex
-/// name no agent in RUDDR_AGENT_KIND, so the agents launched before it
-/// came run their hooks as before; Cursor's launch names it `cursor`.
+/// Each of Ruddr's hooks acts only in the agent it is for (S187): a hook
+/// in an agent it isn't for reads its input and does nothing. Claude and
+/// Codex name no agent in RUDDR_AGENT_KIND, so the agents launched before
+/// it came run their hooks as before; Antigravity's launch names it
+/// `antigravity` (S259).
 void main() {
   group(
-    'Given a Claude agent Ruddr launched, which names no agent of its own, its terminal given to the hooks,',
+    'Given an Antigravity agent Ruddr launched, with its chat\'s token, in hc terminal t7,',
     () {
       late HookRun hooks;
-      late Map<String, String> claude;
+      late Map<String, String> antigravity;
 
       setUp(() async {
         hooks = await HookRun.create();
-        claude = {
+        antigravity = {
           'RUDDR_AGENT': '1',
-          'RUDDR_TTY': hooks.terminal,
-          'HC_TERMINAL_ID': 't8',
-        };
-      });
-
-      group('when Cursor\'s hook runs as its turn stops,', () {
-        late String answer;
-
-        setUp(() async {
-          answer = await hooks.run(
-            'cursor/on-event.sh',
-            arguments: ['stop'],
-            environment: claude,
-          );
-        });
-
-        test('then its terminal is told nothing.', () async {
-          expect(await hooks.written(), isEmpty);
-        });
-
-        test('then it answers nothing of its own.', () {
-          expect(answer.trim(), '{}');
-        });
-      });
-    },
-  );
-
-  group(
-    'Given a Cursor agent Ruddr launched, with its chat\'s token, in hc terminal t7,',
-    () {
-      late HookRun hooks;
-      late Map<String, String> cursor;
-
-      setUp(() async {
-        hooks = await HookRun.create();
-        cursor = {
-          'RUDDR_AGENT': '1',
-          'RUDDR_AGENT_KIND': 'cursor',
+          'RUDDR_AGENT_KIND': 'antigravity',
           'RUDDR_TOKEN': 'token-of-chat-31',
           'RUDDR_HOOKS': '${hooks.root}/hooks',
           'RUDDR_APPROVAL_TIMEOUT': '0',
@@ -70,10 +32,11 @@ void main() {
         () async {
           await hooks.run(
             'on-session-start.sh',
-            environment: cursor,
+            environment: antigravity,
             input: {
               'session_id': 'c0ffee00-0000-4000-8000-000000000004',
-              'transcript_path': '/home/u/.cursor/c0ffee00.jsonl',
+              'transcript_path':
+                  '/home/u/.gemini/antigravity-cli/brain/c0ffee00.jsonl',
               'source': 'startup',
             },
           );
@@ -88,7 +51,7 @@ void main() {
         () async {
           await hooks.run(
             'on-permission.sh',
-            environment: cursor,
+            environment: antigravity,
             input: {
               'tool_name': 'Bash',
               'tool_input': {'command': 'ls'},
@@ -105,7 +68,7 @@ void main() {
         setUp(() async {
           answer = await hooks.run(
             'on-ask.sh',
-            environment: cursor,
+            environment: antigravity,
             input: {
               'tool_name': 'AskUserQuestion',
               'tool_input': {
@@ -132,7 +95,7 @@ void main() {
         () async {
           final answer = await hooks.run(
             'on-artifact.sh',
-            environment: cursor,
+            environment: antigravity,
             input: {
               'tool_name': 'Artifact',
               'session_id': 'c0ffee00-0000-4000-8000-000000000004',
@@ -150,7 +113,7 @@ void main() {
         () async {
           await hooks.run(
             'statusline.sh',
-            environment: cursor,
+            environment: antigravity,
             input: {
               'model': {'id': 'claude-opus-5-5'},
               'effort': {'level': 'high'},

@@ -12,7 +12,7 @@
 //   `{"in": …}`, `{"out": …}` and `{"exit": …}`: Claude's headless usage
 //   session and Codex's app server. Each answer keeps what the usage,
 //   models and lists readers read, its windows' figures and times made
-//   up; a notification keeps its method alone, but Cursor's commands'.
+//   up; a notification keeps its method alone.
 // - `events`: hc's event notifications for a terminal, as JSON lines.
 // - `hook`: a hook's input, one JSON object, keeping what the hooks read.
 // - `json`: one JSON object: hc's answer to `terminal.read`, a command
@@ -297,36 +297,6 @@ Object? answer(
       _ => <String, Object?>{},
     },
   },
-  // Cursor's commands, as its lists' reader reads them (S230).
-  {
-    'method': 'session/update',
-    'params': {
-      'update': {
-        'sessionUpdate': 'available_commands_update',
-        'availableCommands': final Object? commands,
-      },
-    },
-  } =>
-    {
-      'method': 'session/update',
-      'params': {
-        'update': {
-          'sessionUpdate': 'available_commands_update',
-          'availableCommands': [
-            for (final command in _each(commands, const [
-              'name',
-              'description',
-              'input',
-            ]))
-              {
-                ...command,
-                if (command['input'] case final Map input)
-                  'input': {'hint': ?input['hint']},
-              },
-          ],
-        },
-      },
-    },
   {'method': final String method} => {'method': method},
   // Antigravity's headless command's answer (S259): its status, its
   // error's words, which are agy's own, and its command's data as its
@@ -345,16 +315,6 @@ Object? answer(
       })
         'command': {'name': name, 'data': _antigravityData(name, data)},
     },
-  // Cursor's dashboard answer, as its reader prints it, its one key
-  // (cursor/usage.mjs): its period, a month from the made-up reset on, and
-  // each pool's share used, made up; its error's words, which are its
-  // reader's. Claude's turn holds a usage and an error among others.
-  final Map cursor && {'usage': final Map usage} when cursor.length == 1 => {
-    'usage': _cursorUsage(usage),
-  },
-  final Map cursor && {'error': final String error} when cursor.length == 1 => {
-    'error': error,
-  },
   // The account's windows a turn reports, as a token's check reads them
   // (L222): each of `unifiedWindows`' five hours and week, its share used
   // and its reset made up.
@@ -503,30 +463,6 @@ Object? _codexLimits(Object? limits) {
   };
 }
 
-/// Cursor's usage, its figures made up and only what it holds of what its
-/// reader reads: its period, starting a month before the next made-up
-/// reset and ending there, in milliseconds as text, and its auto and named
-/// models' pools' shares used, each the next made-up figure.
-Map<String, Object?> _cursorUsage(Map usage) {
-  final plan = usage['planUsage'];
-  final next = _nextWindow();
-  final end = next.resetsAt * 1000;
-  return {
-    if (usage.containsKey('billingCycleStart'))
-      'billingCycleStart': '${end - 30 * 24 * 3600 * 1000}',
-    if (usage.containsKey('billingCycleEnd')) 'billingCycleEnd': '$end',
-    if (plan is Map)
-      'planUsage': {
-        for (final (index, key) in const [
-          'autoPercentUsed',
-          'apiPercentUsed',
-        ].indexed)
-          if (plan.containsKey(key))
-            key: _likeIt(plan[key], number: next.used + index),
-      },
-  };
-}
-
 /// Antigravity's command [name]'s [data], as its readers read it: its
 /// usage's windows made up, each of its own, and its skills' names, words
 /// and whether each is agy's own; nothing of any other command's.
@@ -593,9 +529,7 @@ String event(String line) {
 /// A hook's input, as the hooks read it: its event, its tool, and its
 /// tool's input, which Allow?'s card and a question's decisions show; a
 /// session's start's session, transcript and source, which its labels
-/// name (on-session-start.sh); Cursor's stop's generation, model and
-/// tokens, which its lines tell, and its shell command's tool call, by
-/// which it marks the command on its way (S276; cursor/on-event.sh).
+/// name (on-session-start.sh).
 Map<String, Object?> hook(Object? input) {
   if (input is! Map) {
     throw const FormatException('a hook\'s input is an object');
@@ -607,15 +541,6 @@ Map<String, Object?> hook(Object? input) {
       'tool_input',
       ...switch (input['hook_event_name']) {
         'SessionStart' => ['session_id', 'transcript_path', 'source'],
-        'stop' => [
-          'generation_id',
-          'model',
-          'input_tokens',
-          'output_tokens',
-          'cache_read_tokens',
-          'cache_write_tokens',
-        ],
-        'beforeShellExecution' || 'afterShellExecution' => ['tool_use_id'],
         _ => const <String>[],
       },
     ])

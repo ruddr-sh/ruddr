@@ -2,9 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
-
-import '../../cursor/support/hook_run.dart' show macSystem;
 import '../../support/executables.dart' show copyExecutable, writeExecutable;
+import '../../support/hook_run.dart' show macSystem;
 
 /// One call of `ruddr` the hook made: its arguments, what it piped in, and
 /// the token it carried.

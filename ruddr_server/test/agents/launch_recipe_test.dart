@@ -619,37 +619,6 @@ void main() {
   );
 
   test(
-    'Given Cursor\'s launch for chat 12 on gpt-5.6-luna at medium resuming chat "s314-cursor", and its fresh launch, '
-    'when the session each command line names is read, '
-    'then the resume\'s is s314-cursor, and the fresh one\'s none.',
-    () {
-      final resume = LaunchRecipe.forAgent(
-        kind: AgentKind.cursor,
-        chatId: 12,
-        hooksDirectory: '/srv/ruddr/hooks',
-        model: 'gpt-5.6-luna',
-        effort: 'medium',
-        session: 's314-cursor',
-      );
-      final fresh = LaunchRecipe.forAgent(
-        kind: AgentKind.cursor,
-        chatId: 12,
-        hooksDirectory: '/srv/ruddr/hooks',
-        model: 'gpt-5.6-luna',
-        effort: 'medium',
-      );
-
-      expect(
-        [
-          LaunchRecipe.resumedIn(AgentKind.cursor, resume.argv),
-          LaunchRecipe.resumedIn(AgentKind.cursor, fresh.argv),
-        ],
-        ['s314-cursor', null],
-      );
-    },
-  );
-
-  test(
     'Given Antigravity\'s launch for chat 12 on gemini-3.8-flash at medium resuming conversation "s314-agy", and its fresh launch, '
     'when the session each command line names is read, '
     'then the resume\'s is s314-agy, and the fresh one\'s none.',

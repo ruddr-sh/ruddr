@@ -6,7 +6,7 @@
 # of the hook's own words. An agent started before the rename to Ruddr carries
 # COMMAND_AGENT instead. Claude's, and Codex's, whose entry names it with
 # the argument `codex` (S189): each names no RUDDR_AGENT_KIND, and an agent
-# that names another, as Cursor does, asks through hooks of its own (S187).
+# that names another, as Antigravity does, asks on its own dialog (S259).
 # Codex runs this hook before its own reviewer, so it asks only where that
 # reviewer is you, as its transcript's newest turn context says, which
 # Codex writes before it runs the hook; elsewhere it gives no decision, and

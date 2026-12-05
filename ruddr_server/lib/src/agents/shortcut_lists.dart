@@ -39,11 +39,9 @@ final class ShortcutLists {
     this.programs = const {},
     String? Function(AgentKind kind)? versionOf,
     this.wait = const Duration(seconds: 30),
-    Directory? under,
     DateTime Function()? now,
     void Function(String message)? log,
   }) : _versionOf = versionOf ?? ((_) => null),
-       under = under ?? Directory.systemTemp,
        _now = now ?? DateTime.now,
        _log = log ?? ((_) {});
 
@@ -52,10 +50,6 @@ final class ShortcutLists {
 
   /// How long an agent may take to answer.
   final Duration wait;
-
-  /// Where the lists' own folder is made, for what a talk writes of its
-  /// own, as Cursor's copy of its config.
-  final Directory under;
 
   final String? Function(AgentKind kind) _versionOf;
   final DateTime Function() _now;
@@ -76,7 +70,6 @@ final class ShortcutLists {
   /// Each talk under way, until its program ended.
   final _talks = <Future<void>>{};
 
-  Future<Directory>? _folder;
   var _closed = false;
 
   /// [kind]'s lists in [folder], for a chat whose role leaves out
@@ -150,20 +143,10 @@ final class ShortcutLists {
     yield _shortcutsOf(program, now);
   }
 
-  /// Ends the talks under way and removes the lists' folder; an ask after it
-  /// fails.
+  /// Ends the talks under way; an ask after it fails.
   Future<void> close() async {
     _closed = true;
     await Future.wait([..._talks]);
-    final made = _folder;
-    _folder = null;
-    if (made == null) return;
-    try {
-      final folder = await made;
-      if (await folder.exists()) await folder.delete(recursive: true);
-    } on FileSystemException catch (error) {
-      _log('the lists\' folder: ${error.message}');
-    }
   }
 
   /// What a kept answer is kept by: its agent, its folder and what its role
@@ -211,14 +194,6 @@ final class ShortcutLists {
     if (command == null || _closed) {
       throw AccountException('there\'s no ${program.name} on this machine');
     }
-    final Directory own;
-    try {
-      own = await (await (_folder ??= under.createTemp(
-        'ruddr-lists.',
-      ))).createTemp('${program.kind.name}.');
-    } on FileSystemException catch (error) {
-      throw AccountException('no folder for its talk: ${error.message}');
-    }
     final answered = Completer<AgentLists>();
     final version = _versionOf(program.kind);
     Future<void> talk() async {
@@ -232,8 +207,7 @@ final class ShortcutLists {
           },
           folder: folder,
           wait: wait,
-          environment: await part.environmentFor(leftOut, own.path),
-          jsonRpc: part.jsonRpc,
+          environment: part.environmentFor(leftOut),
           log: _log,
         );
       } on Object catch (error) {
@@ -243,12 +217,6 @@ final class ShortcutLists {
             FileSystemException(:final message) => AccountException(message),
             _ => AccountException('$error'),
           });
-        }
-      } finally {
-        try {
-          await own.delete(recursive: true);
-        } on FileSystemException {
-          // Gone with the lists' folder.
         }
       }
     }

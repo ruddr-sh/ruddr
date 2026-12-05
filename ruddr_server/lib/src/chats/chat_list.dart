@@ -850,12 +850,12 @@ final class ChatList {
   /// does now as its program gives them (S255; AgentProgram.stepWords;
   /// other-agents.md, part 4): what it reports to hc; [notes], its newest
   /// progress note in the turn under way until its next call, as its live
-  /// tail reads it ([ChatTail.words]); else none, and its chat's line shows
-  /// the call it runs. Its status's message carries them, the one field the
-  /// app reads them from for every agent. They are what it does while it
-  /// works: a blocked or resting agent's message is hc's own, the words its
-  /// stop is told by when it reports one (SPEC §10), none from its
-  /// transcript.
+  /// tail reads it ([ChatTail.words]); none for an agent the server doesn't
+  /// know, and its chat's line shows the call it runs. Its status's message
+  /// carries them, the one field the app reads them from for every agent.
+  /// They are what it does while it works: a blocked or resting agent's
+  /// message is hc's own, the words its stop is told by when it reports one
+  /// (SPEC §10), none from its transcript.
   static AgentStatusView? _withWords(
     ChatListRow row,
     AgentStatusView? status,
@@ -867,7 +867,7 @@ final class ChatList {
     (final status?, StepWords.progressNotes) => status.copyWith(
       message: notes,
     ),
-    (final status?, StepWords.none || null) => status.copyWith(message: null),
+    (final status?, null) => status.copyWith(message: null),
   };
 
   /// [approvals] of chat [chatId], each with its forward (S55).
@@ -1415,7 +1415,7 @@ final class ChatList {
             chatId,
             (terminal) => m.Compacted(terminal, at: line.at),
           );
-          // Its role goes again, for an agent whose hooks tell no summary
+          // Its role goes again, for an agent that takes it as text
           // (S259).
           unawaited(agents.summarizedAt(chatId, line.at));
         }

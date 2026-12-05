@@ -60,8 +60,7 @@ final class AntigravityProgram extends AgentProgram {
   /// Its status line for its session alone, `--settings`, which agy never
   /// saves (S259's probe): `hooks/antigravity/statusline.sh`, given the
   /// conversation it resumes; in the same settings, the folder it runs in
-  /// trusted, as you chose it, as Cursor's `--trust` trusts its own
-  /// (SPEC §8.3; L314): agy 1.5.22 trusts only the very folder you
+  /// trusted, as you chose it (SPEC §8.3; L314): agy 1.5.22 trusts only the very folder you
   /// trusted, so a launch in a folder inside it would stop at "Do you trust
   /// the contents of this project?" before the agent starts, and agy has no
   /// flag for it (L313's probe); its model at its effort, one slug
@@ -105,8 +104,7 @@ final class AntigravityProgram extends AgentProgram {
   static const statusLineScript = 'antigravity/statusline.sh';
 
   /// The agent its status line runs your own for, agy's, from its settings
-  /// (`ruddr hook statusline`), as Cursor's launch names Cursor for its
-  /// hooks.
+  /// (`ruddr hook statusline`).
   @override
   Map<String, String> launchEnv(LeftOut leftOut) => const {
     AgentProgram.agentKindVariable: 'antigravity',
@@ -133,8 +131,8 @@ final class AntigravityProgram extends AgentProgram {
   LeftOut leftOutOf(AgentRole role) => const LeftOut();
 
   /// Its role is its conversation's first message, and goes again after
-  /// each compaction (S259's answer, Q1 B), as Cursor's does: no file of
-  /// its own reaches its session alone.
+  /// each compaction (S259's answer, Q1 B): no file of its own reaches its
+  /// session alone.
   @override
   bool get takesRoleAsText => true;
 
@@ -251,7 +249,7 @@ final class AntigravityProgram extends AgentProgram {
 
   /// Its launch names the model with its effort (`--model <slug>`) and
   /// saves nothing of yours, so a pick goes in as a relaunch at its rest,
-  /// its conversation resumed on it, as Cursor's does.
+  /// its conversation resumed on it.
   @override
   bool get picksByRelaunch => true;
 

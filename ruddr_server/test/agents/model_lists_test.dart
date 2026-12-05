@@ -149,7 +149,7 @@ codex:
   test(
     'Given the checkout\'s settings, config/models.yaml, '
     'when they are read, '
-    'then they name Claude\'s main models Haiku, Sonnet, Opus and Fable, Codex\'s luna, terra, sol and astra at their latest versions, Cursor\'s Luna, Sol, Sonnet and Opus by their slugs without an effort, low to max, as no list of Cursor\'s own is read, and Antigravity\'s Hydrogen by its, and no other efforts, which each other agent lists itself (L274).',
+    'then they name Claude\'s main models Haiku, Sonnet, Opus and Fable, Codex\'s luna, terra, sol and astra at their latest versions, and Antigravity\'s Hydrogen by its, and no efforts, which each agent lists itself (L274).',
     () {
       final lists = ModelLists(path: 'config/models.yaml').current;
 
@@ -178,14 +178,6 @@ codex:
             'sol: gpt-6.2-sol',
             'astra: gpt-6.2-astra',
             '',
-          ],
-          [
-            'cursor',
-            'Luna: gpt-5.6-luna',
-            'Sol: gpt-5.6-sol',
-            'Sonnet: claude-sonnet-5-5',
-            'Opus: claude-opus-5-5',
-            'low medium high xhigh max',
           ],
           [
             'antigravity',

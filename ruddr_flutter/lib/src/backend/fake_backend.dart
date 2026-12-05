@@ -7712,33 +7712,31 @@ abstract final class FakeAgents {
   /// Both, in the registry's order.
   static const all = Agents([claude, codex]);
 
-  /// Cursor's agent, as the server's registry describes it (S187), which
-  /// the fake describes where it's given: with its lists, its own mark,
-  /// the server's SVG, and `/` before a skill and a command.
-  static const cursor = AgentDescriptor(
-    kind: AgentKind('cursor'),
-    name: 'Cursor',
-    program: 'Cursor Agent',
-    mark: _cursorMark,
-    can: {AgentCan.lists},
+  /// Antigravity's agent, as the server's registry describes it (S259),
+  /// which the fake describes where it's given: its own dialog's Allow?
+  /// and its lists, its own mark, the server's SVG, and `/` before a skill
+  /// and a command.
+  static const antigravity = AgentDescriptor(
+    kind: AgentKind('antigravity'),
+    name: 'Antigravity',
+    program: 'Antigravity CLI',
+    mark: _antigravityMark,
+    can: {AgentCan.allowHook, AgentCan.lists},
     skillMark: '/',
     commandMark: '/',
   );
 
-  /// Claude, Codex and Cursor, in the registry's order.
-  static const withCursor = Agents([claude, codex, cursor]);
+  /// Claude, Codex and Antigravity, in the registry's order.
+  static const withAntigravity = Agents([claude, codex, antigravity]);
 }
 
-/// Cursor's own mark, as the server's registry sends it: Simple Icons 15's
-/// (CC0).
-const _cursorMark =
+/// Antigravity's own mark, as the server's registry sends it.
+const _antigravityMark =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="'
-    'M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188'
-    'c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55'
-    'a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131'
-    'a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515'
-    'L12.23 22.918c-.062.107-.229.064-.229-.06V12.335'
-    'a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23'
+    'M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55'
+    'Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 '
+    '0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 '
+    '0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81'
     '"/></svg>';
 
 /// Claude's own mark, as the server's registry sends it.

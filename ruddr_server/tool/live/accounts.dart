@@ -50,10 +50,8 @@ Future<void> recordUsage(
   await Directory(out).create(recursive: true);
   final recorder = '${Directory.current.path}/tool/live/record_process.dart';
   final dart = Platform.resolvedExecutable;
-  // As the server runs it, beside its sources: Cursor's on its own Node.
-  final program = programOf(
-    agent.kind,
-  )!.account!.commandOf(cli, Directory.current.path)!;
+  // As the server runs it.
+  final program = [cli, ...programOf(agent.kind)!.account!.flags];
   final empty = await Directory.systemTemp.createTemp('ruddr-live-nologin.');
   try {
     Future<void> read(String name, List<String> through) async {

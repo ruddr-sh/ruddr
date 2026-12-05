@@ -100,57 +100,6 @@ Future<AgentView> codexIn(
   return agent;
 }
 
-/// Launches Cursor with [model] and [effort], in a folder of its own,
-/// reporting chat [session], its transcript's one turn that ended, which
-/// its stop's hook said ran on [model] at [effort], hc saying [state];
-/// returns its agent once its chat's row has read that turn's end.
-Future<AgentView> cursorIn(
-  PauseWorld world, {
-  required String session,
-  required String model,
-  required String effort,
-  required String state,
-}) async {
-  final folder = await Directory.systemTemp.createTemp('work.');
-  addTearDown(() => folder.delete(recursive: true));
-  final agent = await world.agents.launch(
-    LaunchRequest(
-      kind: AgentKind.cursor,
-      cwd: folder.path,
-      model: model,
-      effort: effort,
-    ),
-  );
-  await until(() => world.agents.agents.containsKey(agent.id));
-  final path = '${(await scratchFolder()).path}/$session.jsonl';
-  final at = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
-  final time = at.toIso8601String();
-  await writeLines(path, [
-    jsonEncode({
-      'type': 'userText',
-      'id': 'prompt-$session',
-      'at': time,
-      'text': 'Ready?',
-    }),
-    jsonEncode({
-      'type': 'assistantText',
-      'id': 'reply-$session',
-      'at': time,
-      'text': 'Ready.',
-    }),
-    jsonEncode({
-      'type': 'runsOn',
-      'id': 'runsOn:g-$session',
-      'model': '$model-$effort',
-    }),
-    jsonEncode({'type': 'turnEnded', 'id': 'end-$session', 'at': time}),
-  ]);
-  await world.labelSession(agent.id, sessionId: session, path: path);
-  await world.status(agent.id, state);
-  await _turnRead(world, agent, at);
-  return agent;
-}
-
 /// Launches Antigravity with [model] and [effort], in a folder of its
 /// own, reporting conversation [session], its steps' one turn that ended,
 /// whose reply's step names it ran on [model] at [effort], as agy's slug
@@ -176,31 +125,43 @@ Future<AgentView> antigravityIn(
   await until(() => world.agents.agents.containsKey(agent.id));
   final path = '${(await scratchFolder()).path}/$session.jsonl';
   final at = DateTime.now().toUtc().subtract(const Duration(seconds: 5));
-  final time = '${at.toIso8601String().split('.').first}Z';
   await writeLines(path, [
-    jsonEncode({
-      'step_index': 0,
-      'source': 'USER_EXPLICIT',
-      'type': 'USER_INPUT',
-      'status': 'DONE',
-      'created_at': time,
-      'content': '<USER_REQUEST>\nReady?\n</USER_REQUEST>',
-    }),
-    jsonEncode({
-      'step_index': 1,
-      'source': 'MODEL',
-      'type': 'PLANNER_RESPONSE',
-      'status': 'DONE',
-      'created_at': time,
-      'model': '$model-$effort',
-      'content': 'Ready.',
-    }),
+    antigravityStep(0, 'USER_INPUT', at, content: 'Ready?'),
+    antigravityStep(
+      1,
+      'PLANNER_RESPONSE',
+      at,
+      content: 'Ready.',
+      model: '$model-$effort',
+    ),
   ]);
   await world.labelSession(agent.id, sessionId: session, path: path);
   await world.status(agent.id, state);
   await _turnRead(world, agent, at.subtract(const Duration(seconds: 1)));
   return agent;
 }
+
+/// Antigravity's step [index] of [type], at [at] to the second, as agy
+/// writes it: the model's when it names a [model], else yours, its words
+/// [content], yours wrapped as agy wraps a request. A model's step that
+/// calls no tool ends its turn.
+String antigravityStep(
+  int index,
+  String type,
+  DateTime at, {
+  required String content,
+  String? model,
+}) => jsonEncode({
+  'step_index': index,
+  'source': model == null ? 'USER_EXPLICIT' : 'MODEL',
+  'type': type,
+  'status': 'DONE',
+  'created_at': '${at.toUtc().toIso8601String().split('.').first}Z',
+  'model': ?model,
+  'content': model == null
+      ? '<USER_REQUEST>\n$content\n</USER_REQUEST>'
+      : content,
+});
 
 /// Waits until [agent]'s chat's row has read its transcript's turn that
 /// ended at [at], or a later one.

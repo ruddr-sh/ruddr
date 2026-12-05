@@ -14,8 +14,8 @@ typedef AgentLists = ({
 /// The contract, part 12; AgentProgram.shortcuts): headless, in the folder
 /// they're for, with its chat's own launch flags, so what its role leaves
 /// out stays out, never with Ruddr's own skills, and never sending a
-/// message. Claude's is ClaudeShortcuts, Codex's CodexShortcuts, Cursor's
-/// CursorShortcuts.
+/// message. Claude's is ClaudeShortcuts, Codex's CodexShortcuts,
+/// Antigravity's AntigravityShortcuts.
 abstract base class ShortcutPart {
   const ShortcutPart();
 
@@ -24,16 +24,8 @@ abstract base class ShortcutPart {
   /// (shortcuts/p1, the coordinator's ruling).
   List<String> flagsFor(LeftOut leftOut);
 
-  /// What its talk's environment adds to the server's, for [leftOut], in
-  /// [folder], a folder of the lists' own it may write in, as Cursor's
-  /// copy of its config: written before each talk.
-  Future<Map<String, String>> environmentFor(
-    LeftOut leftOut,
-    String folder,
-  ) async => const {};
-
-  /// Whether its talk says JSON-RPC 2.0 (AccountTalk), as ACP's does.
-  bool get jsonRpc => false;
+  /// What its talk's environment adds to the server's, for [leftOut].
+  Map<String, String> environmentFor(LeftOut leftOut) => const {};
 
   /// Its lists, as it answers [talk], its program run in the folder they're
   /// for; the built-in commands its program doesn't list taken from

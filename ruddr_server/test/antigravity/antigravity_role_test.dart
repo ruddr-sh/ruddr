@@ -33,9 +33,8 @@ const _taught =
 /// An Antigravity agent takes no instructions at launch, nor any file of
 /// Ruddr's (S259's answer, Q1 B): its role and Ruddr's skills are the
 /// chat's first message, in one (answer 1, A), ahead of its task, and go
-/// again once its transcript tells a compaction, which the server labels
-/// as Cursor's hook labels a summary, as no hook of Antigravity's tells
-/// one (answer 2, A).
+/// again once its transcript tells a compaction, which the server labels,
+/// as no hook of Antigravity's tells one (answer 2, A).
 void main() {
   withServerpod(
     'Antigravity\'s role and skills as a message',

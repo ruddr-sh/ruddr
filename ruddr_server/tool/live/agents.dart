@@ -9,7 +9,6 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/codex/codex_hooks.dart';
 import 'package:ruddr_server/src/codex/codex_usage.dart';
-import 'package:ruddr_server/src/cursor/cursor_hooks.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
 
@@ -21,11 +20,8 @@ final class LiveAgent {
     required this.typed,
     required this.shell,
     required this.refusedLogin,
-    this.home,
     this.ownHome,
-    this.launchEnv = _noExports,
     this.loggedOutEnv = _none,
-    this.runFlags = const [],
     this.recordsTerminals = true,
     this.askingMode = 'default',
     this.askingFlags = const [],
@@ -41,7 +37,6 @@ final class LiveAgent {
   static LiveAgent named(String name) => switch (name) {
     'claude' => claude,
     'codex' => codex,
-    'cursor' => cursor,
     'antigravity' => antigravity,
     _ => throw ArgumentError.value(name, 'agent', 'no live run of it'),
   };
@@ -70,27 +65,6 @@ final class LiveAgent {
     askingMode: null,
     askingFlags: codexAsksYou,
     asksOutside: true,
-  );
-
-  /// Cursor (S187): its pick a relaunch, which types nothing
-  /// (AgentProgram.picksByRelaunch);
-  /// its run in a home of its own ([cursorHome]), as a probe's Cursor
-  /// runs (AGENTS.md, hc), since every `--model` launch writes its
-  /// default and a launch can update its CLI, which the run's own flag
-  /// keeps from it; its CLI given to its launch, `hooks/cursor/launch.sh`;
-  /// its terminals unrecorded, which no test plays yet.
-  static const cursor = LiveAgent(
-    kind: AgentKind.cursor,
-    model: 'gpt-5.6-luna',
-    picked: 'gpt-5.6-luna',
-    typed: [],
-    shell: 'your shell tool',
-    refusedLogin: _cursorLoggedOut,
-    home: cursorHome,
-    launchEnv: _cursorExports,
-    loggedOutEnv: _cursorLoggedOutEnv,
-    runFlags: ['--disable-auto-update'],
-    recordsTerminals: false,
   );
 
   /// Antigravity (S259): its pick a relaunch, which types nothing
@@ -138,10 +112,6 @@ final class LiveAgent {
   /// its own, on [prompt], its CLI [cli], the run's resolved one.
   final Headless Function(String home, String prompt, String cli) refusedLogin;
 
-  /// The home it runs in, made in [scratch] from the owner's [owner], for
-  /// an agent that can't run in the owner's own; null runs it there.
-  final Future<String> Function(String scratch, String owner)? home;
-
   /// A home of the run's own for an agent that reads its home from a
   /// variable, made in [scratch] from the owner's [owner] with [cli], the
   /// run's resolved CLI: what every one of its processes in the run
@@ -155,20 +125,10 @@ final class LiveAgent {
   )?
   ownHome;
 
-  /// What its launches' login shells export besides the run's own, its CLI
-  /// [cli] and its home [home]: for Cursor's launch, a script, its CLI's
-  /// path, and where its config and its lines are in its home.
-  final Map<String, String> Function(String cli, String home) launchEnv;
-
   /// What its account's reader's environment takes to read it in [home], a
   /// home of no login, which it readies as every home of the run's is, as
   /// Antigravity's update checked just now.
   final Map<String, String> Function(String home) loggedOutEnv;
-
-  /// The flags the run's own launches of it add to the server's, which
-  /// no recording holds: Cursor's that keeps a launch from updating the
-  /// CLI it runs.
-  final List<String> runFlags;
 
   /// Whether the run records its terminals under `script`, which the
   /// launch's scratch-core tests play: Claude's and Codex's.
@@ -219,16 +179,13 @@ final class LiveAgent {
   /// its version's, logged in as [owner]'s is, for an agent whose talk
   /// needs its login and finds it under its home alone, as Antigravity's
   /// `/skills` does, or whose update must be checked just now, as its
-  /// version's must (Kit.updatesItself); null for one whose program does
-  /// that itself (CursorShortcuts), or needs none.
+  /// version's must (Kit.updatesItself); null for one that needs none.
   final Future<void> Function(String home, String owner)? talkHome;
 
   String get name => kind.name;
 }
 
 Map<String, String> _none(String _) => const {};
-
-Map<String, String> _noExports(String _, String _) => const {};
 
 /// A headless run: its command line, its environment besides the run's
 /// own, the files its home holds, where in its home it writes its
@@ -262,30 +219,6 @@ Headless _codexRefused(String home, String prompt, String cli) => (
   },
   transcripts: '$home/sessions',
   waitsForLogin: false,
-);
-
-/// Cursor's logged-out start, as the server launches it in a home of no
-/// login: its launch ends its turn on the login in its transcript, then
-/// waits for one (`hooks/cursor/launch.sh`), which the run ends: no
-/// prompt goes in.
-Headless _cursorLoggedOut(String home, String prompt, String cli) => (
-  argv: [
-    '/bin/sh',
-    '${Directory.current.path}/hooks/cursor/launch.sh',
-    '--trust',
-    '--model',
-    'gpt-5.6-luna-low',
-    ...LiveAgent.cursor.runFlags,
-  ],
-  env: {
-    'HOME': home,
-    'XDG_CONFIG_HOME': '$home/.config',
-    'XDG_STATE_HOME': '$home/state',
-    'RUDDR_CURSOR_CLI': cli,
-  },
-  files: const {},
-  transcripts: '$home/state/ruddr/cursor',
-  waitsForLogin: true,
 );
 
 Map<String, String> _claudeLoggedOut(String home) => {
@@ -341,51 +274,6 @@ Future<Map<String, String>> codexHome(
     );
   }
   return {'CODEX_HOME': home.path};
-}
-
-Map<String, String> _cursorLoggedOutEnv(String home) => {
-  'HOME': home,
-  'XDG_CONFIG_HOME': '$home/.config',
-};
-
-Map<String, String> _cursorExports(String cli, String home) => {
-  'RUDDR_CURSOR_CLI': cli,
-  'XDG_CONFIG_HOME': '$home/.config',
-  // Its lines there too, past the core's own folder, which goes as it stops.
-  'XDG_STATE_HOME': '$home/.local/state',
-};
-
-/// A home for a live run's Cursor, made in [scratch] from [owner]'s
-/// (AGENTS.md, hc: a probe's Cursor runs on a copy of its config, with
-/// the owner's login linked): a copy of [owner]'s `~/.cursor/
-/// cli-config.json` where Cursor reads it under XDG_CONFIG_HOME,
-/// `.config/cursor/`, which the run's core sets to its own; a link to
-/// their login beside it; and Ruddr's entries in its own
-/// `~/.cursor/hooks.json` (other-agents/p11 A), so its prompt's and
-/// stop's hooks run. Nothing of the owner's is written.
-Future<String> cursorHome(String scratch, String owner) async {
-  final home = await Directory('$scratch/cursor-home').create(recursive: true);
-  final config = await Directory(
-    '${home.path}/.config/cursor',
-  ).create(recursive: true);
-  final copied = await File(
-    '$owner/.cursor/cli-config.json',
-  ).copy('${config.path}/cli-config.json');
-  // The `ls` of its first turn allowed, as yours may not be, and what its
-  // allowlist doesn't hold asks, as Allow?'s turn's `touch` must: yours
-  // may let a review of its own run it (S187's probe, `auto-review`).
-  final settings = jsonDecode(await copied.readAsString()) as Map;
-  final permissions = (settings['permissions'] ??= <String, Object?>{}) as Map;
-  final allowed = (permissions['allow'] ??= <Object?>[]) as List;
-  if (!allowed.contains('Shell(ls)')) allowed.add('Shell(ls)');
-  allowed.removeWhere((each) => '$each'.startsWith('Shell(touch'));
-  settings['approvalMode'] = 'allowlist';
-  await copied.writeAsString(jsonEncode(settings));
-  await Link(
-    '${config.path}/auth.json',
-  ).create('$owner/.config/cursor/auth.json');
-  await installCursorEventHooks(cursorHome: '${home.path}/.cursor');
-  return home.path;
 }
 
 /// Antigravity's headless start in a home of no login: it prints a login

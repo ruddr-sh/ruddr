@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:test/test.dart';
 
-import '../cursor/support/hook_run.dart';
+import '../support/hook_run.dart';
 
 /// The conversation agy's input names in these tests.
 const _conversation = 'c0ffee00-0000-4000-8000-000000000259';

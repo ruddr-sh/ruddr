@@ -17,7 +17,7 @@ import '../transcripts/support/fixtures.dart';
 /// was first read as it is.
 void main() {
   group(
-    'Given claude printing "2.1.330 (Claude Code)", codex printing "codex-cli 0.169.0" and cursor-agent printing "2026.11.22-e9042b2",',
+    'Given claude printing "2.1.330 (Claude Code)", codex printing "codex-cli 0.169.0" and agy printing "1.5.15",',
     () {
       late InstalledPrograms programs;
 
@@ -25,7 +25,7 @@ void main() {
         programs = InstalledPrograms(
           claude: '2.1.330 (Claude Code)',
           codex: 'codex-cli 0.169.0',
-          cursor: '2026.11.22-e9042b2',
+          antigravity: '1.5.15',
         );
       });
 
@@ -42,7 +42,7 @@ void main() {
         });
 
         test(
-          'then Claude Code\'s is 2.1.330, Codex\'s 0.169.0 and Cursor\'s 2026.11.22, each found at 17:00.',
+          'then Claude Code\'s is 2.1.330, Codex\'s 0.169.0 and Antigravity\'s 1.5.15, each found at 17:00.',
           () {
             expect(
               [
@@ -55,14 +55,14 @@ void main() {
                   versions.foundAt(AgentKind.codex),
                 ),
                 (
-                  versions.installed(AgentKind.cursor),
-                  versions.foundAt(AgentKind.cursor),
+                  versions.installed(AgentKind.antigravity),
+                  versions.foundAt(AgentKind.antigravity),
                 ),
               ],
               [
                 ('2.1.330', DateTime.utc(2026, 11, 21, 17)),
                 ('0.169.0', DateTime.utc(2026, 11, 21, 17)),
-                ('2026.11.22', DateTime.utc(2026, 11, 21, 17)),
+                ('1.5.15', DateTime.utc(2026, 11, 21, 17)),
               ],
             );
           },
@@ -72,7 +72,6 @@ void main() {
           expect(programs.asked, [
             'claude --version',
             'codex --version',
-            'cursor-agent --version',
             'agy --version',
           ]);
         });
@@ -167,7 +166,13 @@ void main() {
         'then Claude Code\'s is still 2.1.330, found at 17:00.',
         () async {
           clock.moveTo(DateTime.utc(2026, 11, 21, 17, 30));
-          await until(() => programs.asked.length == 5);
+          await until(
+            () =>
+                programs.asked
+                    .where((ask) => ask == 'claude --version')
+                    .length ==
+                2,
+          );
 
           expect(
             (

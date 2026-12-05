@@ -15,11 +15,6 @@
 # alone, so this machine's would serve no one (platform.md, A machine that
 # only reaches a server elsewhere registers nothing). A build that carries
 # none takes out what an earlier build into the same app carried.
-#
-# Cursor's SDK is never installed here: the Mac has no npm. Copy
-# ruddr_server/cursor/node_modules from a Linux checkout first, where
-# tool/cursor_sdk.sh installed it, with its stamp: it holds no native code.
-# A build without it, or with one another lock made, stops and says so.
 set -eu
 
 contents=$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH
@@ -53,8 +48,7 @@ repo=$(cd "$PROJECT_DIR/../.." && pwd)
 built=$TARGET_TEMP_DIR/server
 
 rm -rf "$built" "$built.part"
-CURSOR_SDK=carried DART="$FLUTTER_ROOT/bin/dart" \
-  "$repo/ruddr_server/tool/build_bundle.sh" "$built"
+DART="$FLUTTER_ROOT/bin/dart" "$repo/ruddr_server/tool/build_bundle.sh" "$built"
 rm -rf "$server"
 mkdir -p "$(dirname "$server")" "$agents"
 mv "$built" "$server"

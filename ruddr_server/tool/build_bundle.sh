@@ -13,8 +13,6 @@
 #                checkout's git (S90)
 #   migrations/  the database's
 #   hooks/       the agents' hooks
-#   cursor/      Cursor's reader and usage, with the SDK they run on, which
-#                tool/cursor_sdk.sh installs from its lock first (S186, S187)
 #   roles/       the roles Ruddr ships (SPEC §19)
 #   team.yaml    the team's workflow (S79), when the checkout has one
 #   install.sh, uninstall.sh and restore.sh
@@ -22,9 +20,7 @@
 # it goes, as <folder>.part, and moved into place whole, so a failed build
 # leaves nothing.
 #
-# DART names another command to run, for tests. CURSOR_SDK=carried takes
-# Cursor's SDK as it is in cursor/node_modules, installing nothing: the Mac
-# app's build, where npm isn't, which carries it from Linux (S308).
+# DART names another command to run, for tests.
 set -eu
 
 source_dir=$(cd "$(dirname "$0")/.." && pwd)
@@ -66,9 +62,8 @@ printf '%s\n' "Building the server into $work"
 (cd "$source_dir" && "$dart" build cli --target bin/main.dart \
   --output "$work") || fail "the build failed"
 [ -x "$work/bundle/bin/main" ] || fail "the build made no bundle/bin/main"
-mkdir "$work/config" "$work/migrations" "$work/hooks" "$work/cursor" \
-  "$work/roles" ||
-  fail "the build already held config/, migrations/, hooks/, cursor/ or roles/"
+mkdir "$work/config" "$work/migrations" "$work/hooks" "$work/roles" ||
+  fail "the build already held config/, migrations/, hooks/ or roles/"
 cp -p "$source_dir/config/production.yaml" "$work/config/" ||
   fail "copying config/production.yaml failed"
 cp -p "$source_dir/config/models.yaml" "$work/config/" ||
@@ -94,17 +89,6 @@ fi
 cp -Rp "$source_dir/migrations/." "$work/migrations/" ||
   fail "copying migrations/ failed"
 cp -Rp "$source_dir/hooks/." "$work/hooks/" || fail "copying hooks/ failed"
-# Cursor's SDK, as its lock has it: the machine it's installed on may have
-# no npm, and Cursor's own folder holds a Node but none.
-if [ "${CURSOR_SDK:-}" = carried ]; then
-  "$source_dir/tool/cursor_sdk.sh" --check ||
-    fail "Cursor's SDK isn't there as its lock says"
-else
-  "$source_dir/tool/cursor_sdk.sh" || fail "installing Cursor's SDK failed"
-fi
-cp -Rp "$source_dir/cursor/." "$work/cursor/" || fail "copying cursor/ failed"
-rm -rf "$work/cursor/.install.lock" "$work/cursor/.install.lock.holder" \
-  "$work/cursor/.gitignore"
 if [ -d "$source_dir/roles" ]; then
   cp -Rp "$source_dir/roles/." "$work/roles/" || fail "copying roles/ failed"
 fi

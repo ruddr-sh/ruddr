@@ -374,8 +374,8 @@ class BarWindow {
 
 /// What the status bar shows of an agent (other-agents.md, *Usage, read
 /// alike*; the providers page's `#bar`): its [windows], the one that leads
-/// it first ([lead]), its week, or its longest where it has none, as
-/// Cursor's month; then the rest in Providers' order. With its
+/// it first ([lead]), its week, or its longest where it has none, as a
+/// pool's month; then the rest in Providers' order. With its
 /// subscriptions combined, each is the combined row's, the week's left in
 /// all, with no subscription's name, and its time any subscription's next
 /// reset. None before any window was read.
@@ -925,8 +925,8 @@ String stoppedWords(String why) => '$windowsStopped · $why';
 /// its descriptor's name (A147): what's left of the window that leads it
 /// and when it resets, as "39% of the week left" or "62% of Auto's month
 /// left", then each other window of its own name, as a model's; not
-/// reported ([notReported]), with why, as "Cursor: not reported · didn't
-/// answer", combined or not; else with its subscriptions combined
+/// reported ([notReported]), with why, as "Antigravity: not reported ·
+/// didn't answer", combined or not; else with its subscriptions combined
 /// ([combines]), as [combinedTip] says it. [read] is the bar's reading of
 /// [vendor], when it has it, which its figures show ([barReadingOf]): the
 /// tip reads the same, folded once.
@@ -1268,7 +1268,7 @@ String? tileFact(Machine machine, MachineTile tile) => switch (tile) {
 /// How long from [now] until [resetsAt], as Orca shows it: 2d 18h, then
 /// 2h 10m, then 45m, in whole minutes, rounded up; or its day, as "Dec 1",
 /// once it's more than a week away, as a month's pool's is (design page
-/// 28's Cursor); none without a reset, or once it has come.
+/// 28's); none without a reset, or once it has come.
 String? resetLabel(DateTime? resetsAt, DateTime now) {
   final minutes = _minutesTo(resetsAt, now);
   if (minutes == null) return null;

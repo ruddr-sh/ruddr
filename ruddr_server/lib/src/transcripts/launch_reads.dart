@@ -240,8 +240,7 @@ Future<T> readApart<T>(FutureOr<T> Function() read) async {
 
 /// The commands an agent left running in the background, for an agent
 /// whose transcript doesn't say which of its shell's calls went on past
-/// their turn: none, read from no line (S187, S259), Cursor's and
-/// Antigravity's.
+/// their turn: none, read from no line (S259), Antigravity's.
 final class NoBackground extends BackgroundReader {
   NoBackground(String path) : super(path, _NoCommands());
 }

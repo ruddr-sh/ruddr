@@ -129,8 +129,8 @@ abstract base class AgentProgram {
   );
 
   /// The word its command line names the session it resumes after, as
-  /// [launchArgv] writes it: Claude's and Cursor's `--resume`, Codex's
-  /// `resume`, Antigravity's `--conversation`.
+  /// [launchArgv] writes it: Claude's `--resume`, Codex's `resume`,
+  /// Antigravity's `--conversation`.
   String get resumeWord;
 
   /// The session a launch resumed, as [argv], its command line as hc keeps
@@ -149,16 +149,6 @@ abstract base class AgentProgram {
   /// [log] what it wrote or couldn't: Codex's rule that lets a member run
   /// its `ruddr unit` verbs and its sends with no approval (S107, L161).
   Future<void> prepareHome(String home, void Function(String line) log) async {}
-
-  /// Prepares its [home] before each launch of it, a new chat, a resume, a
-  /// relaunch or a fresh start alike, logging to [log] what it wrote or
-  /// couldn't, and never failing the launch: what your own files there
-  /// hold can change between two launches, as Cursor's `hooks.json`,
-  /// which Orca and your status line write too (L242).
-  Future<void> prepareLaunch(
-    String home,
-    void Function(String line) log,
-  ) async {}
 
   /// What [role]'s agents leave out on it (S121, S124).
   LeftOut leftOutOf(AgentRole role);
@@ -183,20 +173,12 @@ abstract base class AgentProgram {
 
   /// Whether its role's body reaches it as text typed into its session,
   /// its first message, and again after each summary, its own or Ruddr's
-  /// (other-agents/p8 B), as Cursor's, which takes no instructions of its
-  /// own at launch; Claude's and Codex's launches give it them.
+  /// (other-agents/p8 B), as Antigravity's, which takes no instructions of
+  /// its own at launch (S259); Claude's and Codex's launches give it them.
   bool get takesRoleAsText => false;
 
-  /// Whether its hooks label its terminal summarized as its session is
-  /// (LaunchRecipe.summarizedLabel), as Cursor's `preCompact` does; else,
-  /// for an agent that takes its role as text ([takesRoleAsText]), the
-  /// server labels it from its transcript's compaction line, as
-  /// Antigravity's, which runs no hook (S259): one writer each, so its
-  /// role goes again once.
-  bool get hookTellsSummary => false;
-
   /// Whether its transcript ends every call it starts, with the call's
-  /// result or its turn's end, as Claude's, Codex's and Cursor's do; not
+  /// result or its turn's end, as Claude's and Codex's do; not
   /// Antigravity's, which writes neither for a call you deny on its dialog
   /// (S259, round 2): at its rest, its chat's row runs none of its calls
   /// (ChatList).
@@ -312,7 +294,7 @@ abstract base class AgentProgram {
   /// Whether a permission it's blocked on comes to you as Allow?'s card:
   /// its hook's ask, which holds it until you answer (S31), as Claude's
   /// does, or its own dialog's, answered by its keys ([dialogAnswer]), as
-  /// Cursor's (other-agents/p12 A); else a permission it's blocked on is
+  /// Antigravity's (other-agents/p12 A); else a permission it's blocked on is
   /// its screen, forwarded to you, as Codex's, whose hook asks while it
   /// works ([askingState], S189).
   bool get hasAllowHook => false;
@@ -369,9 +351,9 @@ abstract base class AgentProgram {
   List<PickStep> pickSteps(({String model, String effort}) pick);
 
   /// Whether a pick goes in as a relaunch at its rest, its session resumed
-  /// on the pick, rather than typed ([pickSteps]) (S187): Cursor's, whose
-  /// `/model` takes no effort, and whose launch names both. False for
-  /// Claude's and Codex's, which switch in their session.
+  /// on the pick, rather than typed ([pickSteps]) (S259): Antigravity's,
+  /// whose launch names both. False for Claude's and Codex's, which switch
+  /// in their session.
   bool get picksByRelaunch => false;
 
   /// Whether [screen], its own as hc reads it, asks to confirm a switch of
@@ -482,14 +464,14 @@ abstract base class AgentProgram {
   Set<String> get cardCommands => const {};
 
   /// The mark it takes before a skill's name in a message (p3 A): Claude's
-  /// and Cursor's `/`, Codex's `$`.
+  /// and Antigravity's `/`, Codex's `$`.
   String get skillMark => '/';
 
   /// The mark it takes before a command's name, at a message's start.
   String get commandMark => '/';
 
   /// The mark it takes before a file's path, as Claude's `@`; null for a
-  /// path alone, as Codex and Cursor take it.
+  /// path alone, as Codex and Antigravity take it.
   String? get fileMark => null;
 
   /// The skill [name] as a message names it for it.
@@ -543,9 +525,6 @@ enum StepWords {
   /// first note, none from a call it makes after the note, its chat's line
   /// then naming that call (S321), and none once the turn ends.
   progressNotes,
-
-  /// Neither: it has none, and its chat's line shows the call it runs.
-  none,
 }
 
 /// How an agent's input box gives its queued messages back (S57;
