@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:ruddr_server/src/antigravity/antigravity_adapter.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
@@ -25,6 +27,19 @@ void main() {
         if (item.kind == ChatItemKind.toolCall) (item.toolName, item.toolFiles),
     ];
   }
+
+  /// The `Path` each `read_file` call of [recording], agy's kit's, names,
+  /// as agy recorded it (L336): what a re-recording changes with it.
+  List<String> pathsReadIn(String recording) => [
+    for (final line in Kit.named('antigravity').lines(recording))
+      if (jsonDecode(line) case {'tool_calls': final List<Object?> calls})
+        for (final call in calls)
+          if (call case {
+            'name': 'read_file',
+            'args': {'Path': final String path},
+          })
+            path,
+  ];
 
   group(
     'Given S259\'s probe conversation, whose calls read its folder `work` and the image `work/red.png` by their paths, and run commands, a subagent and a workflow,',
@@ -79,10 +94,12 @@ void main() {
   );
 
   test(
-    'Given S259\'s image turn, whose one call reads the image you sent by its path, '
+    'Given S259\'s image turn, whose one call reads the image you sent by the path it records, '
     'when a page reads it, '
     'then its read carries that image\'s path as its file.',
     () async {
+      final recorded = pathsReadIn('transcripts/image.jsonl').single;
+
       final calls = await pagedCalls('transcripts/image.jsonl');
 
       expect(
@@ -91,11 +108,7 @@ void main() {
             if (tool == 'read') files,
         ],
         [
-          [
-            '/home/someone/code/ruddr-s259/.ruddr/scratch/'
-                'tmp-run.NIhgW8/hc.MGKWHG/images/1/'
-                '20261130T104827.040Z-square.png',
-          ],
+          [recorded],
         ],
       );
     },
