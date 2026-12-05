@@ -1631,6 +1631,25 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _foldBesideChat();
   }
 
+  /// What waits on you, asked for as the review opened (A230): the first
+  /// file in the review's order holding a thread that does, at that thread,
+  /// as its row under Waiting on you opens it ([_openWaiting]); else the
+  /// first such thread on no file of the review, as one on the review
+  /// itself, as your pick of it ([_pickThread]). With none, as when its
+  /// agent asked you to check its work, it stays as it opened.
+  void _openFirstWaiting() {
+    final review = ref.read(reviewProvider(widget.page)).value;
+    if (review == null) return;
+    final threads = _threadsIn(review);
+    final waiting = waitingOnYouIn(review, threads);
+    for (final file in review.files) {
+      if (waiting.containsKey(file.path)) return _openWaiting(file.path);
+    }
+    if (threads.where(reviewThreadWaitsOnYou).firstOrNull case final thread?) {
+      _pickThread(thread.key);
+    }
+  }
+
   /// The row standing for the lines of the file at [path] while they're on
   /// their way (S224), where the code shows it.
   CodeFileReading? _readingRowOf(String path) => _rows
@@ -3264,6 +3283,19 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         // place goes where you ask, the card open where it stands or
         // folded as you leave it (review/p5 D).
         if (byPage) _goToShownNote();
+      });
+    }
+    // What waits on you, asked for as the review opened (A230), once the
+    // review and its notes are here: after what the opening lands on, its
+    // callback coming after the one just above, so a file it shows for the
+    // thread is laid out, the place's next pick, before the thread opens.
+    if (ready && place.waiting) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !ref.read(reviewPlaceProvider(widget.page)).waiting) {
+          return;
+        }
+        ref.read(reviewPlaceProvider(widget.page).notifier).tookWaiting();
+        _openFirstWaiting();
       });
     }
     // The lines of the thread open or rested on.

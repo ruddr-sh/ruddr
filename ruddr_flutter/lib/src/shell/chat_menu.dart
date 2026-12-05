@@ -205,14 +205,16 @@ class ChatActions {
   /// asked in, the chat's or Code's: its place there says it's on its way
   /// meanwhile, given the window first when [expand], as the opening's
   /// own request (A132). Its answer lands in that panel, shown or not, as
-  /// wide as it is then, on [unit]'s row when given; one the server refuses
-  /// says why in the menu's toast. Once its panel closed, or a page, a web
+  /// wide as it is then, on [unit]'s row when given, at what waits on you
+  /// while [waiting] (A230); one the server refuses says why in the menu's
+  /// toast. Once its panel closed, or a page, a web
   /// page or another review took its place, or a Back left it, its answer,
   /// a refusal too, lands nowhere.
   void _reviewIn(
     ChatId chat, {
     required bool expand,
     String? unit,
+    bool waiting = false,
     required Future<PageId> Function(Backend backend) open,
     required String doing,
   }) {
@@ -244,6 +246,7 @@ class ChatActions {
       if (unit != null) {
         _ref.read(reviewPlaceProvider(page).notifier).showUnit(unit);
       }
+      if (waiting) _ref.read(reviewPlaceProvider(page).notifier).showWaiting();
     }, doing);
   }
 
@@ -255,10 +258,17 @@ class ChatActions {
   /// in the door, beside the chat, with no [expand] (A156). Its answer
   /// lands in the panel it was asked in, shown or not, unless that panel
   /// closed, or a later row's opening took its place ([_reviewIn]): the
-  /// last one asked for stays, whichever the server answers first.
-  void reviewWork(ChatId chat, {PageId? page, bool expand = true}) => _reviewIn(
+  /// last one asked for stays, whichever the server answers first. One
+  /// that waits on you opens at what does, once it's [waiting] (A230).
+  void reviewWork(
+    ChatId chat, {
+    PageId? page,
+    bool expand = true,
+    bool waiting = false,
+  }) => _reviewIn(
     chat,
     expand: expand,
+    waiting: waiting,
     open: (backend) async => page ?? await backend.openReview(chat),
     doing: "while opening a work's review",
   );

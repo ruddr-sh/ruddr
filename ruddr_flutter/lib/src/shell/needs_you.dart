@@ -1105,12 +1105,12 @@ class _CardReview extends StatelessWidget {
 /// Opens [review], which waits on you, where its chat's Code door holds it
 /// (A156; review.md, *A review that waits on you*): its chat, a member's in
 /// place, then the review beside it, as Review its work in the chat's menu
-/// opens it.
+/// opens it, at what waits on you (A230).
 void openReviewWaiting(WidgetRef ref, AgentPage review) {
   ref.read(openChatIdProvider.notifier).open(review.chat, fromRail: true);
   ref
       .read(chatActionsProvider)
-      .reviewWork(review.chat, page: review.id, expand: false);
+      .reviewWork(review.chat, page: review.id, expand: false, waiting: true);
 }
 
 /// A stop or an Allow? in a chat's card, before its questions: why it

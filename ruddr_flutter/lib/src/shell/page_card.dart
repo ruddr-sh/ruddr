@@ -583,8 +583,14 @@ String? versionSummary(PageEntry entry) {
 
 /// Opens [page] in the side panel at the first of [waiting], its questions
 /// that wait, in page order, else at its list: a page card's Open page, and
-/// the page's line in a chat's row's card (n17).
+/// the page's line in a chat's row's card (n17). A review that waits on
+/// you opens at what waits ([ReviewPlaceNotifier.showWaiting]; A230).
 void openPageAt(WidgetRef ref, AgentPage page, List<Decision> waiting) {
+  if (page.review && page.waitsOnYou != null) {
+    ref.read(sidePanelProvider.notifier).openPage(page.id);
+    ref.read(reviewPlaceProvider(page.id).notifier).showWaiting();
+    return;
+  }
   final first = questionsInPageOrder(
     waiting,
     ref.read(pageReadingProvider(page.id)),

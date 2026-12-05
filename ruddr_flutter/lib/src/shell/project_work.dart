@@ -382,12 +382,15 @@ class ProjectWork extends HookConsumerWidget {
                               key: ValueKey(row.key),
                               row: row,
                               now: now,
+                              // Under Waiting on you, it opens at what
+                              // waits (A230).
                               onTap: () => ref
                                   .read(chatActionsProvider)
                                   .reviewWork(
                                     row.chat,
                                     page: row.page,
                                     expand: chat == null,
+                                    waiting: group == ReviewGroup.waitingOnYou,
                                   ),
                             ),
                       ],

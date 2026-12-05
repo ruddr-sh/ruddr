@@ -605,7 +605,8 @@ bool onTheBar(ReviewShows? shows) =>
 /// pick one ([keyedIn]), what the code shows, null for nothing picked yet
 /// (docked, the list alone), what a lens on the bar took the place of, the
 /// change in front of you, how many times you went to one, each going
-/// there again, and the view's one count ([view]).
+/// there again, the view's one count ([view]), and whether you asked for
+/// what waits on you ([waiting]).
 @immutable
 class ReviewPlace {
   const ReviewPlace({
@@ -615,6 +616,7 @@ class ReviewPlace {
     this.at,
     this.goes = 0,
     this.view = 0,
+    this.waiting = false,
   });
 
   final ReviewKey? key;
@@ -629,6 +631,13 @@ class ReviewPlace {
   /// the code goes on to, applies only while the count it started under
   /// is still this (A136, the owner's ruling on round 3).
   final int view;
+
+  /// Whether you asked for what waits on you as you opened the review
+  /// (A230), which its pane takes once it has read the review and its
+  /// threads: the first thread that waits on you, as its file's row under
+  /// Waiting on you opens it (A215). Any other pick of where you stand
+  /// takes its place.
+  final bool waiting;
 
   ReviewPlace _with({
     ReviewKey? key,
@@ -653,10 +662,11 @@ class ReviewPlace {
       other.before == before &&
       other.at == at &&
       other.goes == goes &&
-      other.view == view;
+      other.view == view &&
+      other.waiting == waiting;
 
   @override
-  int get hashCode => Object.hash(key, shows, before, at, goes, view);
+  int get hashCode => Object.hash(key, shows, before, at, goes, view, waiting);
 
   /// The key [review]'s list stands on: the one you picked, else a team's
   /// Units (S131), another's Files.
@@ -688,7 +698,30 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
     at: place.at,
     goes: place.goes,
     view: state.view + 1,
+    waiting: place.waiting,
   );
+
+  /// Asks for what waits on you (A230), as a review that waits on you
+  /// opens from what says it waits: its pane opens the first thread that
+  /// does once it has read the review and its threads, where you stand
+  /// staying until then.
+  void showWaiting() => _set(_asking(state, waiting: true));
+
+  /// The pane took what [showWaiting] asked for.
+  void tookWaiting() {
+    if (state.waiting) _set(_asking(state, waiting: false));
+  }
+
+  /// [place], asking for what waits on you or not, as [waiting] says.
+  static ReviewPlace _asking(ReviewPlace place, {required bool waiting}) =>
+      ReviewPlace(
+        key: place.key,
+        shows: place.shows,
+        before: place.before,
+        at: place.at,
+        goes: place.goes,
+        waiting: waiting,
+      );
 
   /// The definition's peek opened over the code, closed, or followed a
   /// name or went back in it: what the review shows changed, where you
