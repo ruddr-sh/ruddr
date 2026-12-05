@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.206.0
+<!-- at 7d52b527 -->
+
+- fix: Types your message into Claude without its text-direction marks, such as a left-to-right mark pasted with a file name, which made Claude ignore its Enter; shows it sent once Claude takes it, a Windows line break or an invisible character in it included; and says Not sent of one Claude's box still holds 10 s on, whose Send again presses Enter for it, while a new message of yours comes back to its box with why, as it would join it. <!-- 20261204204557-S335.md -->
+- fix: Brings a message you sent to a paused agent back to your composer when the server refuses it once the agent is up, as Claude's box still holds one of yours that wasn't sent, and says Not sent, with Send again, of one left in that box. <!-- 20261204231932-A228.md -->
+- feat: Says why under a chat's message box, "Not sent: " and the server's reason, when a message you send there comes back refused, until you send again. <!-- 20261204231932-A228.md -->
+- fix: Widens the email field of ruddr.sh's early-access form to the whole width of the hero's column where it stands beside the app, with Get early access under it on the right, so a long address shows whole. <!-- 20261205023203-C14.md -->
+- fix: Says under ruddr.sh's plans that the 7-day trial becomes available once Ruddr is released, with no heading promising seven days free, and Sold by Paddle on a line of its own. <!-- 20261205033821-C15.md -->
+- feat: Keeps each click on ruddr.sh's question after joining, Which agents do you use?, with no Send, and says whether Ruddr runs what you chose. <!-- 20261205040606-C16.md -->
+- fix: Lets go of a message you sent with images once Claude took it, though Claude dropped its blank lines, so it no longer shows as on its way, and clears one already stuck so at the server's next start. <!-- 20261205052718-S340.md -->
+
 ## 0.205.0
 <!-- at 029af532 -->
 
