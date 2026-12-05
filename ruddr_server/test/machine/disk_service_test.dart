@@ -310,6 +310,43 @@ void main() {
   );
 
   group(
+    'Given WSL inside Windows: C: of 1000 GiB with 258 GiB free, 742 GiB used, WSL\'s disk image holding 393 GiB of it and using 295 GiB inside, and no project,',
+    () {
+      late DiskService service;
+
+      setUpAll(() async {
+        service = DiskService(
+          projects: () async => [],
+          dataFolder: '/disk/ruddr',
+          machine: () => machineWith(
+            diskTotal: 1000 * gib,
+            diskFree: 258 * gib,
+            wslDiskHolds: 393 * gib,
+          ),
+          inVm: true,
+          git: ReviewGit(git: '/no/git'),
+          sizeOf: (folder) async => null,
+          diskUsed: () async => 295 * gib,
+        );
+        addTearDown(service.close);
+      });
+
+      test(
+        'when the disk is measured, '
+        'then Windows\' other is 349 GiB, and WSL\'s disk holds 98 GiB free.',
+        () async {
+          final reading = onTheWire(await service.watch().first);
+
+          expect(
+            [reading.windowsOther, reading.wslFree],
+            [349 * gib, 98 * gib],
+          );
+        },
+      );
+    },
+  );
+
+  group(
     'Given a machine of its own whose main disk of 1000 GiB has 800 GiB free, as its head shows it, the project sled holding 30 GiB in its folder, and Ruddr\'s data 1 GiB,',
     () {
       late DiskService service;

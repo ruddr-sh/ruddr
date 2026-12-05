@@ -35,7 +35,8 @@ final class MachineWorld {
   MachineWorld._(this.folder, this.core, this.terminals, this.gateway);
 
   /// Starts the machine. Windows' loop prints [windows], one JSON line
-  /// each, then runs on; with [firstRunEnds], its first run ends at once,
+  /// each, then runs on, printing each line [windowsWrites] gives it after
+  /// them; with [firstRunEnds], its first run ends at once,
   /// printing nothing, to start again [restartAfter] later. With no
   /// [windows] there is no loop, unless [loop] gives it, as the server's
   /// start makes it: its command line, which runs in place of one that
@@ -69,8 +70,9 @@ final class MachineWorld {
   /// [appName], Linux's unless given. Before it starts, an agent
   /// runs in each chat of [agents], its terminal's process the pid given.
   /// The server's own process is [serverPid], and hc tells its core's and
-  /// holders' as [hc]; without them, hc can't be asked. A turn comes each
-  /// [every] while no loop gives lines; with [turnsDriven], only when
+  /// holders' as [hc]; without them, hc can't be asked. hc is asked at
+  /// most each [hcEvery], the service's minute unless given. A turn comes
+  /// each [every] while no loop gives lines; with [turnsDriven], only when
   /// [turn] gives it (S257), so no read lands amid what a test writes.
   /// What the server knows its processes and agents run for is [known],
   /// none when not given. With [watchedBeforeStart], the app watches the
@@ -99,6 +101,7 @@ final class MachineWorld {
     int? serverPid,
     ({int core, List<int> holders})? hc,
     Duration every = const Duration(milliseconds: 50),
+    Duration? hcEvery,
     bool turnsDriven = false,
     AccountReads? accounts,
     Duration accountsEvery = const Duration(hours: 1),
@@ -158,6 +161,7 @@ final class MachineWorld {
     await File(lines).writeAsString(
       [for (final line in windows ?? const []) '${jsonEncode(line)}\n'].join(),
     );
+    await File('$lines.more').writeAsString('');
     final reads = gateway.changes.listen((change) {
       if (change case HcAdded(
         :final terminal,
@@ -184,8 +188,8 @@ final class MachineWorld {
                   '-c',
                   firstRunEnds
                       ? '[ -e "\$0.ran" ] || { : > "\$0.ran"; exit 0; }; '
-                            'cat "\$0"; exec sleep 3600'
-                      : 'cat "\$0"; exec sleep 3600',
+                            'cat "\$0"; exec tail -n +1 -f "\$0.more"'
+                      : 'cat "\$0"; exec tail -n +1 -f "\$0.more"',
                   lines,
                 ])),
       meminfo: world.meminfo,
@@ -228,6 +232,7 @@ final class MachineWorld {
       serverPid: serverPid ?? 0,
       restartAfter: restartAfter,
       every: every,
+      hcEvery: hcEvery,
       known: known,
       now: now,
     );
@@ -346,6 +351,12 @@ final class MachineWorld {
     await untilDone(resynced, 'hc\'s terminals again');
   }
 
+  /// Has Windows' loop print [line] after those it printed, as its next
+  /// turn writes it ([windowsLine]).
+  Future<void> windowsWrites(Map<String, Object?> line) => File(
+    '$folder/windows.jsonl.more',
+  ).writeAsString('${jsonEncode(line)}\n', mode: FileMode.append);
+
   /// What the world's df prints.
   String get _dfOutput => '$folder/df';
 
@@ -463,7 +474,8 @@ String dfOf({required double used}) =>
 
 /// One of the loop's lines: Windows' [cpu], [ramTotal] GiB with [available]
 /// of it, the VM holding [vm] GiB, C:'s [diskTotal] GiB with [diskFree], and
-/// WSL's disk image holding [wslDisk] GiB of it, null for none found. With
+/// WSL's disk image, its path as Windows names it ([windowsNameOf]), null
+/// for none found. With
 /// them, Windows' [cpus] and its [caption], and the app's processes and its
 /// pages' web views, [procs] ([processRow]), read at [ms] of Windows'
 /// steady clock.
@@ -474,7 +486,7 @@ Map<String, Object?> windowsLine({
   required double vm,
   required double diskTotal,
   required double diskFree,
-  double? wslDisk,
+  String? image,
   int? cpus,
   String? caption,
   int? ms,
@@ -486,7 +498,7 @@ Map<String, Object?> windowsLine({
   'vm': (vm * gib).round(),
   'diskTotal': (diskTotal * gib).round(),
   'diskFree': (diskFree * gib).round(),
-  'wslDisk': wslDisk == null ? null : (wslDisk * gib).round(),
+  'image': image,
   'cpus': ?cpus,
   'os': ?caption,
   'ms': ?ms,
@@ -577,6 +589,43 @@ Map<String, Object?> limitsLabelOf(
 
 /// Whether Windows' PowerShell is here, to run the loop's pieces in.
 bool get windowsPowerShell => File(MachineService.powershell).existsSync();
+
+/// Whether WSL's `wslpath` is here, to name a file as Windows does.
+bool get wslPaths {
+  try {
+    return Process.runSync('wslpath', ['-w', '/']).exitCode == 0;
+  } on ProcessException {
+    return false;
+  }
+}
+
+/// [path] as Windows names it, `wslpath -w`'s, such as
+/// `\\wsl.localhost\<distro>\tmp\ext4.vhdx` for one in `/tmp`.
+Future<String> windowsNameOf(String path) async {
+  final named = await Process.run('wslpath', ['-w', path]);
+  if (named.exitCode != 0) throw StateError('${named.stderr}');
+  return '${named.stdout}'.trim();
+}
+
+/// A block of the disk the tests' files are on, as a file's are held.
+const block = 4 * 1024;
+
+/// Makes [path] a sparse file [length] bytes long holding [blocks]
+/// [block]s, written at its start, as a trimmed disk image is: what it
+/// held before is let go.
+Future<void> sparseFile(
+  String path, {
+  required int length,
+  required int blocks,
+}) async {
+  final file = await File(path).open(mode: FileMode.write);
+  try {
+    await file.writeFrom(List.filled(blocks * block, 1));
+    await file.truncate(length);
+  } finally {
+    await file.close();
+  }
+}
 
 /// Puts a stand-in for Windows' PowerShell where WSL puts Windows' drive C:
 /// at [drive] ([WslDistro.powershellOn]): a shell script running [script]

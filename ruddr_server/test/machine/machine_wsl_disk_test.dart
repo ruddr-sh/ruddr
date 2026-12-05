@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,15 +10,184 @@ import '../hc/support/waits.dart';
 import 'support/machine_world.dart';
 
 /// WSL's disk in the Machine panel (S65; shell.md, Only the main disk):
-/// what its image holds of C:, with each of the PowerShell loop's lines,
-/// and what its disk uses inside, df's Used for `/`, read at most once a
-/// minute, its last reading sent with each line. A source missing leaves
-/// its figure null. The loop finds the image from the distro's name, as
-/// the server's start found it (S141; wsl_distro_test.dart).
+/// what its image holds of C:, the blocks its file takes there, never its
+/// length (S332), read with each of the PowerShell loop's lines, and what
+/// its disk uses inside, df's Used for `/`, read at most once a minute,
+/// its last reading sent with each line. A source missing leaves its
+/// figure null. The loop finds the image from the distro's name, as the
+/// server's start found it (S141; wsl_distro_test.dart), and names it as
+/// Windows does; the server reaches it through WSL's mount of its drive.
 void main() {
   group(
-    'Given Windows\' loop reading WSL\'s disk image at 486 GiB of C:\'s 930, '
+    'Given Windows\' loop naming WSL\'s disk image, a sparse file 506 GiB long holding 393 blocks, '
     'and df reading 346 GiB used on WSL\'s /,',
+    () {
+      late String image;
+      late MachineWorld world;
+
+      setUp(() async {
+        final folder = await Directory.systemTemp.createTemp('machine-image.');
+        addTearDown(() => folder.delete(recursive: true));
+        image = '${folder.path}/ext4.vhdx';
+        await sparseFile(image, length: 506 * gib, blocks: 393);
+        world = await MachineWorld.start(
+          windows: [
+            windowsLine(
+              cpu: 20,
+              ramTotal: 80,
+              available: 27,
+              vm: 22,
+              diskTotal: 930,
+              diskFree: 105,
+              image: await windowsNameOf(image),
+            ),
+          ],
+          meminfo: meminfoOf(total: 60, available: 47),
+          df: dfOf(used: 346),
+        );
+      });
+
+      test(
+        'when the app watches the machine, '
+        'then it gets the 393 blocks the image holds, not its length, and the 346 GiB it uses inside.',
+        () async {
+          final events = world.watching();
+          await until(() => events.lastOrNull?.machine?.cpu != null);
+
+          final machine = events.last.machine!;
+          expect(
+            [machine.wslDiskHolds, machine.wslDiskUses],
+            [393 * block, 346 * gib],
+          );
+        },
+      );
+
+      test(
+        'when a trim leaves the image holding 100 blocks, its length kept, '
+        'and the loop writes its next line, at 30% CPU, '
+        'then the app gets the 100 blocks it holds now.',
+        () async {
+          final events = world.watching();
+          await until(() => events.lastOrNull?.machine?.cpu == 20);
+          await sparseFile(image, length: 506 * gib, blocks: 100);
+          await world.windowsWrites(
+            windowsLine(
+              cpu: 30,
+              ramTotal: 80,
+              available: 27,
+              vm: 22,
+              diskTotal: 930,
+              diskFree: 105,
+              image: await windowsNameOf(image),
+            ),
+          );
+          await until(() => events.last.machine?.cpu == 30);
+
+          expect(events.last.machine!.wslDiskHolds, 100 * block);
+        },
+      );
+    },
+    skip: wslPaths ? false : 'no wslpath here',
+  );
+
+  group(
+    'Given Windows\' loop naming WSL\'s disk image, a sparse file 506 GiB long holding 393 blocks, at 105 GiB free on C:, '
+    'and hc asked at each reading,',
+    () {
+      late String image;
+      late MachineWorld world;
+      late List<MachineEvent> events;
+      // Completed by the server's next look at its clock, as it reads the
+      // loop's next line, once a test sets it.
+      Completer<void>? lineRead;
+
+      setUp(() async {
+        final folder = await Directory.systemTemp.createTemp('machine-image.');
+        addTearDown(() => folder.delete(recursive: true));
+        image = '${folder.path}/ext4.vhdx';
+        await sparseFile(image, length: 506 * gib, blocks: 393);
+        world = await MachineWorld.start(
+          windows: [
+            windowsLine(
+              cpu: 20,
+              ramTotal: 80,
+              available: 27,
+              vm: 22,
+              diskTotal: 930,
+              diskFree: 105,
+              image: await windowsNameOf(image),
+            ),
+          ],
+          meminfo: meminfoOf(total: 60, available: 47),
+          hcEvery: Duration.zero,
+          now: () {
+            lineRead?.complete();
+            lineRead = null;
+            return DateTime.now();
+          },
+        );
+        events = world.watching();
+        await until(() => events.lastOrNull?.machine?.cpu == 20);
+      });
+
+      test(
+        'when a reading the server begins waits on hc, a trim leaves the image holding 100 blocks, '
+        'and the loop writes its next line meanwhile, at 106 GiB free, '
+        'then each reading at 106 GiB free holds the 100 blocks.',
+        () async {
+          final asked = Completer<void>();
+          final answered = Completer<Object?>();
+          addTearDown(() {
+            if (!answered.isCompleted) answered.complete({'pid': 1});
+          });
+          final answer = world.core.onCall;
+          world.core.onCall = (method, params) {
+            if (method != 'server.status' || asked.isCompleted) {
+              return answer(method, params);
+            }
+            asked.complete();
+            return answered.future;
+          };
+          world.machine.coreAsked(true);
+          await untilDone(asked.future, 'the reading to ask hc');
+          await sparseFile(image, length: 506 * gib, blocks: 100);
+          final read = lineRead = Completer<void>();
+          await world.windowsWrites(
+            windowsLine(
+              cpu: 30,
+              ramTotal: 80,
+              available: 27,
+              vm: 22,
+              diskTotal: 930,
+              diskFree: 106,
+              image: await windowsNameOf(image),
+            ),
+          );
+          await untilDone(read.future, 'the server to read the next line');
+          answered.complete({'pid': 1});
+          await until(
+            () => events.any(
+              (event) => event.machine?.wslDiskHolds == 100 * block,
+            ),
+          );
+
+          expect(
+            [
+              for (final event in events)
+                if (event.machine?.diskFree == 106 * gib)
+                  event.machine!.wslDiskHolds,
+            ],
+            everyElement(100 * block),
+          );
+        },
+      );
+    },
+    skip: wslPaths ? false : 'no wslpath here',
+  );
+
+  group(
+    'Given Windows\' loop naming WSL\'s disk image at "C:\\scratch-s332-never-created\\ext4.vhdx", where no file is, '
+    'and C: of 930 GiB with 105 GiB free,',
     () {
       late MachineWorld world;
 
@@ -31,33 +201,33 @@ void main() {
               vm: 22,
               diskTotal: 930,
               diskFree: 105,
-              wslDisk: 486,
+              image: r'C:\scratch-s332-never-created\ext4.vhdx',
             ),
           ],
           meminfo: meminfoOf(total: 60, available: 47),
-          df: dfOf(used: 346),
         );
       });
 
       test(
         'when the app watches the machine, '
-        'then it gets the 486 GiB the image holds and the 346 GiB it uses inside.',
+        'then it gets no figure for what the image holds, and C:\'s 105 GiB free.',
         () async {
           final events = world.watching();
           await until(() => events.lastOrNull?.machine?.cpu != null);
 
           final machine = events.last.machine!;
           expect(
-            [machine.wslDiskHolds, machine.wslDiskUses],
-            [486 * gib, 346 * gib],
+            [machine.wslDiskHolds, machine.diskFree],
+            [null, 105 * gib],
           );
         },
       );
     },
+    skip: wslPaths ? false : 'no wslpath here',
   );
 
   group(
-    'Given Windows\' loop writing no size for WSL\'s disk image, '
+    'Given Windows\' loop naming no WSL disk image, '
     'and no df to run,',
     () {
       late MachineWorld world;
@@ -163,8 +333,8 @@ void main() {
       });
 
       test(
-        'when the registry names "Probe"\'s base path "\\\\?\\C:\\scratch-s65-never-created", which holds no image, and the line is written, '
-        'then it is whole, with no size for the image and the readings as they are.',
+        'when the registry names "Probe"\'s base path "\\\\?\\C:\\scratch-s65-never-created", and the line is written, '
+        'then it is whole, naming the image "C:\\scratch-s65-never-created\\ext4.vhdx" with its "\\\\?\\" dropped, and the readings as they are.',
         () async {
           final line = await powershellWrites(
             readings +
@@ -183,7 +353,7 @@ void main() {
             'vm': 22,
             'diskTotal': 930,
             'diskFree': 105,
-            'wslDisk': null,
+            'image': r'C:\scratch-s65-never-created\ext4.vhdx',
             'cpus': 8,
             'os': 'Microsoft Windows 11 Pro',
             'ms': 1000,
@@ -194,7 +364,7 @@ void main() {
 
       test(
         'when the registry can\'t be read and the line is written, '
-        'then it is whole, with no size for the image and the readings as they are.',
+        'then it is whole, naming no image, and the readings as they are.',
         () async {
           final line = await powershellWrites(
             readings +
@@ -210,39 +380,12 @@ void main() {
             'vm': 22,
             'diskTotal': 930,
             'diskFree': 105,
-            'wslDisk': null,
+            'image': null,
             'cpus': 8,
             'os': 'Microsoft Windows 11 Pro',
             'ms': 1000,
             'procs': null,
           });
-        },
-      );
-
-      test(
-        'when the registry names "Probe"\'s base path, with "\\\\?\\" before it, as a folder holding a 4096-byte ext4.vhdx, and the line is written, '
-        'then its size for the image is 4096.',
-        () async {
-          final folder = await Directory.systemTemp.createTemp('image.');
-          addTearDown(() => folder.delete(recursive: true));
-          await File(
-            '${folder.path}/ext4.vhdx',
-          ).writeAsBytes(List.filled(4096, 0));
-          final windowsFolder =
-              '${(await Process.run('wslpath', ['-w', folder.path])).stdout}'
-                  .trim();
-
-          final line = await powershellWrites(
-            readings +
-                registryHolding(
-                  name: 'Probe',
-                  basePath: '\\\\?\\$windowsFolder',
-                ) +
-                MachineService.imageLookup +
-                MachineService.lineWriter,
-          );
-
-          expect((jsonDecode(line) as Map)['wslDisk'], 4096);
         },
       );
     },

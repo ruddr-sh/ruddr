@@ -158,8 +158,9 @@ abstract class Machine
   String? diskName;
 
   /// What WSL's disk image (its distro's `ext4.vhdx`) holds of C:: the
-  /// file's size, in bytes (S65). Freeing space inside never shrinks it;
-  /// only compacting it from Windows does.
+  /// blocks its file takes there, in bytes (S65), never its length (S332).
+  /// Freeing space inside frees none of them until a trim does, on an
+  /// image set sparse, or compacting it from Windows does.
   int? wslDiskHolds;
 
   /// What WSL's disk uses inside: df's Used for `/`, in bytes, read at

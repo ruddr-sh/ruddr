@@ -68,8 +68,9 @@ typedef PartsMeasurer =
 ///   each folder's count.
 /// - **Ruddr:** its own data folder.
 /// - **The rest:** where WSL runs inside Windows, what WSL uses inside its
-///   disk less the projects and Ruddr, C:'s used space less WSL's image,
-///   and what the image holds beyond what WSL uses; on a machine of its
+///   disk less the projects and Ruddr, C:'s used space less what WSL's
+///   image holds of it, the blocks its file takes (S332), and what the
+///   image holds beyond what WSL uses; on a machine of its
 ///   own, what its main disk holds, its size less its free space as the
 ///   machine's head shows them, less the projects and Ruddr: on a Mac,
 ///   what the System volume and the others sharing the data volume's

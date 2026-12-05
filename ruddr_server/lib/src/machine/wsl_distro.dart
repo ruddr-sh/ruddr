@@ -28,13 +28,24 @@ abstract final class WslDistro {
   /// gives it, its trailing slash left out. Null where it can't tell, as
   /// outside WSL.
   static Future<String?> drive() async {
+    final path = await pathOf(r'C:\');
+    if (path == null) return null;
+    return path.length > 1 && path.endsWith('/')
+        ? path.substring(0, path.length - 1)
+        : path;
+  }
+
+  /// [windows], a path as Windows names it, as WSL reaches it, `wslpath
+  /// -u`'s: `/mnt/c/Users` for `C:\Users`, `/tmp` for
+  /// `\\wsl.localhost\<distro>\tmp`. Null where it can't turn it, as on a
+  /// drive WSL doesn't mount, or outside WSL. Lifted from [localAppData]
+  /// (S332), for [drive] and the machine's reading of what WSL's disk
+  /// image holds.
+  static Future<String?> pathOf(String windows) async {
     try {
-      final named = await Process.run('wslpath', ['-u', r'C:\']);
-      final path = '${named.stdout}'.trim();
-      if (named.exitCode != 0 || !path.startsWith('/')) return null;
-      return path.length > 1 && path.endsWith('/')
-          ? path.substring(0, path.length - 1)
-          : path;
+      final turned = await Process.run('wslpath', ['-u', windows]);
+      final path = '${turned.stdout}'.trim();
+      return turned.exitCode == 0 && path.startsWith('/') ? path : null;
     } on ProcessException {
       return null;
     }
@@ -43,7 +54,7 @@ abstract final class WslDistro {
   /// Windows' `%LOCALAPPDATA%`, the folder the app keeps its own settings
   /// in (window.json, rail.json), as WSL reaches it
   /// (`/mnt/c/Users/<you>/AppData/Local`): asked of Windows' [powershell],
-  /// in UTF-8, and turned into WSL's path by `wslpath`. Null where either
+  /// in UTF-8, and turned into WSL's path ([pathOf]). Null where either
   /// fails, as with no Windows beside the server.
   static Future<String?> localAppData() async {
     if (!File(powershell).existsSync()) return null;
@@ -63,9 +74,7 @@ abstract final class WslDistro {
       );
       final windows = '${asked.stdout}'.trim();
       if (asked.exitCode != 0 || windows.isEmpty) return null;
-      final turned = await Process.run('wslpath', ['-u', windows]);
-      final path = '${turned.stdout}'.trim();
-      return turned.exitCode == 0 && path.startsWith('/') ? path : null;
+      return pathOf(windows);
     } on ProcessException {
       return null;
     }

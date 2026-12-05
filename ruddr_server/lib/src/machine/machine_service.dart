@@ -279,12 +279,13 @@ final class MachineService implements SubscriptionRoom {
   /// busy time, as Process Explorer shows it (% Processor Time, at most
   /// 100, L107; Task Manager's % Processor Utility weights it by the
   /// cores' clock over their base), its RAM and what is available of it,
-  /// WSL's VM's working set, C:'s size and free space, and the size of
-  /// WSL's disk image, every 5 s, as one JSON line
+  /// WSL's VM's working set, C:'s size and free space, and WSL's disk
+  /// image as Windows names it, every 5 s, as one JSON line
   /// ([lineWriter]), with Windows' CPUs and name, and the app's processes
   /// and its pages' web views ([processReader]). Its counters are made
   /// once, and the image found once ([imageLookup]), so a line costs
-  /// little. A write that fails, as once the server is gone, ends it.
+  /// little; the server reads what the image holds (S332). A write that
+  /// fails, as once the server is gone, ends it.
   /// An error ends it ([counters]' `Stop`), and [errorTrap] writes its
   /// words.
   static const script =
@@ -404,7 +405,8 @@ $held = if ($vm) { $vm.WorkingSet64 } else { 0 }
   /// The loop's lookup of WSL's disk image, once, for the distro named
   /// `$distro`: `$image`, `ext4.vhdx` in the `BasePath` of its entry under
   /// Lxss, its `\\?\` dropped; `$null` for no `$distro`, no such entry, or
-  /// a registry that fails.
+  /// a registry that fails. With it `$imageName`, the image's path as JSON,
+  /// `null` for none, as each line names it (S332).
   static const imageLookup = r'''
 $image = $null
 if ($distro) {
@@ -417,30 +419,26 @@ if ($distro) {
     }
   } catch { $image = $null }
 }
+$imageName = 'null'
+if ($image) { $imageName = ConvertTo-Json -Compress -InputObject ([string]$image) }
 ''';
 
   /// The loop's one line, to `$out`, from its counters `$cpu` and
-  /// `$available`, `$total`, the VM's `$held`, C:'s `$c` and the image
-  /// [imageLookup] found: WSL's disk image's length as `wslDisk`, `null`
-  /// for none, or one whose length isn't read, the rest whole. A file that
-  /// isn't there reads no length, as PowerShell gives `$null` for a
-  /// property that throws. Then Windows' `$cpus` and `$caption`, and
-  /// [processReader]'s `$ms` and `$procs`.
+  /// `$available`, `$total`, the VM's `$held`, C:'s `$c`, and the image
+  /// [imageLookup] found, named as Windows names it as `image`, `null` for
+  /// none. Then Windows' `$cpus` and `$caption`, and [processReader]'s
+  /// `$ms` and `$procs`. What the image holds of C: is the server's to
+  /// read, by its blocks (S332): a trimmed image is a sparse file that
+  /// keeps its length, and Windows' PowerShell reads a file's length alone
+  /// with nothing compiled for it.
   static const lineWriter = r'''
-$disk = 'null'
-if ($image) {
-  try {
-    $length = [System.IO.FileInfo]::new($image).Length
-    if ($length -is [long]) { $disk = [string]$length }
-  } catch { $disk = 'null' }
-}
 $out.WriteLine('{"cpu":' + [math]::Round([math]::Min(100, $cpu.NextValue()), 1) +
   ',"memTotal":' + $total +
   ',"memAvailable":' + [uint64]$available.NextValue() +
   ',"vm":' + $held +
   ',"diskTotal":' + $c.TotalSize +
   ',"diskFree":' + $c.AvailableFreeSpace +
-  ',"wslDisk":' + $disk +
+  ',"image":' + $imageName +
   ',"cpus":' + $cpus +
   ',"os":' + $caption +
   ',"ms":' + $ms +
@@ -1116,8 +1114,12 @@ $out.Flush()
     }
     await _readHc();
     await _readFiles();
-    if (_closed) return;
     final windows = inVm ? (line ?? _windows) : null;
+    // What the image holds, for the very line whose figures this reading
+    // takes, so C:'s free space and the image's never come from two lines
+    // (S332).
+    await _readImage(windows);
+    if (_closed) return;
     final now = _now().toUtc();
     final (memoryTotal, memoryAvailable) = (
       reading?.memoryTotal,
@@ -1176,7 +1178,7 @@ $out.Flush()
       diskName: inVm
           ? (windows == null ? null : 'C:')
           : (_mainDisk == null ? null : diskName),
-      wslDiskHolds: windows?.wslDisk,
+      wslDiskHolds: windows == null ? null : _imageHolds,
       wslDiskUses: inVm ? _diskUsed : null,
       remaining: [
         for (final AgentProgram(:kind) in agentPrograms)
@@ -1660,6 +1662,47 @@ $out.Flush()
   /// reading that failed.
   MainDisk? _mainDisk;
 
+  /// What WSL's disk image holds of the drive it's on, as the loop's line
+  /// [_imageLine] named it; null for none named, or one that couldn't be
+  /// read.
+  int? _imageHolds;
+
+  /// The loop's line [_imageHolds] was read for.
+  _Windows? _imageLine;
+
+  /// Reads what WSL's disk image holds once for each of the loop's lines,
+  /// [windows], by the first reading of the machine that takes that line's
+  /// figures, after the rest it reads, so each reading with a line's
+  /// figures holds that line's image too.
+  Future<void> _readImage(_Windows? windows) async {
+    if (windows == null || identical(windows, _imageLine)) return;
+    _imageLine = windows;
+    _imageHolds = await _heldBy(windows.image);
+  }
+
+  /// The image last read, its path as Windows names it and as WSL reaches
+  /// it, so a name is turned once.
+  ({String windows, String path})? _image;
+
+  /// What the file Windows names [image] holds on its drive (S332): the
+  /// blocks it takes, as [Du] measures a file, through WSL's mount of that
+  /// drive ([WslDistro.pathOf]). A trimmed image is a sparse file, whose
+  /// length stays what it grew to while the trim frees its blocks, so its
+  /// blocks are what it holds. Null for no [image], one WSL can't reach,
+  /// or one `du` can't read.
+  Future<int?> _heldBy(String? image) async {
+    if (image == null) return null;
+    final known = _image;
+    final path = known != null && known.windows == image
+        ? known.path
+        : await WslDistro.pathOf(image);
+    if (path == null) return null;
+    _image = (windows: image, path: path);
+    return _du.sizeOf(path);
+  }
+
+  static final _du = Du();
+
   /// Reads [mainDisk] again once [diskEvery] passed since its last
   /// reading.
   Future<void> _readMainDisk() async {
@@ -1741,7 +1784,7 @@ final class _Windows {
     required this.vm,
     required this.diskTotal,
     required this.diskFree,
-    required this.wslDisk,
+    required this.image,
     required this.cpus,
     required this.os,
     required this.holders,
@@ -1755,8 +1798,9 @@ final class _Windows {
   final int diskTotal;
   final int diskFree;
 
-  /// WSL's disk image's size; null for an image not found or not read.
-  final int? wslDisk;
+  /// WSL's disk image, its path as Windows names it, such as
+  /// `C:\WSL\Ubuntu\ext4.vhdx`; null for none found.
+  final String? image;
 
   /// Windows' logical CPUs.
   final int? cpus;
@@ -1797,7 +1841,10 @@ final class _Windows {
       vm: whole('vm') ?? 0,
       diskTotal: diskTotal,
       diskFree: diskFree,
-      wslDisk: whole('wslDisk'),
+      image: switch (json['image']) {
+        final String path when path.isNotEmpty => path,
+        _ => null,
+      },
       cpus: whole('cpus'),
       os: windowsName(json['os']),
       holders: _holdersOf(json['procs'], whole('ms')),
