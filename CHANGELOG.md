@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.208.0
+<!-- at 09fc2037 -->
+
+- feat: Names a page once in its bar, its title then its version, with the chat that holds it and its file in the title's tip, a file of the project keeping its path after its title and a narrow panel cutting the title rather than the version. <!-- 20261205022309-A229.md -->
+- feat: Names no chat, and no file in `.ruddr/pages/`, under a page's title on the phone, where a file of the project shows its path before the version, and no chat in a review's bar. <!-- 20261205022309-A229.md -->
+- feat: Folds a page's tools to their icons, then into ⋯ in the order Note, Send notes, Seen, the notes' switch and Threads, in a panel too narrow for them beside the page's version. <!-- 20261205022309-A229.md -->
+
 ## 0.207.0
 <!-- at 3fe8e6cd -->
 
