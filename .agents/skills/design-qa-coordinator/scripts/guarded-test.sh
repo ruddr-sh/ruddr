@@ -5,7 +5,7 @@
 # bash it ships, 3.2: free memory as Activity Monitor counts it (vm_stat, hw.memsize), idle CPUs from iostat, the load
 # from sysctl, flock and setsid through perl. With no cgroup there, the run is niced to 10, its memory is what its
 # process group holds (ps), and it is killed once that passes its cap, as well as when free memory falls under
-# MIN_AVAILABLE_MB, so the Mac's own use comes first; its CPU cap is noted, never enforced; the disk image rule is WSL's.
+# MIN_AVAILABLE_MB, so the Mac's own use comes first; its CPU cap is noted, never enforced; the drive floor is WSL's.
 # Everything else, its settings, profiles, history, ledger, summary and digest, is the same on both.
 # Usage: guarded-test.sh <log-file> <command...>
 # Env: GUARD_PROFILE (default suite) - the run's hard caps, a cgroup with no swap:
@@ -28,8 +28,9 @@
 #        (2026-11-23: three test/chats waits ran out at a load of 15 to 25 in two land checks, each passing alone).
 #      GUARD_STATE (default /tmp/guarded-test-<uid>) - the ledger of the guarded runs going on the machine and the
 #        history of their memory and disk peaks, shared by every guarded run of this user.
-#      GUARD_IMAGE (default ~/.config/guarded-test/image) - a file whose one line, `<max bytes> <path>`, names the disk
-#        image the disk lives in, such as WSL's ext4.vhdx, and the size it must never pass.
+#      GUARD_DRIVE (default ~/.config/guarded-test/drive) - a file whose one line, `<min free bytes> <path>`, names a
+#        path on the drive that holds the disk, such as /mnt/c for WSL's ext4.vhdx on C:, and the free space that drive
+#        must keep (the owner, disk/p4, 2026-12-04: "Change the cap to space available on C instead of WSL size").
 # A run starts on the machine's resources alone:
 #   memory - it expects the highest peak its profile and command reached in their last five runs, and a quarter more,
 #     or its cap while it has no history. It starts when MemAvailable covers that, what the runs already going may
@@ -41,8 +42,8 @@
 #     grew. It expects the highest its profile and command took in their last five runs, and a quarter more, or its
 #     profile's default while it has no history: 4G for small and server, 16G for suite. It starts when the room on the
 #     disk of its working directory covers that, what the runs going may still write (their expected disk less what
-#     they took so far) and MIN_DISK_MB. The room is the disk's free space and, with GUARD_IMAGE, at most the image's
-#     max less the disk's used space. While the image is past its max, no run starts and every run is killed.
+#     they took so far) and MIN_DISK_MB. The room is the disk's free space and, with GUARD_DRIVE, at most the drive's
+#     free space over its floor. While the drive is under its floor, no run starts and every run is killed.
 # Flutter keeps one incremental test cache file, about the size of the app's dill, per set of dart-defines under
 # build/test_cache/build and never deletes one; each run rewrites the one of its own defines. A deleted one costs the
 # next run with those defines one full compile.
@@ -77,7 +78,7 @@ cache_days=${GUARD_CACHE_DAYS:-3}
 top=$(git rev-parse --show-toplevel 2>/dev/null)
 tmp_root=${GUARD_TMP_ROOT:-${default_tmp_root:-${top:-$PWD}/.ruddr/scratch}}
 state=${GUARD_STATE:-/tmp/guarded-test-$(id -u)}
-image_config=${GUARD_IMAGE:-$HOME/.config/guarded-test/image}
+drive_config=${GUARD_DRIVE:-$HOME/.config/guarded-test/drive}
 lease_seconds=60
 ramp_seconds=30
 cpu_cap=$cpus
@@ -103,22 +104,22 @@ if ! [[ $sample =~ ^[1-9][0-9]*$ && $cache_days =~ ^[1-9][0-9]*$ ]]; then
   echo "GUARD: SAMPLE_SECONDS and GUARD_CACHE_DAYS must be whole numbers from 1, got '${sample}' and '${cache_days}'" >&2
   exit 2
 fi
-image_max=0; image_path=""
-if [[ -r $image_config ]]; then
-  read -r image_max image_path < "$image_config"
-  if ! [[ $image_max =~ ^[1-9][0-9]*$ && -n $image_path ]]; then
-    echo "GUARD: ${image_config} needs one line, <max bytes> <path>" >&2
+drive_floor=0; drive_path=""
+if [[ -r $drive_config ]]; then
+  read -r drive_floor drive_path < "$drive_config"
+  if ! [[ $drive_floor =~ ^[1-9][0-9]*$ && -n $drive_path ]]; then
+    echo "GUARD: ${drive_config} needs one line, <min free bytes> <path>" >&2
     exit 2
   fi
 fi
 
-# Reads the image's cap again, keeping the last one when the file can't be read: the cap can be raised while a run
-# waits, and the run that then starts is held to the cap it started under.
-image_cap() {
-  local cap_now path_now
-  if [[ -r $image_config ]] && read -r cap_now path_now < "$image_config" \
-    && [[ $cap_now =~ ^[1-9][0-9]*$ && -n $path_now ]]; then
-    image_max=$cap_now; image_path=$path_now
+# Reads the drive's floor again, keeping the last one when the file can't be read: the floor can be lowered while a
+# run waits, and the run that then starts is held to the floor it started under.
+drive_cap() {
+  local floor_now path_now
+  if [[ -r $drive_config ]] && read -r floor_now path_now < "$drive_config" \
+    && [[ $floor_now =~ ^[1-9][0-9]*$ && -n $path_now ]]; then
+    drive_floor=$floor_now; drive_path=$path_now
   fi
 }
 
@@ -360,29 +361,35 @@ expected() {
 expect_mb=$(expected 3 512 "$cap_mb" "$cap_mb")
 expect_disk_mb=$(expected 5 256 0 "$default_disk_mb")
 
-# The disk room of the working directory, in MB: its free space and, with an image, at most the image's max less the
-# disk's used space. A disk df cannot read has room.
+# The disk room of the working directory, in MB: its free space and, with a drive, at most the drive's free space over
+# its floor. A disk df cannot read has room.
 disk_room_mb() {
   local avail="" used=""
   read -r used avail < <(df -Pm -- "$PWD" 2>/dev/null | awk 'NR == 2 {print $3, $4}')
   [[ $used =~ ^[0-9]+$ && $avail =~ ^[0-9]+$ ]] || { echo 999999999; return; }
-  if [[ -n $image_path ]] && (( image_max / 1048576 - used < avail )); then
-    avail=$(( image_max / 1048576 - used ))
+  local free
+  if [[ -n $drive_path ]] && free=$(drive_free) && (( (free - drive_floor) / 1048576 < avail )); then
+    avail=$(( (free - drive_floor) / 1048576 ))
   fi
   echo "$avail"
 }
 
-# The disk image's size in bytes; fails without an image or when it cannot be read.
-image_size() { [[ -n $image_path ]] && stat -c %s -- "$image_path" 2>/dev/null; }
+# The drive's free space in bytes; fails without a drive or when df cannot read it.
+drive_free() {
+  [[ -n $drive_path ]] || return 1
+  local free
+  free=$(df -PB1 -- "$drive_path" 2>/dev/null | awk 'NR == 2 {print $4}')
+  [[ $free =~ ^[0-9]+$ ]] && echo "$free"
+}
 
-# Why no run may start or go on for the disk image, or nothing.
-image_over() {
-  [[ -n $image_path ]] || return 0
-  local size
-  if ! size=$(image_size); then
-    echo "cannot read the disk image ${image_path}"
-  elif (( size > image_max )); then
-    echo "the disk image ${image_path} is ${size} bytes, past its ${image_max} max"
+# Why no run may start or go on for the drive, or nothing.
+drive_short() {
+  [[ -n $drive_path ]] || return 0
+  local free
+  if ! free=$(drive_free); then
+    echo "cannot read the drive of ${drive_path}"
+  elif (( free < drive_floor )); then
+    echo "the drive of ${drive_path} has ${free} bytes free, under its ${drive_floor} floor"
   fi
 }
 
@@ -471,9 +478,9 @@ ledger() {
       done
       avail=$(available_mb)
       free=$(( $2 - ramping * 100 ))
-      image_cap
+      drive_cap
       room=$(disk_room_mb)
-      over=$(image_over)
+      over=$(drive_short)
       if (( avail < expect_mb + growth + min_mb || free < min_cpus * 100 \
         || room < expect_disk_mb + writing + min_disk_mb )) || [[ -n $over ]]; then
         echo "needs ${expect_mb} MB with ${avail} MB free, the runs going may grow ${growth} MB and ${min_mb} MB stay free; needs ${min_cpus} of ${cpus} CPUs with $(( $2 / 100 )) idle, ${ramping} starting; needs ${expect_disk_mb} MB of disk with ${room} MB of room, the runs going may write ${writing} MB and ${min_disk_mb} MB stay free${over:+; $over}"
@@ -523,7 +530,7 @@ while :; do
   sleep 3
 done
 cpu_cap=$note
-image_cap
+drive_cap
 started=$(date +%s)
 waited=$SECONDS
 
@@ -612,8 +619,8 @@ while kill -0 "$pid" 2>/dev/null; do
     kill_run "disk room ${room} MB < ${min_disk_mb} MB"
     break
   fi
-  if size=$(image_size) && (( size > image_max )); then
-    kill_run "the disk image ${image_path} is ${size} bytes, past its ${image_max} max"
+  if drive_now=$(drive_free) && (( drive_now < drive_floor )); then
+    kill_run "the drive of ${drive_path} has ${drive_now} bytes free, under its ${drive_floor} floor"
     break
   fi
   if (( quiet_limit > 0 )); then
