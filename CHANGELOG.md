@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.202.1
+<!-- at aaf029e2 -->
+
+- fix: Keeps a chat's thread where it is as you select its words, however far up you've scrolled, and starts the selection at the word you pressed. <!-- 20261204154040-A226.md -->
+- fix: Lets a drag select the words it passes over in a wide table, scrolled sideways or not, its last row included, the table's sideways bar taking only a press on its thumb. <!-- 20261204154040-A226.md -->
+
 ## 0.202.0
 <!-- at d1a2cbeb -->
 
