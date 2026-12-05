@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.204.0
+<!-- at da64f0fb -->
+
+- fix: The quiet skill tells agents that `·` is a whole message alone, so none ends its words with a stray dot <!-- 20261205030339-L340.md -->
+- feat: The ruddr skill tells agents to open the review of a pull request they open in the same turn, with `ruddr review open`, and to open one when you ask to see a change <!-- 20261205032351-L341.md -->
+
 ## 0.203.0
 <!-- at b0908365 -->
 
