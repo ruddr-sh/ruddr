@@ -269,7 +269,8 @@ class GitHubThreadFold extends ConsumerWidget {
 /// Threads, the one card a note's is ([MarginThreadCard],
 /// [ThreadCardBody]): its head, GitHub's mark, its lines and GitHub's tag,
 /// with Resolve while it's open, which resolves it here alone, a click on
-/// it taking [onHead] when given ([_GitHubHead]); its comments on GitHub
+/// it taking [onHead] when given ([_GitHubHead]); its lines as they were,
+/// once outdated or under its row ([_quoteOf]); its comments on GitHub
 /// ([_gitHubCommentsOf]); what you and the agent said in it, here only,
 /// under them ([_hereOnlyOf]); the draft for GitHub standing in it
 /// ([ThreadDraft]); and its box, Draft comment under it ([_NoteField]).
@@ -304,6 +305,7 @@ class GitHubThreadCard extends HookConsumerWidget {
         head: _GitHubHead(page: page, thread: thread),
         onHead: onHead,
         entries: [
+          ?_quoteOf(ref, page, thread),
           ..._gitHubCommentsOf(ref, page, thread),
           if (note != null)
             ..._hereOnlyOf(context, ref, page, note, unread: unread),
@@ -748,8 +750,9 @@ class DraftCommentChip extends StatelessWidget {
 }
 
 /// GitHub's thread [thread] on the phone's sheet (round 2's pthread;
-/// review.md, *The phone*): its head with Resolve, its comments, what's
-/// here only and its draft, as its card holds them, then its box, the one
+/// review.md, *The phone*): its head with Resolve, its lines as they
+/// were, its comments, what's here only and its draft, as its card holds
+/// them, then its box, the one
 /// on the sheet, with Draft comment under it. What comes in opens in at
 /// its end, as in the chat's thread; showing, its replies are read.
 class SheetGitHubThread extends HookConsumerWidget {
@@ -776,6 +779,7 @@ class SheetGitHubThread extends HookConsumerWidget {
     final at = listed.indexWhere((each) => each.thread?.key == thread.key);
     final entries = [
       _GitHubHead(key: const ValueKey('on'), page: page, thread: thread),
+      ?_quoteOf(ref, page, thread),
       ..._gitHubCommentsOf(ref, page, thread),
       if (note != null)
         ..._hereOnlyOf(context, ref, page, note, unread: unread),

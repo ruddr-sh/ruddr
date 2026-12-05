@@ -163,6 +163,7 @@ class ReviewGitHubThread {
     this.startLine,
     this.originalLine,
     this.originalStartLine,
+    this.text,
     this.outdated = false,
     this.resolved = false,
     this.comments = const [],
@@ -189,6 +190,11 @@ class ReviewGitHubThread {
   /// The commit its first comment was written on.
   final String commit;
 
+  /// Its lines' text where it was written, [originalStartLine] to
+  /// [originalLine] at [commit], as the server read them (S323), one a
+  /// line; none for one on the whole file, or from a server before S323.
+  final String? text;
+
   /// Whether the head no longer has its lines.
   final bool outdated;
 
@@ -209,6 +215,7 @@ class ReviewGitHubThread {
       other.originalStartLine == originalStartLine &&
       other.side == side &&
       other.commit == commit &&
+      other.text == text &&
       other.outdated == outdated &&
       other.resolved == resolved &&
       listEquals(other.comments, comments);
@@ -223,6 +230,7 @@ class ReviewGitHubThread {
     originalStartLine,
     side,
     commit,
+    text,
     outdated,
     resolved,
     Object.hashAll(comments),

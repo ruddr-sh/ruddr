@@ -1164,8 +1164,7 @@ class _NoteBody extends HookConsumerWidget {
       head: _NoteHead(page: page, note: note),
       onHead: onHead,
       entries: [
-        if (_quotesItsLines(ref, page, note))
-          _LinesAsTheyWere(key: const ValueKey('as they were'), note: note),
+        ?_quoteOf(ref, page, ReviewThread.ofNote(note)),
         ..._usePageEntries(
           ref,
           page,
@@ -1432,8 +1431,7 @@ class _CardThread extends HookConsumerWidget {
       gap: 8,
       children: [
         _NoteHead(key: const ValueKey('on'), page: page, note: note),
-        if (_quotesItsLines(ref, page, note))
-          _LinesAsTheyWere(key: const ValueKey('as they were'), note: note),
+        ?_quoteOf(ref, page, ReviewThread.ofNote(note)),
         ..._usePageEntries(
           ref,
           page,
@@ -1455,17 +1453,32 @@ class _CardThread extends HookConsumerWidget {
   }
 }
 
-/// Whether [note]'s card, on [page], quotes its lines as they were (S284;
-/// A196): a review's note outdated, its lines changed or its file gone, or
-/// whose lines no file of the review holds, as no line of the code is them
-/// now ([quotesItsLines]).
-bool _quotesItsLines(WidgetRef ref, PageId page, PageNote note) =>
-    (ref.watch(agentPageProvider(page))?.review ?? false) &&
-    ref.watch(
-      reviewProvider(
-        page,
-      ).select((review) => quotesItsLines(note, review.value)),
-    );
+/// What [thread]'s card, on [page], quotes of its lines as they were
+/// (S284; A196; A223), in a review alone: your note's outdated, its lines
+/// changed or its file gone, or whose lines no file of the review holds,
+/// as no line of the code is them now; GitHub's the same, as the server
+/// read them ([reviewThreadQuoteOf]). None for one it doesn't quote. It
+/// reads only whether the page is a review of its row, so that what else
+/// changes in the row, as a reply on another thread, builds no card again.
+_LinesAsTheyWere? _quoteOf(WidgetRef ref, PageId page, ReviewThread thread) {
+  final review = ref.watch(
+    agentPageProvider(page).select((row) => row?.review ?? false),
+  );
+  if (!review) return null;
+  final quote = ref.watch(
+    reviewProvider(
+      page,
+    ).select((review) => reviewThreadQuoteOf(thread, review.value)),
+  );
+  return switch (quote) {
+    (:final first, :final text) => _LinesAsTheyWere(
+      key: const ValueKey('as they were'),
+      first: first,
+      text: text,
+    ),
+    null => null,
+  };
+}
 
 /// A note's thread's entries, [note]'s on [page], each by its own key, so
 /// that a write deleted leaves alone: your note and what you wrote since,
@@ -2099,20 +2112,25 @@ Widget? _questionMore(
   );
 }
 
-/// A review's note's lines as they were (S284; A196), quoted at its
-/// thread's top once it's outdated, its lines changed since or its file
-/// gone: every one of them, each with its number as it was written, in the
-/// code's type and colours, as a definition's peek draws its lines
-/// ([ReviewPeekLine]), on the code's ground.
+/// A review's thread's lines as they were (S284; A196; A223), quoted at
+/// its top once it's outdated, its lines changed since or its file gone:
+/// your note's, or GitHub's thread's as the server read them at its commit
+/// (S323). Every one of [text]'s lines, each with its number as it was
+/// written, from [first], in the code's type and colours, as a
+/// definition's peek draws its lines ([ReviewPeekLine]), on the code's
+/// ground.
 class _LinesAsTheyWere extends StatelessWidget {
-  const _LinesAsTheyWere({super.key, required this.note});
+  const _LinesAsTheyWere({super.key, required this.first, required this.text});
 
-  final PageNote note;
+  /// The number its first line had as it was written.
+  final int first;
+
+  /// Its lines' text, one a line.
+  final String text;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final first = reviewLinesOf(note.path)?.first ?? 1;
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 4),
       decoration: BoxDecoration(
@@ -2123,10 +2141,10 @@ class _LinesAsTheyWere extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final (at, text) in note.text.split('\n').indexed)
+          for (final (at, line) in text.split('\n').indexed)
             ReviewPeekLine(
               number: first + at,
-              text: text,
+              text: line,
               tokens: const [],
               defined: false,
             ),

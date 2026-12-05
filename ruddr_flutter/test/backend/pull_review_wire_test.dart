@@ -56,6 +56,22 @@ wire.ReviewGitHub githubBy(String author) => wire.ReviewGitHub(
   ],
 );
 
+/// tvaldez's thread outdated, written on the picker's lines 10 to 11 at the
+/// first commit, carrying [text] as their text then, or none, as from a
+/// server before S323.
+wire.ReviewGitHubThread outdatedWith({String? text}) => wire.ReviewGitHubThread(
+  id: 501,
+  path: picker,
+  originalLine: 11,
+  originalStartLine: 10,
+  side: wire.ReviewSide.head,
+  commit: first,
+  text: text,
+  outdated: true,
+  resolved: false,
+  comments: [],
+);
+
 /// [review]'s Conversation, each item as its kind and who.
 List<String> talkOf(Review review) => [
   for (final item in review.github?.talk ?? const <ReviewTalk>[])
@@ -159,6 +175,80 @@ void main() {
         expect(
           (path: thread.path, line: thread.line, resolved: thread.resolved),
           (path: picker, line: 11, resolved: true),
+        );
+      },
+    );
+
+    test(
+      'when its snapshot comes with a thread outdated, written on lines 10 to 11, carrying their text as written, '
+      "then the app's thread carries the text of lines 10 to 11 as written.",
+      () async {
+        api.reviewStreams[reviewPage]!.last.add(
+          wire.ReviewEvent(
+            kind: wire.ReviewEventKind.snapshot,
+            view: viewAt(first),
+            state: stateAt(first),
+            github: githubBy('fxschwartz')
+              ..threads = [
+                outdatedWith(text: '  int picked = 0;\n  void keep() {}'),
+              ],
+          ),
+        );
+        final review = await reviews.next;
+
+        expect(
+          review.github!.threads.single.text,
+          '  int picked = 0;\n  void keep() {}',
+        );
+      },
+    );
+
+    test(
+      'when its snapshot comes with a thread outdated and no text, as from a server before S323, '
+      "then the app's thread carries none.",
+      () async {
+        api.reviewStreams[reviewPage]!.last.add(
+          wire.ReviewEvent(
+            kind: wire.ReviewEventKind.snapshot,
+            view: viewAt(first),
+            state: stateAt(first),
+            github: githubBy('fxschwartz')..threads = [outdatedWith()],
+          ),
+        );
+        final review = await reviews.next;
+
+        expect(review.github!.threads.single.text, isNull);
+      },
+    );
+
+    test(
+      "when its snapshot comes with a thread outdated and no text, then GitHub's part read again, the same thread now carrying its text, "
+      "then the app's thread carries the text read again.",
+      () async {
+        api.reviewStreams[reviewPage]!.last
+          ..add(
+            wire.ReviewEvent(
+              kind: wire.ReviewEventKind.snapshot,
+              view: viewAt(first),
+              state: stateAt(first),
+              github: githubBy('fxschwartz')..threads = [outdatedWith()],
+            ),
+          )
+          ..add(
+            wire.ReviewEvent(
+              kind: wire.ReviewEventKind.github,
+              github: githubBy('fxschwartz')
+                ..threads = [
+                  outdatedWith(text: '  int picked = 0;\n  void keep() {}'),
+                ],
+            ),
+          );
+        await reviews.next;
+        await pumpEventQueue();
+
+        expect(
+          reviews.said.last.github!.threads.single.text,
+          '  int picked = 0;\n  void keep() {}',
         );
       },
     );

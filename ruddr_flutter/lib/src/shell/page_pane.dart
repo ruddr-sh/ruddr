@@ -80,7 +80,7 @@ import 'page_web.dart';
 import 'list_groups.dart' show Standing;
 import 'pages_state.dart';
 import 'queue_link.dart';
-import 'review_code.dart' show ReviewPeekLine, quotesItsLines, threadFoldHeight;
+import 'review_code.dart' show ReviewPeekLine, threadFoldHeight;
 import 'review_conversation.dart' show DraftChip;
 import 'review_threads.dart';
 import 'message_frame.dart' show MessageAction;

@@ -14,6 +14,7 @@ import 'review_code.dart'
         opensUnderItsRow,
         outdatedFileOf,
         pathAt,
+        quotesItsLines,
         withThreads;
 
 // A review's threads as the review shows them (A197; review.md, *A GitHub
@@ -268,6 +269,33 @@ bool reviewThreadOpensUnderItsRow(ReviewThread thread, Review? review) {
     ),
     null => reviewThreadPileOf(thread, review) == null,
   };
+}
+
+/// What [thread]'s card quotes of its lines as they were written (A196;
+/// A223; review.md: an outdated thread shows its lines as they were), from
+/// the number its first had then: your note's while [quotesItsLines] has
+/// it; GitHub's, outdated or opening under its row in Threads
+/// ([reviewThreadOpensUnderItsRow]), as the server read them at the commit
+/// its first comment was written on (S323). None for one whose lines the
+/// review's code still shows, one on the whole file, or GitHub's from a
+/// server before S323, which sends no text.
+({int first, String text})? reviewThreadQuoteOf(
+  ReviewThread thread,
+  Review? review,
+) {
+  final github = thread.github;
+  if (github == null) {
+    final note = thread.note;
+    if (note == null || !quotesItsLines(note, review)) return null;
+    return (first: reviewLinesOf(note.path)?.first ?? 1, text: note.text);
+  }
+  final text = github.text;
+  if (text == null ||
+      review == null ||
+      !(github.outdated || reviewThreadOpensUnderItsRow(thread, review))) {
+    return null;
+  }
+  return (first: reviewThreadWrittenOf(thread)?.first ?? 1, text: text);
 }
 
 /// The lines [thread] names as written: your note's path's, GitHub's at the

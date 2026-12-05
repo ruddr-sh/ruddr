@@ -970,6 +970,7 @@ ReviewGitHub reviewGitHubOf(wire.ReviewGitHub github) => ReviewGitHub(
         originalStartLine: thread.originalStartLine,
         side: codeSideOf(thread.side),
         commit: thread.commit,
+        text: thread.text,
         outdated: thread.outdated,
         resolved: thread.resolved,
         comments: List.unmodifiable([

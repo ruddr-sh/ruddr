@@ -1,9 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/review.dart'
+    show CodeSide, ReviewGitHub, ReviewGitHubThread;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show DraftCommentChip, SheetGitHubThread, ThreadDraft;
 
 import '../shell/review_notes_test.dart' show line42;
+import '../shell/review_outdated_test.dart' show quotedIn;
 import '../support/pages.dart';
 import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
@@ -12,7 +15,7 @@ import '../support/reviews.dart';
 // A PR's threads on GitHub on the phone (A197; review.md, *The phone*: "a
 // tap on ringed lines opens their thread as the phone's sheet, with reply,
 // Resolve and Draft comment"): the same thread as on the desktop, in the
-// page's sheet.
+// page's sheet, an outdated one quoting its lines as they were (A223).
 
 /// The GitHub thread the sheet shows, and what [finder] finds in it.
 Finder get sheetGitHubThread => inReviewSheet(find.byType(SheetGitHubThread));
@@ -132,6 +135,86 @@ void main() {
       await letPageSettle(tester);
 
       expect(sheetGitHubThread, findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review open on the phone, and tvaldez's thread on GitHub outdated, written on the picker's lines 12 to 13 at the first commit, which the second changed since, "
+    "when its list's Threads and the thread's row are tapped, "
+    'then the sheet comes up on the thread, quoting lines 12 and 13 as the first commit wrote them.',
+    (tester) async {
+      await openReviewOnPhone(
+        tester,
+        PullReview.backend(
+          github: ReviewGitHub(
+            threads: [
+              ReviewGitHubThread(
+                id: 501,
+                path: ReviewPage.picker,
+                originalLine: 13,
+                originalStartLine: 12,
+                side: CodeSide.head,
+                commit: ReviewPage.first,
+                text:
+                    '    final chosen = ref.watch(chosenProvider);\n'
+                    '    return ModelList(models, chosen: chosen);',
+                outdated: true,
+                comments: PullReview.thread.comments,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      await tester.tap(threadsKey);
+      await letPageSettle(tester);
+      await tester.tap(inReviewList(find.text('Lines 12–13  picker.dart')));
+      await letPageSettle(tester);
+
+      expect(
+        quotedIn(tester, sheetGitHubThread),
+        '12     final chosen = ref.watch(chosenProvider);\n'
+        '13     return ModelList(models, chosen: chosen);',
+      );
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review open on the phone, and tvaldez's thread on GitHub on the model list's lines 5 to 6, a file the first commit added and the second took out of the review, "
+    "when its list's Threads and the thread's row are tapped, "
+    'then the sheet comes up on the thread, quoting lines 5 and 6 as the first commit wrote them.',
+    (tester) async {
+      await openReviewOnPhone(
+        tester,
+        PullReview.backend(
+          github: ReviewGitHub(
+            threads: [
+              ReviewGitHubThread(
+                id: 501,
+                path: ReviewPage.modelList,
+                originalLine: 6,
+                originalStartLine: 5,
+                side: CodeSide.head,
+                commit: ReviewPage.first,
+                text: '  final List<Model> models;\n  final Model? picked;',
+                outdated: true,
+                comments: PullReview.thread.comments,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      await tester.tap(threadsKey);
+      await letPageSettle(tester);
+      await tester.tap(inReviewList(find.text('Lines 5–6  model_list.dart')));
+      await letPageSettle(tester);
+
+      expect(
+        quotedIn(tester, sheetGitHubThread),
+        '5   final List<Model> models;\n'
+        '6   final Model? picked;',
+      );
     },
   );
 }

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/review.dart';
 
 import '../support/captures.dart';
 import '../support/pages.dart' show letPageSettle;
@@ -15,7 +16,9 @@ import 'review_github_threads_test.dart' show gitHubFold;
 // hold to round 4's `.th-card` and `.th-draft`, and to round 2's `.acts
 // .chip2`: tvaldez's thread on the picker's lines 42 to 43 open, your
 // question and its agent's answer here only under its comment, the reply
-// its agent drafted, and Draft comment under its box. The phone's are in
+// its agent drafted, and Draft comment under its box; and tvaldez's thread
+// outdated, open in the picker's pile, quoting its lines as they were
+// (A223). The phone's are in
 // test/phone/review_github_threads_captures_test.dart.
 
 /// PR #212's review, your question in tvaldez's thread, its agent's answer
@@ -51,6 +54,41 @@ FakeBackend talkedOver() => PullReview.backend(
     ),
   ],
 );
+
+/// PR #212's review, tvaldez's thread on GitHub outdated, written on the
+/// picker's lines 12 to 13 at the first commit, which the second changed
+/// since, as the server read them then.
+FakeBackend outdatedOnGitHub() => PullReview.backend(
+  github: ReviewGitHub(
+    threads: [
+      ReviewGitHubThread(
+        id: 501,
+        path: ReviewPage.picker,
+        originalLine: 13,
+        originalStartLine: 12,
+        side: CodeSide.head,
+        commit: ReviewPage.first,
+        text:
+            '    final chosen = ref.watch(chosenProvider);\n'
+            '    return ModelList(models, chosen: chosen);',
+        outdated: true,
+        comments: PullReview.thread.comments,
+      ),
+    ],
+  ),
+);
+
+/// Takes the review's code to its foot, then clicks the picker's pile
+/// there and the thread folded in it, waiting out what each moves.
+Future<void> openFromPile(WidgetTester tester) async {
+  await takeCodeToFoot(tester);
+  await tester.tap(
+    inReviewCode(find.text('1 outdated, its lines since changed')),
+  );
+  await letPageSettle(tester);
+  await tester.tap(gitHubFold);
+  await letPageSettle(tester);
+}
 
 void main() {
   testWidgets(
@@ -97,6 +135,38 @@ void main() {
       await openReviewExpanded(tester);
 
       final size = await captureWindow(tester, 'review-github-fold.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, tvaldez's thread on GitHub outdated and open in the picker's pile, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await startWithReview(tester, outdatedOnGitHub());
+      await openReviewExpanded(tester);
+      await openFromPile(tester);
+
+      final size = await captureWindow(tester, 'review-github-outdated.light');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, tvaldez's thread on GitHub outdated and open in the picker's pile, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await startWithReview(tester, outdatedOnGitHub());
+      await openReviewExpanded(tester);
+      await openFromPile(tester);
+
+      final size = await captureWindow(tester, 'review-github-outdated.dark');
 
       expect(size, desktopDrawing);
     },
