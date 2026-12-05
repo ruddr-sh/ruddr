@@ -14,10 +14,12 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import '../support/pages.dart' show letPageSettle;
 import '../support/pull_review_fixtures.dart';
 import '../support/pull_reviews.dart';
-import '../support/review_details.dart' show flashesAsFramesPass, flashesOnce;
+import '../support/review_details.dart'
+    show flashesAsFramesPass, flashesOnce, linesFlashAsFramesPass;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import 'review_itself_test.dart' show cardInList, itselfLine, openItsThread;
+import 'review_threads_test.dart' show line13, tall;
 
 // A PR's review (S258; A190; review.md, *One review for every source*: "A PR
 // only adds its own parts: Conversation, GitHub's threads and Post
@@ -868,6 +870,90 @@ void main() {
               ).evaluate().length,
             ),
             (lands: 1, waits: 1),
+          );
+        },
+      );
+    },
+  );
+
+  // motion.md, *The review*: going to a thread pulses its lines as the code
+  // lands on them, each change they cross (review/p4 A; L315, L333).
+  group(
+    "Given PR #212's review given a window 1600 tall, tvaldez's thread on the picker's lines 13 to 42, across its two changes,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PullReview.backend(
+          github: PullReview.githubOf(
+            threads: [
+              ReviewGitHubThread(
+                id: 501,
+                path: ReviewPage.picker,
+                line: 42,
+                startLine: 13,
+                side: CodeSide.head,
+                commit: ReviewPage.second,
+                comments: PullReview.thread.comments,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      testWidgets(
+        'when Threads and its row are clicked in its list, and the frames pass as the code goes there, '
+        "then the picker's line 13 and line 42 each flash once as the code lands and settle to no flash.",
+        (tester) async {
+          await startWithReview(tester, backend, size: tall);
+          await openReviewExpanded(tester);
+          await tester.tap(threadsKey);
+          await letPageSettle(tester);
+
+          await tester.tap(inReviewList(find.text('Lines 13–42  picker.dart')));
+          final flashes = await linesFlashAsFramesPass(
+            tester,
+            [line13, '    if (model == state) return;'],
+            frames: 24,
+            step: Motion.full.short ~/ 4,
+          );
+
+          expect(
+            [
+              for (final line in flashes)
+                (once: flashesOnce(line), last: line.last),
+            ],
+            [(once: true, last: 0.0), (once: true, last: 0.0)],
+          );
+        },
+      );
+
+      testWidgets(
+        "when tvaldez's link to lines 13 to 42 is clicked in Conversation, and the frames pass as the code goes there, "
+        "then the picker's line 13 and line 42 each flash once as the code lands and settle to no flash.",
+        (tester) async {
+          await startWithReview(tester, backend, size: tall);
+          await openReviewExpanded(tester);
+          await openConversation(tester);
+
+          await tester.tap(
+            inConversation(
+              find.textContaining('Lines 13–42', findRichText: true),
+            ),
+          );
+          final flashes = await linesFlashAsFramesPass(
+            tester,
+            [line13, '    if (model == state) return;'],
+            frames: 24,
+            step: Motion.full.short ~/ 4,
+          );
+
+          expect(
+            [
+              for (final line in flashes)
+                (once: flashesOnce(line), last: line.last),
+            ],
+            [(once: true, last: 0.0), (once: true, last: 0.0)],
           );
         },
       );

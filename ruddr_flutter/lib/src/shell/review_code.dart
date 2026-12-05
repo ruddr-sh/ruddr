@@ -5967,21 +5967,20 @@ class ReviewHover extends StatelessWidget {
   );
 }
 
-/// What the code went to last, a change by its id, or lines around the
-/// changes, and how far its flash has settled (motion.md, *The review*:
-/// going to a change pulses it; A136).
+/// What the code went to last, the changes it crossed by their ids, or
+/// lines around the changes, and how far its flash has settled (motion.md,
+/// *The review*: going to a change pulses it; A136).
 typedef CodePulse = ({
-  String? change,
+  Set<String> changes,
   CodeLines? lines,
   Animation<double> settle,
 });
 
 /// How far the flash on [row]'s line has settled, while it's a line of
-/// [pulse]'s change, or one of its lines; none for any other line.
+/// one of [pulse]'s changes, or one of its lines; none for any other line.
 Animation<double>? pulseOf(CodePulse? pulse, CodeLine row) =>
     pulse != null &&
-        ((pulse.change != null && row.change?.id == pulse.change) ||
-            isIn(row, pulse.lines))
+        (pulse.changes.contains(row.change?.id) || isIn(row, pulse.lines))
     ? pulse.settle
     : null;
 

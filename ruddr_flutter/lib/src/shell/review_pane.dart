@@ -286,8 +286,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// What the code went to last, whose lines flash as [_pulse] goes,
   /// settled at rest (motion.md, *The review*: going to a change pulses
-  /// it; A136): a change, or lines around the changes.
-  ({String? change, CodeLines? lines})? _pulsed;
+  /// it; A136): the changes it crossed, or lines around the changes.
+  ({Set<String> changes, CodeLines? lines})? _pulsed;
   late final _pulse = AnimationController(vsync: this, value: 1);
   late final _pulseCurved = Motion.curved(_pulse);
 
@@ -2259,20 +2259,20 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// What the code went to last and its flash, for the code to draw.
   CodePulse? get _pulseOfCode => switch (_pulsed) {
-    (:final change, :final lines) => (
-      change: change,
+    (:final changes, :final lines) => (
+      changes: changes,
       lines: lines,
       settle: _pulseCurved,
     ),
     null => null,
   };
 
-  /// Flashes the lines of [change] once, or [lines] around the changes,
+  /// Flashes the lines of [changes] once, or [lines] around the changes,
   /// and lets them settle, as the code lands on them; nothing moves under
   /// reduced motion.
-  void _pulseOn({String? change, CodeLines? lines}) {
+  void _pulseOn({Set<String> changes = const {}, CodeLines? lines}) {
     if (!mounted || Motion.of(context).long == Duration.zero) return;
-    setState(() => _pulsed = (change: change, lines: lines));
+    setState(() => _pulsed = (changes: changes, lines: lines));
     unawaited(_pulse.forward(from: 0));
   }
 
@@ -3256,7 +3256,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           } else {
             _goToRow(
               fronts,
-              landed: opening ? null : () => _pulseOn(change: fronts.change),
+              landed: opening ? null : () => _pulseOn(changes: {fronts.change}),
             );
           }
         }
@@ -4268,7 +4268,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// code to its file's top (A151's answer). A thread's, [toThread], go to
   /// their last, under which its card opens. As the code lands on them, they
   /// pulse when [pulses] says (motion.md, *The review*: going to a change
-  /// pulses it): their change's lines, or theirs alone around the changes.
+  /// pulses it): the lines of each change they cross, or theirs alone
+  /// around the changes.
   void _goToLines(
     CodeLines lines, {
     required VoidCallback again,
@@ -4296,13 +4297,19 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       final to = toThread && !_phone
           ? _rows.lastWhere(shows, orElse: () => row)
           : _rows.firstWhere(shows, orElse: () => row);
+      // Where the code lands, the lines that pulse: every change they
+      // cross, the first's to the last's.
+      final changes = {
+        for (final line in _rows.whereType<CodeLine>().where(shows))
+          ?line.change?.id,
+      };
       return _goToRow(
         CodeRowOf(to.id),
         landed: !pulses
             ? null
-            : () => row.change == null
+            : () => changes.isEmpty
                   ? _pulseOn(lines: lines)
-                  : _pulseOn(change: row.change!.id),
+                  : _pulseOn(changes: changes),
       );
     }
     final file = review.files

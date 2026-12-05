@@ -82,6 +82,25 @@ Future<List<double?>> flashesAsFramesPass(
   return flashes;
 }
 
+/// How strong the flash over each of the code's lines reading [texts]
+/// stands at each of [frames] frames, [step] apart, as they pass, one list
+/// a line, in [texts]' order ([flashesAsFramesPass]).
+Future<List<List<double?>>> linesFlashAsFramesPass(
+  WidgetTester tester,
+  List<String> texts, {
+  required int frames,
+  required Duration step,
+}) async {
+  final flashes = [for (final _ in texts) <double?>[]];
+  for (var frame = 0; frame < frames; frame++) {
+    await tester.pump(step);
+    for (final (at, text) in texts.indexed) {
+      flashes[at].add(flashOn(tester, text));
+    }
+  }
+  return flashes;
+}
+
 /// Whether [flashes] flash once and settle: the line shown from the first
 /// that shows the flash on, each no stronger than the one before it.
 bool flashesOnce(List<double?> flashes) {

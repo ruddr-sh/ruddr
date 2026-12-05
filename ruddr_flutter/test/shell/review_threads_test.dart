@@ -5,13 +5,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/decision_thread.dart' show CardOn;
+import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard, NoteFold;
 import 'package:ruddr_flutter/src/shell/review_code.dart'
     show ReviewCode, ReviewFoldRow;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/motion.dart' show eachFrame, midMotion, motionLimit, settle;
+import '../support/calls.dart' show containerOf;
 import '../support/pages.dart';
+import '../support/review_details.dart'
+    show flashesOnce, linesFlashAsFramesPass;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import 'review_notes_test.dart'
@@ -22,6 +26,13 @@ import 'review_notes_test.dart'
 // whole there, the code below gliding down, its lines ringed, folding back
 // on Escape or a click on its head; one whose lines a fold hides, under
 // the fold. The list's Threads holds them all by where they stand.
+
+/// The picker's line 13, one its first change put in.
+const line13 = '    return ModelList(models, picked: picked);';
+
+/// A window 1600 tall, which shows the picker's lines 13 to 42 at once, the
+/// unchanged lines between them open.
+const tall = Size(1280, 1600);
 
 /// The thread inline folded, and open, in the review's code.
 Finder get folded => inReviewCode(find.byType(NoteFold));
@@ -658,6 +669,86 @@ void main() {
           (waits: 1, send: 1),
         );
       });
+    },
+  );
+
+  // motion.md, *The review*: going to a thread pulses its lines as the code
+  // lands on them, each change they cross (review/p4 A; L315, L333).
+  group(
+    "Given the review given a window 1600 tall, a file of sixty lines before the picker, and your note on the picker's lines 13 to 42, across its two changes,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.placedBackend(
+          PageEntry(
+            kind: PageEntryKind.note,
+            at: ReviewPage.note.at,
+            id: 'n1',
+            note: 'n1',
+            words: 'Does the pick need the list?',
+            path: '${ReviewPage.picker}:13-42',
+            text: ReviewPage.note.text,
+            address: ReviewPage.second,
+          ),
+          path: '${ReviewPage.picker}:13-42',
+          files: [ReviewPage.helpersFile, ...ReviewPage.reviewOf().files],
+        ),
+      );
+
+      testWidgets(
+        'when Threads and its row are clicked in its list, and the frames pass as the code goes there, '
+        'then line 13 and line 42 each flash once as the code lands and settle to no flash.',
+        (tester) async {
+          await startWithReview(tester, backend, size: tall);
+          await openReviewExpanded(tester);
+          await tester.tap(threadsKey);
+          await letPageSettle(tester);
+
+          await tester.tap(inReviewList(find.text('Lines 13–42  picker.dart')));
+          final flashes = await linesFlashAsFramesPass(
+            tester,
+            [line13, line42],
+            frames: 24,
+            step: Motion.full.short ~/ 4,
+          );
+
+          expect(
+            [
+              for (final line in flashes)
+                (once: flashesOnce(line), last: line.last),
+            ],
+            [(once: true, last: 0.0), (once: true, last: 0.0)],
+          );
+        },
+      );
+
+      testWidgets(
+        'when the panel picks your note, and the frames pass as the code goes there, '
+        'then line 13 and line 42 each flash once as the code lands and settle to no flash.',
+        (tester) async {
+          await startWithReview(tester, backend, size: tall);
+          await openReviewExpanded(tester);
+
+          containerOf(tester)
+              .read(sidePanelProvider.notifier)
+              .showOnPage(const PageNoteShows('n1'));
+          final flashes = await linesFlashAsFramesPass(
+            tester,
+            [line13, line42],
+            frames: 24,
+            step: Motion.full.short ~/ 4,
+          );
+
+          expect(
+            [
+              for (final line in flashes)
+                (once: flashesOnce(line), last: line.last),
+            ],
+            [(once: true, last: 0.0), (once: true, last: 0.0)],
+          );
+        },
+      );
     },
   );
 }
