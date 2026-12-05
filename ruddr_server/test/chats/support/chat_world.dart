@@ -54,6 +54,7 @@ final class ChatWorld {
     Future<void> Function()? warmingPace,
     SessionTitles? titles,
     bool keepsReads = false,
+    RowReads? reads,
     Future<void>? Function(int chatId)? tailPace,
   }) : streams = ChatStreams(
          agents: agents,
@@ -67,7 +68,7 @@ final class ChatWorld {
       transcripts: transcripts,
       asks: asks,
       titles: titles,
-      reads: keepsReads ? DatabaseRowReads(_withSession) : null,
+      reads: reads ?? (keepsReads ? DatabaseRowReads(_withSession) : null),
       keepAfter: const Duration(milliseconds: 10),
       tailPace: tailPace,
     );
@@ -124,8 +125,9 @@ final class ChatWorld {
   /// it (L242), none without, and the agents' service logs to [log]. With
   /// [onWsl], it runs as a server in WSL does (S233). With [keepsReads],
   /// each row's read is kept in the database as it changes, and a start
-  /// serves the rows from what was kept, as `run` has it (S301); each live
-  /// chat's tail waits for [tailPace] before it opens, when given.
+  /// serves the rows from what was kept, as `run` has it (S301); with
+  /// [reads], in what it keeps them in; each live chat's tail waits for
+  /// [tailPace] before it opens, when given.
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -166,6 +168,7 @@ final class ChatWorld {
     bool onWsl = false,
     void Function(String message)? log,
     bool keepsReads = false,
+    RowReads? reads,
     Future<void>? Function(int chatId)? tailPace,
   }) async {
     final hc = core ?? await FakeHcCore.start();
@@ -254,6 +257,7 @@ final class ChatWorld {
       warmingPace: warmingPace,
       titles: titles,
       keepsReads: keepsReads,
+      reads: reads,
       tailPace: tailPace,
     );
     transcripts.start();

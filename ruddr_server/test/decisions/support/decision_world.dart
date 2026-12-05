@@ -7,6 +7,7 @@ import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
+import 'package:ruddr_server/src/chats/row_reads.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/decisions/ref_follow.dart' show FolderWatch;
 import 'package:ruddr_server/src/files/files_service.dart';
@@ -78,7 +79,8 @@ final class DecisionWorld {
   /// reviews' follows watch folders with [watch] when given (S130). The
   /// chats keep what their records told of links and work as [links] and
   /// [work] keep it, when given, else in memory alone; their pages are read
-  /// by what [pager] makes, and their maps kept by [maps], when given.
+  /// by what [pager] makes, their maps kept by [maps] and their rows' reads
+  /// by [reads], when given.
   /// [beforeRows] runs once the agents start, before the rail's rows, as
   /// [ChatWorld.start]'s does, and [waitsForHc] as its own. On [core] and
   /// its [terminals], with the data
@@ -114,6 +116,7 @@ final class DecisionWorld {
     LanguageServer Function(Language language, String root)? serve,
     String? wslDistro,
     Future<void>? Function(int chatId)? tailPace,
+    RowReads? reads,
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
@@ -138,6 +141,7 @@ final class DecisionWorld {
       pager: pager,
       maps: maps,
       tailPace: tailPace,
+      reads: reads,
       recordedLines: (chatId) async {
         await recordedLinesWait?.call();
         return [
