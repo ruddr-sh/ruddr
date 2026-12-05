@@ -6,10 +6,11 @@ import 'dart:typed_data';
 import '../machine/system_reader.dart';
 import '../process_end.dart';
 
-/// A headless Chromium the server starts for a page's pictures (S93), the
-/// engine of the app's WebView2: one tab, driven over DevTools, its window
-/// [width] by [height]. Its profile is a folder of its own under the home
-/// folder, since snap Chromium reads no hidden folder, and it's stopped by
+/// A headless Chromium the server starts for a page's pictures (S93), and
+/// to shoot a state of a page's drawing (L305), the engine of the app's
+/// WebView2: one tab, driven over DevTools, its window [width] by [height]
+/// unless a page is opened at another size ([open]). Its profile is a
+/// folder of its own under the home folder, since snap Chromium reads no hidden folder, and it's stopped by
 /// its own pid, which is Chromium's browser process, its other processes
 /// ending with it, and its profile removed ([stop]); one a server stopped
 /// mid-picture left goes at the next server's first picture ([sweep]).
@@ -24,6 +25,10 @@ final class HeadlessChromium {
   var _next = 0;
   String? _session;
   final _address = Completer<String>();
+
+  /// The window its tab shows pages in, once set ([open]): its width and
+  /// height in logical pixels, and its pixels a logical pixel.
+  (int, int, double)? _window;
 
   /// The window a page is shown in.
   static const width = 1280;
@@ -76,6 +81,8 @@ final class HeadlessChromium {
         '--disable-dev-shm-usage',
         '--disable-extensions',
         '--hide-scrollbars',
+        // Colours as the app paints them, whatever the display's profile.
+        '--force-color-profile=srgb',
         '--mute-audio',
         '--user-data-dir=${profile.path}',
         'about:blank',
@@ -114,9 +121,26 @@ final class HeadlessChromium {
   }
 
   /// The page at [url], loaded in its [dark] or light theme, as
-  /// `prefers-color-scheme`, its fonts and two frames awaited.
-  Future<void> open(Uri url, {required bool dark}) async {
+  /// `prefers-color-scheme`, its fonts and two frames awaited, in a window
+  /// [width] by [height] logical pixels at [scale] pixels each.
+  Future<void> open(
+    Uri url, {
+    required bool dark,
+    int width = HeadlessChromium.width,
+    int height = HeadlessChromium.height,
+    double scale = 1,
+  }) async {
     await _connected();
+    final window = (width, height, scale);
+    if (window != _window) {
+      await _call('Emulation.setDeviceMetricsOverride', {
+        'width': width,
+        'height': height,
+        'deviceScaleFactor': scale,
+        'mobile': false,
+      });
+      _window = window;
+    }
     await _call('Emulation.setEmulatedMedia', {
       'features': [
         {'name': 'prefers-color-scheme', 'value': dark ? 'dark' : 'light'},
@@ -160,6 +184,17 @@ final class HeadlessChromium {
     return base64Decode(shot['data'] as String);
   }
 
+  /// The window's top left corner, [width] by [height] logical pixels, as
+  /// it shows the page now, as PNG at the pixels a logical pixel it was
+  /// opened at ([open]).
+  Future<Uint8List> shot({required num width, required num height}) async {
+    final shot = await _call('Page.captureScreenshot', {
+      'format': 'png',
+      'clip': {'x': 0, 'y': 0, 'width': width, 'height': height, 'scale': 1},
+    });
+    return base64Decode(shot['data'] as String);
+  }
+
   /// Closes the browser as its window would, stops it by its pid, gently
   /// then not, if it doesn't end within 5 s each ([endProcess]), and
   /// removes its profile.
@@ -188,8 +223,8 @@ final class HeadlessChromium {
     }
   }
 
-  /// Connects to its DevTools once, and opens its tab at [width] by
-  /// [height].
+  /// Connects to its DevTools once, and opens its tab, its window set as
+  /// [open] asks.
   Future<void> _connected() async {
     if (_socket != null) return;
     final socket = _socket = await WebSocket.connect(await _address.future);
@@ -220,12 +255,6 @@ final class HeadlessChromium {
     });
     _session = attached['sessionId'] as String;
     await _call('Page.enable');
-    await _call('Emulation.setDeviceMetricsOverride', {
-      'width': width,
-      'height': height,
-      'deviceScaleFactor': 1,
-      'mobile': false,
-    });
   }
 
   /// Calls [method], in the tab once it's open, and returns its result.

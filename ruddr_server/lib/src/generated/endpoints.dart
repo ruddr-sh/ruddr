@@ -3362,6 +3362,60 @@ class Endpoints extends _is.EndpointDispatch {
                 params['topic'],
               ),
         ),
+        'shot': _is.MethodConnector(
+          name: 'shot',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'address': _is.ParameterDescription(
+              name: 'address',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'capture': _is.ParameterDescription(
+              name: 'capture',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'topic': _is.ParameterDescription(
+              name: 'topic',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'file': _is.ParameterDescription(
+              name: 'file',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'on': _is.ParameterDescription(
+              name: 'on',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+            'out': _is.ParameterDescription(
+              name: 'out',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).shot(
+                session,
+                params['token'],
+                params['address'],
+                params['capture'],
+                topic: params['topic'],
+                file: params['file'],
+                on: params['on'],
+                out: params['out'],
+              ),
+        ),
         'kit': _is.MethodConnector(
           name: 'kit',
           params: {},

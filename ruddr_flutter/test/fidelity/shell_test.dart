@@ -14,6 +14,43 @@ import '../support/motion.dart';
 import '../support/system.dart';
 import '../shell/agent_card_test.dart' show openRoles;
 
+/// The failed drawing: Retry fix open as a desktop drawing, its Allow?
+/// asked at [FailedState.askedAt], then its implementer blocked at
+/// Claude's own dialog at [FailedState.drawnAt], its card come to rest.
+Future<void> showFailed(WidgetTester tester) async {
+  setDesktopDrawingSize(tester);
+  var now = FailedState.askedAt;
+  final backend = FakeBackend(
+    chats: FailedState.chats(FailedState.asking),
+    threads: {ChatState.retryFix.id: FailedState.thread},
+  )..screens[ChatState.retryFix.id] = FailedState.screen;
+  await pumpApp(
+    tester,
+    backend: backend,
+    frame: FakeFrame(),
+    clock: Clock(() => now),
+  );
+  openChat(tester, ChatState.retryFix.id);
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+  now = FailedState.drawnAt;
+  backend.chats = FailedState.chats(FailedState.blocked);
+  await deliver(tester);
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
+
+/// The emergency drawing: the failed drawing ([showFailed]) with its
+/// Open screen clicked, the implementer's screen in the chat's place.
+Future<void> showEmergency(WidgetTester tester) async {
+  await showFailed(tester);
+  await tester.tap(find.text('Open screen'));
+  await tester.pump();
+  await tester.pump(motionLimit);
+  await tester.pump();
+}
+
 /// Opens a new chat from Search with +, then its card from its avatar and
 /// the card's roles, as the page draws the new state.
 Future<void> openNewChatsRoles(
@@ -490,28 +527,8 @@ void main() {
   testWidgets('Given the failed drawing in the light theme, '
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
-    setDesktopDrawingSize(tester);
     setSystemBrightness(tester, Brightness.light);
-    var now = FailedState.askedAt;
-    final backend = FakeBackend(
-      chats: FailedState.chats(FailedState.asking),
-      threads: {ChatState.retryFix.id: FailedState.thread},
-    )..screens[ChatState.retryFix.id] = FailedState.screen;
-    await pumpApp(
-      tester,
-      backend: backend,
-      frame: FakeFrame(),
-      clock: Clock(() => now),
-    );
-    openChat(tester, ChatState.retryFix.id);
-    await tester.pump();
-    await tester.pump(motionLimit);
-    await tester.pump();
-    now = FailedState.drawnAt;
-    backend.chats = FailedState.chats(FailedState.blocked);
-    await deliver(tester);
-    await tester.pump(motionLimit);
-    await tester.pump();
+    await showFailed(tester);
 
     final size = await captureWindow(tester, 'failed.light');
 
@@ -521,28 +538,8 @@ void main() {
   testWidgets('Given the failed drawing in the dark theme, '
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
-    setDesktopDrawingSize(tester);
     setSystemBrightness(tester, Brightness.dark);
-    var now = FailedState.askedAt;
-    final backend = FakeBackend(
-      chats: FailedState.chats(FailedState.asking),
-      threads: {ChatState.retryFix.id: FailedState.thread},
-    )..screens[ChatState.retryFix.id] = FailedState.screen;
-    await pumpApp(
-      tester,
-      backend: backend,
-      frame: FakeFrame(),
-      clock: Clock(() => now),
-    );
-    openChat(tester, ChatState.retryFix.id);
-    await tester.pump();
-    await tester.pump(motionLimit);
-    await tester.pump();
-    now = FailedState.drawnAt;
-    backend.chats = FailedState.chats(FailedState.blocked);
-    await deliver(tester);
-    await tester.pump(motionLimit);
-    await tester.pump();
+    await showFailed(tester);
 
     final size = await captureWindow(tester, 'failed.dark');
 
@@ -552,32 +549,8 @@ void main() {
   testWidgets('Given the emergency drawing in the light theme, '
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
-    setDesktopDrawingSize(tester);
     setSystemBrightness(tester, Brightness.light);
-    var now = FailedState.askedAt;
-    final backend = FakeBackend(
-      chats: FailedState.chats(FailedState.asking),
-      threads: {ChatState.retryFix.id: FailedState.thread},
-    )..screens[ChatState.retryFix.id] = FailedState.screen;
-    await pumpApp(
-      tester,
-      backend: backend,
-      frame: FakeFrame(),
-      clock: Clock(() => now),
-    );
-    openChat(tester, ChatState.retryFix.id);
-    await tester.pump();
-    await tester.pump(motionLimit);
-    await tester.pump();
-    now = FailedState.drawnAt;
-    backend.chats = FailedState.chats(FailedState.blocked);
-    await deliver(tester);
-    await tester.pump(motionLimit);
-    await tester.pump();
-    await tester.tap(find.text('Open screen'));
-    await tester.pump();
-    await tester.pump(motionLimit);
-    await tester.pump();
+    await showEmergency(tester);
 
     final size = await captureWindow(tester, 'emergency.light');
 
@@ -587,32 +560,8 @@ void main() {
   testWidgets('Given the emergency drawing in the dark theme, '
       'when the window is captured, '
       'then the capture is the size of a desktop drawing.', (tester) async {
-    setDesktopDrawingSize(tester);
     setSystemBrightness(tester, Brightness.dark);
-    var now = FailedState.askedAt;
-    final backend = FakeBackend(
-      chats: FailedState.chats(FailedState.asking),
-      threads: {ChatState.retryFix.id: FailedState.thread},
-    )..screens[ChatState.retryFix.id] = FailedState.screen;
-    await pumpApp(
-      tester,
-      backend: backend,
-      frame: FakeFrame(),
-      clock: Clock(() => now),
-    );
-    openChat(tester, ChatState.retryFix.id);
-    await tester.pump();
-    await tester.pump(motionLimit);
-    await tester.pump();
-    now = FailedState.drawnAt;
-    backend.chats = FailedState.chats(FailedState.blocked);
-    await deliver(tester);
-    await tester.pump(motionLimit);
-    await tester.pump();
-    await tester.tap(find.text('Open screen'));
-    await tester.pump();
-    await tester.pump(motionLimit);
-    await tester.pump();
+    await showEmergency(tester);
 
     final size = await captureWindow(tester, 'emergency.dark');
 

@@ -8,6 +8,7 @@ import 'package:ruddr_client/page_kit.dart';
 
 import '../machine/system_reader.dart';
 import 'headless_chromium.dart';
+import 'page_shot.dart';
 
 /// A page's pictures (S93; pages.md, A page's picture): each version
 /// pictured twice, light and dark, the page's top at 1,280 by 800 as WebP,
@@ -23,7 +24,8 @@ import 'headless_chromium.dart';
 /// the page's own never meets it (S208); an artifact's version is its
 /// file's, its own folder served at the root, as before the kit, an
 /// address from `/` reaching its files (S113). One version is pictured at a
-/// time, the rest waiting in turn, and each within [deadline].
+/// time, the rest waiting in turn, and each within [deadline]; a state's
+/// shot takes its turn among them ([shot]).
 ///
 /// A version that can't be pictured, as on a machine with no Chromium or
 /// for a page that doesn't load within [deadline], has none, logged, and
@@ -102,6 +104,59 @@ final class PagePictures {
     final file = File(fileOf(folder, dark: dark));
     if (!await file.exists()) await _taken(folder, page, root: root);
     return await file.exists() ? file.readAsBytes() : null;
+  }
+
+  /// The state at [address] of the page at [page], its path from [root],
+  /// its drawing alone at [size], as PNG ([shootState]; L305): the files
+  /// under [root] served as an artifact's are, the kit at its own address,
+  /// in a Chromium of its own, once the pictures before it are taken and
+  /// within [deadline].
+  ///
+  /// Throws [ShotFault] for a page that can't show it, or on a machine with
+  /// no Chromium; [TimeoutException] for a page that doesn't draw in time.
+  Future<Uint8List> shot(
+    String root,
+    String page, {
+    required String address,
+    required ShotSize size,
+    String? on,
+  }) {
+    final shot = _last.then((_) async {
+      final program = chromium;
+      if (program == null) {
+        throw const ShotFault('no Chromium on this machine, to draw it in');
+      }
+      await (_swept ??= HeadlessChromium.sweep(
+        home,
+        system: system,
+        log: _log,
+      ));
+      final server = await _serve(root, kit: kit);
+      HeadlessChromium? browser;
+      try {
+        final launched = browser = await HeadlessChromium.launch(
+          program,
+          home: home,
+        );
+        return await shootState(
+          launched,
+          Uri(
+            scheme: 'http',
+            host: '127.0.0.1',
+            port: server.port,
+            pathSegments: page.split('/'),
+          ),
+          address: address,
+          size: size,
+          on: on,
+        ).timeout(deadline);
+      } finally {
+        await browser?.stop();
+        await server.close(force: true);
+      }
+    });
+    _last = shot.then((_) {}, onError: (Object _) {});
+    return shot;
   }
 
   /// Takes no picture from now on, and waits for the one being taken.

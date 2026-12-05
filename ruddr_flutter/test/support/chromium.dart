@@ -16,11 +16,12 @@ import 'captures.dart';
 /// A headless Chromium of the test's own, on a profile of its own and its
 /// DevTools on a free port, closed with its profile gone.
 class Chromium {
-  Chromium._(this._process, this._profile, this._devTools);
+  Chromium._(this._process, this._profile, this._devTools, this._pixelRatio);
 
   final Process _process;
   final Directory _profile;
   final _DevTools _devTools;
+  final double _pixelRatio;
 
   /// Starts one that draws its pages at [pixelRatio] device pixels a CSS
   /// pixel, laid out in device pixels, as WebView2 lays out a page at the
@@ -67,7 +68,12 @@ class Chromium {
       final address = await listening.future.timeout(
         const Duration(seconds: 30),
       );
-      return Chromium._(process, profile, await _DevTools.connect(address));
+      return Chromium._(
+        process,
+        profile,
+        await _DevTools.connect(address),
+        pixelRatio,
+      );
     } on Object {
       process.kill(ProcessSignal.sigkill);
       await process.exitCode;
@@ -109,6 +115,8 @@ class Chromium {
       _devTools,
       target,
       attached['sessionId'] as String,
+      pixelRatio: _pixelRatio,
+      theme: dark ? Brightness.dark : Brightness.light,
     );
     await page._send('Page.enable');
     await page._send(
@@ -233,11 +241,23 @@ dispatchEvent(new Event('flutterInAppWebViewPlatformReady'));
 
 /// A tab of [Chromium.show], with its page.
 class ChromiumPage {
-  ChromiumPage._(this._devTools, this._target, this._session);
+  ChromiumPage._(
+    this._devTools,
+    this._target,
+    this._session, {
+    required this.pixelRatio,
+    required this.theme,
+  });
 
   final _DevTools _devTools;
   final String _target;
   final String _session;
+
+  /// The device pixels it draws a CSS pixel with, its Chromium's.
+  final double pixelRatio;
+
+  /// The system theme it was shown in, its `prefers-color-scheme`.
+  final Brightness theme;
 
   Future<Map<String, dynamic>> _send(
     String method, {
@@ -531,17 +551,19 @@ class ChromiumPage {
       _devTools.send('Target.closeTarget', params: {'targetId': _target});
 }
 
-/// Writes the page's pixels in [clip] as `<CAPTURES_DIR>/<name>.png` when
-/// the run names a captures folder.
+/// Writes the page's pixels in [clip] as [writeCapture] does when the run
+/// names a captures folder.
 ///
 /// Returns the size of the capture, in pixels.
 Future<Size> capturePage(ChromiumPage page, String name, Rect clip) async {
   final png = await page.pixels(clip);
-  if (capturesDir.isNotEmpty) {
-    File('$capturesDir/$name.png')
-      ..parent.createSync(recursive: true)
-      ..writeAsBytesSync(png);
-  }
+  writeCapture(
+    name,
+    png,
+    size: clip.size,
+    pixelRatio: page.pixelRatio,
+    theme: page.theme,
+  );
   // A PNG's header gives its width, then its height.
   final header = ByteData.sublistView(png, 16, 24);
   return Size(header.getUint32(0).toDouble(), header.getUint32(4).toDouble());

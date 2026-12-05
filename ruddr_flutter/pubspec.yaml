@@ -97,6 +97,9 @@ dev_dependencies:
   integration_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # The running test's name, for a capture's record (L302); flutter_test
+  # pins its version.
+  test_api: any
 
 flutter:
   uses-material-design: true

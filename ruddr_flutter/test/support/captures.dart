@@ -1,14 +1,69 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/widgets/zoom.dart';
+import 'package:test_api/hooks.dart' show TestHandle;
 
 /// The folder a run writes its captures to, from
 /// `flutter test --dart-define=CAPTURES_DIR=<folder>`, relative to this
 /// package. A run without it takes every capture and writes none.
 const capturesDir = String.fromEnvironment('CAPTURES_DIR');
+
+/// The folder this run writes its captures to: [capturesDir], unless a
+/// test of the captures themselves names another, and none when empty.
+String capturesFolder = capturesDir;
+
+/// Writes [png] as `<name>.png` in [capturesFolder], and beside it
+/// `<name>.json`, where it came from: the commit the run's checkout stands
+/// at and whether its tree had changes, the full name of the test that drew
+/// it, its [size] in logical pixels with the [pixelRatio] it was drawn at,
+/// and its [theme], `light` or `dark`. `ruddr page capture` keeps the
+/// record, and `ruddr page check` draws its As built at that size and
+/// theme (fidelity/p1 A; L302, S299). Writes nothing when the run names no
+/// folder.
+void writeCapture(
+  String name,
+  List<int> png, {
+  required Size size,
+  required double pixelRatio,
+  required Brightness theme,
+}) {
+  if (capturesFolder.isEmpty) return;
+  File('$capturesFolder/$name.png')
+    ..parent.createSync(recursive: true)
+    ..writeAsBytesSync(png);
+  File('$capturesFolder/$name.json').writeAsStringSync(
+    jsonEncode({
+      'commit': _checkout.commit,
+      'changed': _checkout.changed,
+      'test': TestHandle.current.name,
+      'width': size.width,
+      'height': size.height,
+      'pixelRatio': pixelRatio,
+      'theme': theme.name,
+    }),
+  );
+}
+
+/// The commit the run's checkout stands at, and whether its tree had
+/// changes, untracked files among them, read once a run.
+final ({String commit, bool changed}) _checkout = (
+  commit: _git(['rev-parse', 'HEAD']).trim(),
+  changed: _git(['status', '--porcelain']).isNotEmpty,
+);
+
+String _git(List<String> arguments) {
+  final run = Process.runSync('git', arguments);
+  if (run.exitCode != 0) {
+    throw StateError('A capture needs its checkout: ${run.stderr}');
+  }
+  return run.stdout as String;
+}
 
 /// The size of the design pages' desktop drawings.
 const desktopDrawing = Size(1280, 800);
@@ -29,8 +84,8 @@ void setDesktopDrawingSize(WidgetTester tester) {
 }
 
 /// Paints the test's window as the app paints it, and writes it as
-/// `<CAPTURES_DIR>/<name>.png` when the run names a captures folder: only
-/// then is it encoded as a PNG, which costs several times its paint (A216).
+/// [writeCapture] does when the run names a captures folder: only then is
+/// it encoded as a PNG, which costs several times its paint (A216).
 ///
 /// Returns the size of the capture, in pixels.
 Future<Size> captureWindow(WidgetTester tester, String name) async {
@@ -38,17 +93,87 @@ Future<Size> captureWindow(WidgetTester tester, String name) async {
     tester,
     (image) async => (
       size: Size(image.width.toDouble(), image.height.toDouble()),
-      png: capturesDir.isEmpty
+      png: capturesFolder.isEmpty
           ? null
           : await image.toByteData(format: ui.ImageByteFormat.png),
     ),
   );
   if (capture.png case final png?) {
-    File('$capturesDir/$name.png')
-      ..parent.createSync(recursive: true)
-      ..writeAsBytesSync(png.buffer.asUint8List());
+    // In the app's own points: a desktop's window draws them 10% bigger
+    // (`Shell.zoom`), so a drawing in the kit's sizes is shot at that ratio.
+    final ratio = tester.view.devicePixelRatio * _zoomOf(tester);
+    writeCapture(
+      name,
+      png.buffer.asUint8List(),
+      size: tester.view.physicalSize / ratio,
+      pixelRatio: ratio,
+      theme: _themeOf(tester),
+    );
   }
   return capture.size;
+}
+
+/// Paints the part of the test's window that [finder]'s one widget
+/// covers, out to whole pixels, as the app paints it, and writes it as
+/// [writeCapture] does when the run names a captures folder, encoded only
+/// then (A216): a surface alone, as a design page's kit draws it (L305).
+///
+/// Returns the size of the capture, in pixels.
+Future<Size> captureElement(
+  WidgetTester tester,
+  Finder finder,
+  String name,
+) async {
+  final rect = tester.getRect(finder);
+  final device = tester.view.devicePixelRatio;
+  // Out to whole pixels, an edge a rounding error past one kept on it, as
+  // 220.00000000000003 under a zoom of 1.1.
+  double outward(double edge, {required bool up}) {
+    final nearest = edge.roundToDouble();
+    if ((edge - nearest).abs() < 1e-6) return nearest;
+    return up ? edge.ceilToDouble() : edge.floorToDouble();
+  }
+
+  final pixels = Rect.fromLTRB(
+    outward(rect.left * device, up: false),
+    outward(rect.top * device, up: false),
+    outward(rect.right * device, up: true),
+    outward(rect.bottom * device, up: true),
+  );
+  // In the surface's own points, as its zoom draws them (`Shell.zoom`).
+  final ratio = device * Zoom.factorOf(tester.element(finder));
+  final png = await _paint(
+    tester,
+    (image) async => capturesFolder.isEmpty
+        ? null
+        : await image.toByteData(format: ui.ImageByteFormat.png),
+    within: pixels,
+  );
+  if (png != null) {
+    writeCapture(
+      name,
+      png.buffer.asUint8List(),
+      size: pixels.size / ratio,
+      pixelRatio: ratio,
+      theme: _themeOf(tester),
+    );
+  }
+  return pixels.size;
+}
+
+/// How many times their size the app draws its points in the window: its
+/// outermost [Zoom]'s factor, the desktop's `Shell.zoom`; 1 under none.
+double _zoomOf(WidgetTester tester) =>
+    tester.widgetList<Zoom>(find.byType(Zoom)).firstOrNull?.factor ?? 1;
+
+/// The theme the window is painted in: the brightness of its outermost
+/// [Theme], the app's; with none, Flutter's own fallback theme's, as
+/// [Theme.of] gives.
+Brightness _themeOf(WidgetTester tester) {
+  final themes = find.byType(Theme, skipOffstage: false).evaluate();
+  return themes.isEmpty
+      ? ThemeData.fallback().brightness
+      : (themes.first.widget as Theme).data.brightness;
 }
 
 /// Paints the test's window as the app paints it, as [captureWindow] does,
@@ -84,12 +209,14 @@ class PaintedWindow {
   }
 }
 
-/// Paints the test's window as the app paints it, its shadows blurred, and
-/// returns what [read] reads from the image.
+/// Paints the test's window as the app paints it, its shadows blurred, the
+/// part [within], in pixels, when given, and returns what [read] reads from
+/// the image.
 Future<T> _paint<T>(
   WidgetTester tester,
-  Future<T> Function(ui.Image image) read,
-) async {
+  Future<T> Function(ui.Image image) read, {
+  Rect? within,
+}) async {
   final view = tester.binding.renderViews.single;
   // Tests paint shadows without their blur; a capture paints them blurred.
   final shadowsWereOff = debugDisableShadows;
@@ -99,7 +226,7 @@ Future<T> _paint<T>(
     await tester.pump();
     final painted = await tester.runAsync(() async {
       final image = await (view.debugLayer! as OffsetLayer).toImage(
-        view.paintBounds,
+        within ?? view.paintBounds,
       );
       try {
         return await read(image);

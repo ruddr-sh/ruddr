@@ -2281,6 +2281,36 @@ class EndpointPages extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr page shot` (L305): shoots the state at [address],
+  /// `#<section>-<state>`, of the caller's project's page on [topic], or of
+  /// the [file] it names, an absolute path in its repository: its drawing,
+  /// or the element at [on] in its section, alone at the size and theme of
+  /// the app's capture at [capture], an absolute path, as its record beside
+  /// it says, written as PNG to [out], an absolute path, else beside the
+  /// capture. Returns the CLI's line: the shot's path, its state, size and
+  /// theme, and where they came from.
+  _ida.Future<String> shot(
+    String token,
+    String address,
+    String capture, {
+    String? topic,
+    String? file,
+    String? on,
+    String? out,
+  }) => caller.callServerEndpoint<String>(
+    'pages',
+    'shot',
+    {
+      'token': token,
+      'address': address,
+      'capture': capture,
+      'topic': topic,
+      'file': file,
+      'on': on,
+      'out': out,
+    },
+  );
+
   /// The kit a page links live at [kitAddress] (S208), which the app
   /// answers that address with wherever it shows a page.
   _ida.Future<String> kit() => caller.callServerEndpoint<String>(

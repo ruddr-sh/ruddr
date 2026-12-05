@@ -26,6 +26,34 @@ final class PageCommand extends RuddrFamily {
         args.value('topic')!,
       ),
     );
+    // A state of a page's drawing at a capture's size and theme (L305):
+    // its page a topic, or a file, named by its path; drawn in the
+    // server's Chromium, which takes a few seconds.
+    action(
+      'shot',
+      const ArgumentShape(
+        positional: ['page', 'address', 'capture'],
+        options: {'on': CliOption.value, 'out': CliOption.value},
+        intermixed: true,
+      ),
+      (client, token, args) {
+        final page = args[0];
+        final isFile = page.contains('/') || page.contains('.');
+        return client.pages.shot(
+          token,
+          args[1],
+          File(args[2]).absolute.path,
+          topic: isFile ? null : page,
+          file: isFile ? File(page).absolute.path : null,
+          on: args.value('on'),
+          out: switch (args.value('out')) {
+            final out? => File(out).absolute.path,
+            null => null,
+          },
+        );
+      },
+      timeout: (_) => const Duration(minutes: 2),
+    );
     // --decision publishes the version with its question (S181), read
     // from the file it names, pinned as `decision open --at` pins one, in a
     // call of its own, so a publish with none sends what it always has;

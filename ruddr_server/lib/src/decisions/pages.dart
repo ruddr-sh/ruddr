@@ -308,6 +308,179 @@ final class PageService {
     return file.path;
   }
 
+  /// Shoots a state of a page's drawing at a capture's size and theme, as
+  /// `ruddr page shot` does (L305; pages.md, *A drawing stays true to the
+  /// app*): the page on [topic] in the caller's project, its file in the
+  /// caller's repository as it is now, or the file [file] names, an
+  /// absolute path in it; at [address], `#<section>-<state>` with its `#`
+  /// or without; its drawing, or the element at [on] in its section, alone
+  /// at real size ([PagePictures.shot]). The size and theme are the
+  /// capture's at [capture], an absolute path: its record beside it,
+  /// `<its name less .png>.json`, as the project's capture run writes it
+  /// (L302), else its own size in pixels at 1 pixel each, light. The PNG
+  /// goes to [out], an absolute path, else beside the capture as
+  /// `<its name less .png>.shot.png`.
+  ///
+  /// Returns the CLI's line: the shot's path, then the state, its size and
+  /// theme, and where they came from, as `/…/strip.shot.png · #team-built
+  /// at 981×117, 1×, dark, from strip.json`.
+  ///
+  /// Throws [AgentException]: `unauthorized` for a [token] of no live
+  /// chat; `invalid` for neither or both of [topic] and [file], a review, a
+  /// Markdown page, a file outside the repository or that is no HTML file,
+  /// a capture that is no PNG, a record beside it that can't be read, an
+  /// address the page can't show, or a machine with no Chromium;
+  /// `notFound` for no page on [topic], or no [file].
+  Future<String> shot(
+    String token, {
+    required String address,
+    required String capture,
+    String? topic,
+    String? file,
+    String? on,
+    String? out,
+  }) async {
+    final caller = await _decisions._callerOf(token);
+    final root = (await _repositoryOf(caller.folder)).worktree;
+    if ((topic == null) == (file == null)) {
+      throw DecisionService._invalid('a shot takes a page: its topic or file');
+    }
+    final String page;
+    if (topic != null) {
+      final row = _pageOf(caller.projectId, topic);
+      if (row == null) {
+        throw DecisionService._notFound(
+          'no page on $topic in your project: name its file',
+        );
+      }
+      if (row.kind == PageKind.review) {
+        throw DecisionService._invalid('$topic is a review: it draws nothing');
+      }
+      page = row.file;
+    } else {
+      if (!await File(file!).exists()) {
+        throw DecisionService._notFound('no file $file');
+      }
+      page =
+          await _fromRoot(root, file) ??
+          (throw DecisionService._invalid(
+            '$file is outside your repository: a page is a file in it',
+          ));
+    }
+    if (isMarkdownFile(page) ||
+        !RegExp(r'\.html?$', caseSensitive: false).hasMatch(page)) {
+      throw DecisionService._invalid(
+        '$page is no HTML page: a shot is of a drawing\'s state',
+      );
+    }
+    final pixels = await _pngSizeOf(capture);
+    if (pixels == null) throw DecisionService._invalid('$capture is no PNG');
+    final name = capture.substring(capture.lastIndexOf('/') + 1);
+    final bare = capture.endsWith('.png')
+        ? capture.substring(0, capture.length - 4)
+        : capture;
+    final kept = File('$bare.json');
+    final ShotSize size;
+    final String from;
+    if (await kept.exists()) {
+      size = switch (_jsonOf(await kept.readAsString())) {
+        {
+          'width': final num width,
+          'height': final num height,
+          'pixelRatio': final num ratio,
+          'theme': final String theme,
+        }
+            when width > 0 &&
+                height > 0 &&
+                ratio > 0 &&
+                (theme == 'light' || theme == 'dark') =>
+          (
+            width: width.toDouble(),
+            height: height.toDouble(),
+            ratio: ratio.toDouble(),
+            dark: theme == 'dark',
+          ),
+        _ => throw DecisionService._invalid(
+          'the record beside $name, ${kept.path}, can\'t be read: it holds '
+          '"width" and "height" in logical pixels, "pixelRatio" and '
+          '"theme", light or dark',
+        ),
+      };
+      from = 'from ${kept.path.substring(kept.path.lastIndexOf('/') + 1)}';
+    } else {
+      final (width, height) = pixels;
+      size = (
+        width: width.toDouble(),
+        height: height.toDouble(),
+        ratio: 1,
+        dark: false,
+      );
+      from = 'no record beside $name: its own size, light';
+    }
+    final target = out ?? '$bare.shot.png';
+    final at = address.startsWith('#') ? address.substring(1) : address;
+    final pictures = _decisions.pictures;
+    if (pictures == null) {
+      throw DecisionService._invalid(
+        'no Chromium on this machine, to draw it in',
+      );
+    }
+    final Uint8List png;
+    try {
+      png = await pictures.shot(root, page, address: at, size: size, on: on);
+    } on ShotFault catch (fault) {
+      throw DecisionService._invalid('#$at: $fault');
+    } on TimeoutException {
+      throw DecisionService._invalid(
+        '#$at: $page didn\'t draw within ${pictures.deadline.inSeconds} s',
+      );
+    }
+    final part = File('$target.part');
+    await part.parent.create(recursive: true);
+    await part.writeAsBytes(png, flush: true);
+    await part.rename(target);
+    return '$target · #$at at ${_figure(size.width)}×${_figure(size.height)}, '
+        '${_figure(size.ratio)}×, ${size.dark ? 'dark' : 'light'}, $from';
+  }
+
+  /// The width and height in pixels of the PNG at [path], from its header;
+  /// null for a file that isn't there or is no PNG.
+  static Future<(int, int)?> _pngSizeOf(String path) async {
+    final file = File(path);
+    if (!await file.exists()) return null;
+    final head = <int>[];
+    await for (final chunk in file.openRead(0, 24)) {
+      head.addAll(chunk);
+    }
+    const signature = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13];
+    if (head.length < 24) return null;
+    for (var i = 0; i < signature.length; i++) {
+      if (head[i] != signature[i]) return null;
+    }
+    if (String.fromCharCodes(head.sublist(12, 16)) != 'IHDR') return null;
+    int at(int offset) =>
+        head[offset] << 24 |
+        head[offset + 1] << 16 |
+        head[offset + 2] << 8 |
+        head[offset + 3];
+    return (at(16), at(20));
+  }
+
+  /// [text] read as JSON; null for text that isn't.
+  static Object? _jsonOf(String text) {
+    try {
+      return jsonDecode(text);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// [value], a size or a ratio, whole, or to a tenth.
+  static String _figure(num value) {
+    final tenths = (value * 10).round();
+    return tenths % 10 == 0 ? '${tenths ~/ 10}' : '${tenths / 10}';
+  }
+
   static const _months = [
     'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
     'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',

@@ -53,3 +53,33 @@ String _nearest(img.Pixel pixel) {
       .reduce((a, b) => distance(a.value) <= distance(b.value) ? a : b)
       .key;
 }
+
+/// [png]'s width and height.
+(int, int) pngSizeOf(Uint8List png) {
+  final image = img.decodePng(png)!;
+  return (image.width, image.height);
+}
+
+/// The colour [png] shows at its pixel [x], [y]: the nearest of white,
+/// black, red, green, blue and yellow.
+String pngColourAt(Uint8List png, int x, int y) {
+  final pixel = img.decodePng(png)!.getPixel(x, y);
+  const named = {
+    'white': (255, 255, 255),
+    'black': (0, 0, 0),
+    'red': (255, 0, 0),
+    'green': (0, 255, 0),
+    'blue': (0, 0, 255),
+    'yellow': (255, 255, 0),
+  };
+  int distance((int, int, int) colour) {
+    final (r, g, b) = colour;
+    return (pixel.r - r).abs().toInt() +
+        (pixel.g - g).abs().toInt() +
+        (pixel.b - b).abs().toInt();
+  }
+
+  return named.entries
+      .reduce((a, b) => distance(a.value) <= distance(b.value) ? a : b)
+      .key;
+}

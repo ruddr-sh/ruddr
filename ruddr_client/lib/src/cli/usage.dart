@@ -725,6 +725,34 @@ const commandHelps = [
   ),
   CommandHelp(
     'page',
+    'shot',
+    'Shoots a state of a page\'s drawing at a capture\'s size and theme.',
+    '''
+  $cliName page shot <topic|file> <#section-state> <capture.png> [--on <selector>] [--out <png>]
+      Shoots a state of your page's drawing as the app's capture of the
+      same surface was drawn. The page is the topic's file as it is now, or
+      the HTML file you name, opened at the state's address,
+      #<section>-<state>, as a reader who follows a link to it sees it; the
+      drawing is its stage's, or the element at --on in its section. It is
+      shot alone, at real size, once its fonts and transitions are done, at
+      the capture's size, pixel ratio and theme: those its record beside
+      it says, <name>.json, as the project's capture run writes it, else
+      its own size, 1×, light. The PNG goes to --out, else beside the
+      capture as <name>.shot.png. Prints
+      `<its path> · #<section>-<state> at 981×117, 1×, dark, from <name>.json`.
+      Draw an As built of the app from its capture until they match:
+        1. take the app's capture of the surface, with its record;
+        2. draw the As built live, in the kit's pieces;
+        3. shoot it, and compare the shot with the capture by eye on five
+           criteria: every element there and none added; the same words;
+           each edge within 2 px; the same sizes; the same colours. How the
+           app and the browser paint a letter doesn't count. Redraw and
+           shoot again until it passes;
+        4. draw proposals from the As built that passed: their changes are
+           the point, so nothing checks them against the capture.''',
+  ),
+  CommandHelp(
+    'page',
     'publish',
     'Ends a round: the page\'s next version.',
     '''

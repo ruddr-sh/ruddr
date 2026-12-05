@@ -37,36 +37,68 @@ const kitFonts =
     'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600'
     '&family=JetBrains+Mono:wght@400;500&display=swap';
 
-/// The dark theme's tokens, which the system's dark and a page's
-/// `data-theme="dark"` both take.
-const _darkTokens = '''
-    --page: #0C0D0F; --surface: #191A1E; --hover: #191A1E; --hover-raised: #222328;
-    --well: #141517; --line: rgba(244, 244, 246, .08); --line-2: rgba(244, 244, 246, .16);
-    --ink: #F4F4F6; --ink-2: #ADAEB7; --ink-3: #888B98; --ink-4: #6A6D7B;
-    --accent-soft: rgba(247, 164, 0, .13);
-    --negative: #FF8A7A; --negative-soft: rgba(255, 138, 122, .12);
-    --positive: #5CC27E; --positive-soft: rgba(92, 194, 126, .14);
-    --code: #82B4F2;
-    --shadow-1: 0 1px 2px rgba(0, 0, 0, .4);
-    --shadow-2: 0 12px 32px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .35);
-    color-scheme: dark;
-''';
-
-/// The app's tokens, light and dark, as app.css has them: the dark as the
-/// system asks, unless a page's `data-theme` says. The one source of the
-/// Markdown page's look and the kit's.
-const kitTokens =
-    '''
-:root {
-  --page: #FFFFFF; --surface: #F4F4F6; --hover: #F4F4F6; --hover-raised: #E8E8EB;
-  --well: #EEEFF2; --line: rgba(25, 26, 30, .09); --line-2: rgba(25, 26, 30, .18);
-  --ink: #191A1E; --ink-2: #494B54; --ink-3: #646773; --ink-4: #818391;
-  --accent: #F7A400; --on-accent: #191A1E; --accent-soft: rgba(247, 164, 0, .16);
-  --negative: #B3261E; --negative-soft: rgba(179, 38, 30, .09);
-  --positive: #3FA45F; --positive-soft: rgba(63, 164, 95, .14);
+// palette.dart's colours, written by ruddr_flutter/tool/kit_tokens.dart: never typed.
+/// The light theme's colours, from the app's palette.
+const _lightColours = '''
+  --page: #FFFFFF;
+  --surface: #F4F4F6;
+  --hover: #F4F4F6;
+  --hover-raised: #E8E8EB;
+  --well: #EEEFF2;
+  --line: rgba(25, 26, 30, .09);
+  --line-2: rgba(25, 26, 30, .18);
+  --ink: #191A1E;
+  --ink-2: #494B54;
+  --ink-3: #646773;
+  --ink-4: #818391;
+  --accent: #F7A400;
+  --on-accent: #191A1E;
+  --accent-soft: rgba(247, 164, 0, .16);
+  --negative: #B3261E;
+  --negative-soft: rgba(179, 38, 30, .09);
+  --positive: #3FA45F;
+  --positive-soft: rgba(63, 164, 95, .14);
   --code: #1F64C8;
   --shadow-1: 0 1px 2px rgba(25, 26, 30, .08);
   --shadow-2: 0 12px 32px rgba(25, 26, 30, .12), 0 2px 6px rgba(25, 26, 30, .08);
+''';
+
+/// The dark theme's colours, from the app's palette.
+const _darkColours = '''
+    --page: #0C0D0F;
+    --surface: #191A1E;
+    --hover: #191A1E;
+    --hover-raised: #222328;
+    --well: #141517;
+    --line: rgba(244, 244, 246, .08);
+    --line-2: rgba(244, 244, 246, .16);
+    --ink: #F4F4F6;
+    --ink-2: #ADAEB7;
+    --ink-3: #888B98;
+    --ink-4: #6A6D7B;
+    --accent: #F7A400;
+    --on-accent: #191A1E;
+    --accent-soft: rgba(247, 164, 0, .13);
+    --negative: #FF8A7A;
+    --negative-soft: rgba(255, 138, 122, .12);
+    --positive: #5CC27E;
+    --positive-soft: rgba(92, 194, 126, .14);
+    --code: #82B4F2;
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, .4);
+    --shadow-2: 0 12px 32px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .35);
+''';
+// End of palette.dart's colours.
+
+/// The dark theme's tokens, which the system's dark and a page's
+/// `data-theme="dark"` both take.
+const _darkTokens =
+    '''
+$_darkColours    color-scheme: dark;
+''';
+
+/// The kit's own tokens, typed, as palette.dart has no field for them:
+/// the pins, the type, the shapes and the curve.
+const _kitOwnTokens = '''
   --pin-bg: var(--ink); --pin-ink: var(--page);
   --font-ui: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-code: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -74,7 +106,16 @@ const kitTokens =
   --fs-xs: 11px; --fs-s: 12.5px; --fs-m: 13.5px; --fs-l: 15px;
   --r-control: 6px; --r-card: 10px; --r-float: 12px;
   --ease: cubic-bezier(.2, 0, 0, 1);
-  color-scheme: light;
+''';
+
+/// The app's tokens, light and dark, as app.css has them, their colours
+/// palette.dart's: the dark as the system asks, unless a page's
+/// `data-theme` says. The one source of the Markdown page's look and the
+/// kit's.
+const kitTokens =
+    '''
+:root {
+$_lightColours$_kitOwnTokens  color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {

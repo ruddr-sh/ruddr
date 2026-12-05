@@ -132,6 +132,7 @@ ruddr:
 pages:
   - open:
   - create:
+  - shot:
   - kit:
   - publish:
   - publishWithDecision:

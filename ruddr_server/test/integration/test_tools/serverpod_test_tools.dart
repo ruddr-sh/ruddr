@@ -4808,6 +4808,51 @@ class _PagesEndpoint {
     });
   }
 
+  _ida.Future<String> shot(
+    _ist.TestSessionBuilder sessionBuilder,
+    String token,
+    String address,
+    String capture, {
+    String? topic,
+    String? file,
+    String? on,
+    String? out,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pages',
+            method: 'shot',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pages',
+          methodName: 'shot',
+          parameters: _ist.testObjectToJson({
+            'token': token,
+            'address': address,
+            'capture': capture,
+            'topic': topic,
+            'file': file,
+            'on': on,
+            'out': out,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<String> kit(_ist.TestSessionBuilder sessionBuilder) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
