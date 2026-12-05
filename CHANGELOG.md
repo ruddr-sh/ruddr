@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.203.0
+<!-- at b0908365 -->
+
+- feat: Lets an agent open a note of its own on its review's lines, or on the review itself, with `ruddr note open`: a thread the owner answers as one of their notes, which the agent answers with `ruddr note reply`. <!-- 20261204151520-S333.md -->
+- feat: Shows the note an agent opens on its review, with `ruddr note open`, on the lines it's on or with the review's threads, with the face of the chat whose agent wrote it and unread until you see it, and lets you answer and resolve it from its card as one of yours, on the desktop and the phone. <!-- 20261205122759-A231.md -->
+
 ## 0.202.1
 <!-- at aaf029e2 -->
 
