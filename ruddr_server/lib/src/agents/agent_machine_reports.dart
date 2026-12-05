@@ -219,6 +219,7 @@ abstract final class _Reports {
         line: line,
       ),
       NotTyped(:final ask, :final waits) => _notTyped(record, t, ask, waits),
+      LeftInBox(:final ask) => _leftInBox(record, t, ask),
       TurnsRead() => _Own.none,
       AsksRead(:final endedAt) => _asksRead(record, t, endedAt),
       Handed(:final ask, :final at) => _maybe(
@@ -762,6 +763,25 @@ abstract final class _Reports {
         _Handle.notTyped(ask),
         if (compaction != null)
           _Handle.compactBack(compaction, waits ? t.readies : 0),
+      ],
+    );
+  }
+
+  /// Its ask [id] on [t], typed or not, stayed in its agent's box (S335):
+  /// it closes refused, and the turn its typing began, open on [t] since
+  /// it was asked, ends with it.
+  static _Found _leftInBox(AgentRecord record, TerminalRec t, int id) {
+    final ask = _ask(record, t, id);
+    if (ask == null) return _Own.none;
+    final turns = [
+      for (final it in record.liveTurns)
+        if (it.typed && it.at != null && it.at == ask.at) it,
+    ];
+    return _Own(
+      [ask, ...turns],
+      (_) => [
+        ask.copyWith(phase: AskPhase.refused),
+        ..._Handle.turnsEnded(turns),
       ],
     );
   }

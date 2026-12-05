@@ -563,6 +563,20 @@ String withImageMarks(String words, int marks) => [
 /// it attached, `[Image #1] [Image #2]` (S72, probe 17).
 final leadingImagePlaceholders = RegExp(r'^(?:\[Image #\d+\] ?)+');
 
+/// [line], a message as its line reads, in the form a message typed and
+/// its line are compared in (S335): without what Claude's line of it keeps
+/// none of, `\r`, as its `\r\n` reads `\n`, and the default-ignorable
+/// characters, such as a mark or a zero-width space
+/// (docs/probes/s335-probe.txt), and with no white space at its ends. Both
+/// sides read so, whichever agent's line it is.
+String lineForm(String line) => line.replaceAll(_unkeptInLine, '').trim();
+
+/// What Claude's line of a message keeps none of ([lineForm]).
+final _unkeptInLine = RegExp(
+  r'[\r\p{Default_Ignorable_Code_Point}]',
+  unicode: true,
+);
+
 /// The most of a tool's text a chat item carries, in UTF-8 bytes.
 const toolTextLimit = 4096;
 

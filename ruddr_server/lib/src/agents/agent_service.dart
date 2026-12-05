@@ -22,6 +22,7 @@ import '../transcripts/adapter.dart'
     show
         isRoleNote,
         leadingImagePlaceholders,
+        lineForm,
         messageItem,
         resumeNote,
         roleLine,
@@ -159,11 +160,15 @@ final class AgentService {
   /// every caller goes on (compaction-path/p2 A).
   final Duration compactionLimit;
 
-  /// How long a message of yours with images holds its Claude agent's lane
-  /// at most, until its line or its enqueue is in the transcript (L103):
-  /// Claude Code 2.1.323 loses the Enter of one whose image is big while
-  /// it pastes it, 3.4 to 5.4 s, and keeps it in its box, where what's
-  /// typed next would join it (docs/probes/l103-probe.txt).
+  /// How long a message of yours holds its Claude agent's lane at most,
+  /// until it's out of its box or its line or its enqueue is in the
+  /// transcript (L103, S335): Claude Code 2.1.323 loses the Enter of one
+  /// whose image is big while it pastes it, 3.4 to 5.4 s, and keeps it in
+  /// its box, where what's typed next would join it
+  /// (docs/probes/l103-probe.txt); 2.1.337 decides as it likes for others
+  /// too, such as one holding a Bidi_Control character
+  /// (docs/probes/s335-probe.txt). One its box still holds by then says Not
+  /// sent.
   final Duration pasteHold;
 
   /// How often Claude's screen is read while a message holds the lane
@@ -481,15 +486,22 @@ final class AgentService {
   /// which what the server types into the agent after it waits for.
   final _pulls = <String, Future<void>>{};
 
-  /// Each agent's newest message of yours with images going in (L103), by
-  /// agent id: its end, once its transcript holds it or [pasteHold] has
-  /// passed, which what the server types into the agent after it waits
-  /// for.
+  /// Each agent's newest message of yours going in (L103, S335), by agent
+  /// id: its end, once it's out of its box or its transcript holds it, or
+  /// [pasteHold] has passed, which what the server types into the agent
+  /// after it waits for.
   final _pastes = <String, Future<void>>{};
 
-  /// The messages of yours with images going in, by chat id, until their
-  /// transcript holds them ([pasteHold]).
+  /// The messages of yours going in, by chat id, until they're out of
+  /// their box or their transcript holds them ([pasteHold]).
   final _goingIn = <int, List<_GoingIn>>{};
+
+  /// By chat id, the message of yours its agent's box still held as the
+  /// server stopped watching it go in (S335; [_goIn]), read back from the
+  /// sends kept so at a start: until a read shows the box holds it no
+  /// more, its Send again goes, or its own line comes. Yours typed while
+  /// the box holds it is refused ([_notBehindLeft]).
+  final _leftIn = <int, _GoingIn>{};
 
   /// By chat id, the words and images of each such message its enqueue let
   /// go, by its queued item's id, oldest first, while Claude still has it:
@@ -649,6 +661,7 @@ final class AgentService {
   /// can call (§20).
   Future<void> load() async {
     var unsent = const <int, List<SentMessage>>{};
+    var left = const <SentMessage>[];
     // No launch from before reads its token's file now (S203).
     await _sweepCredentials();
     // The ids of your messages kept past a day go (S301).
@@ -697,6 +710,8 @@ final class AgentService {
       // each chat's go again once its agent is known, before it's caught
       // up.
       unsent = sendOnce.unsent();
+      // And those left in their agent's box (S335).
+      left = sendOnce.leftInBoxes();
       final pauses = await withSession(
         (session) => ChatPause.db.find(session, orderBy: (t) => t.id),
       );
@@ -746,6 +761,7 @@ final class AgentService {
       }
       _chats[chat.id!] = chat.copyWith(agentRecord: null);
     }
+    _keepLeft(left);
     await _keepPauseRecords();
     await _giveProjects();
     _isLoaded = true;
@@ -1891,7 +1907,7 @@ final class AgentService {
     try {
       await _inLane(
         terminal,
-        () => gateway.send(terminal, text),
+        () => _send(terminal, text),
         ask: ask,
         startsTurn: startsTurn,
         form: startsTurn ? _sentForm(chatId, text) : null,
@@ -1993,7 +2009,7 @@ final class AgentService {
           if (ask != null) {
             _report(chatId, m.Handed(terminal, ask: ask, at: _now().toUtc()));
           }
-          return gateway.send(terminal, program.compactLine(line));
+          return _send(terminal, program.compactLine(line));
         },
         ask: ask,
         startsTurn: false,
@@ -2489,9 +2505,9 @@ final class AgentService {
   /// While a pull of the agent's queue runs (S57), it waits for the pull's
   /// end, after what came before it, unless it is the pull's own
   /// ([pulling]): Claude's box is empty again then. So it does while a
-  /// message of yours with images goes in (L103), until [going] says it's
-  /// in; with [going], it is such a message, and what comes after it
-  /// waits for it so. A turn [ask]'s record is told the [form] its line
+  /// message of yours goes in (L103, S335), until [going] says it's in;
+  /// with [going], it is such a message, and what comes after it waits for
+  /// it so, from its typing, [pasteHold] at most, whatever hc answers. A turn [ask]'s record is told the [form] its line
   /// will read as first (S207).
   Future<T> _inLane<T>(
     String agentId,
@@ -2531,13 +2547,22 @@ final class AgentService {
     // first.
     final byPull = _pulls[agentId] != null || _pastes[agentId] != null;
     final before = pulling ? null : _laneHeld(agentId);
-    Future<T> call() => unstored ? _stoppedFirst<T>() : _sent(agentId, type);
+    // When its call goes to hc, after what held the lane: its watch's
+    // hold counts from there (S335).
+    final calling = Completer<void>();
+    Future<T> call() {
+      if (!calling.isCompleted) calling.complete();
+      return unstored ? _stoppedFirst<T>() : _sent(agentId, type);
+    }
+
     final typed = before == null ? call() : before.then((_) => call());
     // Held by a form's store alone, it went to the lane already: a pull
     // that comes now waits for its answer, as for one sent.
     if (before != null && !byPull) _owed(agentId, typed);
+    // Going in, it holds the lane from its typing, whatever hc answers
+    // (L103, S335): what comes after it waits for it.
     if (going != null) {
-      final end = _goIn(agentId, going, typed);
+      final end = _goIn(agentId, going, typed, calling: calling.future);
       _pastes[agentId] = end;
       unawaited(
         end.whenComplete(() {
@@ -2597,8 +2622,8 @@ final class AgentService {
   }
 
   /// What [agentId]'s lane waits for before the server types into it now:
-  /// a pull of its queue (S57), a message of yours with images going in
-  /// (L103) and a turn ask's form being stored (S207); null for nothing.
+  /// a pull of its queue (S57), a message of yours going in (L103, S335)
+  /// and a turn ask's form being stored (S207); null for nothing.
   Future<void>? _laneHeld(String agentId) =>
       switch ([?_pulls[agentId], ?_pastes[agentId], ?_storing[agentId]]) {
         [] => null,
@@ -2606,42 +2631,63 @@ final class AgentService {
         final both => Future.wait(both),
       };
 
-  /// [going], typed into [agentId] as [typed] answers, holds the lane
-  /// until [going]'s chat's transcript holds its line or its enqueue
-  /// ([transcriptHolds]), [pasteHold] at most (L103). Meanwhile, every
-  /// [pasteEvery], the agent's screen is read: once Claude no longer shows
-  /// `Pasting…` and its box still holds the message, its `[Image #N]` and
-  /// its words, its Enter was lost, and Enter is pressed again, at most
-  /// once every [enterAgainEvery] (docs/probes/l103-probe.txt). Nothing in
-  /// by then lets go: the message stays as it is, and its chat says Not
-  /// sent. Refused, it holds nothing.
+  /// [going], typed into [agentId] by the call that [calling] says went
+  /// to hc and [typed] answers, holds the lane from that call until
+  /// [going]'s chat's transcript holds its line or its enqueue
+  /// ([transcriptHolds]), [pasteHold] at most (L103, S335), whatever hc
+  /// answers meanwhile. Every [pasteEvery] from the call, the agent's
+  /// screen is read: once Claude no longer shows `Pasting…` under its box
+  /// and the box still holds the message, its `[Image #N]` and its words,
+  /// its Enter was lost, and Enter is pressed again, at most once every
+  /// [enterAgainEvery] (docs/probes/l103-probe.txt). Once hc answered it,
+  /// so its paste and its Enter went, one with no images lets go as a
+  /// read shows it out of the box, its paste over: it went in, and its line
+  /// follows; a paste of words shows at once, where an image's takes
+  /// seconds. Nothing in by then lets go: one a read [pasteEvery] or more
+  /// after its last Enter shows still in the box, the hold's last or one
+  /// more, is left there ([_GoingIn.leftInBox]); else it stays as it is.
+  /// Refused, it holds nothing more.
   Future<void> _goIn(
     String agentId,
     _GoingIn going,
-    Future<Object?> typed,
-  ) async {
+    Future<Object?> typed, {
+    required Future<void> calling,
+  }) async {
     final chatId = going.chatId;
     (_goingIn[chatId] ??= []).add(going);
+    // hc's answer: true once it typed it, false once it refused it, which
+    // [refused] tells at once.
+    bool? answered;
+    final refusal = Completer<void>();
+    unawaited(
+      typed.then<void>(
+        (_) => answered = true,
+        onError: (Object _) {
+          answered = false;
+          refusal.complete();
+        },
+      ),
+    );
+    // What the last read showed: it in its box, or not; unknown, null,
+    // once Enter is pressed after it.
+    bool? held = false;
     try {
-      try {
-        await typed;
-      } on Object {
-        return;
-      }
-      final held = Stopwatch()..start();
+      await Future.any([calling, refusal.future]);
+      if (answered == false) return;
+      final watch = Stopwatch()..start();
       Stopwatch? pressed;
       while (!going.isIn && !_closed) {
-        final left = pasteHold - held.elapsed;
+        final left = pasteHold - watch.elapsed;
         if (left <= Duration.zero) break;
         await Future.any([
           going.inTranscript,
+          refusal.future,
           Future<void>.delayed(left < pasteEvery ? left : pasteEvery),
         ]);
-        if (going.isIn || _closed) break;
-        if (pressed != null && pressed.elapsed < enterAgainEvery) continue;
+        if (going.isIn || _closed || answered == false) break;
         // What hc answers late, a read or the keys, holds the lane no
         // longer than the hold.
-        Duration rest() => pasteHold - held.elapsed;
+        Duration rest() => pasteHold - watch.elapsed;
         if (rest() <= Duration.zero) break;
         final String screen;
         try {
@@ -2649,9 +2695,20 @@ final class AgentService {
         } on Object {
           continue;
         }
-        if (going.isIn || !going.heldIn(screen)) continue;
+        if (going.isIn) continue;
+        held = going.heldIn(screen);
+        if (held != true) {
+          if (going.images == 0 &&
+              answered == true &&
+              !going.lost.pasting(screen)) {
+            break;
+          }
+          continue;
+        }
+        if (pressed != null && pressed.elapsed < enterAgainEvery) continue;
         if (rest() <= Duration.zero) break;
         pressed = Stopwatch()..start();
+        held = null;
         _log('pressing Enter again for chat $chatId\'s message in its box');
         try {
           await gateway.keys(agentId, const ['enter']).timeout(rest());
@@ -2659,33 +2716,240 @@ final class AgentService {
           _log('could not press Enter again in $agentId: $error');
         }
       }
-      if (!going.isIn && !_closed) {
+      if (going.isIn || _closed || answered == false) return;
+      // Its last Enter came after the last read: one read, as long after
+      // it as a read comes, tells whether the box still holds it.
+      if (held == null && pressed != null) {
+        final wait = pasteEvery - pressed.elapsed;
+        if (wait > Duration.zero) {
+          await Future.any([
+            going.inTranscript,
+            Future<void>.delayed(wait),
+          ]);
+        }
+        if (going.isIn || _closed) return;
+        try {
+          held = going.heldIn(
+            (await gateway.read(agentId).timeout(pasteEvery)).text,
+          );
+        } on Object {
+          held = null;
+        }
+        if (going.isIn || _closed) return;
+      }
+      if (held == true) {
+        _log('chat $chatId\'s message is still in its agent\'s box: not sent');
+        _leftIn[chatId] = going;
+        await going.leftInBox?.call();
+      } else if (going.images > 0) {
         _log('chat $chatId\'s message with images isn\'t in its transcript');
       }
     } finally {
       final goings = _goingIn[chatId];
       goings?.remove(going);
       if (goings?.isEmpty ?? false) _goingIn.remove(chatId);
+      going.ended();
     }
   }
 
-  /// What holds the lane for [text], typed into [agentId] now, when it is a
-  /// message of yours naming chat [chatId]'s images and its agent is one
-  /// whose Enter a paste can lose, as Claude (L103;
+  /// What holds the lane for [text], a message of yours naming chat
+  /// [chatId]'s images or none, typed into [agentId] now, when its agent is
+  /// one whose Enter a message can lose, as Claude (L103, S335;
   /// AgentProgram.lostEnter); null otherwise. Codex keeps an image's path
-  /// as text, and took every one (the probe).
-  _GoingIn? _goingInFor(String agentId, int chatId, String text) {
-    final kind = _views[agentId]?.kind;
-    final lost = kind == null ? null : programOf(kind)?.lostEnter;
-    if (lost == null) return null;
+  /// as text, and took every one (the probe). Left in its box, it runs
+  /// [leftInBox].
+  _GoingIn? _goingInFor(
+    String agentId,
+    int chatId,
+    String text, {
+    String? send,
+    Future<void> Function()? leftInBox,
+  }) => switch (_lostEnterOf(agentId)) {
+    final lost? => _goingOf(
+      chatId,
+      lost,
+      text,
+      at: _now(),
+      send: send,
+      leftInBox: leftInBox,
+    ),
+    null => null,
+  };
+
+  /// [text], chat [chatId]'s message of yours typed [at] with its [send],
+  /// as it goes into an agent whose Enter it may lose as [lost] tells
+  /// (L103, S335).
+  _GoingIn _goingOf(
+    int chatId,
+    LostEnter lost,
+    String text, {
+    required DateTime at,
+    String? send,
+    Future<void> Function()? leftInBox,
+  }) {
     final back = images?.readBack(chatId, text);
-    if (back == null || back.ids.isEmpty) return null;
     return _GoingIn(
       chatId: chatId,
-      form: withImageMarks(untagged(back.text), back.ids.length).trim(),
-      words: back.text,
+      form: _lineOf(chatId, text),
+      words: back?.text ?? text,
+      images: back?.ids.length ?? 0,
       lost: lost,
+      at: at,
+      send: send,
+      leftInBox: leftInBox,
     );
+  }
+
+  /// Keeps, as a start reads them back, the sends a server before left in
+  /// their agent's box (S335; [SendOnce.leftInBoxes]), each chat's newest,
+  /// as it typed them: what comes after waits behind none of them once its
+  /// box holds it no more ([_notBehindLeft]). One whose chat's agent loses
+  /// no Enter, or whose saved message can't be read, is none.
+  void _keepLeft(List<SentMessage> left) {
+    for (final row in left) {
+      final given = SendGiven.of(row);
+      final lost = _programOf(row.chatId)?.lostEnter;
+      if (given == null || lost == null) continue;
+      final String message;
+      try {
+        message = ChatImages.messageWith(
+          withChips(row.chatId, given.text, given.chips),
+          given.images,
+        );
+      } on Object {
+        continue;
+      }
+      _leftIn[row.chatId] = _goingOf(
+        row.chatId,
+        lost,
+        message,
+        at: row.at,
+        send: row.sendId,
+      );
+    }
+  }
+
+  /// How [agentId]'s program may lose the Enter of a message typed into it
+  /// (L103, S335); null for one that keeps it, or an agent the server
+  /// doesn't know.
+  LostEnter? _lostEnterOf(String agentId) => switch (_views[agentId]?.kind) {
+    final kind? => programOf(kind)?.lostEnter,
+    null => null,
+  };
+
+  /// Types [text] into [agentId] with hc as [caller], or the server, as
+  /// its program takes it ([LostEnter.typable], S335): without the
+  /// characters that lose its Enter. Every message, note and command the
+  /// server types into an agent goes so.
+  Future<HcSendResult> _send(String agentId, String text, {String? caller}) =>
+      gateway.send(
+        agentId,
+        _lostEnterOf(agentId)?.typable(text) ?? text,
+        caller: caller,
+      );
+
+  /// Tells chat [chatId]'s record that its turn [ask], typed into
+  /// [terminal], stayed in its box ([m.LeftInBox], S335), and waits for it
+  /// to take it: its fate, written after, never says Not sent of one the
+  /// record still holds at work.
+  Future<void> _closeLeft(int chatId, String terminal, int ask) async {
+    if (_moves.recordOf(chatId) == null) return;
+    final move = m.LeftInBox(terminal, ask: ask);
+    try {
+      await _moves.ask(chatId, move);
+    } on Object catch (error) {
+      _log('chat $chatId\'s ${move.name} wasn\'t kept: $error');
+    }
+  }
+
+  /// Refuses yours, typed into [agentId] for chat [chatId] now, in its
+  /// lane, while its box still holds a message of yours left there (S335;
+  /// [_leftIn]): typed after it, it would join it. It throws
+  /// [_BehindLeft], `invalid`, a refusal, so nothing went: yours sent now
+  /// comes back to its box, and one held lets go refused. The left one's
+  /// own Send again, its [send], goes. Once a read shows the box holds it
+  /// no more, it's let go, and nothing is refused; nor is anything when hc
+  /// gives no screen.
+  Future<void> _notBehindLeft(
+    String agentId,
+    int chatId, {
+    String? send,
+  }) async {
+    final left = _leftIn[chatId];
+    if (left == null) return;
+    if (send != null && send == left.send) {
+      _leftIn.remove(chatId);
+      return;
+    }
+    if (await _stillInBox(agentId, left)) {
+      throw _BehindLeft(
+        AgentException(
+          kind: AgentErrorKind.invalid,
+          message: left.lost.stillInBox,
+        ),
+      );
+    }
+    if (identical(_leftIn[chatId], left)) _leftIn.remove(chatId);
+  }
+
+  /// Lets go the message of yours left in chat [chatId]'s agent's box
+  /// (S335; [_leftIn]) once its own line among [items] comes after it, as
+  /// its Enter pressed in its terminal sends it: its send is typed, as
+  /// that line.
+  void _leftHolds(int chatId, List<ChatItem> items) {
+    if (_leftIn[chatId] case final left?) {
+      final line = items
+          .where(
+            (item) =>
+                item.kind == ChatItemKind.userText &&
+                !item.queued &&
+                !item.at.isBefore(left.at) &&
+                _takenLine(item) == left.form,
+          )
+          .firstOrNull;
+      if (line == null) return;
+      _leftIn.remove(chatId);
+      if (left.send case final sendId?) {
+        unawaited(
+          sendOnce.lineTyped(chatId, sendId, line.id).catchError((
+            Object error,
+          ) {
+            _log('chat $chatId\'s send $sendId wasn\'t kept typed: $error');
+          }),
+        );
+      }
+    }
+  }
+
+  /// Whether [agentId]'s box still holds [going], as its screen reads now
+  /// (S335): its Send again presses Enter alone then. A screen hc doesn't
+  /// give holds nothing.
+  Future<bool> _stillInBox(String agentId, _GoingIn going) async {
+    try {
+      return going.heldIn((await gateway.read(agentId)).text);
+    } on Object catch (error) {
+      _log('could not read $agentId\'s box for its message: $error');
+      return false;
+    }
+  }
+
+  /// Chat [chatId]'s message of yours typed into [terminal] as its record's
+  /// [ask], and the send [sendId], left in its agent's box (S335;
+  /// [_goIn]): it never went in, so it began no turn, and its fate is none,
+  /// which the app says as Not sent.
+  Future<void> _leftInBox(
+    int chatId,
+    String terminal, {
+    required int? ask,
+    required String? sendId,
+  }) async {
+    if (ask != null) await _closeLeft(chatId, terminal, ask);
+    if (sendId == null) return;
+    try {
+      await sendOnce.leftInBox(sendId);
+    } on Object catch (error) {
+      _log('chat $chatId\'s message left in its box wasn\'t kept: $error');
+    }
   }
 
   /// Whether an agent whose status is [state] has ended its turn, as hc
@@ -2812,7 +3076,7 @@ final class AgentService {
         await _inLane(
           agentId,
           pulling: true,
-          () => gateway.send(agentId, text),
+          () => _send(agentId, text),
         );
       } on Object catch (error) {
         if (!_refused(error)) {
@@ -2872,7 +3136,7 @@ final class AgentService {
       await _inLane(agentId, startsTurn: false, () {
         final typed = text();
         sending?.call();
-        return gateway.send(agentId, typed);
+        return _send(agentId, typed);
       });
     } on Object catch (error) {
       // A lost answer may have typed it: only a refusal undoes.
@@ -5508,7 +5772,9 @@ final class AgentService {
   /// Whether hc refused a call, a launch's or a send's, so it did nothing:
   /// an error answer, or a call that never left the server.
   static bool _refused(Object error) =>
-      error is HcException || (error is HcUnavailableException && !error.sent);
+      error is HcException ||
+      (error is HcUnavailableException && !error.sent) ||
+      error is _BehindLeft;
 
   /// The attempt of chat [chatId]'s first launch while it waits to start,
   /// or null.
@@ -5928,17 +6194,56 @@ final class AgentService {
             () => gateway.interrupt(terminal),
           )
         : null;
-    final typed = _inLane(
+    // Yours is watched going in (L103, S335): left in its box, its ask is
+    // no turn's, and its send says Not sent.
+    final going = caller == null
+        ? _goingInFor(
+            terminal,
+            chatId,
+            text,
+            send: attempt.sendId,
+            leftInBox: () => _leftInBox(
+              chatId,
+              terminal,
+              ask: ask,
+              sendId: attempt.sendId,
+            ),
+          )
+        : null;
+    final typed = _inLane<Object>(
       terminal,
-      () {
+      () async {
+        // Yours goes behind none left in the box (S335), but for its own
+        // Send again, which, the box still holding it, takes Enter alone.
+        if (going != null) {
+          await _notBehindLeft(
+            terminal,
+            chatId,
+            send: attempt.leftInBox ? attempt.sendId : null,
+          );
+        }
         attempt.mayHaveGone = true;
-        return gateway.send(terminal, text, caller: caller);
+        if (attempt.leftInBox &&
+            going != null &&
+            await _stillInBox(terminal, going)) {
+          return gateway.keys(terminal, const ['enter']);
+        }
+        return _send(terminal, text, caller: caller);
       },
-      going: caller == null ? _goingInFor(terminal, chatId, text) : null,
+      going: going,
       ask: ask,
       form: _sentForm(chatId, text),
       send: attempt.sendId,
     );
+    // Its fate waits for its watch, from hc's answer, which starts it.
+    if ((going, attempt.sendId) case (final going?, final sendId?)) {
+      unawaited(
+        typed.then(
+          (_) => sendOnce.watching(sendId, going.watched),
+          onError: (Object _) {},
+        ),
+      );
+    }
     // hc's refusal, or an ask that never left the server: it typed nothing.
     // Told before the wait below fails.
     unawaited(
@@ -6074,7 +6379,7 @@ final class AgentService {
     // Nothing awaited from the check to the lane: no mark gets between.
     if (!takesTyping(chatId)) return false;
     final agentId = _liveAgentOf(chatId)!.id;
-    await _hc(() => _inLane(agentId, () => gateway.send(agentId, text)));
+    await _hc(() => _inLane(agentId, () => _send(agentId, text)));
     return true;
   }
 
@@ -9646,6 +9951,7 @@ final class AgentService {
       kind: AgentErrorKind.failed,
       message: error.message,
     ),
+    _BehindLeft(:final why) => why,
     _ => null,
   };
 
@@ -10289,16 +10595,36 @@ final class AgentService {
           if (message == null) return;
           _noteImages(chatId, message.text);
           _heldAsks[message.id!] = (address, ask);
+          // Yours is watched going in (L103, S335): one with a send, left
+          // in its box, lets go, and says Not sent.
+          final going = message.caller == null
+              ? _goingInFor(
+                  address,
+                  chatId,
+                  message.text,
+                  send: message.sendId,
+                  leftInBox: () => _heldLeftInBox(message, address, ask: ask),
+                )
+              : null;
           try {
             await _inLane(
               address,
-              () => gateway.send(address, message.text, caller: message.caller),
-              going: message.caller == null
-                  ? _goingInFor(address, chatId, message.text)
-                  : null,
+              () async {
+                // Yours goes behind none left in the box (S335).
+                if (going != null) await _notBehindLeft(address, chatId);
+                return _send(address, message.text, caller: message.caller);
+              },
+              going: going,
               ask: ask,
               form: _sentForm(chatId, message.text),
             );
+          } on _BehindLeft catch (behind) {
+            // Behind one left in its box, it lets go refused, its words
+            // back in their box, and so does each of yours waiting after
+            // it, behind the same one: none waits for a ready that may not
+            // come (S335).
+            await _refuseBehindLeft(chatId, message, behind.why.message);
+            return;
           } on HcException catch (error) {
             if (error.kind == 'unavailable' && _now().isBefore(until)) {
               if (await _setHeld(message, HeldState.waiting) == null) return;
@@ -10333,6 +10659,10 @@ final class AgentService {
             return;
           }
           typed++;
+          // Its fate waits for its watch, which hc's answer started.
+          if ((going, message.sendId) case (final going?, final sendId?)) {
+            sendOnce.watching(sendId, going.watched);
+          }
           // One Up pulled back goes once hc takes it: no line of yours
           // holds it (S57).
           if (message.pulledBack) {
@@ -10460,11 +10790,12 @@ final class AgentService {
   /// typed: a line up to the last that took one, its chat's mark, read
   /// again, as a settle or a restart reads, takes nothing.
   ///
-  /// A message of yours with images going in (L103) is in once a line or
-  /// an enqueue of yours with its words and as many images comes, each
-  /// taking the oldest.
+  /// A message of yours going in (L103, S335) is in once a line or an
+  /// enqueue of yours with its words and as many images comes, each taking
+  /// the oldest.
   void transcriptHolds(int chatId, List<ChatItem> items) {
     _goingHolds(chatId, items);
+    _leftHolds(chatId, items);
     final markId = _chats[chatId]?.heldLineId;
     final mark = markId == null
         ? -1
@@ -10508,10 +10839,9 @@ final class AgentService {
     final images = marks == null
         ? 0
         : RegExp(r'\[Image #\d+\]').allMatches(marks[0]!).length;
-    final line = withImageMarks(
-      untagged(words.substring(marks?.end ?? 0)),
-      images,
-    ).trim();
+    final line = lineForm(
+      withImageMarks(untagged(words.substring(marks?.end ?? 0)), images),
+    );
     final ms = at.millisecondsSinceEpoch;
     bool by(DateTime? time) =>
         time != null && time.millisecondsSinceEpoch <= ms;
@@ -10716,13 +11046,15 @@ final class AgentService {
   /// reads [roleLine], as [_lineOf] reads it typed; null for any other
   /// line.
   static String? _takenLine(ChatItem item) => switch (item) {
-    ChatItem(kind: ChatItemKind.notice, ruddrResume: true) => resumeNote,
-    ChatItem(kind: ChatItemKind.notice, text: roleLine) => roleLine,
+    ChatItem(kind: ChatItemKind.notice, ruddrResume: true) => lineForm(
+      resumeNote,
+    ),
+    ChatItem(kind: ChatItemKind.notice, text: roleLine) => lineForm(roleLine),
     ChatItem(
       kind: ChatItemKind.userText || ChatItemKind.fromAgent,
       :final text?,
     ) =>
-      withImageMarks(untagged(text), item.images?.length ?? 0).trim(),
+      lineForm(withImageMarks(untagged(text), item.images?.length ?? 0)),
     _ => null,
   };
 
@@ -10742,9 +11074,9 @@ final class AgentService {
     return oldest;
   }
 
-  /// Lets go each message of yours with images going into chat [chatId]
-  /// (L103) whose line or enqueue of yours, with its words and as many
-  /// images, is among [items], each taking the oldest. Each line counts
+  /// Lets go each message of yours going into chat [chatId] (L103, S335)
+  /// whose line or enqueue of yours, with its words and as many images, as
+  /// both read ([lineForm]), is among [items], each taking the oldest. Each line counts
   /// once, however often it's read. One taken by its enqueue is read again
   /// as it's dequeued, a line of yours with the same words: that line
   /// takes no other, so one dequeued while a later one with the same words
@@ -10760,10 +11092,9 @@ final class AgentService {
     for (final item in items) {
       if (item.kind != ChatItemKind.userText || item.text == null) continue;
       if (!read.add(item.id)) continue;
-      final text = withImageMarks(
-        untagged(item.text!),
-        item.images?.length ?? 0,
-      ).trim();
+      final text = lineForm(
+        withImageMarks(untagged(item.text!), item.images?.length ?? 0),
+      );
       if (!item.queued) {
         final due = _goneQueued[chatId]?.entries
             .where((each) => each.value == text)
@@ -10816,15 +11147,17 @@ final class AgentService {
   /// its line's are, whether the server shows them or not; the role it's
   /// typed (other-agents/p8 B) as [roleLine], the line its block reads
   /// as, whatever its body ([_takenLine]).
-  String _lineOf(int chatId, String text) => isRoleNote(text)
-      ? roleLine
-      : switch (images?.readBack(chatId, text)) {
-          (text: final words, :final ids) => withImageMarks(
-            untagged(words),
-            ids.length,
-          ).trim(),
-          null => untagged(text).trim(),
-        };
+  String _lineOf(int chatId, String text) => lineForm(
+    isRoleNote(text)
+        ? roleLine
+        : switch (images?.readBack(chatId, text)) {
+            (text: final words, :final ids) => withImageMarks(
+              untagged(words),
+              ids.length,
+            ),
+            null => untagged(text),
+          },
+  );
 
   /// Whether [line], of [text], is what Claude's queue gives back of a
   /// message its enqueue let go (HeldDequeue): it lets none go, and the
@@ -11090,7 +11423,7 @@ final class AgentService {
         message: 'message $id is going in already',
       );
     }
-    await _unhold(message, refused: 'canceled before it went in');
+    await _unhold(message, canceled: true);
   }
 
   /// Whether a message resumes [chatId]'s paused agent (§21): one it holds
@@ -11254,12 +11587,25 @@ final class AgentService {
   }
 
   /// Lets [message] go, once it went in or was dropped; dropped, the send
-  /// it held is [refused], with why, in the same write (S307).
-  Future<void> _unhold(HeldMessage message, {String? refused}) async {
+  /// it held is [refused], with why, in the same write (S307), or
+  /// [canceled], as you canceled it (S335); or kept [leftInBox], so its
+  /// fate is none (S335).
+  Future<void> _unhold(
+    HeldMessage message, {
+    String? refused,
+    bool canceled = false,
+    bool leftInBox = false,
+  }) async {
     _gone(message);
     final settles = switch ((message.sendId, refused)) {
       (final sendId?, final why?) => SendOnce.writesOf(
         refused: [(sendId: sendId, why: why)],
+      ),
+      (final sendId?, null) when canceled => SendOnce.writesOf(
+        canceled: sendId,
+      ),
+      (final sendId?, null) when leftInBox => SendOnce.writesOf(
+        leftInBox: sendId,
       ),
       _ => null,
     };
@@ -11273,6 +11619,48 @@ final class AgentService {
     } on Object catch (error) {
       _log('could not delete chat ${message.chatId}\'s held message: $error');
     }
+  }
+
+  /// Lets go refused, with [why], chat [chatId]'s held [message], refused
+  /// as its agent's box still holds one of yours left there, and each of
+  /// yours waiting after it, behind the same one (S335; [_BehindLeft]):
+  /// their words come back to their box. One that can't come back, sent
+  /// with no id or pulled back by Up, waits on, as a refused one does.
+  Future<void> _refuseBehindLeft(
+    int chatId,
+    HeldMessage message,
+    String why,
+  ) async {
+    bool comesBack(HeldMessage it) =>
+        it.caller == null && it.sendId != null && !it.pulledBack;
+    if (!comesBack(message)) {
+      await _setHeld(message, HeldState.waiting);
+      return;
+    }
+    await _unhold(message, refused: why);
+    for (final each in _waitingHeld(chatId)) {
+      if (each.id != message.id && comesBack(each)) {
+        await _unhold(each, refused: why);
+      }
+    }
+  }
+
+  /// Held [message], typed into [terminal] as its record's [ask], left in
+  /// its agent's box (S335; [_goIn]): it began no turn, and, sent with an
+  /// id, it lets go, its fate none, which the app says as Not sent. One with
+  /// no id stays held, as before, for its line to let go.
+  Future<void> _heldLeftInBox(
+    HeldMessage message,
+    String terminal, {
+    required int? ask,
+  }) async {
+    final chatId = message.chatId;
+    if (ask != null) await _closeLeft(chatId, terminal, ask);
+    if (message.sendId == null) return;
+    final held = _held[chatId]
+        ?.where((each) => each.id == message.id)
+        .firstOrNull;
+    if (held != null) await _unhold(held, leftInBox: true);
   }
 
   /// Takes [message] out of memory, and tells its watchers it went.
@@ -11623,23 +12011,58 @@ final class _Typing {
   final DateTime at;
 }
 
-/// A message of yours with images going into chat [chatId]'s agent, one
-/// whose Enter a paste can lose (L103; AgentProgram.lostEnter): [form] as
-/// its line or its enqueue reads ([transcriptHolds]), its [words], and how
-/// its agent's screen shows it held ([lost]).
+/// The server's refusal of a message of yours typed while its agent's box
+/// still holds one left there (S335; AgentService._notBehindLeft), [why]:
+/// nothing went.
+final class _BehindLeft implements Exception {
+  const _BehindLeft(this.why);
+
+  final AgentException why;
+
+  @override
+  String toString() => why.message;
+}
+
+/// A message of yours going into chat [chatId]'s agent, one whose Enter
+/// it may lose (L103, S335; AgentProgram.lostEnter): [form] as its line or
+/// its enqueue reads ([transcriptHolds]), its [words] and its [images], how
+/// its agent's screen shows it held ([lost]), when it was taken to type
+/// ([at]), its [send], and what runs once it's left in its box
+/// ([leftInBox]).
 final class _GoingIn {
   _GoingIn({
     required this.chatId,
     required this.form,
     required this.words,
+    required this.images,
     required this.lost,
+    required this.at,
+    this.send,
+    this.leftInBox,
   });
 
   final int chatId;
   final String form;
   final String words;
+  final int images;
   final LostEnter lost;
+
+  /// When the server took it to type.
+  final DateTime at;
+
+  /// The send the app gave it, by its id; none for one with no id.
+  final String? send;
+  final Future<void> Function()? leftInBox;
   final _in = Completer<void>();
+  final _ended = Completer<void>();
+
+  /// Completes once the server stops watching it go in ([ended]).
+  Future<void> get watched => _ended.future;
+
+  /// The server stopped watching it go in.
+  void ended() {
+    if (!_ended.isCompleted) _ended.complete();
+  }
 
   /// Completes once its chat's transcript holds it.
   Future<void> get inTranscript => _in.future;
@@ -11652,7 +12075,7 @@ final class _GoingIn {
   }
 
   /// Whether its agent's [screen] shows it in its box, its Enter lost.
-  bool heldIn(String screen) => lost.heldIn(screen, words);
+  bool heldIn(String screen) => lost.heldIn(screen, words, images: images);
 }
 
 /// A member's place in its team (§19, §20): its coordinator's chat, its

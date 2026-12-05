@@ -18,7 +18,8 @@ import 'package:serverpod/serverpod.dart' as _is;
 /// it): the server types each id once, through a restart, and answers a
 /// send of the same id again as the first was answered, typing nothing.
 /// Its fate is the server's to say (S307): saved once the server took it,
-/// typed once its own line proved it, or refused, with why. Kept a day.
+/// typed once its own line proved it, refused, with why, canceled, or
+/// none once it was left in its agent's box (S335). Kept a day.
 abstract class SentMessage
     implements _is.TableRow<int?>, _is.ProtocolSerialization {
   SentMessage._({
@@ -31,7 +32,11 @@ abstract class SentMessage
     bool? handed,
     this.typedItem,
     this.refused,
-  }) : handed = handed ?? false;
+    bool? leftInBox,
+    bool? canceled,
+  }) : handed = handed ?? false,
+       leftInBox = leftInBox ?? false,
+       canceled = canceled ?? false;
 
   factory SentMessage({
     int? id,
@@ -43,6 +48,8 @@ abstract class SentMessage
     bool? handed,
     String? typedItem,
     String? refused,
+    bool? leftInBox,
+    bool? canceled,
   }) = _SentMessageImpl;
 
   factory SentMessage.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -60,6 +67,12 @@ abstract class SentMessage
           : _is.BoolJsonExtension.fromJson(jsonSerialization['handed']),
       typedItem: jsonSerialization['typedItem'] as String?,
       refused: jsonSerialization['refused'] as String?,
+      leftInBox: jsonSerialization['leftInBox'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['leftInBox']),
+      canceled: jsonSerialization['canceled'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['canceled']),
     );
   }
 
@@ -104,6 +117,17 @@ abstract class SentMessage
   /// again goes as a first. Null for one it took.
   String? refused;
 
+  /// Whether its agent's box still held it as the server stopped
+  /// watching it go in (S335): it never went in, its fate is none, so the
+  /// app says Not sent, and a send of its id again goes as a first,
+  /// pressing Enter alone while the box still holds it.
+  bool leftInBox;
+
+  /// Whether you canceled it while it waited (§21, Cancel; S335): nothing
+  /// went, its fate is canceled, which another of your devices tells from
+  /// a refusal, and a send of its id again goes as a first.
+  bool canceled;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -120,6 +144,8 @@ abstract class SentMessage
     bool? handed,
     String? typedItem,
     String? refused,
+    bool? leftInBox,
+    bool? canceled,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -134,6 +160,8 @@ abstract class SentMessage
       'handed': handed,
       if (typedItem != null) 'typedItem': typedItem,
       if (refused != null) 'refused': refused,
+      'leftInBox': leftInBox,
+      'canceled': canceled,
     };
   }
 
@@ -183,6 +211,8 @@ class _SentMessageImpl extends SentMessage {
     bool? handed,
     String? typedItem,
     String? refused,
+    bool? leftInBox,
+    bool? canceled,
   }) : super._(
          id: id,
          sendId: sendId,
@@ -193,6 +223,8 @@ class _SentMessageImpl extends SentMessage {
          handed: handed,
          typedItem: typedItem,
          refused: refused,
+         leftInBox: leftInBox,
+         canceled: canceled,
        );
 
   /// Returns a shallow copy of this [SentMessage]
@@ -209,6 +241,8 @@ class _SentMessageImpl extends SentMessage {
     bool? handed,
     Object? typedItem = _Undefined,
     Object? refused = _Undefined,
+    bool? leftInBox,
+    bool? canceled,
   }) {
     return SentMessage(
       id: id is int? ? id : this.id,
@@ -220,6 +254,8 @@ class _SentMessageImpl extends SentMessage {
       handed: handed ?? this.handed,
       typedItem: typedItem is String? ? typedItem : this.typedItem,
       refused: refused is String? ? refused : this.refused,
+      leftInBox: leftInBox ?? this.leftInBox,
+      canceled: canceled ?? this.canceled,
     );
   }
 }
@@ -266,6 +302,16 @@ class SentMessageUpdateTable extends _is.UpdateTable<SentMessageTable> {
     table.refused,
     value,
   );
+
+  _is.ColumnValue<bool, bool> leftInBox(bool value) => _is.ColumnValue(
+    table.leftInBox,
+    value,
+  );
+
+  _is.ColumnValue<bool, bool> canceled(bool value) => _is.ColumnValue(
+    table.canceled,
+    value,
+  );
 }
 
 class SentMessageTable extends _is.Table<int?> {
@@ -303,6 +349,16 @@ class SentMessageTable extends _is.Table<int?> {
     refused = _is.ColumnString(
       'refused',
       this,
+    );
+    leftInBox = _is.ColumnBool(
+      'leftInBox',
+      this,
+      hasDefault: true,
+    );
+    canceled = _is.ColumnBool(
+      'canceled',
+      this,
+      hasDefault: true,
     );
   }
 
@@ -342,6 +398,17 @@ class SentMessageTable extends _is.Table<int?> {
   /// again goes as a first. Null for one it took.
   late final _is.ColumnString refused;
 
+  /// Whether its agent's box still held it as the server stopped
+  /// watching it go in (S335): it never went in, its fate is none, so the
+  /// app says Not sent, and a send of its id again goes as a first,
+  /// pressing Enter alone while the box still holds it.
+  late final _is.ColumnBool leftInBox;
+
+  /// Whether you canceled it while it waited (§21, Cancel; S335): nothing
+  /// went, its fate is canceled, which another of your devices tells from
+  /// a refusal, and a send of its id again goes as a first.
+  late final _is.ColumnBool canceled;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -353,6 +420,8 @@ class SentMessageTable extends _is.Table<int?> {
     handed,
     typedItem,
     refused,
+    leftInBox,
+    canceled,
   ];
 }
 

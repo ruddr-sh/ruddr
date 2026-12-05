@@ -279,6 +279,8 @@ final class _Generator {
       Typed(terminal),
       Typed(terminal, ask: id),
       NotTyped(terminal, ask: id),
+      // Its message left in its agent's box (S335).
+      LeftInBox(terminal, ask: id),
       LaneAnswered(terminal, ask: id),
       // Its transcript's evidence of any ask, or of a message none asked
       // (S207).
@@ -1092,9 +1094,21 @@ abstract final class _Rules {
             case Typed(:final ask?) ||
                 LaneAnswered(:final ask?) ||
                 NotTyped(:final ask) ||
+                LeftInBox(:final ask) ||
                 Sending(:final ask))
           for (final it in before.asks)
             if (it.open && it.id == ask && it.terminal == terminal) key(it),
+        // Left in its box, the turn its typing began ends with it (S335).
+        if (move case LeftInBox(:final ask))
+          for (final asked in before.asks)
+            if (asked.open && asked.id == ask && asked.terminal == terminal)
+              for (final it in before.turns)
+                if (it.open &&
+                    it.typed &&
+                    it.terminal == terminal &&
+                    it.at != null &&
+                    it.at == asked.at)
+                  key(it),
         // One a later take superseded is refused all the same (S207).
         if (move case NotTyped(:final ask))
           for (final it in before.asks)
@@ -1290,6 +1304,7 @@ String _describe(AgentMove move) => switch (move) {
     'reported($terminal, ${status.name}${asks ? ', asks' : ''})',
   Typed(:final terminal, :final ask) => 'typed($terminal, ask $ask)',
   NotTyped(:final terminal, :final ask) => 'notTyped($terminal, ask $ask)',
+  LeftInBox(:final terminal, :final ask) => 'leftInBox($terminal, ask $ask)',
   LaneAnswered(:final terminal, :final ask) =>
     'laneAnswered($terminal, ask $ask)',
   Sending(:final terminal, :final ask, :final form) =>

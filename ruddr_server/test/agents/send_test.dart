@@ -167,7 +167,7 @@ void main() {
 
       test(
         'when a second message is sent, '
-        'then hc types it at once, without waiting for the first.',
+        'then hc types it once the first\'s hold ends, the first never answered.',
         () async {
           await agents.send(agent.id, 'Second').timeout(hangAfter);
 

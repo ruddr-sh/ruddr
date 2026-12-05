@@ -361,10 +361,12 @@ abstract base class AgentProgram {
   /// answers yes (S85's second probe); Codex's `/model` asks nothing.
   bool asksToSwitch(String screen) => false;
 
-  /// How it may lose the Enter of a message that names a pasted image, so
-  /// Ruddr holds the lane until its line shows it went in, and reads its
-  /// screen for the message held in its box (L103), as Claude's; null for
-  /// an agent that keeps it, as Codex keeps an image's path as text.
+  /// How it may lose the Enter of a message typed into it, as Claude's does
+  /// over a pasted image (L103) or a Bidi_Control character (S335): Ruddr
+  /// types each message without what loses it, holds the lane for one of
+  /// yours until it's out of the box or its line shows it went in, and
+  /// reads its screen for one held in its box; null for an agent that keeps
+  /// it, as Codex keeps an image's path as text.
   LostEnter? get lostEnter => null;
 
   /// How Up takes its queued messages back into its input box (S57;
@@ -541,12 +543,23 @@ abstract interface class QueuePull {
   List<String> keysFor(int lines);
 }
 
-/// How an agent may lose the Enter of a message that names a pasted image
-/// (L103; AgentProgram.lostEnter).
+/// How an agent may lose the Enter of a message typed into it (L103, S335;
+/// AgentProgram.lostEnter).
 abstract interface class LostEnter {
-  /// Whether [screen] shows the message of [words] still in its box, its
-  /// Enter lost.
-  bool heldIn(String screen, String words);
+  /// [text] as it's typed into the agent: without the characters that lose
+  /// its Enter, which its line keeps none of.
+  String typable(String text);
+
+  /// Whether [screen] shows a paste still going into its box.
+  bool pasting(String screen);
+
+  /// Whether [screen] shows the message of [words] and [images] still in
+  /// its box, its paste over and its Enter lost.
+  bool heldIn(String screen, String words, {int images = 0});
+
+  /// Why a message of yours is refused while its box still holds one of
+  /// yours that wasn't sent (S335), as typed after it, it would join it.
+  String get stillInBox;
 }
 
 /// One command of a pick (AgentProgram.pickSteps): its text; whether its

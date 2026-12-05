@@ -23,7 +23,11 @@ import 'agent_service.dart' show WithSession;
 ///   (S296's proof): the chat item that line became ([typed]), which
 ///   carries its id ([withSendId]);
 /// - **refused**, with why: nothing went, and the next send of its id
-///   goes as a first. So is one held that you canceled ([writesOf]).
+///   goes as a first. So is one held that you canceled ([writesOf]);
+/// - **none**, once its agent's box still held it as the server stopped
+///   watching it go in (S335; [leftInBox]): it never went in, so the app
+///   says Not sent, and the next send of its id goes as a first, pressing
+///   Enter alone while the box still holds it ([SendAttempt.leftInBox]).
 ///
 /// A send of an id saved or typed types nothing, and is answered as the
 /// first was; one that comes while a start types its chat's waits for
@@ -62,6 +66,10 @@ final class SendOnce {
   /// The sends [start] found saved that never went.
   var _saved = const <SentMessage>[];
 
+  /// The sends [start] found left in their agent's box, never typed since
+  /// (S335).
+  var _left = const <SentMessage>[];
+
   /// Whether the server stops ([stop]).
   var _stopping = false;
 
@@ -83,7 +91,9 @@ final class SendOnce {
         session,
         where: (t) =>
             (t.at < before) &
-            (t.typedItem.notEquals(null) | t.refused.notEquals(null)),
+            (t.typedItem.notEquals(null) |
+                t.refused.notEquals(null) |
+                t.canceled.equals(true)),
       );
       return SentMessage.db.find(
         session,
@@ -98,9 +108,28 @@ final class SendOnce {
         if (row.given != null &&
             !row.handed &&
             row.typedItem == null &&
-            row.refused == null)
+            row.refused == null &&
+            !row.canceled)
           row,
     ];
+    _left = [
+      for (final row in kept)
+        if (row.leftInBox &&
+            row.given != null &&
+            row.typedItem == null &&
+            row.refused == null &&
+            !row.canceled)
+          row,
+    ];
+  }
+
+  /// The sends [start] found left in their agent's box (S335; [leftInBox]),
+  /// never typed since, oldest first, once: what the server reads back to
+  /// refuse what would join them.
+  List<SentMessage> leftInBoxes() {
+    final left = _left;
+    _left = const [];
+    return left;
   }
 
   /// The sends [start] found saved that were never handed on, to their
@@ -183,8 +212,11 @@ final class SendOnce {
     _ => item,
   };
 
-  /// What became of the message the app sent with [sendId], as kept now.
+  /// What became of the message the app sent with [sendId], as kept once
+  /// the server stopped watching it go in, if it watches it now
+  /// ([watching]): a message left in its agent's box is none then.
   Future<SendFate> fateOf(String sendId) async {
+    await _watched[sendId];
     final row = await withSession(
       (session) => SentMessage.db.findFirstRow(
         session,
@@ -197,17 +229,20 @@ final class SendOnce {
         kind: SendFateKind.typed,
         chatItemId: typedItem,
       ),
+      SentMessage(canceled: true) => SendFate(kind: SendFateKind.canceled),
       SentMessage(:final refused?) => SendFate(
         kind: SendFateKind.refused,
         reason: refused,
       ),
+      SentMessage(leftInBox: true) => SendFate(kind: SendFateKind.none),
       _ => SendFate(kind: SendFateKind.saved),
     };
   }
 
   /// Sends chat [chatId]'s message through [first], once for [sendId]: a
   /// send of an id saved or typed before answers what [again] makes of its
-  /// record, and types nothing; one refused goes as a first. With no id,
+  /// record, and types nothing; one refused, or left in its agent's box
+  /// ([leftInBox]), goes as a first. With no id,
   /// it sends as ever. A send of a chat a start types again waits for it
   /// ([retype]). [first] saves what it gives its agent once it took it
   /// ([SendAttempt.save]), and tells whether the message may have been
@@ -237,7 +272,12 @@ final class SendOnce {
         ),
       );
       // Taken before: saved, typed, or, from before S307, kept as it went.
-      if (kept != null && kept.refused == null) return await again(kept);
+      if (kept != null &&
+          kept.refused == null &&
+          !kept.canceled &&
+          !kept.leftInBox) {
+        return await again(kept);
+      }
       return _sendSaved(
         kept ?? SentMessage(sendId: sendId, chatId: chatId, at: now().toUtc()),
         first,
@@ -280,6 +320,7 @@ final class SendOnce {
     var kept = stored;
     final attempt = SendAttempt(
       sendId: row.sendId,
+      leftInBox: row.leftInBox,
       stopping: () => _stopping,
       save: (given) async {
         saved = await _keep(
@@ -288,8 +329,17 @@ final class SendOnce {
             handed: false,
             typedItem: null,
             refused: null,
+            leftInBox: false,
+            canceled: false,
           ),
-          (t) => [t.given, t.handed, t.typedItem, t.refused],
+          (t) => [
+            t.given,
+            t.handed,
+            t.typedItem,
+            t.refused,
+            t.leftInBox,
+            t.canceled,
+          ],
         );
         kept = true;
       },
@@ -348,15 +398,26 @@ final class SendOnce {
   /// Writes, in [tx], what became of sends (S307), with what tells it:
   /// [handed], the send handed on, as its turn ask's form is stored for hc
   /// to type it, or as it's held for its agent; [typed], the sends their
-  /// own lines proved, each with its item; and [refused], those held that
-  /// never went in, as you canceled them, each with why. None for nothing
-  /// to write.
+  /// own lines proved, each with its item; [refused], those held that
+  /// never went in, each with why; [canceled], the one held you canceled
+  /// before it went in (S335); and [leftInBox],
+  /// the one its agent's box still held as the server stopped watching it
+  /// go in (S335), unless a line proved it typed. None for nothing to
+  /// write.
   static Future<void> Function(Session db, Transaction tx)? writesOf({
     String? handed,
     List<({String sendId, String item})> typed = const [],
     List<({String sendId, String why})> refused = const [],
+    String? canceled,
+    String? leftInBox,
   }) {
-    if (handed == null && typed.isEmpty && refused.isEmpty) return null;
+    if (handed == null &&
+        typed.isEmpty &&
+        refused.isEmpty &&
+        canceled == null &&
+        leftInBox == null) {
+      return null;
+    }
     return (db, tx) async {
       if (handed != null) {
         await SentMessage.db.updateWhere(
@@ -367,10 +428,11 @@ final class SendOnce {
           noReturn: true,
         );
       }
+      // Typed, it's in its agent's box no more (S335).
       for (final (:sendId, :item) in typed) {
         await SentMessage.db.updateWhere(
           db,
-          columnValues: (t) => [t.typedItem(item)],
+          columnValues: (t) => [t.typedItem(item), t.leftInBox(false)],
           where: (t) => t.sendId.equals(sendId),
           transaction: tx,
           noReturn: true,
@@ -385,8 +447,63 @@ final class SendOnce {
           noReturn: true,
         );
       }
+      if (canceled != null) {
+        await SentMessage.db.updateWhere(
+          db,
+          columnValues: (t) => [t.canceled(true)],
+          where: (t) => t.sendId.equals(canceled) & t.typedItem.equals(null),
+          transaction: tx,
+          noReturn: true,
+        );
+      }
+      if (leftInBox != null) {
+        await SentMessage.db.updateWhere(
+          db,
+          columnValues: (t) => [t.leftInBox(true)],
+          where: (t) => t.sendId.equals(leftInBox) & t.typedItem.equals(null),
+          transaction: tx,
+          noReturn: true,
+        );
+      }
     };
   }
+
+  /// Chat [chatId]'s send [sendId], left in its agent's box (S335), typed
+  /// since by its own [item], as its Enter pressed in its terminal sent it:
+  /// kept typed, and so told ([typed]), so a send of its id again types
+  /// nothing.
+  Future<void> lineTyped(int chatId, String sendId, String item) async {
+    await withSession(
+      (session) => session.db.transaction(
+        (tx) => writesOf(typed: [(sendId: sendId, item: item)])!(session, tx),
+      ),
+    );
+    typed(chatId, sendId, item);
+  }
+
+  /// Keeps the send [sendId] left in its agent's box (S335; [writesOf]):
+  /// its fate is none from here, unless a line proved it typed.
+  Future<void> leftInBox(String sendId) => withSession(
+    (session) => session.db.transaction(
+      (tx) => writesOf(leftInBox: sendId)!(session, tx),
+    ),
+  );
+
+  /// Has [fateOf] [sendId] wait for [watch], the server watching its
+  /// message go in (S335): what it comes to is its fate's, as one left in
+  /// its agent's box is none, whenever the app asks within it.
+  void watching(String sendId, Future<void> watch) {
+    final watched = watch.then<void>((_) {}, onError: (Object _) {});
+    _watched[sendId] = watched;
+    unawaited(
+      watched.whenComplete(() {
+        if (identical(_watched[sendId], watched)) _watched.remove(sendId);
+      }),
+    );
+  }
+
+  /// The watch of each send going in now, by its id ([watching]).
+  final _watched = <String, Future<void>>{};
 
   /// Chat [chatId]'s send [sendId] is typed, its own line chat item [item],
   /// as the store of its record or of what the server held wrote it
@@ -451,10 +568,20 @@ final class SendGiven {
 /// One send of a message of yours, as far as the server can tell whether
 /// it reached its agent (S301; [SendOnce]).
 final class SendAttempt {
-  SendAttempt({this.sendId, this._save, this._stopping});
+  SendAttempt({
+    this.sendId,
+    this.leftInBox = false,
+    this._save,
+    this._stopping,
+  });
 
   /// The id the app sent it with; null for none.
   final String? sendId;
+
+  /// Whether the send of its id before was left in its agent's box (S335;
+  /// [SendOnce.leftInBox]): this one, its Send again, presses Enter alone
+  /// while the box still holds it.
+  final bool leftInBox;
 
   /// What saves it ([save]), and whether the server stops.
   final Future<void> Function(SendGiven given)? _save;

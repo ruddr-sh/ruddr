@@ -26,6 +26,10 @@ enum SendFateKind implements _is.SerializableModel {
   /// The server refused it, with why: nothing went.
   refused,
 
+  /// You canceled it while it waited (§21, Cancel; S335): nothing went,
+  /// and its words stay where you canceled it, never brought back.
+  canceled,
+
   /// No record of it: from a server caught up with its chat, it never
   /// reached the server, and the app sends it again.
   none,
@@ -39,6 +43,8 @@ enum SendFateKind implements _is.SerializableModel {
         return SendFateKind.saved;
       case 'refused':
         return SendFateKind.refused;
+      case 'canceled':
+        return SendFateKind.canceled;
       case 'none':
         return SendFateKind.none;
       case 'unknown':

@@ -853,11 +853,56 @@ void main() {
               );
 
               test(
-                'then the canceled send\'s fate is refused, as canceled before it went in.',
+                'then the canceled send\'s fate is canceled, with no reason, never refused (S335).',
                 () {
                   expect(
                     (fate.kind, fate.reason),
-                    (SendFateKind.refused, 'canceled before it went in'),
+                    (SendFateKind.canceled, null),
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given chat "kit" paused, and your "Check the tests." sent to it from one device with the id app-25, held for its resume,',
+        () {
+          late PauseWorld world;
+          late AgentView kit;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(builder);
+            (kit, _) = await world.pausedChat('send-fate-kit');
+            await world.agents.sendToChat(
+              kit.chatId,
+              'Check the tests.',
+              sendId: 'app-25',
+            );
+            await until(
+              () => world.resumedAgentOf(kit) != null,
+              what: 'kit resuming',
+            );
+          });
+
+          group(
+            'when you cancel it on that device, and another device asks its fate,',
+            () {
+              late SendFate fate;
+
+              setUpAll(() async {
+                final held = world.agents.heldOf(kit.chatId).single;
+                await world.agents.cancelHeld(kit.chatId, held.id);
+                fate = await world.agents.sendOnce.fateOf('app-25');
+              });
+
+              test(
+                'then its fate is canceled, which that device tells from a refusal (S335).',
+                () {
+                  expect(
+                    (fate.kind, fate.reason),
+                    (SendFateKind.canceled, null),
                   );
                 },
               );

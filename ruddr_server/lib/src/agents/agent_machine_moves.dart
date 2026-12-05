@@ -209,6 +209,24 @@ final class NotTyped extends TerminalMove {
   String get name => 'notTyped';
 }
 
+/// The message of yours the machine typed as turn ask [ask] ([TypeIn])
+/// stayed in its agent's box, its Enter never taken, as the server
+/// stopped watching it go in (S335): it began no turn, whatever hc
+/// answered. Its ask closes refused, and the turn its typing began, if
+/// open, ends with it; its message says Not sent.
+final class LeftInBox extends TerminalMove {
+  const LeftInBox(super.terminal, {required this.ask});
+
+  /// The ask it resolves, as its [TypeIn] named it.
+  final int ask;
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'left in its box');
+
+  @override
+  String get name => 'leftInBox';
+}
+
 /// hc answered the lane's typing of [ask]; before its [Typed], the answer
 /// tells it went in. With no [ask], one that came another way: it resolves
 /// none.

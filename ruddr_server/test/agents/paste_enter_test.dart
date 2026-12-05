@@ -148,31 +148,40 @@ void main() {
           });
 
           group('when you send it, then "Next",', () {
+            late Object? next;
+
             setUpAll(() async {
               await world.chats.agents.sendToChat(
                 world.agent.chatId,
                 'Look',
                 images: [ChatImage(name: 'blue.png', bytes: png)],
               );
-              await world.chats.agents.sendToChat(world.agent.chatId, 'Next');
+              next = await world.chats.agents
+                  .sendToChat(world.agent.chatId, 'Next')
+                  .then<Object?>((_) => null, onError: (Object error) => error);
             });
 
             test(
-              'then Enter is pressed again, and "Next" goes in once the hold lets go.',
+              'then Enter is pressed again for "Look", and nothing is typed after it.',
               () {
                 final done = typedAndPressed(world);
 
                 expect(
-                  [
-                    done.first,
-                    ...done.skip(1).take(done.length - 2).toSet(),
-                    done.last,
-                  ],
-                  [
-                    'send Look\n${bluePath(world, images)}',
-                    'keys enter',
-                    'send Next',
-                  ],
+                  [done.first, ...done.skip(1).toSet()],
+                  ['send Look\n${bluePath(world, images)}', 'keys enter'],
+                );
+              },
+            );
+
+            test(
+              'then "Next" is refused once the hold lets go, as "Look" stays in its box (S335).',
+              () {
+                expect(
+                  switch (next) {
+                    AgentException(:final kind) => kind,
+                    _ => next,
+                  },
+                  AgentErrorKind.invalid,
                 );
               },
             );

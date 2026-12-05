@@ -3,7 +3,8 @@
 ### it): the server types each id once, through a restart, and answers a
 ### send of the same id again as the first was answered, typing nothing.
 ### Its fate is the server's to say (S307): saved once the server took it,
-### typed once its own line proved it, or refused, with why. Kept a day.
+### typed once its own line proved it, refused, with why, canceled, or
+### none once it was left in its agent's box (S335). Kept a day.
 class: SentMessage
 serverOnly: true
 table: sent_message
@@ -34,6 +35,15 @@ fields:
   ### Why the server refused it (S307): nothing went, and a send of its id
   ### again goes as a first. Null for one it took.
   refused: String?
+  ### Whether its agent's box still held it as the server stopped
+  ### watching it go in (S335): it never went in, its fate is none, so the
+  ### app says Not sent, and a send of its id again goes as a first,
+  ### pressing Enter alone while the box still holds it.
+  leftInBox: bool, default=false
+  ### Whether you canceled it while it waited (§21, Cancel; S335): nothing
+  ### went, its fate is canceled, which another of your devices tells from
+  ### a refusal, and a send of its id again goes as a first.
+  canceled: bool, default=false
 indexes:
   sent_message_send_id_idx:
     fields: sendId
