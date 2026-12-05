@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.198.0
+<!-- at 1b2fb04f -->
+
+- feat: BREAKING. Removes the Cursor agent: no chat, role or `ruddr agent start` runs on Cursor any more, and Providers no longer reads its usage. <!-- 20261203182026-S316.md -->
+- chore: At the next install, takes Ruddr's entries out of your `~/.cursor/hooks.json`, leaving yours as they were, and Cursor's reader and hooks out of the service's folder, or the Mac app's data folder. <!-- 20261203182026-S316.md -->
+- feat: Rounds every button, tab, field and row by 3/14 of its height, and every box by its kind, 10 in the page, 12 for what floats and 16 at the top of the phone's sheets, so all of them read alike, the ink buttons' round ends gone. <!-- 20261204043708-A221.md -->
+
 ## 0.197.1
 <!-- at 076506d7 -->
 
