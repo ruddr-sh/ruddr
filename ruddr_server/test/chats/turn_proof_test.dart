@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:hc_client/testing.dart' show FakeHcCore;
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
@@ -46,6 +47,18 @@ void main() {
           timeout: hangAfter,
         );
         return world.chats.agents.recordOf(chatId);
+      }
+
+      /// What chat [chatId]'s record in [world] holds now, and what was
+      /// typed into its agent [agentId], for a wait that ran out to name
+      /// (S322; mechanics only).
+      String heldBy(ResumeWorld world, int chatId, String agentId) {
+        final record = world.chats.agents.recordOf(chatId);
+        final json = record?.toJson();
+        return 'phase ${record?.phase}, '
+            'asks ${jsonEncode(json?['asks'])}, '
+            'compactions ${jsonEncode(json?['compactions'])}, '
+            'typed ${world.typedInto(agentId)}';
       }
 
       /// Starts [world]'s services again on the same hc and rows, as a
@@ -1228,11 +1241,19 @@ void main() {
                 const m.CompactNow(by: m.Asker.agent),
               );
               await world.chats.agents.sendToChat(agent.chatId, yours);
-              await world.chats.agents.until(
+              final handed = await world.chats.agents.until(
                 agent.chatId,
                 (record) => record.holdingCompaction?.handed ?? false,
+                timeout: hangAfter,
               );
 
+              expect(
+                handed,
+                isNotNull,
+                reason:
+                    'its /compact was never handed: '
+                    '${heldBy(world, agent.chatId, agent.agentId)}',
+              );
               expect(world.typedInto(agent.agentId), ['/compact']);
             },
           );
