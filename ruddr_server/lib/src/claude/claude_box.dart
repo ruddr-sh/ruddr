@@ -48,6 +48,8 @@ final class ClaudeLostEnter implements LostEnter {
   /// the message's `[Image #N]` for its images, then its words, or a paste
   /// of them, as it does once a paste ends (docs/probes/l103-probe.txt).
   /// A message with no images is its words alone, from the box's start.
+  /// The box and the words are compared as a line is ([lineForm]): each
+  /// run of white space one space, as the box wraps a message too.
   @override
   bool heldIn(String screen, String words, {int images = 0}) {
     if (pasting(screen)) return false;
@@ -59,25 +61,17 @@ final class ClaudeLostEnter implements LostEnter {
       if (marks == null) return false;
       start = marks.end;
     }
-    final rest = _flat(box.substring(start));
-    final said = _flat(words);
+    final rest = lineForm(box.substring(start));
+    final said = lineForm(words);
     if (said.isEmpty) return images > 0 && rest.isEmpty;
     return rest.startsWith(said.length > 40 ? said.substring(0, 40) : said) ||
         rest.startsWith('[Pasted text #');
   }
 
-  /// [text] with each run of white space as one space, and none at its
-  /// ends: as Claude's box wraps it; and without what its box shows none
-  /// of, as its line keeps none of it ([lineForm]).
-  static String _flat(String text) =>
-      lineForm(text).replaceAll(_spaces, ' ').trim();
-
   @override
   String get stillInBox =>
       'Claude\'s box still holds your message that wasn\'t sent: send it '
       'again, or clear it in its terminal';
-
-  static final _spaces = RegExp(r'\s+');
 
   static final _bidiControls = RegExp(r'\p{Bidi_Control}', unicode: true);
 }

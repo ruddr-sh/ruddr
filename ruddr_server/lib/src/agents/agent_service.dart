@@ -28,6 +28,7 @@ import '../transcripts/adapter.dart'
         roleLine,
         roleNote,
         skillsNote,
+        spacedLineForm,
         typedNote,
         withImageMarks;
 import '../transcripts/chat_links.dart' show linkKey;
@@ -752,14 +753,15 @@ final class AgentService {
       if (!_loaded.isCompleted) _loaded.completeError(error, stack);
       rethrow;
     }
+    final untyped = sendOnce.untypedGivens();
     for (final chat in chats) {
+      _chats[chat.id!] = chat.copyWith(agentRecord: null);
       // Its record is its machine's (S168), and its state (S170): the
       // row kept here holds the rest.
       if (AgentRows.storedOf(chat) case final record?) {
-        _moves.keep(chat.id!, record);
+        _moves.keep(chat.id!, _sendFormsNow(chat.id!, record, untyped));
         _restored.add(chat.id!);
       }
-      _chats[chat.id!] = chat.copyWith(agentRecord: null);
     }
     _keepLeft(left);
     await _keepPauseRecords();
@@ -770,6 +772,42 @@ final class AgentService {
     // once the server's state is whole, after [connect] (S307).
     if (_closed) return;
     unawaited(_retypeUnsent(unsent));
+  }
+
+  /// [record], chat [chatId]'s as it was kept, each open turn ask of a
+  /// message of yours known by its line's form now ([_sentForm], S340),
+  /// from what its send gives its agent, kept in [untyped] by its id
+  /// ([SendOnce.untypedGivens]): one asked before S340 is known by the form
+  /// then, its white space as typed, which a line Claude laid out its own
+  /// way, as a message it attached an image to, can't prove.
+  m.AgentRecord _sendFormsNow(
+    int chatId,
+    m.AgentRecord record,
+    Map<String, SendGiven> untyped,
+  ) {
+    final asks = [
+      for (final ask in record.asks)
+        if (ask.open && ask.isTurn && ask.takenAt == null
+                ? untyped[ask.send]
+                : null
+            case final given?)
+          ask.copyWith(
+            form: _sentForm(
+              chatId,
+              ChatImages.messageWith(
+                withChips(chatId, given.text, given.chips),
+                given.images,
+              ),
+            ),
+          )
+        else
+          ask,
+    ];
+    final changed = [
+      for (final (index, ask) in asks.indexed)
+        if (ask.form != record.asks[index].form) ask,
+    ];
+    return changed.isEmpty ? record : record.copyWith(asks: asks);
   }
 
   /// Whether the server reaches for hc: its gateway started ([connect]).
@@ -10839,13 +10877,15 @@ final class AgentService {
     final images = marks == null
         ? 0
         : RegExp(r'\[Image #\d+\]').allMatches(marks[0]!).length;
-    final line = lineForm(
-      withImageMarks(untagged(words.substring(marks?.end ?? 0)), images),
+    final typed = withImageMarks(
+      untagged(words.substring(marks?.end ?? 0)),
+      images,
     );
+    final line = lineForm(typed);
     final ms = at.millisecondsSinceEpoch;
     bool by(DateTime? time) =>
         time != null && time.millisecondsSinceEpoch <= ms;
-    final form = formDigest(line);
+    final (:form, :before) = _formsOf(typed);
     final asks = [
       for (final it in _moves.recordOf(chatId)?.liveAsks ?? const <m.AskRec>[])
         if (it.isTurn && it.takenAt == null) it,
@@ -10871,7 +10911,7 @@ final class AgentService {
 
     final typings = [
       for (final it in asks)
-        if (it.form == form && by(it.at))
+        if ((it.form == form || it.form == before) && by(it.at))
           (typing: 'ask ${it.id}', queuedAt: it.waiting ? it.queuedAt : null),
     ];
     // A held message typed has its turn ask too: one beyond those is a
@@ -10885,10 +10925,12 @@ final class AgentService {
     for (final (:typing, :queuedAt) in typings) {
       if (claim(typing, queuedAt: queuedAt)) return true;
     }
-    // A held message let go by an enqueue of its own: that one alone.
+    // A held message let go by an enqueue of its own: that one alone, its
+    // text read as a line is, as one kept before S340 reads too.
     final dues = _chats[chatId]?.heldDequeues ?? const <HeldDequeue>[];
     return dues.any(
-      (due) => due.text == line && due.at.millisecondsSinceEpoch == ms,
+      (due) =>
+          lineForm(due.text) == line && due.at.millisecondsSinceEpoch == ms,
     );
   }
 
@@ -10910,12 +10952,14 @@ final class AgentService {
     final live = record?.liveTerminal;
     if (live == null || !record!.liveAsks.any((it) => it.isTurn)) return;
     for (final item in items) {
-      if (_takenLine(item) case final line?) {
+      if (_takenText(item) case final text?) {
+        final (:form, :before) = _formsOf(text);
         _report(
           chatId,
           m.Took(
             live.address,
-            form: formDigest(line),
+            form: form,
+            formBefore: before,
             at: item.at.toUtc(),
             queued: item.queued,
             line: item.id,
@@ -10942,11 +10986,13 @@ final class AgentService {
     final record = _moves.recordOf(chatId);
     final live = record?.liveTerminal;
     if (live == null || !record!.liveAsks.any((it) => it.isTurn)) return;
+    final (:form, :before) = _formsOf(_typedText(chatId, text));
     _report(
       chatId,
       m.Took(
         live.address,
-        form: formDigest(_lineOf(chatId, text)),
+        form: form,
+        formBefore: before,
         at: at.toUtc(),
         queued: queued,
         line: line,
@@ -11026,12 +11072,14 @@ final class AgentService {
     final item =
         message.item ??
         messageItem(id: 'pulled', at: _now().toUtc(), text: message.text);
-    if (_takenLine(item) case final words?) {
+    if (_takenText(item) case final words?) {
+      final (:form, :before) = _formsOf(words);
       _report(
         chatId,
         m.Pulled(
           live.address,
-          form: formDigest(words),
+          form: form,
+          formBefore: before,
           at: message.at?.toUtc(),
           line: line,
         ),
@@ -11039,24 +11087,38 @@ final class AgentService {
     }
   }
 
-  /// [item]'s message as its line reads, for its record's proof (S207) and
-  /// what it held ([transcriptHolds]): yours or another agent's, the
-  /// server's resume as it was typed ([resumeNote]), by its line's label
-  /// ([ChatItem.ruddrResume]), or the role it typed (other-agents/p8 B), whose line
-  /// reads [roleLine], as [_lineOf] reads it typed; null for any other
-  /// line.
-  static String? _takenLine(ChatItem item) => switch (item) {
-    ChatItem(kind: ChatItemKind.notice, ruddrResume: true) => lineForm(
-      resumeNote,
-    ),
-    ChatItem(kind: ChatItemKind.notice, text: roleLine) => lineForm(roleLine),
+  /// [item]'s message as its line reads ([lineForm]), for its record's
+  /// proof (S207) and what it held ([transcriptHolds]); null for a line
+  /// that is none ([_takenText]).
+  static String? _takenLine(ChatItem item) => switch (_takenText(item)) {
+    final text? => lineForm(text),
+    null => null,
+  };
+
+  /// [item]'s message, before it's read in a line's form: yours or another
+  /// agent's, the server's resume as it was typed ([resumeNote]), by its
+  /// line's label ([ChatItem.ruddrResume]), or the role it typed
+  /// (other-agents/p8 B), whose line reads [roleLine], as [_lineOf] reads
+  /// it typed; null for any other line.
+  static String? _takenText(ChatItem item) => switch (item) {
+    ChatItem(kind: ChatItemKind.notice, ruddrResume: true) => resumeNote,
+    ChatItem(kind: ChatItemKind.notice, text: roleLine) => roleLine,
     ChatItem(
       kind: ChatItemKind.userText || ChatItemKind.fromAgent,
       :final text?,
     ) =>
-      lineForm(withImageMarks(untagged(text), item.images?.length ?? 0)),
+      withImageMarks(untagged(text), item.images?.length ?? 0),
     _ => null,
   };
+
+  /// What a turn ask that typed [text] is known by in its record (S207):
+  /// its line's form digested ([formDigest]), and, for an ask a record kept
+  /// from before S340, the form then, its white space within as it was
+  /// ([spacedLineForm]).
+  static ({String form, String before}) _formsOf(String text) => (
+    form: formDigest(lineForm(text)),
+    before: formDigest(spacedLineForm(text)),
+  );
 
   /// When the oldest turn ask chat [chatId]'s record holds open, not taken
   /// yet, was asked, one from before S207 with no form too: how far back a
@@ -11147,28 +11209,31 @@ final class AgentService {
   /// its line's are, whether the server shows them or not; the role it's
   /// typed (other-agents/p8 B) as [roleLine], the line its block reads
   /// as, whatever its body ([_takenLine]).
-  String _lineOf(int chatId, String text) => lineForm(
-    isRoleNote(text)
-        ? roleLine
-        : switch (images?.readBack(chatId, text)) {
-            (text: final words, :final ids) => withImageMarks(
-              untagged(words),
-              ids.length,
-            ),
-            null => untagged(text),
-          },
-  );
+  String _lineOf(int chatId, String text) => lineForm(_typedText(chatId, text));
+
+  /// [text], typed into chat [chatId]'s agent, before it's read in a
+  /// line's form ([_lineOf]).
+  String _typedText(int chatId, String text) => isRoleNote(text)
+      ? roleLine
+      : switch (images?.readBack(chatId, text)) {
+          (text: final words, :final ids) => withImageMarks(
+            untagged(words),
+            ids.length,
+          ),
+          null => untagged(text),
+        };
 
   /// Whether [line], of [text], is what Claude's queue gives back of a
   /// message its enqueue let go (HeldDequeue): it lets none go, and the
-  /// chat's mark moves to it, on disk too.
+  /// chat's mark moves to it, on disk too. Each kept text is read as a line
+  /// is ([lineForm]), as one kept before S340 reads too.
   bool _dequeued(int chatId, String text, ChatItem line) {
     final chat = _chats[chatId];
     final dues = chat?.heldDequeues ?? const <HeldDequeue>[];
     final due = dues
         .where(
           (each) =>
-              each.text == text &&
+              lineForm(each.text) == text &&
               line.at.millisecondsSinceEpoch >= each.at.millisecondsSinceEpoch,
         )
         .firstOrNull;

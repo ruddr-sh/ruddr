@@ -5,7 +5,8 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/chat_tail.dart';
 import 'package:test/test.dart';
 
-import '../chats/support/compaction_world.dart' show claudeInterrupt;
+import '../chats/support/compaction_world.dart'
+    show claudeImagePrompt, claudeInterrupt;
 import '../hc/support/waits.dart';
 import 'support/fixtures.dart';
 
@@ -13,9 +14,9 @@ import 'support/fixtures.dart';
 /// commands and scheduled tasks, and words typed into its terminal, never
 /// show queued as yours, whatever their words; each message leaves the
 /// queue by its `remove` or `popAll`, by the line it turns into, which is
-/// its text whole, once Claude's `dequeue`s, which name none, took as many
-/// as it holds, or by the turn's end; and a tail that starts reads them the
-/// same way.
+/// its words, however Claude laid their white space out (S340), once
+/// Claude's `dequeue`s, which name none, took as many as it holds, or by
+/// the turn's end; and a tail that starts reads them the same way.
 void main() {
   const claude = ClaudeAdapter();
 
@@ -539,6 +540,40 @@ void main() {
         final (tail, _) = await follow(path, typed: {yours});
 
         expect(tail.queueEmpty, isTrue);
+      });
+    },
+  );
+
+  group(
+    'Given a Claude transcript in which Ruddr\'s image message "Look at this.", a blank line, then "It is blue." and then its "Check the tests." were queued, and Claude took the first by a dequeue, writing its line without that blank line,',
+    () {
+      const image = '[Image #1]Look at this.\n\nIt is blue.';
+      const next = 'Check the tests.';
+      late String path;
+
+      setUpAll(() async {
+        path = '${(await scratchFolder()).path}/image-queue.jsonl';
+        await writeLines(path, [
+          enqueue(image, at),
+          enqueue(next, later(1000)),
+          dequeue(later(2000)),
+          claudeImagePrompt(
+            'image-line',
+            '[Image #1]Look at this.\nIt is blue.',
+            later(3000),
+            images: 1,
+          ),
+        ]);
+      });
+
+      test('when a tail starts at its end, '
+          'then only "Check the tests." counts as queued.', () async {
+        final (tail, _) = await follow(path, typed: {image, next});
+
+        expect(
+          [for (final message in tail.queuedMessages) message.text],
+          [next],
+        );
       });
     },
   );

@@ -344,6 +344,26 @@ String claudePrompt(String id, String text, DateTime at) => jsonEncode({
   'message': {'content': text},
 });
 
+/// A prompt of yours with [images] images, as Claude records one it took
+/// at rest (S72, probe 17): its [text], its placeholders first, then an
+/// image block for each.
+String claudeImagePrompt(
+  String id,
+  String text,
+  DateTime at, {
+  required int images,
+}) => jsonEncode({
+  'type': 'user',
+  'uuid': id,
+  'timestamp': at.toUtc().toIso8601String(),
+  'message': {
+    'content': [
+      {'type': 'text', 'text': text},
+      for (var i = 0; i < images; i++) {'type': 'image'},
+    ],
+  },
+});
+
 /// Claude's reply [text], whose request read a context of [tokens] on
 /// [model]: input, cache creation and cache read tokens together. With
 /// [requestedModel] and [effort], the reply names the model it asked for

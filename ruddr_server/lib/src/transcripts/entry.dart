@@ -1,4 +1,5 @@
 import '../generated/protocol.dart';
+import 'adapter.dart' show lineForm;
 import 'turn_failures.dart';
 
 export 'turn_failures.dart' show TurnFailure;
@@ -50,15 +51,16 @@ final class Skipped extends TranscriptEntry {
 /// `enqueue` recorded, as its adapter finds it in the line, such as
 /// Claude's line of another session's message, which holds it between
 /// words of its own. The line is the queued message's way in: it takes
-/// that message out of the queue ([takes]). A message's text is its
-/// identity there: two queued with one text are the same to it.
+/// that message out of the queue ([takes]). A message's words are its
+/// identity there: two queued with the same words are the same to it.
 final class SentAs {
   const SentAs(this.text);
 
   final String text;
 
-  /// Whether this line is the message queued as [queued].
-  bool takes(String queued) => text.trim() == queued.trim();
+  /// Whether this line is the message queued as [queued]: the same words,
+  /// as a line and what was typed are compared ([lineForm], S340).
+  bool takes(String queued) => lineForm(text) == lineForm(queued);
 }
 
 /// The message [entry]'s line is in its agent's own queue (S220), when it

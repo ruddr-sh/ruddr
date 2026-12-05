@@ -564,18 +564,38 @@ String withImageMarks(String words, int marks) => [
 final leadingImagePlaceholders = RegExp(r'^(?:\[Image #\d+\] ?)+');
 
 /// [line], a message as its line reads, in the form a message typed and
-/// its line are compared in (S335): without what Claude's line of it keeps
-/// none of, `\r`, as its `\r\n` reads `\n`, and the default-ignorable
-/// characters, such as a mark or a zero-width space
-/// (docs/probes/s335-probe.txt), and with no white space at its ends. Both
-/// sides read so, whichever agent's line it is.
-String lineForm(String line) => line.replaceAll(_unkeptInLine, '').trim();
+/// its line are compared in (S335, S340): its words, without what Claude's
+/// line of it keeps none of, `\r`, as its `\r\n` reads `\n`, and the
+/// default-ignorable characters, such as a mark or a zero-width space
+/// (docs/probes/s335-probe.txt); and each run of white space as one space,
+/// none at its ends, as Claude's line lays a message's white space out its
+/// own way: one it attached an image to from its path loses every blank
+/// line, and the white space after its words where no paste's marks hold
+/// it, as Claude Code 2.1.337 does (docs/probes/s340-probe.txt). Both sides
+/// read so, whichever agent's line it is, so two messages are one only
+/// when their words are.
+String lineForm(String line) =>
+    line.replaceAll(_unkeptInLine, '').replaceAll(_whiteSpace, ' ').trim();
+
+/// [line] in the form a message typed and its line were compared in
+/// before S340 ([lineForm]): its white space within as it was. Only what a
+/// record kept from before then reads so: the digest of a turn ask asked
+/// then (AgentService's formDigest) whose words the server didn't keep, as
+/// its typed note's or another agent's message's, which carry no image, so
+/// Claude's line keeps their white space and proves them in this form. One
+/// of your messages, whose words its send keeps, is known by the form now
+/// from its start on (AgentService's _sendFormsNow).
+String spacedLineForm(String line) => line.replaceAll(_unkeptInLine, '').trim();
 
 /// What Claude's line of a message keeps none of ([lineForm]).
 final _unkeptInLine = RegExp(
   r'[\r\p{Default_Ignorable_Code_Point}]',
   unicode: true,
 );
+
+/// A run of white space, which a message's line reads as one space
+/// ([lineForm]).
+final _whiteSpace = RegExp(r'\s+');
 
 /// The most of a tool's text a chat item carries, in UTF-8 bytes.
 const toolTextLimit = 4096;

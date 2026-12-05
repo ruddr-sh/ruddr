@@ -277,11 +277,17 @@ final class Took extends TerminalMove {
     super.terminal, {
     required this.form,
     required this.at,
+    this.formBefore,
     this.queued = false,
     this.line,
   });
 
   final String form;
+
+  /// What its line read as before S340, its white space as it was
+  /// (spacedLineForm): an ask a record kept from before then whose words
+  /// the server didn't keep is known by it, as by [form].
+  final String? formBefore;
   final DateTime at;
   final bool queued;
 
@@ -300,9 +306,18 @@ final class Took extends TerminalMove {
 /// out of Claude's own queue before the agent took it (S207, S57's Up),
 /// one queued by [at] when its enqueue dated it, by the line [line].
 final class Pulled extends TerminalMove {
-  const Pulled(super.terminal, {required this.form, this.at, this.line});
+  const Pulled(
+    super.terminal, {
+    required this.form,
+    this.formBefore,
+    this.at,
+    this.line,
+  });
 
   final String form;
+
+  /// What its line read as before S340, as [Took.formBefore].
+  final String? formBefore;
   final DateTime? at;
   final String? line;
 

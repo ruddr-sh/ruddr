@@ -70,6 +70,10 @@ final class SendOnce {
   /// (S335).
   var _left = const <SentMessage>[];
 
+  /// What each send [start] found saved and not yet proved typed gives its
+  /// agent, by its id ([untypedGivens]).
+  var _untyped = const <String, SendGiven>{};
+
   /// Whether the server stops ([stop]).
   var _stopping = false;
 
@@ -121,6 +125,20 @@ final class SendOnce {
             !row.canceled)
           row,
     ];
+    _untyped = {
+      for (final row in kept)
+        if (row.typedItem == null && row.refused == null && !row.canceled)
+          row.sendId: ?SendGiven.of(row),
+    };
+  }
+
+  /// What each send [start] found saved gives its agent, by its id, while
+  /// no line proved it typed, once: what a start knows its open turn ask
+  /// by again, in the form a line is read in now (S340).
+  Map<String, SendGiven> untypedGivens() {
+    final untyped = _untyped;
+    _untyped = const {};
+    return untyped;
   }
 
   /// The sends [start] found left in their agent's box (S335; [leftInBox]),

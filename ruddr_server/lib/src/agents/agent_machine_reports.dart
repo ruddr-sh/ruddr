@@ -203,18 +203,25 @@ abstract final class _Reports {
         _ask(record, t, ask),
         (it, _) => it.copyWith(form: form, send: send),
       ),
-      Took(:final form, :final at, :final queued, :final line) => _took(
+      Took(
+        :final form,
+        :final formBefore,
+        :final at,
+        :final queued,
+        :final line,
+      ) =>
+        _took(
+          record,
+          t,
+          {form, ?formBefore},
+          at,
+          queued: queued,
+          line: line,
+        ),
+      Pulled(:final form, :final formBefore, :final at, :final line) => _pulled(
         record,
         t,
-        form,
-        at,
-        queued: queued,
-        line: line,
-      ),
-      Pulled(:final form, :final at, :final line) => _pulled(
-        record,
-        t,
-        form,
+        {form, ?formBefore},
         at,
         line: line,
       ),
@@ -486,9 +493,10 @@ abstract final class _Reports {
   // line, had there been one, came by then. It is known by its own
   // enqueue, never by an empty queue alone.
 
-  /// A message [t]'s transcript holds, whose line reads as [form], written
+  /// A message [t]'s transcript holds, whose line reads as one of [forms],
+  /// as it reads now and as it read before S340 ([Took.formBefore]), written
   /// [at] ([Took]), its item [line]: the oldest open turn ask on [t] known
-  /// by [form], asked by then and not taken yet, is its own, else the
+  /// by one of them, asked by then and not taken yet, is its own, else the
   /// oldest such ask from before S207, which carries no form ([_lineOwn]).
   /// Queued, it waits in Claude's queue: each enqueue is a typing of its
   /// own, so one waiting already is another's (S220), as a command typed
@@ -500,14 +508,14 @@ abstract final class _Reports {
   static _Found _took(
     AgentRecord record,
     TerminalRec t,
-    String form,
+    Set<String> forms,
     DateTime at, {
     required bool queued,
     String? line,
   }) {
     if (line != null && t.proven.containsKey(line)) return _Own.none;
     final lane = _untaken(record, t, null, null);
-    final ask = _lineOwn(record, t, form, at, queued: queued);
+    final ask = _lineOwn(record, t, forms, at, queued: queued);
     if (ask == null) return _Own.none;
     final ended = t.endedAt;
     final over = !queued && ended != null && _byEnd(at, ended);
@@ -540,40 +548,40 @@ abstract final class _Reports {
   }
 
   /// The open turn ask on [t] not taken yet that a message line reading as
-  /// [form], written [at], is: the oldest known by [form] and asked by
-  /// then, else the oldest from before S207, which carries no form, asked
-  /// by then (the coordinator's ruling, S207 round 1). A [queued] line is
-  /// one not waiting yet (S220).
+  /// one of [forms], written [at], is: the oldest known by one of [forms]
+  /// and asked by then, else the oldest from before S207, which carries no
+  /// form, asked by then (the coordinator's ruling, S207 round 1). A
+  /// [queued] line is one not waiting yet (S220).
   static AskRec? _lineOwn(
     AgentRecord record,
     TerminalRec t,
-    String form,
+    Set<String> forms,
     DateTime at, {
     bool queued = false,
   }) {
     bool free(AskRec it) => !queued || !it.waiting;
-    return _untaken(record, t, form, at).where(free).firstOrNull ??
+    return _untaken(record, t, forms, at).where(free).firstOrNull ??
         [
           for (final it in _untaken(record, t, null, at))
             if (it.form == null && free(it)) it,
         ].firstOrNull;
   }
 
-  /// A message whose line reads as [form] pulled back out of [t]'s queue
-  /// ([Pulled]), queued [at] when dated, by its transcript's [line]: the
-  /// oldest open turn ask known by [form], asked by then and not taken
-  /// yet, closes as pulled. An ask from before S207, with no form, is never
-  /// its own. A line that pulled one already, read again, pulls nothing
+  /// A message whose line reads as one of [forms] pulled back out of [t]'s
+  /// queue ([Pulled]), queued [at] when dated, by its transcript's [line]:
+  /// the oldest open turn ask known by one of them, asked by then and not
+  /// taken yet, closes as pulled. An ask from before S207, with no form, is
+  /// never its own. A line that pulled one already, read again, pulls nothing
   /// ([TerminalRec.proven]).
   static _Found _pulled(
     AgentRecord record,
     TerminalRec t,
-    String form,
+    Set<String> forms,
     DateTime? at, {
     String? line,
   }) {
     if (line != null && t.proven.containsKey(line)) return _Own.none;
-    final ask = _untaken(record, t, form, at).firstOrNull;
+    final ask = _untaken(record, t, forms, at).firstOrNull;
     if (ask == null) return _Own.none;
     final left = [
       for (final it in _untaken(record, t, null, null))
@@ -603,18 +611,18 @@ abstract final class _Reports {
   }
 
   /// The open turn asks on [t] not taken yet, in their lane's order: those
-  /// known by [form] alone when given, asked by [at] when given.
+  /// known by one of [forms] alone when given, asked by [at] when given.
   static List<AskRec> _untaken(
     AgentRecord record,
     TerminalRec t,
-    String? form,
+    Set<String>? forms,
     DateTime? at,
   ) => [
     for (final it in record.liveAsks)
       if (it.terminal == t.address &&
           it.isTurn &&
           it.takenAt == null &&
-          (form == null || it.form == form) &&
+          (forms == null || forms.contains(it.form)) &&
           (at == null || (it.at != null && !_msBefore(at, it.at!))))
         it,
   ]..sort((a, b) => a.id.compareTo(b.id));
