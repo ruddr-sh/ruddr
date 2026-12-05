@@ -3612,6 +3612,49 @@ class Endpoints extends _is.EndpointDispatch {
                 params['markdown'],
               ),
         ),
+        'openNote': _is.MethodConnector(
+          name: 'openNote',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'topic': _is.ParameterDescription(
+              name: 'topic',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'on': _is.ParameterDescription(
+              name: 'on',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'markdown': _is.ParameterDescription(
+              name: 'markdown',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'at': _is.ParameterDescription(
+              name: 'at',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).openNote(
+                    session,
+                    params['token'],
+                    params['topic'],
+                    params['on'],
+                    params['markdown'],
+                    at: params['at'],
+                  ),
+        ),
         'resolve': _is.MethodConnector(
           name: 'resolve',
           params: {

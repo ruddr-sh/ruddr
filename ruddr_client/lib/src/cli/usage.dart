@@ -103,8 +103,8 @@ const groupIntros = {
       'version that draws it, `page publish --decision`, so the page waits on\n'
       'the owner from the start, or open it alone with `decision open --at`.',
   'note':
-      'The owner\'s notes on your pages, reviews and decisions, each by its\n'
-      'topic and number, as design/n3.',
+      'The owner\'s notes on your pages, reviews and decisions, and yours on\n'
+      'your reviews, each by its topic and number, as design/n3.',
   'review':
       'A review is a page of your chat with no file: a branch\'s or a PR\'s\n'
       'changes, read from git and gh, which the owner reads, marks and notes\n'
@@ -783,6 +783,19 @@ const commandHelps = [
       of those questions: answer or settle first. Prints
       `<topic> · dropped · withdrew p1 p2`.''',
   ),
+  CommandHelp('note', 'open', 'Opens a note of yours on a review.', '''
+  $cliName note open <topic> --on <path>:<first>[-<last>] [--at <commit>] <<'MD'
+  $cliName note open <topic> --on review <<'MD'
+      Opens your own note on your review <topic>, as the owner opens
+      theirs, with the Markdown you pipe in: on the lines <first> to <last>
+      of <path> as the review lists it, from the repository's top, after
+      its folder's path from yours when it's another of the review's
+      folders, as ../app-wheels/lib/x.dart; at the commit --at names, one
+      the review holds in that folder, its head with none; or on the
+      review itself. The owner answers in its thread, and their words come
+      as in their notes' threads, `<topic> page note n6 in n5 · “…”`:
+      answer with `note reply`. Lines or a commit the review doesn't hold
+      are refused, with what it holds. Prints its id, as review-picker/n5.'''),
   CommandHelp('note', 'reply', 'Answers a note in its thread.', '''
   $cliName note reply <note> <<'MD'
       Answers the note <note>, as design/n3, in its thread with the
@@ -818,9 +831,10 @@ const commandHelps = [
       `review-picker page note n3 on lib/picker.dart:58-60 at 74271bd · “…”`,
       and one on the review itself, for what belongs to no line, before
       them: `review-picker page note n4 on the review · “…”`.
-      Answer them with `note reply review-picker/n3`; a review has no
-      versions to publish. Each commit that lands on its branch comes into
-      your chat as a line of its own. --branch reviews that local branch of
+      Answer them with `note reply review-picker/n3`, and open your own
+      on its lines with `note open`; a review has no versions to publish.
+      Each commit that lands on its branch comes into your chat as a line
+      of its own. --branch reviews that local branch of
       the repository you run in, or of the one --repo names, checked out or
       not; --repo alone, the branch checked out at that path, a worktree's
       too. Where the branch is checked out, what isn't committed there is in

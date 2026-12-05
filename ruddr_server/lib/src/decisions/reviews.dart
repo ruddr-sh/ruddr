@@ -2081,13 +2081,19 @@ final class ReviewService {
   /// for one, a path carrying its folder ([ReviewFile.path]); those lines'
   /// text there, as `element`; the commit in full, as `address`.
   ///
+  /// Given [held], as its agent's own note asks (S333), the commit is one
+  /// the review holds in the file's own folder ([_heldCommits]): one only
+  /// another folder holds is refused, naming the same lines there, as the
+  /// review lists them.
+  ///
   /// Throws [AgentException] `invalid` for a [path] of no file's lines, or
   /// of none of its folders', a commit its folder's repository lacks, or
-  /// lines its file doesn't have there.
+  /// one not [held] in that folder, or lines its file doesn't have there.
   Future<Map<String, Object?>> _linesOf(
     Page page, {
     required String path,
     String? address,
+    Map<String, Set<String>>? held,
   }) async {
     final review = _rows[page.id];
     if (review == null) {
@@ -2113,6 +2119,34 @@ final class ReviewService {
     if (commit == null) {
       throw DecisionService._invalid('the review has no commit $at');
     }
+    if (held != null && !(held[source.key]?.contains(commit) ?? false)) {
+      // A commit another folder holds: the same file there, as the review
+      // lists it.
+      final other = held.entries
+          .where(
+            (each) => each.key != source.key && each.value.contains(commit),
+          )
+          .firstOrNull
+          ?.key;
+      if (other != null) {
+        final there = _pathOfLines(
+          other.isEmpty ? local : '$other/$local',
+          first,
+          last,
+        );
+        throw DecisionService._invalid(
+          '${_short(commit)} is a commit of '
+          '${other.isEmpty ? 'the folder you started in' : other}, not of '
+          '$file\'s: name its lines as the review lists them there, $there',
+        );
+      }
+      final folder = source.key.isEmpty ? '' : ' in ${source.key}';
+      throw DecisionService._invalid(
+        'the review holds no commit ${_short(commit)}$folder: its changes '
+        'there run from ${_short(source.base)} to ${_short(source.at)}, with '
+        'the commits force pushes replaced',
+      );
+    }
     final text = await _git.show(source.folder, commit, local);
     if (text == null) {
       throw DecisionService._invalid('$file isn\'t at ${_short(commit)}');
@@ -2129,6 +2163,36 @@ final class ReviewService {
       'address': commit,
     };
   }
+
+  /// The commits review [pageId] holds (S333), by sha, by the key of the
+  /// folder that holds them ([ReviewCommit.folder]): each folder's base and
+  /// head, what isn't committed over it, and each commit it lists there,
+  /// those a force push replaced too ([_historyOf]), as [commitDiff] serves
+  /// one. A commit two folders share is held in each that lists it. It
+  /// waits for the review's read alone, so never inside the decisions'
+  /// writes.
+  ///
+  /// Throws [AgentException] `notFound` for no such review.
+  Future<Map<String, Set<String>>> _heldCommits(int pageId) async {
+    await _reviewOf(pageId);
+    final read = await _inReview(pageId, () => _readOf(pageId));
+    final held = <String, Set<String>>{
+      for (final source in read.sources)
+        source.key: {source.base, source.head, source.at},
+    };
+    for (final commit in _historyOf(read)) {
+      (held[commit.folder] ??= {}).add(commit.sha);
+    }
+    return held;
+  }
+
+  /// The commits [read], a review's, shows in History (S200): its own,
+  /// then those each force push replaced ([ReviewView.pushes]).
+  static List<ReviewCommit> _historyOf(_ReadReview read) => [
+    ...read.view.commits,
+    for (final push in read.view.pushes ?? const <ReviewPushView>[])
+      ...push.replaced,
+  ];
 
   /// [file]'s lines [first] to [last], as a note names them: as
   /// `lib/picker.dart:58-60`, or `:58` for one.
@@ -5193,11 +5257,7 @@ final class ReviewService {
     await _codeReviewOf(pageId);
     final read = await _inReview(pageId, () => _readOf(pageId));
     final found =
-        _commitAmong([
-          ...read.view.commits,
-          for (final push in read.view.pushes ?? const <ReviewPushView>[])
-            ...push.replaced,
-        ], commit) ??
+        _commitAmong(_historyOf(read), commit) ??
         (throw DecisionService._invalid('the review has no commit $commit'));
     final row = _rows[pageId]!;
     final source = read.sources
@@ -6985,7 +7045,7 @@ final class ReviewService {
     final unread = PageService._unreadIn(thread, page).toSet();
     return (
       notes: notes,
-      findings: _notesIn(thread, kind: 'finding'),
+      findings: _notesIn(thread, kinds: const {'finding'}),
       waiting: [
         for (final note in notes)
           if (unread.contains(note.id) && _agentSaidLast(thread, note.id)) note,
@@ -7425,7 +7485,8 @@ final class ReviewService {
   }
 
   /// When its agent last said its word in [note]'s thread, as [thread]
-  /// holds it: its reply, or its draft for GitHub (S258); null for none.
+  /// holds it: its reply, its draft for GitHub (S258), or its own note
+  /// that starts it (S333); null for none.
   static DateTime? _answeredAt(
     List<Map<String, Object?>> thread,
     String note,
@@ -7433,11 +7494,10 @@ final class ReviewService {
     final gone = PageService._deletedIn(thread);
     DateTime? at;
     for (final entry in thread) {
-      if (gone.contains(entry['id']) ||
-          entry['note'] != note ||
-          !PageService._agentSaid(entry)) {
-        continue;
-      }
+      final said =
+          (entry['kind'] == 'agentNote' && entry['id'] == note) ||
+          (entry['note'] == note && PageService._agentSaid(entry));
+      if (gone.contains(entry['id']) || !said) continue;
       if (entry['at'] case final String said) at = DateTime.parse(said);
     }
     return at;
@@ -7456,11 +7516,12 @@ final class ReviewService {
     ];
   }
 
-  /// The notes on lines of a review's [thread], those you deleted aside,
-  /// in its order; with [kind] `finding`, its reviewers' findings (S131).
+  /// The notes on lines of a review's [thread], yours and its agent's own
+  /// (S333), those you deleted aside, in its order; with [kinds]
+  /// `finding`, its reviewers' findings (S131).
   static List<_LinesNote> _notesIn(
     List<Map<String, Object?>> thread, {
-    String kind = 'note',
+    Set<String> kinds = const {'note', 'agentNote'},
   }) {
     final gone = PageService._deletedIn(thread);
     return [
@@ -7470,7 +7531,7 @@ final class ReviewService {
           'id': final String id,
           'path': final String path,
           'address': final String address,
-        } when entryKind == kind && !gone.contains(id))
+        } when kinds.contains(entryKind) && !gone.contains(id))
           if (fileLinesOf(path) case (
             path: final file,
             :final first,
@@ -7538,7 +7599,8 @@ final class ReviewService {
       );
 
   /// Whether the last word in [note]'s thread, its note, your writes and
-  /// its agent's replies and drafts for GitHub (S258), is its agent's.
+  /// its agent's replies and drafts for GitHub (S258), is its agent's: its
+  /// own note that starts it is (S333).
   static bool _agentSaidLast(List<Map<String, Object?>> thread, String note) {
     final gone = PageService._deletedIn(thread);
     bool? agents;
@@ -7548,7 +7610,8 @@ final class ReviewService {
       if ((kind == 'note' && entry['id'] == note) ||
           (kind == 'write' && entry['note'] == note)) {
         agents = false;
-      } else if (entry['note'] == note && PageService._agentSaid(entry)) {
+      } else if ((kind == 'agentNote' && entry['id'] == note) ||
+          (entry['note'] == note && PageService._agentSaid(entry))) {
         // Its reply, or its draft for GitHub (S258).
         agents = true;
       }

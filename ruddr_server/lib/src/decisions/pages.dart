@@ -1051,6 +1051,81 @@ final class PageService {
     },
   );
 
+  /// Opens its agent's own note on the caller's review [topic], as `ruddr
+  /// note open` does (S333; review.md: as yours are): [markdown] on [on],
+  /// a file's lines, as `lib/picker.dart:58-60`, at the commit [at] names,
+  /// one the review holds, its head when null, or [reviewItselfPath] for
+  /// the review itself, with no commit. It's its agent's word for you, as
+  /// its reply is ([_addAgentsWord]), the caller's chat its author for
+  /// good (`byChatId`), and starts its own thread, which you answer as you
+  /// answer one of your notes. Returns its full id, as `review-picker/n5`.
+  ///
+  /// Throws [AgentException]: as [reply] does for the caller and [topic];
+  /// `invalid` for no Markdown, a page that's no review, a commit given for
+  /// the review itself, a commit the review doesn't hold, or lines it
+  /// doesn't hold at that commit, as your note's are refused
+  /// ([ReviewService._linesOf]), saying what it holds.
+  Future<String> openNote(
+    String token,
+    String topic, {
+    required String on,
+    String? at,
+    required String markdown,
+  }) async {
+    final caller = await _decisions._callerOf(token);
+    final text = DecisionService.trimmedMarkdown(markdown);
+    if (text.isEmpty) {
+      throw DecisionService._invalid('a note needs its Markdown, piped in');
+    }
+    final itself = on.trim() == reviewItselfPath;
+    if (itself && at != null) {
+      throw DecisionService._invalid(
+        'a note on the review itself is at no commit: --at goes with lines',
+      );
+    }
+    // The commits the review holds, read outside the decisions' writes, as
+    // a review's reads are: its head's needs none.
+    final held = at == null
+        ? null
+        : await _decisions.reviews._heldCommits(
+            _reviewHeldBy(caller, topic).id!,
+          );
+    return _decisions._write(() async {
+      final row = _reviewHeldBy(caller, topic);
+      final lines = itself
+          ? const {'path': reviewItselfPath}
+          : await _decisions.reviews._linesOf(
+              row,
+              path: on,
+              address: at,
+              held: held,
+            );
+      final added = await _addAgentsWord(row, await _threadOf(row), {
+        'kind': 'agentNote',
+        ...lines,
+        'text': text,
+        'byChatId': caller.chatId,
+      });
+      return '$topic/${added.id}';
+    });
+  }
+
+  /// The caller's review on [topic] ([_heldBy]), for its agent's own note
+  /// (S333).
+  ///
+  /// Throws [AgentException] as [_heldBy] does, and `invalid` for a page
+  /// that's no review.
+  Page _reviewHeldBy(_Caller caller, String topic) {
+    final row = _heldBy(caller, topic);
+    if (row.kind != PageKind.review) {
+      throw DecisionService._invalid(
+        '$topic is no review: your note goes on a review\'s lines, or on the '
+        'review itself',
+      );
+    }
+    return row;
+  }
+
   /// The agent's answer of [kind], `reply` or `draft`, to [note] in its
   /// thread on the caller's page, [markdown]: its entry after the note
   /// [starterOf] finds its thread starts with, the page marked for you
@@ -1080,21 +1155,37 @@ final class PageService {
       final row = _heldBy(caller, topic);
       final thread = await _threadOf(row);
       final starter = starterOf(row, thread, id);
-      final added = await _addToThread(row, {
+      final added = await _addAgentsWord(row, thread, {
         'kind': kind,
-        'id': 'n${_nextNumber(thread)}',
         'note': starter,
         'text': text,
       });
-      if (!row.replyUnseen) {
-        await _update(row.copyWith(replyUnseen: true), (t) => [t.replyUnseen]);
-      }
-      // Its agent's answer to your note is an event for you (S89, S211).
-      unawaited(
-        _decisions.agents?.forYou(row.chatId, ForYouKind.reply, added.at),
-      );
       return '$topic/${added.id}';
     });
+  }
+
+  /// Adds [entry], its agent's word for you on [row], whose thread is
+  /// [thread], with the page's next id after its kind: an answer in a
+  /// note's thread ([_answer]), or its own note (S333; [openNote]). The
+  /// page is marked for you ([read]), and its event for you told, with no
+  /// call (S89, S211). Returns the entry.
+  Future<PageEntry> _addAgentsWord(
+    Page row,
+    List<Map<String, Object?>> thread,
+    Map<String, Object?> entry,
+  ) async {
+    final added = await _addToThread(row, {
+      'kind': entry['kind'],
+      'id': 'n${_nextNumber(thread)}',
+      ...entry,
+    });
+    if (!row.replyUnseen) {
+      await _update(row.copyWith(replyUnseen: true), (t) => [t.replyUnseen]);
+    }
+    unawaited(
+      _decisions.agents?.forYou(row.chatId, ForYouKind.reply, added.at),
+    );
+    return added;
   }
 
   /// The note [id] of [row]'s [thread], whose thread it's in, as a reply
@@ -1123,7 +1214,13 @@ final class PageService {
       final thread = await _threadOf(row);
       final starter = _noteOf(thread, id);
       if (starter == null) throw DecisionService._notFound('no note $note');
-      await _resolveIn(row, starter, upTo: row.watchedUpTo);
+      // Its own note (S333) it needs no one to give it.
+      final own = _agentsOwnIn(thread, starter);
+      await _resolveIn(
+        row,
+        starter,
+        upTo: own > row.watchedUpTo ? own : row.watchedUpTo,
+      );
       final open = _isOpen(await _threadOf(row), starter);
       return '$topic/$starter · '
           '${open ? 'still open, with words you haven\'t had' : 'resolved'}';
@@ -1168,7 +1265,7 @@ final class PageService {
     return _resolveOf(
       row,
       starter,
-      upTo: _lastYoursOn(thread, starter),
+      upTo: _openedUpTo(thread, starter),
       yours: true,
     );
   }
@@ -1992,14 +2089,14 @@ final class PageService {
       id.startsWith('$topic/') ? id.substring(topic.length + 1) : id;
 
   /// The id of the note whose thread holds the entry [id] of [thread]: the
-  /// note's own, a write's or a reply's; null for none, or one you deleted
-  /// or whose note you deleted (S81).
+  /// note's own, its agent's own note's (S333), a write's or a reply's;
+  /// null for none, or one you deleted or whose note you deleted (S81).
   static String? _noteOf(List<Map<String, Object?>> thread, String id) {
     final gone = _deletedIn(thread);
     for (final entry in thread) {
       if (entry['id'] != id) continue;
       final note = switch (entry['kind']) {
-        'note' => id,
+        'note' || 'agentNote' => id,
         'write' || 'reply' || 'draft' => entry['note'] as String?,
         _ => null,
       };
@@ -2028,11 +2125,12 @@ final class PageService {
   }
 
   /// Whether [note]'s thread is open: words of yours in it, its note or a
-  /// write, came after the last its resolves and the versions answering
-  /// it closed it up to. A write you deleted counts for nothing.
+  /// write, or its agent's own note that starts it (S333), came after the
+  /// last its resolves and the versions answering it closed it up to. A
+  /// write you deleted counts for nothing.
   static bool _isOpen(List<Map<String, Object?>> thread, String note) {
     final gone = _deletedIn(thread);
-    final yours = _lastYoursOn(thread, note);
+    final yours = _openedUpTo(thread, note);
     var closedUpTo = 0;
     for (final entry in thread) {
       final kind = entry['kind'];
@@ -2071,6 +2169,30 @@ final class PageService {
     return yours;
   }
 
+  /// The number of the latest words that open [note]'s thread, as 5 for
+  /// n5 ([_isOpen]): yours ([_lastYoursOn]), or its agent's own note that
+  /// starts it (S333), which a resolve closes as it closes yours; 0 for
+  /// none.
+  static int _openedUpTo(List<Map<String, Object?>> thread, String note) {
+    final yours = _lastYoursOn(thread, note);
+    final own = _agentsOwnIn(thread, note);
+    return own > yours ? own : yours;
+  }
+
+  /// The number of its agent's own note that starts [note]'s thread in
+  /// [thread] (S333), as 5 for n5; 0 for a thread one of yours starts.
+  static int _agentsOwnIn(List<Map<String, Object?>> thread, String note) {
+    for (final entry in thread) {
+      if (entry case {
+        'kind': 'agentNote',
+        'id': final String id,
+      } when id == note) {
+        return _numberOf(id);
+      }
+    }
+    return 0;
+  }
+
   /// Your notes on [row] that wait for its agent's answer, by id, in
   /// [thread]'s order (S83): open ([_isOpen]), with your latest words in
   /// it its agent was given, those that wait to be sent (S81) and those
@@ -2081,7 +2203,7 @@ final class PageService {
     List<Map<String, Object?>> thread,
   ) => [
     for (final entry in thread)
-      if (entry case {'kind': 'note', 'id': final String note}
+      if (entry case {'kind': 'note' || 'agentNote', 'id': final String note}
           when _isOpen(thread, note) &&
               _lastYoursOn(
                     thread,
@@ -2129,7 +2251,11 @@ final class PageService {
     final gone = _deletedIn(thread);
     return [
       for (final entry in thread)
-        if (entry case {'kind': 'note', 'id': final String note}
+        if (entry
+            case {
+              'kind': 'note' || 'agentNote',
+              'id': final String note,
+            }
             when !gone.contains(note) &&
                 _lastYoursOn(
                       thread,
@@ -2156,6 +2282,11 @@ final class PageService {
         case {'kind': 'note', 'id': final String note}
             when !gone.contains(note):
           notes.add(note);
+        // Its agent's own note (S333) is its word you haven't read, as a
+        // reply is.
+        case {'kind': 'agentNote', 'id': final String note}:
+          notes.add(note);
+          lastReply[note] = _numberOf(note);
         case {'kind': 'reply' || 'draft', 'note': final String note}
             when _agentSaid(entry):
           final number = _numberOf(entry['id']);
@@ -2175,10 +2306,14 @@ final class PageService {
   }
 
   /// The number of the latest reply in [note]'s thread, as 5 for n5, its
-  /// agent's draft for GitHub one too (S258); 0 for none.
+  /// agent's draft for GitHub one too (S258), and its own note that starts
+  /// it (S333); 0 for none.
   static int _lastReplyIn(List<Map<String, Object?>> thread, String note) =>
       thread.fold(0, (last, entry) {
-        if (!_agentSaid(entry) || entry['note'] != note) return last;
+        final said =
+            (entry['kind'] == 'agentNote' && entry['id'] == note) ||
+            (_agentSaid(entry) && entry['note'] == note);
+        if (!said) return last;
         final number = _numberOf(entry['id']);
         return number > last ? number : last;
       });
@@ -2342,9 +2477,11 @@ final class PageService {
   }
 
   /// Whether [entry], of a review's thread, is a note on the review itself
-  /// (S206; [reviewItselfPath]), on no lines.
+  /// (S206; [reviewItselfPath]), on no lines: yours, or its agent's own
+  /// (S333).
   static bool _onItself(Map<String, Object?> entry) =>
-      entry['kind'] == 'note' && entry['path'] == reviewItselfPath;
+      (entry['kind'] == 'note' || entry['kind'] == 'agentNote') &&
+      entry['path'] == reviewItselfPath;
 
   /// Keeps in each row [upTo] names the latest of your notes and writes
   /// its agent was given, by its id.
@@ -2682,6 +2819,7 @@ final class PageService {
     toChatId: line['toChatId'] as int?,
     by: line['by'] as String?,
     round: line['round'] as int?,
+    byChatId: line['byChatId'] as int?,
     draft: line['draft'] as bool?,
     github: line['github'] as int?,
     url: line['url'] as String?,

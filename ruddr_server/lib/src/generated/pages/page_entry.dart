@@ -42,6 +42,7 @@ abstract class PageEntry
     this.toChatId,
     this.by,
     this.round,
+    this.byChatId,
     this.draft,
     this.github,
     this.url,
@@ -71,6 +72,7 @@ abstract class PageEntry
     int? toChatId,
     String? by,
     int? round,
+    int? byChatId,
     bool? draft,
     int? github,
     String? url,
@@ -125,6 +127,7 @@ abstract class PageEntry
       toChatId: jsonSerialization['toChatId'] as int?,
       by: jsonSerialization['by'] as String?,
       round: jsonSerialization['round'] as int?,
+      byChatId: jsonSerialization['byChatId'] as int?,
       draft: jsonSerialization['draft'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['draft']),
@@ -227,6 +230,10 @@ abstract class PageEntry
 
   int? round;
 
+  /// Its agent's own note's (S333): the chat whose agent opened it, whose
+  /// face it keeps wherever the page goes after.
+  int? byChatId;
+
   /// Your note's or write's in a review that asks its agent for your
   /// reply on GitHub, Draft comment (S258): true; null for any other.
   bool? draft;
@@ -273,6 +280,7 @@ abstract class PageEntry
     int? toChatId,
     String? by,
     int? round,
+    int? byChatId,
     bool? draft,
     int? github,
     String? url,
@@ -304,6 +312,7 @@ abstract class PageEntry
       if (toChatId != null) 'toChatId': toChatId,
       if (by != null) 'by': by,
       if (round != null) 'round': round,
+      if (byChatId != null) 'byChatId': byChatId,
       if (draft != null) 'draft': draft,
       if (github != null) 'github': github,
       if (url != null) 'url': url,
@@ -338,6 +347,7 @@ abstract class PageEntry
       if (toChatId != null) 'toChatId': toChatId,
       if (by != null) 'by': by,
       if (round != null) 'round': round,
+      if (byChatId != null) 'byChatId': byChatId,
       if (draft != null) 'draft': draft,
       if (github != null) 'github': github,
       if (url != null) 'url': url,
@@ -377,6 +387,7 @@ class _PageEntryImpl extends PageEntry {
     int? toChatId,
     String? by,
     int? round,
+    int? byChatId,
     bool? draft,
     int? github,
     String? url,
@@ -404,6 +415,7 @@ class _PageEntryImpl extends PageEntry {
          toChatId: toChatId,
          by: by,
          round: round,
+         byChatId: byChatId,
          draft: draft,
          github: github,
          url: url,
@@ -438,6 +450,7 @@ class _PageEntryImpl extends PageEntry {
     Object? toChatId = _Undefined,
     Object? by = _Undefined,
     Object? round = _Undefined,
+    Object? byChatId = _Undefined,
     Object? draft = _Undefined,
     Object? github = _Undefined,
     Object? url = _Undefined,
@@ -476,6 +489,7 @@ class _PageEntryImpl extends PageEntry {
       toChatId: toChatId is int? ? toChatId : this.toChatId,
       by: by is String? ? by : this.by,
       round: round is int? ? round : this.round,
+      byChatId: byChatId is int? ? byChatId : this.byChatId,
       draft: draft is bool? ? draft : this.draft,
       github: github is int? ? github : this.github,
       url: url is String? ? url : this.url,

@@ -688,8 +688,8 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
   /// Draft comment in note [note]'s thread of review [pageId] (S258): your
   /// [text], which may be none, asking the agent for your reply on GitHub,
   /// a write marked `draft` that goes to it as your writes go. Its thread
-  /// holds a draft for GitHub: a thread of GitHub's, one of yours on lines,
-  /// or your review's summary's. Returns its entry.
+  /// holds a draft for GitHub: a thread of GitHub's, one on lines, yours or
+  /// its agent's own (S333), or your review's summary's. Returns its entry.
   ///
   /// Throws [AgentException]: `notFound` for no such review or note;
   /// `invalid` for a review of no PR, a thread that holds no draft, a
@@ -837,11 +837,14 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
     String note,
   ) {
     final starter = PageService._noteOf(thread, note);
+    // Your note, or its agent's own (S333), starts it.
     final entry = starter == null
         ? null
         : thread
               .where(
-                (entry) => entry['kind'] == 'note' && entry['id'] == starter,
+                (entry) =>
+                    (entry['kind'] == 'note' || entry['kind'] == 'agentNote') &&
+                    entry['id'] == starter,
               )
               .firstOrNull;
     if (entry == null) {
@@ -858,9 +861,9 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
   }
 
   /// What a draft in [note]'s thread is on GitHub, a review's note's:
-  /// `reply` in a thread of GitHub's, `line` on your note's lines,
-  /// `summary` for your review's summary; null for a note on the review
-  /// itself, where none stands.
+  /// `reply` in a thread of GitHub's, `line` on a note's lines, yours or
+  /// its agent's own (S333), `summary` for your review's summary; null for
+  /// a note on the review itself, where none stands.
   static String? draftOf(Map<String, Object?> note) => switch (note) {
     {'github': int _} => 'reply',
     {'path': reviewSummaryPath} => 'summary',
@@ -1381,9 +1384,11 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
     );
     final page = await _pages._pageById(pageId);
     final thread = await _decisions._write(() => _pages._threadOf(page));
+    // Your notes and its agent's own (S333), whose drafts go on lines.
     final notes = {
       for (final entry in thread)
-        if (entry case {'kind': 'note', 'id': final String id}) id: entry,
+        if (entry case {'kind': 'note' || 'agentNote', 'id': final String id})
+          id: entry,
     };
     final threads = {
       for (final thread in _read[pageId]?.threads ?? <ReviewGitHubThread>[])

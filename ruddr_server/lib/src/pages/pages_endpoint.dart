@@ -125,6 +125,26 @@ class PagesEndpoint extends Endpoint {
     String markdown,
   ) => RuddrServices.pages.draft(token, note, markdown);
 
+  /// `ruddr note open`: opens the caller's own note on its review [topic]
+  /// (S333), [markdown], on [on]: a file's lines, as
+  /// `lib/picker.dart:58-60`, at the commit [at] names, the review's head
+  /// with none, or `review` for the review itself. Returns its full id, as
+  /// `review-picker/n5`.
+  Future<String> openNote(
+    Session session,
+    String token,
+    String topic,
+    String on,
+    String markdown, {
+    String? at,
+  }) => RuddrServices.pages.openNote(
+    token,
+    topic,
+    on: on,
+    at: at,
+    markdown: markdown,
+  );
+
   /// `ruddr note resolve`: resolves [note], as `decisions/n3`, with no
   /// change. Returns the CLI's line, as `decisions/n3 · resolved`.
   Future<String> resolve(Session session, String token, String note) =>

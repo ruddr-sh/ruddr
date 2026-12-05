@@ -37,8 +37,9 @@ fields:
   ### version), on every device: 0 for none. It never moves back; the app
   ### outlines what changed since it until you press Seen.
   seenVersion: int, default=0
-  ### Whether its agent replied in one of its notes' threads since the app
-  ### last showed you the page (pages.seen). Each note's own mark is its
+  ### Whether its agent replied in one of its notes' threads, or opened a
+  ### note of its own (S333), since the app last showed you the page
+  ### (pages.seen). Each note's own mark is its
   ### thread's (pages.read).
   replyUnseen: bool, default=false
   ### The number of its thread's latest entry when notes began to keep

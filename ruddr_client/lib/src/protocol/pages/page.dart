@@ -163,8 +163,9 @@ abstract class Page
   /// outlines what changed since it until you press Seen.
   int seenVersion;
 
-  /// Whether its agent replied in one of its notes' threads since the app
-  /// last showed you the page (pages.seen). Each note's own mark is its
+  /// Whether its agent replied in one of its notes' threads, or opened a
+  /// note of its own (S333), since the app last showed you the page
+  /// (pages.seen). Each note's own mark is its
   /// thread's (pages.read).
   bool replyUnseen;
 

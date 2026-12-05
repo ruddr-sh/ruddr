@@ -2429,6 +2429,29 @@ class EndpointPages extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr note open`: opens the caller's own note on its review [topic]
+  /// (S333), [markdown], on [on]: a file's lines, as
+  /// `lib/picker.dart:58-60`, at the commit [at] names, the review's head
+  /// with none, or `review` for the review itself. Returns its full id, as
+  /// `review-picker/n5`.
+  _ida.Future<String> openNote(
+    String token,
+    String topic,
+    String on,
+    String markdown, {
+    String? at,
+  }) => caller.callServerEndpoint<String>(
+    'pages',
+    'openNote',
+    {
+      'token': token,
+      'topic': topic,
+      'on': on,
+      'markdown': markdown,
+      'at': at,
+    },
+  );
+
   /// `ruddr note resolve`: resolves [note], as `decisions/n3`, with no
   /// change. Returns the CLI's line, as `decisions/n3 · resolved`.
   _ida.Future<String> resolve(

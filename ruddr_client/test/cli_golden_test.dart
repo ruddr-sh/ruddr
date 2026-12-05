@@ -2739,6 +2739,79 @@ void main() {
   );
 
   test(
+    "Given your own note on a review's lines at a commit, when its command succeeds, then its request and printed result match the golden.",
+    () async {
+      final result = await cli.run(
+        [
+          "note",
+          "open",
+          "review-picker",
+          "--on",
+          "lib/picker.dart:58-60",
+          "--at",
+          "74271bd",
+        ],
+        replies: ["review-picker/n5"],
+        input: "Is 58 the picker's first line?\n",
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "review-picker/n5\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/openNote",
+            "body": {
+              "token": "test-token",
+              "topic": "review-picker",
+              "on": "lib/picker.dart:58-60",
+              "markdown": "Is 58 the picker's first line?",
+              "at": "74271bd",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given your own note on a review itself, when its command is refused, then its request and refusal match the golden.",
+    () async {
+      final result = await cli.run(
+        ["note", "open", "review-picker", "--on", "review"],
+        replies: [
+          {
+            "__className__": "AgentException",
+            "kind": "invalid",
+            "message": "Synthetic refusal.",
+          },
+        ],
+        input: "Is the picker all of it?\n",
+        status: 500,
+      );
+
+      expect(result, {
+        "code": 1,
+        "out": "refused: Synthetic refusal.\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/pages/openNote",
+            "body": {
+              "token": "test-token",
+              "topic": "review-picker",
+              "on": "review",
+              "markdown": "Is the picker all of it?",
+              "at": null,
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  test(
     "Given a reply to a page note, when its command succeeds, then its request and printed result match the golden.",
     () async {
       final result = await cli.run(

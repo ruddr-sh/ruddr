@@ -140,6 +140,7 @@ pages:
   - drop:
   - reply:
   - draft:
+  - openNote:
   - resolve:
   - resolveNote:
   - watch:

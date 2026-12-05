@@ -5102,6 +5102,47 @@ class _PagesEndpoint {
     });
   }
 
+  _ida.Future<String> openNote(
+    _ist.TestSessionBuilder sessionBuilder,
+    String token,
+    String topic,
+    String on,
+    String markdown, {
+    String? at,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pages',
+            method: 'openNote',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pages',
+          methodName: 'openNote',
+          parameters: _ist.testObjectToJson({
+            'token': token,
+            'topic': topic,
+            'on': on,
+            'markdown': markdown,
+            'at': at,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<String> resolve(
     _ist.TestSessionBuilder sessionBuilder,
     String token,

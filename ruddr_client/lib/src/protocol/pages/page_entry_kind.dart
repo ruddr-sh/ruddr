@@ -108,6 +108,16 @@ enum PageEntryKind implements _isc.SerializableModel {
   /// time, as `#191 merged: its review closed`. With none of your notes
   /// on the review, its page was dropped too.
   close,
+
+  /// Its agent's own note on a review's lines, or on the review itself
+  /// (S333; `ruddr note open`), as yours are: its file and lines in
+  /// `path` at the commit `address` names, those lines' text there in
+  /// `element`, or `review` for the review itself; its Markdown in
+  /// `text`. It starts its own thread, which you answer as your note's,
+  /// your words going to its agent as they do there, and its agent
+  /// answers with `ruddr note reply`. It stays open until a resolve, its
+  /// agent's or yours, and your words after that open it again.
+  agentNote,
   unknown;
 
   static PageEntryKind fromJson(String name) {
@@ -150,6 +160,8 @@ enum PageEntryKind implements _isc.SerializableModel {
         return PageEntryKind.posted;
       case 'close':
         return PageEntryKind.close;
+      case 'agentNote':
+        return PageEntryKind.agentNote;
       case 'unknown':
         return PageEntryKind.unknown;
       default:

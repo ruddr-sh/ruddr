@@ -14,9 +14,10 @@ Usage:
       `review-picker page note n3 on lib/picker.dart:58-60 at 74271bd · “…”`,
       and one on the review itself, for what belongs to no line, before
       them: `review-picker page note n4 on the review · “…”`.
-      Answer them with `note reply review-picker/n3`; a review has no
-      versions to publish. Each commit that lands on its branch comes into
-      your chat as a line of its own. --branch reviews that local branch of
+      Answer them with `note reply review-picker/n3`, and open your own
+      on its lines with `note open`; a review has no versions to publish.
+      Each commit that lands on its branch comes into your chat as a line
+      of its own. --branch reviews that local branch of
       the repository you run in, or of the one --repo names, checked out or
       not; --repo alone, the branch checked out at that path, a worktree's
       too. Where the branch is checked out, what isn't committed there is in

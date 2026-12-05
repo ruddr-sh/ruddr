@@ -1,6 +1,18 @@
-The owner's notes on your pages, reviews and decisions, each by its
-topic and number, as design/n3.
+The owner's notes on your pages, reviews and decisions, and yours on
+your reviews, each by its topic and number, as design/n3.
 Usage:
+  ruddr note open <topic> --on <path>:<first>[-<last>] [--at <commit>] <<'MD'
+  ruddr note open <topic> --on review <<'MD'
+      Opens your own note on your review <topic>, as the owner opens
+      theirs, with the Markdown you pipe in: on the lines <first> to <last>
+      of <path> as the review lists it, from the repository's top, after
+      its folder's path from yours when it's another of the review's
+      folders, as ../app-wheels/lib/x.dart; at the commit --at names, one
+      the review holds in that folder, its head with none; or on the
+      review itself. The owner answers in its thread, and their words come
+      as in their notes' threads, `<topic> page note n6 in n5 · “…”`:
+      answer with `note reply`. Lines or a commit the review doesn't hold
+      are refused, with what it holds. Prints its id, as review-picker/n5.
   ruddr note reply <note> <<'MD'
       Answers the note <note>, as design/n3, in its thread with the
       Markdown you pipe in. It never calls the owner. Prints the reply's

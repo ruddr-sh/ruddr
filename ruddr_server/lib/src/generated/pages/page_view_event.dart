@@ -84,8 +84,9 @@ abstract class PageViewEvent
   int? seenVersion;
 
   /// snapshot: the notes with a reply in their thread you haven't read,
-  /// by id, in the thread's order. After it, each reply marks its note
-  /// and each read clears it, as their entries come.
+  /// or that are its agent's own and unread (S333), by id, in the
+  /// thread's order. After it, each reply, and each note of its agent's,
+  /// marks its note, and each read clears it, as their entries come.
   List<String>? unread;
 
   /// Returns a shallow copy of this [PageViewEvent]
