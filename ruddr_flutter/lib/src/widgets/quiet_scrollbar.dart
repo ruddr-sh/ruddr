@@ -99,7 +99,11 @@ bool _fromEnd(ScrollMetrics metrics) =>
 /// The app's scroll behavior: Material's, every scroll view taking the
 /// app's one scrollbar ([QuietScrollbar]), across or down, but a pager's.
 class AppScrollBehavior extends MaterialScrollBehavior {
-  const AppScrollBehavior();
+  const AppScrollBehavior({this.thumbAlone = false});
+
+  /// Whether its bars across take a press on their thumbs alone, as a wide
+  /// table's does over its last row ([QuietScrollbar.thumbAlone]).
+  final bool thumbAlone;
 
   @override
   Widget buildScrollbar(
@@ -112,6 +116,7 @@ class AppScrollBehavior extends MaterialScrollBehavior {
     return QuietScrollbar(
       controller: controller,
       axis: axisDirectionToAxis(details.direction),
+      thumbAlone: thumbAlone,
       child: child,
     );
   }
@@ -139,6 +144,7 @@ class QuietScrollbar extends StatefulWidget {
     this.onLetGo,
     this.over,
     this.follows = false,
+    this.thumbAlone = false,
   });
 
   final ScrollController controller;
@@ -174,6 +180,11 @@ class QuietScrollbar extends StatefulWidget {
   /// beside its margin follows the page: each move of it shows the bar, as
   /// only yours does otherwise.
   final bool follows;
+
+  /// Whether, across on the desktop, its band takes a press on its thumb as
+  /// drawn alone, where it lies over words, as a wide table's last row: a
+  /// press beside the thumb goes to the words, and none pages (A226).
+  final bool thumbAlone;
 
   /// How long the thumb stays after you stop (scroll.md: a second).
   static const stays = Duration(seconds: 1);
@@ -571,40 +582,44 @@ class _QuietScrollbarState extends State<QuietScrollbar>
 
   /// The thumb's band along the scroll's end, or its foot across: drawn
   /// as the scroll moves, and built once. On the desktop, it takes the
-  /// pointer while the thumb shows, or as you reach for it; on the phone,
-  /// a touch within [QuietScrollbar.phoneReach] of the edge, around the
-  /// thumb, while it shows, before the scroll under it can (scroll.md, *The
-  /// phone*). At rest, the pointer and the touch go through it to what's
-  /// under it.
+  /// pointer while the thumb shows, or as you reach for it, a click beside
+  /// the thumb paging, but on the thumb as drawn alone across a table
+  /// ([QuietScrollbar.thumbAlone]); on the phone, a touch within
+  /// [QuietScrollbar.phoneReach] of the edge, around the thumb, while it
+  /// shows, before the scroll under it can (scroll.md, *The phone*). At
+  /// rest, the pointer and the touch go through it to what's under it.
   Widget _band({required bool phone}) {
     final down = widget.axis == Axis.vertical;
     final band = phone ? QuietScrollbar.phoneReach : QuietScrollbar.band;
     const inset = QuietScrollbar.inset;
-    Widget thumb = CustomPaint(
-      size: Size.infinite,
-      painter: ScrollThumbPainter._(
-        this,
-        down: down,
-        phone: phone,
-        ink: Palette.of(context).ink,
-        repaint: Listenable.merge([
-          _showing,
-          _widening,
-          _holding,
-          _gliding,
-          _placed,
-        ]),
-      ),
+    final painter = ScrollThumbPainter._(
+      this,
+      down: down,
+      phone: phone,
+      ink: Palette.of(context).ink,
+      repaint: Listenable.merge([
+        _showing,
+        _widening,
+        _holding,
+        _gliding,
+        _placed,
+      ]),
     );
+    final thumbAlone = widget.thumbAlone && !down && !phone;
+    bool shows() =>
+        (_target?.scrolls ?? false) && (_show.value > 0 || _reaching);
+    Widget thumb = CustomPaint(size: Size.infinite, painter: painter);
     thumb = _Gate(
-      open: phone
-          ? _touches
-          : (_, _) =>
-                (_target?.scrolls ?? false) && (_show.value > 0 || _reaching),
+      open: switch ((phone, thumbAlone)) {
+        (true, _) => _touches,
+        (false, false) => (_, _) => shows(),
+        (false, true) =>
+          (at, size) => shows() && painter.thumbIn(size).contains(at),
+      },
       child: _Takes(
         down: down,
         atOnce: phone,
-        onTrack: phone
+        onTrack: phone || thumbAlone
             ? null
             : (along, length) {
                 final place = _target;

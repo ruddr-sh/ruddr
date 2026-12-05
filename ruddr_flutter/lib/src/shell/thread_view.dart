@@ -1148,143 +1148,148 @@ class ThreadView extends HookConsumerWidget {
                 final column? => math.max(padding.right, width - column - left),
                 null => padding.right,
               };
-              return CustomScrollView(
-                controller: scroll,
-                reverse: true,
-                // Its bar is the thread's own, around it, which measures
-                // the whole chat (scroll.md).
-                scrollBehavior: ScrollConfiguration.of(
-                  context,
-                ).copyWith(scrollbars: false),
-                slivers: [
-                  // What you drag over selected where it's drawn, as the
-                  // window draws it bigger.
-                  ScrolledSelection(
-                    sliver: SliverPadding(
-                      key: content,
-                      padding: padding.copyWith(left: left, right: right),
-                      sliver: SliverMainAxisGroup(
-                        slivers: [
-                          // Under everything, what you queued and the cards too,
-                          // what the server said as it ended the chat's stream.
-                          SliverToBoxAdapter(
-                            child: Fold(
-                              child: switch (farHere ? null : ended.value) {
-                                final said? => Padding(
-                                  padding: EdgeInsets.only(
-                                    top: sizes.threadGap,
-                                  ),
-                                  child: InfoLineRow(
-                                    glyph: Glyphs.alert,
-                                    what: said,
-                                  ),
-                                ),
-                                null => null,
-                              },
-                            ),
-                          ),
-                          // Above it, the day Claude starts deleting the chat's
-                          // history, from 15 days before (SPEC §9.1): there with
-                          // the newest page, or with the stream's start once it
-                          // comes after that page (A63), it opens in or folds
-                          // away as the day comes near or moves off.
-                          if (thread.loaded)
+              // Its selection's edges where the window draws them, and
+              // its scroll at them, as it draws bigger (A226).
+              return ScrolledSelection(
+                child: CustomScrollView(
+                  controller: scroll,
+                  reverse: true,
+                  // Its bar is the thread's own, around it, which measures
+                  // the whole chat (scroll.md).
+                  scrollBehavior: ScrollConfiguration.of(
+                    context,
+                  ).copyWith(scrollbars: false),
+                  slivers: [
+                    ScrolledContent(
+                      child: SliverPadding(
+                        key: content,
+                        padding: padding.copyWith(left: left, right: right),
+                        sliver: SliverMainAxisGroup(
+                          slivers: [
+                            // Under everything, what you queued and the cards too,
+                            // what the server said as it ended the chat's stream.
                             SliverToBoxAdapter(
                               child: Fold(
-                                key: ValueKey(thread.started),
-                                child: switch (farHere ? null : notice.value) {
-                                  final words? => Padding(
+                                child: switch (farHere ? null : ended.value) {
+                                  final said? => Padding(
                                     padding: EdgeInsets.only(
                                       top: sizes.threadGap,
                                     ),
                                     child: InfoLineRow(
                                       glyph: Glyphs.alert,
-                                      what: words,
+                                      what: said,
                                     ),
                                   ),
                                   null => null,
                                 },
                               ),
                             ),
-                          // positioned_sliver_list's list, which keeps the
-                          // scroll bar steady as older pages come in, and can
-                          // jump to a piece, built or not (chat.md, *Fixes you
-                          // asked for*, 2).
-                          SuperSliverList(
-                            listController: list,
-                            initialIndex: opensAt?.$1,
-                            initialAlignment: opensAt?.$2 ?? 0,
-                            delegate: SliverChildBuilderDelegate(
-                              (context, place) {
-                                final (key, entry) = keyed[last - place];
-                                // A message the agent took from your queue opens
-                                // in if its queued one arrived and never did.
-                                final came = arrivedAs(entry.id);
-                                final comes =
-                                    entry is NowLine ||
-                                    thread.arrived.contains(came) &&
-                                        !settled.contains(came);
-                                final arrived = comes && opened.add(key);
-                                return _Entry(
-                                  key: ValueKey(key),
-                                  entry: entry,
-                                  rise: face.risesBy(key),
-                                  arrived: arrived,
-                                  leaving: leaving.contains(key),
-                                  built: built,
-                                  first: place == last,
-                                  live: last - place == live,
-                                  ringed: last - place == ringed,
-                                  liveClicks: liveClicks,
-                                  opensRun: liveRun,
-                                  now: now,
-                                  arrivals: thread.arrived,
-                                  drawnAs: thread.fromQueue,
-                                  chat: chat,
-                                  onInterrupt: () => pressStopKey(ref, chat.id),
-                                  onEditQueued: () =>
-                                      unawaited(editQueued(ref, chat.id)),
-                                  onLeft: () {
-                                    folded.add(key);
-                                    refold.value++;
+                            // Above it, the day Claude starts deleting the chat's
+                            // history, from 15 days before (SPEC §9.1): there with
+                            // the newest page, or with the stream's start once it
+                            // comes after that page (A63), it opens in or folds
+                            // away as the day comes near or moves off.
+                            if (thread.loaded)
+                              SliverToBoxAdapter(
+                                child: Fold(
+                                  key: ValueKey(thread.started),
+                                  child: switch (farHere
+                                      ? null
+                                      : notice.value) {
+                                    final words? => Padding(
+                                      padding: EdgeInsets.only(
+                                        top: sizes.threadGap,
+                                      ),
+                                      child: InfoLineRow(
+                                        glyph: Glyphs.alert,
+                                        what: words,
+                                      ),
+                                    ),
+                                    null => null,
                                   },
-                                );
-                              },
-                              childCount: keyed.length,
-                              findChildIndexCallback: (key) =>
-                                  places[(key as ValueKey<String>).value],
-                            ),
-                          ),
-                          // Above it all, where the history will stand,
-                          // while it's on its way: why, with its agent's
-                          // avatar moving; it opens in and folds away as
-                          // its cause comes and goes (L100). The fill
-                          // measures what's drawn without it.
-                          SliverToBoxAdapter(
-                            child: KeyedSubtree(
-                              key: waitLine,
-                              child: switch (face.top) {
-                                final top? => Padding(
-                                  padding: EdgeInsets.only(
-                                    bottom: sizes.threadGap,
-                                  ),
-                                  child: top,
                                 ),
-                                null => const SizedBox.shrink(),
-                              },
+                              ),
+                            // positioned_sliver_list's list, which keeps the
+                            // scroll bar steady as older pages come in, and can
+                            // jump to a piece, built or not (chat.md, *Fixes you
+                            // asked for*, 2).
+                            SuperSliverList(
+                              listController: list,
+                              initialIndex: opensAt?.$1,
+                              initialAlignment: opensAt?.$2 ?? 0,
+                              delegate: SliverChildBuilderDelegate(
+                                (context, place) {
+                                  final (key, entry) = keyed[last - place];
+                                  // A message the agent took from your queue opens
+                                  // in if its queued one arrived and never did.
+                                  final came = arrivedAs(entry.id);
+                                  final comes =
+                                      entry is NowLine ||
+                                      thread.arrived.contains(came) &&
+                                          !settled.contains(came);
+                                  final arrived = comes && opened.add(key);
+                                  return _Entry(
+                                    key: ValueKey(key),
+                                    entry: entry,
+                                    rise: face.risesBy(key),
+                                    arrived: arrived,
+                                    leaving: leaving.contains(key),
+                                    built: built,
+                                    first: place == last,
+                                    live: last - place == live,
+                                    ringed: last - place == ringed,
+                                    liveClicks: liveClicks,
+                                    opensRun: liveRun,
+                                    now: now,
+                                    arrivals: thread.arrived,
+                                    drawnAs: thread.fromQueue,
+                                    chat: chat,
+                                    onInterrupt: () =>
+                                        pressStopKey(ref, chat.id),
+                                    onEditQueued: () =>
+                                        unawaited(editQueued(ref, chat.id)),
+                                    onLeft: () {
+                                      folded.add(key);
+                                      refold.value++;
+                                    },
+                                  );
+                                },
+                                childCount: keyed.length,
+                                findChildIndexCallback: (key) =>
+                                    places[(key as ValueKey<String>).value],
+                              ),
                             ),
-                          ),
-                        ],
+                            // Above it all, where the history will stand,
+                            // while it's on its way: why, with its agent's
+                            // avatar moving; it opens in and folds away as
+                            // its cause comes and goes (L100). The fill
+                            // measures what's drawn without it.
+                            SliverToBoxAdapter(
+                              child: KeyedSubtree(
+                                key: waitLine,
+                                child: switch (face.top) {
+                                  final top? => Padding(
+                                    padding: EdgeInsets.only(
+                                      bottom: sizes.threadGap,
+                                    ),
+                                    child: top,
+                                  ),
+                                  null => const SizedBox.shrink(),
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  // Above that, while the chat has history older than
-                  // what's drawn, room to scroll up into, however little
-                  // is drawn: it reads the page before, and the scrollbar
-                  // shows there's more. None at the chat's start (L104).
-                  if (thread.loaded && !thread.atStart)
-                    const RoomAbove(extent: _roomAbove),
-                ],
+                    // Above that, while the chat has history older than
+                    // what's drawn, room to scroll up into, however little
+                    // is drawn: it reads the page before, and the scrollbar
+                    // shows there's more. None at the chat's start (L104).
+                    if (thread.loaded && !thread.atStart)
+                      const RoomAbove(extent: _roomAbove),
+                  ],
+                ),
               );
             },
           ),

@@ -17,6 +17,8 @@ import '../model/shortcuts.dart';
 import '../model/thread.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/quiet_scrollbar.dart' show AppScrollBehavior;
+import '../widgets/scrolled_selection.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
@@ -1645,7 +1647,9 @@ class _CodeCopy extends StatelessWidget {
 /// What scrolls sideways when it is wider than the room it has, as the
 /// package scrolls a table, which this stands for, so that a selection
 /// across its cells is copied apart: [SelectionLines] goes inside it, where
-/// the package's scroll would join them.
+/// the package's scroll would join them. A drag over its words takes them
+/// where they're drawn, however far it's scrolled ([ScrolledSelection]),
+/// and its bar, over its last row, a press on its thumb alone (A226).
 class _SideScroll extends StatefulWidget {
   const _SideScroll({required this.child});
 
@@ -1665,10 +1669,15 @@ class _SideScrollState extends State<_SideScroll> {
   }
 
   @override
-  Widget build(BuildContext context) => GlideScrollView(
-    scrollbar: true,
-    controller: _scroll,
-    scrollDirection: Axis.horizontal,
-    child: widget.child,
+  Widget build(BuildContext context) => ScrolledSelection(
+    child: ScrollConfiguration(
+      behavior: const AppScrollBehavior(thumbAlone: true),
+      child: GlideScrollView(
+        scrollbar: true,
+        controller: _scroll,
+        scrollDirection: Axis.horizontal,
+        child: ScrolledContent(child: widget.child),
+      ),
+    ),
   );
 }

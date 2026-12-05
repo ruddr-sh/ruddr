@@ -65,13 +65,16 @@ Future<TestGesture> pressMouseAt(WidgetTester tester, Offset at) async {
   return mouse;
 }
 
-/// The thread's scroll, which a scrollbar's drag moves.
+/// The thread's scroll, which a scrollbar's drag moves: its own, around
+/// any a message holds, as a wide table's.
 ScrollPosition threadScroll(WidgetTester tester) => tester
     .state<ScrollableState>(
-      find.descendant(
-        of: find.byType(ThreadView),
-        matching: find.byType(Scrollable),
-      ),
+      find
+          .descendant(
+            of: find.byType(ThreadView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
     )
     .position;
 

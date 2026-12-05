@@ -46,6 +46,28 @@ Future<void> showList(
   await tester.pump();
 }
 
+/// A row 2,400 px wide and 160 tall on [controller], scrolling across, in
+/// the app's theme and scroll behavior, on the desktop.
+Future<void> showRow(WidgetTester tester, ScrollController controller) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: AppTheme.light,
+      scrollBehavior: const AppScrollBehavior(),
+      home: FormFactorScope(
+        formFactor: FormFactor.desktop,
+        child: Scaffold(
+          body: SingleChildScrollView(
+            controller: controller,
+            scrollDirection: Axis.horizontal,
+            child: const SizedBox(width: 2400, height: 160),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+}
+
 /// The thumb's band at the edge of what scrolls, in [within] if given.
 Finder bandOf([Finder? within]) {
   final band = find.byWidgetPredicate(
@@ -266,6 +288,35 @@ void main() {
       expect(moving(tester), isFalse);
     },
   );
+
+  testWidgets('Given a row wider than its window, on the desktop, '
+      'when you click its track right of the thumb, '
+      'then the row pages across, as the track of a list pages down.', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await showRow(tester, controller);
+    final mouse = await aMouse(tester);
+    await mouse.moveTo(tester.getCenter(bandOf()));
+    await settle(tester);
+    final thumb = thumbRect(tester);
+    final track = Offset(
+      (thumb.right + tester.getRect(bandOf()).right) / 2,
+      thumb.center.dy,
+    );
+    await mouse.moveTo(track);
+    await settle(tester);
+
+    await mouse.down(track);
+    await mouse.up();
+    await settle(tester);
+
+    expect(
+      controller.offset,
+      moreOrLessEquals(.8 * controller.position.viewportDimension),
+    );
+  });
 
   group("Given a list longer than the phone's screen,", () {
     testWidgets(
