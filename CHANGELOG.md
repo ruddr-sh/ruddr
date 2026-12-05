@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.197.1
+<!-- at 076506d7 -->
+
+- fix: Going to a thread whose lines cross two changes pulses both as the code lands on them, not only the first's <!-- 20261204055206-L333.md -->
+
 ## 0.197.0
 <!-- at 3a854cf9 -->
 
