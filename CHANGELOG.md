@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.196.0
+<!-- at 4199c7c2 -->
+
+- feat: A page's state is shot alone at the size and theme of the app's capture, with `ruddr page shot`, so a drawing is redrawn until it matches the app <!-- 20261202123758-L305.md -->
+- docs: The design kit draws the rest of the app's surfaces as the app does, its cards, heads, menus, panels, notes and phone among them, each matched to the app's capture of it <!-- 20261202133258-L306.md -->
+
 ## 0.195.3
 <!-- at 32869158 -->
 
