@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.207.0
+<!-- at 3fe8e6cd -->
+
+- feat: Opens a review that waits on you at the first reply that waits, its file at its lines and its thread open, from Not blocking, from Work's Waiting on you and from its card in the chat. <!-- 20261205061149-A230.md -->
+
 ## 0.206.0
 <!-- at 7d52b527 -->
 
