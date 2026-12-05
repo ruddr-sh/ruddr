@@ -15,7 +15,8 @@ import '../support/system.dart';
 
 // A page names the chat that holds it (navigation/p6 A), in A100's
 // captures, each by its state and width: bar, the decisions page docked,
-// its bar naming Design pages; note, a new note in its margin, its field
+// its bar naming it once, Design pages in its title's tip (page-bar/p1 A);
+// note, a new note in its margin, its field
 // for Design pages' agent; sheet, the same on the phone; moved, Design
 // pages' thread once Brief's agent opened the page, its line where its
 // card stood.

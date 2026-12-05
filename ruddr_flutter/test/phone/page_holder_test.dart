@@ -7,8 +7,9 @@ import '../support/pages.dart';
 import 'page_screen_test.dart' show firstRulePressed;
 
 // A page names the chat that holds it on the phone too (navigation/p6 A):
-// its bar says it under its title, after the version it shows, and its
-// sheet's field for a new note says whose agent the note goes to.
+// its sheet's field for a new note says whose agent the note goes to; its
+// bar names the page once, its title over the version it shows, and no
+// chat (page-bar/p1 A).
 
 void main() {
   group('Given Design pages holding the decisions page, on the phone,', () {
@@ -18,15 +19,17 @@ void main() {
 
     testWidgets(
       'when it opens full screen, '
-      'then its bar says its title, then its version and Design pages under it.',
+      'then its bar says its title, then its file and its version under it, and no chat.',
       (tester) async {
         await startPhoneWithPage(tester, HerdrPages.backend(), web);
 
         await openPageIn(tester, id: PagesPage.id);
 
-        expect(wordsIn(tester, inPage(find.byType(PhoneAppBar))).take(2), [
+        expect(wordsIn(tester, inPage(find.byType(PhoneAppBar))).take(4), [
           'Decisions page',
-          'v2 · Design pages',
+          'design/decisions/index.html',
+          ' · ',
+          'v2',
         ]);
       },
     );

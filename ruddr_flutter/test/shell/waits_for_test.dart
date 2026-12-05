@@ -969,7 +969,7 @@ void main() {
 
       testWidgets(
         "when its card's Open page is clicked and 600 ms pass, "
-        "then the page stands at once from the chat's model, its bar naming it and Design pages, at v1, with no face over it.",
+        "then the page stands at once from the chat's model, its bar naming it at v1, its title's tip Design pages, with no face over it.",
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
 
@@ -984,7 +984,15 @@ void main() {
           expect(
             (
               title: inBar('Decisions page').evaluate().length,
-              chat: inBar('Design pages').evaluate().length,
+              chat: find
+                  .descendant(
+                    of: find.byType(PageHeadTitle),
+                    matching: find.byTooltip(
+                      'In Design pages · design/decisions/index.html',
+                    ),
+                  )
+                  .evaluate()
+                  .length,
               version: inPageBar(find.text('v1')).evaluate().length,
               face: inPage(find.byType(OnItsWayFace)).evaluate().length,
             ),

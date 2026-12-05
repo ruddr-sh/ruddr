@@ -16,7 +16,8 @@ import 'page_holder_test.dart' show barWords;
 // the phone; until then by the title the server saved of it, else by its
 // topic (pages.md, *A page stays where you left it*; L259). A Markdown
 // page's bar shows its first heading as its title, its path and its
-// version (pages.md, *A Markdown file is a page*).
+// version (pages.md, *A Markdown file is a page*), and no chat (*A page's
+// bar names it once*).
 
 /// The words of the page's app bar on the phone, in its order.
 List<String> phoneBarWords(WidgetTester tester) =>
@@ -66,15 +67,17 @@ void main() {
 
       testWidgets(
         'when it opens in the panel and its page has told no title of its own yet, '
-        'then its bar names it How a decision opens, in Design pages, at v1.',
+        'then its bar names it How a decision opens, then its file, at v1.',
         (tester) async {
           await startWithPage(tester, backend, web);
 
           await openPageIn(tester);
 
-          expect(barWords(tester).take(3), [
+          expect(barWords(tester), [
             'How a decision opens',
-            'Design pages',
+            'index.html',
+            // Cut where the docked head has no room for it whole.
+            isNot('design/decisions'),
             'v1',
           ]);
         },
@@ -151,7 +154,7 @@ void main() {
   testWidgets(
     'Given the threads page, docs/features/threads.md, a Markdown page whose first heading, Threads, the server saved as its title, in Design pages on the desktop, '
     'when it opens docked in the panel, '
-    'then its bar reads Threads, Design pages, threads.md whole, then docs/features, cut as it gives way first, and v1, in that order.',
+    'then its bar reads Threads, threads.md whole, then docs/features, cut as it gives way first, and v1, in that order.',
     (tester) async {
       await startWithPage(
         tester,
@@ -165,9 +168,8 @@ void main() {
 
       await openPageIn(tester);
 
-      expect(barWords(tester).take(5), [
+      expect(barWords(tester), [
         'Threads',
-        'Design pages',
         'threads.md',
         // Cut where the docked head has no room for it whole.
         isNot('docs/features'),
@@ -179,7 +181,7 @@ void main() {
   testWidgets(
     'Given the decisions page, whose title the server saved as How a decision opens, its card in Design pages on the phone, '
     'when it opens from its card and its page then tells its own title, Decisions, round 2, '
-    'then its app bar names it Decisions, round 2, over v1 and Design pages.',
+    'then its app bar names it Decisions, round 2, over its file and v1.',
     (tester) async {
       final web = FakePageWeb();
       await startPhoneWithPage(
@@ -194,9 +196,11 @@ void main() {
       web.shown.tellsTitle('Decisions, round 2');
       await letPageSettle(tester);
 
-      expect(phoneBarWords(tester).take(2), [
+      expect(phoneBarWords(tester), [
         'Decisions, round 2',
-        'v1 · Design pages',
+        'design/decisions/index.html',
+        ' · ',
+        'v1',
       ]);
     },
   );
@@ -204,7 +208,7 @@ void main() {
   testWidgets(
     'Given the threads page, docs/features/threads.md, a Markdown page whose first heading, Threads, the server saved as its title, its card in Design pages on the phone, '
     'when it opens from its card, '
-    'then its app bar names it Threads, over its path, v1 and Design pages.',
+    'then its app bar names it Threads, over its path and v1.',
     (tester) async {
       await startPhoneWithPage(
         tester,
@@ -218,9 +222,11 @@ void main() {
 
       await openOnPhone(tester);
 
-      expect(phoneBarWords(tester).take(2), [
+      expect(phoneBarWords(tester), [
         'Threads',
-        'docs/features/threads.md · v1 · Design pages',
+        'docs/features/threads.md',
+        ' · ',
+        'v1',
       ]);
     },
   );

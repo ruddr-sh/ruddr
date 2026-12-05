@@ -168,7 +168,7 @@ void main() {
     });
 
     testWidgets("when its card's Open page is tapped, "
-        "then the page's bar names it over its version and its chat.", (
+        "then the page's bar names it over its version alone, and no chat.", (
       tester,
     ) async {
       await show(tester);
@@ -183,7 +183,13 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(inPage(find.text('v1 · Design pages')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: inPage(find.byType(PhoneAppBar)),
+          matching: find.text('v1'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets("when its card's Open page is tapped, "
@@ -948,7 +954,10 @@ void main() {
       await letPageSettle(tester);
       await tester.enterText(pageWords, 'Make the label clearer');
       await tester.tap(
-        inPage(find.textContaining('v1 ·')),
+        find.descendant(
+          of: inPage(find.byType(PhoneAppBar)),
+          matching: find.text('v1'),
+        ),
         kind: PointerDeviceKind.mouse,
       );
       await letPageSettle(tester);

@@ -1,13 +1,13 @@
 part of 'page_pane.dart';
 
 // The page's bar on the desktop and its app bar on the phone (design
-// page 9's `.pbar`): its title, its version, what changed, Seen,
+// page 9's `.pbar`; page 61): its title, its version, what changed, Seen,
 // Threads and Note.
 
-/// The page's bar (design page 9's `.pbar`): its title (L259), the chat
-/// that holds it (navigation/p6 A), given the window its file, a Markdown
-/// page's at any width, and the version
-/// it shows, cut at its end in a narrow panel;
+/// The page's bar (design page 9's `.pbar`): what the page is, named once
+/// ([_PageNamed]; page-bar/p1 A): its title (L259), the chat that holds it
+/// and its file in its tip, a file of the project's path after it, and the
+/// version it shows, its title cut at its end in a narrow panel;
 /// once a version came since the one you saw, how many changes it outlines
 /// and Seen; then Threads, the page's one (navigation.md, *A page's
 /// questions are among its threads*), which counts its questions and
@@ -73,8 +73,8 @@ class PageBar extends StatelessWidget {
   /// review; null for the changes since you looked.
   final Widget? lens;
 
-  /// The name of the chat that holds it, after its title; null while the
-  /// window doesn't list that chat.
+  /// The name of the chat that holds it, which its title's tip says; null
+  /// while the window doesn't list that chat.
   final String? chatName;
 
   /// The folder of the chat that holds it, which a Markdown page's path is
@@ -151,7 +151,7 @@ class PageBar extends StatelessWidget {
             delegate: _BarLayout(gap: expanded ? 10 : 8),
             children: [
               // What the page is takes the room the rest leaves, its file
-              // cut short first, then its end.
+              // cut short first, then its title; its version whole.
               LayoutId(
                 id: _BarPart.title,
                 child: CutRow(
@@ -170,16 +170,17 @@ class PageBar extends StatelessWidget {
                         color: listShown ? palette.ink : null,
                         onPressed: onShownList,
                       ),
-                    ..._pageNamed(
-                      palette,
-                      page: page,
-                      title: title,
-                      chatName: chatName,
-                      chatFolder: chatFolder,
-                      detail: detail,
-                      expanded: expanded,
-                      shown: shown,
-                      onTitle: onTitle,
+                    Flexible(
+                      child: _PageNamed(
+                        page: page,
+                        title: title,
+                        chatName: chatName,
+                        chatFolder: chatFolder,
+                        detail: detail,
+                        expanded: expanded,
+                        shown: shown,
+                        onTitle: onTitle,
+                      ),
                     ),
                   ],
                 ),
@@ -216,26 +217,53 @@ class PageBar extends StatelessWidget {
 }
 
 /// What a page is, as its bar and the panel's head name it (design page
-/// 9's `.pbar`; page 50's `.pgt`): its [title], or the one the server saved
-/// of it, a link back to the message that brought it once [onTitle] is
-/// given; the chat that holds it (navigation/p6 A); a Markdown page's path,
-/// docked too (pages.md, *A Markdown file is a page*), as a file's line
-/// names it, its name, then its folder, which gives way first (L259), or,
-/// given the window, its file or the [detail] in its place; and the
-/// version it [shown].
-List<Widget> _pageNamed(
-  Palette palette, {
-  required AgentPage? page,
-  required String? title,
-  required String? chatName,
-  required String? chatFolder,
-  required String? detail,
-  required bool expanded,
-  required int? shown,
-  required VoidCallback? onTitle,
-}) => [
-  if (page != null) ...[
-    _TitleLink(
+/// 9's `.pbar`; page 50's `.pgt`), once (pages.md, *A page's bar names it
+/// once*; page-bar/p1 A, design page 61): its [title], or the one the server
+/// saved of it, a link back to the message that brought it once [onTitle]
+/// is given, the chat that holds it and its file in its tip ([_holderTip]);
+/// then a file of the project's path ([_placeOf]); and the version it
+/// [shown]. Its path gives way first, its folder before its name (L259),
+/// then its title, cut at its end; its version always shows.
+class _PageNamed extends StatelessWidget {
+  const _PageNamed({
+    required this.page,
+    required this.title,
+    required this.chatName,
+    required this.chatFolder,
+    required this.detail,
+    required this.expanded,
+    required this.shown,
+    required this.onTitle,
+  });
+
+  final AgentPage? page;
+  final String? title;
+  final String? chatName;
+  final String? chatFolder;
+  final String? detail;
+  final bool expanded;
+  final int? shown;
+  final VoidCallback? onTitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final page = this.page;
+    final shown = this.shown;
+    final gap = expanded ? 10.0 : 8.0;
+    return CutRow(
+      spacing: gap,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (page != null) Flexible(child: _titled(palette, page, gap: gap)),
+        if (shown != null) Text('v$shown'),
+      ],
+    );
+  }
+
+  /// Its title, then its path, which takes what room the title leaves.
+  Widget _titled(Palette palette, AgentPage page, {required double gap}) {
+    Widget titled = _TitleLink(
       onPressed: onTitle,
       child: Text(
         title ?? page.titleLabel,
@@ -245,27 +273,98 @@ List<Widget> _pageNamed(
           color: palette.ink,
         ),
       ),
-    ),
-    ?switch (chatName) {
-      final name? => Text(name),
-      null => null,
-    },
-    if (detail == null && page.markdown)
-      Flexible(
-        child: switch (filePlaceOf(page.file, chatFolder: chatFolder)) {
-          (:final name, :final folder) => FileName(name: name, folder: folder),
-        },
-      )
-    else if (expanded)
-      Flexible(
-        child: Text(
-          detail ?? page.file,
-          style: const TextStyle(fontFamily: Fonts.mono, fontSize: 12.5),
-        ),
+    );
+    if (_holderTip(chatName: chatName, file: page.file) case final tip?) {
+      titled = Tip.rich(tip, child: titled);
+    }
+    final place = _placeOf(
+      page,
+      detail: detail,
+      expanded: expanded,
+      chatFolder: chatFolder,
+    );
+    if (place == null) return titled;
+    return WidthBuilder(
+      builder: (context, room) => CutRow(
+        spacing: gap,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: room),
+            child: titled,
+          ),
+          Flexible(child: place),
+        ],
       ),
-  ],
-  if (shown != null) Text('v$shown'),
-];
+    );
+  }
+}
+
+/// What stands after a page's title in its bar: a review's [detail], its
+/// head and commits, given the window; a file of the project's path
+/// ([_projectFileOf]), docked too, an HTML page's as a Markdown page's
+/// (pages.md, *A page's bar names it once*, *A Markdown file is a page*),
+/// as a file's line names it, its name, then its folder; none for a page in
+/// Ruddr's own `.ruddr/pages/`.
+Widget? _placeOf(
+  AgentPage page, {
+  required String? detail,
+  required bool expanded,
+  required String? chatFolder,
+}) => switch ((detail, _projectFileOf(page))) {
+  (final detail?, _) => expanded ? _BarCode(detail) : null,
+  (null, final file?) => switch (filePlaceOf(file, chatFolder: chatFolder)) {
+    (:final name, :final folder) => FileName(name: name, folder: folder),
+  },
+  (null, null) => null,
+};
+
+/// A review's head and commits in its bar, given the window.
+class _BarCode extends StatelessWidget {
+  const _BarCode(this.words);
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    words,
+    style: const TextStyle(fontFamily: Fonts.mono, fontSize: 12.5),
+  );
+}
+
+/// [page]'s file, by its path from its repository's root, while it's a file
+/// of the project, which its bar names after its title; null for one in
+/// Ruddr's own `.ruddr/pages/`, where `ruddr page new` writes a page's file
+/// (S305) and no one opens it, and for a review, which has none.
+String? _projectFileOf(AgentPage page) =>
+    page.file.isEmpty || page.file.startsWith('.ruddr/pages/')
+    ? null
+    : page.file;
+
+/// What a page's title's tip says (design page 61's `.tipb`): In, the chat
+/// that holds it, by [chatName], in bold, then its [file], as code; either
+/// alone while the other is unknown, a review having no file; null for
+/// neither.
+InlineSpan? _holderTip({required String? chatName, required String file}) {
+  if (chatName == null && file.isEmpty) return null;
+  return TextSpan(
+    children: [
+      if (chatName != null) ...[
+        const TextSpan(text: 'In '),
+        TextSpan(
+          text: chatName,
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+        if (file.isNotEmpty) const TextSpan(text: ' · '),
+      ],
+      if (file.isNotEmpty)
+        TextSpan(
+          text: file,
+          style: const TextStyle(fontFamily: Fonts.mono, fontSize: 11.5),
+        ),
+    ],
+  );
+}
 
 /// How many changes the version shown outlines since the one you saw, as
 /// [BarNews] says them in the page's bar and the panel's head.
@@ -280,7 +379,15 @@ String _sinceYouLooked(int count) =>
 /// it away, its icon alone docked; and Note, which turns note mode on and
 /// off; then [post], as a PR's review's Post review. A bar with no
 /// [onList] has no Threads, and one with no [onNoting] no Note.
-class _PageButtons extends StatelessWidget {
+///
+/// As the head's sites do in a narrow panel (live.md; page-bar/p1 A), past
+/// the room for their words they stand as their icons, with their tips;
+/// past the room for those, they fold into ⋯ at their end, as far as the
+/// width needs, in one order: Note, Send notes, Seen, the notes' switch,
+/// then Threads, which you open most ([FoldingRow]). Each is its item
+/// there by its name, the switch with its check while notes go together,
+/// Threads with its count. ⋯ stands only while it holds one.
+class _PageButtons extends ConsumerWidget {
   const _PageButtons({
     required this.page,
     required this.expanded,
@@ -307,42 +414,141 @@ class _PageButtons extends StatelessWidget {
   final VoidCallback? onNoting;
   final Widget? post;
 
+  /// Where each tool folds into ⋯, the first to fold first.
+  static const _noteFolds = 1;
+  static const _sendFolds = 2;
+  static const _seenFolds = 3;
+  static const _notesFolds = 4;
+  static const _threadsFolds = 5;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final page = this.page;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 8,
+    final onSeen = this.onSeen;
+    final onNoting = this.onNoting;
+    final folds = RowFolds();
+    // Send notes stands while notes wait to go together (S81).
+    final sends =
+        page != null && page.notes == PageNotes.together && toSend > 0;
+    return FoldingRow(
+      folds: folds,
       children: [
-        if (canSee) Button(label: 'Seen', small: true, onPressed: onSeen),
-        if (page != null)
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _NotesSwitch(page: page),
-              _SendNotes(page: page, count: toSend, shows: expanded, gap: 8),
-            ],
+        if (canSee)
+          Folds(
+            at: _seenFolds,
+            child: WholeOrElse(
+              whole: Button(label: 'Seen', small: true, onPressed: onSeen),
+              instead: _BarButton(
+                glyph: Glyphs.check,
+                label: 'Seen',
+                shows: false,
+                on: false,
+                ghost: true,
+                onPressed: onSeen,
+              ),
+            ),
           ),
+        if (page != null) ...[
+          Folds(
+            at: _notesFolds,
+            child: _NotesSwitch(page: page),
+          ),
+          Folds(
+            at: _sendFolds,
+            joined: true,
+            child: _SendNotes(
+              page: page,
+              count: toSend,
+              shows: expanded,
+              gap: 8,
+            ),
+          ),
+        ],
         if (onList case final onList?)
-          _BarButton(
-            glyph: Glyphs.thread,
-            label: 'Threads',
-            // Docked, its icon and its count alone.
-            shows: expanded,
-            count: threads == 0 ? null : threads,
-            you: true,
-            on: listOpen,
-            ghost: true,
-            onPressed: onList,
+          Folds(
+            at: _threadsFolds,
+            child: _BarButton(
+              glyph: Glyphs.thread,
+              label: 'Threads',
+              // Docked, its icon and its count alone.
+              shows: expanded,
+              count: threads == 0 ? null : threads,
+              you: true,
+              on: listOpen,
+              ghost: true,
+              folds: true,
+              onPressed: onList,
+            ),
           ),
-        if (onNoting case final onNoting?)
-          _BarButton(
-            glyph: Glyphs.notePlus,
-            label: 'Note',
-            on: noting,
-            onPressed: onNoting,
+        if (onNoting != null)
+          Folds(
+            at: _noteFolds,
+            child: _BarButton(
+              glyph: Glyphs.notePlus,
+              label: 'Note',
+              on: noting,
+              folds: true,
+              onPressed: onNoting,
+            ),
           ),
         ?post,
+        Folds.more(
+          child: Popover(
+            toEnd: true,
+            anchor: (context, toggle) => IconButtonGhost(
+              glyph: Glyphs.more,
+              label: 'More',
+              onPressed: toggle,
+            ),
+            panel: (context, close) {
+              VoidCallback? then(VoidCallback? does) => does == null
+                  ? null
+                  : () {
+                      close();
+                      does();
+                    };
+              final folded = folds.folded;
+              return MenuPanel(
+                children: [
+                  if (canSee && folded.contains(_seenFolds))
+                    MenuItem(
+                      glyph: Glyphs.check,
+                      label: 'Seen',
+                      onTap: then(onSeen),
+                    ),
+                  if (page != null && folded.contains(_notesFolds))
+                    MenuItem(
+                      label: 'Notes go together',
+                      chosen: page.notes == PageNotes.together,
+                      onTap: then(() => unawaited(_turnNotes(ref, page))),
+                    ),
+                  if (sends && folded.contains(_sendFolds))
+                    MenuItem(
+                      glyph: Glyphs.send,
+                      label: 'Send notes',
+                      onTap: then(() => unawaited(_sendNotes(ref, page.id))),
+                    ),
+                  if (onList != null && folded.contains(_threadsFolds))
+                    MenuItem(
+                      glyph: Glyphs.thread,
+                      label: 'Threads',
+                      trailing: threads == 0
+                          ? null
+                          : _BarCount(threads, you: true, on: false),
+                      onTap: then(onList),
+                    ),
+                  if (onNoting != null && folded.contains(_noteFolds))
+                    MenuItem(
+                      glyph: Glyphs.notePlus,
+                      label: 'Note',
+                      chosen: noting,
+                      onTap: then(onNoting),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
       ],
     );
   }
@@ -395,7 +601,7 @@ void _reportedIn(Future<void> done, String doing) => unawaited(
 
 /// The page of Ruddr's at the panel's head's left (live.md, *Round 2: the
 /// head beside the page*; design page 50's `.pgt`): what its bar named of
-/// it ([_pageNamed]), whole, its title as its view read it (L259): as its
+/// it ([_PageNamed]), whole, its title as its view read it (L259): as its
 /// bar's title, on no ground, never as a tab, whichever is on screen (page
 /// 50's rule 30, n42). While a site is open, it carries its own ×, shown
 /// while the pointer rests on it as a tab's is (rule 24, n43), which closes
@@ -431,15 +637,46 @@ class PageHeadTitle extends HookConsumerWidget {
   static const _endAfterClose = 4.0;
   static const _closeGap = 7.0;
 
-  /// The least it takes in the panel's head ([LiveHead]): while it
-  /// [closes], its words cut to nothing and its × whole beside them; with
-  /// no ×, none, so that it gives its room to the head's end first.
-  static double least({required bool closes}) => closes
-      ? _start +
-            _closeGap +
-            IconButtonGhost.sideOf(small: true, least: true) +
-            _endAfterClose
-      : 0;
+  /// The least it takes in the panel's head ([LiveHead]): its title cut to
+  /// nothing, and the version it [shown] whole after it, as a page's bar
+  /// names it (page-bar/p1 A), the version as [context]'s type sets it;
+  /// while it [closes], its × whole beside them. With neither, none, so
+  /// that it gives its room to the head's end first.
+  static double least(
+    BuildContext context, {
+    required bool closes,
+    required bool expanded,
+    required int? shown,
+  }) {
+    final version = shown == null ? 0.0 : _versionWidth(context, shown);
+    if (!closes && shown == null) return 0;
+    return _start +
+        (shown == null ? 0 : (expanded ? 10 : 8) + version) +
+        (closes
+            ? _closeGap +
+                  IconButtonGhost.sideOf(small: true, least: true) +
+                  _endAfterClose
+            : _end);
+  }
+
+  /// How wide the version [shown] stands, as its bar sets it: in the small
+  /// type, out to a whole point.
+  static double _versionWidth(BuildContext context, int shown) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: 'v$shown',
+        style: DefaultTextStyle.of(
+          context,
+        ).style.merge(const TextStyle(fontSize: FontSizes.s)),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width.ceilToDouble();
+    painter.dispose();
+    return width;
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -465,31 +702,26 @@ class PageHeadTitle extends HookConsumerWidget {
       page: page,
       builder: (context, life) {
         final title = life == null || life.title.isEmpty ? null : life.title;
-        final named = CutRow(
-          spacing: expanded ? 10 : 8,
-          mainAxisSize: MainAxisSize.min,
-          children: _pageNamed(
-            palette,
-            page: row,
-            title: title,
-            chatName: chatName,
-            chatFolder: chatFolder,
-            detail: null,
-            expanded: expanded,
-            shown: life?.shown,
-            // Its title goes back to the message that brought it, its
-            // newest card in the chat it belongs to, while it shows
-            // (navigation.md, *A thing's head carries its links*).
-            onTitle: onShow != null || row == null
-                ? null
-                : () => landOnCard(
-                    context,
-                    ref,
-                    row.chat,
-                    page: row.id,
-                    shows: shows,
-                  ),
-          ),
+        final named = _PageNamed(
+          page: row,
+          title: title,
+          chatName: chatName,
+          chatFolder: chatFolder,
+          detail: null,
+          expanded: expanded,
+          shown: life?.shown,
+          // Its title goes back to the message that brought it, its
+          // newest card in the chat it belongs to, while it shows
+          // (navigation.md, *A thing's head carries its links*).
+          onTitle: onShow != null || row == null
+              ? null
+              : () => landOnCard(
+                  context,
+                  ref,
+                  row.chat,
+                  page: row.id,
+                  shows: shows,
+                ),
         );
         Widget part = Container(
           height: 30,
@@ -544,6 +776,49 @@ class PageHeadTitle extends HookConsumerWidget {
           child: part,
         );
       },
+    );
+  }
+}
+
+/// Builds [builder] with the least the page of Ruddr's at the panel's
+/// head's left takes there ([PageHeadTitle.least]), for the version the
+/// pane of [page] in [owner]'s panel shows, null until a pane takes one;
+/// again only as that version changes, as the pane takes another and as
+/// the life moves, not at each of its other moves.
+class PageHeadLeast extends HookConsumerWidget {
+  const PageHeadLeast({
+    super.key,
+    required this.page,
+    required this.owner,
+    required this.closes,
+    required this.expanded,
+    required this.builder,
+  });
+
+  final PageId page;
+  final Object? owner;
+
+  /// Whether the title carries its own × ([PageHeadTitle.onClose]).
+  final bool closes;
+  final bool expanded;
+  final Widget Function(BuildContext context, double least) builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final views = ref.watch(pageViewsProvider);
+    final life = useListenableSelector(
+      views.panes,
+      () => views.shownOf(owner, page),
+    );
+    final shown = useListenableSelector(life, () => life?.shown);
+    return builder(
+      context,
+      PageHeadTitle.least(
+        context,
+        closes: closes,
+        expanded: expanded,
+        shown: shown,
+      ),
     );
   }
 }
@@ -682,13 +957,16 @@ class _TitleLink extends StatelessWidget {
 }
 
 /// The page's bar on the phone (design page 9 v3, *Phone*): the phone's app
-/// bar, with ←, which goes Back; the page's title over the version it shows
-/// and its chat, muted, a Markdown page's path before them; and Threads,
-/// its icon and how many of the page's
-/// questions and threads wait on you, as docked, which brings them up in
-/// the sheet and puts them away. A review's (A103) is its own [title] over
-/// its [detail], its project and its chat, and has Note before Threads, its
-/// icon with its tip, which writes a note on the review itself (A159).
+/// bar, with ←, which goes Back; the page's title over the version it
+/// shows, muted, a file of the project's path before it, cut first, none
+/// for one in Ruddr's own `.ruddr/pages/`, and no chat, as a page's bar
+/// names it once (pages.md; page-bar/p1 A), the chat and the file in the
+/// title's tip where a mouse rests on it, as in a desktop's window narrow
+/// enough for the phone's layout; and Threads, its icon and how many of
+/// the page's questions and threads wait on you, as docked, which brings
+/// them up in the sheet and puts them away. A review's (A103) is its own [title] over
+/// its [detail], its project, and has Note before Threads, its icon with
+/// its tip, which writes a note on the review itself (A159).
 ///
 /// Once a version came since the one you saw, Seen stands first, its icon
 /// with its tip, as the desktop's bar has Seen (L262).
@@ -742,8 +1020,12 @@ class PagePhoneBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final page = this.page;
+    final shown = this.shown;
     final chat = page?.chat;
-    final chatName = chat == null
+    // The chat that holds it, for its title's tip, which a desktop's window
+    // narrow enough for the phone's layout shows as the panel's head does;
+    // the phone shows none (page-bar/p1 A).
+    final chatName = chat == null || ref.watch(onPhoneProvider)
         ? null
         : ref.watch(
             chatsProvider.select(
@@ -753,15 +1035,50 @@ class PagePhoneBar extends ConsumerWidget {
                   ?.name,
             ),
           );
-    // A Markdown page's path before its version (pages.md, *A Markdown file
-    // is a page*).
-    final under =
-        detail ??
-        [
-          if (page != null && page.markdown) page.file,
-          if (shown != null) 'v$shown',
-          ?chatName,
-        ].join(' · ');
+    // A file of the project's path before its version, none in Ruddr's own
+    // `.ruddr/pages/`, and no chat: a page's bar names it once (pages.md;
+    // page-bar/p1 A). Its path gives way, cut at its end; its version
+    // always shows.
+    final path = page == null ? null : _projectFileOf(page);
+    final underStyle = TextStyle(
+      fontSize: FontSizes.s,
+      height: 1.25,
+      color: palette.ink3,
+    );
+    final detail = this.detail;
+    final Widget? under = switch (detail) {
+      final detail? when detail.isNotEmpty => Text(detail, style: underStyle),
+      final _? => null,
+      null when path == null && shown == null => null,
+      null => DefaultTextStyle.merge(
+        style: underStyle,
+        child: CutRow(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (path != null) Flexible(child: Text(path)),
+            if (path != null && shown != null) const Text(' · '),
+            if (shown != null) Text('v$shown'),
+          ],
+        ),
+      ),
+    };
+    Widget titled = _TitleLink(
+      onPressed: onTitle,
+      child: Text(
+        title ?? page?.titleLabel ?? '',
+        style: TextStyle(
+          fontSize: _titleSize,
+          fontWeight: FontWeight.w600,
+          height: 1.25,
+          color: palette.ink,
+        ),
+      ),
+    );
+    if (page != null) {
+      if (_holderTip(chatName: chatName, file: page.file) case final tip?) {
+        titled = Tip.rich(tip, child: titled);
+      }
+    }
     return PhoneAppBar(
       // ← leaves the page from any depth, where the system's Back goes up
       // the sheet's levels first, as Escape does (L115).
@@ -773,29 +1090,7 @@ class PagePhoneBar extends ConsumerWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _TitleLink(
-              onPressed: onTitle,
-              child: Text(
-                title ?? page?.titleLabel ?? '',
-                style: TextStyle(
-                  fontSize: _titleSize,
-                  fontWeight: FontWeight.w600,
-                  height: 1.25,
-                  color: palette.ink,
-                ),
-              ),
-            ),
-            if (under.isNotEmpty)
-              Text(
-                under,
-                style: TextStyle(
-                  fontSize: FontSizes.s,
-                  height: 1.25,
-                  color: palette.ink3,
-                ),
-              ),
-          ],
+          children: [titled, ?under],
         ),
       ),
       actions: [
@@ -860,7 +1155,12 @@ class _BarButton extends StatefulWidget {
     this.height = 28,
     this.glyphSize = 14,
     this.toggled,
+    this.folds = false,
   });
+
+  /// Whether its words fold past the room it's given, its icon alone with
+  /// its tip, as it stands [Flexible] in a row of tools (page-bar/p1 A).
+  final bool folds;
 
   final GlyphData glyph;
 
@@ -875,7 +1175,7 @@ class _BarButton extends StatefulWidget {
   final bool on;
   final bool ghost;
   final double height;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   /// Whether it is toggled on, as screen readers tell it, when its look
   /// doesn't: [on] otherwise.
@@ -887,6 +1187,17 @@ class _BarButton extends StatefulWidget {
 
 class _BarButtonState extends State<_BarButton> {
   var _hovered = false;
+
+  /// Whether its words show, where it [_BarButton.shows] them: past the
+  /// room it's given, they fold, its icon alone (page-bar/p1 A).
+  var _worded = true;
+
+  void _wordsShow(bool shows) {
+    if (mounted && shows != _worded) setState(() => _worded = shows);
+  }
+
+  /// The room between its icon, its words and its count.
+  static const _gap = 6.0;
 
   @override
   Widget build(BuildContext context) {
@@ -905,11 +1216,27 @@ class _BarButtonState extends State<_BarButton> {
       _ => (palette.hoverRaised, palette.accentSoft, palette.ink),
     };
     final count = widget.count;
+    // Its words, while they show, else its tip says them.
+    final named = widget.shows && (_worded || !widget.folds);
+    final words = Padding(
+      padding: const EdgeInsetsDirectional.only(start: _gap),
+      child: Text(
+        widget.label,
+        maxLines: 1,
+        softWrap: false,
+        style: TextStyle(
+          fontSize: FontSizes.s,
+          fontWeight: FontWeight.w500,
+          height: 1,
+          color: ink,
+        ),
+      ),
+    );
     final button = TouchTarget(
       child: Semantics(
         button: true,
         toggled: widget.toggled ?? widget.on,
-        label: widget.shows ? null : widget.label,
+        label: named ? null : widget.label,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           onEnter: (_) => setState(() => _hovered = true),
@@ -929,9 +1256,10 @@ class _BarButtonState extends State<_BarButton> {
                 ),
                 child: row,
               ),
-              child: Row(
+              // Given less than its icon, as while the panel widens or
+              // narrows past it, it's cut at its end.
+              child: CutRow(
                 mainAxisSize: MainAxisSize.min,
-                spacing: 6,
                 children: [
                   AnimatedSwitcher(
                     duration: Motion.of(context).short,
@@ -944,35 +1272,16 @@ class _BarButtonState extends State<_BarButton> {
                       color: ink,
                     ),
                   ),
-                  if (widget.shows)
-                    Text(
-                      widget.label,
-                      style: TextStyle(
-                        fontSize: FontSizes.s,
-                        fontWeight: FontWeight.w500,
-                        height: 1,
-                        color: ink,
-                      ),
-                    ),
+                  if (widget.shows && widget.folds)
+                    Flexible(
+                      child: WholeOrNone(onShows: _wordsShow, child: words),
+                    )
+                  else if (widget.shows)
+                    words,
                   if (count != null)
-                    CountPill(
-                      count,
-                      across: 16,
-                      side: 4,
-                      decoration: BoxDecoration(
-                        color: widget.you
-                            ? palette.accent
-                            : widget.on
-                            ? palette.page
-                            : palette.hoverRaised,
-                        borderRadius: BorderRadius.circular(Radii.round),
-                      ),
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                        height: 1,
-                        color: widget.you ? palette.onAccent : palette.ink,
-                      ),
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(start: _gap),
+                      child: _BarCount(count, you: widget.you, on: widget.on),
                     ),
                 ],
               ),
@@ -981,9 +1290,42 @@ class _BarButtonState extends State<_BarButton> {
         ),
       ),
     );
-    return widget.shows
-        ? button
-        : Tooltip(message: widget.label, child: button);
+    return named ? button : Tooltip(message: widget.label, child: button);
+  }
+}
+
+/// A bar button's count (design page 14's `.n`): in the accent while they
+/// wait on you ([you]), else on the page's ground while its button is [on];
+/// and in ⋯'s item of the tool that folded there.
+class _BarCount extends StatelessWidget {
+  const _BarCount(this.count, {required this.you, required this.on});
+
+  final int count;
+  final bool you;
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return CountPill(
+      count,
+      across: 16,
+      side: 4,
+      decoration: BoxDecoration(
+        color: you
+            ? palette.accent
+            : on
+            ? palette.page
+            : palette.hoverRaised,
+        borderRadius: BorderRadius.circular(Radii.round),
+      ),
+      style: TextStyle(
+        fontSize: 10.5,
+        fontWeight: FontWeight.w600,
+        height: 1,
+        color: you ? palette.onAccent : palette.ink,
+      ),
+    );
   }
 }
 

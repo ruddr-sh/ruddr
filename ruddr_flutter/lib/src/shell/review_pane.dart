@@ -3306,7 +3306,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final focused = _threadOpen;
     final standingOfPage = ref.watch(pageStandingProvider(widget.page));
     final holder = page?.chat;
-    final chatName = holder == null
+    // The chat that holds it, which the desktop's bar's title's tip names
+    // (page-bar/p1 A); the phone's bar reads its own.
+    final chatName = holder == null || _phone
         ? null
         : ref.watch(
             chatsProvider.select(
@@ -3807,7 +3809,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         rows: rows,
         marked: marked,
         threads: standingOfPage.threads,
-        chatName: chatName,
         agent: agent,
         list: list,
       );
@@ -3883,8 +3884,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }
 
   /// The review on the phone (A103; round 2's pcontents and pthread): the
-  /// page's phone bar, the review's title over its project and its chat,
-  /// with Threads; its list, a pick cross-fading to the phone's code, which
+  /// page's phone bar, the review's title over its project, with Threads; its list, a pick cross-fading to the phone's code, which
   /// Back brings back; and the page's sheet over them, holding the threads,
   /// the one picked or a new note.
   Widget _phoneView({
@@ -3899,7 +3899,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     required List<CodeRow> rows,
     required Set<String> marked,
     required int threads,
-    required String? chatName,
     required String? agent,
     required Widget list,
   }) {
@@ -3928,9 +3927,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       title: review == null ? null : reviewTitleOf(review),
       // A commit held while the sheet shows a thread or a new note's box
       // says it waits (review/p5 D; A213).
+      // No chat: a page's bar names it once (pages.md; page-bar/p1 A).
       detail: [
         ?projectName,
-        ?chatName,
         if (ref.watch(reviewHoldProvider(widget.page)) case final held?
             when review != null && held != review.version)
           'a commit waits',

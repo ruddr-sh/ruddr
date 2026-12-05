@@ -1,0 +1,645 @@
+import 'package:flutter/material.dart' show Tooltip;
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/page.dart'
+    show AgentPage, AgentPageView, PageNotes;
+import 'package:ruddr_flutter/src/phone/app_bar.dart' show PhoneAppBar;
+import 'package:ruddr_flutter/src/shell/page_pane.dart'
+    show PageBar, PageHeadButtons, PageHeadTitle;
+import 'package:ruddr_flutter/src/shell/page_web.dart' show pageWebProvider;
+import 'package:ruddr_flutter/src/shell/side_widths.dart' show SideWidths;
+import 'package:ruddr_flutter/src/shell/web_page_pane.dart' show LiveHead;
+import 'package:ruddr_flutter/src/widgets/popover.dart'
+    show MenuItem, MenuPanel;
+
+import '../support/app.dart'
+    show FakeFrame, FakeInstall, pumpApp, readDecisions, runningBuild;
+import '../support/decision_panel.dart' show wordsIn;
+import '../support/page_fixtures.dart';
+import '../support/pages.dart';
+import '../support/phone.dart' show setPhoneDrawingSize;
+import '../support/review_fixtures.dart' show ReviewPage;
+import '../support/reviews.dart' show openReviewExpanded, startWithReview;
+import '../support/state_strip.dart' show restMouseOn;
+import 'head_beside_page_test.dart'
+    show clickPageTitle, headButton, openBeside, pageClose, pageTitle;
+import 'new_page_test.dart' show drift;
+import 'page_holder_test.dart' show barWords;
+import 'page_title_test.dart' show markdownBackend, openOnPhone, phoneBarWords;
+
+// A page's bar names it once (pages.md, *A page's bar names it once*;
+// page-bar/p1 A, design page 61): its title and its version, the chat that
+// holds it and its file in its title's tip. A file of the project, HTML or
+// Markdown, keeps its path after its title; one in Ruddr's own
+// `.ruddr/pages/` shows no file. A narrow panel cuts the title at its end,
+// and the version always shows, at the panel's least too. The phone's bar
+// names no chat, and no file of Ruddr's own, its path giving way before its
+// version; a desktop's window in the phone's layout still shows the title's
+// tip. At the panel's least, the page's tools stand as their icons, then
+// its actions fold into ⋯, Note first, then Send notes, then Seen, the
+// version and Expand whole (live.md, the narrow panel). A review's bar
+// gives its name, then its head and commits given the
+// window, its chat in its title's tip (review.md, *Its head*).
+
+/// Starts on Design pages on [backend], its pages on [web], its panel at
+/// its least, in a window with build b2 installed over b1 while [update],
+/// and opens the decisions page docked in it.
+Future<void> openAtLeast(
+  WidgetTester tester,
+  FakeBackend backend,
+  FakePageWeb web, {
+  required bool update,
+}) async {
+  await startWithPage(
+    tester,
+    backend,
+    web,
+    frame: FakeFrame(
+      sideWidths: const SideWidths(panel: SideWidths.panelLeast),
+    ),
+    overrides: update
+        ? runningBuild('b1', install: FakeInstall(build: 'b2'))
+        : const [],
+  );
+  await openPageIn(tester);
+}
+
+/// The page's tools the head shows, as their icons say them by their tips,
+/// in their order: those a click reaches.
+List<String> toolsShown(WidgetTester tester) {
+  final tools = find.descendant(
+    of: find.byType(LiveHead),
+    matching: find.byType(PageHeadButtons),
+  );
+  final tips = find
+      .descendant(of: tools, matching: find.byType(Tooltip))
+      .hitTestable();
+  final shown = [
+    for (final element in tips.evaluate())
+      (
+        at: tester.getCenter(find.byWidget(element.widget)).dx,
+        tip: (element.widget as Tooltip).message ?? '',
+      ),
+  ]..sort((a, b) => a.at.compareTo(b.at));
+  return [
+    for (final each in shown)
+      each.tip.startsWith('Notes go together') ? 'Notes go together' : each.tip,
+  ];
+}
+
+/// The items of the open ⋯ menu, by their names, in their order.
+List<String> menuItems(WidgetTester tester) => [
+  for (final item in tester.widgetList<MenuItem>(
+    find.descendant(
+      of: find.byType(MenuPanel),
+      matching: find.byType(MenuItem),
+    ),
+  ))
+    item.label,
+];
+
+/// The item of the head's ⋯ menu saying [label].
+Finder inMenu(String label) =>
+    find.descendant(of: find.byType(MenuPanel), matching: find.text(label));
+
+/// The notes' switch, by its tip, whichever way your notes go.
+final notesSwitch = find.byWidgetPredicate(
+  (widget) =>
+      widget is Tooltip && (widget.message ?? '').startsWith('Notes go'),
+);
+
+void main() {
+  group(
+    "Given the page .ruddr/pages/how-a-decision-opens.md, a Markdown page in Ruddr's own folder headed How a decision opens, in Design pages on the desktop,",
+    () {
+      const file = '.ruddr/pages/how-a-decision-opens.md';
+      const heading = 'How a decision opens';
+
+      testWidgets(
+        'when it opens given the window, '
+        'then its bar names it How a decision opens, then v1, and nothing else.',
+        (tester) async {
+          await startWithPage(
+            tester,
+            markdownBackend(file: file, drawn: '$file.html', heading: heading),
+            FakePageWeb(),
+          );
+
+          await openPageExpanded(tester);
+
+          expect(barWords(tester), [heading, 'v1']);
+        },
+      );
+
+      testWidgets(
+        'when it opens given the window and the mouse rests on its title, '
+        'then its tip says In Design pages · .ruddr/pages/how-a-decision-opens.md.',
+        (tester) async {
+          await startWithPage(
+            tester,
+            markdownBackend(file: file, drawn: '$file.html', heading: heading),
+            FakePageWeb(),
+          );
+
+          await openPageExpanded(tester);
+          await restMouseOn(tester, inPageBar(find.text(heading)));
+
+          expect(find.text('In Design pages · $file'), findsOneWidget);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the page .ruddr/scratch/notes.md, a Markdown page headed Notes outside .ruddr/pages/, in Design pages on the desktop, '
+    'when it opens given the window, '
+    'then its bar names it Notes, then notes.md in .ruddr/scratch, then v1.',
+    (tester) async {
+      const file = '.ruddr/scratch/notes.md';
+      await startWithPage(
+        tester,
+        markdownBackend(file: file, drawn: '$file.html', heading: 'Notes'),
+        FakePageWeb(),
+      );
+
+      await openPageExpanded(tester);
+
+      expect(barWords(tester), ['Notes', 'notes.md', '.ruddr/scratch', 'v1']);
+    },
+  );
+
+  testWidgets(
+    'Given the page design/state/round3.html, an HTML file of the project titled Round 3, in Design pages on the desktop, '
+    'when it opens docked in the panel, '
+    'then its bar names it Round 3, then round3.html, its folder giving way first, then v1.',
+    (tester) async {
+      const file = 'design/state/round3.html';
+      await startWithPage(
+        tester,
+        PagesPage.backend(
+          row: AgentPage(
+            id: PagesPage.id,
+            project: PagesPage.page.project,
+            topic: 'round3',
+            chat: PagesPage.chat.id,
+            file: file,
+            title: 'Round 3',
+            latestVersion: 1,
+          ),
+          view: const AgentPageView(page: PagesPage.id, version: 1, file: file),
+        ),
+        FakePageWeb(),
+      );
+
+      await openPageIn(tester);
+
+      expect(barWords(tester), [
+        'Round 3',
+        'round3.html',
+        // Cut where the docked head has no room for it whole.
+        isNot('design/state'),
+        'v1',
+      ]);
+    },
+  );
+
+  testWidgets(
+    'Given the page .ruddr/pages/how-a-decision-opens.md, headed How a decision opens, what its card says in the thread, and where its questions go, in Design pages, its panel as wide as it opens, on the desktop, '
+    'when it opens docked in the panel, '
+    'then its title is cut at its end, and v1 stands whole after it, inside its bar.',
+    (tester) async {
+      const file = '.ruddr/pages/how-a-decision-opens.md';
+      const heading =
+          'How a decision opens, what its card says in the thread, and where its questions go';
+      await startWithPage(
+        tester,
+        markdownBackend(file: file, drawn: '$file.html', heading: heading),
+        FakePageWeb(),
+      );
+
+      await openPageIn(tester);
+
+      final title = inPageBar(find.text(heading));
+      final version = tester.getRect(inPageBar(find.text('v1')));
+      expect(
+        (
+          cut: tester.renderObject<RenderParagraph>(title).didExceedMaxLines,
+          after: version.left >= tester.getRect(title).right,
+          inside:
+              version.right <=
+              tester.getRect(inPageBar(find.byType(PageHeadTitle))).right,
+        ),
+        (cut: true, after: true, inside: true),
+      );
+    },
+  );
+
+  group(
+    'Given the decisions page at v2, changed since the v1 you saw, in Design pages, its panel at its least, in a desktop window with another build installed,',
+    () {
+      late FakeBackend backend;
+      late FakePageWeb web;
+
+      setUp(() {
+        backend = PagesPage.backend(
+          row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 1),
+          view: PagesPage.v2,
+        );
+        web = FakePageWeb();
+      });
+
+      testWidgets(
+        'when it opens docked in the panel, '
+        "then v2 stands whole inside the title's part of the head, and Expand whole inside the head.",
+        (tester) async {
+          await openAtLeast(tester, backend, web, update: true);
+
+          final title = tester.getRect(inPageBar(find.byType(PageHeadTitle)));
+          final version = inPageBar(find.text('v2'));
+          final head = tester.getRect(find.byType(LiveHead));
+          final expand = tester.getRect(headButton('Expand'));
+          expect(
+            (
+              inside: tester.getRect(version).right <= title.right,
+              cut: tester
+                  .renderObject<RenderParagraph>(version)
+                  .didExceedMaxLines,
+              expand: expand.left >= head.left && expand.right <= head.right,
+            ),
+            (inside: true, cut: false, expand: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when it opens docked in the panel and ⋯ is clicked, '
+        "then the tools are Threads as its icon, then ⋯ inside the head, which holds Seen, the notes' switch and Note.",
+        (tester) async {
+          await openAtLeast(tester, backend, web, update: true);
+
+          await tester.tap(headButton('More'));
+          await letPageSettle(tester);
+
+          final head = tester.getRect(find.byType(LiveHead));
+          expect(
+            (
+              tools: toolsShown(tester).join(' / '),
+              inside: tester.getRect(headButton('More')).right <= head.right,
+              menu: menuItems(tester).join(' / '),
+            ),
+            (
+              tools: 'Threads / More',
+              inside: true,
+              menu: 'Seen / Notes go together / Note',
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        'when it opens docked in the panel and Note is picked from ⋯, '
+        'then the page turns to note mode.',
+        (tester) async {
+          await openAtLeast(tester, backend, web, update: true);
+
+          await tester.tap(headButton('More'));
+          await letPageSettle(tester);
+          await tester.tap(inMenu('Note'));
+          await letPageSettle(tester);
+
+          expect(web.shown.notings.last, isTrue);
+        },
+      );
+
+      testWidgets(
+        'when it opens docked in the panel and Seen is picked from ⋯, '
+        'then the server is told you saw v2.',
+        (tester) async {
+          await openAtLeast(tester, backend, web, update: true);
+
+          await tester.tap(headButton('More'));
+          await letPageSettle(tester);
+          await tester.tap(inMenu('Seen'));
+          await letPageSettle(tester);
+
+          expect(backend.pagesSeen, contains((PagesPage.id, 2)));
+        },
+      );
+
+      testWidgets(
+        "when it opens docked in the panel and the notes' switch is picked from ⋯, "
+        "then the server is told the page's notes go together.",
+        (tester) async {
+          await openAtLeast(tester, backend, web, update: true);
+
+          await tester.tap(headButton('More'));
+          await letPageSettle(tester);
+          await tester.tap(inMenu('Notes go together'));
+          await letPageSettle(tester);
+
+          expect(
+            backend.pageNotesSet,
+            contains((PagesPage.id, PageNotes.together)),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page at v12, changed since the v11 you saw, P9 waiting on you, and your note on it waiting to go with the others, in Design pages, its panel at its least, in a desktop window with another build installed, '
+    'when it opens docked in the panel and ⋯ is clicked, '
+    "then ⋯ stands alone among the tools, holding Seen, the notes' switch, Send notes, Threads and Note.",
+    (tester) async {
+      final backend = PagesPage.backend(
+        row: PagesPage.page.copyWith(
+          latestVersion: 12,
+          seenVersion: 11,
+          notes: PageNotes.together,
+        ),
+        view: AgentPageView(
+          page: PagesPage.id,
+          version: 12,
+          file: PagesPage.file,
+          thread: [PagesPage.note],
+        ),
+        questions: [PagesPage.p9],
+      );
+      await openAtLeast(tester, backend, FakePageWeb(), update: true);
+
+      await tester.tap(headButton('More'));
+      await letPageSettle(tester);
+
+      expect(
+        (
+          tools: toolsShown(tester).join(' / '),
+          menu: menuItems(tester).join(' / '),
+        ),
+        (
+          tools: 'More',
+          menu: 'Seen / Notes go together / Send notes / Threads / Note',
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page at v2, changed since the v1 you saw, no notes of yours waiting to go, docked in Design pages with drift open beside it, its panel 40 points wider than its least, in a desktop window with another build installed, '
+    "when the page's title is clicked, "
+    'then the tools are Threads as its icon, then ⋯.',
+    (tester) async {
+      await startWithPage(
+        tester,
+        PagesPage.backend(
+          row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 1),
+          view: PagesPage.v2,
+        ),
+        siteWeb(),
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.panelLeast + 40),
+        ),
+        overrides: runningBuild('b1', install: FakeInstall(build: 'b2')),
+      );
+      await openPageIn(tester);
+      await openLink(tester, drift);
+
+      await clickPageTitle(tester);
+
+      expect(toolsShown(tester).join(' / '), 'Threads / More');
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page at v123, changed since the v122 you saw, P9 waiting on you, docked in Design pages with drift open beside it, its panel at its least, in a desktop window with another build installed, '
+    "when the page's title is clicked, "
+    'then ⋯ stands inside the head, where a click reaches it.',
+    (tester) async {
+      await startWithPage(
+        tester,
+        PagesPage.backend(
+          row: PagesPage.page.copyWith(latestVersion: 123, seenVersion: 122),
+          view: AgentPageView(
+            page: PagesPage.id,
+            version: 123,
+            file: PagesPage.file,
+            thread: const [],
+          ),
+          questions: [PagesPage.p9],
+        ),
+        siteWeb(),
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.panelLeast),
+        ),
+        overrides: runningBuild('b1', install: FakeInstall(build: 'b2')),
+      );
+      await openPageIn(tester);
+      await openLink(tester, drift);
+
+      await clickPageTitle(tester);
+
+      final head = tester.getRect(find.byType(LiveHead));
+      final more = inLiveHead(
+        find.descendant(
+          of: find.byType(PageHeadButtons),
+          matching: find.byTooltip('More'),
+        ),
+      );
+      expect(
+        (
+          inside: tester.getRect(more).right <= head.right,
+          reached: more.hitTestable().evaluate().length,
+        ),
+        (inside: true, reached: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page at v2, changed since the v1 you saw, in Design pages, its panel 10 points wider than its least, '
+    'when it opens docked in the panel, '
+    "then the tools are Seen, the notes' switch, Threads and Note, as their icons with their tips, and no ⋯.",
+    (tester) async {
+      await startWithPage(
+        tester,
+        PagesPage.backend(
+          row: PagesPage.page.copyWith(latestVersion: 2, seenVersion: 1),
+          view: PagesPage.v2,
+        ),
+        FakePageWeb(),
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.panelLeast + 10),
+        ),
+      );
+
+      await openPageIn(tester);
+
+      expect(toolsShown(tester), [
+        'Seen',
+        'Notes go at once',
+        'Threads',
+        'Note',
+      ]);
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page at v1 docked beside Design pages, its panel at its least, in a desktop window with another build installed, '
+    "when drift opens from its chat's links, "
+    "then v1 stands whole inside the title's part of the head, before its ×.",
+    (tester) async {
+      await openBeside(
+        tester,
+        const [],
+        expanded: false,
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.panelLeast),
+        ),
+        overrides: runningBuild('b1', install: FakeInstall(build: 'b2')),
+      );
+
+      await openLink(tester, drift);
+
+      final version = find.descendant(of: pageTitle, matching: find.text('v1'));
+      expect(
+        (
+          before:
+              tester.getRect(version).right <= tester.getRect(pageClose).left,
+          cut: tester.renderObject<RenderParagraph>(version).didExceedMaxLines,
+        ),
+        (before: true, cut: false),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the page .ruddr/pages/how-a-decision-opens.md, a Markdown page in Ruddr's own folder headed How a decision opens, its card in Design pages on the phone, "
+    'when it opens from its card, '
+    'then its app bar names it How a decision opens, over v1, and nothing else.',
+    (tester) async {
+      const file = '.ruddr/pages/how-a-decision-opens.md';
+      const heading = 'How a decision opens';
+      await startPhoneWithPage(
+        tester,
+        markdownBackend(file: file, drawn: '$file.html', heading: heading),
+        FakePageWeb(),
+      );
+
+      await openOnPhone(tester);
+
+      expect(phoneBarWords(tester), [heading, 'v1']);
+    },
+  );
+
+  testWidgets(
+    'Given the threads page, docs/features/a-page-about-how-the-new-decisions-open-in-a-thread/threads.md, a Markdown file of the project headed Threads, its card in Design pages on the phone, '
+    'when it opens from its card, '
+    'then v1 stands whole under its title, after its path, which is cut.',
+    (tester) async {
+      const file =
+          'docs/features/a-page-about-how-the-new-decisions-open-in-a-thread/threads.md';
+      await startPhoneWithPage(
+        tester,
+        markdownBackend(file: file, drawn: '$file.html', heading: 'Threads'),
+        FakePageWeb(),
+      );
+
+      await openOnPhone(tester);
+
+      final bar = inPage(find.byType(PhoneAppBar));
+      final path = find.descendant(of: bar, matching: find.text(file));
+      final version = find.descendant(of: bar, matching: find.text('v1'));
+      expect(
+        (
+          pathCut: tester.renderObject<RenderParagraph>(path).didExceedMaxLines,
+          after: tester.getRect(version).left >= tester.getRect(path).right,
+          cut: tester.renderObject<RenderParagraph>(version).didExceedMaxLines,
+          inside: tester.getRect(version).right <= tester.getRect(bar).right,
+        ),
+        (pathCut: true, after: true, cut: false, inside: true),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given the page .ruddr/pages/how-a-decision-opens.md, a Markdown page in Ruddr's own folder headed How a decision opens, its card in Design pages, in a desktop window as small as a phone, "
+    'when it opens from its card and the mouse rests on its title, '
+    'then its tip says In Design pages · .ruddr/pages/how-a-decision-opens.md.',
+    (tester) async {
+      const file = '.ruddr/pages/how-a-decision-opens.md';
+      const heading = 'How a decision opens';
+      setPhoneDrawingSize(tester);
+      await pumpApp(
+        tester,
+        backend: markdownBackend(
+          file: file,
+          drawn: '$file.html',
+          heading: heading,
+        ),
+        onPhone: false,
+        overrides: [pageWebProvider.overrideWithValue(FakePageWeb())],
+      );
+      await readDecisions(tester);
+
+      await openOnPhone(tester);
+      await restMouseOn(tester, inPage(find.text(heading)));
+
+      expect(find.text('In Design pages · $file'), findsOneWidget);
+    },
+  );
+
+  group(
+    "Given the review titled Model picker, of Design pages' work, at c2c2c2c after its 2 commits, on the desktop,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = ReviewPage.backend(
+          row: ReviewPage.row.copyWith(chat: PagesPage.chat.id),
+          review: ReviewPage.reviewOf(
+            title: 'Model picker',
+            commits: [ReviewPage.firstCommit, ReviewPage.secondCommit],
+          ),
+        ),
+      );
+
+      testWidgets(
+        'when it opens given the window, '
+        'then its bar names it Model picker, then c2c2c2c · 2 commits, and no chat.',
+        (tester) async {
+          await startWithReview(tester, backend);
+
+          await openReviewExpanded(tester);
+
+          final words = wordsIn(tester, find.byType(PageBar));
+          expect(
+            (
+              named: words.take(2).join(' / '),
+              chat: words.any((each) => each.contains('Design pages')),
+            ),
+            (named: 'Model picker / c2c2c2c · 2 commits', chat: false),
+          );
+        },
+      );
+
+      testWidgets(
+        'when it opens given the window and the mouse rests on its title, '
+        'then its tip says In Design pages.',
+        (tester) async {
+          await startWithReview(tester, backend);
+
+          await openReviewExpanded(tester);
+          await restMouseOn(
+            tester,
+            find.descendant(
+              of: find.byType(PageBar),
+              matching: find.text('Model picker'),
+            ),
+          );
+
+          expect(find.text('In Design pages'), findsOneWidget);
+        },
+      );
+    },
+  );
+}

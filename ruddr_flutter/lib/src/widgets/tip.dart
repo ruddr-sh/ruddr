@@ -56,15 +56,31 @@ String keyName(SingleActivator key) {
 class Tip extends ConsumerWidget {
   const Tip({
     super.key,
-    required this.tip,
+    required String this.tip,
     this.keys,
     this.excludeFromSemantics = false,
     this.above = false,
     this.onPhone = false,
     required this.child,
-  });
+  }) : rich = null;
 
-  final String tip;
+  /// A tip whose words keep their own styles, [rich], on the ink as a tip
+  /// with keys is, as a page's title's tip names the chat that holds it in
+  /// bold and its file as code (pages.md, *A page's bar names it once*);
+  /// none on the phone.
+  const Tip.rich(
+    InlineSpan this.rich, {
+    super.key,
+    this.excludeFromSemantics = false,
+    this.above = false,
+    required this.child,
+  }) : tip = null,
+       keys = null,
+       onPhone = false;
+
+  /// Its words; null for a [rich] one.
+  final String? tip;
+  final InlineSpan? rich;
   final SingleActivator? keys;
 
   /// Whether a long press shows it on the phone too, as an icon button's.
@@ -82,8 +98,9 @@ class Tip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tip = this.tip;
     if (ref.watch(onPhoneProvider)) {
-      if (!onPhone) return child;
+      if (!onPhone || tip == null) return child;
       return Tooltip(
         message: tip,
         triggerMode: TooltipTriggerMode.longPress,
@@ -93,7 +110,7 @@ class Tip extends ConsumerWidget {
       );
     }
     final keys = this.keys;
-    if (keys == null) {
+    if (keys == null && rich == null) {
       return Tooltip(
         message: tip,
         excludeFromSemantics: excludeFromSemantics,
@@ -105,16 +122,18 @@ class Tip extends ConsumerWidget {
     return Tooltip(
       richMessage: TextSpan(
         children: [
-          TextSpan(text: tip),
-          const WidgetSpan(child: SizedBox(width: 8)),
-          TextSpan(
-            text: keyName(keys),
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: palette.page.withValues(alpha: .66),
+          rich ?? TextSpan(text: tip),
+          if (keys != null) ...[
+            const WidgetSpan(child: SizedBox(width: 8)),
+            TextSpan(
+              text: keyName(keys),
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: palette.page.withValues(alpha: .66),
+              ),
             ),
-          ),
+          ],
         ],
       ),
       textStyle: TextStyle(

@@ -41,8 +41,12 @@ import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/line_box.dart';
+import '../widgets/folding_row.dart';
 import '../widgets/popover.dart'
     show
+        MenuItem,
+        MenuPanel,
+        Popover,
         SheetFade,
         SheetGrab,
         SheetMoves,
@@ -58,6 +62,8 @@ import '../widgets/touch_target.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import '../widgets/tip.dart' show Tip;
+import '../widgets/whole_or_none.dart';
 import '../widgets/width_builder.dart';
 import '../widgets/zoom.dart';
 import 'box_lists.dart';

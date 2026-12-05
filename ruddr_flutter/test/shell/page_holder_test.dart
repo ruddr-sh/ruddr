@@ -16,14 +16,21 @@ import '../support/system.dart';
 import 'dropped_pages_test.dart' show at1422, lineSaying;
 
 // A page names the chat that holds it (navigation/p6 A: "the page says
-// so"): its bar names that chat after its title, its note's field the
-// agent its notes go to; and a page another chat's agent opens moves there,
+// so"): its title's tip names that chat, its bar naming the page once
+// (page-bar/p1 A), its note's field the agent its notes go to; and a page
+// another chat's agent opens moves there,
 // with a line in both chats, each naming the other, its card leaving the
 // chat it left as the line comes (S114).
 
 /// The words naming the page in its bar, the panel's head, in their order.
 List<String> barWords(WidgetTester tester) =>
     wordsIn(tester, inPageBar(find.byType(PageHeadTitle)));
+
+/// The tips in the page's bar's title that say [words].
+Finder titleTips(String words) => find.descendant(
+  of: inPageBar(find.byType(PageHeadTitle)),
+  matching: find.byTooltip(words),
+);
 
 /// The page telling the window a click with Note on noted its third rule,
 /// at the card's state, the rule 200 points down the page's window.
@@ -82,35 +89,42 @@ void main() {
 
     testWidgets(
       'when it opens in the side panel, '
-      'then its bar names Design pages after its title, before its version.',
+      "then its bar names its title, its file and its version, no chat, and its title's tip names Design pages, then its file.",
       (tester) async {
         await startWithPage(tester, backend, web);
 
         await openPageIn(tester);
 
-        expect(barWords(tester).take(3), [
+        expect(barWords(tester), [
           'Decisions page',
-          'Design pages',
+          'index.html',
+          // Cut where the docked head has no room for it whole.
+          isNot('design/decisions'),
+          'v2',
+        ]);
+        expect(
+          titleTips('In Design pages · design/decisions/index.html'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'when it opens given the window, '
+      'then its bar names its title, then its file, index.html in design/decisions, then its version, and no chat.',
+      (tester) async {
+        await startWithPage(tester, backend, web);
+
+        await openPageExpanded(tester);
+
+        expect(barWords(tester), [
+          'Decisions page',
+          'index.html',
+          'design/decisions',
           'v2',
         ]);
       },
     );
-
-    testWidgets('when it opens given the window, '
-        'then its bar names Design pages after its title, before its file.', (
-      tester,
-    ) async {
-      await startWithPage(tester, backend, web);
-
-      await openPageExpanded(tester);
-
-      expect(barWords(tester).take(4), [
-        'Decisions page',
-        'Design pages',
-        PagesPage.file,
-        'v2',
-      ]);
-    });
 
     testWidgets(
       'when it opens in the side panel and a click with Note on notes its rule, '
@@ -229,7 +243,7 @@ void main() {
 
       testWidgets(
         "when Brief's agent opens it at 14:22 and its line in Design pages is clicked, "
-        'then the page opens in the side panel, its bar naming Brief, which holds it.',
+        "then the page opens in the side panel, its title's tip naming Brief, which holds it.",
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
           await briefOpensIt(tester);
@@ -238,7 +252,10 @@ void main() {
           await tester.tap(lineSaying(movedToBrief));
           await letPageSettle(tester);
 
-          expect(barWords(tester).take(3), ['Decisions page', 'Brief', 'v2']);
+          expect(
+            titleTips('In Brief · design/decisions/index.html'),
+            findsOneWidget,
+          );
         },
       );
     },

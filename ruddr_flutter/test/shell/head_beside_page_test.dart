@@ -587,9 +587,11 @@ void main() {
     (tester) async {
       await openBeside(tester, [drift, testing, widgetTests], expanded: false);
 
+      // Its title's own words: its file after them gives way first
+      // (page-bar/p1 A).
       final title = find.descendant(
         of: pageTitle,
-        matching: find.byType(RichText),
+        matching: find.text('Decisions page'),
       );
       expect(
         {

@@ -37,7 +37,8 @@ import 'live_pages.dart';
 import 'on_its_way.dart' show OnItsWayFace, ViewFailed, ViewWait;
 import 'message_text.dart';
 import 'page_life.dart' show SiteLife;
-import 'page_pane.dart' show PageHeadButtons, PageHeadChanges, PageHeadTitle;
+import 'page_pane.dart'
+    show PageHeadButtons, PageHeadChanges, PageHeadLeast, PageHeadTitle;
 import 'page_web.dart';
 import 'pages_state.dart' show agentPageProvider, pageSpotsProvider;
 import 'search_engine.dart';
@@ -668,9 +669,10 @@ class _LineLink extends StatelessWidget {
 /// With no site open, it is the page's bar as it was, the + after its
 /// title: no ← and no line. In a narrow panel, the sites fold to their
 /// icons first, then + and Reload into ⋯; the page's title keeps its size,
-/// cut only past that, and never past its × ([PageHeadTitle.least]): the
-/// sites are cut at their end first. A new page asked for alone ([alone])
-/// has its field, with no page or site under it.
+/// cut only past that, and never past its version and its ×
+/// ([PageHeadTitle.least]): the sites are cut at their end first. A new
+/// page asked for alone ([alone]) has its field, with no page or site
+/// under it.
 class LiveHead extends ConsumerWidget {
   const LiveHead({
     super.key,
@@ -746,7 +748,7 @@ class LiveHead extends ConsumerWidget {
                   ),
             folded: folded,
           );
-    return LiveShortcuts(
+    Widget head(double titleLeast) => LiveShortcuts(
       page: site,
       child: CustomMultiChildLayout(
         delegate: _HeadLayout(
@@ -762,7 +764,7 @@ class LiveHead extends ConsumerWidget {
                               (sites.length > 1 ? _Sites.moreWidth : 0)
                         : 0) +
                     (site == null ? _Sites.addWidth : 0),
-          titleLeast: page == null ? 0 : PageHeadTitle.least(closes: opened),
+          titleLeast: titleLeast,
         ),
         children: [
           // The site's ← (p1 A), dimmed with nowhere to go and with the
@@ -833,6 +835,18 @@ class LiveHead extends ConsumerWidget {
         ],
       ),
     );
+    // The page's title keeps its version whole, as its bar names it once
+    // (page-bar/p1 A), and its × while it carries one.
+    return switch (page) {
+      final page? => PageHeadLeast(
+        page: page,
+        owner: owner,
+        closes: opened,
+        expanded: expanded,
+        builder: (context, least) => head(least),
+      ),
+      null => head(0),
+    };
   }
 }
 
@@ -887,7 +901,8 @@ enum _HeadPart { back, title, line, strip, changes, tools, ends }
 /// page's title and the line at its start, the page's changes, its tools
 /// and the ends at its end, whole; the sites in the room between. The
 /// title keeps its size while the sites have their least, [stripLeast]:
-/// past that the changes are cut, then the title.
+/// past that the changes are cut, then the title, to its least; past
+/// that, the tools' words fold to their icons.
 class _HeadLayout extends MultiChildLayoutDelegate {
   _HeadLayout({
     required this.gap,
@@ -908,15 +923,33 @@ class _HeadLayout extends MultiChildLayoutDelegate {
         Offset(left, (size.height - child.height) / 2);
     Size? whole(_HeadPart part) =>
         hasChild(part) ? layoutChild(part, loose) : null;
-    // What stands whole: the ←, the line, the tools and the ends.
+    // What stands whole: the ←, the line and the ends.
     final back = whole(_HeadPart.back);
     final line = whole(_HeadPart.line);
-    final tools = whole(_HeadPart.tools);
     final ends = whole(_HeadPart.ends);
     double room = size.width;
-    for (final part in [back, line, tools, ends]) {
+    for (final part in [back, line, ends]) {
       if (part != null) room -= part.width + gap;
     }
+    // The tools take what the title's least and the gaps between leave
+    // them: past that, Note's and Seen's words fold to their icons, as
+    // Threads stands docked, so that the page's version and the ends stay
+    // whole (page-bar/p1 A).
+    final tools = hasChild(_HeadPart.tools)
+        ? layoutChild(
+            _HeadPart.tools,
+            loose.copyWith(
+              maxWidth: math.max(
+                0,
+                room -
+                    gap -
+                    (hasChild(_HeadPart.title) ? titleLeast + gap : 0) -
+                    (hasChild(_HeadPart.changes) ? gap : 0),
+              ),
+            ),
+          )
+        : null;
+    if (tools != null) room -= tools.width + gap;
     // The title keeps its size, then the changes, while the sites keep
     // their least; never less than its own least, its × whole, which the
     // sites give up before it, cut at their end.
