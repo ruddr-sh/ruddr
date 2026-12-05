@@ -118,6 +118,7 @@ class ReviewList extends HookConsumerWidget {
     required this.onMark,
     this.onThread,
     this.openNote,
+    this.onWaiting,
     this.opens = 0,
     this.cardOf,
     this.newNote,
@@ -147,6 +148,11 @@ class ReviewList extends HookConsumerWidget {
   /// Threads does; and the one open now.
   final ValueChanged<String>? onThread;
   final String? openNote;
+
+  /// Opens the first thread that waits on you of the file at the path it's
+  /// given, whose row under Waiting on you is clicked (A215); with none,
+  /// its file, as [onFile] does.
+  final ValueChanged<String>? onWaiting;
 
   /// How many times you picked where the page goes ([ReviewPane.goes]):
   /// each pick that opens a thread standing under Resolved opens Resolved
@@ -305,8 +311,14 @@ class ReviewList extends HookConsumerWidget {
 
     // A file's row: in the tree, its folders' [lines] through it and its
     // name alone; else its folder after its name, as Waiting on you's and
-    // Generated's.
-    Widget fileRowOf(String key, {required Key id, List<TreeLine>? lines}) {
+    // Generated's. Under Waiting on you, [waiting], it opens the file's
+    // first thread that waits on you (A215), else its file.
+    Widget fileRowOf(
+      String key, {
+      required Key id,
+      List<TreeLine>? lines,
+      bool waiting = false,
+    }) {
       final file = fileOf[key];
       final row = byKey[key];
       final selected = switch (shows) {
@@ -361,7 +373,10 @@ class ReviewList extends HookConsumerWidget {
         removed: removed,
         threads: threadsOn[key] ?? 0,
         selected: selected,
-        onTap: () => onFile(key),
+        onTap: switch (onWaiting) {
+          final open? when waiting => () => open(key),
+          _ => () => onFile(key),
+        },
         // No tip of its path: it covered the rows under it, and the tree
         // says where the file is (the owner, 2026-11-30; L281).
         name: notCommittedHere
@@ -498,7 +513,11 @@ class ReviewList extends HookConsumerWidget {
       (_, keys) => [
         for (final key in keys)
           keyed == ReviewKey.files
-              ? fileRowOf(key, id: ValueKey((group, key)))
+              ? fileRowOf(
+                  key,
+                  id: ValueKey((group, key)),
+                  waiting: group == ReviewGroup.waitingOnYou,
+                )
               : rowOf(key),
       ],
     );

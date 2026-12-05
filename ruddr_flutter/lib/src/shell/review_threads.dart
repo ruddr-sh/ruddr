@@ -1,3 +1,4 @@
+import 'package:flutter/animation.dart' show kAlwaysDismissedAnimation;
 import 'package:flutter/foundation.dart';
 
 import '../model/page.dart';
@@ -5,7 +6,15 @@ import '../model/review.dart';
 import 'list_groups.dart' show Standing;
 import 'pages_state.dart' show noteStandingOf;
 import 'review_code.dart'
-    show CodeLines, codeLinesOf, opensUnderItsRow, outdatedFileOf, pathAt;
+    show
+        CodeLines,
+        CodeRow,
+        CodeThread,
+        codeLinesOf,
+        opensUnderItsRow,
+        outdatedFileOf,
+        pathAt,
+        withThreads;
 
 // A review's threads as the review shows them (A197; review.md, *A GitHub
 // thread*): your notes, each by its number, and a PR's threads of GitHub's,
@@ -135,6 +144,112 @@ ReviewFile? reviewThreadPileOf(ReviewThread thread, Review? review) {
             !each.binary,
       )
       .firstOrNull;
+}
+
+/// Whether [thread] waits on you as its file's row in the review's list
+/// does (A215; review.md, *Its list*): your note in it holds an answer of
+/// its agent's you haven't read, its agent's word its last, open or
+/// resolved, as the server puts the file under Waiting on you. A finding,
+/// the reviewer's, never does, nor GitHub's thread by its comments alone.
+bool reviewThreadWaitsOnYou(ReviewThread thread) {
+  final note = thread.note;
+  return note != null && !note.finding && note.unread && _agentSaidLast(note);
+}
+
+/// Whether [note]'s agent said the last word in its thread, as the server
+/// counts it for Waiting on you: your note and your writes are yours, its
+/// replies and its drafts for GitHub its agent's (S258), and your edit of
+/// a draft is no word of either.
+bool _agentSaidLast(PageNote note) {
+  var agents = false;
+  for (final entry in note.thread) {
+    switch (entry.kind) {
+      case PageEntryKind.note || PageEntryKind.write:
+        agents = false;
+      case PageEntryKind.reply:
+        agents = true;
+      case PageEntryKind.draft when !entry.byYou:
+        agents = true;
+      default:
+        break;
+    }
+  }
+  return agents;
+}
+
+/// Each of [review]'s files' threads that wait on you
+/// ([reviewThreadWaitsOnYou]), of [threads], in their order, by the file's
+/// path (A215): a file holds each whose note was written on it, by what
+/// it's called at either end, as the server puts the file under Waiting on
+/// you.
+Map<String, List<ReviewThread>> waitingOnYouIn(
+  Review review,
+  List<ReviewThread> threads,
+) {
+  final waiting = <String, List<ReviewThread>>{};
+  for (final thread in threads) {
+    if (!reviewThreadWaitsOnYou(thread)) continue;
+    final written = reviewLinesOf(thread.note!.path)?.file;
+    if (written == null) continue;
+    for (final file in review.files) {
+      if (file.path == written || file.from == written) {
+        (waiting[file.path] ??= []).add(thread);
+      }
+    }
+  }
+  return waiting;
+}
+
+/// The first of [waiting], [file]'s threads that wait on you
+/// ([waitingOnYouIn]), which its row under Waiting on you opens (A215):
+/// of those on its lines, the first the code places among [rows], the
+/// code's rows of the file as it shows it whole, as [withThreads] places
+/// its threads; else the first of its pile; else the first of the rest, as
+/// one whose file a later commit removed, which opens under its row in
+/// Threads. Null while two or more stand on its lines and the code doesn't
+/// show it, [rows] null: which of them is first is the code's to say.
+ReviewThread? firstWaitingOf(
+  ReviewFile file,
+  List<ReviewThread> waiting,
+  Review review, {
+  List<CodeRow>? rows,
+}) {
+  final onLines = <String, ({ReviewThread thread, CodeLines lines})>{};
+  final piled = <ReviewThread>[];
+  final rest = <ReviewThread>[];
+  for (final thread in waiting) {
+    final pile = reviewThreadPileOf(thread, review);
+    final lines = pile == null ? reviewThreadLinesOf(thread, review) : null;
+    if (pile == file) {
+      piled.add(thread);
+    } else if (lines != null && pathAt(file, lines.side) == lines.file) {
+      onLines[thread.key] = (thread: thread, lines: lines);
+    } else {
+      rest.add(thread);
+    }
+  }
+  if (onLines.length > 1) {
+    if (rows == null) return null;
+    final placed = withThreads(
+      [
+        for (final row in rows)
+          if (row is! CodeThread) row,
+      ],
+      [
+        for (final MapEntry(:key, value: (:lines, thread: _))
+            in onLines.entries)
+          (note: key, lines: lines, growth: kAlwaysDismissedAnimation),
+      ],
+    );
+    for (final row in placed) {
+      if (row case CodeThread(:final note?) when onLines.containsKey(note)) {
+        return onLines[note]!.thread;
+      }
+    }
+  }
+  return onLines.values.firstOrNull?.thread ??
+      piled.firstOrNull ??
+      rest.firstOrNull;
 }
 
 /// Whether [thread] opens under its row in Threads (A196): your note's as

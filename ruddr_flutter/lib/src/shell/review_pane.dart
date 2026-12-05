@@ -1590,6 +1590,77 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     ref.read(sidePanelProvider.notifier).focusOnPage(PageNoteShows(note));
   }
 
+  /// Your pick of the thread [note] names from the list, as its row in
+  /// Threads is on the desktop: the panel shows it, its card opening and
+  /// the code going to it ([_goToShownNote]). One on the review itself, or
+  /// one outdated whose file left the review, opens under its row, in the
+  /// list; a PR's on the review itself at Conversation's top, which folds
+  /// the list as it shows; any other folds the list beside a chat.
+  void _pickThread(String note) {
+    ref.read(sidePanelProvider.notifier).showOnPage(PageNoteShows(note));
+    if (!_underItsRow(note) && !_onItself(note)) _foldBesideChat();
+  }
+
+  /// The file at [path]'s row under Waiting on you, clicked (A215): its
+  /// first thread that waits on you ([firstWaitingOf]), as your pick of it
+  /// ([_pickThread]). Which of those on its lines is first is the code's
+  /// to say, as it places them in the file shown whole: until the code
+  /// shows it so, its lines come and all, it shows the file, and the pick
+  /// goes on once it does. With none, its file opens, as any file's row
+  /// opens it.
+  void _openWaiting(String path) {
+    final review = ref.read(reviewProvider(widget.page)).value;
+    final file = review?.fileAt(path);
+    final waiting = review == null || file == null
+        ? null
+        : waitingOnYouIn(review, _threadsIn(review))[path];
+    if (review == null || file == null || waiting == null) {
+      ref.read(reviewPlaceProvider(widget.page).notifier).showFile(path);
+      return _foldBesideChat();
+    }
+    final rows = _showsWhole(file)
+        ? [
+            for (final row in _rows)
+              if (row.file.path == path) row,
+          ]
+        : null;
+    if (firstWaitingOf(file, waiting, review, rows: rows) case final thread?) {
+      return _pickThread(thread.key);
+    }
+    _onceShownWhole(path, again: () => _openWaiting(path));
+    _foldBesideChat();
+  }
+
+  /// The row standing for the lines of the file at [path] while they're on
+  /// their way (S224), where the code shows it.
+  CodeFileReading? _readingRowOf(String path) => _rows
+      .whereType<CodeFileReading>()
+      .where((row) => row.file.path == path)
+      .firstOrNull;
+
+  /// Takes the code to the file at [path] shown whole, and [again] on once
+  /// it is, its lines come: its lines on their way (S224), to where
+  /// they'll stand, and on as they come; else it shows the file, and goes
+  /// on once it does. Shown, with none on their way, there's nothing to
+  /// wait for.
+  void _onceShownWhole(String path, {required VoidCallback again}) {
+    _onceShown = null;
+    _onceRead = null;
+    if (_readingRowOf(path) case final reading?) {
+      _goToRow(CodeRowOf(reading.id));
+      _onceRead = (path: path, again: again, read: _reads.begin(#onceShown));
+      return;
+    }
+    final place = ref.read(reviewPlaceProvider(widget.page));
+    if (place.shows case ReviewFileShows(
+      path: final shown,
+    ) when shown == path) {
+      return;
+    }
+    ref.read(reviewPlaceProvider(widget.page).notifier).showFile(path);
+    _onceShown = (again: again, read: _reads.begin(#onceShown), file: true);
+  }
+
   /// The system's Back, on the phone, steps down before it leaves: the note
   /// being written, the thread back to the list, the sheet away, then the
   /// code back to the review's list.
@@ -3602,15 +3673,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             opens: widget.goes,
             onThread: (note) {
               if (_phone) return _openThread(note);
-              ref
-                  .read(sidePanelProvider.notifier)
-                  .showOnPage(PageNoteShows(note));
-              // One on the review itself, or one outdated whose file left
-              // the review, opens under its row, in the list; a PR's on the
-              // review itself at Conversation's top, which folds the list
-              // as it shows.
-              if (!_underItsRow(note) && !_onItself(note)) _foldBesideChat();
+              _pickThread(note);
             },
+            // A file's row under Waiting on you opens its first thread that
+            // waits on you as your pick of it (A215): on the phone, its file
+            // at its lines with its sheet over them, or the sheet alone for
+            // one outdated, as each pick of a thread there does.
+            onWaiting: _openWaiting,
             // A PR's threads on the review itself, and Note's box, stand at
             // Conversation's top (S258; review.md, *Note*), so that none of
             // them opens under its row ([opensUnderItsRow]).
@@ -4170,11 +4239,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _onceRead = null;
     // Its lines on their way, the pile under where they'll stand moves
     // down as they come: the code goes on to it once they have.
-    if (_rows
-            .whereType<CodeFileReading>()
-            .where((row) => row.file.path == file.path)
-            .firstOrNull
-        case final reading?) {
+    if (_readingRowOf(file.path) case final reading?) {
       _goToRow(CodeRowOf(reading.id));
       _onceRead = (
         path: file.path,
@@ -4246,11 +4311,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (file == null) return;
     // Their file shows, its lines on their way (S224): the code goes to
     // where they'll stand, and on to them as they come.
-    if (_rows
-            .whereType<CodeFileReading>()
-            .where((row) => row.file.path == file.path)
-            .firstOrNull
-        case final reading?) {
+    if (_readingRowOf(file.path) case final reading?) {
       _goToRow(CodeRowOf(reading.id));
       _onceRead = (
         path: file.path,
