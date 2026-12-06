@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.209.1
+<!-- at 1408fb42 -->
+
+- fix: Draws a decision's Send in ink while it sends a note alone, keeping gold for an answer and a check's Done. <!-- 20261205110701-L344.md -->
+- fix: Ends a lost connection's line where its try got through when the server restarted during that try, no longer where the server read it. <!-- 20261205121755-S343.md -->
+- fix: Keeps a closed review under Work's Reviewed when you wrote in a thread its agent opened, or edited the draft for GitHub that stands there, as for a note of yours, whether its PR closed it or `ruddr review close` did. <!-- 20261205185538-S345.md -->
+
 ## 0.209.0
 <!-- at 629a525f -->
 
