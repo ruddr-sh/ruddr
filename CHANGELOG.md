@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.211.0
+<!-- at d80897ba -->
+
+- fix: Gives an Antigravity chat Ruddr's skills and its role as the rules of a plugin of its own, so nothing is typed before your first message or after a compaction, and Antigravity's first turn answers your request. <!-- 20261205030346-S337.md -->
+- feat: Gives a running Antigravity chat a new role at once, at its next turn, with no relaunch. <!-- 20261205030346-S337.md -->
+
 ## 0.210.0
 <!-- at 9d656dc4 -->
 
