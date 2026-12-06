@@ -127,7 +127,10 @@ final class ChatWorld {
   /// each row's read is kept in the database as it changes, and a start
   /// serves the rows from what was kept, as `run` has it (S301); with
   /// [reads], in what it keeps them in; each live chat's tail waits for
-  /// [tailPace] before it opens, when given.
+  /// [tailPace] before it opens, when given. hc's gateway subscribes
+  /// again, a snapshot squaring every record, each time nothing comes for
+  /// [heartbeatTimeout], as the fake core sends no heartbeat: hc's own
+  /// wait unless given.
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -170,6 +173,7 @@ final class ChatWorld {
     bool keepsReads = false,
     RowReads? reads,
     Future<void>? Function(int chatId)? tailPace,
+    Duration heartbeatTimeout = const Duration(seconds: 45),
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -186,6 +190,7 @@ final class ChatWorld {
       requiredFeatures: ServerHc.requiredFeatures,
       minBackoff: const Duration(milliseconds: 10),
       maxBackoff: const Duration(milliseconds: 40),
+      heartbeatTimeout: heartbeatTimeout,
     );
     Future<T> withSession<T>(Future<T> Function(Session) action) =>
         action(sessionBuilder.build());

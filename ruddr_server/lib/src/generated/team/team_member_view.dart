@@ -74,7 +74,8 @@ abstract class TeamMemberView
   _i36msw6e.AgentKind agentKind;
 
   /// hc's status word (`idle`, `working`, `done`, `blocked`, `error`),
-  /// `starting` before its first, or `ended` once its chat has.
+  /// `starting` before its first, `paused` while its chat is (S344), or
+  /// `ended` once its chat has.
   String state;
 
   /// Its status message, as hc reports it.

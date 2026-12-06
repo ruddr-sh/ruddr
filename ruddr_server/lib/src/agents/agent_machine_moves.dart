@@ -74,6 +74,11 @@ enum ResumeCause {
   /// Your message, which woke it from its end (S111): its pause at its end
   /// stored first, its resume after ([Wake]).
   message,
+
+  /// A unit that waits for it, a member (S344): a write to it, which wakes
+  /// it as another agent's message does ([TheirMessage]), and nothing
+  /// else.
+  unit,
 }
 
 /// Why the server relaunches a running agent at its next rest (S156).
@@ -1220,7 +1225,7 @@ final class CancelPause extends AgentMove {
   String get name => 'cancel';
 }
 
-/// Resume, Resume all, the restart's or the rename's.
+/// Resume, Resume all, the restart's, the rename's or a unit's.
 final class Resume extends AgentMove {
   const Resume({this.why = ResumeCause.you});
 
@@ -1233,6 +1238,7 @@ final class Resume extends AgentMove {
     ResumeCause.restart => const Cause(Asker.server, 'a message waits'),
     ResumeCause.rename => const Cause(Asker.server, 'the rename'),
     ResumeCause.message => const Cause(Asker.you, 'your message'),
+    ResumeCause.unit => const Cause(Asker.server, 'a unit waits'),
   };
 
   @override

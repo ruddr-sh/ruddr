@@ -215,6 +215,10 @@ final class Units implements OwedLines, TeamUnits {
   final _handing = <int>{};
   final _again = <int>{};
 
+  /// What each paused member chat was asked to wake for last, as [_wake]
+  /// asks it once: a hand-off, or a line.
+  final _woken = <int, Object>{};
+
   /// The hands under way ([_hand]), each until it ends, done or failed,
   /// which [close] waits for (L335): git may still be making a review's
   /// worktree in the coordinator's repository.
@@ -5040,9 +5044,9 @@ final class Units implements OwedLines, TeamUnits {
   };
 
   /// Hands member chat [chatId] its next unit if it has none in hand and
-  /// rests, once the server's state is whole ([AgentService.ready], S216):
-  /// a unit a land lets go as the server starts finds its member as hc
-  /// runs it.
+  /// rests, and wakes it for that unit while it's paused ([_wake], S344),
+  /// once the server's state is whole ([AgentService.ready], S216): a unit
+  /// a land lets go as the server starts finds its member as hc runs it.
   Future<void> _consider(int chatId) async {
     try {
       await agents.ready;
@@ -5072,9 +5076,18 @@ final class Units implements OwedLines, TeamUnits {
           ]);
         });
       }
+      // A unit handed at once, as findings, a bounce or an answer go,
+      // whichever it holds, waits for it by its line as a hand-off does.
+      if (_lineOwed(chatId, name) case (:final unit, :final line)?) {
+        await _wake(chatId, unit, waits: line.id!);
+      }
       if (_inHandOf(teamId, name) != null) return;
       final next = _nextToHand(teamId, name);
-      if (next == null || !_rests(chatId)) return;
+      if (next == null) return;
+      if (!_rests(chatId)) {
+        await _wake(chatId, next, waits: (next.id!, next.round, next.status));
+        return;
+      }
       await _hand(chatId, next, line: true);
     } on Object catch (error) {
       _log('could not hand chat $chatId its next unit: $error');
@@ -5082,6 +5095,48 @@ final class Units implements OwedLines, TeamUnits {
       _handing.remove(chatId);
       if (_again.remove(chatId)) unawaited(_consider(chatId));
     }
+  }
+
+  /// Resumes member chat [chatId], paused while [unit] [waits] for it, as
+  /// another agent's message to it does (S344; SPEC §21): on its session,
+  /// its model and its effort, unless Pause all holds it, its
+  /// coordinator's pause takes its team, a rename holds its project or
+  /// it's archived; one ended stays so. What waits is its hand-off, its
+  /// unit's id, round and status, or the line its hand-off wrote, by its
+  /// id: each is asked once, whatever came of it, so a resume refused or
+  /// failed waits for its next, as a message does. [unit] is handed once
+  /// it rests, or its line typed once it's ready, whatever way it came to
+  /// wait: a hand-in, a release, a land's bounce, findings, an answer or
+  /// the next after a pass.
+  Future<void> _wake(
+    int chatId,
+    TeamUnit unit, {
+    required Object waits,
+  }) async {
+    if (agents.recordOf(chatId)?.stand is! m.Paused) return;
+    if (_woken[chatId] == waits) return;
+    _woken[chatId] = waits;
+    final asked = await agents.ask(
+      chatId,
+      const m.Resume(why: m.ResumeCause.unit),
+    );
+    if (asked case m.Refused(:final reason)) {
+      _log('chat $chatId stays paused, ${unit.name} waiting: $reason');
+    }
+  }
+
+  /// The first line owed to member chat [chatId], [name] in its team, not
+  /// told yet, of a unit it holds, handed to it, with that unit; null for
+  /// none. A line of a unit it no longer holds, as a hold's or a land's
+  /// ask to remove its trees, isn't one.
+  ({TeamUnit unit, UnitLine line})? _lineOwed(int chatId, String name) {
+    for (final line in _lines.values) {
+      if (line.chatId != chatId || line.wakes) continue;
+      final unit = _units[line.unitId];
+      if (unit == null || unit.handedAt == null) continue;
+      if (_holderOf(unit) == name) return (unit: unit, line: line);
+    }
+    return null;
   }
 
   /// Hands [unit] to member chat [chatId]: for a review, its worktree made
@@ -5733,7 +5788,8 @@ final class Units implements OwedLines, TeamUnits {
   }
 
   /// Keeps [owed], lines just written, until they're told: a member's due
-  /// at once, a coordinator's wakes gathered.
+  /// at once, and its member looked at, which wakes it while it's paused
+  /// ([_consider], S344); a coordinator's wakes gathered.
   void _keep(List<UnitLine> owed) {
     for (final line in owed) {
       _lines[line.id!] = line;
@@ -5741,8 +5797,9 @@ final class Units implements OwedLines, TeamUnits {
     for (final line in owed) {
       if (line.wakes) {
         _gatherFor(line.chatId);
-      } else if (!_owed.isClosed) {
-        _owed.add(line.chatId);
+      } else {
+        if (!_owed.isClosed) _owed.add(line.chatId);
+        _soon(line.chatId);
       }
     }
   }
@@ -6479,6 +6536,7 @@ final class Units implements OwedLines, TeamUnits {
         _waiting.remove(chatId);
         _handing.remove(chatId);
         _again.remove(chatId);
+        _woken.remove(chatId);
         final folder = Directory(files.folderOf(chatId));
         try {
           if (await folder.exists()) await folder.delete(recursive: true);

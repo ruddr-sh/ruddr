@@ -498,6 +498,18 @@ abstract final class _Commands {
     final record = s.record;
     final stand = s.stand;
     final why = move.why;
+    // A unit's wakes a paused member as another agent's message does, and
+    // nothing else: one pausing waits for its pause, an ended one for you
+    // (S344, §21).
+    if (why == ResumeCause.unit) {
+      if (stand case final Paused paused when _theirsWake(s, paused)) {
+        resumeFrom(s, paused);
+        return null;
+      }
+      return const Refused(
+        'a unit wakes only what another agent\'s message would',
+      );
+    }
     switch (stand) {
       case Paused(:final cause):
         if (record.archived) {
@@ -863,17 +875,22 @@ abstract final class _Commands {
         hold(s);
       case final Paused paused:
         hold(s);
-        if (!record.archived &&
-            paused.cause != PauseCause.pauseAll &&
-            !s.world.teamPausing &&
-            !s.world.projectHeld) {
-          resumeFrom(s, paused);
-        }
+        if (_theirsWake(s, paused)) resumeFrom(s, paused);
       case Ended():
         return const Refused('ended: another agent\'s message wakes nothing');
     }
     return null;
   }
+
+  /// Whether another agent's write wakes [paused], its message or a unit
+  /// for it (S344): none archived, none Pause all holds, none while its
+  /// coordinator's pause takes its team, none while a rename holds its
+  /// project (§21).
+  static bool _theirsWake(_Step s, Paused paused) =>
+      !s.record.archived &&
+      paused.cause != PauseCause.pauseAll &&
+      !s.world.teamPausing &&
+      !s.world.projectHeld;
 
   /// Types [what] into [terminal] as an ask: it takes the next id and stays
   /// open until its final report.

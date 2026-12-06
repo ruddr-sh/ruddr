@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:hc_client/testing.dart' show FakeHcCore;
+import 'package:ruddr_server/src/agents/agent_machine.dart' show CancelPause;
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
@@ -93,7 +94,8 @@ final class UnitWorld {
   /// worktree is made by [reviewGit], with [reviewGitEnvironment] too, as
   /// a HeldGit's script and its folder (L335). The roles in [codex]
   /// run on Codex (S190). The rows it writes go after the test or group
-  /// that started it (S306).
+  /// that started it (S306). Its hc's gateway subscribes again each time
+  /// nothing comes from hc for [heartbeatTimeout] ([ChatWorld.start]).
   static Future<UnitWorld> start(
     TestSessionBuilder sessionBuilder, {
     String? team,
@@ -109,6 +111,7 @@ final class UnitWorld {
     Map<String, String> reviewGitEnvironment = const {},
     Languages languages = Languages.none,
     Map<String, String> tools = const {},
+    Duration heartbeatTimeout = const Duration(seconds: 45),
   }) async {
     // First, so the rows go once all else stopped writing them.
     await _rowsGoAfter(sessionBuilder);
@@ -142,6 +145,7 @@ final class UnitWorld {
           compactionLine: log.lineAt,
           core: core,
           terminals: terminals,
+          heartbeatTimeout: heartbeatTimeout,
         );
     final chats = await chatsOn();
     final directory = await Directory.systemTemp.createTemp('data.');
@@ -931,6 +935,16 @@ final class UnitWorld {
     final at = watch.indexWhere((line) => line.startsWith(start));
     final end = at + own.split('\n').length;
     return watch.sublist(at, end > watch.length ? watch.length : end);
+  }
+
+  /// Waits until what the units asked of [teammate]'s record as they
+  /// looked at it at its latest move, a resume among it, is stored or
+  /// refused (mechanics only): they look at a member as each of its moves
+  /// is told, and ask in its record's turn, so Cancel asked after it,
+  /// which neither a paused nor a resuming record takes, is answered after
+  /// theirs.
+  Future<void> lookedAt(Teammate teammate) async {
+    await chats.agents.ask(teammate.chatId, const CancelPause());
   }
 
   /// [coordinator]'s unit [name]'s row now.

@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import '../agents/agent_machine.dart'
-    show Archive, Asker, Launched, Refusal, Refused;
+    show Archive, Asker, Launched, Paused, Refusal, Refused;
 import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_programs.dart' show agentNames;
 import '../agents/agent_service.dart';
@@ -1037,15 +1037,17 @@ final class TeamService {
     }
   }
 
-  /// [chat]'s member as `ls` shows it: ended as its record has it (S169),
-  /// or once hc says its terminal exited; else hc's word on it, starting
-  /// before its first.
+  /// [chat]'s member as `ls` shows it: paused or ended as its record has
+  /// it (S344, S169), or ended once hc says its terminal exited; else hc's
+  /// word on it, starting before its first.
   TeamMemberView _viewOf(Chat chat, String name) {
     final agent = agents.agentOf(chat.id!);
+    final record = agents.recordOf(chat.id!);
     final status = agent?.status;
     final String state;
-    if (agents.recordOf(chat.id!)?.endedAt != null ||
-        (agent != null && !agent.live)) {
+    if (record?.stand is Paused) {
+      state = 'paused';
+    } else if (record?.endedAt != null || (agent != null && !agent.live)) {
       state = 'ended';
     } else if (status == null) {
       state = 'starting';
@@ -1060,7 +1062,7 @@ final class TeamService {
       role: chat.role,
       agentKind: chat.agentKind,
       state: state,
-      message: state == 'ended' ? null : status?.message,
+      message: state == 'ended' || state == 'paused' ? null : status?.message,
     );
   }
 

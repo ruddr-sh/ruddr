@@ -10,7 +10,8 @@ fields:
   role: String?
   agentKind: AgentKind
   ### hc's status word (`idle`, `working`, `done`, `blocked`, `error`),
-  ### `starting` before its first, or `ended` once its chat has.
+  ### `starting` before its first, `paused` while its chat is (S344), or
+  ### `ended` once its chat has.
   state: String
   ### Its status message, as hc reports it.
   message: String?
