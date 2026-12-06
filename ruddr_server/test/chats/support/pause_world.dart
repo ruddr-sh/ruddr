@@ -39,7 +39,7 @@ import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../team/support/team_support.dart' show tokenOf;
 import '../../transcripts/support/fixtures.dart';
-import 'chat_world.dart' show scratchGit;
+import 'chat_world.dart' show runsIn, scratchGit, scratchRules;
 import 'compaction_world.dart'
     show claudePrompt, claudeReply, claudeTurnEnd, tailReads;
 import 'fake_clock.dart';
@@ -116,7 +116,9 @@ final class PauseWorld {
   /// before it opens, when given (S301; ChatList.tailPace). With
   /// [lateStart], the reach for hc waits for it, as `run`'s does after a
   /// boot (S278): the gateway's connection, and all that follows hc's first
-  /// snapshot; without, it reaches at once.
+  /// snapshot; without, it reaches at once. An agent that reads its rules
+  /// in a folder of its chat's own (S337) has it in [rulesFolders], else in
+  /// a scratch folder of the world's.
   static Future<PauseWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -151,6 +153,7 @@ final class PauseWorld {
     Future<void>? Function(int chatId)? tailPace,
     bool decisions = false,
     LateStart? lateStart,
+    String? rulesFolders,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -179,6 +182,7 @@ final class PauseWorld {
       projectHeld: projects?.projectHolding,
       projectFolder: projects?.folderOf,
       credentials: credentials,
+      rulesFolders: rulesFolders ?? await scratchRules(),
       homes: homes,
       launchPaths: launchPaths,
       log: logLines.add,
@@ -498,15 +502,8 @@ final class PauseWorld {
   ];
 
   /// The `terminal.run` calls hc was asked for [chatId]'s chat, their argv,
-  /// in order. Only that chat's: a server that starts resumes every paused
-  /// chat its database holds a waking message for (§21), earlier tests'
-  /// too.
-  List<List<String>> runsOf(int chatId) => [
-    for (final (method, params) in core.calls)
-      if (method == 'terminal.run' &&
-          (params['labels'] as Map?)?['ruddr.chat'] == '$chatId')
-        (params['argv']! as List).cast<String>(),
-  ];
+  /// in order ([runsIn]).
+  List<List<String>> runsOf(int chatId) => runsIn(core, chatId);
 
   /// Launches Claude reporting [session], with a transcript of one turn
   /// that ended 5 seconds ago, idle, and pauses it (SPEC §21). Returns its

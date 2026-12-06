@@ -27,9 +27,11 @@ import '../agents/model_part.dart';
 
 /// Antigravity behind the agents' contract (S259; other-agents.md, What
 /// each agent offers): its CLI, `agy`, in a terminal in hc as the others
-/// run. Nothing of Ruddr's is in its home (S259's answer, Q1 B): it takes
-/// its role and Ruddr's skills as text, its first message and again after
-/// each compaction. It runs no hook of Ruddr's (Q2 A): it tells hc its
+/// run. Nothing of Ruddr's is in its home (S259's answer, Q1 B): its role
+/// and Ruddr's skills are the rules of a plugin of Ruddr's, in a folder of
+/// the chat's own that its launch adds to its session (agy-instructions/p1
+/// A; S337), which it reads at each turn, so nothing is typed of them. It
+/// runs no hook of Ruddr's (Q2 A): it tells hc its
 /// state itself, its Allow? is its own dialog, and a status line of its
 /// session's alone, which its launch names, labels its terminal with its
 /// conversation. Its launches update it in the background, as yours do
@@ -56,8 +58,10 @@ final class AntigravityProgram extends AgentProgram {
   @override
   String get command => 'agy';
 
+  /// 35, its rules' folder (S337): its launch adds it, and no longer types
+  /// its role and the skills.
   @override
-  int get latestLaunch => 1;
+  int get latestLaunch => 35;
 
   /// Its status line for its session alone, `--settings`, which agy never
   /// saves (S259's probe): `hooks/antigravity/statusline.sh`, given the
@@ -65,9 +69,10 @@ final class AntigravityProgram extends AgentProgram {
   /// trusted, as you chose it (SPEC §8.3; L314): agy 1.5.22 trusts only the very folder you
   /// trusted, so a launch in a folder inside it would stop at "Do you trust
   /// the contents of this project?" before the agent starts, and agy has no
-  /// flag for it (L313's probe); its model at its effort, one slug
-  /// ([EffortSlugs.slugOf]), which a launch doesn't save as your default;
-  /// and the conversation it resumes.
+  /// flag for it (L313's probe); the folder of its rules ([rulesFiles]),
+  /// added to its session with `--add-dir` and trusted too (S337's probe);
+  /// its model at its effort, one slug ([EffortSlugs.slugOf]), which a
+  /// launch doesn't save as your default; and the conversation it resumes.
   @override
   List<String> launchArgv(LaunchAsked asked) {
     final (
@@ -84,6 +89,7 @@ final class AntigravityProgram extends AgentProgram {
       skillsText: _,
       leftOut: _,
       hooksSettings: _,
+      :rulesFolder,
     ) = asked;
     final statusLine = [
       _quoted('$hooksDirectory/$statusLineScript'),
@@ -94,8 +100,10 @@ final class AntigravityProgram extends AgentProgram {
       '--settings',
       jsonEncode({
         'statusLine': {'type': 'command', 'command': statusLine},
-        if (cwd != null) 'trustedWorkspaces': [cwd],
+        if (cwd != null || rulesFolder != null)
+          'trustedWorkspaces': [?cwd, ?rulesFolder],
       }),
+      if (rulesFolder != null) ...['--add-dir', rulesFolder],
       if (model != null) ...['--model', EffortSlugs.slugOf(model, effort)],
       if (session != null) ...[resumeWord, session],
     ];
@@ -134,16 +142,21 @@ final class AntigravityProgram extends AgentProgram {
   @override
   LeftOut leftOutOf(AgentRole role) => const LeftOut();
 
-  /// Its role is its conversation's first message, and goes again after
-  /// each compaction (S259's answer, Q1 B): no file of its own reaches its
-  /// session alone.
+  /// Its role and Ruddr's skills are the rules of Ruddr's plugin `ruddr`,
+  /// in the folder its launch adds (agy-instructions/p1 A; S337): plain
+  /// Markdown, always on while the plugin is, as agy's own docs say, and
+  /// read again at each turn and through a compaction (S337's probe). The
+  /// folder holds that plugin alone.
   @override
-  bool get takesRoleAsText => true;
-
-  /// Ruddr's skills go as text, as Codex's do, with its role
-  /// (S259's answer 1, A): it has no plugin its session alone loads.
-  @override
-  bool get takesSkillsAsText => true;
+  Map<String, String> rulesFiles(String rules) => {
+    '.agents/plugins/ruddr/plugin.json': jsonEncode({
+      'name': 'ruddr',
+      'description': "Ruddr's role and skills for this chat.",
+    }),
+    '.agents/plugins/ruddr/rules/AGENTS.md': rules.endsWith('\n')
+        ? rules
+        : '$rules\n',
+  };
 
   // 3. Its transcript, read live.
 

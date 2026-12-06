@@ -305,11 +305,8 @@ final class ResumeWorld {
   /// ([ChatList.readToEnd]), and its row's newest line at the file's last
   /// write. The date alone never says it: it comes in whole seconds, which
   /// a read earlier in the same second already bears (L342).
-  Future<void> readThrough(int chatId, String path) async {
-    final written = File(path).lastModifiedSync().toUtc();
-    await chats.list.readToEnd(chatId);
-    await until(() => chats.list.rowOf(chatId)?.latestLineAt == written);
-  }
+  Future<void> readThrough(int chatId, String path) =>
+      chats.readThrough(chatId, path);
 
   /// What the server typed into [agentId], in order.
   List<String> typedInto(String agentId) => [

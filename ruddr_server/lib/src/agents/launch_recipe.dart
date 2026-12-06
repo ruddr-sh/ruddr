@@ -94,6 +94,7 @@ final class LaunchRecipe {
     String? skillsText,
     LeftOut leftOut = const LeftOut(),
     Map<String, Object?>? hooksSettings,
+    String? rulesFolder,
     ({int subscription, String file})? credential,
     String? cliVersion,
     LaunchPaths paths = const LaunchPaths(),
@@ -119,6 +120,7 @@ final class LaunchRecipe {
       skillsText: skillsText,
       leftOut: leftOut,
       hooksSettings: hooksSettings,
+      rulesFolder: rulesFolder,
     ));
     return LaunchRecipe(
       argv: switch (credential) {
@@ -265,8 +267,10 @@ final class LaunchRecipe {
   /// description naming a pull request you open and its body opening that
   /// PR's review in the same turn, and the quiet skill's `·` a whole
   /// message alone, never after words (L340), which changes neither kind's
-  /// latest either, as 33's.
-  static const version = 34;
+  /// latest either, as 33's; 35 Antigravity's rules' folder (S337), which
+  /// its launch adds with `--add-dir` in place of its role and the skills
+  /// typed as its first message, which changes Antigravity's launch alone.
+  static const version = 35;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 26, the
@@ -274,7 +278,8 @@ final class LaunchRecipe {
   /// (S165), 22 for their sends (L161) and 18 for their `ruddr unit` verbs
   /// (S107): 4 to 17, 21, 23 and 24 changed only Claude's plugins and
   /// settings, and Codex's taught copy of the skills follows their hash
-  /// (S45) with no relaunch, as 27 to 34 do. Claude's is 29, the kit's
+  /// (S45) with no relaunch, as 27 to 34 do. Antigravity's is 35, its
+  /// rules' folder (S337), its first since 1. Claude's is 29, the kit's
   /// page (S208), 28 pages on their chat and the Artifact hook (L227), 27
   /// the quiet skill's
   /// first rule (L224), 26 the CLI's skill without its

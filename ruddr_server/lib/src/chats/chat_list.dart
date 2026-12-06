@@ -1487,9 +1487,6 @@ final class ChatList {
             chatId,
             (terminal) => m.Compacted(terminal, at: line.at),
           );
-          // Its role goes again, for an agent that takes it as text
-          // (S259).
-          unawaited(agents.summarizedAt(chatId, line.at));
         }
         // Claude's interrupt line: its turn ends there, with no end of its
         // own.

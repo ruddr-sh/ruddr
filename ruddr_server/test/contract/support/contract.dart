@@ -532,8 +532,9 @@ void contract(Kit kit) {
       /// model, effort and role, in a folder of its own, its hooks the
       /// recorded run's; its launch, its role's turn where its kit holds
       /// one, played as the server types its role (AgentProgram
-      /// .takesRoleAsText), and its first turn played, as the replay's
-      /// session, once it runs on them.
+      /// .takesRoleAsText), none for an agent whose rules are in its folder
+      /// (S337), and its first turn played, as the replay's session, once
+      /// it runs on them.
       Future<
         ({PauseWorld world, AgentView agent, String folder, String transcript})
       >
@@ -590,7 +591,10 @@ void contract(Kit kit) {
           sessionId: replaySession,
           path: transcript,
         );
-        if (kit.holds('events/role.jsonl')) {
+        // Only an agent the server types its role into has a turn of it;
+        // one whose rules are in its folder has none (S337).
+        if (programOf(kit.kind)!.takesRoleAsText &&
+            kit.holds('events/role.jsonl')) {
           await until(() => later != null, what: 'its role\'s turn');
         }
         await play(world, agent.id, 'turn', transcript, later: later);
@@ -653,21 +657,31 @@ void contract(Kit kit) {
         return world.typedInto(agent.id).sublist(before);
       }
 
-      /// [argv], a command line the server had hc run in [folder], with the
-      /// recorded run's folder and session, [recorded]'s, in place of the
-      /// replay's: for an agent whose launch names its new session, the
-      /// one the server picked for it (AgentProgram.picksSession) as the
-      /// recorded one.
+      /// [argv], a command line the server had hc run in [folder] for
+      /// [session]'s chat, with the recorded run's folder, session and
+      /// folder of rules (S337), [recorded]'s, in place of the replay's:
+      /// for an agent whose launch names its new session, the one the
+      /// server picked for it (AgentProgram.picksSession) as the recorded
+      /// one.
       List<String> normalized(
         List<String> argv,
         String folder,
-        Map<String, Object?> recorded,
-      ) {
+        Map<String, Object?> recorded, {
+        required ({
+          PauseWorld world,
+          AgentView agent,
+          String folder,
+          String transcript,
+        })
+        session,
+      }) {
         final program = programOf(kit.kind)!;
         final picked = program.sessionIn(argv);
         final ran = program.sessionIn([
           for (final word in recorded['argv']! as List) '$word',
         ]);
+        final rules =
+            '${session.world.agents.rulesFolders}/${session.agent.chatId}';
         return [
           for (final word in argv)
             if (picked != null &&
@@ -677,6 +691,7 @@ void contract(Kit kit) {
               ran.id
             else
               word
+                  .replaceAll(rules, '${recorded['rules']}')
                   .replaceAll(folder, '${recorded['cwd']}')
                   .replaceAll(replaySession, '${recorded['session']}'),
         ];
@@ -708,6 +723,7 @@ void contract(Kit kit) {
                   session.world.runsOf(session.agent.chatId).single,
                   session.folder,
                   launch,
+                  session: session,
                 ),
                 launch['argv'],
               );
@@ -918,6 +934,7 @@ void contract(Kit kit) {
                     session.world.runsOf(session.agent.chatId).last,
                     session.folder,
                     resume,
+                    session: session,
                   ),
                   resume['argv'],
                 );
@@ -986,7 +1003,12 @@ void contract(Kit kit) {
                 final resume = kit.json('resume.json');
 
                 expect(
-                  normalized(argv, session.folder, resume),
+                  normalized(
+                    argv,
+                    session.folder,
+                    resume,
+                    session: session,
+                  ),
                   resume['argv'],
                 );
               },

@@ -5,6 +5,7 @@ import 'package:yaml/yaml.dart';
 
 import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
+import '../whole_file.dart';
 
 /// A role as its file holds it: what the app sees, and the body its agent
 /// gets as its own instructions, trimmed, empty when it has none.
@@ -181,7 +182,7 @@ final class Roles {
     } on AgentException {
       // A file that can't be read as a role keeps nothing.
     }
-    await _writeWhole(
+    await writeFileWhole(
       '$folder/${role.name}.md',
       roleText(
         role.copyWith(
@@ -298,7 +299,7 @@ final class Roles {
     }
     final place = template.place ?? TemplatePlace.yours;
     final folder = _teamsOf(place, project);
-    await _writeWhole('$folder/${template.name}.md', teamText(template));
+    await writeFileWhole('$folder/${template.name}.md', teamText(template));
     return (await _teamIn(folder, place, template.name))!;
   }
 
@@ -385,7 +386,7 @@ final class Roles {
       await source.rename(target.path);
     } on FileSystemException {
       // Across file systems: copied whole, then the first one goes.
-      await _writeWhole(target.path, await source.readAsString());
+      await writeFileWhole(target.path, await source.readAsString());
       await source.delete();
     }
   }
@@ -473,16 +474,6 @@ final class Roles {
 
   static AgentException _invalid(String message) =>
       AgentException(kind: AgentErrorKind.invalid, message: message);
-
-  /// Writes [text] to [path] whole, through a part file beside it, its
-  /// folder made first.
-  static Future<void> _writeWhole(String path, String text) async {
-    final file = File(path);
-    await file.parent.create(recursive: true);
-    final part = File('$path.part');
-    await part.writeAsString(text, flush: true);
-    await part.rename(path);
-  }
 
   static String _reason(Object error) => switch (error) {
     FormatException(:final message) => message,

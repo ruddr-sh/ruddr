@@ -1,0 +1,7 @@
+{"argv":["models"]}
+{"err":"Fetching available models..."}
+{"out":"gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)"}
+{"out":"gemini-4-hydrogen-xhigh\tGemini 4 Hydrogen (XHigh)"}
+{"out":"gemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)"}
+{"out":"gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)"}
+{"exit":0}

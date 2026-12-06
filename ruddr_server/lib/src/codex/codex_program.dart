@@ -73,6 +73,7 @@ final class CodexProgram extends AgentProgram {
       :skillsText,
       :leftOut,
       hooksSettings: _,
+      rulesFolder: _,
     ) = asked;
     final developer = [?instructions, ?skillsText].join('\n\n');
     return [

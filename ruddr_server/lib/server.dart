@@ -405,6 +405,10 @@ Future<Serverpod> run(List<String> args) async {
     // token's file for its shell (S203): the server's own folder, swept as
     // it starts.
     credentials: '${thisMachine.dataFolder}/credentials',
+    // Where each chat of an agent that reads its role and Ruddr's skills in
+    // a folder of rules has its own (S337): the server's data, never a
+    // project or the agent's home.
+    rulesFolders: '${thisMachine.dataFolder}/rules',
     // What each agent's home gives a launch of it (S189), as its labels
     // mark it.
     homes: thisMachine.homes,
@@ -436,7 +440,8 @@ Future<Serverpod> run(List<String> args) async {
   } on FileSystemException catch (error) {
     final taught = [
       for (final program in agentPrograms)
-        if (program.takesSkillsAsText) program.name,
+        if (program.takesSkillsAsText || program.rulesFiles('') != null)
+          program.name,
     ].join(' and ');
     stderr.writeln(
       'agents: no skills for $taught agents: ${error.message}, '

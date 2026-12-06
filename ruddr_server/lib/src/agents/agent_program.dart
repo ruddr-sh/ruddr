@@ -185,18 +185,30 @@ abstract base class AgentProgram {
   Future<String?> skillNameOf(String folder) async => null;
 
   /// Whether its role's body reaches it as text typed into its session,
-  /// its first message, and again after each summary, its own or Ruddr's
-  /// (other-agents/p8 B), as Antigravity's, which takes no instructions of
-  /// its own at launch (S259); Claude's and Codex's launches give it them.
+  /// its first message, and again after each summary its hooks label its
+  /// terminal with (LaunchRecipe.summarizedLabel; other-agents/p8 B), as
+  /// Antigravity's did (S259) until its folder of rules ([rulesFiles],
+  /// S337); Claude's, Codex's and Grok's launches give it them.
   bool get takesRoleAsText => false;
 
   /// Whether its launch gives it its role and Ruddr's skills
   /// ([takesSkillsAsText]) in its own instructions, which a resume keeps as
   /// its session began, so a role or skills that changed since go in as
   /// text, one message of both, as Grok's do (S317; other-agents.md,
-  /// *Grok's role is its launch's `--rules`*); Antigravity's go as text from
-  /// its first message on ([takesRoleAsText]).
+  /// *Grok's role is its launch's `--rules`*); Antigravity's are the rules
+  /// of its folder, which it reads at each turn ([rulesFiles], S337).
   bool get roleChangesAsText => false;
+
+  /// The files of the folder of Ruddr's its launch adds to its session
+  /// ([LaunchAsked.rulesFolder]), by their paths in it: a plugin whose
+  /// rules are [rules], its role's body, where it has one, then Ruddr's
+  /// skills (S337), as Antigravity's, which reads the rules of a plugin in
+  /// a folder `--add-dir` adds again at each turn, and through a
+  /// compaction (S337's probe). Ruddr writes the folder whole at each
+  /// launch and at each change of its role or the skills, and types
+  /// nothing of them. Null for an agent its launch or its messages give
+  /// them.
+  Map<String, String>? rulesFiles(String rules) => null;
 
   /// Whether its transcript ends every call it starts, with the call's
   /// result or its turn's end, as Claude's and Codex's do; not
@@ -626,8 +638,9 @@ typedef PickStep = ({String command, bool modelAlone, bool unlessNamed});
 /// for an agent whose launch names it ([newSession];
 /// AgentProgram.picksSession), its role's [instructions], whether it runs
 /// [quiet], the skills' text for an agent with no plugins ([skillsText]),
-/// what its role leaves out, and the hooks' settings as read from their
-/// file.
+/// what its role leaves out, the hooks' settings as read from their file,
+/// and the folder Ruddr wrote its rules in for an agent that reads them
+/// there ([rulesFolder]; AgentProgram.rulesFiles), else null.
 typedef LaunchAsked = ({
   String hooksDirectory,
   String? model,
@@ -642,4 +655,5 @@ typedef LaunchAsked = ({
   String? skillsText,
   LeftOut leftOut,
   Map<String, Object?>? hooksSettings,
+  String? rulesFolder,
 });

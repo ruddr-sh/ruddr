@@ -25,6 +25,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/agents/agent_programs.dart';
+import 'package:ruddr_server/src/agents/rules_folder.dart';
 import 'package:ruddr_server/src/agents/taught_skills.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart'
@@ -128,6 +129,14 @@ Future<void> recordSession(
       // The core's end, as the run stops it.
       onError: (Object _) {},
     );
+    // Its rules' folder, for an agent that reads its role and Ruddr's
+    // skills there, as the server writes a chat's (S337): the probe's role,
+    // then the skills of a chat you talk to.
+    final rules = await sessionRules(
+      agent,
+      repoHooks,
+      '${probe.root}/rules/$chat',
+    );
     LaunchRecipe recipeOf(
       String model,
       String effort, {
@@ -141,6 +150,7 @@ Future<void> recordSession(
       effort: effort,
       session: session,
       mode: mode,
+      rules: rules,
     );
     Future<void> write(String name, Object? json) =>
         File('$out/$name').writeAsString(jsonEncode(json));
@@ -171,6 +181,7 @@ Future<void> recordSession(
         model: agent.model,
         effort: 'low',
         hooks: hooks,
+        rules: rules,
       ),
     );
     await probe.settle(terminal);
@@ -360,6 +371,7 @@ Future<void> recordSession(
         effort: 'medium',
         hooks: hooks,
         session: session,
+        rules: rules,
       ),
     );
     await probe.settle(terminal);
@@ -665,9 +677,29 @@ bool _compacted(AgentKind kind, String text, int from) {
 String _keyIn(File file, String key) =>
     jsonEncode((jsonDecode(file.readAsStringSync()) as Map)[key]);
 
+/// Writes [agent]'s folder of rules at [folder] as the server writes a
+/// chat's (S337; AgentProgram.rulesFiles): the probe's [role], then the
+/// skills of a chat you talk to, read from [repoHooks]; the folder, or
+/// null for an agent that reads none.
+Future<String?> sessionRules(
+  LiveAgent agent,
+  String repoHooks,
+  String folder,
+) async {
+  final program = programOf(agent.kind)!;
+  if (program.rulesFiles('') == null) return null;
+  final skills = (await TaughtSkills.read(repoHooks)).textFor(quiet: true);
+  await writeWhole(
+    folder,
+    program.rulesFiles(rulesOf(body: role, skills: skills))!,
+  );
+  return folder;
+}
+
 /// The launch a session's run makes of [agent], as the server would: a
 /// chat's, in [work], on [model] and [effort], its hooks in [hooks], quiet,
-/// with the probe's [role]; resuming [session] when given.
+/// with the probe's [role], and its folder of [rules] where it reads them
+/// there; resuming [session] when given.
 LaunchRecipe sessionRecipe(
   LiveAgent agent,
   String hooks,
@@ -676,6 +708,7 @@ LaunchRecipe sessionRecipe(
   required String effort,
   String? session,
   String? mode,
+  String? rules,
 }) => LaunchRecipe.forAgent(
   kind: agent.kind,
   chatId: chat,
@@ -687,10 +720,12 @@ LaunchRecipe sessionRecipe(
   quiet: true,
   session: session,
   cwd: work,
+  rulesFolder: rules,
 );
 
 /// What a kit records of [terminal]'s launch in [probe] (`launch.json`,
-/// `resume.json`): what it was launched on, and the argv hc ran, its CLI
+/// `resume.json`): what it was launched on, its folder of [rules] where it
+/// has one (S337), and the argv hc ran, its CLI
 /// named as the server's recipe names it (ProbeCore.launchedArgv), as the
 /// kit's is.
 Future<Map<String, Object?>> launchRecord(
@@ -700,6 +735,7 @@ Future<Map<String, Object?>> launchRecord(
   required String effort,
   required String hooks,
   String? session,
+  String? rules,
 }) async => {
   'model': model,
   'effort': effort,
@@ -707,6 +743,7 @@ Future<Map<String, Object?>> launchRecord(
   'hooks': hooks,
   'cwd': probe.work,
   'session': ?session,
+  'rules': ?rules,
   'argv': await probe.launchedArgv(terminal),
 };
 

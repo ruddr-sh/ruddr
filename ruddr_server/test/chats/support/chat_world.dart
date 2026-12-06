@@ -8,6 +8,7 @@ import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/model_lists.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
+import 'package:ruddr_server/src/agents/taught_skills.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/row_reads.dart';
 import 'package:ruddr_server/src/chats/chat_list.dart';
@@ -130,7 +131,10 @@ final class ChatWorld {
   /// [tailPace] before it opens, when given. hc's gateway subscribes
   /// again, a snapshot squaring every record, each time nothing comes for
   /// [heartbeatTimeout], as the fake core sends no heartbeat: hc's own
-  /// wait unless given.
+  /// wait unless given. An agent that reads its rules in a folder of its
+  /// chat's own (S337) has it in [rulesFolders], else in a scratch folder
+  /// of the world's; the skills its agents are taught are [taughtSkills],
+  /// set before its agents load, as `run` sets them.
   static Future<ChatWorld> start(
     TestSessionBuilder sessionBuilder, {
     FakeHcCore? core,
@@ -174,6 +178,8 @@ final class ChatWorld {
     RowReads? reads,
     Future<void>? Function(int chatId)? tailPace,
     Duration heartbeatTimeout = const Duration(seconds: 45),
+    String? rulesFolders,
+    TaughtSkills? taughtSkills,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -212,12 +218,14 @@ final class ChatWorld {
       models: models,
       sessionPoll: sessionPoll ?? const Duration(milliseconds: 500),
       credentials: credentials,
+      rulesFolders: rulesFolders ?? await scratchRules(),
       homes: homes,
       onWsl: onWsl,
       log: log,
     );
     agents.subscriptions = subscriptions;
     if (startsOn != null) agents.startsOn = startsOn;
+    if (taughtSkills != null) agents.taughtSkills = taughtSkills;
     final team = TeamService(
       agents: agents,
       worktrees: Worktrees(environment: scratchGit),
@@ -408,6 +416,37 @@ final class ChatWorld {
     return agent;
   }
 
+  /// The `terminal.run` calls hc was asked for [chatId]'s chat, their argv,
+  /// in order ([runsIn]).
+  List<List<String>> runsOf(int chatId) => runsIn(core, chatId);
+
+  /// Waits for chat [chatId]'s transcript at [path] to be read to its end
+  /// as it is now: each of its whole lines told, as its live tail reads it
+  /// ([ChatList.readToEnd]), and its row's newest line at the file's last
+  /// write. The date alone never says it: it comes in whole seconds, which
+  /// a read earlier in the same second already bears (L342).
+  Future<void> readThrough(int chatId, String path) async {
+    final written = File(path).lastModifiedSync().toUtc();
+    await list.readToEnd(chatId);
+    await until(() => list.rowOf(chatId)?.latestLineAt == written);
+  }
+
+  /// Chat [chatId]'s own folder of rules (S337; AgentService.rulesFolders).
+  String rulesFolderOf(int chatId) => '${agents.rulesFolders}/$chatId';
+
+  /// The files of chat [chatId]'s folder of rules ([rulesFolderOf]), by
+  /// their paths in it, as they are now; none for no folder.
+  Map<String, String> rulesOf(int chatId) {
+    final folder = Directory(rulesFolderOf(chatId));
+    if (!folder.existsSync()) return const {};
+    return {
+      for (final entry in folder.listSync(recursive: true))
+        if (entry is File)
+          entry.path.substring(folder.path.length + 1): entry
+              .readAsStringSync(),
+    };
+  }
+
   /// What the server typed into [agentId], in order.
   List<String> typedInto(String agentId) => [
     for (final (method, params) in core.calls)
@@ -533,4 +572,25 @@ List<ChatListRow> rowsTold(ChatWorld world, int chatId) {
   });
   addTearDown(told.cancel);
   return rows;
+}
+
+/// The `terminal.run` calls [core] was asked for [chatId]'s chat, their
+/// argv, in order. Only that chat's: a server that starts resumes every
+/// paused chat its database holds a waking message for (§21), earlier
+/// tests' too.
+List<List<String>> runsIn(FakeHcCore core, int chatId) => [
+  for (final (method, params) in core.calls)
+    if (method == 'terminal.run' &&
+        (params['labels'] as Map?)?['ruddr.chat'] == '$chatId')
+      (params['argv']! as List).cast<String>(),
+];
+
+/// A scratch folder for a world's chats' folders of rules (S337), gone
+/// after its test or group.
+Future<String> scratchRules() async {
+  final folder = await Directory.systemTemp.createTemp('rules.');
+  addTearDown(() async {
+    if (folder.existsSync()) await folder.delete(recursive: true);
+  });
+  return folder.path;
 }

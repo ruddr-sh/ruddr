@@ -75,6 +75,7 @@ final class ClaudeProgram extends AgentProgram {
       skillsText: _,
       :leftOut,
       :hooksSettings,
+      rulesFolder: _,
     ) = asked;
     return [
       'claude',

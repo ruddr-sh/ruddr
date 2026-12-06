@@ -21,6 +21,7 @@ import '../serial.dart';
 import '../transcripts/adapter.dart'
     show
         isRoleNote,
+        isSkillsNote,
         leadingImagePlaceholders,
         lineForm,
         messageItem,
@@ -37,6 +38,7 @@ import '../transcripts/launch_reads.dart';
 import '../transcripts/thread_routing.dart'
     show ThreadIndex, markedWithThread, untagged;
 import 'agent_programs.dart';
+import 'rules_folder.dart';
 import 'agent_machine.dart' as m;
 import 'agent_machine.dart' show Asker;
 import 'agent_moves.dart';
@@ -126,6 +128,7 @@ final class AgentService {
     this.images,
     this.models,
     this.credentials,
+    this.rulesFolders,
     this.homes = const {},
     this.onWsl = false,
     this.launchPaths = const LaunchPaths(),
@@ -255,6 +258,12 @@ final class AgentService {
   /// [_credentialOf]): the server's own, swept as it starts. Null launches
   /// no chat on one.
   final String? credentials;
+
+  /// The folder of each chat's own folder of rules, by its id, for an agent
+  /// that reads its role and Ruddr's skills in a folder its launch adds
+  /// (AgentProgram.rulesFiles; S337), as Antigravity's: Ruddr's data,
+  /// never a project or the agent's home. Null gives such an agent none.
+  final String? rulesFolders;
 
   /// The token's files of [credentials] (S203): written for a launch's
   /// shell to read and remove, the way a subscription's read with no
@@ -463,8 +472,19 @@ final class AgentService {
 
   /// The skills a Codex agent is taught (S45), read from the hooks' folder:
   /// in a new session's developer instructions, else typed in once its
-  /// agent is ready. Set once read; without it, a Codex agent gets none.
-  TaughtSkills? taughtSkills;
+  /// agent is ready; in the rules of an agent that reads them in its folder
+  /// (S337; [rulesFolders]), each running one's written again as they're
+  /// set, and as the server finds it running at its start
+  /// ([_writeLiveRules]). Set once read; without it, a Codex agent gets
+  /// none.
+  TaughtSkills? get taughtSkills => _taughtSkills;
+
+  set taughtSkills(TaughtSkills? skills) {
+    _taughtSkills = skills;
+    unawaited(_writeLiveRules());
+  }
+
+  TaughtSkills? _taughtSkills;
 
   /// The chats whose skills go into their agent typed, until hc answers.
   final _teaching = <int>{};
@@ -703,7 +723,16 @@ final class AgentService {
         (session) =>
             HeldMessage.db.find(session, orderByList: (t) => [t.seq, t.id]),
       );
+      final stale = _staleNotes(held, chats);
+      if (stale.isNotEmpty) {
+        await withSession((session) => HeldMessage.db.delete(session, stale));
+        _log(
+          'let go of ${stale.length} saved notes of instructions their '
+          'agents read in their folders of rules now',
+        );
+      }
       for (final message in held) {
+        if (stale.contains(message)) continue;
         (_held[message.chatId] ??= []).add(message);
         if (message.seq >= _nextSeq) _nextSeq = message.seq + 1;
       }
@@ -808,6 +837,30 @@ final class AgentService {
         if (ask.form != record.asks[index].form) ask,
     ];
     return changed.isEmpty ? record : record.copyWith(asks: asks);
+  }
+
+  /// Of [held], the notes of instructions the server saved for its agent to
+  /// be typed, its role's or Ruddr's skills' ([roleNote], [skillsNote]),
+  /// whose [chats]' agents read them in their folders of rules now, as
+  /// Antigravity's were held at its sessions' start until S337: its launch
+  /// gives it them, so none is typed again, at a launch or a resume after
+  /// a pause either.
+  static List<HeldMessage> _staleNotes(
+    List<HeldMessage> held,
+    List<Chat> chats,
+  ) {
+    final kinds = {for (final chat in chats) chat.id: chat.agentKind};
+    return [
+      for (final message in held)
+        if (message.caller == null &&
+            message.sendId == null &&
+            (isSkillsNote(message.text) || isRoleNote(message.text)) &&
+            switch (kinds[message.chatId]) {
+              final kind? => programOf(kind)?.rulesFiles('') != null,
+              null => false,
+            })
+          message,
+    ];
   }
 
   /// Whether the server reaches for hc: its gateway started ([connect]).
@@ -3281,6 +3334,17 @@ final class AgentService {
     final now = _chats[chatId];
     if (now == null) return;
     final hasIt = name == now.role;
+    // An agent running that reads its rules at each turn takes it at once
+    // (S337's probe), its rules written again before its record holds the
+    // role, so no relaunch opens for it; any other, or one whose rules
+    // couldn't be written, at its next launch.
+    if (!hasIt &&
+        programOf(now.agentKind)?.rulesFiles('') != null &&
+        _liveAgentOf(chatId) != null &&
+        await _takeRoleNow(chatId, name, by: by)) {
+      _log('chat $chatId takes ${name ?? 'no role'} now, in its rules');
+      return;
+    }
     await _move(
       chatId,
       m.TakeRole(name, hasIt: hasIt, by: by),
@@ -3291,6 +3355,52 @@ final class AgentService {
           ? 'chat $chatId stays in ${name ?? 'no role'}'
           : 'chat $chatId takes ${name ?? 'no role'} at its next launch',
     );
+  }
+
+  /// Chat [chatId]'s running agent takes role [name] now, as its file
+  /// holds it, given [by] you or its coordinator (S337): its rules are
+  /// written again with its body, which it reads at its next turn, its row
+  /// keeps the role and that body, and nothing waits for its next launch.
+  /// False, the role still waiting for that launch, when its rules
+  /// couldn't be written.
+  Future<bool> _takeRoleNow(
+    int chatId,
+    String? name, {
+    required Asker by,
+  }) async {
+    final chat = _chats[chatId];
+    if (chat == null) return false;
+    final (:body, role: _) = await _roleNow(
+      chat.copyWith(role: name, roleBody: null),
+    );
+    final folder = await _writeRules(
+      chatId,
+      chat.agentKind,
+      body: body,
+      coordinatorChatId: chat.coordinatorChatId,
+    );
+    if (folder == null) return false;
+    try {
+      // Its role alone, kept on the row as it is once written: any other
+      // write may have changed it meanwhile.
+      await _writeRow(
+        chatId,
+        (row) => row.copyWith(role: name, roleBody: body),
+        (t) => [t.role, t.roleBody],
+      );
+    } on Object catch (error) {
+      _log('could not keep chat $chatId\'s role: $error');
+      if (_chats[chatId] case final current?) {
+        _chats[chatId] = current.copyWith(role: name, roleBody: body);
+      }
+    }
+    if (_chats[chatId] case final taken?) _announce(taken);
+    await _move(
+      chatId,
+      m.TakeRole(name, hasIt: true, by: by),
+      kind: _refusalKind(chatId),
+    );
+    return true;
   }
 
   /// Marks chat [chatId] seen by you now (S82): the app calls it as the
@@ -4599,9 +4709,9 @@ final class AgentService {
     model: model,
     effort: effort,
     launchKept: true,
-    // A Codex session's skills (S45), a new Antigravity session's role and
-    // skills, held as its first message (other-agents/p8 B, S259), and what
-    // its launch leaves out (S121, S124).
+    // A Codex session's skills (S45) and what its launch leaves out (S121,
+    // S124); an Antigravity session's role and skills are in its rules
+    // (S337).
     skillsHash: session != null
         ? null
         : _hashAtStart(request.kind, body: roleBody, skills: skills),
@@ -4663,6 +4773,14 @@ final class AgentService {
       skillsText: skills,
       leftOut: leaving.leftOut,
       hooksSettings: leaving.hooksSettings,
+      // Its role and the skills in its own folder, for an agent that reads
+      // them there (S337).
+      rulesFolder: await _writeRules(
+        chatId,
+        request.kind,
+        body: chat.roleBody,
+        coordinatorChatId: chat.coordinatorChatId,
+      ),
       cliVersion: installedVersion?.call(request.kind),
     );
     // A new session of an agent that takes its role as text is given it as
@@ -5370,6 +5488,12 @@ final class AgentService {
       skillsText: _skillsFor(chat.agentKind, chat.coordinatorChatId),
       leftOut: leaving.leftOut,
       hooksSettings: leaving.hooksSettings,
+      rulesFolder: await _writeRules(
+        chatId,
+        chat.agentKind,
+        body: chat.roleBody,
+        coordinatorChatId: chat.coordinatorChatId,
+      ),
       cliVersion: installedVersion?.call(chat.agentKind),
     );
     final HcTerminal terminal;
@@ -6542,14 +6666,85 @@ final class AgentService {
       ? taughtSkills?.textFor(quiet: coordinatorChatId == null)
       : null;
 
+  /// Writes the rules chat [chatId]'s agent of [kind] reads in its own
+  /// folder of [rulesFolders] (S337; AgentProgram.rulesFiles): its role's
+  /// [body], where it has one, then Ruddr's skills, the quiet skill's too
+  /// for a chat's own agent, whose [coordinatorChatId] is null. The folder
+  /// is written whole, so what an agent changed in it is gone. One chat's
+  /// writes go one at a time, in the order they came. Returns the folder;
+  /// null for an agent that reads none, a server that keeps no such
+  /// folders, or a folder that couldn't be written, which is logged: its
+  /// launch goes without it.
+  Future<String?> _writeRules(
+    int chatId,
+    AgentKind kind, {
+    required String? body,
+    required int? coordinatorChatId,
+  }) {
+    final folders = rulesFolders;
+    final files = programOf(kind)?.rulesFiles(
+      rulesOf(
+        body: body,
+        skills: _taughtSkills?.textFor(quiet: coordinatorChatId == null),
+      ),
+    );
+    if (folders == null || files == null) return Future.value();
+    final folder = '$folders/$chatId';
+    final written = (_rulesWrites[chatId] ?? Future<Object?>.value())
+        .then((_) => writeWhole(folder, files))
+        .then<String?>(
+          (_) => folder,
+          onError: (Object error) {
+            _log('could not write chat $chatId\'s rules: $error');
+            return null;
+          },
+        );
+    _rulesWrites[chatId] = written;
+    return written;
+  }
+
+  /// Each chat's latest write of its rules ([_writeRules]).
+  final _rulesWrites = <int, Future<Object?>>{};
+
+  /// Writes again the rules of each chat whose agent runs ([_writeRules]),
+  /// its role's body as its row keeps it and the skills as they are now:
+  /// as the skills are set ([taughtSkills]), and as the server finds its
+  /// agents at its start, before its state is whole ([ready]), as what it
+  /// read may have changed while it was away (S337).
+  Future<void> _writeLiveRules() => Future.wait([
+    for (final MapEntry(key: chatId, value: chat) in _chats.entries)
+      if (_liveAgentOf(chatId) != null)
+        _writeRules(
+          chatId,
+          chat.agentKind,
+          body: chat.roleBody,
+          coordinatorChatId: chat.coordinatorChatId,
+        ),
+  ]);
+
+  /// Removes deleted chat [chatId]'s folder of rules ([_writeRules]), once
+  /// a write under way lands.
+  Future<void> _dropRules(int chatId) async {
+    final folders = rulesFolders;
+    if (folders == null) return;
+    await _rulesWrites.remove(chatId);
+    try {
+      final folder = Directory('$folders/$chatId');
+      if (folder.existsSync()) await folder.delete(recursive: true);
+    } on FileSystemException catch (error) {
+      _log("could not remove chat $chatId's rules: $error");
+    }
+  }
+
   /// What [chat]'s session is typed when it lacks it, and the hash its chat
   /// keeps once it went in ([_asText]): an agent's that takes Ruddr's
   /// skills as text, as Codex's, those skills ([skillsNote], S45); one's
   /// that takes its role as text, its role's body ([roleNote];
   /// other-agents/p8 B), which goes again once its session is summarized
-  /// ([_summarizedSince]), with its skills, for one that takes both, as
-  /// Antigravity's (S259); none for any other agent, or a chat that has
-  /// neither.
+  /// ([_summarizedSince]), as Antigravity's did (S259) until its folder of
+  /// rules (S337); its role's and skills' blocks in one message for one
+  /// whose launch gives it both, its changes typed (roleChangesAsText), as
+  /// Grok's (S317); none for any other agent, or a chat that has neither.
   ({String note, String hash})? _typedOf(Chat chat) => _asText(
     chat.agentKind,
     body: chat.roleBody,
@@ -6597,9 +6792,9 @@ final class AgentService {
   /// ahead of what else is held for it (other-agents/p8 B), and the hash
   /// its chat keeps from its start: for an agent that takes its role as
   /// text, whose launch takes no instructions, what it's typed ([_asText])
-  /// of its role, [body], and of the [skills] it takes as text, as
-  /// Antigravity's (S259); null for any other agent, as Codex's, whose
-  /// launch gives it its skills, or one given neither.
+  /// of its role, [body], and of the [skills] it takes as text; null for
+  /// any other agent, as Codex's, whose launch gives it its skills, or
+  /// Antigravity's, whose rules' folder does (S337), or one given neither.
   ({String note, String hash})? _heldAtStart(
     AgentKind kind, {
     required String? body,
@@ -6676,34 +6871,6 @@ final class AgentService {
     if (at == null) return null;
     final answered = int.tryParse(labels[LaunchRecipe.roleAfterLabel] ?? '');
     return answered != null && answered >= at ? null : summarized;
-  }
-
-  /// Labels chat [chatId]'s live agent summarized at [at], the time of its
-  /// transcript's compaction line, for an agent that takes its role as text,
-  /// as Antigravity's, which runs no hook that tells it (S259): its role
-  /// goes again ([_summarizedSince]). A line no newer than the label its
-  /// terminal holds leaves it, so a line read again labels nothing.
-  Future<void> summarizedAt(int chatId, DateTime at) async {
-    final chat = _chats[chatId];
-    final program = chat == null ? null : programOf(chat.agentKind);
-    if (program == null || !program.takesRoleAsText) return;
-    final view = _liveAgentOf(chatId);
-    if (view == null) return;
-    final ms = at.millisecondsSinceEpoch;
-    final labels = gateway.terminals[view.id]?.labels ?? const {};
-    final labelled = int.tryParse(
-      labels[LaunchRecipe.summarizedLabel] ?? '',
-    );
-    if (labelled != null && labelled >= ms) return;
-    try {
-      await _hc(
-        () => gateway.label(view.id, {
-          LaunchRecipe.summarizedLabel: '$ms',
-        }),
-      );
-    } on Object catch (error) {
-      _log('could not label chat $chatId\'s summary: $error');
-    }
   }
 
   /// Types into [chatId]'s agent what its session lacks ([_typedOf]):
@@ -7494,6 +7661,7 @@ final class AgentService {
       } on FileSystemException catch (error) {
         _log("could not remove chat ${chat.id}'s images: $error");
       }
+      await _dropRules(chat.id!);
       _log('forgot chat ${chat.id}');
       _typeWaitingOn(chat.id!);
       if (!_chatChanges.isClosed) {
@@ -9393,6 +9561,14 @@ final class AgentService {
       skillsText: skills,
       leftOut: leaving.leftOut,
       hooksSettings: leaving.hooksSettings,
+      // Its rules as its role's file holds it now, for an agent that reads
+      // them in its folder (S337).
+      rulesFolder: await _writeRules(
+        chatId,
+        chat.agentKind,
+        body: body,
+        coordinatorChatId: chat.coordinatorChatId,
+      ),
       cliVersion: installedVersion?.call(chat.agentKind),
     );
     // Where its session's transcript ends before its agent writes a line:
@@ -9405,9 +9581,9 @@ final class AgentService {
           ? 'starting chat $chatId fresh'
           : 'resuming chat $chatId\'s session $session',
     );
-    // Started fresh, an Antigravity session is given its role and its
-    // skills as its first message, ahead of all its line holds
-    // (other-agents/p8 B, S259).
+    // Started fresh, a session of an agent that takes its role as text is
+    // given it as its first message, ahead of all its line holds
+    // (other-agents/p8 B); an Antigravity one's are in its rules (S337).
     final held = fresh
         ? _heldAtStart(chat.agentKind, body: body, skills: skills)
         : null;
@@ -9765,8 +9941,9 @@ final class AgentService {
     ),
   };
 
-  /// Deletes [chat]'s row, a chat that never came in, and its images with
-  /// it: a chat's images stay while it does (S72).
+  /// Deletes [chat]'s row, a chat that never came in, and its images and
+  /// its folder of rules with it: a chat's images stay while it does (S72),
+  /// and so do its rules (S337).
   Future<void> _deleteChat(Chat chat) async {
     await withSession((db) => Chat.db.deleteRow(db, chat));
     try {
@@ -9774,6 +9951,7 @@ final class AgentService {
     } on FileSystemException catch (error) {
       _log("could not remove chat ${chat.id}'s images: $error");
     }
+    await _dropRules(chat.id!);
   }
 
   /// Your @ before a team name: `@reviewer`, `@coordinator`.
@@ -10056,10 +10234,14 @@ final class AgentService {
           }),
         );
         // The first makes the server's state whole once the pauses it made
-        // kept their choices too.
+        // kept their choices too, and its running agents' rules are
+        // written as it reads them now (S337).
         if (!_ready.isCompleted) {
           unawaited(
-            recovering.then((_) => _choiceReads.idle).whenComplete(_whole),
+            recovering
+                .then((_) => _choiceReads.idle)
+                .whenComplete(_writeLiveRules)
+                .whenComplete(_whole),
           );
         }
         _fleet.add(_snapshot());

@@ -75,6 +75,7 @@ final class GrokProgram extends AgentProgram {
       :skillsText,
       leftOut: _,
       hooksSettings: _,
+      rulesFolder: _,
     ) = asked;
     final rules = [?instructions, ?skillsText].join('\n\n');
     final names = session == null || picked;
