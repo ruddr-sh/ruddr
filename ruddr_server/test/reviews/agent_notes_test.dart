@@ -336,6 +336,20 @@ void main() {
             );
           },
         );
+
+        test(
+          'when you resolve n1 from its card and the server starts again, '
+          'then the page\'s device gets n1 as read.',
+          () async {
+            await pull.world.pages.resolveYours(pull.pageId, 'n1');
+            await pull.world.restart();
+            final snapshot = (await pull.world.pageViewing(
+              pull.pageId,
+            )).first;
+
+            expect(snapshot.unread, isEmpty);
+          },
+        );
       },
     );
 

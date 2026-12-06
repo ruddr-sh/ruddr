@@ -53,9 +53,11 @@ void main() {
         late String first;
         late String second;
         late List<PageEvent> events;
+        late DateTime clock;
+        late Teammate coordinator;
 
         setUp(() async {
-          var clock = DateTime.utc(2026, 11, 15, 10);
+          clock = DateTime.utc(2026, 11, 15, 10);
           world = await DecisionWorld.start(
             sessionBuilder,
             typesNotes: true,
@@ -69,7 +71,7 @@ void main() {
             at: '2026-11-15T09:00:00Z',
             files: {'lib/picker.dart': numberedLines(3)},
           );
-          final coordinator = await world.coordinatorInRepository(repository);
+          coordinator = await world.coordinatorInRepository(repository);
           pageId = (await world.reviews.openForChat(coordinator.chatId)).id!;
           await world.reviewViewing(pageId);
           first = (await world.pages.note(
@@ -147,6 +149,60 @@ void main() {
             );
 
             expect(waitsOf(events, pageId), (null, null));
+          },
+        );
+
+        test(
+          'when you resolve both notes without reading their answers, '
+          'then its page waits on you for nothing.',
+          () async {
+            await world.pages.resolveYours(pageId, first);
+            await world.pages.resolveYours(pageId, second);
+            await until(
+              () => latestOf(events, pageId)?.waits != WorkWaits.answer,
+              within: const Duration(seconds: 30),
+            );
+
+            expect(waitsOf(events, pageId), (null, null));
+          },
+        );
+
+        test(
+          'when you resolve both notes without reading their answers and the server starts again, '
+          "then the app's first row of its page waits on you for nothing.",
+          () async {
+            await world.pages.resolveYours(pageId, first);
+            await world.pages.resolveYours(pageId, second);
+            await world.restart();
+            final again = await followingPages(world);
+
+            expect(waitsOf(again, pageId), (null, null));
+          },
+        );
+
+        test(
+          'when you resolve both notes without reading their answers and its agent answers the first again at 10:15, '
+          'then its page waits on you for that answer, since 10:15.',
+          () async {
+            await world.pages.resolveYours(pageId, first);
+            await world.pages.resolveYours(pageId, second);
+            clock = DateTime.utc(2026, 11, 15, 10, 15);
+            await world.pages.reply(
+              coordinator.token,
+              'review-picker/$first',
+              'It still holds the choice.',
+            );
+            await until(
+              () =>
+                  latestOf(events, pageId)?.waitsSince?.toUtc() ==
+                  DateTime.utc(2026, 11, 15, 10, 15),
+              within: const Duration(seconds: 30),
+            );
+
+            expect(
+              waitsOf(events, pageId),
+              (WorkWaits.answer, DateTime.utc(2026, 11, 15, 10, 15)),
+            );
           },
         );
 

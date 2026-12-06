@@ -38,6 +38,20 @@ PageEntry replyIn(String note, String id) => PageEntry(
 PageEntry resolveOf(String note, {required int upTo}) =>
     PageEntry(kind: PageEntryKind.resolve, at: _at, note: note, upTo: upTo);
 
+/// Your resolve of note [note], from its card's head, closing your words
+/// up to [upTo].
+PageEntry yourResolveOf(String note, {required int upTo}) => PageEntry(
+  kind: PageEntryKind.resolve,
+  at: _at,
+  note: note,
+  upTo: upTo,
+  byYou: true,
+);
+
+/// Its agent's own note [id] (S333), its thread's start.
+PageEntry agentNoteOf(String id) =>
+    PageEntry(kind: PageEntryKind.agentNote, at: _at, id: id);
+
 /// Version [version]'s entry, answering [answers], its agent given your
 /// words up to [upTo].
 PageEntry versionOf(int version, List<String> answers, {required int upTo}) =>
@@ -244,5 +258,51 @@ void main() {
     );
 
     expect(view.gained(readOf('n1', upTo: 2)).unread, {'n1'});
+  });
+
+  test("Given a view of your note with its agent's reply unread, "
+      'when your resolve of the note comes, '
+      'then the mark is cleared.', () {
+    final view = viewOf([noteOf('n1'), replyIn('n1', 'n2')], unread: {'n1'});
+
+    expect(view.gained(yourResolveOf('n1', upTo: 1)).unread, isEmpty);
+  });
+
+  test("Given a view of your note with its agent's reply unread, "
+      "when its agent's resolve of the note comes, "
+      'then the mark stays.', () {
+    final view = viewOf([noteOf('n1'), replyIn('n1', 'n2')], unread: {'n1'});
+
+    expect(view.gained(resolveOf('n1', upTo: 1)).unread, {'n1'});
+  });
+
+  test(
+    "Given your note marked with a reply you haven't read: its agent's reply, your resolve of the note, and its agent's reply after it, "
+    'when the notes are read, '
+    "then the reply after your resolve alone is one you haven't read.",
+    () {
+      final notes = pageNotesOf(
+        [
+          noteOf('n1'),
+          replyIn('n1', 'n2'),
+          yourResolveOf('n1', upTo: 1),
+          replyIn('n1', 'n3'),
+        ],
+        unread: {'n1'},
+      );
+
+      expect(notes.single.unreadReplies, ['n3']);
+    },
+  );
+
+  test("Given its agent's own note you haven't read, "
+      'when the notes are read with your resolve of it, '
+      "then none of its words is one you haven't read.", () {
+    final notes = pageNotesOf(
+      [agentNoteOf('n1'), yourResolveOf('n1', upTo: 0)],
+      unread: {'n1'},
+    );
+
+    expect(notes.single.unreadReplies, isEmpty);
   });
 }

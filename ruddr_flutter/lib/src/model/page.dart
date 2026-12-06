@@ -621,7 +621,8 @@ class AgentPageView {
   /// It with [entry], the next of its thread, as the server streams it: a
   /// reply marks its note as one with a reply you haven't read, as its
   /// agent's own note marks itself (S333), and a read of yours that reaches
-  /// the note's latest reply clears the mark. Your
+  /// the note's latest reply clears the mark, as your resolve of the note
+  /// does, read as far as its agent's words before it (L338). Your
   /// delete takes the note or write it deletes out of the thread, a note's
   /// writes with it, and is kept no more than a send is (S81). Your edit
   /// puts its words and images in the note's or the write's place, and
@@ -638,6 +639,9 @@ class AgentPageView {
         thread.add(entry);
       case PageEntry(kind: PageEntryKind.read, :final note?)
           when (entry.upTo ?? 0) >= _latestReplyIn(note):
+        unread.remove(note);
+        thread.add(entry);
+      case PageEntry(kind: PageEntryKind.resolve, byYou: true, :final note?):
         unread.remove(note);
         thread.add(entry);
       case PageEntry(kind: PageEntryKind.delete, :final deletes?):
@@ -883,9 +887,20 @@ List<PageNote> pageNotesOf(
           if (!firsts.containsKey(id)) continue;
           close(id, entry, entry.version ?? 0);
         }
+      // Your resolve reads its note as far as its agent's words before it,
+      // its replies or its own note (L338), as the server counts it.
       case PageEntryKind.resolve:
         final id = entry.note;
         if (id == null || !firsts.containsKey(id)) continue;
+        if (entry.byYou) {
+          for (final said in threads[id]!) {
+            if (said.kind != PageEntryKind.reply &&
+                said.kind != PageEntryKind.agentNote) {
+              continue;
+            }
+            readUpTo[id] = math.max(readUpTo[id] ?? 0, entryNumberOf(said.id));
+          }
+        }
         close(id, entry, 0);
       // A PR's review's drafts for GitHub (S258) join their note's thread,
       // as its replies do: none closes or opens it.

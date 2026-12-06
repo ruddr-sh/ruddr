@@ -173,6 +173,41 @@ void main() {
           );
 
           test(
+            'when you resolve n1 without reading its reply, '
+            'then the app\'s snapshot marks no note.',
+            () async {
+              await world.pages.resolveYours(pageId, 'n1');
+
+              final snapshot = (await world.pageViewing(pageId)).first;
+              expect(snapshot.unread, isEmpty);
+            },
+          );
+
+          test(
+            'when you resolve n1 without reading its reply and the server starts again, '
+            'then the app\'s snapshot marks no note.',
+            () async {
+              await world.pages.resolveYours(pageId, 'n1');
+              await world.restart();
+
+              final snapshot = (await world.pageViewing(pageId)).first;
+              expect(snapshot.unread, isEmpty);
+            },
+          );
+
+          test(
+            'when you resolve n1 without reading its reply and its agent replies "Also." in n1\'s thread, '
+            'then the app\'s snapshot marks n1 again.',
+            () async {
+              await world.pages.resolveYours(pageId, 'n1');
+              await world.pages.reply(coordinator.token, 'design/n1', 'Also.');
+
+              final snapshot = (await world.pageViewing(pageId)).first;
+              expect(snapshot.unread, ['n1']);
+            },
+          );
+
+          test(
             'when the app reads n9, '
             'then it is refused, as no note of the page\'s.',
             () async {
