@@ -21,6 +21,9 @@ namespace flutter_inappwebview_plugin
     bool isInspectable = true;
     bool disableContextMenu = false;
     bool incognito = false;
+    // Ruddr (L352): WebView2's own error page, off as the app asks, so a
+    // load that fails leaves the view blank for the app's page to draw on.
+    bool disableDefaultErrorPage = false;
 
     InAppWebViewSettings();
     InAppWebViewSettings(const flutter::EncodableMap& encodableMap);

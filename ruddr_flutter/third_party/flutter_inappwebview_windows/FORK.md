@@ -3,7 +3,8 @@
 The Windows part of flutter_inappwebview 0.6.0, as pub.dev has it, under its
 LICENSE (Apache 2.0), pinned in the app with `dependency_overrides`. Every
 change is marked `Ruddr (L45)`, `Ruddr (L65)`, `Ruddr (L74)`, `Ruddr (L76)`,
-`Ruddr (L177)`, `Ruddr (L246)` or `Ruddr (A209)` where it is.
+`Ruddr (L177)`, `Ruddr (L246)`, `Ruddr (L352)` or `Ruddr (A209)` where it
+is.
 The example, the Dart tests, the README and the changelog are left out, and
 line endings are LF. Everything else is 0.6.0's.
 
@@ -135,3 +136,15 @@ path, found the ninth cause.
    press and release now carry Shift as Windows reads it held then
    (`GetAsyncKeyState`). Ctrl is still left out, so a Ctrl+click still
    follows its link in place.
+
+Then the owner found that reloading a site that can't be reached showed Edge's
+own error page a moment before the app's (L352): WebView2 draws its error page,
+then tells the plugin the load failed, and the app's page shows on that news.
+
+10. **A load that fails leaves the view blank.** 0.6.0 never read the
+    plugin's `disableDefaultErrorPage`, which only Android's part honoured.
+    It now sets WebView2's `IsBuiltInErrorPageEnabled` from it as the view
+    is made, before its first navigation, and again as the app changes it,
+    and reads it back with the view's real settings. The app asks for no
+    error page of WebView2's own, so the failure paints nothing, and the
+    app's page draws over the view on the same failure event as before.

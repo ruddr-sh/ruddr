@@ -25,6 +25,8 @@ namespace flutter_inappwebview_plugin
     isInspectable = get_fl_map_value(encodableMap, "isInspectable", isInspectable);
     disableContextMenu = get_fl_map_value(encodableMap, "disableContextMenu", disableContextMenu);
     incognito = get_fl_map_value(encodableMap, "incognito", incognito);
+    // Ruddr (L352)
+    disableDefaultErrorPage = get_fl_map_value(encodableMap, "disableDefaultErrorPage", disableDefaultErrorPage);
   }
 
   flutter::EncodableMap InAppWebViewSettings::toEncodableMap() const
@@ -41,6 +43,8 @@ namespace flutter_inappwebview_plugin
       {"isInspectable", isInspectable},
       {"disableContextMenu", disableContextMenu},
       {"incognito", incognito},
+      // Ruddr (L352)
+      {"disableDefaultErrorPage", disableDefaultErrorPage},
     };
   }
 
@@ -66,6 +70,11 @@ namespace flutter_inappwebview_plugin
         BOOL areDefaultContextMenusEnabled;
         if (SUCCEEDED(settings->get_AreDefaultContextMenusEnabled(&areDefaultContextMenusEnabled))) {
           settingsMap["disableContextMenu"] = !(bool)areDefaultContextMenusEnabled;
+        }
+        // Ruddr (L352)
+        BOOL isBuiltInErrorPageEnabled;
+        if (SUCCEEDED(settings->get_IsBuiltInErrorPageEnabled(&isBuiltInErrorPageEnabled))) {
+          settingsMap["disableDefaultErrorPage"] = !(bool)isBuiltInErrorPageEnabled;
         }
 
         wil::com_ptr<ICoreWebView2Settings2> settings2;

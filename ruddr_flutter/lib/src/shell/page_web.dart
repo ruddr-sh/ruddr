@@ -2157,6 +2157,12 @@ class _WebViewState extends State<_WebView> {
         // most of its frames over budget (A178). Elsewhere it's the
         // plugin's default, which only Android reads.
         useHybridComposition: !_onAndroid,
+        // A load that fails paints no error page of WebView2's own before
+        // the app's draws over the view, on the failure's news (L352;
+        // loading.md, *Out of reach*). A Mac's view draws none. Android's
+        // plugin would load a blank page after the failure instead, so the
+        // phone keeps its own.
+        disableDefaultErrorPage: !_onAndroid,
       ),
       onWebViewCreated: (controller) =>
           widget.onCreated(controller as PlatformInAppWebViewController),

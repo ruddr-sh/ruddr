@@ -14,9 +14,11 @@ import '../support/webview.dart';
 // desktop's width zoomed out to fit, with pinch zoom kept; and drawn into
 // a texture in the app's frames, never by hybrid composition, which only
 // Android reads, so that WebView2 and a Mac's view are made as before
-// (A178). It shows what its page draws once its platform says so: Android
-// by its visual state callback, a Mac by WebKit's snapshot after its
-// screen updates (L260).
+// (A178). A load that fails paints no error page of WebView2's own before
+// the app's, while Android keeps its own, its plugin's other way loading a
+// blank page after the failure (L352). It shows what its page draws once
+// its platform says so: Android by its visual state callback, a Mac by
+// WebKit's snapshot after its screen updates (L260).
 
 void main() {
   group("Given a page's view on Android's web view, as big as the phone's "
@@ -69,7 +71,35 @@ void main() {
         );
       },
     );
+
+    testWidgets('when it is made, '
+        "then it keeps Android's own error page for a load that fails.", (
+      tester,
+    ) async {
+      final view = AndroidWebViewCreation()..answer(tester);
+
+      await showPageView(tester, size: phoneDrawing, zoom: 1);
+
+      expect(view.settings['disableDefaultErrorPage'], false);
+    });
   });
+
+  testWidgets(
+    "Given a page's view on WebView2, "
+    'when it is made, '
+    "then it asks for no error page of WebView2's own for a load that fails.",
+    (tester) async {
+      final channels = WebViewChannels(wheelLines: 3)..answer(tester);
+
+      await showPageView(tester, size: const Size(800, 600), zoom: 1);
+
+      expect(
+        (channels.made.single['initialSettings']!
+            as Map)['disableDefaultErrorPage'],
+        true,
+      );
+    },
+  );
 
   testWidgets("Given a page's view on WebView2, "
       'when it is made, '

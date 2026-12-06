@@ -198,6 +198,10 @@ namespace flutter_inappwebview_plugin
       webView2Settings->put_IsZoomControlEnabled(settings->supportZoom);
       webView2Settings->put_AreDevToolsEnabled(settings->isInspectable);
       webView2Settings->put_AreDefaultContextMenusEnabled(!settings->disableContextMenu);
+      // Ruddr (L352): set before the view's first navigation, so that no
+      // load that fails, its first included, paints WebView2's own error
+      // page before the app's draws over the view.
+      webView2Settings->put_IsBuiltInErrorPageEnabled(!settings->disableDefaultErrorPage);
 
       wil::com_ptr<ICoreWebView2Settings2> webView2Settings2;
       if (succeededOrLog(webView2Settings->QueryInterface(IID_PPV_ARGS(&webView2Settings2)))) {
@@ -1430,6 +1434,11 @@ namespace flutter_inappwebview_plugin
 
       if (fl_map_contains_not_null(newSettingsMap, "disableContextMenu") && settings->disableContextMenu != newSettings->disableContextMenu) {
         webView2Settings->put_AreDefaultContextMenusEnabled(!newSettings->disableContextMenu);
+      }
+
+      // Ruddr (L352)
+      if (fl_map_contains_not_null(newSettingsMap, "disableDefaultErrorPage") && settings->disableDefaultErrorPage != newSettings->disableDefaultErrorPage) {
+        webView2Settings->put_IsBuiltInErrorPageEnabled(!newSettings->disableDefaultErrorPage);
       }
 
       wil::com_ptr<ICoreWebView2Settings2> webView2Settings2;
