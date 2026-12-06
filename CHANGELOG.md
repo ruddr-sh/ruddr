@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.214.2
+<!-- at 1a8cd748 -->
+
+- perf: Shows each chat's history after a start as soon as its own state is read, no longer behind a write of the state or another chat's state, which held most chats about 10 s. <!-- 20261206095707-S349.md -->
+
 ## 0.214.1
 <!-- at bbcca7b3 -->
 
