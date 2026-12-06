@@ -51,6 +51,20 @@ class GlideColumn extends StatefulWidget {
   State<GlideColumn> createState() => _GlideColumnState();
 }
 
+/// A child of a [GlideColumn] that keeps the room over it itself, in place
+/// of the column's gap, so that the room folds with what it holds: as a run
+/// does into the live line under it while its lines arrive (chat.md,
+/// *Thinking*, 7), as the chat's thread draws it. It stands where the gap
+/// would have put it, its own room over it.
+class OwnRoom extends StatelessWidget {
+  const OwnRoom({required super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
 /// A child of a [GlideColumn] that stands in a line beside the tiles before
 /// it, as a gallery's pictures do (pages.md; motion.md, *Lists*): [columns]
 /// a line, [across] apart, a line as tall as its tallest and lines [down]
@@ -189,7 +203,9 @@ class _GlideColumnState extends State<GlideColumn>
                 // RestsOnFoot.
                 alignment: RestsOnFoot.alignmentOf(context),
                 child: Padding(
-                  padding: EdgeInsets.only(top: widget.gap),
+                  padding: EdgeInsets.only(
+                    top: item.child is OwnRoom ? 0 : widget.gap,
+                  ),
                   child: widget.keeps == null
                       ? item.child
                       : OutOfSight(

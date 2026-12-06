@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'chat_thread.dart';
 import 'machine.dart' show UsageWindowKind;
 import 'project.dart';
+import 'thread.dart' show LiveStep, entriesOf;
 
 /// A chat's id: the server's chat row (SPEC §6).
 extension type const ChatId(int value) {}
@@ -731,6 +732,7 @@ class Chat {
     this.word,
     this.status,
     this.since,
+    this.step,
     this.attention,
     this.stopForward,
     this.coordinator,
@@ -892,6 +894,13 @@ class Chat {
 
   /// When the agent's status word last changed.
   final DateTime? since;
+
+  /// What names its live line while its agent works on a turn, as the
+  /// server's one machine decides it (S336; chat.md, *One machine decides
+  /// it*, 3); null while it doesn't, and from a server that sends none or
+  /// one of a kind the app doesn't know, whose line reads the thread
+  /// ([entriesOf]).
+  final LiveStep? step;
 
   /// What the agent's screen shows while it needs you for something no
   /// Allow? answers, such as a stop (SPEC §8.3).
@@ -1237,8 +1246,8 @@ class Chat {
   /// This chat with what [state], [approvals], [latest], [latestAt],
   /// [running], [command], [stop], [word], [status], [since], its context,
   /// its compaction, its terminal, its pause or its stop's forward says
-  /// changed: [compactsAt], [agentId], [pausedAt], [compactingSince] and
-  /// [stopForward] take null, as an agent that pauses, resumes or ends a
+  /// changed: [step], [compactsAt], [agentId], [pausedAt], [compactingSince]
+  /// and [stopForward] take null, as an agent that pauses, resumes or ends a
   /// compaction has them, and a stop that ends; so do [pick], [newsThread],
   /// [subscriptionPick] and [pinnedAt] when given null, as a move and an
   /// unpin leave them. [palette] draws it in its project's
@@ -1262,6 +1271,7 @@ class Chat {
     String? word,
     String? status,
     DateTime? since,
+    Object? step = _same,
     AgentContext? context,
     DateTime? turnEndedAt,
     DateTime? cacheWarmUntil,
@@ -1321,6 +1331,7 @@ class Chat {
     word: word ?? this.word,
     status: status ?? this.status,
     since: since ?? this.since,
+    step: identical(step, _same) ? this.step : step as LiveStep?,
     attention: attention,
     stopForward: identical(stopForward, _same)
         ? this.stopForward

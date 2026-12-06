@@ -41,7 +41,8 @@ import 'list_groups.dart';
 import 'margin.dart';
 import 'mentions.dart';
 import 'thread_state.dart';
-import 'thread_view.dart' show ThreadNote;
+import 'live_line.dart' show LiveLine;
+import 'thread_view.dart' show ThreadNote, pressStopKey;
 import 'chat_name.dart' show NameInPlace, foldedName;
 import 'warm_chat.dart' show WarmScope;
 import 'time.dart';
@@ -1205,26 +1206,8 @@ class ThreadCard extends HookConsumerWidget {
     final panel = ref.read(sidePanelProvider.notifier);
     final whole = look == ThreadCardLook.whole;
     // Its messages come while it stands at its line, so that resting on it
-    // shows them at once; it is read once it shows whole with its agent's
-    // words up to its latest, never before you could see them.
-    final drawn = ref.watch(
-      chatThreadItemsProvider((
-        chat,
-        thread.id,
-      )).select((items) => drawsLatest(thread, items)),
-    );
-    final read = whole && drawn && thread.unread;
-    useEffect(() {
-      if (read) {
-        unawaited(
-          ref
-              .read(backendProvider)
-              .readThread(thread.id)
-              .then<void>((_) {}, onError: (_) {}),
-        );
-      }
-      return null;
-    }, [read]);
+    // shows them at once; its body reads it once it shows them whole.
+    ref.listen(chatThreadItemsProvider((chat, thread.id)), (_, _) {});
     final inPanel = onFocus == null;
     void focus() {
       if (focused) return;
@@ -1382,7 +1365,8 @@ Future<void> resolveThread(
 /// An open or whole card's thread (`.tc` open and `.tc.focus`), as the
 /// one card draws it ([ThreadCardBody]): [head], then its messages, a dot
 /// before each reply you hadn't read as it showed whole, the first and the
-/// last with N more between unless [whole], a band saying who resolved it
+/// last with N more between unless [whole], under them the line of a turn
+/// its agent runs in it ([LiveLine]), a band saying who resolved it
 /// once resolved, the box while [boxed], and [foot] under it. While they're
 /// on their way, its agent's face heads them, and they rise in under it as
 /// it leaves ([useThreadFace]).
@@ -1412,16 +1396,46 @@ class _CardBody extends HookConsumerWidget {
       shows: whole,
       unread: unreadRepliesOf(thread, items),
     );
-    final notes = useThreadNotes(ref, chat, thread, unread: marks);
+    final away = useState(false);
+    final (:notes, :live, :held, :seesLatest) = useThreadNotes(
+      ref,
+      chat,
+      thread,
+      unread: marks,
+      away: away.value,
+      gap: ThreadCardBody.gap,
+    );
     // A card has no middle: its agent's face stands at its top while its
     // messages come, with none of them drawn yet too (design page 57, 3).
-    final face = useThreadFace(ref, chat, thread.id, notes, middle: false);
+    // What stands under them while its agent works comes in under it too,
+    // but the line, which isn't history, as in the chat's view.
+    final face = useThreadFace(ref, chat, thread.id, [
+      ...notes,
+      ...live,
+    ], middle: false);
+    // It is read once it shows whole with its agent's words up to its
+    // latest drawn, never before you could see them, nor while they wait
+    // below what you read.
+    final read = whole && seesLatest && thread.unread;
+    useEffect(() {
+      if (read) {
+        unawaited(
+          ref
+              .read(backendProvider)
+              .readThread(thread.id)
+              .then<void>((_) {}, onError: (_) {}),
+        );
+      }
+      return null;
+    }, [read]);
     return ThreadCardBody(
       head: head,
       above: face.top,
       over: face.leaving,
       entries: risenIn(notes, face),
-      calls: arrivedCalls(items),
+      live: risenIn(live, face),
+      onAway: (stands) => away.value = stands,
+      calls: {...arrivedCalls(items), ...held},
       whole: whole,
       onMore: onMore,
       band: thread.open
@@ -1525,19 +1539,41 @@ bool drawsLatest(ChatThread thread, Thread items) {
 /// draw them: the chat's own in a page note's look ([ThreadNote]), yours
 /// as you wrote them, its agent's led by its face, its name and when, and
 /// what its turns ran folded as the chat folds a run ([InfoRun]), each
-/// known by its first item, as it was first drawn. Reads the thread's
-/// pages back to its start, the message it started from. Its first message
-/// doesn't show while its words are its title as it stands ([titleOf]),
-/// their runs of whitespace one space (threads.md, *A title that holds its
-/// first message whole stands alone*; L165): retitled, it opens in under
-/// it, and titled by it again, it folds away. A dot leads each reply
-/// [unread] names, one you hadn't read as it showed whole
-/// ([useUnreadMarks]).
-List<Widget> useThreadNotes(
+/// known by its first item, as it was first drawn, a run keeping the room
+/// over it, [gap], itself ([OwnRoom]). Reads the thread's pages back to its
+/// start, the message it started from. Its first message doesn't show
+/// while its words are its title as it stands ([titleOf]), their runs of
+/// whitespace one space (threads.md, *A title that holds its first message
+/// whole stands alone*; L165): retitled, it opens in under it, and titled
+/// by it again, it folds away. A dot leads each reply [unread] names, one
+/// you hadn't read as it showed whole ([useUnreadMarks]).
+///
+/// While its agent works on a turn run in it, what stands under them is
+/// [live], as the chat's view draws its own foot (S336; chat.md, *One
+/// machine decides it*, 6): the run its agent's lines arrive in, folded
+/// into the line, which a click on the line opens or folds back
+/// (*Thinking*, 7); the line of what it does now ([LiveLine]); and your
+/// messages waiting under it for its next step (*Thinking*, 3). Never among
+/// its [notes], so that a card folding them shows its latest reply with the
+/// line under it (the coordinator, A227).
+///
+/// While its view stands [away] from its foot, it draws the thread as it
+/// stood when you left the foot, by the chat's rules (threads.md, *One
+/// core*): what arrived since waits below, [held], by the ids its items
+/// arrived as, and opens in once you're back there. Its line stands as it
+/// stood there too, saying what the agent does now, and folds or opens only
+/// once you're back (chat.md, *Its next step*, 7). What waits is unseen
+/// until it's drawn (the coordinator, A227): it lights To the latest's
+/// dot, whatever its kind, and only what's drawn reads the thread,
+/// [seesLatest] once it holds its agent's latest words ([drawsLatest]).
+({List<Widget> notes, List<Widget> live, Set<String> held, bool seesLatest})
+useThreadNotes(
   WidgetRef ref,
   ChatId chat,
   ChatThread titled, {
   Set<String> unread = const {},
+  bool away = false,
+  double gap = 0,
 }) {
   final thread = titled.id;
   final of = (chat, thread);
@@ -1570,31 +1606,119 @@ List<Widget> useThreadNotes(
     }
     return soonest;
   });
-  final entries = entriesOf(items.items, fromStart: items.atStart);
-  final hidden = items.atStart && _isTitle(entries.firstOrNull, title);
-  return [
-    for (final entry in hidden ? entries.skip(1) : entries)
-      if (entry.items.firstOrNull case final first?)
-        switch (entry) {
-          final Bubble bubble => ThreadNote(
-            key: ValueKey(items.fromQueue[first.id] ?? first.id),
-            chat: chat,
-            thread: thread,
-            bubble: bubble,
-            face: row,
-            now: now,
-            arrivals: items.arrived,
-            drawnAs: items.fromQueue,
-            unread: bubble.blocks.any((block) => unread.contains(block.id)),
-          ),
-          final Run run when row != null => InfoRun(
-            key: ValueKey(first.id),
+  // A turn run in this thread draws its line here, under its latest
+  // message, as the chat's view draws its own, from the step the server
+  // decides, through the same line (S336; chat.md, *One machine decides
+  // it*, 6): while its agent works on that turn, nothing underway. Away
+  // from the foot, it stands as it stood there, and says what the agent
+  // does now: nothing once that turn is over.
+  final step = row?.step;
+  final turn =
+      row != null &&
+      row.atWork &&
+      row.underway == null &&
+      step != null &&
+      step.thread == thread;
+  final working = useRef(turn);
+  if (!away) working.value = turn;
+  final liveClicks = useValueNotifier(0);
+  // While you read up, it draws the thread as it stood when you left the
+  // foot, as the chat's view does: what arrived since waits below, marked
+  // by To the latest's dot, and opens in once you're back there, the view
+  // following it (threads.md, *One core*; the coordinator, A227).
+  final shownArrivals = useMemoized(() => <String>{}, [chat, thread]);
+  if (!away) shownArrivals.addAll(items.arrived);
+  // What waits, by the ids its items arrived as, and what's drawn.
+  final held = <String>{};
+  final drawn = <ThreadItem>[];
+  for (final item in items.items) {
+    final arrivedAs = items.fromQueue[item.id] ?? item.id;
+    if (items.arrived.contains(arrivedAs) &&
+        !shownArrivals.contains(arrivedAs)) {
+      held.add(arrivedAs);
+    } else {
+      drawn.add(item);
+    }
+  }
+  final entries = entriesOf(
+    drawn,
+    fromStart: items.atStart,
+    working: working.value,
+    atWork: turn,
+    latest: items.items,
+    step: step,
+    sideThread: thread,
+  );
+  final shown = items.atStart && _isTitle(entries.firstOrNull, title)
+      ? entries.skip(1).toList()
+      : entries;
+  final nowAt = shown.indexWhere((entry) => entry is NowLine);
+  // The run over the line, whose lines arrive, lies folded into it, never
+  // among the entries a card folds.
+  final liveRun = working.value && nowAt > 0 && shown[nowAt - 1] is Run
+      ? nowAt - 1
+      : -1;
+  Widget? note(ThreadEntry entry, {bool live = false}) =>
+      switch ((entry, entry.items.firstOrNull)) {
+        (final Bubble bubble, final first?) => ThreadNote(
+          key: ValueKey(items.fromQueue[first.id] ?? first.id),
+          chat: chat,
+          thread: thread,
+          bubble: bubble,
+          face: row,
+          now: now,
+          arrivals: items.arrived,
+          drawnAs: items.fromQueue,
+          unread: bubble.blocks.any((block) => unread.contains(block.id)),
+        ),
+        (final Run run, final first?) when row != null => OwnRoom(
+          key: ValueKey(first.id),
+          child: InfoRun(
             run: run,
             chat: row,
+            live: live,
+            toggle: live ? liveClicks : null,
+            gap: gap,
           ),
-          _ => null,
-        },
-  ].nonNulls.toList();
+        ),
+        _ => null,
+      };
+  final above = liveRun >= 0
+      ? liveRun
+      : nowAt >= 0
+      ? nowAt
+      : shown.length;
+  final notes = [for (final entry in shown.take(above)) ?note(entry)];
+  final live = [
+    if (liveRun >= 0) ?note(shown[liveRun], live: true),
+    if (nowAt >= 0 ? shown[nowAt] : null case NowLine(
+      :final thinking,
+      :final call,
+      :final waitsOn,
+      :final words,
+    ) when row != null)
+      LiveLine(
+        key: const ValueKey(LiveLine),
+        chat: row,
+        thinking: thinking,
+        call: call,
+        waitsOn: waitsOn,
+        words: words,
+        // Its turn over or another thread's, as it stands while you read
+        // above the foot, it says nothing and stops nothing.
+        stepping: turn,
+        onTap: liveRun >= 0 ? () => liveClicks.value++ : null,
+        onStop: turn ? () => unawaited(pressStopKey(ref, chat)) : null,
+      ),
+    if (nowAt >= 0)
+      for (final entry in shown.skip(nowAt + 1)) ?note(entry),
+  ];
+  return (
+    notes: notes,
+    live: live,
+    held: held,
+    seesLatest: drawsLatest(titled, items.copyWith(items: drawn)),
+  );
 }
 
 /// Whether [entry], a thread's first, is a message of words alone that
@@ -1641,20 +1765,27 @@ HistoryFace useThreadFace(
 }
 
 /// [notes], each as it comes in under [face] ([RisesIn]): hidden while the
-/// face stands over it and rising in as it goes, or whole as it was.
+/// face stands over it and rising in as it goes, or whole as it was. One
+/// that keeps the room over it, a run ([OwnRoom]), keeps it where its
+/// column sees it, and rises within it.
 List<Widget> risenIn(List<Widget> notes, HistoryFace face) => [
   for (final note in notes)
-    RisesIn(
-      key: note.key,
-      rise:
-          switch (note.key) {
-            ValueKey<String>(:final value) => face.risesBy(value),
-            _ => null,
-          } ??
-          kAlwaysCompleteAnimation,
-      child: note,
-    ),
+    if (note case OwnRoom(:final child))
+      OwnRoom(
+        key: note.key,
+        child: RisesIn(rise: _riseOf(note, face), child: child),
+      )
+    else
+      RisesIn(key: note.key, rise: _riseOf(note, face), child: note),
 ];
+
+/// How [note] rises in under [face]: whole unless it's history on its way.
+Animation<double> _riseOf(Widget note, HistoryFace face) =>
+    switch (note.key) {
+      ValueKey<String>(:final value) => face.risesBy(value),
+      _ => null,
+    } ??
+    kAlwaysCompleteAnimation;
 
 /// The box at [thread]'s card's foot, or its whole panel's (design page
 /// 11's `.tfl`, `.tfld`): the one message box (A70), in a card's look, or
@@ -2083,6 +2214,9 @@ class ThreadWhole extends HookConsumerWidget {
   final ChatThread thread;
   final bool bar;
 
+  /// How far apart its messages stand.
+  static const _gap = 10.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
@@ -2094,23 +2228,24 @@ class ThreadWhole extends HookConsumerWidget {
       shows: true,
       unread: unreadRepliesOf(thread, items),
     );
-    final notes = useThreadNotes(ref, chat, thread, unread: marks);
-    final face = useThreadFace(ref, chat, thread.id, notes);
+    final away = useState(false);
+    final (:notes, :live, :held, :seesLatest) = useThreadNotes(
+      ref,
+      chat,
+      thread,
+      unread: marks,
+      away: away.value,
+      gap: _gap,
+    );
+    final face = useThreadFace(ref, chat, thread.id, [...notes, ...live]);
     final row = ref.watch(
       chatsProvider.select(
         (chats) => chats.value?.where((each) => each.id == chat).firstOrNull,
       ),
     );
-    // Read once it shows its agent's words up to its latest, never before
-    // you could see them.
-    final read =
-        thread.unread &&
-        ref.watch(
-          chatThreadItemsProvider((
-            chat,
-            thread.id,
-          )).select((items) => drawsLatest(thread, items)),
-        );
+    // Read once it shows its agent's words up to its latest drawn, never
+    // before you could see them, nor while they wait below what you read.
+    final read = thread.unread && seesLatest;
     useEffect(() {
       if (read) {
         unawaited(
@@ -2200,14 +2335,15 @@ class ThreadWhole extends HookConsumerWidget {
                             chat: row,
                             rises: true,
                             builder: (_) => FollowsFoot(
-                              entries: notes.length,
-                              calls: arrivedCalls(items),
+                              entries: notes.length + live.length,
+                              calls: {...arrivedCalls(items), ...held},
                               padding: const EdgeInsets.fromLTRB(
                                 16,
                                 14,
                                 16,
                                 12,
                               ),
+                              onAway: (stands) => away.value = stands,
                               // It rests on its newest message as the chat
                               // does, so that what comes at its foot opens
                               // there (motion.md, The thread).
@@ -2220,12 +2356,12 @@ class ThreadWhole extends HookConsumerWidget {
                                     if (face.top case final top?)
                                       Padding(
                                         padding: const EdgeInsets.only(
-                                          bottom: 10,
+                                          bottom: _gap,
                                         ),
                                         child: top,
                                       ),
                                     GlideColumn(
-                                      gap: 10,
+                                      gap: _gap,
                                       children: [
                                         if (from != null)
                                           Text(
@@ -2234,6 +2370,7 @@ class ThreadWhole extends HookConsumerWidget {
                                             style: small,
                                           ),
                                         ...risenIn(notes, face),
+                                        ...risenIn(live, face),
                                         if (!thread.open)
                                           ResolvedBand(
                                             key: const ValueKey('resolved'),

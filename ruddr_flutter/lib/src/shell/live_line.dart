@@ -43,8 +43,11 @@ String underwayLabel(Underway step, AgentContext? context) {
 /// words stand alone, with no glyph for their kind, the terminal's or any
 /// other (L94), and never a tool's name (live-line/p1 A). Within a turn,
 /// one source names each step, and one count times them all, the turn's,
-/// from when its agent went to work (chat.md, *Its next step*): the agent's
-/// own words for it, as hc has them from the agent; with none, the call it
+/// from when its agent went to work (chat.md, *Its next step*): the step
+/// the server's one machine decides, its words, its call, a poll's command,
+/// Thinking or Working, as its view's thread has it ([LiveStep]; S336);
+/// from a server that sends none, the agent's own words for it, as hc has
+/// them from the agent ([words]); with none, the call it
 /// runs, or ran last, until its next step, its command or its file alone,
 /// from the call the thread has, never from its card, so that a call has
 /// one form; while its latest call polls a command it left running, which
@@ -68,6 +71,7 @@ class LiveLine extends HookConsumerWidget {
     this.thinking = false,
     this.call,
     this.waitsOn,
+    this.words,
     this.left,
     this.leftSince,
     this.stepping,
@@ -95,6 +99,9 @@ class LiveLine extends HookConsumerWidget {
   /// The command the agent's poll waits on, as its card names it, while its
   /// latest call is a poll (S58, S321).
   final String? waitsOn;
+
+  /// The agent's own words for what it does now ([NowLine.words]).
+  final String? words;
 
   /// The command the agent left running once its turn ended, as its card
   /// names it, and since when, which counts from its own start; null within
@@ -130,7 +137,7 @@ class LiveLine extends HookConsumerWidget {
     // rest, nor while it waits on an Allow?, whose card says what it asks.
     final stepping = this.stepping ?? chat.atWork;
     final says = underway == null && left == null && stepping
-        ? chat.status
+        ? this.words
         : null;
     // The call it runs, when it names something: one with no summary, as
     // a to-do list's read, leaves the step to Thinking or Working. A change

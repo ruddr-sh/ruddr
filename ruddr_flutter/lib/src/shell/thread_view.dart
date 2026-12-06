@@ -256,9 +256,13 @@ class ThreadView extends HookConsumerWidget {
       latest: thread.items,
       atWork: chat.atWork && !underwayOf(chat),
       // Its step counts the calls since it went to work, and a poll names
-      // the command it waits on as its card does (S321).
+      // the command it waits on as its card does (S321), its words the
+      // row's; with the step the server decides, the chat's own steps
+      // alone name it (S336; chat.md, *One machine decides it*).
       atWorkSince: chat.since,
       command: chat.command,
+      status: chat.status,
+      step: chat.step,
       left: chat.runsInBackground ? chat.command : null,
       leftSince: chat.runsInBackground ? chat.commandSince : null,
       createdAt: chat.createdAt,
@@ -1647,6 +1651,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
             :final thinking,
             :final call,
             :final waitsOn,
+            :final words,
             :final left,
             :final leftSince,
           ) =>
@@ -1660,6 +1665,7 @@ class _EntryState extends State<_Entry> with SingleTickerProviderStateMixin {
               thinking: thinking,
               call: widget.leaving ? null : call,
               waitsOn: widget.leaving ? null : waitsOn,
+              words: words,
               left: widget.leaving ? null : left,
               leftSince: leftSince,
               // As it folds away, it says what it said: the step of the

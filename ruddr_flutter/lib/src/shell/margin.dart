@@ -1560,9 +1560,13 @@ class MarginThreadCard extends StatelessWidget {
 /// under N more ([MoreRow]), whose click is [onMore], and takes at most half
 /// the room the margin gives it, so that it stands under its group's head
 /// rather than in a pile, its head and box in sight (L171); on the phone's
-/// screen, which scrolls, it is as tall as it is. Its entries open at their
-/// foot, or with [opensAtFoot] off at their top, as a new thread's card
-/// shows the message it starts from (L288).
+/// screen, which scrolls, it is as tall as it is. What stands [live] while
+/// its agent works on a turn run in its thread stands under its last
+/// entry, never folded or counted among them (the coordinator, A227); its
+/// view tells [onAway] whether it stands away from its foot, where that
+/// keeps its place. Its entries open at their foot, or with [opensAtFoot]
+/// off at their top, as a new thread's card shows the message it starts
+/// from (L288).
 class ThreadCardBody extends StatelessWidget {
   const ThreadCardBody({
     super.key,
@@ -1571,6 +1575,8 @@ class ThreadCardBody extends StatelessWidget {
     this.above,
     this.over,
     required this.entries,
+    this.live = const [],
+    this.onAway,
     this.calls = const {},
     this.whole = true,
     this.onMore,
@@ -1593,6 +1599,13 @@ class ThreadCardBody extends StatelessWidget {
   final Widget? over;
 
   final List<Widget> entries;
+
+  /// What stands under its entries while its agent works on a turn run in
+  /// its thread: the run over the line, folded into it, the line of what
+  /// it does now, and your messages waiting under it.
+  final List<Widget> live;
+
+  final ValueChanged<bool>? onAway;
   final Set<Object> calls;
   final bool whole;
   final VoidCallback? onMore;
@@ -1612,7 +1625,7 @@ class ThreadCardBody extends StatelessWidget {
   static const notePadding = EdgeInsets.symmetric(horizontal: 12, vertical: 9);
 
   /// How far apart its parts stand (`.tc` and `.card`'s gap).
-  static const _gap = 8.0;
+  static const gap = 8.0;
 
   @override
   Widget build(BuildContext context) {
@@ -1646,10 +1659,11 @@ class ThreadCardBody extends StatelessWidget {
           child: _Over(
             over: over,
             child: FollowsFoot(
-              entries: entries.length,
+              entries: entries.length + live.length,
               calls: calls,
               opensAtFoot: opensAtFoot,
-              padding: EdgeInsets.fromLTRB(left, _gap, right, _gap),
+              onAway: onAway,
+              padding: EdgeInsets.fromLTRB(left, gap, right, gap),
               // It rests on its newest entry as the chat does, so that what
               // comes at its foot opens there (motion.md, *The thread*).
               child: RestsOnFoot(
@@ -1662,10 +1676,10 @@ class ThreadCardBody extends StatelessWidget {
                     // draws it leaving (design page 57, 3).
                     if (above case final above?)
                       Padding(
-                        padding: const EdgeInsets.only(bottom: _gap),
+                        padding: const EdgeInsets.only(bottom: gap),
                         child: above,
                       ),
-                    GlideColumn(gap: _gap, children: [...shown, ?band]),
+                    GlideColumn(gap: gap, children: [...shown, ...live, ?band]),
                   ],
                 ),
               ),
@@ -1679,7 +1693,7 @@ class ThreadCardBody extends StatelessWidget {
           child: box == null
               ? null
               : Padding(
-                  padding: EdgeInsets.fromLTRB(left, 0, right, _gap),
+                  padding: EdgeInsets.fromLTRB(left, 0, right, gap),
                   child: DefaultTextStyle.merge(
                     style: TextStyle(color: Palette.of(context).ink),
                     child: box,
@@ -1688,11 +1702,11 @@ class ThreadCardBody extends StatelessWidget {
         ),
         if (foot != null)
           Padding(
-            padding: EdgeInsets.fromLTRB(left, 0, right, _gap),
+            padding: EdgeInsets.fromLTRB(left, 0, right, gap),
             child: foot,
           ),
         // Its foot's room, what the gap after its last part leaves of it.
-        SizedBox(height: math.max(0, bottom - _gap)),
+        SizedBox(height: math.max(0, bottom - gap)),
       ],
     );
     if (whole) return body;

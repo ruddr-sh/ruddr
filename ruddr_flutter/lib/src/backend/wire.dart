@@ -109,6 +109,7 @@ Chat chatOf(
     word: status?.word,
     status: status?.message,
     since: status?.since,
+    step: liveStepOf(row.step),
     approvals: approvals,
     attention: stop == null ? null : screen,
     // A member's stop reaches Needs you once it carries a forward: its
@@ -2085,6 +2086,38 @@ List<wire.ChatImage> wireImagesOf(List<YourImage> images) => [
 /// images they carried, by their ids, in order (S72).
 PulledMessages pulledMessagesOf(wire.PulledMessages pulled) =>
     PulledMessages(text: pulled.text, images: List.unmodifiable(pulled.images));
+
+/// [step], what names a chat's live line as the server's one machine
+/// decides it (S336; chat.md, *One machine decides it*, 3), as the line
+/// draws it, in the side thread it names (S94); null for none, as a server
+/// before S336 sends, and for one the app can't draw: a kind it doesn't
+/// know, from a newer server, words or a poll's command with no text, or a
+/// call whose item it doesn't draw. The line then reads the thread, as
+/// from a server that sends none (startup.md, *The wire only grows*).
+LiveStep? liveStepOf(wire.ChatStep? step) {
+  if (step == null) return null;
+  final thread = switch (step.threadId) {
+    final id? => ChatThreadId(id),
+    null => null,
+  };
+  return switch ((step.kind, step.text, step.item)) {
+    (wire.ChatStepKind.words, final text?, _) => StepWords(
+      text,
+      thread: thread,
+    ),
+    (wire.ChatStepKind.call, _, final item?) => switch (itemOf(item)) {
+      final call? => StepCall(call, thread: thread),
+      null => null,
+    },
+    (wire.ChatStepKind.waits, final command?, _) => StepWaits(
+      command,
+      thread: thread,
+    ),
+    (wire.ChatStepKind.thinking, _, _) => StepThinking(thread: thread),
+    (wire.ChatStepKind.working, _, _) => StepWorking(thread: thread),
+    _ => null,
+  };
+}
 
 /// [item] as the thread draws it, or null for what it doesn't: a call's
 /// result, which ends the call it names, a line of the chat's state, which

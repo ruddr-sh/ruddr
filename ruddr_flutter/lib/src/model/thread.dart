@@ -1401,6 +1401,92 @@ final class Attention extends ThreadEntry {
   List<ThreadItem> get items => [item];
 }
 
+/// What names a chat's live line while its agent works on a turn, as the
+/// server's one machine decides it from the agent's lines in order, live,
+/// after a restart and from any page alike (S336; chat.md, *One machine
+/// decides it*, 3): its words ([StepWords]), the call it runs or ran last
+/// ([StepCall]), the command a poll waits on ([StepWaits]), or, before its
+/// first step since it went to work, Thinking ([StepThinking]) or Working
+/// ([StepWorking]); and the side thread whose turn it is, [thread], null
+/// for the chat's own (S94), whose view draws the line (rule 6).
+@immutable
+sealed class LiveStep {
+  const LiveStep({this.thread});
+
+  final ChatThreadId? thread;
+}
+
+/// Its agent's words for what it does now: its newest progress note, as
+/// Codex labels them, or what it reports to hc, as Claude does.
+final class StepWords extends LiveStep {
+  const StepWords(this.text, {super.thread});
+
+  final String text;
+
+  @override
+  bool operator ==(Object other) =>
+      other is StepWords && other.text == text && other.thread == thread;
+
+  @override
+  int get hashCode => Object.hash(text, thread);
+}
+
+/// The call it runs, or ran last, until its next step, as the thread draws
+/// it, with no output: a [ToolCall], or the line drawn in place of its call
+/// of the agents' CLI, a [StateChange] or a [TeamCall] (quiet.md).
+final class StepCall extends LiveStep {
+  const StepCall(this.item, {super.thread});
+
+  final ThreadItem item;
+
+  @override
+  bool operator ==(Object other) =>
+      other is StepCall && other.item == item && other.thread == thread;
+
+  @override
+  int get hashCode => Object.hash(item, thread);
+}
+
+/// A poll of a command it left running: that command, as the call that
+/// left it running names it (S58).
+final class StepWaits extends LiveStep {
+  const StepWaits(this.command, {super.thread});
+
+  final String command;
+
+  @override
+  bool operator ==(Object other) =>
+      other is StepWaits && other.command == command && other.thread == thread;
+
+  @override
+  int get hashCode => Object.hash(command, thread);
+}
+
+/// Thinking, before its first step since it went to work.
+final class StepThinking extends LiveStep {
+  const StepThinking({super.thread});
+
+  @override
+  bool operator ==(Object other) =>
+      other is StepThinking && other.thread == thread;
+
+  @override
+  int get hashCode => Object.hash(StepThinking, thread);
+}
+
+/// Working, before its first step since it went to work, or once it gave
+/// its answer.
+final class StepWorking extends LiveStep {
+  const StepWorking({super.thread});
+
+  @override
+  bool operator ==(Object other) =>
+      other is StepWorking && other.thread == thread;
+
+  @override
+  int get hashCode => Object.hash(StepWorking, thread);
+}
+
 /// What the agent does now, which ends the thread while it works, above what
 /// you queued (chat.md, *Thinking*): a line of no item of its own, which
 /// says Thinking while the agent's latest step is a thinking, and names the
@@ -1410,12 +1496,18 @@ final class NowLine extends ThreadEntry {
     this.thinking = false,
     this.call,
     this.waitsOn,
+    this.words,
     this.left,
     this.leftSince,
   });
 
   /// Whether the agent thinks now.
   final bool thinking;
+
+  /// The agent's own words for what it does now: its step's ([StepWords]),
+  /// or, from a server that sends no step, the chat's row's, as hc has them
+  /// from the agent ([Chat.status]).
+  final String? words;
 
   /// The agent's latest step, a call, once the thread has it: running, or
   /// ended since the agent went to work, as a call's end changes nothing
@@ -1487,9 +1579,19 @@ final class NowLine extends ThreadEntry {
 /// what waits below what's drawn too, while it works on a turn now,
 /// [atWork], nothing underway, its calls counted since it went to work,
 /// [atWorkSince], and a poll naming the command it waits on as the chat's
-/// row names it, [command] (S321); the command it left running, [left], given
-/// only while it runs it in the background now. Both default to the
-/// [items] and the line's place, as at the foot.
+/// row names it, [command] (S321), its words the row's, [status]; the
+/// command it left running, [left], given only while it runs it in the
+/// background now. Both default to the [items] and the line's place, as at
+/// the foot.
+///
+/// With the [step] the server's one machine decides (S336; chat.md, *One
+/// machine decides it*), what the line says is that step alone, read from
+/// no item, nor [status], [command] or [atWorkSince]: the step of the
+/// thread whose view it is, the chat's when [sideThread] is null, a side
+/// thread's own in that thread's view, and Working while the turn is
+/// another thread's (rule 6). No step, from a server before S336, or one
+/// whose kind the app doesn't know, leaves the line to the items, as above
+/// (rule 3; startup.md, *The wire only grows*).
 ///
 /// Only your words and the agent's replies to them are bubbles (quiet.md,
 /// *Whose turn it is*): in a turn you didn't start, its words are lines of
@@ -1551,6 +1653,9 @@ List<ThreadEntry> entriesOf(
   bool? atWork,
   DateTime? atWorkSince,
   String? command,
+  String? status,
+  LiveStep? step,
+  ChatThreadId? sideThread,
   DateTime? createdAt,
 }) {
   final entries = <ThreadEntry>[];
@@ -1571,9 +1676,18 @@ List<ThreadEntry> entriesOf(
   // the line drawn in place of its call of the agents' CLI, a change to
   // its chat's state or a call of its team (quiet.md). Before its first
   // since then, the line says Working.
-  final foot = stepping && stands
+  // With the step the server's machine decides (S336), the line says it
+  // alone, read from no item: the view's thread's step, the chat's for the
+  // chat's view and a side thread's for its own, Working while the turn is
+  // another thread's (chat.md, *One machine decides it*, 3 and 6). From a
+  // server that sends none, the line reads the items as below.
+  final foot = stepping && stands && step == null
       ? thread.reversed.where((item) => !_waitsAtFoot(item))
       : const Iterable<ThreadItem>.empty();
+  final said = switch (step) {
+    final step? when stepping && stands && step.thread == sideThread => step,
+    _ => null,
+  };
   final now = switch (foot.where((item) => !_noStep(item)).firstOrNull) {
     final ToolCall call when call.running => call,
     final ThreadItem step
@@ -1730,7 +1844,25 @@ List<ThreadEntry> entriesOf(
   }
   return [
     ...entries,
-    if (stands)
+    if (stands && step != null)
+      NowLine(
+        thinking: said is StepThinking,
+        call: switch (said) {
+          StepCall(:final item) => item,
+          _ => null,
+        },
+        waitsOn: switch (said) {
+          StepWaits(:final command) => command,
+          _ => null,
+        },
+        words: switch (said) {
+          StepWords(:final text) => text,
+          _ => null,
+        },
+        left: stepping ? null : left,
+        leftSince: stepping ? null : leftSince,
+      )
+    else if (stands)
       NowLine(
         // Its latest step, while it works on a turn, with only your queued
         // messages, those the server keeps and those on their way, after
@@ -1748,6 +1880,7 @@ List<ThreadEntry> entriesOf(
                 is Thinking,
         call: now,
         waitsOn: waitsOn,
+        words: status,
         left: stepping ? null : left,
         leftSince: stepping ? null : leftSince,
       ),

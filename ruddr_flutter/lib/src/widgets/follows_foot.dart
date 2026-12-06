@@ -49,6 +49,7 @@ class FollowsFoot extends StatefulWidget {
     this.calls = const {},
     this.padding,
     this.opensAtFoot = false,
+    this.onAway,
     required this.child,
   });
 
@@ -68,6 +69,12 @@ class FollowsFoot extends StatefulWidget {
   /// Whether it opens at its foot, its newest line's end in sight, rather
   /// than at its top. In a phone's sheet that pulls up, it opens at its top.
   final bool opensAtFoot;
+
+  /// Told whether the view stands away from its foot, each time that
+  /// changes, so that what stands at the foot keeps its place while you
+  /// read above it, as the line of what a thread's agent does now does
+  /// (chat.md, *Its next step*, 7).
+  final ValueChanged<bool>? onAway;
 
   final EdgeInsetsGeometry? padding;
   final Widget child;
@@ -170,11 +177,19 @@ class _FollowsFootState extends State<FollowsFoot> {
     // come in the middle of one.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      setState(() {
-        _away = away;
-        _left = left;
-      });
+      _standAt(away: away, left: left);
     });
+  }
+
+  /// Where the view stands now: away from its foot or not, and whether it
+  /// left it, standing there before; [FollowsFoot.onAway] hears a change.
+  void _standAt({required bool away, required bool left}) {
+    final moved = away != _away;
+    setState(() {
+      _away = away;
+      _left = left;
+    });
+    if (moved) widget.onAway?.call(away);
   }
 
   /// As what comes in below moves the foot on while To the latest glides
@@ -240,14 +255,11 @@ class _FollowsFootState extends State<FollowsFoot> {
     if (!mounted) return;
     // Where the glide left it, in the same frame, so that To the latest
     // never shows again for the frame before the view tells it.
-    setState(() {
-      _heading = false;
-      if (position.hasContentDimensions) {
-        final (:away, :left) = _standing(position);
-        _away = away;
-        _left = left;
-      }
-    });
+    setState(() => _heading = false);
+    if (position.hasContentDimensions) {
+      final (:away, :left) = _standing(position);
+      _standAt(away: away, left: left);
+    }
   }
 
   @override
