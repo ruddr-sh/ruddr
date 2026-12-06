@@ -1,5 +1,7 @@
 import '../generated/protocol.dart';
 import 'adapter.dart';
+import 'entry.dart';
+import 'launch_reads.dart' show VersionNamed;
 
 /// The tag a message of yours in a thread goes to its agent with (S94;
 /// threads.md; design page 11, New thread): `[thread t4 · <topic>]` and a
@@ -174,4 +176,36 @@ final class ThreadRouting {
     _turnGoesOn = false;
     return run;
   }
+}
+
+/// [inner], with each message of yours tagged with one of its chat's
+/// threads (S94; [threadTag]) marked with it, [threadIdOf] finding it by
+/// its number, and showing your words alone.
+final class ThreadsMarked implements TranscriptAdapter {
+  ThreadsMarked(this.inner, this.threadIdOf);
+
+  final TranscriptAdapter inner;
+  final int? Function(int number) threadIdOf;
+
+  @override
+  List<String> get queueHints => inner.queueHints;
+
+  @override
+  bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
+
+  @override
+  String lineMarkOf(String itemId) => inner.lineMarkOf(itemId);
+
+  @override
+  VersionNamed? versionOf(String line) => inner.versionOf(line);
+
+  @override
+  List<ChatItem> settle(List<ChatItem> items) => inner.settle(items);
+
+  @override
+  TranscriptEntry parse(String line) => switch (inner.parse(line)) {
+    final ItemEntry entry when entry.item.kind == ChatItemKind.userText =>
+      entry.drawing(markedWithThread(entry.item, threadIdOf)),
+    final entry => entry,
+  };
 }

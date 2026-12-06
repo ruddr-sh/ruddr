@@ -2473,9 +2473,9 @@ final class AgentService {
   }
 
   /// A background command's task, as its record counts it: when it
-  /// started and what it runs.
+  /// started and what it runs, nothing for one nothing names yet (S336).
   static String taskOf(BackgroundCommand command) =>
-      '${command.since.toUtc().toIso8601String()} ${command.command}';
+      '${command.since.toUtc().toIso8601String()} ${command.command ?? ''}';
 
   /// What chat [chatId]'s record holds running in the background on its
   /// live terminal, oldest first: each task's command, as its row shows it

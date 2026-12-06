@@ -1,4 +1,9 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:ruddr_server/src/codex/codex_reads.dart';
+import 'package:ruddr_server/src/transcripts/launch_reads.dart';
+import 'package:ruddr_server/src/transcripts/line_machine.dart';
 import 'package:test/test.dart';
 
 import 'support/fixtures.dart';
@@ -37,6 +42,10 @@ void main() {
   const firstAt = '2026-11-10T21:06:19.486Z';
   const firstOutputAt = '2026-11-10T21:06:20.710Z';
   const sessionOutput = r'\"session_id\":81943,';
+
+  // The probe's `sleep 10; echo waited`: its exec call (line 39), its
+  // output naming session 9292 (line 41).
+  const secondCall = 'call_58dfd6bb0c8f4717b8687dc01676d7f8';
 
   group(
     'Given the probe\'s rollout to its first turn\'s end, `sleep 15; echo probe-done` left running past its exec call (lines 1 to 28),',
@@ -267,6 +276,62 @@ void main() {
           await appendLines(path, lines(46, 48));
 
           expect(await reader.running(), isEmpty);
+        },
+      );
+    },
+  );
+
+  test(
+    'Given `sleep 10; echo waited`\'s exec call building its command in a variable (line 39 so written), its output naming session 9292 (line 41), and its turn\'s end (line 56) before its CommandExecution, '
+    'when its commands are read, '
+    'then one runs since its exec call, named by nothing until its CommandExecution names it (S336; chat.md, *One machine decides it*, 5).',
+    () async {
+      final (reader, _) = await rolloutOf([
+        ...lines(1, 38),
+        line(39).replaceFirst(
+          r'const r = await tools.exec_command({cmd: \"sleep 10; echo waited\"',
+          r'const command = \"sleep 10; echo waited\";\n'
+              r'const r = await tools.exec_command({cmd: command',
+        ),
+        ...lines(40, 41),
+        line(56),
+      ]);
+
+      final running = await reader.running();
+
+      expect(running, [
+        (command: null, since: DateTime.parse('2026-11-10T21:06:49.846Z')),
+      ]);
+    },
+  );
+
+  group(
+    'Given a reader of the probe\'s rollout to its second prompt\'s note (lines 1 to 38), and the record of the commands left running it gave, as a tail takes it,',
+    () {
+      late CodexCommands reader;
+      late String path;
+      late CommandLedger taken;
+
+      setUp(() async {
+        (reader, path) = await rolloutOf(lines(1, 38));
+        taken = (await reader.ledger())!;
+      });
+
+      test(
+        'when more than a mebibyte of other lines, then `sleep 10; echo waited`\'s exec call and its output naming session 9292 (lines 39 and 41), are written and read, '
+        'then the record it gave holds that command running, as its reader does.',
+        () async {
+          final filler = jsonEncode({'payload': 'x' * (inlineBytes + 1)});
+          await File(path).writeAsString(
+            [filler, line(39), line(41), ''].join('\n'),
+            mode: FileMode.append,
+          );
+          final read = await reader.running();
+
+          expect(
+            (taken.leftRunning(secondCall), read.single.command),
+            (true, 'sleep 10; echo waited'),
+          );
         },
       );
     },

@@ -128,6 +128,8 @@ import 'chats/chat_image.dart' as _i1ptz1t8;
 import 'chats/chat_list_event.dart' as _i7aowtra;
 import 'chats/chat_list_event_kind.dart' as _isty8tfh;
 import 'chats/chat_list_row.dart' as _id8excqf;
+import 'chats/chat_step.dart' as _iwcvrgwu;
+import 'chats/chat_step_kind.dart' as _ituiopa6;
 import 'chats/compaction.dart' as _iyntk669;
 import 'chats/interruption.dart' as _iqz4l3vb;
 import 'chats/interruption_cause.dart' as _i5jtqp51;
@@ -407,6 +409,8 @@ export 'chats/chat_image.dart';
 export 'chats/chat_list_event.dart';
 export 'chats/chat_list_event_kind.dart';
 export 'chats/chat_list_row.dart';
+export 'chats/chat_step.dart';
+export 'chats/chat_step_kind.dart';
 export 'chats/compaction.dart';
 export 'chats/interruption.dart';
 export 'chats/interruption_cause.dart';
@@ -701,6 +705,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i7aowtra.ChatListEvent>,
           _isc.getType<_isty8tfh.ChatListEventKind>,
           _isc.getType<_id8excqf.ChatListRow>,
+          _isc.getType<_iwcvrgwu.ChatStep>,
+          _isc.getType<_ituiopa6.ChatStepKind>,
           _isc.getType<_iyntk669.Compaction>,
           _isc.getType<_iqz4l3vb.Interruption>,
           _isc.getType<_i5jtqp51.InterruptionCause>,
@@ -980,6 +986,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i7aowtra.ChatListEvent?>,
           _isc.getType<_isty8tfh.ChatListEventKind?>,
           _isc.getType<_id8excqf.ChatListRow?>,
+          _isc.getType<_iwcvrgwu.ChatStep?>,
+          _isc.getType<_ituiopa6.ChatStepKind?>,
           _isc.getType<_iyntk669.Compaction?>,
           _isc.getType<_iqz4l3vb.Interruption?>,
           _isc.getType<_i5jtqp51.InterruptionCause?>,
@@ -1407,6 +1415,8 @@ class Protocol extends _isc.SerializationManager
           'ChatListEvent',
           'ChatListEventKind',
           'ChatListRow',
+          'ChatStep',
+          'ChatStepKind',
           'Compaction',
           'Interruption',
           'InterruptionCause',
@@ -1864,6 +1874,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _id8excqf.ChatListRow) {
       return _id8excqf.ChatListRow.fromJson(data) as T;
+    }
+    if (t == _iwcvrgwu.ChatStep) {
+      return _iwcvrgwu.ChatStep.fromJson(data) as T;
+    }
+    if (t == _ituiopa6.ChatStepKind) {
+      return _ituiopa6.ChatStepKind.fromJson(data) as T;
     }
     if (t == _iyntk669.Compaction) {
       return _iyntk669.Compaction.fromJson(data) as T;
@@ -2731,6 +2747,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_id8excqf.ChatListRow?>()) {
       return (data != null ? _id8excqf.ChatListRow.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_iwcvrgwu.ChatStep?>()) {
+      return (data != null ? _iwcvrgwu.ChatStep.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ituiopa6.ChatStepKind?>()) {
+      return (data != null ? _ituiopa6.ChatStepKind.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_iyntk669.Compaction?>()) {
       return (data != null ? _iyntk669.Compaction.fromJson(data) : null) as T;
@@ -4458,6 +4480,8 @@ class Protocol extends _isc.SerializationManager
       _i7aowtra.ChatListEvent => 'ChatListEvent',
       _isty8tfh.ChatListEventKind => 'ChatListEventKind',
       _id8excqf.ChatListRow => 'ChatListRow',
+      _iwcvrgwu.ChatStep => 'ChatStep',
+      _ituiopa6.ChatStepKind => 'ChatStepKind',
       _iyntk669.Compaction => 'Compaction',
       _iqz4l3vb.Interruption => 'Interruption',
       _i5jtqp51.InterruptionCause => 'InterruptionCause',
@@ -4827,6 +4851,10 @@ class Protocol extends _isc.SerializationManager
         return 'ChatListEventKind';
       case _id8excqf.ChatListRow():
         return 'ChatListRow';
+      case _iwcvrgwu.ChatStep():
+        return 'ChatStep';
+      case _ituiopa6.ChatStepKind():
+        return 'ChatStepKind';
       case _iyntk669.Compaction():
         return 'Compaction';
       case _iqz4l3vb.Interruption():
@@ -5470,6 +5498,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ChatListRow') {
       return deserialize<_id8excqf.ChatListRow>(data['data']);
+    }
+    if (dataClassName == 'ChatStep') {
+      return deserialize<_iwcvrgwu.ChatStep>(data['data']);
+    }
+    if (dataClassName == 'ChatStepKind') {
+      return deserialize<_ituiopa6.ChatStepKind>(data['data']);
     }
     if (dataClassName == 'Compaction') {
       return deserialize<_iyntk669.Compaction>(data['data']);

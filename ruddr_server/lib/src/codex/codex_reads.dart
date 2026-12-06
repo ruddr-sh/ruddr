@@ -1,7 +1,11 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import '../transcripts/adapter.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/entry.dart' show RunsOnEntry;
 import '../transcripts/launch_reads.dart';
+import '../transcripts/line_machine.dart';
 import 'codex_adapter.dart';
 
 // What Codex's transcript tells beside its items (S180): its work, its
@@ -145,75 +149,58 @@ final class CodexChoices implements ChoicesReader {
 /// command with write_stdin prints its session after the command's
 /// CommandExecution. A call that only polls a session
 /// (CodexAdapter.pollsOnly) starts nothing.
+///
+/// What it reads is the chat's one record of those commands (S336;
+/// [CommandLedger]): each link, from call to session to record, its
+/// polls, and whether its record landed late, read in order from the
+/// rollout's start, with the steps between them, which its live line, its
+/// pages and its row each ask.
 final class CodexCommands extends BackgroundReader {
   CodexCommands(String path) : super(path, _CommandScan());
 }
 
-/// What [CodexCommands] has read.
+/// What [CodexCommands] has read: its rollout's lines, those that may tell
+/// a command left running or a step of its agent's, read as its adapter
+/// reads them, into its ledger.
 final class _CommandScan extends TranscriptScan {
-  /// The agent's newest calls whose output hasn't come, by call id, at most
-  /// [_keptCalls].
-  final _calls = <String, BackgroundCommand>{};
-  static const _keptCalls = 64;
+  var _ledger = CommandLedger();
 
-  /// The commands running, by the session their call's output named,
-  /// oldest first.
-  final _sessions = <String, BackgroundCommand>{};
-
-  /// The sessions whose CommandExecution came, the newest [_keptEnds].
-  final _ended = <String>{};
-  static const _keptEnds = 1024;
+  static const _adapter = CodexAdapter();
 
   static final _needles = ScanNeedles([
+    '"item_completed"',
     '_tool_call',
     'function_call',
-    'CommandExecution',
+    '"task_complete"',
+    '"turn_aborted"',
   ]);
 
   @override
-  Iterable<BackgroundCommand> get commands => [
-    for (final command in _sessions.values)
-      (command: oneLine(command.command), since: command.since),
-  ];
+  Iterable<BackgroundCommand> get commands => _ledger.running;
+
+  @override
+  CommandLedger get ledger => _ledger;
 
   @override
   ScanNeedles get needles => _needles;
 
   @override
-  void read(String line) {
-    if (!line.contains('_tool_call') &&
-        !line.contains('function_call') &&
-        !line.contains('CommandExecution')) {
-      return;
-    }
-    final json = jsonObject(line);
-    final payload = json?['payload'];
-    if (json == null || payload is! Map) return;
-    switch ((json['type'], payload['type'])) {
-      case ('response_item', 'custom_tool_call' || 'function_call'):
-        final id = payload['call_id'];
-        if (id is! String || CodexAdapter.pollsOnly(payload)) return;
-        _calls[id] = (
-          command: CodexAdapter.callSummary(payload),
-          since: entryTime(json['timestamp']),
-        );
-        if (_calls.length > _keptCalls) _calls.remove(_calls.keys.first);
-      case (
-        'response_item',
-        'custom_tool_call_output' || 'function_call_output',
-      ):
-        final call = _calls.remove(payload['call_id']);
-        final session = CodexAdapter.sessionOf(payload['output']);
-        if (call != null && session != null && !_ended.contains(session)) {
-          _sessions[session] ??= call;
-        }
-      case ('event_msg', 'item_completed'):
-        final item = payload['item'];
-        if (item is! Map || item['type'] != 'CommandExecution') return;
-        final session = '${item['process_id']}';
-        _sessions.remove(session);
-        _ended.add(session);
-        if (_ended.length > _keptEnds) _ended.remove(_ended.first);
-    }
+  void take(Uint8List bytes) {
+    super.take(bytes);
+    if (offset > _ledger.readTo) _ledger.readTo = offset;
+  }
+
+  @override
+  void read(String line) => _ledger.take(_adapter.parse(line), at: lineAt);
+
+  /// The ledger [before] held stays the one its tail feeds, holding what
+  /// this read apart: first the lines its tail took into it meanwhile, past
+  /// those, read here too, in order, as the tail took them.
+  @override
+  void tookOver(TranscriptScan before, String path) {
+    final kept = (before as _CommandScan)._ledger;
+    if (kept.readTo > _ledger.readTo) readTo(path, File(path).lengthSync());
+    kept.adopt(_ledger);
+    _ledger = kept;
   }
 }

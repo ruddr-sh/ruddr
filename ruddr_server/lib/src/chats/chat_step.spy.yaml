@@ -1,0 +1,18 @@
+### What names a chat's live line while its agent works on a turn (S336;
+### chat.md, *One machine decides it*), as the server's one machine decides
+### it from the agent's lines in order, live, after a restart and from any
+### page alike.
+class: ChatStep
+fields:
+  kind: ChatStepKind
+  ### Its words, for [ChatStepKind.words]; the command a poll waits on, for
+  ### [ChatStepKind.waits]; a call's command, its file or its tool's
+  ### argument, for [ChatStepKind.call]. Null for the others.
+  text: String?
+  ### For [ChatStepKind.call], the item as the thread draws it, with no
+  ### output, so the line draws it as the run does; for
+  ### [ChatStepKind.waits], the poll. Null for the others.
+  item: ChatItem?
+  ### The thread whose turn it is (S94): null for the chat's own, else the
+  ### side thread whose run it is, whose view draws the line.
+  threadId: int?

@@ -471,7 +471,7 @@ void main() {
 
           test(
             'when its exec call names its cmd through a variable (line 39 so written), '
-            'then the row shows the script\'s first line running since the call.',
+            'then the row shows nothing running, never the script\'s source (S336; chat.md, *One machine decides it*, 5).',
             () async {
               await appendRead(world, agent.chatId, path, [
                 lines(commands, 39, 39).single.replaceAll(
@@ -481,10 +481,34 @@ void main() {
                 ),
               ]);
 
-              expect(runningIn(world, agent.chatId), (
-                'const command = "sleep 10; echo waited";',
-                DateTime.parse('2026-11-10T21:06:49.846Z'),
-              ));
+              expect(runningIn(world, agent.chatId), (null, null));
+            },
+          );
+
+          test(
+            'when its exec call names its cmd through a variable, its output names session 9292, and its turn ends (line 39 so written, 40 to 42, and 56), '
+            'then the row names nothing running, while its record counts that command running in the background (S336; shell.md, *Quiet marks, never calls*).',
+            () async {
+              await appendRead(world, agent.chatId, path, [
+                lines(commands, 39, 39).single.replaceAll(
+                  r'const r = await tools.exec_command({cmd: \"sleep 10; echo waited\"',
+                  r'const command = \"sleep 10; echo waited\";\n'
+                      r'const r = await tools.exec_command({cmd: command',
+                ),
+                ...lines(commands, 40, 42),
+                ...lines(commands, 56, 56),
+              ]);
+              await until(
+                () => world.agents.backgroundRunning(agent.chatId).isNotEmpty,
+              );
+
+              expect(
+                (
+                  runningIn(world, agent.chatId),
+                  world.agents.backgroundRunning(agent.chatId).length,
+                ),
+                ((null, null), 1),
+              );
             },
           );
         },

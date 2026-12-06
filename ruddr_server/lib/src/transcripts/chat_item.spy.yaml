@@ -49,7 +49,9 @@ fields:
   ### No step of its agent's (S321), drawn as any item: a call that runs no
   ### command of its own, a Codex `exec` script that only polls a command
   ### left running, with write_stdin (S58), drawn running, the chat's row
-  ### and its line naming the command it waits on; or a command's record
+  ### and its line naming the command it waits on, or a script that names
+  ### no command, whose item, a file or a tool's argument, names the step
+  ### once it lands, as its source never does (S336); or a command's record
   ### that lands once its agent took another step since its call's output,
   ### or since its latest poll of that command, ended, as Codex's
   ### CommandExecution of a command left running does, taking the place of

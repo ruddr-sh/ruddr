@@ -276,7 +276,38 @@ void main() {
   });
 
   group(
-    'Given L220\'s probe\'s Codex transcript through its second progress note, of 17:45:40.963, and the call of 17:45:41.286 after it,',
+    'Given L220\'s probe\'s Codex transcript through its fourth progress note, of 17:45:44.605, and the call of `ls` of 17:45:45.181 after it,',
+    () {
+      late String path;
+
+      setUp(() async {
+        path = '${(await scratchFolder()).path}/codex.jsonl';
+        await writeLines(
+          path,
+          linesThrough(
+            'codex/progress_notes.jsonl',
+            '"custom_tool_call"',
+            nth: 4,
+          ),
+        );
+      });
+
+      test(
+        'when a tail follows it from its end, as after a restart, '
+        'then its words are none, the call naming its line (S321).',
+        () async {
+          final tail = ChatTail(adapter: codex, key: 'codex', path: path);
+          collect(tail);
+          await tail.ready;
+
+          expect((tail.words, tail.step?.text), (null, 'ls'));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given L220\'s probe\'s Codex transcript through its second progress note, of 17:45:40.963, and the script of 17:45:41.286 after it, which calls the probe\'s MCP tool and names no command,',
     () {
       late String path;
 
@@ -294,13 +325,13 @@ void main() {
 
       test(
         'when a tail follows it from its end, as after a restart, '
-        'then its words are none, the call naming its line (S321).',
+        'then its words are still the second note\'s, the script no step, its source never named (S336).',
         () async {
           final tail = ChatTail(adapter: codex, key: 'codex', path: path);
           collect(tail);
           await tail.ready;
 
-          expect(tail.words, isNull);
+          expect(tail.words, 'I’ll send `hello` to the probe echo tool now.');
         },
       );
     },

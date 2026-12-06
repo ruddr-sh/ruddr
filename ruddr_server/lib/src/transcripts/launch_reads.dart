@@ -8,6 +8,7 @@ import 'dart:typed_data';
 
 import '../generated/protocol.dart';
 import '../agents/agent_programs.dart';
+import 'line_machine.dart';
 import 'pager.dart';
 
 /// The model, effort and permission mode an agent ran with, as its
@@ -112,8 +113,9 @@ DateTime? jsonTimeOf(Map<String, Object?>? json) =>
 
 /// A command an agent left running in the background that hasn't reported
 /// back (S58): its call's summary, as a running call shows it, and when the
-/// call was made.
-typedef BackgroundCommand = ({String command, DateTime since});
+/// call was made. Its command is null for one a script built, as through
+/// a variable, which nothing names until its record does (S336).
+typedef BackgroundCommand = ({String? command, DateTime since});
 
 /// The skills an agent's session holds as it loaded them, and the lines
 /// that told it they changed since, as its transcript tells (S289):
@@ -157,6 +159,17 @@ abstract base class BackgroundReader {
   Future<List<BackgroundCommand>> running() =>
       _readNow().then((_) => List.unmodifiable(_scan.commands));
 
+  /// Its transcript's one record of the commands its agent left running,
+  /// by the transcript as it is now (S336; TranscriptScan.ledger): the one
+  /// its tail feeds on as it reads on, and its pages ask. Null for an agent
+  /// whose transcript keeps none, at once: its tail and its pages never
+  /// wait on a read that keeps nothing for them, as of Claude's.
+  Future<CommandLedger?> ledger() async {
+    if (_scan.ledger == null) return null;
+    await _readNow();
+    return _scan.ledger;
+  }
+
   /// The skills the agent's session holds, and the lines that told it they
   /// changed, by the transcript as it is now (S289; TranscriptScan
   /// .skillsHeld).
@@ -182,7 +195,7 @@ abstract base class BackgroundReader {
     final scan = _scan;
     if (end <= scan.offset) return;
     if (end - scan.offset > inlineBytes) {
-      _scan = await _readApart(scan, path, end);
+      _scan = (await _readApart(scan, path, end))..tookOver(scan, path);
       return;
     }
     final raf = await file.open();
@@ -269,6 +282,14 @@ abstract base class TranscriptScan {
   /// The ones running, oldest first.
   Iterable<BackgroundCommand> get commands;
 
+  /// The one record of the commands its agent left running, as the lines
+  /// read so far tell (S336); null for an agent whose transcript keeps
+  /// none, as Claude's background tasks name no call of the line's.
+  CommandLedger? get ledger => null;
+
+  /// Where the line [read] reads now starts.
+  var lineAt = 0;
+
   /// The skills the agent's session holds, and the lines that told it they
   /// changed (S289), as the lines read so far tell; none for an agent whose
   /// transcript tells none, as Ruddr types its skills to Codex (S45).
@@ -281,6 +302,11 @@ abstract base class TranscriptScan {
   /// Reads one whole [line] of the transcript.
   void read(String line);
 
+  /// Takes the place of [before], the scan it copied to read on apart
+  /// from it, at the transcript at [path], keeping what others hold of it:
+  /// its record of the commands left running, a tail's (S336; [ledger]).
+  void tookOver(TranscriptScan before, String path) {}
+
   /// Reads the whole lines of [bytes], which start at [offset], and moves
   /// [offset] past the last of them.
   void take(Uint8List bytes) {
@@ -290,6 +316,7 @@ abstract base class TranscriptScan {
       final end = bytes.indexOf(0x0a, start);
       if (end < 0) break;
       if (needles.inBytes(bytes, start, end)) {
+        lineAt = offset + start;
         read(
           utf8.decode(
             Uint8List.sublistView(bytes, start, end),

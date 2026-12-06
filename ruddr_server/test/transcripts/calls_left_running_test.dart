@@ -3,11 +3,11 @@ import 'dart:io';
 import 'package:ruddr_server/src/codex/codex_adapter.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/chat_tail.dart';
-import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import 'support/fixtures.dart';
+import 'support/line_ways.dart';
 
 /// A Codex call that leaves its command running stands in the run, ended,
 /// until the command's record takes its place, a record no step of its
@@ -82,20 +82,12 @@ void main() {
   );
 
   /// The newest page of a scratch rollout holding [written], read in
-  /// windows of [window] bytes.
+  /// windows of [window] bytes, as a server reads it, with its record of
+  /// the commands left running (S336).
   Future<List<ChatItem>> pageOf(
     List<String> written, {
     int window = 1024 * 1024,
-  }) async {
-    final path = '${(await scratchFolder()).path}/rollout.jsonl';
-    await writeLines(path, written);
-    final page = await TranscriptPager(
-      adapter: codex,
-      window: window,
-      firstWindow: window,
-    ).page([TranscriptFile(key: 'codex', path: path)]);
-    return page.items;
-  }
+  }) async => pageAt((await rolloutOf(written)).path, window: window);
 
   group(
     'Given a tail following the probe\'s rollout through its exec call of `sleep 15; echo probe-done` (lines 1 to 19),',

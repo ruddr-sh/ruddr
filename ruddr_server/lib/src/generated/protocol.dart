@@ -137,6 +137,8 @@ import 'chats/chat_list_event.dart' as _i7aowtra;
 import 'chats/chat_list_event_kind.dart' as _isty8tfh;
 import 'chats/chat_list_row.dart' as _id8excqf;
 import 'chats/chat_row_read.dart' as _i3s4ensb;
+import 'chats/chat_step.dart' as _iwcvrgwu;
+import 'chats/chat_step_kind.dart' as _ituiopa6;
 import 'chats/compaction.dart' as _iyntk669;
 import 'chats/interruption.dart' as _iqz4l3vb;
 import 'chats/interruption_cause.dart' as _i5jtqp51;
@@ -443,6 +445,8 @@ export 'chats/chat_list_event.dart';
 export 'chats/chat_list_event_kind.dart';
 export 'chats/chat_list_row.dart';
 export 'chats/chat_row_read.dart';
+export 'chats/chat_step.dart';
+export 'chats/chat_step_kind.dart';
 export 'chats/compaction.dart';
 export 'chats/interruption.dart';
 export 'chats/interruption_cause.dart';
@@ -763,6 +767,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_isty8tfh.ChatListEventKind>,
           _is.getType<_id8excqf.ChatListRow>,
           _is.getType<_i3s4ensb.ChatRowRead>,
+          _is.getType<_iwcvrgwu.ChatStep>,
+          _is.getType<_ituiopa6.ChatStepKind>,
           _is.getType<_iyntk669.Compaction>,
           _is.getType<_iqz4l3vb.Interruption>,
           _is.getType<_i5jtqp51.InterruptionCause>,
@@ -1069,6 +1075,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_isty8tfh.ChatListEventKind?>,
           _is.getType<_id8excqf.ChatListRow?>,
           _is.getType<_i3s4ensb.ChatRowRead?>,
+          _is.getType<_iwcvrgwu.ChatStep?>,
+          _is.getType<_ituiopa6.ChatStepKind?>,
           _is.getType<_iyntk669.Compaction?>,
           _is.getType<_iqz4l3vb.Interruption?>,
           _is.getType<_i5jtqp51.InterruptionCause?>,
@@ -1532,6 +1540,8 @@ class Protocol extends _is.DatabaseSerializationManager
           'ChatListEventKind',
           'ChatListRow',
           'ChatRowRead',
+          'ChatStep',
+          'ChatStepKind',
           'Compaction',
           'Interruption',
           'InterruptionCause',
@@ -6664,6 +6674,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i3s4ensb.ChatRowRead) {
       return _i3s4ensb.ChatRowRead.fromJson(data) as T;
     }
+    if (t == _iwcvrgwu.ChatStep) {
+      return _iwcvrgwu.ChatStep.fromJson(data) as T;
+    }
+    if (t == _ituiopa6.ChatStepKind) {
+      return _ituiopa6.ChatStepKind.fromJson(data) as T;
+    }
     if (t == _iyntk669.Compaction) {
       return _iyntk669.Compaction.fromJson(data) as T;
     }
@@ -7614,6 +7630,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_i3s4ensb.ChatRowRead?>()) {
       return (data != null ? _i3s4ensb.ChatRowRead.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iwcvrgwu.ChatStep?>()) {
+      return (data != null ? _iwcvrgwu.ChatStep.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ituiopa6.ChatStepKind?>()) {
+      return (data != null ? _ituiopa6.ChatStepKind.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_iyntk669.Compaction?>()) {
       return (data != null ? _iyntk669.Compaction.fromJson(data) : null) as T;
@@ -9491,6 +9513,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _isty8tfh.ChatListEventKind => 'ChatListEventKind',
       _id8excqf.ChatListRow => 'ChatListRow',
       _i3s4ensb.ChatRowRead => 'ChatRowRead',
+      _iwcvrgwu.ChatStep => 'ChatStep',
+      _ituiopa6.ChatStepKind => 'ChatStepKind',
       _iyntk669.Compaction => 'Compaction',
       _iqz4l3vb.Interruption => 'Interruption',
       _i5jtqp51.InterruptionCause => 'InterruptionCause',
@@ -9894,6 +9918,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ChatListRow';
       case _i3s4ensb.ChatRowRead():
         return 'ChatRowRead';
+      case _iwcvrgwu.ChatStep():
+        return 'ChatStep';
+      case _ituiopa6.ChatStepKind():
+        return 'ChatStepKind';
       case _iyntk669.Compaction():
         return 'Compaction';
       case _iqz4l3vb.Interruption():
@@ -10602,6 +10630,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ChatRowRead') {
       return deserialize<_i3s4ensb.ChatRowRead>(data['data']);
+    }
+    if (dataClassName == 'ChatStep') {
+      return deserialize<_iwcvrgwu.ChatStep>(data['data']);
+    }
+    if (dataClassName == 'ChatStepKind') {
+      return deserialize<_ituiopa6.ChatStepKind>(data['data']);
     }
     if (dataClassName == 'Compaction') {
       return deserialize<_iyntk669.Compaction>(data['data']);

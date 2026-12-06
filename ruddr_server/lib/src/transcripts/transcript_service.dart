@@ -18,6 +18,7 @@ import 'chat_tail.dart';
 import 'file_tail.dart';
 import 'entry.dart';
 import 'launch_reads.dart';
+import 'line_machine.dart';
 import '../keyed_reads.dart';
 import 'lost_connection_lines.dart';
 import 'page_lead.dart';
@@ -98,6 +99,10 @@ final class TranscriptService {
 
   final HcGateway gateway;
   final WithSession withSession;
+
+  /// When this server began: hc's word moved before it with no server to
+  /// hear it, and after it as this one hears each move (S336).
+  final _began = DateTime.now().toUtc();
 
   /// This server's chat row [chatId], or null.
   final Chat? Function(int chatId) chatOf;
@@ -219,6 +224,12 @@ final class TranscriptService {
   /// Each chat's commands left running in the background, as its current
   /// transcript tells.
   final _background = <int, BackgroundReader>{};
+
+  /// The readers of the transcripts a page reads that are no chat's
+  /// current one, by path, the newest [_keptReaders]: what keeps each
+  /// one's record of the commands its agent left running (S336), read once.
+  final _otherReaders = <String, BackgroundReader>{};
+  static const _keptReaders = 8;
 
   /// The names other Claude sessions' messages gave their sockets in each
   /// chat's transcripts, as any of its reads found them (S49): a name holds
@@ -422,6 +433,46 @@ final class TranscriptService {
     if (reader == null) return null;
     return _background[chatId] = reader;
   }
+
+  /// The record of the commands [chat]'s agent left running in its
+  /// transcript at [path], read to that transcript's end (S336;
+  /// [CommandLedger]): its current transcript's background reader's, the
+  /// one its tail feeds on, else one read for it once and kept a while.
+  /// Null for an agent whose transcripts keep none, and for a transcript
+  /// that can't be read.
+  Future<CommandLedger?> _ledgerAt(Chat chat, String path) async {
+    final current = _backgroundOf(chat.id!);
+    final BackgroundReader? reader;
+    if (current != null && current.path == path) {
+      reader = current;
+    } else {
+      reader =
+          _otherReaders.remove(path) ??
+          BackgroundReader.of(chat.agentKind, path);
+      if (reader == null) return null;
+      _otherReaders[path] = reader;
+      if (_otherReaders.length > _keptReaders) {
+        _otherReaders.remove(_otherReaders.keys.first);
+      }
+    }
+    try {
+      return await reader.ledger();
+    } on FileSystemException catch (error) {
+      _log('could not read the commands left running in $path: $error');
+      return null;
+    }
+  }
+
+  /// The records of the commands [chat]'s agent left running in the
+  /// transcripts of [files], by path (S336; [_ledgerAt]): what a page marks
+  /// its records and polls by, and tells its calls that stand by.
+  Future<Map<String, CommandLedger>> _ledgersOf(
+    Chat chat,
+    List<TranscriptFile> files,
+  ) async => {
+    for (final path in {for (final file in files) file.path})
+      path: ?await _ledgerAt(chat, path),
+  };
 
   /// The page of [chatId]'s history ending at the cursor [before], or its
   /// newest page (§9.2).
@@ -898,6 +949,7 @@ final class TranscriptService {
           windows.add(items);
           return false;
         },
+        ledgers: await _ledgersOf(chat, bounded),
       );
       if (read == ReadOn.spent) return null;
       for (final window in windows.reversed) {
@@ -1197,6 +1249,7 @@ final class TranscriptService {
     final pager = _pager(_adapterOf(chat));
     final page = await pager.page(
       files,
+      ledgers: await _ledgersOf(chat, files),
       before: cursor != null
           ? PagePosition(files.length - 1, cursor.offset)
           : newestTo != null && files.isNotEmpty
@@ -2034,7 +2087,8 @@ final class TranscriptService {
       final top = at;
       final pager = _pager(_adapterOf(chat));
       minItems = pager.minItems;
-      final page = await pager.page(files, before: top);
+      final ledgers = await _ledgersOf(chat, files);
+      final page = await pager.page(files, before: top, ledgers: ledgers);
       final row = parts[top.index];
       var ofCurrent = row == current ? page.items.length : 0;
       // A page that went on into older transcripts holds the current
@@ -2043,9 +2097,11 @@ final class TranscriptService {
       if (ofCurrent > 0 &&
           (page.before?.index ?? 0) < top.index &&
           page.items.any(_runs)) {
-        final own = await _pager(
-          _adapterOf(chat),
-        ).page([files[top.index]], before: PagePosition(0, top.offset));
+        final own = await _pager(_adapterOf(chat)).page(
+          [files[top.index]],
+          before: PagePosition(0, top.offset),
+          ledgers: ledgers,
+        );
         ofCurrent = own.items.length;
       }
       pages.add((
@@ -2480,6 +2536,7 @@ final class TranscriptService {
             before: cursor == null
                 ? null
                 : PagePosition(cursor.index, cursor.offset),
+            ledgers: await _ledgersOf(chat, files),
           );
     final from = page.before == null
         ? null
@@ -2710,6 +2767,7 @@ final class TranscriptService {
     final read = await _pager(adapterFor(chat.agentKind)).readOn(
       files,
       before,
+      ledgers: await _ledgersOf(chat, files),
       (read) {
         // As its pages draw them, its tries' lines left out (S244).
         for (final item in withoutTries(read, lines).reversed) {
@@ -2825,7 +2883,7 @@ final class TranscriptService {
     }
     final chatId = chat.id!;
     return (
-      adapter: _WithThreads(adapter, (number) => _threadIdOf(chatId, number)),
+      adapter: ThreadsMarked(adapter, (number) => _threadIdOf(chatId, number)),
       queuedImages: withImages,
     );
   }
@@ -2976,6 +3034,19 @@ final class TranscriptService {
       key: terminal.labels['ruddr.session'] ?? path,
       path: path,
       log: _log,
+      ledgerOf: (path) => _ledgerAt(chat, path),
+      // Since when its agent works, as hc's word on its terminal dates it
+      // (S336; chat.md, *Its next step*, 4), when no server heard it go to
+      // work: this one hears each later move, as back from an Allow? or a
+      // question (ChatList).
+      workingSince: () => switch (gateway.terminals[terminal.address]) {
+        final HcTerminal live when live.status?.state == 'working' =>
+          switch (statusSince(live)) {
+            final since? when since.isBefore(_began) => since,
+            _ => null,
+          },
+        _ => null,
+      },
       heard: feedsNewest ? (event) => _newestHeard(chatId, tail, event) : null,
       onClose: (tail) {
         _tails[chatId]?.remove(tail);
@@ -4236,36 +4307,4 @@ final class _WithSenderChats implements TranscriptAdapter {
     if (name == null && socket != null) _unnamed[item.id] = socket;
     return item.copyWith(toName: name, toChatId: chat);
   }
-}
-
-/// [inner], with each message of yours tagged with one of its chat's
-/// threads (S94; [threadTag]) marked with it, [threadIdOf] finding it by
-/// its number, and showing your words alone.
-final class _WithThreads implements TranscriptAdapter {
-  _WithThreads(this.inner, this.threadIdOf);
-
-  final TranscriptAdapter inner;
-  final int? Function(int number) threadIdOf;
-
-  @override
-  List<String> get queueHints => inner.queueHints;
-
-  @override
-  bool mayTellAnswer(String line) => inner.mayTellAnswer(line);
-
-  @override
-  String lineMarkOf(String itemId) => inner.lineMarkOf(itemId);
-
-  @override
-  VersionNamed? versionOf(String line) => inner.versionOf(line);
-
-  @override
-  List<ChatItem> settle(List<ChatItem> items) => inner.settle(items);
-
-  @override
-  TranscriptEntry parse(String line) => switch (inner.parse(line)) {
-    final ItemEntry entry when entry.item.kind == ChatItemKind.userText =>
-      entry.drawing(markedWithThread(entry.item, threadIdOf)),
-    final entry => entry,
-  };
 }

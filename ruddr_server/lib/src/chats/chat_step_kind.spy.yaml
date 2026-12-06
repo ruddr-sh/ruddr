@@ -1,0 +1,26 @@
+### What names a chat's live line while its agent works on a turn (S336;
+### chat.md, *One machine decides it*): one of the steps the server's machine
+### decides, read from the agent's lines in order.
+enum: ChatStepKind
+serialized: byName
+default: unknown
+values:
+  ### Its agent's words for what it does now (ChatStep.text): its newest
+  ### progress note, as Codex labels them, or what it reports to hc, as
+  ### Claude does.
+  - words
+  ### The call it runs, or ran last, until its next step, as the thread
+  ### draws it (ChatStep.item): the call, or the item standing for it, its
+  ### record, a file or a tool's argument; or the line drawn in place of
+  ### its call of the agents' CLI.
+  - call
+  ### A poll of a command it left running: that command (ChatStep.text), as
+  ### the call that left it running names it.
+  - waits
+  ### Thinking, before its first step since it went to work.
+  - thinking
+  ### Working, before its first step since it went to work, or once it
+  ### gave its answer.
+  - working
+  ### A step an app doesn't know, from a newer server.
+  - unknown

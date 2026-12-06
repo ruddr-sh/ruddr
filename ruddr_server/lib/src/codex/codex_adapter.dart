@@ -98,6 +98,7 @@ final class CodexAdapter implements TranscriptAdapter {
           final String id => CallEnded(
             id,
             session: sessionOf(payload['output']),
+            at: at,
           ),
           _ => const Skipped(),
         },
@@ -336,11 +337,14 @@ final class CodexAdapter implements TranscriptAdapter {
   /// whose output names a command it left running stands ended until that
   /// command's item lands (CallEnded.session; S321). A poll is no step
   /// ([ChatItem.noStep]; S58), and names the session it polls
-  /// ([ItemEntry.pollsSession]).
+  /// ([ItemEntry.pollsSession]); nor is a script that runs no command of
+  /// its own, whose item, a file or a tool's argument, names the step once
+  /// it lands (S336; chat.md, *One machine decides it*, 5).
   TranscriptEntry _call(Map<dynamic, dynamic> payload, DateTime at) {
     final callId = payload['call_id'];
     if (callId is! String) return const Skipped();
     final polls = pollsOnly(payload);
+    final noStep = polls || namesNoCommand(payload);
     return ItemEntry(
       chatItem(
         id: callId,
@@ -350,7 +354,7 @@ final class CodexAdapter implements TranscriptAdapter {
         toolCallId: callId,
         toolSummary: oneLine(callSummary(payload)),
         running: true,
-        noStep: polls ? true : null,
+        noStep: noStep ? true : null,
       ),
       transient: true,
       pollsSession: polls ? polledSession(payload) : null,
@@ -381,6 +385,16 @@ final class CodexAdapter implements TranscriptAdapter {
       _session.firstMatch('$output')?[1];
 
   static final _session = RegExp(r'"session_id"\s*:\s*"?(\d+)');
+
+  /// Whether [payload], a call, is an `exec` script that names no command
+  /// of its own (S336; chat.md, *One machine decides it*, 5): one that
+  /// searches its tools or calls one, or applies a patch, or builds its
+  /// command, whose source the line never shows. A poll is one of its own
+  /// ([pollsOnly]).
+  static bool namesNoCommand(Map<dynamic, dynamic> payload) =>
+      payload['name'] == 'exec' &&
+      !pollsOnly(payload) &&
+      _execCommand(payload) == null;
 
   /// Whether [payload], a call, only polls a command already running (S58):
   /// a write_stdin call, or an `exec` script that calls write_stdin and no

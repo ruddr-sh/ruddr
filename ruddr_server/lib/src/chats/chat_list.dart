@@ -813,21 +813,31 @@ final class ChatList {
   /// Puts [agent]'s state in its chat's row, and follows its transcript
   /// while it lives.
   void _setAgent(int chatId, AgentView? agent, {bool announce = true}) {
+    // Back at work in its turn after an Allow? or a question: its line
+    // starts again from there, as hc dates it (S336; chat.md, *Its next
+    // step*, 4 and 5).
+    if (_rows[chatId]?.status?.state == AgentState.blocked &&
+        agent?.status?.state == AgentState.working) {
+      _tails[chatId]?.wentToWork(
+        agent!.status!.since ?? DateTime.now().toUtc(),
+      );
+    }
     final row = _rows[chatId]!;
     final live = agent != null && agent.live;
+    final step = live ? _tails[chatId]?.step : null;
+    final next = row.copyWith(
+      agentId: agent?.id,
+      status: _withWords(row, agent?.status, wordsOf(step)),
+      step: _stepOf(row, agent?.status, step),
+      stopped: _stopOf(chatId, hasAgent: agent != null),
+      pendingApprovals: _forwarded(chatId, agent?.pendingApprovals ?? []),
+      stopForward: asks?.stopForwardOf(chatId),
+    );
+    // Its step and the command it runs in one row, as its line names that
+    // command (S336).
     _update(
       chatId,
-      row.copyWith(
-        agentId: agent?.id,
-        status: _withWords(
-          row,
-          agent?.status,
-          live ? _tails[chatId]?.words : null,
-        ),
-        stopped: _stopOf(chatId, hasAgent: agent != null),
-        pendingApprovals: _forwarded(chatId, agent?.pendingApprovals ?? []),
-        stopForward: asks?.stopForwardOf(chatId),
-      ),
+      live ? _withRunning(chatId, next) : next,
       announce: announce,
     );
     if (live) {
@@ -877,6 +887,28 @@ final class ChatList {
       message: notes,
     ),
     (final status?, null) => status.copyWith(message: null),
+  };
+
+  /// What names [row]'s live line while its agent works on a turn, as hc's
+  /// [status] says it does (S336; chat.md, *One machine decides it*, 3):
+  /// [step], as its live tail's one machine decides it
+  /// ([ChatTail.step]), else Working, as before the transcript tells its
+  /// turn; for an agent whose words are what it reports to hc, those words
+  /// while it gives them (AgentProgram.stepWords). Nothing while it rests
+  /// or an Allow? or a question waits.
+  static ChatStep? _stepOf(
+    ChatListRow row,
+    AgentStatusView? status,
+    ChatStep? step,
+  ) => switch ((status, programOf(row.agentKind)?.stepWords)) {
+    (null, _) => null,
+    (final status?, _) when status.state != AgentState.working => null,
+    (AgentStatusView(:final message?), StepWords.reported) => ChatStep(
+      kind: ChatStepKind.words,
+      text: message,
+      threadId: step?.threadId,
+    ),
+    _ => step ?? ChatStep(kind: ChatStepKind.working),
   };
 
   /// [approvals] of chat [chatId], each with its forward (S55).
@@ -1285,7 +1317,9 @@ final class ChatList {
                 latestMessage: item.text,
                 latestMessageAt: item.at,
               );
-            // A poll shows the command it waits on, not itself (S58).
+            // A poll shows the command it waits on, not itself (S58), as
+            // its line names it ([_runningOf]); nor does a script that runs
+            // no command (S336).
             case ChatItemKind.toolCall when item.running && item.noStep != true:
               running[item.toolCallId ?? item.id] = item;
             default:
@@ -1375,10 +1409,18 @@ final class ChatList {
         _readBackground(chatId);
       // Its words for what it does now, for an agent whose progress notes
       // give them (S255).
-      case TailWords(:final words):
+      // A poll names its command on the row as on the line, in the same
+      // row as its step (S336).
+      case TailWords(:final step, :final words):
         _update(
           chatId,
-          row.copyWith(status: _withWords(row, row.status, words)),
+          _withRunning(
+            chatId,
+            row.copyWith(
+              status: _withWords(row, row.status, words),
+              step: _stepOf(row, row.status, step),
+            ),
+          ),
         );
       // What the session runs on, for its row and its later launches (S85).
       case TailRunsOn(:final model, :final effort):
@@ -1506,29 +1548,51 @@ final class ChatList {
   void _setRunning(int chatId, {bool announce = true}) {
     final row = _rows[chatId];
     if (row == null) return;
+    _update(chatId, _withRunning(chatId, row), announce: announce);
+  }
+
+  /// [row], chat [chatId]'s, with the newest of what its agent runs
+  /// ([_runningOf]).
+  ChatListRow _withRunning(int chatId, ChatListRow row) {
     // At its rest, an agent whose transcript leaves a call unended, as
     // Antigravity's leaves one you denied on its dialog, runs none of its
     // turn's calls (AgentProgram.transcriptEndsEveryCall, S259).
     if (_restEndsCalls(row)) _running.remove(chatId);
     final newest = _runningOf(chatId);
-    _update(
-      chatId,
-      row.copyWith(
-        runningCommand: newest?.command,
-        runningSince: newest?.since,
-      ),
-      announce: announce,
+    return row.copyWith(
+      runningCommand: newest?.command,
+      runningSince: newest?.since,
     );
   }
 
   /// The newest of what [chatId]'s agent runs, its calls' and what it left
   /// running in the background, as its row shows it; none for nothing.
+  /// While its agent's latest step is a poll, the command that poll waits
+  /// on, as its live line names it, from the same record of the commands
+  /// left running, and since when that command runs (S336; chat.md, *One
+  /// machine decides it*, 2).
   ({String command, DateTime since})? _runningOf(int chatId) {
+    final tail = _tails[chatId];
+    if (tail?.step case ChatStep(
+      kind: ChatStepKind.waits,
+      text: final command?,
+      item: final poll?,
+    )) {
+      return (
+        command: command,
+        since: tail!.polledBy(poll.id)?.since ?? poll.at,
+      );
+    }
+    // A command a script built, as through a variable, names nothing until
+    // its record names it (chat.md, *One machine decides it*, 5): the
+    // newest named one does meanwhile.
     final running = [
       for (final call in _running[chatId]?.values ?? <ChatItem>[])
         if (_commandOf(call) case final command?)
           (command: command, since: call.at),
-      ...?_background[chatId],
+      for (final (:command, :since)
+          in _background[chatId] ?? <BackgroundCommand>[])
+        if (command != null) (command: command, since: since),
     ];
     running.sort((a, b) => a.since.compareTo(b.since));
     return running.lastOrNull;

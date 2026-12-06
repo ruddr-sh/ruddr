@@ -316,9 +316,12 @@ final class ContextEntry extends TranscriptEntry {
 /// A call's output that draws nothing itself: it ends the transient item of
 /// [callId].
 final class CallEnded extends TranscriptEntry {
-  const CallEnded(this.callId, {this.session});
+  const CallEnded(this.callId, {this.session, this.at});
 
   final String callId;
+
+  /// When its line was written.
+  final DateTime? at;
 
   /// The session its output names, as Codex's `exec` prints one for a
   /// command it gave a short yield (S58): left running past the call, its
@@ -352,6 +355,16 @@ TurnFinished? turnEndIn(TranscriptEntry entry) => switch (entry) {
     at: item.at,
     failure: failure,
   ),
+  _ => null,
+};
+
+/// When [entry]'s line was written, as it dates itself; null for a line
+/// that tells none.
+DateTime? writtenAt(TranscriptEntry entry) => switch (entry) {
+  ItemEntry(:final item) => item.at,
+  CallEnded(:final at) || TurnAborted(:final at) => at,
+  TurnFinished(:final at) || Enqueued(:final at) => at,
+  ContextEntry(:final reading) => reading.at,
   _ => null,
 };
 

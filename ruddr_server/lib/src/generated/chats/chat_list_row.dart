@@ -18,6 +18,7 @@ import '../agents/agent_stop.dart' as _idkavrtn;
 import '../agents/approval_request.dart' as _icl7p5qt;
 import '../agents/coming_in.dart' as _i9s76aw9;
 import '../agents/runs_on.dart' as _iqoq7scq;
+import '../chats/chat_step.dart' as _ig7xoirr;
 import '../chats/interruption.dart' as _ihnyul6m;
 import '../chats/pick_phase.dart' as _iv0m2jqd;
 import '../chats/taken_role.dart' as _ip9uheh9;
@@ -45,6 +46,7 @@ abstract class ChatListRow
     this.latestLineAt,
     this.runningCommand,
     this.runningSince,
+    this.step,
     required this.createdAt,
     this.coordinatorChatId,
     this.memberName,
@@ -105,6 +107,7 @@ abstract class ChatListRow
     DateTime? latestLineAt,
     String? runningCommand,
     DateTime? runningSince,
+    _ig7xoirr.ChatStep? step,
     required DateTime createdAt,
     int? coordinatorChatId,
     String? memberName,
@@ -192,6 +195,11 @@ abstract class ChatListRow
           ? null
           : _is.DateTimeJsonExtension.fromJson(
               jsonSerialization['runningSince'],
+            ),
+      step: jsonSerialization['step'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_ig7xoirr.ChatStep>(
+              jsonSerialization['step'],
             ),
       createdAt: _is.DateTimeJsonExtension.fromJson(
         jsonSerialization['createdAt'],
@@ -366,10 +374,21 @@ abstract class ChatListRow
   /// When the agent last wrote anything to its transcript.
   DateTime? latestLineAt;
 
-  /// The tool call running now, as its card names it, and since when.
+  /// The tool call running now, as its card names it, and since when:
+  /// while a poll of a command its agent left running runs, that command,
+  /// as its live line names it (S336).
   String? runningCommand;
 
   DateTime? runningSince;
+
+  /// What names its live line while its agent works on a turn (S336;
+  /// chat.md, *One machine decides it*): its words, a call, a poll's
+  /// command, Thinking or Working, and the thread whose turn it is, as the
+  /// server's one machine decides it from its agent's lines in order. Null
+  /// while its agent rests, or an Allow? or a question waits, and from a
+  /// server before it. status.message carries the words too, for an app
+  /// from before.
+  _ig7xoirr.ChatStep? step;
 
   DateTime createdAt;
 
@@ -617,6 +636,7 @@ abstract class ChatListRow
     DateTime? latestLineAt = const _is.$UndefinedDateTime(),
     String? runningCommand,
     DateTime? runningSince = const _is.$UndefinedDateTime(),
+    _ig7xoirr.ChatStep? step = const _UndefinedChatListRow$step(),
     DateTime? createdAt,
     int? coordinatorChatId,
     String? memberName,
@@ -683,6 +703,7 @@ abstract class ChatListRow
       if (latestLineAt != null) 'latestLineAt': latestLineAt?.toJson(),
       if (runningCommand != null) 'runningCommand': runningCommand,
       if (runningSince != null) 'runningSince': runningSince?.toJson(),
+      if (step != null) 'step': step?.toJson(),
       'createdAt': createdAt.toJson(),
       if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
       if (memberName != null) 'memberName': memberName,
@@ -750,6 +771,7 @@ abstract class ChatListRow
       if (latestLineAt != null) 'latestLineAt': latestLineAt?.toJson(),
       if (runningCommand != null) 'runningCommand': runningCommand,
       if (runningSince != null) 'runningSince': runningSince?.toJson(),
+      if (step != null) 'step': step?.toJsonForProtocol(),
       'createdAt': createdAt.toJson(),
       if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
       if (memberName != null) 'memberName': memberName,
@@ -809,6 +831,11 @@ class _UndefinedChatListRow$status extends _is.UndefinedSentinel
   const _UndefinedChatListRow$status();
 }
 
+class _UndefinedChatListRow$step extends _is.UndefinedSentinel
+    implements _ig7xoirr.ChatStep {
+  const _UndefinedChatListRow$step();
+}
+
 class _UndefinedChatListRow$runsOn extends _is.UndefinedSentinel
     implements _iqoq7scq.RunsOn {
   const _UndefinedChatListRow$runsOn();
@@ -847,6 +874,7 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? latestLineAt,
     String? runningCommand,
     DateTime? runningSince,
+    _ig7xoirr.ChatStep? step,
     required DateTime createdAt,
     int? coordinatorChatId,
     String? memberName,
@@ -905,6 +933,7 @@ class _ChatListRowImpl extends ChatListRow {
          latestLineAt: latestLineAt,
          runningCommand: runningCommand,
          runningSince: runningSince,
+         step: step,
          createdAt: createdAt,
          coordinatorChatId: coordinatorChatId,
          memberName: memberName,
@@ -969,6 +998,7 @@ class _ChatListRowImpl extends ChatListRow {
     DateTime? latestLineAt = const _is.$UndefinedDateTime(),
     Object? runningCommand = _Undefined,
     DateTime? runningSince = const _is.$UndefinedDateTime(),
+    _ig7xoirr.ChatStep? step = const _UndefinedChatListRow$step(),
     DateTime? createdAt,
     Object? coordinatorChatId = _Undefined,
     Object? memberName = _Undefined,
@@ -1044,6 +1074,7 @@ class _ChatListRowImpl extends ChatListRow {
       runningSince: runningSince is _is.UndefinedSentinel
           ? this.runningSince
           : runningSince,
+      step: step is _is.UndefinedSentinel ? this.step?.copyWith() : step,
       createdAt: createdAt ?? this.createdAt,
       coordinatorChatId: coordinatorChatId is int?
           ? coordinatorChatId

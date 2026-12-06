@@ -116,13 +116,15 @@ final class FakeTerminals {
 
   /// Pushes a status event saying [state] for [terminal], with its [kind]
   /// and [msg]. With [turn], a `turn` event first, as hc's counter moves
-  /// when the status leaves `working`.
+  /// when the status leaves `working`. hc dates a word that changed now,
+  /// or at [since], as the moment it changed.
   void status(
     String terminal,
     String state, {
     String? kind,
     String? msg,
     int? turn,
+    DateTime? since,
   }) {
     final record = records[terminal]!;
     if (turn != null) {
@@ -130,8 +132,8 @@ final class FakeTerminals {
       push(terminal, 'turn', {'turn': turn, 'state': state});
     }
     final status = {'state': state, 'kind': ?kind, 'msg': ?msg};
-    if ((record['status'] as Map?)?['state'] != state) {
-      record['status_ms'] = DateTime.now().millisecondsSinceEpoch;
+    if (since != null || (record['status'] as Map?)?['state'] != state) {
+      record['status_ms'] = (since ?? DateTime.now()).millisecondsSinceEpoch;
     }
     record['status'] = status;
     record['reported'] = true;
