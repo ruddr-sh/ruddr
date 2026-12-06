@@ -1221,12 +1221,13 @@ final class StateService {
   /// Next (S102): a week, for the wheel to scroll back through.
   static const _unitsKept = Duration(days: 7);
 
-  /// Tells the watchers of [unit]'s coordinator's state of it as it is
-  /// now (S102; state.md, Today and Next): after each of its steps and
-  /// each move, as its row is written. In turn with the state's writes, so
-  /// a snapshot taken before it misses nothing.
+  /// Tells [unit]'s coordinator's state of it as it is now (S102;
+  /// state.md, Today and Next): after each of its steps and each move, as
+  /// its row is written. Told as each change of the state is ([_tell]), to
+  /// the models that hold that state ([changes]) as to [watch]'s watchers,
+  /// whoever follows (S350). In turn with the state's writes, so a
+  /// snapshot taken before it misses nothing.
   Future<void> unitChanged(TeamUnit unit) => _write(() async {
-    if (!_changes.hasListener) return;
     final steps = await withSession(
       (session) => UnitStep.db.find(
         session,

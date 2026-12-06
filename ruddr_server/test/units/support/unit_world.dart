@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:hc_client/testing.dart' show FakeHcCore;
 import 'package:ruddr_server/src/agents/agent_machine.dart' show CancelPause;
 import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
+import 'package:ruddr_server/src/chats/chat_models.dart';
 import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/files/files_service.dart';
@@ -27,6 +28,7 @@ import 'package:test/test.dart';
 import '../../agents/support/fake_terminals.dart';
 import '../../agents/support/fleet_shows.dart';
 import '../../chats/support/chat_world.dart';
+import '../../chats/support/model_world.dart' show ModelStream;
 import '../../chats/support/compaction_world.dart'
     show
         claudeBackgroundCall,
@@ -1022,6 +1024,22 @@ final class UnitWorld {
     addTearDown(subscription.cancel);
     await until(() => events.isNotEmpty);
     return events;
+  }
+
+  /// A device's stream of the chats' models (S154), the app's way to their
+  /// state, built over [chats] and [state] as they are now, with
+  /// [decisions], as `run` wires them. Stopped after the test or group that
+  /// opened it.
+  ModelStream models() {
+    final models = ChatModels(
+      agents: chats.agents,
+      list: chats.list,
+      transcripts: chats.transcripts,
+      decisions: decisions,
+      state: state,
+    )..start();
+    addTearDown(models.close);
+    return ModelStream(models.watch());
   }
 
   /// The names of what [coordinator]'s units' folder holds now, files and
