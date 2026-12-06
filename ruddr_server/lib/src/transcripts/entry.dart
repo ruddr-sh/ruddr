@@ -516,6 +516,16 @@ final class RunsOnEntry extends TranscriptEntry {
   final String effort;
 }
 
+/// The context window, in tokens, the session runs with from here, as its
+/// agent names it apart from its readings: Grok's `runsOn`, the `context`
+/// setting of the model its store takes (S348). Null where it names none,
+/// as for a model that takes no such setting: its count shows alone.
+final class WindowEntry extends TranscriptEntry {
+  const WindowEntry(this.window);
+
+  final int? window;
+}
+
 /// The chat's title: Claude's `ai-title`, the last one wins.
 final class TitleEntry extends TranscriptEntry {
   const TitleEntry(this.title);

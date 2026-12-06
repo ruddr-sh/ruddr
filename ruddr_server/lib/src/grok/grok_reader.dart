@@ -111,13 +111,21 @@ final class GrokReader {
     ];
   }
 
-  /// Session [id]'s lines as its store holds them now.
+  /// Session [id]'s lines as its store holds them now; with [restLines],
+  /// the server's own file of them, those too, each where its time falls
+  /// among the store's, as [follow] gives them.
   ///
   /// Throws [GrokReaderException] for no such conversation, or one it
   /// couldn't read, with what the reader said, and when Cursor's SDK isn't
   /// installed.
-  Future<List<Map<String, Object?>>> read(String id) async {
-    final ran = await Process.run(node, _arguments(id));
+  Future<List<Map<String, Object?>>> read(
+    String id, {
+    String? restLines,
+  }) async {
+    final ran = await Process.run(
+      node,
+      _arguments(id, restLines: restLines),
+    );
     if (ran.exitCode != 0) {
       throw GrokReaderException(
         '${(ran.stderr as String).trim()} (exit ${ran.exitCode})',

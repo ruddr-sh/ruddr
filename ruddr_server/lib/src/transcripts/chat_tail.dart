@@ -280,6 +280,14 @@ final class TailRunsOn extends TailEvent {
   final String effort;
 }
 
+/// The context window the session runs with from here, none included
+/// (S348): [WindowEntry]'s.
+final class TailWindow extends TailEvent {
+  const TailWindow(this.window);
+
+  final int? window;
+}
+
 /// Lines of one of the chat's threads (S94; [ThreadRouting]): the span of
 /// [kind] that starts at [start] in the transcript at [path], from a
 /// message of yours at [at], to [end], or on while its turn goes on. A
@@ -1197,6 +1205,9 @@ final class ChatTail {
         case RunsOnEntry(:final model, :final effort):
           flush();
           _tell(TailRunsOn(model: model, effort: effort));
+        case WindowEntry(:final window):
+          flush();
+          _tell(TailWindow(window));
         // The server's typed note, which draws nothing, went in or was
         // taken into the turn under way: what proves the turn ask that
         // typed it, after what the lines before it drew (S296).

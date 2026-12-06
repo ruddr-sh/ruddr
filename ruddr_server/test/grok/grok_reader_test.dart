@@ -84,6 +84,33 @@ void main() {
   );
 
   test(
+    'Given the session as its first turn left it, its store\'s model taking gpt-6-luna with a 272k context, '
+    'when the reader reads it, '
+    'then what it runs on names that context, as its store names it.',
+    () async {
+      final reader = GrokReader(
+        node: grokNode(),
+        sessions: await sessionsAt('turn', id),
+      );
+
+      final lines = await reader.read(id);
+
+      expect(
+        [
+          for (final line in lines)
+            if (line case {
+              'type': 'runsOn',
+              'model': final model,
+              'context': final context,
+            })
+              (model, context),
+        ],
+        [('gpt-6-luna', '272k')],
+      );
+    },
+  );
+
+  test(
     'Given the session as its second turn left it, '
     'when the reader reads it, '
     'then it reads whole: its two turns, in order, the first ended, the second\'s call naming the image it read.',

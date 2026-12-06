@@ -19,8 +19,10 @@ import '../transcripts/team_calls.dart';
 ///   by its tool and what it names, the file it names, its `path`,
 ///   leading its line (L277). Its store writes a call once it ended, so a
 ///   call is drawn ended as it comes; its result the reader leaves out, as
-///   the contract asks for words, notes and calls. The store's model
-///   alone, `runsOn`, and its turns' ends read as none;
+///   the contract asks for words, notes and calls. What its session runs
+///   on, `runsOn`, tells the context window it runs with from there, its
+///   model's `context` setting, `272k` for 272,000 tokens, none where it
+///   names none (S348; [WindowEntry]); its turns' ends read as none;
 /// - the server's own lines (`grok`), from its session's files at each
 ///   rest: `turn`, its turn's end; `context`, its context at a turn's end
 ///   where its `usage.json` tells it, with the model it ran on;
@@ -94,9 +96,25 @@ final class GrokAdapter implements TranscriptAdapter {
         chatItem(id: id, kind: ChatItemKind.thinking, at: at, text: text),
       ),
       'toolCall' => ItemEntry(_call(id, json, at)),
+      'runsOn' => WindowEntry(_windowOf(json['context'])),
       _ => const Skipped(),
     };
   }
+
+  /// The window, in tokens, [context] names, as Grok's `context` setting
+  /// writes it: thousands, `272k`, or millions, `1m`, of them (S348's
+  /// probe: `gpt-6-luna[context=272k]`, whose model cache gives 272,000);
+  /// null for none, or one past what any model takes.
+  static int? _windowOf(Object? context) => switch (_window.firstMatch(
+    '${context ?? ''}',
+  )) {
+    final match? => int.parse(match[1]!) * (match[2] == 'k' ? 1000 : 1000000),
+    null => null,
+  };
+
+  /// A window as Grok's `context` setting writes it, of nine digits at
+  /// most.
+  static final _window = RegExp(r'^([1-9][0-9]{0,8})([km])$');
 
   /// A line of the server's own, from its session's files at a rest.
   static TranscriptEntry _rested(String kind, Map<String, Object?> json) {

@@ -179,6 +179,10 @@ final class ChatList {
   /// one doesn't put back an older title.
   final _titles = <int, int>{};
 
+  /// How many windows each chat's tail has told (S348), so a summary read
+  /// across one doesn't put back an older window.
+  final _windows = <int, int>{};
+
   /// Each chat's agent's latest title, which its row shows while you have
   /// given it no name of yours (§19).
   final _title = <int, String>{};
@@ -204,6 +208,13 @@ final class ChatList {
 
   /// Every chat's artifacts, kept for its project's (S171): read as the
   /// rows' are ([readArtifacts]), and again as a tail tells one.
+  /// Brings a session's transcript, one the server writes itself, to what
+  /// its mirror gives now before its row is read (S348;
+  /// TranscriptMirrors.catchUp): one stopped before a change of what its
+  /// mirror gives, as the window a Grok session runs with, reads it too.
+  /// None while the server writes no transcripts.
+  Future<void> Function(AgentKind kind, String session)? catchUp;
+
   late final artifacts = ChatArtifacts(
     agents: agents,
     links: transcripts.links,
@@ -1446,6 +1457,12 @@ final class ChatList {
       // What the session runs on, for its row and its later launches (S85).
       case TailRunsOn(:final model, :final effort):
         agents.runsOnRead(chatId, model: model, effort: effort);
+      // The window it runs with from here (S348), none included: a pick
+      // onto a model of none leaves its count alone.
+      case TailWindow(:final window):
+        _windows[chatId] = (_windows[chatId] ?? 0) + 1;
+        (_context[chatId] ??= _Context()).window = window;
+        _update(chatId, _withContext(chatId, row));
       // The queue's moves come as items; the threads keep their lines
       // (S94; ThreadService); a turn that ended short is AutoResume's
       // (S146), which writes its chat's interruption; an interrupt's end,
@@ -1724,6 +1741,11 @@ final class ChatList {
         ? null
         : latest.address;
     try {
+      // Its session's transcript, where the server writes it, as its
+      // mirror gives it now (S348).
+      if (agents.chat(chat.id!)?.sessionId case final held?) {
+        await catchUp?.call(chat.agentKind, held);
+      }
       // Its threads' lines are theirs (S94): its latest message is its own.
       final files = transcripts.chatFiles(
         chat.id!,
@@ -1742,12 +1764,14 @@ final class ChatList {
       final index = this.titles?.indexOf(chat.agentKind);
       await index?.read;
       final titles = _titles[chat.id] ?? 0;
+      final windows = _windows[chat.id] ?? 0;
       final adapter = adapterFor(chat.agentKind);
       final summary = await summarize(
         files,
         adapter,
         answersReadTo: agents.chat(chat.id!)?.answersReadTo,
         titled: index == null,
+        windowApart: programOf(chat.agentKind)?.windowApart ?? false,
         session: sessionId,
         floors: floors,
       );
@@ -1823,6 +1847,11 @@ final class ChatList {
           model: summary.contextModel,
           window: summary.contextWindow,
         );
+      }
+      // The window its session runs with, as its newest line apart told it
+      // (S348), unless the tail told one while its transcripts were read.
+      if (summary.runsWithRead && (_windows[chat.id] ?? 0) == windows) {
+        context.window = summary.runsWith;
       }
       if (summary.lastTurnEndedAt case final at?) context.ended(at);
       if (summary.lastTurnEnding case final ending?) context.endedAs(ending);
@@ -2199,6 +2228,7 @@ final class ChatList {
       _kept.remove(chatId);
       _keeping.remove(chatId)?.cancel();
       _titles.remove(chatId);
+      _windows.remove(chatId);
       _title.remove(chatId);
       _sessions.remove(chatId);
       _context.remove(chatId);
@@ -2248,7 +2278,9 @@ final class ChatList {
 }
 
 /// What a chat's transcripts told of its agent's context (§22), the newest
-/// winning: a summary read while the tail told newer keeps the tail's.
+/// winning: a summary read while the tail told newer keeps the tail's. Its
+/// window is the newest reading's that names one (Codex's), or the one its
+/// session runs with, as its newest line apart tells it (Grok's; S348).
 final class _Context {
   int? tokens;
   DateTime? at;

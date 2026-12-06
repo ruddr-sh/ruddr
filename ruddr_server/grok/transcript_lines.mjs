@@ -7,7 +7,9 @@
 // (`toJson()`): the names of its schema, never the SDK's objects.
 //
 // - `title`: the session's title, as Grok names it.
-// - `runsOn`: the model its turns take, as its store names it, alone.
+// - `runsOn`: the model its turns take, as its store names it, and the
+//   context it gives them, as its `context` setting names it, `272k`,
+//   where it does (S348).
 // - `userText`: what you sent, by its message's id.
 // - `thinking`, `assistantText`: the agent's thought and words, each by
 //   its turn's message and its place in the turn; words a later call of
@@ -28,7 +30,14 @@
 export function linesOf(chat, turns) {
   const lines = [];
   if (chat.title) lines.push({ type: 'title', id: 'title', title: chat.title });
-  if (chat.model) lines.push({ type: 'runsOn', id: 'runsOn', model: chat.model });
+  if (chat.model) {
+    lines.push({
+      type: 'runsOn',
+      id: 'runsOn',
+      model: chat.model,
+      ...(chat.context ? { context: chat.context } : {}),
+    });
+  }
   turns.forEach((turn, index) => {
     const json = typeof turn?.toJson === 'function' ? turn.toJson() : turn;
     const last = index === turns.length - 1;

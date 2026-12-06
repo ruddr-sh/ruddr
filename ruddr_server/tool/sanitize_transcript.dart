@@ -257,8 +257,9 @@ const grokDrawn = {
 };
 
 /// The fields the Grok adapter reads of its reader's line it draws nothing
-/// of, as the store's model alone: its kind and its place.
-const grokClassified = {'type', 'id', 'at'};
+/// of, as what its session runs on: its kind and its place; and the context
+/// window it runs with, which the adapter reads of it (S348; WindowEntry).
+const grokClassified = {'type', 'id', 'at', 'context'};
 
 /// The fields the Codex adapter reads to skip a line.
 const codexClassified = {
@@ -296,10 +297,11 @@ String sanitizeLine(AgentKind kind, String line) {
     // The server's own lines (GrokMirror) hold only what draws them.
     if (json.containsKey('grok')) return jsonEncode(json);
     return jsonEncode(
-      project(
-        json,
-        adapterFor(kind).parse(line) is Skipped ? grokClassified : grokDrawn,
-      ),
+      project(json, switch (adapterFor(kind).parse(line)) {
+        // What its session runs on draws nothing, and tells its window.
+        Skipped() || WindowEntry() => grokClassified,
+        _ => grokDrawn,
+      }),
     );
   }
   if (kind == AgentKind.antigravity) {

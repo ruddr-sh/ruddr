@@ -12,6 +12,7 @@ import 'package:ruddr_server/src/claude/claude_settings.dart';
 import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/chat_tail.dart' show TailWrote;
+import 'package:ruddr_server/src/transcripts/transcript_mirrors.dart';
 import 'package:ruddr_server/src/transcripts/transcript_service.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
@@ -48,7 +49,8 @@ final class CompactionWorld {
   /// idle rule waits after a turn's end, and [settleAfter] how long a send
   /// whose answer was lost waits to settle (§21), and [compactionLimit]
   /// how long a compaction handed to hc waits for its proof before it's
-  /// not seen; [now] is the compactor's clock.
+  /// not seen; [now] is the compactor's clock; [mirrors] the transcripts
+  /// the server writes itself, which its rows read caught up (S348).
   static Future<CompactionWorld> start(
     TestSessionBuilder sessionBuilder, {
     String? settingsPath,
@@ -58,6 +60,7 @@ final class CompactionWorld {
     DateTime Function()? now,
     FakeHcCore? core,
     FakeTerminals? terminals,
+    TranscriptMirrors? mirrors,
   }) async {
     final hc = core ?? await FakeHcCore.start();
     if (core == null) addTearDown(hc.stop);
@@ -104,7 +107,7 @@ final class CompactionWorld {
       settings: {
         AgentKind.claude: ClaudeSettings(claudeSettingsFile(settingsPath)),
       },
-    );
+    )..catchUp = mirrors?.catchUp;
     final world = CompactionWorld._(
       hc,
       fakes,

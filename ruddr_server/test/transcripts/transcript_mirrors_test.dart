@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/grok/grok_sessions.dart';
 import 'package:ruddr_server/src/transcripts/transcript_mirror.dart';
 import 'package:test/test.dart';
@@ -12,6 +13,7 @@ import '../grok/support/grok_kit.dart';
 import '../grok/support/grok_mirrors.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
+import 'support/fixtures.dart' show writeLines;
 
 /// The transcripts the server writes itself (S317; grok/p2 B), for an agent
 /// that writes none of its own conversation as lines, as Grok's: it labels
@@ -456,6 +458,62 @@ void main() {
               ]);
             },
           );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the server following hc for the transcripts it writes, and Grok\'s recorded session, which no terminal runs, its transcript written before its reader named the window, what it runs on naming gpt-6-luna alone, its store as its first turn left it, naming a 272k context,',
+    () {
+      late GrokMirrors grok;
+
+      setUp(() async {
+        grok = await GrokMirrors.follow(gateway);
+        await grok.storesAsAt(session, 'turn');
+        await Directory(grok.mirrors.folder).create(recursive: true);
+        await writeLines(grok.mirrors.fileOf(session), [
+          grokRunsOn('gpt-6-luna'),
+          ...grokOneCallTurn(),
+        ]);
+      });
+
+      test(
+        'when its transcript is caught up, '
+        'then it gains what its session runs on with that 272k context, after what it held.',
+        () async {
+          await grok.mirrors.catchUp(AgentKind.grok, session);
+
+          expect(
+            [
+              for (final line in grok.linesOf(session))
+                if (jsonDecode(line) case {'type': 'runsOn'} && final json)
+                  (json['model'], json['context']),
+            ],
+            [('gpt-6-luna', null), ('gpt-6-luna', '272k')],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given the server following hc for the transcripts it writes, and a Grok session it never wrote a transcript of,',
+    () {
+      late GrokMirrors grok;
+
+      setUp(() async {
+        grok = await GrokMirrors.follow(gateway);
+        await grok.storesAsAt(session, 'turn');
+      });
+
+      test(
+        'when its transcript is caught up, '
+        'then none is written.',
+        () async {
+          await grok.mirrors.catchUp(AgentKind.grok, session);
+
+          expect(File(grok.mirrors.fileOf(session)).existsSync(), isFalse);
         },
       );
     },

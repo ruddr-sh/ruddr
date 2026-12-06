@@ -636,6 +636,7 @@ final class ChatStreams {
                 TailVersion() ||
                 TailTitle() ||
                 TailRunsOn() ||
+                TailWindow() ||
                 TailWrote() ||
                 TailContext() ||
                 TailDequeued() ||

@@ -1,16 +1,35 @@
 import 'dart:convert';
 
+import 'package:ruddr_server/src/transcripts/adapter.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/entry.dart';
 import 'package:test/test.dart';
 
 import '../../tool/recordings_hold.dart';
 import '../../tool/sanitize_transcript.dart' as sanitizer;
+import '../grok/support/grok_mirrors.dart' show grokRunsOn;
 
 /// What the transcripts' sanitizer keeps of a live run's transcript for the
 /// kits' readers (S189, S246; tool/sanitize_transcript.dart,
 /// tool/recordings_hold.dart): whether a call's result is an error, which
-/// tells a command you denied never ran.
+/// tells a command you denied never ran; and the window a Grok session
+/// runs with (S348).
 void main() {
+  test(
+    'Given Grok\'s reader\'s line that its session runs gpt-6-luna with a 272k context, '
+    'when the sanitizer keeps it for a kit, '
+    'then the adapter reads a window of 272,000 tokens from what it kept.',
+    () {
+      final kept = sanitizer.sanitizeLine(
+        AgentKind.grok,
+        grokRunsOn('gpt-6-luna', context: '272k'),
+      );
+
+      final entry = adapterFor(AgentKind.grok).parse(kept) as WindowEntry;
+      expect(entry.window, 272000);
+    },
+  );
+
   /// Claude's line asking its Bash tool to run [command], as its call [id].
   String bashCall(String id, String command) => jsonEncode({
     'type': 'assistant',

@@ -10,8 +10,8 @@ import '../contract/support/kit.dart';
 /// Grok's transcript as its chat reads it (S317; GrokAdapter): its reader's
 /// lines, from its store, its words a progress note where a later call of
 /// their turn follows them, else its reply, its calls by their tool, a
-/// file's leading its line (L277), drawn ended, the store's model alone
-/// left out; and the server's own lines, a turn's end, a compaction, what
+/// file's leading its line (L277), drawn ended, what its session runs on
+/// read for its context window (S348); and the server's own lines, a turn's end, a compaction, what
 /// it runs on, and its stop on its login (S318).
 void main() {
   final adapter = programOf(AgentKind.grok)!.adapter();
@@ -70,11 +70,73 @@ void main() {
   );
 
   test(
-    'Given Grok\'s recorded first turn, '
-    'when its store\'s model alone is read, '
-    'then it reads as none.',
+    'Given Grok\'s recorded first turn, its store\'s model kept out of its kit, '
+    'when what its session runs on is read, '
+    'then it tells no window.',
     () {
-      expect(adapter.parse(lineOf('turn', 'runsOn')), isA<Skipped>());
+      final entry = adapter.parse(lineOf('turn', 'runsOn')) as WindowEntry;
+
+      expect(entry.window, isNull);
+    },
+  );
+
+  test(
+    'Given its reader\'s line that its session runs gpt-6-luna with a 272k context, '
+    'when that line is read, '
+    'then it tells a window of 272,000 tokens.',
+    () {
+      final entry =
+          adapter.parse(
+                '{"type":"runsOn","id":"runsOn","model":"gpt-6-luna","context":"272k"}',
+              )
+              as WindowEntry;
+
+      expect(entry.window, 272000);
+    },
+  );
+
+  test(
+    'Given its reader\'s line that its session runs gpt-6-luna with a 1m context, '
+    'when that line is read, '
+    'then it tells a window of 1,000,000 tokens.',
+    () {
+      final entry =
+          adapter.parse(
+                '{"type":"runsOn","id":"runsOn","model":"gpt-6-luna","context":"1m"}',
+              )
+              as WindowEntry;
+
+      expect(entry.window, 1000000);
+    },
+  );
+
+  test(
+    'Given its reader\'s line that its session runs Composer 2.5, which names no context, '
+    'when that line is read, '
+    'then it tells no window.',
+    () {
+      final entry =
+          adapter.parse(
+                '{"type":"runsOn","id":"runsOn","model":"composer-2.5"}',
+              )
+              as WindowEntry;
+
+      expect(entry.window, isNull);
+    },
+  );
+
+  test(
+    'Given its reader\'s line naming a context past any model\'s, 1000000000000000000000k, '
+    'when that line is read, '
+    'then it tells no window.',
+    () {
+      final entry =
+          adapter.parse(
+                '{"type":"runsOn","id":"runsOn","model":"gpt-6-luna","context":"1000000000000000000000k"}',
+              )
+              as WindowEntry;
+
+      expect(entry.window, isNull);
     },
   );
 

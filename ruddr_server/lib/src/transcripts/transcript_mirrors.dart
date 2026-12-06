@@ -97,6 +97,68 @@ final class TranscriptMirrors {
   /// its follow takes into its transcript.
   String restLinesOf(String session) => '$folder/$session.rests.jsonl';
 
+  /// The file that keeps the version of its mirror's lines
+  /// (TranscriptMirror.linesVersion) [catchUp] brought [session]'s
+  /// transcript to.
+  String versionOf(String session) => '$folder/$session.version';
+
+  /// The version each session's transcript was brought to this run, by
+  /// session ([catchUp]).
+  final _caughtUp = <String, int>{};
+
+  /// Brings [session]'s transcript, one of [kind]'s, to the lines its
+  /// mirror gives now, before its row is read (S348): a session no terminal
+  /// follows, whose transcript holds an older version of its mirror's
+  /// lines (TranscriptMirror.linesVersion), is read once from what its
+  /// agent keeps, each line new or changed since written as a follow
+  /// writes it, so a change of what its mirror gives reaches a chat that
+  /// stopped before it, as the window a stopped Grok chat's session ran
+  /// with. Nothing for a session followed now, which its follow brings
+  /// there, one at that version already, one with no transcript here, or
+  /// an agent with no mirror. A read that fails is logged, and tried again
+  /// at the next.
+  Future<void> catchUp(AgentKind kind, String session) async {
+    final program = programOf(kind);
+    final mirror = program?.mirror;
+    final home = homes[kind];
+    if (program == null || mirror == null || home == null) return;
+    final version = mirror.linesVersion;
+    bool done() =>
+        _follows.containsKey(session) || _caughtUp[session] == version;
+    if (done()) return;
+    await _writes.run(session, () async {
+      if (done()) return;
+      final transcript = File(fileOf(session));
+      final marker = File(versionOf(session));
+      try {
+        if (!await transcript.exists()) return;
+        final held = await marker.exists()
+            ? int.tryParse((await marker.readAsString()).trim())
+            : null;
+        if (held != null && held >= version) {
+          _caughtUp[session] = version;
+          return;
+        }
+        final lines = await mirror.readOnce(
+          home,
+          session,
+          restLines: restLinesOf(session),
+        );
+        // A follow that started meanwhile gives them as they are now.
+        if (_follows.containsKey(session)) return;
+        if (lines != null) await _write(session, lines);
+        await marker.writeAsString('$version', flush: true);
+        _caughtUp[session] = version;
+      } on MirrorException catch (error) {
+        _log('${program.name}\'s session $session: $error');
+      } on FileSystemException catch (error) {
+        _log('session $session: ${error.message}, ${error.path}');
+      } finally {
+        if (!_follows.containsKey(session)) _given.remove(session);
+      }
+    });
+  }
+
   /// Follows hc. Call it before the gateway starts, so the first snapshot
   /// counts.
   void start() {
@@ -317,27 +379,35 @@ final class TranscriptMirrors {
   }
 
   Future<void> _writeGiven(String session) async {
-    final lines = _pending.remove(session) ?? const [];
     try {
-      final file = File(fileOf(session));
-      final given = _given[session] ??= {
-        for (final line in await _linesOf(file)) ?_idOf(line): line,
-      };
-      final out = StringBuffer();
-      for (final line in lines) {
-        final id = line['id'];
-        if (id is! String) continue;
-        final text = jsonEncode(line);
-        if (given[id] == text) continue;
-        given[id] = text;
-        out.writeln(text);
-      }
-      if (out.isEmpty) return;
-      await file.create(recursive: true);
-      await file.writeAsString('$out', mode: FileMode.append, flush: true);
+      await _write(session, _pending.remove(session) ?? const []);
     } on FileSystemException catch (error) {
       _log('session $session: ${error.message}, ${error.path}');
     }
+  }
+
+  /// Writes each of [lines] its transcript doesn't hold as it is now after
+  /// what it holds, by its id, within [session]'s writes.
+  ///
+  /// Throws [FileSystemException] when its transcript can't be read or
+  /// written.
+  Future<void> _write(String session, List<Map<String, Object?>> lines) async {
+    final file = File(fileOf(session));
+    final given = _given[session] ??= {
+      for (final line in await _linesOf(file)) ?_idOf(line): line,
+    };
+    final out = StringBuffer();
+    for (final line in lines) {
+      final id = line['id'];
+      if (id is! String) continue;
+      final text = jsonEncode(line);
+      if (given[id] == text) continue;
+      given[id] = text;
+      out.writeln(text);
+    }
+    if (out.isEmpty) return;
+    await file.create(recursive: true);
+    await file.writeAsString('$out', mode: FileMode.append, flush: true);
   }
 
   /// Reads [session] for [rest], once its follow caught up with what its

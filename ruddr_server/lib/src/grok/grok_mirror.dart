@@ -78,6 +78,36 @@ final class GrokMirror implements TranscriptMirror {
     );
   }
 
+  /// Its reader's read of the store once, on Grok's own Node in [home], as
+  /// [follow]'s first; null for a session it keeps no folder of.
+  @override
+  Future<List<Map<String, Object?>>?> readOnce(
+    String home,
+    String session, {
+    required String restLines,
+  }) async {
+    if (!Directory(grokSessionFolder(home, session)).existsSync()) {
+      return null;
+    }
+    final node = GrokReader.nodeOf(home);
+    if (node == null) {
+      throw MirrorException('Grok\'s own Node isn\'t in $home/runtime');
+    }
+    try {
+      return await GrokReader(
+        node: node,
+        sessions: grokSessionsFolder(home),
+      ).read(session, restLines: restLines);
+    } on GrokReaderException catch (error) {
+      throw MirrorException('$error');
+    }
+  }
+
+  /// 2 since its reader's `runsOn` names the window its session runs with
+  /// (S348).
+  @override
+  int get linesVersion => 2;
+
   /// Nothing for a session it keeps no folder of yet, as before its first
   /// turn.
   @override

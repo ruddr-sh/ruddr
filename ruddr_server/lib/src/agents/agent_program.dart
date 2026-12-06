@@ -454,6 +454,11 @@ abstract base class AgentProgram {
   /// its transcript tells its own, as Codex's does (§22).
   bool get windowInSettings;
 
+  /// Whether its transcript tells its context window on a line apart from
+  /// its readings, the one its session runs with from there, as Grok's
+  /// `runsOn` does (S348), rather than with each reading, as Codex's.
+  bool get windowApart => false;
+
   // 8. Its usage windows.
 
   /// How its account is read through its own program (S145; AccountPart):

@@ -1,9 +1,20 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentColumns;
+import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../grok/support/grok_mirrors.dart'
+    show
+        GrokMirrors,
+        grokOneCallTurn,
+        grokRecordedSession,
+        grokRunsOn,
+        grokTwoCallTurn;
+import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/agent_state.dart';
@@ -30,6 +41,42 @@ void main() {
       await world.labelSession(agent.id, path);
       await until(() => world.rowOf(agent.chatId).contextTokens != null);
       return (world, agent, path);
+    }
+
+    /// An ended Grok chat of its recorded session, its transcript a file of
+    /// [lines] at [path], a scratch one unless given, which its row is read
+    /// from alone, no terminal tailing it (mechanics only).
+    Future<Chat> endedGrokChat(List<String> lines, {String? path}) async {
+      final file = path ?? '${(await scratchFolder()).path}/transcript.jsonl';
+      await File(file).parent.create(recursive: true);
+      await writeLines(file, lines);
+      final session = sessionBuilder.build();
+      final chat = await Chat.db.insertRow(
+        session,
+        withState(
+          Chat(
+            agentKind: AgentKind.grok,
+            cwd: '/work/ended',
+            createdAt: DateTime.utc(2026, 12, 5, 4),
+            sessionId: grokRecordedSession,
+          ),
+          AgentColumns(
+            hcAddress: 't80',
+            endedAt: DateTime.utc(2026, 12, 5, 5),
+          ),
+        ),
+      );
+      await ChatTranscript.db.insertRow(
+        session,
+        ChatTranscript(
+          chatId: chat.id!,
+          sessionId: grokRecordedSession,
+          path: file,
+          source: 'startup',
+          at: DateTime.utc(2026, 12, 5, 4, 22),
+        ),
+      );
+      return chat;
     }
 
     const haikuWindow = {
@@ -400,6 +447,280 @@ void main() {
             },
           );
         });
+      },
+    );
+
+    group(
+      'Given an ended Grok chat, its row read from its transcript alone, whose reader read its session as running gpt-6-luna with a 272k context before its recorded first turn, of one call, 29,257 tokens,',
+      () {
+        late CompactionWorld world;
+        late Chat chat;
+
+        setUpAll(() async {
+          chat = await endedGrokChat([
+            grokRunsOn('gpt-6-luna', context: '272k'),
+            ...grokOneCallTurn(),
+          ]);
+          world = await CompactionWorld.start(
+            sessionBuilder,
+            settingsPath: await claudeSettings(const {}),
+          );
+          await until(() => world.list.rowOf(chat.id!)?.contextTokens != null);
+        });
+
+        test(
+          'when its row is read, '
+          'then it tells that turn\'s count against a 272,000-token window.',
+          () {
+            final row = world.rowOf(chat.id!);
+
+            expect((row.contextTokens, row.contextWindow), (29257, 272000));
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Grok chat that ended before the server read windows, its transcript its recorded first turn, of one call, 29,257 tokens, its reader naming gpt-6-luna and no context, its session\'s store as that turn left it, naming a 272k context,',
+      () {
+        late CompactionWorld world;
+        late Chat chat;
+
+        setUpAll(() async {
+          final core = await FakeHcCore.start();
+          addTearDown(core.stop);
+          final gateway = HcGateway(
+            socketPath: core.socketPath,
+            filter: ServerHc.filter,
+            requiredFeatures: ServerHc.requiredFeatures,
+          );
+          final grok = await GrokMirrors.follow(gateway);
+          await grok.storesAsAt(grokRecordedSession, 'turn');
+          chat = await endedGrokChat([
+            grokRunsOn('gpt-6-luna'),
+            ...grokOneCallTurn(),
+          ], path: grok.mirrors.fileOf(grokRecordedSession));
+          gateway.start();
+          addTearDown(gateway.stop);
+          world = await CompactionWorld.start(
+            sessionBuilder,
+            settingsPath: await claudeSettings(const {}),
+            core: core,
+            mirrors: grok.mirrors,
+          );
+        });
+
+        test(
+          'when its row is read as the server starts, '
+          'then it tells that turn\'s count against a 272,000-token window.',
+          () async {
+            await until(
+              () => world.list.rowOf(chat.id!)?.contextTokens != null,
+              what: 'its count',
+            );
+            final row = world.rowOf(chat.id!);
+
+            expect((row.contextTokens, row.contextWindow), (29257, 272000));
+          },
+        );
+      },
+    );
+
+    group(
+      'Given an ended Grok chat, its row read from its transcript alone, whose transcript is its recorded first turn, of one call, 29,257 tokens, on gpt-6-luna with a 272k context, then a pick onto Composer 2.5, which names none, and its recorded second turn, of two calls, which tell no count,',
+      () {
+        late CompactionWorld world;
+        late Chat chat;
+
+        setUpAll(() async {
+          chat = await endedGrokChat([
+            grokRunsOn('gpt-6-luna', context: '272k'),
+            ...grokOneCallTurn(),
+            grokRunsOn('composer-2.5'),
+            ...grokTwoCallTurn(),
+          ]);
+          world = await CompactionWorld.start(
+            sessionBuilder,
+            settingsPath: await claudeSettings(const {}),
+          );
+          await until(() => world.list.rowOf(chat.id!)?.contextTokens != null);
+        });
+
+        test(
+          'when its row is read, '
+          'then it tells the first turn\'s count alone, with no window.',
+          () {
+            final row = world.rowOf(chat.id!);
+
+            expect((row.contextTokens, row.contextWindow), (29257, null));
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Grok chat whose reader reads its session as running gpt-6-luna with a 272k context, before its recorded first turn, of one call, 29,257 tokens,',
+      () {
+        late CompactionWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          (world, agent, _) = await chatOf([
+            grokRunsOn('gpt-6-luna', context: '272k'),
+            ...grokOneCallTurn(),
+          ], kind: AgentKind.grok);
+        });
+
+        test(
+          'when its row is read, '
+          'then it tells that turn\'s count against a 272,000-token window, which its donut draws.',
+          () {
+            final row = world.rowOf(agent.chatId);
+
+            expect((row.contextTokens, row.contextWindow), (29257, 272000));
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Grok chat whose reader reads its session as running Composer 2.5, which names no context, before its recorded first turn, of one call, 29,257 tokens,',
+      () {
+        late CompactionWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          (world, agent, _) = await chatOf([
+            grokRunsOn('composer-2.5'),
+            ...grokOneCallTurn(),
+          ], kind: AgentKind.grok);
+        });
+
+        test(
+          'when its row is read, '
+          'then it tells that turn\'s count alone, with no window.',
+          () {
+            final row = world.rowOf(agent.chatId);
+
+            expect((row.contextTokens, row.contextWindow), (29257, null));
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Grok chat whose transcript is its recorded first turn, of one call, 29,257 tokens, on gpt-6-luna with a 272k context, then a pick onto Composer 2.5, which names none, and its recorded second turn, of two calls, which tell no count,',
+      () {
+        late CompactionWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          (world, agent, _) = await chatOf([
+            grokRunsOn('gpt-6-luna', context: '272k'),
+            ...grokOneCallTurn(),
+            grokRunsOn('composer-2.5'),
+            ...grokTwoCallTurn(),
+          ], kind: AgentKind.grok);
+        });
+
+        test(
+          'when its row is read, '
+          'then it tells the first turn\'s count alone, with no window.',
+          () {
+            final row = world.rowOf(agent.chatId);
+
+            expect((row.contextTokens, row.contextWindow), (29257, null));
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a watched Grok chat whose transcript is its recorded first turn, of one call, 29,257 tokens, on gpt-6-luna with a 272k context,',
+      () {
+        late CompactionWorld world;
+        late AgentView agent;
+        late String path;
+
+        setUpAll(() async {
+          (world, agent, path) = await chatOf([
+            grokRunsOn('gpt-6-luna', context: '272k'),
+            ...grokOneCallTurn(),
+          ], kind: AgentKind.grok);
+          await until(
+            () => world.rowOf(agent.chatId).contextWindow == 272000,
+            what: 'its window',
+          );
+        });
+
+        group(
+          'when a pick moves its session onto Composer 2.5, which names no context, and its recorded second turn, of two calls, which tell no count, ends,',
+          () {
+            setUpAll(() async {
+              await appendLines(path, [
+                grokRunsOn('composer-2.5'),
+                ...grokTwoCallTurn(),
+              ]);
+              await rowRead(
+                world.list,
+                agent.chatId,
+                (row) =>
+                    row.lastTurnEndedAt ==
+                    DateTime.utc(2026, 12, 5, 4, 22, 34, 559, 800),
+                what: 'its second turn\'s end',
+              );
+            });
+
+            test(
+              'then its row tells the first turn\'s count alone, with no window.',
+              () {
+                final row = world.rowOf(agent.chatId);
+
+                expect((row.contextTokens, row.contextWindow), (29257, null));
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a watched Grok chat whose transcript is its recorded first turn, of one call, 29,257 tokens, as the server wrote it before it read windows, its reader naming gpt-6-luna and no context,',
+      () {
+        late CompactionWorld world;
+        late AgentView agent;
+        late String path;
+
+        setUpAll(() async {
+          (world, agent, path) = await chatOf([
+            grokRunsOn('gpt-6-luna'),
+            ...grokOneCallTurn(),
+          ], kind: AgentKind.grok);
+        });
+
+        group(
+          'when its reader, updated, gives what its session runs on again with its 272k context,',
+          () {
+            setUpAll(() async {
+              await appendLines(path, [
+                grokRunsOn('gpt-6-luna', context: '272k'),
+              ]);
+              await until(
+                () => world.rowOf(agent.chatId).contextWindow != null,
+                what: 'its window',
+              );
+            });
+
+            test(
+              'then its row tells that turn\'s count against a 272,000-token window.',
+              () {
+                final row = world.rowOf(agent.chatId);
+
+                expect((row.contextTokens, row.contextWindow), (29257, 272000));
+              },
+            );
+          },
+        );
       },
     );
 

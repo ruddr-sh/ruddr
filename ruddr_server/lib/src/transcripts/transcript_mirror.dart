@@ -24,6 +24,23 @@ abstract interface class TranscriptMirror {
     required String restLines,
   });
 
+  /// [session]'s conversation under [home] as the agent keeps it now, its
+  /// lines as [follow] gives them first, those of [restLines] among them,
+  /// once (S348); null for a session [home] holds none of.
+  ///
+  /// Throws [MirrorException] when the agent's session can't be read here.
+  Future<List<Map<String, Object?>>?> readOnce(
+    String home,
+    String session, {
+    required String restLines,
+  });
+
+  /// The version of the lines [follow] gives: one more with each change of
+  /// what it gives of a session it gave before, as S348's window on what a
+  /// session runs on, so a session no terminal follows is read once again
+  /// (TranscriptMirrors.catchUp).
+  int get linesVersion;
+
   /// What the agent keeps of [session] beside its conversation, under
   /// [home], now: each file's text by its name. A file it keeps none of is
   /// left out.

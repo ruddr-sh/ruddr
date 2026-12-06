@@ -306,6 +306,10 @@ final class GrokProgram extends AgentProgram {
   @override
   bool get windowInSettings => false;
 
+  /// Its reader's `runsOn`, what its session runs on, names it (S348).
+  @override
+  bool get windowApart => true;
+
   // 8. Its usage windows.
 
   /// Its `grok usage --json`: one month (GrokAccount).

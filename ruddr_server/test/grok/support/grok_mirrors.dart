@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:hc_client/hc_client.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/grok/grok_mirror.dart';
 import 'package:ruddr_server/src/grok/grok_sessions.dart';
 import 'package:ruddr_server/src/transcripts/transcript_mirror.dart';
 import 'package:ruddr_server/src/transcripts/transcript_mirrors.dart';
@@ -130,6 +131,58 @@ Map<String, Object?> grokRest(int index) =>
     jsonDecode(Kit.named('grok').lines('rests.jsonl').elementAt(index))
         as Map<String, Object?>;
 
+/// Grok's recorded rest [index] ([grokRest]) as one whose turns each made
+/// one call of its model's, as a turn that calls no tool does (mechanics
+/// only).
+MirrorRest grokOneCallRest(int index) {
+  final rest = MirrorRest.fromJson(grokRest(index))!;
+  final usage = jsonDecode(rest.files['usage.json']!) as Map<String, Object?>;
+  return MirrorRest(
+    state: rest.state,
+    kind: rest.kind,
+    at: rest.at,
+    started: rest.started,
+    sent: rest.sent,
+    files: {
+      ...rest.files,
+      'usage.json': jsonEncode({
+        'turns': [
+          for (final turn in usage['turns']! as List)
+            {...turn as Map, 'modelCalls': 1},
+        ],
+      }),
+    },
+  );
+}
+
 /// Grok's recorded first session, whose store its kit keeps after its
 /// first turn (`turn`) and its second (`image`).
 const grokRecordedSession = 'da1e7074-c772-4c4f-8f3b-441078d7c7e0';
+
+/// Grok's transcript as the server writes it (GrokMirror) for its recorded
+/// first turn, made one call of its model's, as a turn that calls no tool
+/// is: its reader's lines, as its kit recorded them, what its session runs
+/// on aside, then the server's own at that turn's rest (mechanics only).
+List<String> grokOneCallTurn() => [
+  for (final line in Kit.named('grok').lines('transcripts/turn.jsonl'))
+    if (!line.contains('"grok":') && !line.contains('"runsOn"')) line,
+  ...const GrokMirror().linesFor(
+    grokRecordedSession,
+    written: const [],
+    rest: grokOneCallRest(1),
+  ),
+];
+
+/// Grok's recorded second turn's lines, as its kit recorded them: two calls
+/// of its model's, which tell no context (mechanics only).
+List<String> grokTwoCallTurn() =>
+    Kit.named('grok').lines('transcripts/image.jsonl').toList();
+
+/// Its reader's line of what its session runs on, [model], with the
+/// [context] its store names, where it names one.
+String grokRunsOn(String model, {String? context}) => jsonEncode({
+  'type': 'runsOn',
+  'id': 'runsOn',
+  'model': model,
+  'context': ?context,
+});

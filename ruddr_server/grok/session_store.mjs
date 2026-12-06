@@ -30,7 +30,8 @@ export function sessionFolderOf(sessions, id) {
 export class NoManifest extends Error {}
 
 // The session in [folder] as it stands now: its id, its folder of work, its
-// title, the model its turns take, and a store the SDK reads it from,
+// title, the model its turns take and the context it gives them, the value
+// of its `context` setting, `272k` (S348), and a store the SDK reads it from,
 // closed by [close]. The store's file is opened afresh for each read, so
 // one Grok wrote anew reads as it is now. The blobs whose ids are
 // [withheld] read as none, as the kit's sanitizer asks which the
@@ -116,6 +117,7 @@ export function openSession(folder, { withheld = new Set() } = {}) {
       cwd: agent.cwd,
       title: file.title ?? null,
       model: turnModel?.modelId ?? null,
+      context: contextOf(turnModel),
       store,
       close: () => db.close(),
     };
@@ -123,6 +125,15 @@ export function openSession(folder, { withheld = new Set() } = {}) {
     db.close();
     throw error;
   }
+}
+
+// The context [turnModel], a store's `agentHost:turnModel`, gives its
+// turns: its `context` setting's value, as `gpt-6-luna[context=272k]` names
+// it; null for a model that takes no such setting, as Composer 2.5.
+export function contextOf(turnModel) {
+  const parameters = Array.isArray(turnModel?.parameters) ? turnModel.parameters : [];
+  const context = parameters.find((parameter) => parameter?.id === 'context')?.value;
+  return typeof context === 'string' && context !== '' ? context : null;
 }
 
 // The ids of the blobs the store [db] holds, in order.

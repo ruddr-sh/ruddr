@@ -41,6 +41,12 @@ final class TranscriptSummary {
   String? contextModel;
   int? contextWindow;
 
+  /// The window the session runs with, as the newest line that tells it
+  /// apart from its readings says it (Grok's `runsOn`; S348): none where
+  /// it names none, once read ([runsWithRead]).
+  int? runsWith;
+  bool runsWithRead = false;
+
   /// When the newest turn ended.
   DateTime? lastTurnEndedAt;
 
@@ -113,7 +119,9 @@ const titleHeadScan = 1024 * 1024;
 /// agent that keeps its titles beside its transcripts (SessionTitles),
 /// none is sought. A read that stops short of a transcript's start says
 /// which ([TranscriptSummary.stoppedIn]), for a title its start tells
-/// ([titleAtStart]).
+/// ([titleAtStart]). With [windowApart], as for an agent whose transcript
+/// tells its context window on a line apart from its readings (S348;
+/// AgentProgram.windowApart), it reads back to the newest such line too.
 ///
 /// Every byte read counts against [maxScan], growing windows included: a
 /// line that doesn't fit in what's left reads as too large, without its
@@ -129,6 +137,7 @@ Future<TranscriptSummary> summarize(
   int maxScan = summaryScan,
   DateTime? answersReadTo,
   bool titled = true,
+  bool windowApart = false,
   String? session,
   Map<String, int> floors = const {},
 }) async {
@@ -143,6 +152,7 @@ Future<TranscriptSummary> summarize(
       summary.latestMessage != null &&
       summary.contextRead &&
       (summary.contextModel != null || summary.contextWindow != null) &&
+      (!windowApart || summary.runsWithRead) &&
       summary.lastTurnEndedAt != null &&
       answered.done;
   // Every turn after those read before was read: the newest's end marks
@@ -198,6 +208,10 @@ Future<TranscriptSummary> summarize(
             summary.title ??= title;
           case ContextEntry(:final reading):
             summary._read(reading);
+          case WindowEntry(:final window) when !summary.runsWithRead:
+            summary
+              ..runsWith = window
+              ..runsWithRead = true;
           case ItemEntry(:final item, :final context, :final failure):
             summary.latestItemAt ??= item.at;
             if (failure != null && summary.lastTurnFailure == null) {
