@@ -421,6 +421,38 @@ final class TeamService {
     ];
   }
 
+  /// `ruddr agent peek`: the caller's member [name] as `ls` shows it, and
+  /// its terminal's screen now as text, as the screen view reads it (L350;
+  /// SPEC §20; agents-cli/p1 5), so no agent reaches into hc.
+  ///
+  /// Throws [AgentException]: `unauthorized` as [start]; `invalid` for a
+  /// member as caller; `notFound` for a name none of its members has;
+  /// `stopped` for one with no live terminal, paused or ended; and what
+  /// [AgentService.screen] throws.
+  Future<({TeamMemberView member, String screen})> peek(
+    String token,
+    String name,
+  ) async {
+    final caller = await _caller(token);
+    if (caller.chat.coordinatorChatId != null) {
+      throw _invalid('only your coordinator peeks at members');
+    }
+    final chat = _memberNamed(caller.chat.id!, name);
+    if (chat == null) throw _notFound(name);
+    final member = _viewOf(chat, name);
+    final agent = agents.agentOf(chat.id!);
+    if (agent == null ||
+        !agent.live ||
+        member.state == 'paused' ||
+        member.state == 'ended') {
+      throw AgentException(
+        kind: AgentErrorKind.stopped,
+        message: '$name is ${member.state}: it has no terminal to peek at',
+      );
+    }
+    return (member: member, screen: (await agents.screen(agent.id)).text);
+  }
+
   /// Stops the caller's member [name], as Stop does: its terminal ends and
   /// goes, its chat stays. Returns false for one whose agent had ended.
   ///

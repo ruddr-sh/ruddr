@@ -6529,6 +6529,30 @@ class Endpoints extends _is.EndpointDispatch {
                 params['token'],
               ),
         ),
+        'peek': _is.MethodConnector(
+          name: 'peek',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'name': _is.ParameterDescription(
+              name: 'name',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['team'] as _i0haph79.TeamEndpoint).peek(
+                session,
+                params['token'],
+                params['name'],
+              ),
+        ),
         'stop': _is.MethodConnector(
           name: 'stop',
           params: {

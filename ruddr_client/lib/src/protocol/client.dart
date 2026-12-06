@@ -4184,6 +4184,22 @@ class EndpointTeam extends _isc.EndpointRef {
         {'token': token},
       );
 
+  /// `ruddr agent peek`: the caller's member [name]'s last lines, as its
+  /// terminal shows them now, under a line naming it, its state, its unit
+  /// in hand and its shells running (L350; Units.peek), so no agent
+  /// reaches into hc.
+  _ida.Future<String> peek(
+    String token,
+    String name,
+  ) => caller.callServerEndpoint<String>(
+    'team',
+    'peek',
+    {
+      'token': token,
+      'name': name,
+    },
+  );
+
   /// Stops the caller's member [name]; false when it had ended.
   _ida.Future<bool> stop(
     String token,

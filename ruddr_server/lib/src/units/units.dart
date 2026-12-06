@@ -4889,6 +4889,41 @@ final class Units implements OwedLines, TeamUnits {
     for (final view in views) _withWork(view),
   ];
 
+  /// `ruddr agent peek` (L350; SPEC §20; agents-cli/p1 5): the caller's
+  /// member [name]'s last lines, as its terminal shows them now, under a
+  /// line naming it, its state as `ls` has it, its unit in hand and the
+  /// shells its turn still runs, as `app-implementer-2 · working · A184 ·
+  /// 1 shell running`. Its last lines are its screen's last
+  /// [peekedLines], with no history, each trimmed at its end, and the
+  /// blank ones under the last that isn't dropped.
+  ///
+  /// Throws what [TeamService.peek] throws.
+  Future<String> peek(String token, String name) async {
+    final peeked = await team.peek(token, name);
+    final member = _withWork(peeked.member);
+    final shells = AgentService.shellsIn(member.message);
+    final lines = [
+      for (final line in peeked.screen.replaceAll('\r\n', '\n').split('\n'))
+        line.trimRight(),
+    ];
+    while (lines.isNotEmpty && lines.last.isEmpty) {
+      lines.removeLast();
+    }
+    return [
+      [
+        member.name,
+        member.state,
+        ?member.unit,
+        if (shells > 0) '$shells shell${shells == 1 ? '' : 's'} running',
+      ].join(' · '),
+      ...lines.skip(max(0, lines.length - peekedLines)),
+    ].join('\n');
+  }
+
+  /// How many of a member's last lines `ruddr agent peek` prints: as many
+  /// as a coordinator read with `hc read --lines 40` before it.
+  static const peekedLines = 40;
+
   TeamMemberView _withWork(TeamMemberView view) {
     final chat = agents.chat(view.chatId);
     final context = compactor?.list.rowOf(view.chatId)?.contextTokens;

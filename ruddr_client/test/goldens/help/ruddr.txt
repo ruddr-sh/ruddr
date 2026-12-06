@@ -6,6 +6,7 @@ Usage: ruddr <group> <command> …, a line each below.
   agent deny        Denies your member's Allow? with the reason you pipe in.
   agent forward     Puts your member's Allow? or stop in the owner's Needs you.
   agent ls          Lists your team, one line each.
+  agent peek        A member's last lines, as its terminal shows them.
   agent stop        Stops a member of yours.
   agent detach      Makes a member of yours a chat of its own.
   agent fresh       Starts a member of yours fresh, in a new session.

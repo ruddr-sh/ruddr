@@ -708,6 +708,28 @@ void main() {
   );
 
   test(
+    "Given a member working on S79, when its coordinator peeks at it, then the request names it and the server's lines are printed.",
+    () async {
+      final result = await cli.run(
+        ["agent", "peek", "review"],
+        replies: ["review · working · S79\n  ⎿  run 2 of 3"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "review · working · S79\n  ⎿  run 2 of 3\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/team/peek",
+            "body": {"token": "test-token", "name": "review"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
     "Given a running member, when its command succeeds, then its request and printed result match the golden.",
     () async {
       final result = await cli.run(

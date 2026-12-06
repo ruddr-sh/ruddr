@@ -123,6 +123,11 @@ final class AgentCommand extends RuddrFamily {
           .join('\n');
     });
     action(
+      'peek',
+      const ArgumentShape(positional: ['name']),
+      (client, token, args) => client.team.peek(token, args[0]),
+    );
+    action(
       'stop',
       const ArgumentShape(positional: ['name']),
       (client, token, args) async => await client.team.stop(token, args[0])

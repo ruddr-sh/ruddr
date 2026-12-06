@@ -99,6 +99,13 @@ class TeamEndpoint extends Endpoint {
   Future<List<TeamMemberView>> list(Session session, String token) async =>
       RuddrServices.units.withWork(await RuddrServices.team.list(token));
 
+  /// `ruddr agent peek`: the caller's member [name]'s last lines, as its
+  /// terminal shows them now, under a line naming it, its state, its unit
+  /// in hand and its shells running (L350; Units.peek), so no agent
+  /// reaches into hc.
+  Future<String> peek(Session session, String token, String name) =>
+      RuddrServices.units.peek(token, name);
+
   /// Stops the caller's member [name]; false when it had ended.
   Future<bool> stop(Session session, String token, String name) =>
       RuddrServices.team.stop(token, name);

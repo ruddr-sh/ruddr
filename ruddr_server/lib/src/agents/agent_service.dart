@@ -10381,10 +10381,17 @@ final class AgentService {
   /// Whether hc's status message [msg] says a turn's background shells
   /// still run, as Claude's "2 shells still running" beside working: its
   /// turn ended with them, rest for a `/compact` (compaction-path/p1 A).
-  static bool shellsRunning(String? msg) =>
-      msg != null && _shellsRunning.hasMatch(msg);
+  static bool shellsRunning(String? msg) => shellsIn(msg) > 0;
 
-  static final _shellsRunning = RegExp(r'\b\d+ shells? still running\b');
+  /// How many of a turn's background shells hc's status message [msg]
+  /// says still run, as Claude's "2 shells still running"; 0 for none.
+  static int shellsIn(String? msg) =>
+      switch (msg == null ? null : _shellsRunning.firstMatch(msg)) {
+        final said? => int.parse(said[1]!),
+        null => 0,
+      };
+
+  static final _shellsRunning = RegExp(r'\b(\d+) shells? still running\b');
 
   /// The live terminals of a chat its record didn't have, told it once
   /// each ([_reportTerminal]).

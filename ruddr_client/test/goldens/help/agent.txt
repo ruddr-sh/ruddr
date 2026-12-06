@@ -58,6 +58,13 @@ Usage:
       Lists your team, one line each: name, role, agent, state, then, when
       known, its unit in hand, `unit:S79`, its queue after it,
       `queue:S80,S93`, and its context, `context:182k`, then its message.
+  ruddr agent peek <name>
+      A member's last lines, as its terminal shows them now, up to 40,
+      under a line with its name, its state, its unit in hand and the
+      shells it still runs: `app-implementer-2 · working · A184 · 1 shell
+      running`. Look at a member this way, never with hc's own commands.
+      One paused or ended has no terminal to peek at. Only a coordinator
+      peeks at members.
   ruddr agent stop <name>
       Stops a member of yours. Only a coordinator stops members.
   ruddr agent detach <name>
