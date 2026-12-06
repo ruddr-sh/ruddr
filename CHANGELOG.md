@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.213.0
+<!-- at 61572d76 -->
+
+- feat: Sets up its server at its first start on Linux and Windows, with the `install.sh` it carries, the status bar saying "Setting up the server…" while it runs. <!-- 20261204180920-S282.md -->
+- feat: Updates a server older than the one the Linux or Windows app carries, once a start, the status bar saying "Updating the server…" until it runs the new one. <!-- 20261204180920-S282.md -->
+
 ## 0.212.0
 <!-- at 15f18da7 -->
 
