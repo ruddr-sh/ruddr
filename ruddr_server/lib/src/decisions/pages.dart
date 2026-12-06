@@ -975,9 +975,9 @@ final class PageService {
   /// Closes review [row] as [how] says (S291; review.md, A PR's review
   /// closes with its PR), its PR's [url] when its PR's close closed it: an
   /// entry of its thread, whose line comes into the chat as a drop's does,
-  /// and, with none of your notes on it, its row dropped, every device
-  /// told, so it leaves Code and Work as a dropped page does. Its notes
-  /// stay either way, and so do its questions. Nothing is written while
+  /// and, with no words of yours on it ([_holdsYours]), its row dropped,
+  /// every device told, so it leaves Code and Work as a dropped page does.
+  /// Its notes stay either way, and so do its questions. Nothing is written while
   /// your words on it wait ([_waitingOn]): returns why, else null. Else
   /// [closing], its review's own close, runs first, so whoever sees its
   /// entry sees it closed (S291). Runs in the decisions' write.
@@ -991,14 +991,7 @@ final class PageService {
       return waiting;
     }
     await closing();
-    final thread = await _threadOf(row);
-    final gone = _deletedIn(thread);
-    final noted = thread.any(
-      (entry) =>
-          entry['kind'] == 'note' &&
-          entry['id'] is String &&
-          !gone.contains(entry['id']),
-    );
+    final noted = _holdsYours(await _threadOf(row));
     final closed = await _addToThread(row, {
       'kind': 'close',
       'text': how.name,
@@ -1010,6 +1003,27 @@ final class PageService {
       await _update(row.copyWith(droppedAt: closed.at), (t) => [t.droppedAt]);
     }
     return null;
+  }
+
+  /// Whether [thread] holds words of yours, so that its review stays in
+  /// reach as it closes (S345; review.md, A PR's review closes with its
+  /// PR: "With threads of yours on it"): a note you started, or a write of
+  /// yours in a note's thread, whoever started it, its agent's own note's
+  /// (S333) too; or your edit of a draft for GitHub that stands as its
+  /// thread's draft ([_PullGitHub.draftsIn]), which Post sends no more once
+  /// its PR closed. Those you deleted (S81), and the writes in a note you
+  /// deleted, count for nothing, and so does a draft you discarded or
+  /// Post sent, which stands in the thread no more.
+  static bool _holdsYours(List<Map<String, Object?>> thread) {
+    final gone = _deletedIn(thread);
+    final written = thread.any(
+      (entry) =>
+          (entry['kind'] == 'note' || entry['kind'] == 'write') &&
+          entry['id'] is String &&
+          !gone.contains(entry['id']),
+    );
+    final drafts = _PullGitHub.draftsIn(thread).values;
+    return written || drafts.any((draft) => draft['yours'] == true);
   }
 
   /// Answers [note], as `decisions/n3`, in its thread on the caller's page
@@ -2217,7 +2231,7 @@ final class PageService {
   ];
 
   /// When [thread]'s page was dropped, its last drop, or a review's close
-  /// that dropped it, with none of your notes on it (S291; [_closeReview]),
+  /// that dropped it, with no words of yours on it (S291; [_closeReview]),
   /// while no coming back followed it (S83); else null.
   static DateTime? _droppedIn(List<Map<String, Object?>> thread) {
     final last = thread

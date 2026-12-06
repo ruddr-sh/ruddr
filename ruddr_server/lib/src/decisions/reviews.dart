@@ -1228,7 +1228,7 @@ final class ReviewService {
 
   /// Closes review [pageId] as [how] says (S291;
   /// [PageService._closeReview]): its thread's entry, its line in the
-  /// chat, and, with none of your notes on it, its page dropped; then its
+  /// chat, and, with no words of yours on it, its page dropped; then its
   /// row's close, with [pullClosedAt], its PR's close it took, when given;
   /// its head followed no more, it's read again as closed, its threads
   /// alone, for the devices that follow it ([_readAgain]), and its row of

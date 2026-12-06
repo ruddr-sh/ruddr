@@ -456,6 +456,274 @@ void main() {
 
     group(
       'Given PR acme/rocket-sled#7\'s review on a coordinator\'s chat, the PR read again every 50 ms, '
+      'and its agent\'s note n1 on lib/sled.dart\'s lines 2 to 3, "Does this need a change?", '
+      'and your answer n2 in its thread, "Yes, please.", sent and answered by its agent, "Done.", '
+      'and the app following its project\'s work,',
+      () {
+        late PullOnGitHub pull;
+        late List<WorkEvent> work;
+
+        setUpAll(() async {
+          pull = await _pullOnGitHub(sessionBuilder);
+          await pull.world.pages.openNote(
+            pull.first.token,
+            PullOnGitHub.topic,
+            on: 'lib/sled.dart:2-3',
+            markdown: 'Does this need a change?',
+          );
+          await pull.world.pages.write(pull.pageId, 'n1', 'Yes, please.');
+          await pull.world.pages.sendNotes(pull.pageId);
+          await pull.world.pages.reply(
+            pull.first.token,
+            '${PullOnGitHub.topic}/n2',
+            'Done.',
+          );
+          work = await _followingWork(pull.world, pull.first);
+        });
+
+        group(
+          'when the PR merges on GitHub at 10:00 on 2026-12-01, and gh reads it,',
+          () {
+            late WorkRow? row;
+            late Page page;
+
+            setUpAll(() async {
+              pull.closeOnGitHub(
+                at: DateTime.utc(2026, 12, 1, 10),
+                merged: true,
+              );
+              row = await _rowAfterClose(
+                pull.world,
+                pull.first,
+                PullOnGitHub.topic,
+                work,
+                'pr:${pull.pageId}',
+              );
+              page = (await pull.world.pageRowsOf(pull.first)).single;
+            });
+
+            test(
+              'then its row stays in Work, under Reviewed, marked merged.',
+              () {
+                expect(
+                  (row?.group, row?.closed),
+                  (ReviewGroup.reviewed, ReviewClose.merged),
+                );
+              },
+            );
+
+            test('then its page stays on its chat.', () {
+              expect(
+                (page.chatId, page.droppedAt),
+                (pull.first.chatId, null),
+              );
+            });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given PR acme/rocket-sled#7\'s review on a coordinator\'s chat, the PR read again every 50 ms, '
+      'and its agent\'s note n1 on lib/sled.dart\'s lines 2 to 3, "Does this need a change?", with no word of yours in its thread, '
+      'and the app following its project\'s work,',
+      () {
+        late PullOnGitHub pull;
+        late List<WorkEvent> work;
+
+        setUpAll(() async {
+          pull = await _pullOnGitHub(sessionBuilder);
+          await pull.world.pages.openNote(
+            pull.first.token,
+            PullOnGitHub.topic,
+            on: 'lib/sled.dart:2-3',
+            markdown: 'Does this need a change?',
+          );
+          work = await _followingWork(pull.world, pull.first);
+          await until(
+            () => rowsHeld(work).containsKey('pr:${pull.pageId}'),
+            what: 'its row of Work',
+          );
+        });
+
+        group(
+          'when the PR merges on GitHub at 10:00 on 2026-12-01, and gh reads it,',
+          () {
+            late WorkRow? row;
+            late Page page;
+
+            setUpAll(() async {
+              pull.closeOnGitHub(
+                at: DateTime.utc(2026, 12, 1, 10),
+                merged: true,
+              );
+              row = await _rowAfterClose(
+                pull.world,
+                pull.first,
+                PullOnGitHub.topic,
+                work,
+                'pr:${pull.pageId}',
+              );
+              page = (await pull.world.pageRowsOf(pull.first)).single;
+            });
+
+            test('then its row leaves Work.', () {
+              expect(row, isNull);
+            });
+
+            test('then its page is dropped from its chat.', () {
+              expect(page.droppedAt, isNotNull);
+            });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given PR acme/rocket-sled#7\'s review on a coordinator\'s chat, the PR read again every 50 ms, '
+      'and its agent\'s note n1 on lib/sled.dart\'s lines 2 to 3, "Should we explain the brake change?", '
+      'and its agent\'s draft for GitHub in its thread, "This makes the brakes softer.", '
+      'and your edit of that draft, "Softer brakes improve control on the hill.", your only words in its thread, '
+      'and the app following its project\'s work,',
+      () {
+        late PullOnGitHub pull;
+        late List<WorkEvent> work;
+
+        setUpAll(() async {
+          pull = await _pullOnGitHub(sessionBuilder);
+          await pull.world.pages.openNote(
+            pull.first.token,
+            PullOnGitHub.topic,
+            on: 'lib/sled.dart:2-3',
+            markdown: 'Should we explain the brake change?',
+          );
+          await pull.world.pages.draft(
+            pull.first.token,
+            '${PullOnGitHub.topic}/n1',
+            'This makes the brakes softer.',
+          );
+          await pull.world.reviews.editDraft(
+            pull.pageId,
+            'n1',
+            'Softer brakes improve control on the hill.',
+          );
+          work = await _followingWork(pull.world, pull.first);
+        });
+
+        group(
+          'when the PR merges on GitHub at 10:00 on 2026-12-01, and gh reads it,',
+          () {
+            late WorkRow? row;
+            late Page page;
+
+            setUpAll(() async {
+              pull.closeOnGitHub(
+                at: DateTime.utc(2026, 12, 1, 10),
+                merged: true,
+              );
+              row = await _rowAfterClose(
+                pull.world,
+                pull.first,
+                PullOnGitHub.topic,
+                work,
+                'pr:${pull.pageId}',
+              );
+              page = (await pull.world.pageRowsOf(pull.first)).single;
+            });
+
+            test(
+              'then its row stays in Work, under Reviewed, marked merged.',
+              () {
+                expect(
+                  (row?.group, row?.closed),
+                  (ReviewGroup.reviewed, ReviewClose.merged),
+                );
+              },
+            );
+
+            test('then its page stays on its chat.', () {
+              expect(
+                (page.chatId, page.droppedAt),
+                (pull.first.chatId, null),
+              );
+            });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given PR acme/rocket-sled#7\'s review on a coordinator\'s chat, the PR read again every 50 ms, '
+      'and its agent\'s note n1 on lib/sled.dart\'s lines 2 to 3, "Should we explain the brake change?", '
+      'and its agent\'s draft for GitHub in its thread, "This makes the brakes softer.", '
+      'and your edit of that draft, "Softer brakes improve control on the hill.", your only words in its thread, '
+      'and your discard of that draft, '
+      'and the app following its project\'s work,',
+      () {
+        late PullOnGitHub pull;
+        late List<WorkEvent> work;
+
+        setUpAll(() async {
+          pull = await _pullOnGitHub(sessionBuilder);
+          await pull.world.pages.openNote(
+            pull.first.token,
+            PullOnGitHub.topic,
+            on: 'lib/sled.dart:2-3',
+            markdown: 'Should we explain the brake change?',
+          );
+          await pull.world.pages.draft(
+            pull.first.token,
+            '${PullOnGitHub.topic}/n1',
+            'This makes the brakes softer.',
+          );
+          await pull.world.reviews.editDraft(
+            pull.pageId,
+            'n1',
+            'Softer brakes improve control on the hill.',
+          );
+          await pull.world.reviews.discardDraft(pull.pageId, 'n1');
+          work = await _followingWork(pull.world, pull.first);
+          await until(
+            () => rowsHeld(work).containsKey('pr:${pull.pageId}'),
+            what: 'its row of Work',
+          );
+        });
+
+        group(
+          'when the PR merges on GitHub at 10:00 on 2026-12-01, and gh reads it,',
+          () {
+            late WorkRow? row;
+            late Page page;
+
+            setUpAll(() async {
+              pull.closeOnGitHub(
+                at: DateTime.utc(2026, 12, 1, 10),
+                merged: true,
+              );
+              row = await _rowAfterClose(
+                pull.world,
+                pull.first,
+                PullOnGitHub.topic,
+                work,
+                'pr:${pull.pageId}',
+              );
+              page = (await pull.world.pageRowsOf(pull.first)).single;
+            });
+
+            test('then its row leaves Work.', () {
+              expect(row, isNull);
+            });
+
+            test('then its page is dropped from its chat.', () {
+              expect(page.droppedAt, isNotNull);
+            });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given PR acme/rocket-sled#7\'s review on a coordinator\'s chat, the PR read again every 50 ms, '
       'and your note n1 on lib/sled.dart\'s line 2 at its head, "Why softer?", sent, waiting for its agent\'s answer,',
       () {
         late PullOnGitHub pull;
@@ -657,6 +925,75 @@ void main() {
             test('then its row stands in Work, with no close.', () {
               expect((row.chatId, row.closed), (first.chatId, null));
             });
+          });
+        });
+      },
+    );
+
+    group(
+      'Given the review of a coordinator\'s branch "picker", one commit beyond main, "feat: Draw the picker", which adds lib/picker.dart\'s five lines, opened with `ruddr review open`, '
+      'and its agent\'s note n1 on lib/picker.dart\'s lines 2 to 3, "Why two lines?", '
+      'and your answer n2 in its thread, "One each?", sent and answered by its agent, "Yes.", '
+      'and the app following its project\'s work,',
+      () {
+        late DecisionWorld world;
+        late Teammate first;
+        late List<WorkEvent> work;
+
+        setUpAll(() async {
+          // As the server wires them: Work reads the chats' rows.
+          world = await DecisionWorld.start(sessionBuilder, typesNotes: true);
+          final repository = await gitRepository(name: 'app');
+          await commitChanges(
+            repository,
+            'feat: Draw the picker',
+            branch: 'picker',
+            at: '2026-11-15T09:00:00Z',
+            files: {'lib/picker.dart': numberedLines(5)},
+          );
+          first = await world.coordinatorInRepository(repository);
+          await world.reviews.openFor(first.token, null);
+          final pageId = (await world.pageRowsOf(first)).single.id!;
+          await world.pages.openNote(
+            first.token,
+            'review-picker',
+            on: 'lib/picker.dart:2-3',
+            markdown: 'Why two lines?',
+          );
+          await world.pages.write(pageId, 'n1', 'One each?');
+          await world.pages.sendNotes(pageId);
+          await world.pages.reply(first.token, 'review-picker/n2', 'Yes.');
+          work = await _followingWork(world, first);
+        });
+
+        group('when its agent runs `ruddr review close review-picker`,', () {
+          late WorkRow? row;
+          late Page page;
+
+          setUpAll(() async {
+            await world.reviews.closeFor(first.token, 'review-picker');
+            row = await _rowAfterClose(
+              world,
+              first,
+              'review-picker',
+              work,
+              'chat:${first.chatId}',
+            );
+            page = (await world.pageRowsOf(first)).single;
+          });
+
+          test(
+            'then its row stays in Work, under Reviewed, marked closed.',
+            () {
+              expect(
+                (row?.group, row?.closed),
+                (ReviewGroup.reviewed, ReviewClose.closed),
+              );
+            },
+          );
+
+          test('then its page stays on its chat.', () {
+            expect((page.chatId, page.droppedAt), (first.chatId, null));
           });
         });
       },
@@ -1322,6 +1659,32 @@ List<(String?, String?)> _closesIn(ChatPage chat) => [
     if (item.pageEntry case final entry? when entry.kind == PageEntryKind.close)
       (entry.text, entry.url),
 ];
+
+/// Waits until [caller]'s review on [topic] closed, and [work] tells its
+/// row [key] as that close left its page: none once it dropped it, else
+/// closed, past a read of Work under way as it closed. Returns the row;
+/// null for none.
+Future<WorkRow?> _rowAfterClose(
+  DecisionWorld world,
+  Teammate caller,
+  String topic,
+  List<WorkEvent> work,
+  String key,
+) async {
+  await _closed(world, caller, topic);
+  final close = world
+      .pageThreadOf(caller, topic)
+      .lastWhere((entry) => entry['kind'] == 'close');
+  // What the close wrote with its entry: whether it dropped its page.
+  final dropped = close['dropped'] == true;
+  await until(
+    () => dropped
+        ? !rowsHeld(work).containsKey(key)
+        : rowsHeld(work)[key]?.closed != null,
+    what: dropped ? 'row $key to leave Work' : 'row $key in Work closed',
+  );
+  return rowsHeld(work)[key];
+}
 
 /// Waits until [work] holds row [key] with no close, and returns it.
 Future<WorkRow> _openRowIn(List<WorkEvent> work, String key) async {

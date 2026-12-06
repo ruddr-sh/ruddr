@@ -874,7 +874,7 @@ final class _WorkRows {
   /// Waiting on you, as its review's page says it too
   /// ([ReviewService._waitsOf]); To review, a change you haven't marked, or
   /// a commit since your review; Reviewed, else. A review that closed, its
-  /// row kept for your notes on it, is Reviewed whatever waits, marked
+  /// row kept for your words on it, is Reviewed whatever waits, marked
   /// with its close, and carries why its threads wait on you, as a dot on
   /// one with a thread for you (S291; review.md, A PR's review closes with
   /// its PR).
