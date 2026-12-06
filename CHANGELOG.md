@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.216.0
+<!-- at 032a9d71 -->
+
+- feat: Starts a team from a new chat's Role, which lists your team templates under the roles, each with how many agents it starts, then Empty, and opens New team on the one you pick, in the chat's project. <!-- 20261206160228-A234.md -->
+- feat: A coordinator sees a member's last lines, as its terminal shows them, with `ruddr agent peek <name>`: under a line with its state, its unit and its shells running, and without hc's own commands <!-- 20261206195159-L350.md -->
+
 ## 0.215.3
 <!-- at c72584de -->
 
