@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.215.2
+<!-- at 4cecb1a1 -->
+
+- fix: A site that can't open shows Ruddr's page alone on Windows, never Edge's error page before it <!-- 20261206172914-L352.md -->
+
 ## 0.215.1
 <!-- at 3ed81910 -->
 
