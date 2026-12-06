@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../process_end.dart';
+import '../shell_word.dart';
 import '../units/patch_apply.dart';
 import 'git_batch.dart';
 import 'review_diff.dart';
@@ -1505,7 +1506,7 @@ final class ReviewGit {
     '-c',
     'credential.helper=',
     '-c',
-    'credential.helper=!${_quoted(gh)} auth git-credential',
+    'credential.helper=!${shellWord(gh)} auth git-credential',
     'fetch',
     '-q',
     '--no-tags',
@@ -1513,8 +1514,6 @@ final class ReviewGit {
     url,
     ...refspecs,
   ]);
-
-  static String _quoted(String word) => "'${word.replaceAll("'", r"'\''")}'";
 
   /// The verb of git's [args], past their `-c` settings.
   static String _verbOf(List<String> args) {

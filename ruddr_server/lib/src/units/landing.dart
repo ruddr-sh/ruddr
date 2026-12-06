@@ -6,6 +6,7 @@ import 'dart:isolate';
 import '../agents/launch_recipe.dart' show LaunchPaths;
 import '../machine/login_shell.dart';
 import '../git_folder.dart';
+import '../shell_word.dart';
 import 'land_runner.dart';
 import 'remote_checks.dart';
 import 'team_settings.dart' show LandHost, guardSettingsOf;
@@ -770,7 +771,7 @@ final class Landing {
             settings['GUARD_STATE'] ?? '',
             settings['MAX_MEMORY'] ?? '',
             settings['MIN_AVAILABLE_MB'] ?? '',
-          ].map(_quoted).join(' '),
+          ].map(shellWord).join(' '),
         ],
         environment: runnerEnvironment,
         includeParentEnvironment: false,
@@ -807,9 +808,6 @@ final class Landing {
     }
     return hostSaidIn(host, ended, await output, await errors);
   }
-
-  /// [word] as one word to a POSIX shell, in single quotes.
-  static String _quoted(String word) => "'${word.replaceAll("'", r"'\''")}'";
 
   /// Runs the shell [script] in [cwd] with [args] as [start] does, and
   /// waits for its [outcome], its files in a folder of their own, gone

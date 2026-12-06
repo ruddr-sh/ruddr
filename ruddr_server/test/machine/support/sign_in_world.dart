@@ -1,0 +1,190 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:hc_client/hc_client.dart';
+import 'package:ruddr_server/src/agents/live_terminal.dart';
+import 'package:ruddr_server/src/agents/server_hc.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/grok/grok_program.dart';
+import 'package:ruddr_server/src/machine/login_folders.dart';
+import 'package:ruddr_server/src/machine/sign_ins.dart';
+import 'package:ruddr_server/src/machine/subscriptions.dart';
+import 'package:test/test.dart';
+
+import '../../agents/support/fake_terminals.dart';
+import '../../agents/support/terminal_watch.dart';
+import '../../hc/support/fake_core.dart';
+import '../../hc/support/waits.dart';
+
+/// A server's sign-ins of new subscriptions (S351), on a fake hc whose
+/// terminals the test ends, with the login folders in a scratch folder of
+/// its own. Made before its server starts ([make]), so a test can leave
+/// what a server before left; its server starts with [serverStarts].
+final class SignInWorld {
+  SignInWorld._(this.folder, this.core, this.terminals, this.gateway)
+    : folders = LoginFolders('$folder/logins');
+
+  /// A world whose server hasn't started: hc holds no terminal, and its
+  /// gateway isn't connected. Its folders go after the test or group
+  /// that made it.
+  static Future<SignInWorld> make() async {
+    final folder = await Directory.systemTemp.createTemp('sign-ins.');
+    addTearDown(() => folder.delete(recursive: true));
+    final core = await FakeHcCore.start();
+    addTearDown(core.stop);
+    final terminals = FakeTerminals(core);
+    final gateway = HcGateway(
+      socketPath: core.socketPath,
+      filter: ServerHc.filter,
+      requiredFeatures: ServerHc.requiredFeatures,
+      minBackoff: const Duration(milliseconds: 10),
+      maxBackoff: const Duration(milliseconds: 40),
+    );
+    addTearDown(gateway.stop);
+    final world = SignInWorld._(folder.path, core, terminals, gateway);
+    terminals.onRun = world.ran.add;
+    return world;
+  }
+
+  /// Its scratch folder, the login folders' ([folders]) in it.
+  final String folder;
+  final FakeHcCore core;
+  final FakeTerminals terminals;
+  final HcGateway gateway;
+
+  /// Where its sign-ins make their folders: `logins` in [folder].
+  final LoginFolders folders;
+
+  /// Its sign-ins, from [serverStarts].
+  late final SignIns signIns;
+
+  /// The subscriptions its server read as it started.
+  late final Subscriptions subscriptions;
+
+  /// Each terminal hc ran, by its address, in order.
+  final ran = <String>[];
+
+  /// Each file Grok's whoami was asked to read, in order.
+  final whoamiAsked = <String?>[];
+
+  /// Starts its server on [subscriptions], as they were read as it started,
+  /// Grok's whoami reading any login file in when [readsIn]: its sign-ins
+  /// sweep what a stop left, then hc's gateway connects, and this waits for
+  /// hc to have told it its terminals. Its sign-ins close after the test or
+  /// group that started it.
+  Future<void> serverStarts(
+    Subscriptions subscriptions, {
+    required bool readsIn,
+  }) async {
+    this.subscriptions = subscriptions;
+    signIns = SignIns(
+      gateway: gateway,
+      subscriptions: subscriptions,
+      folders: folders,
+      loggedIn: (kind, {file}) async {
+        whoamiAsked.add(file);
+        return readsIn;
+      },
+      sizes: TerminalSizes(gateway),
+      stopWait: const Duration(milliseconds: 200),
+    );
+    addTearDown(signIns.close);
+    await signIns.sweep();
+    gateway.start();
+    await until(() => gateway.synced, what: 'hc\'s terminals');
+  }
+
+  /// Opens [name]'s sign-in of Grok's in a view of 120 × 40, closed after
+  /// the test or group that opened it, and waits for hc to run its
+  /// terminal and the view to watch it: the view and that terminal's
+  /// address. It opens [through] the endpoint when given, else through the
+  /// server's sign-ins.
+  Future<({TerminalWatch view, String address})> opens(
+    String name, {
+    Stream<TerminalEvent> Function(Stream<TerminalView> view)? through,
+  }) async {
+    final before = ran.length;
+    final view = TerminalWatch.sized(
+      through ?? (view) => signIns.signIn(AgentKind.grok, name, view),
+    )..size(120, 40);
+    addTearDown(view.close);
+    await until(() => ran.length > before, what: '$name\'s terminal');
+    final address = ran[before];
+    await until(
+      () => core.calls.any(
+        (call) =>
+            call.$1 == 'terminal.attach' &&
+            call.$2['terminal'] == address &&
+            call.$2['observe'] == true,
+      ),
+      what: 'the view watching $address',
+    );
+    return (view: view, address: address);
+  }
+
+  /// The `terminal.run` hc ran [address] by.
+  Map<String, Object?> runOf(String address) => [
+    for (final (method, params) in core.calls)
+      if (method == 'terminal.run') params,
+  ][ran.indexOf(address)];
+
+  /// The login file [address]'s run named in Grok's variable.
+  String loginOf(String address) =>
+      (runOf(address)['env']! as Map)[GrokProgram.loginFileVariable] as String;
+
+  /// Has [address]'s login write as `grok login` does once you signed in
+  /// (grok/c3): its file where Grok's variable names, its two locks and its
+  /// sign-in page beside it, each made up.
+  Future<void> loginWrites(String address) async {
+    final file = loginOf(address);
+    await File(file).writeAsString('{"made":"up"}');
+    await File('$file.lock').writeAsString('{"pid":4242}');
+    await File('$file.commit.lock').writeAsString('');
+    await File(
+      '${File(file).parent.path}/sign-in-page.json',
+    ).writeAsString('{"page":"made-up"}');
+  }
+
+  /// Ends [address]'s program, as `grok login` exits: hc tells its end, to
+  /// its server and to its viewers.
+  void programEnds(String address) {
+    terminals.exit(address, exitCode: 0);
+    final end = Uint8List.fromList(
+      utf8.encode(jsonEncode({'reason': 'exited', 'exit_code': 0})),
+    );
+    core.subscribers.single.pushFrames([
+      HcFrame(FakeTerminals.attachChannel, HcFrameKind.close, end),
+      HcFrame(FakeTerminals.sizingChannel, HcFrameKind.close, end),
+    ]);
+  }
+
+  /// Grok's subscription folders: those [folders] made, each by its path.
+  List<String> get grokFolders {
+    final grok = Directory(folders.of(AgentKind.grok));
+    if (!grok.existsSync()) return const [];
+    return [for (final entry in grok.listSync()) entry.path]..sort();
+  }
+
+  /// Leaves in hc, before its server starts, the terminal at [address]
+  /// that hc made at [createdMs], running [argv] with [labels].
+  void leftRunning(
+    String address, {
+    required List<String> argv,
+    required Map<String, String> labels,
+    required int createdMs,
+  }) {
+    terminals.records[address] = {
+      ...terminalRecord(address, labels: labels),
+      'argv': argv,
+      'created_ms': createdMs,
+    };
+    core.terminals = terminals.records.values.toList();
+  }
+
+  /// The hc calls the server made of [address], by their method, in order.
+  List<String> callsOf(String address) => [
+    for (final (method, params) in core.calls)
+      if (params['terminal'] == address) method,
+  ];
+}

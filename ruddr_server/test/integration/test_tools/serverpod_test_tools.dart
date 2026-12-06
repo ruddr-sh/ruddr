@@ -4589,6 +4589,46 @@ class _MachineEndpoint {
     });
   }
 
+  _ida.Stream<_i2j4fsz9.TerminalEvent> signIn(
+    _ist.TestSessionBuilder sessionBuilder,
+    _iz9qp2ye.AgentKind agent,
+    String name,
+    _ida.Stream<_ibwqvhse.TerminalView> view,
+  ) {
+    var _localTestStreamManager =
+        _ist.TestStreamManager<_i2j4fsz9.TerminalEvent>();
+    _ist.callStreamFunctionAndHandleExceptions(
+      () async {
+        var _localUniqueSession =
+            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+              endpoint: 'machine',
+              method: 'signIn',
+            );
+        var _localCallContext = await _endpointDispatch
+            .getMethodStreamCallContext(
+              createSessionCallback: (_) => _localUniqueSession,
+              endpointPath: 'machine',
+              methodName: 'signIn',
+              arguments: {
+                'agent': _idc.jsonDecode(
+                  _is.SerializationManager.encode(agent),
+                ),
+                'name': name,
+              },
+              requestedInputStreams: ['view'],
+              serializationManager: _serializationManager,
+            );
+        await _localTestStreamManager.callStreamMethod(
+          _localCallContext,
+          _localUniqueSession,
+          {'view': view},
+        );
+      },
+      _localTestStreamManager.outputStreamController,
+    );
+    return _localTestStreamManager.outputStreamController.stream;
+  }
+
   _ida.Future<void> setSubscriptionPlan(
     _ist.TestSessionBuilder sessionBuilder,
     int id,

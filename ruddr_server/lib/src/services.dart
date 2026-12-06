@@ -24,6 +24,7 @@ import 'machine/late_start.dart';
 import 'machine/machine_service.dart';
 import 'machine/plan_questions.dart';
 import 'machine/status_lines.dart';
+import 'machine/sign_ins.dart';
 import 'machine/subscriptions.dart';
 import 'pairing/pairing.dart';
 import 'projects/project_renames.dart';
@@ -310,6 +311,15 @@ abstract final class RuddrServices {
 
   static set subscriptions(Subscriptions? subscriptions) =>
       _subscriptions = subscriptions;
+
+  static SignIns? _signIns;
+
+  /// The sign-ins of new subscriptions from Ruddr (S351). Throws
+  /// [StateError] before `run` set them up.
+  static SignIns get signIns =>
+      _signIns ?? (throw StateError('the sign-ins are not set up'));
+
+  static set signIns(SignIns? signIns) => _signIns = signIns;
 
   static PlanQuestions? _planQuestions;
 

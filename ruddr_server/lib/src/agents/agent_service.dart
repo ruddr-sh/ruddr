@@ -10259,26 +10259,8 @@ final class AgentService {
   /// The [AgentException] for hc's [error], or null for an error of another
   /// kind.
   static AgentException? _agentError(Object error) => switch (error) {
-    HcException() => AgentException(
-      kind: switch (error.kind) {
-        'blocked' => AgentErrorKind.blocked,
-        'finished' => AgentErrorKind.stopped,
-        'not_found' => AgentErrorKind.notFound,
-        'invalid_params' || 'spawn_failed' => AgentErrorKind.invalid,
-        _ => AgentErrorKind.failed,
-      },
-      message: error.message,
-    ),
-    HcUnavailableException() => AgentException(
-      kind: AgentErrorKind.unavailable,
-      message: error.message,
-    ),
-    HcProtocolException() => AgentException(
-      kind: AgentErrorKind.failed,
-      message: error.message,
-    ),
     _BehindLeft(:final why) => why,
-    _ => null,
+    _ => agentErrorOf(error),
   };
 
   void _onChange(HcChange change) {
@@ -12210,9 +12192,12 @@ final class AgentService {
   }
 
   AgentView? _viewOf(HcTerminal terminal) {
-    // A subscription's read with no message (S223, TokenReads): the
-    // server's own, of no chat.
-    if (terminal.labels[LaunchRecipe.readLabel] != null) return null;
+    // A subscription's read with no message (S223, TokenReads), or a new
+    // one's sign-in (S351, SignIns): the server's own, of no chat.
+    if (terminal.labels[LaunchRecipe.readLabel] != null ||
+        terminal.labels[LaunchRecipe.signInLabel] != null) {
+      return null;
+    }
     final chatId = chatIdOf(terminal);
     if (chatId == null || !_chats.containsKey(chatId)) {
       if (_strangers.add(terminal.address)) {

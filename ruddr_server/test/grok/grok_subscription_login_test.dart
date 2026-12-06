@@ -132,7 +132,7 @@ void main() {
                 [
                   'Log Grok in on Second',
                   'Grok\'s login on Second stopped its agents, and Ruddr can\'t '
-                      'log in for you. Run `GROK_AUTH_PATH=$second grok login` in '
+                      'log in for you. Run `GROK_AUTH_PATH=\'$second\' grok login` in '
                       'a terminal. Once it works again, each agent it stopped '
                       'goes on where it stopped, and this check settles itself.',
                 ],

@@ -543,6 +543,13 @@ abstract base class AgentProgram {
   /// (LoginShell.credential), as Claude's.
   bool get credentialIsFile => false;
 
+  /// What signs a subscription of its own in from Ruddr (S351;
+  /// SignIns), its program's flags, run with [credentialVariable] naming
+  /// the new subscription's login file, which it writes there once you
+  /// signed in: Grok's `login`. Null for an agent whose subscriptions
+  /// aren't login files ([credentialIsFile]), or that Ruddr can't sign in.
+  List<String>? get signInFlags => null;
+
   /// The plan of its stored login (S222; subscriptions.md, A subscription's
   /// plan), as its own files under [home], the user's, or where
   /// [environment] moves them, name it: Claude's Main's; null for an agent

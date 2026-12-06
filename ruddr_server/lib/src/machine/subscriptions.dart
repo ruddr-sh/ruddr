@@ -6,6 +6,7 @@ import 'package:serverpod/serverpod.dart';
 import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
 import '../serial.dart';
+import 'login_folders.dart';
 import 'provider_accounts.dart' show ProviderAccounts, TokenCheck;
 import 'usage_reading.dart';
 
@@ -35,6 +36,7 @@ final class Subscriptions {
   Subscriptions({
     required this.withSession,
     this.check,
+    this.logins,
     DateTime Function()? now,
     void Function(String message)? log,
   }) : _now = now ?? DateTime.now,
@@ -48,6 +50,11 @@ final class Subscriptions {
   /// with, none when it's taken ([ProviderAccounts.checkClaudeToken]);
   /// none takes every token.
   final Future<TokenCheck> Function(String token)? check;
+
+  /// The folders the login files Ruddr signs in are kept in (S351): a
+  /// subscription's goes whole as it's removed, its locks and its sign-in
+  /// page with its file. None keeps none.
+  final LoginFolders? logins;
 
   final DateTime Function() _now;
   final void Function(String message) _log;
@@ -97,6 +104,10 @@ final class Subscriptions {
   /// A change: one added, removed, or given its plan.
   Stream<void> get changes => _changes.stream;
 
+  /// Whether [start] read the subscriptions the database keeps.
+  bool get read => _read;
+  var _read = false;
+
   /// Reads the subscriptions the database keeps, Main's record among
   /// them.
   Future<void> start() async {
@@ -113,6 +124,7 @@ final class Subscriptions {
       ..clear()
       ..addAll({for (final row in rows) row.id!: row});
     _main = main;
+    _read = true;
   }
 
   /// Subscription [id]'s windows as kept (S315), Main's for null, and when
@@ -186,7 +198,7 @@ final class Subscriptions {
     if (named.isEmpty) throw _invalid('a subscription needs a name');
     if (given.isEmpty) throw _invalid('a subscription needs its token');
     return _serial.run(() async {
-      if (_taken(kind, named)) {
+      if (taken(kind, named)) {
         throw _invalid('there is a subscription named $named already');
       }
       final checked = await check?.call(given);
@@ -195,7 +207,7 @@ final class Subscriptions {
         throw _invalid('${_nameOf(kind)} refused the token ($refused)');
       }
       // Taken meanwhile, as its check ran.
-      if (_taken(kind, named)) {
+      if (taken(kind, named)) {
         throw _invalid('there is a subscription named $named already');
       }
       final at = _now().toUtc();
@@ -244,7 +256,7 @@ final class Subscriptions {
       throw _invalid('a subscription needs its login file');
     }
     return _serial.run(() async {
-      if (_taken(kind, named)) {
+      if (taken(kind, named)) {
         throw _invalid('there is a subscription named $named already');
       }
       final row = await withSession(
@@ -268,9 +280,10 @@ final class Subscriptions {
   }
 
   /// Removes the subscription [id]: its credential goes, its token, or its
-  /// login file with its login (S319), and its row stays, marked removed,
-  /// so its id is never another's. The chats on it launch on Main from
-  /// their next launch, and those running keep their process.
+  /// login file with its login (S319), the whole folder Ruddr signed it in
+  /// in ([logins]; S351), and its row stays, marked removed, so its id is
+  /// never another's. The chats on it launch on Main from their next
+  /// launch, and those running keep their process.
   ///
   /// Throws [AgentException] `notFound` for no such subscription kept.
   Future<void> remove(int id) => _serial.run(() async {
@@ -279,7 +292,11 @@ final class Subscriptions {
     // stops in between keeps it, its file gone, for a remove again.
     if (row.loginFile case final file?) {
       try {
-        await File(file).delete();
+        if (logins?.holding(row.agentKind, file) case final folder?) {
+          await logins!.drop(folder);
+        } else {
+          await File(file).delete();
+        }
       } on PathNotFoundException {
         // Gone already.
       } on FileSystemException catch (error) {
@@ -346,7 +363,7 @@ final class Subscriptions {
       });
 
   /// Whether [name] is Main's or another of [kind]'s kept, case aside.
-  bool _taken(AgentKind kind, String name) {
+  bool taken(AgentKind kind, String name) {
     final lower = name.toLowerCase();
     return lower == main.toLowerCase() ||
         _rows.values.any(

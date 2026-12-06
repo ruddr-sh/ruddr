@@ -1,5 +1,6 @@
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/machine/login_folders.dart';
 import 'package:ruddr_server/src/machine/provider_accounts.dart'
     show ProviderAccounts, TokenCheck;
 import 'package:ruddr_server/src/machine/subscription_limits.dart';
@@ -13,12 +14,14 @@ import '../../integration/test_tools/serverpod_test_tools.dart';
 /// on [builder]'s database, none kept before it, nor Main's windows
 /// (S315), each token checked by [check], none when not given, as on a
 /// machine with no Claude to check one; its log in [log]. Closed, and its
-/// rows gone, after the test or group that started it.
+/// rows gone, after the test or group that started it. With [logins], a
+/// subscription removed takes the folder Ruddr signed it in in (S351).
 Future<Subscriptions> keptSubscriptions(
   TestSessionBuilder builder, {
   Future<TokenCheck> Function(String token)? check,
   List<String>? log,
   DateTime Function()? now,
+  LoginFolders? logins,
 }) async {
   Future<void> cleared() async {
     final session = builder.build();
@@ -38,6 +41,7 @@ Future<Subscriptions> keptSubscriptions(
     withSession: <T>(Future<T> Function(Session session) action) =>
         action(builder.build()),
     check: check,
+    logins: logins,
     now: now,
     log: log?.add,
   );
@@ -64,18 +68,21 @@ Future<SubscriptionLimits> keptLimits(TestSessionBuilder builder) async {
 
 /// The store as a server starting again reads it from [builder]'s
 /// database, nothing cleared first, each token added from now checked by
-/// [check], none when not given; its log in [log]. Closed after the test
-/// or group that started it.
+/// [check], none when not given; its log in [log]; with [logins], as
+/// [keptSubscriptions] has them. Closed after the test or group that
+/// started it.
 Future<Subscriptions> keptAgain(
   TestSessionBuilder builder, {
   Future<TokenCheck> Function(String token)? check,
   List<String>? log,
   DateTime Function()? now,
+  LoginFolders? logins,
 }) async {
   final again = Subscriptions(
     withSession: <T>(Future<T> Function(Session session) action) =>
         action(builder.build()),
     check: check,
+    logins: logins,
     now: now,
     log: log?.add,
   );

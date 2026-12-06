@@ -187,6 +187,11 @@ final class LaunchRecipe {
   /// server or one before it. [subscriptionLabel] names its subscription.
   static const readLabel = 'ruddr.read';
 
+  /// The label of the terminal the server runs for you to sign a new
+  /// subscription in (S351; SignIns), in place of a chat's [chatLabel]:
+  /// the name of the sign-in's own folder, which no other shares.
+  static const signInLabel = 'ruddr.signIn';
+
   /// The label that names the chat a terminal is the agent of.
   static const chatLabel = 'ruddr.chat';
 

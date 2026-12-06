@@ -9,6 +9,7 @@ import '../generated/protocol.dart';
 import '../machine/provider_accounts.dart';
 import '../machine/system_reader.dart';
 import '../projects/agent_keeps.dart';
+import '../shell_word.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
@@ -333,10 +334,12 @@ final class GrokProgram extends AgentProgram {
   String get loginHow => 'Run `grok login` in a terminal';
 
   /// Its login written to [file] (S319), as `grok login` writes it where
-  /// `GROK_AUTH_PATH` names (probed).
+  /// `GROK_AUTH_PATH` names (grok/c3), the path one word in quotes, so the
+  /// command pasted still names it where Ruddr's folder has a space, as a
+  /// Mac's `Application Support` does (S351).
   @override
   String loginHowWith(String file) =>
-      'Run `$loginFileVariable=$file grok login` in a terminal';
+      'Run `$loginFileVariable=${shellWord(file)} grok login` in a terminal';
 
   /// Logged out, it stays on its own sign-in screen once its login works
   /// again (S318's probe), so its try relaunches it.
@@ -357,6 +360,11 @@ final class GrokProgram extends AgentProgram {
   /// A login file, which its own login writes and refreshes in place.
   @override
   bool get credentialIsFile => true;
+
+  /// `grok login`, which writes the login where `GROK_AUTH_PATH` names, its
+  /// locks and its sign-in page beside it (grok/c3).
+  @override
+  List<String> get signInFlags => const ['login'];
 
   // 12. Its skills and commands.
 

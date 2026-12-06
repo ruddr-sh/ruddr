@@ -67,6 +67,7 @@ import 'src/machine/cursor_hooks_left.dart';
 import 'src/machine/disk_service.dart';
 import 'src/machine/late_start.dart';
 import 'src/machine/machine_holders.dart';
+import 'src/machine/login_folders.dart';
 import 'src/machine/machine_service.dart';
 import 'src/machine/memory_log.dart';
 import 'src/machine/server_log.dart';
@@ -74,6 +75,7 @@ import 'src/machine/provider_accounts.dart';
 import 'src/machine/subscription_limits.dart';
 import 'src/machine/plan_questions.dart';
 import 'src/machine/status_lines.dart';
+import 'src/machine/sign_ins.dart';
 import 'src/machine/subscriptions.dart';
 import 'src/machine/system_reader.dart';
 import 'src/machine/this_machine.dart';
@@ -615,14 +617,32 @@ Future<Serverpod> run(List<String> args) async {
     },
     log: (message) => stderr.writeln('machine: $message'),
   );
+  // Where each login file Ruddr signs in is kept (S351): a folder of its
+  // own per subscription, in the server's data.
+  final logins = LoginFolders('${thisMachine.dataFolder}/logins');
   // Claude's subscriptions besides Main (S203): each token checked once
-  // as it's added, and given to the chats on it as their processes start.
+  // as it's added, and given to the chats on it as their processes start;
+  // and Grok's (S319), each a login file, which goes with its folder.
   final subscriptions = RuddrServices.subscriptions = Subscriptions(
     withSession: withSession,
     check: (token) => accounts.checkToken(subscribedAgent, token),
+    logins: logins,
     log: (message) => stderr.writeln('subscriptions: $message'),
   );
   agents.subscriptions = subscriptions;
+  // A new subscription signed in from Ruddr (S351): its login in a
+  // terminal the app shows you, launched as the chats' are (S267), kept
+  // once its program reads it logged in.
+  final signIns = RuddrServices.signIns = SignIns(
+    gateway: gateway,
+    subscriptions: subscriptions,
+    folders: logins,
+    loggedIn: accounts.loggedIn,
+    sizes: agents.terminalSizes,
+    paths: launchPaths,
+    log: (message) => stderr.writeln('sign-ins: $message'),
+  );
+  pod.experimental.shutdownTasks.addTask('Sign-ins', signIns.close);
   // The server's shutdown ends the reads under way and removes their
   // folder, once it takes no more calls.
   pod.experimental.shutdownTasks.addTask(
@@ -1139,6 +1159,9 @@ Future<Serverpod> run(List<String> args) async {
   await decisions.start();
   // Before the machine and the agents, which read them.
   await subscriptions.start();
+  // A sign-in a stop left unfinished leaves no file behind (S351): once
+  // the subscriptions are read, before the gateway starts.
+  await signIns.sweep();
   // A new chat starts on its agent's subscription with room (S203, S319;
   // p1 A).
   agents.startsOn = machine.startsOn;

@@ -10,6 +10,7 @@ import '../generated/protocol.dart';
 import '../machine/provider_accounts.dart' show AccountPart;
 import '../machine/system_reader.dart';
 import '../projects/agent_keeps.dart';
+import '../shell_word.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
@@ -94,7 +95,7 @@ final class AntigravityProgram extends AgentProgram {
       :rulesFolder,
     ) = asked;
     final statusLine = [
-      _quoted('$hooksDirectory/$statusLineScript'),
+      shellWord('$hooksDirectory/$statusLineScript'),
       ?session,
     ].join(' ');
     return [
@@ -123,9 +124,6 @@ final class AntigravityProgram extends AgentProgram {
   Map<String, String> launchEnv(LeftOut leftOut) => const {
     AgentProgram.agentKindVariable: 'antigravity',
   };
-
-  /// [word] as one word of a shell's command line.
-  static String _quoted(String word) => "'${word.replaceAll("'", "'\\''")}'";
 
   @override
   ({String? model, String? effort, String? permissionMode}) choicesIn(

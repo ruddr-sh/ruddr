@@ -1,5 +1,7 @@
 import 'package:hc_client/hc_client.dart';
 
+import '../generated/protocol.dart';
+
 /// What the server's gateway to hc follows and needs (SPEC §7.1, §7.4).
 /// The package's defaults are every terminal, from any core with framed
 /// mode and the event channel.
@@ -38,3 +40,28 @@ extension TerminalEnd on HcGateway {
     await rm(address);
   }
 }
+
+/// hc's [error] as the server's own (SPEC §12.1): its kind by hc's, in
+/// hc's words; null for an error that isn't hc's. A chat's terminal's
+/// (AgentService) and a sign-in's (SignIns).
+AgentException? agentErrorOf(Object error) => switch (error) {
+  HcException() => AgentException(
+    kind: switch (error.kind) {
+      'blocked' => AgentErrorKind.blocked,
+      'finished' => AgentErrorKind.stopped,
+      'not_found' => AgentErrorKind.notFound,
+      'invalid_params' || 'spawn_failed' => AgentErrorKind.invalid,
+      _ => AgentErrorKind.failed,
+    },
+    message: error.message,
+  ),
+  HcUnavailableException() => AgentException(
+    kind: AgentErrorKind.unavailable,
+    message: error.message,
+  ),
+  HcProtocolException() => AgentException(
+    kind: AgentErrorKind.failed,
+    message: error.message,
+  ),
+  _ => null,
+};

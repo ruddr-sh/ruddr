@@ -30,9 +30,9 @@ final class CredentialFiles {
     final file = File('$folder/$name.$random');
     try {
       await Directory(folder).create(recursive: true);
-      await _onlyYours('700', folder);
+      await onlyYours('700', folder);
       await file.create(exclusive: true);
-      await _onlyYours('600', file.path);
+      await onlyYours('600', file.path);
       await file.writeAsString(token, flush: true);
     } on Object {
       try {
@@ -70,12 +70,16 @@ final class CredentialFiles {
       }
     }
   }
+}
 
-  /// Makes [path] readable by you alone, as [mode] says.
-  static Future<void> _onlyYours(String mode, String path) async {
-    final made = await Process.run('chmod', [mode, path]);
-    if (made.exitCode != 0) {
-      throw FileSystemException('chmod $mode: ${made.stderr}', path);
-    }
+/// Makes [path] readable by you alone, as [mode] says: a token's file and
+/// its folder (CredentialFiles), and a subscription's login folder
+/// (LoginFolders).
+///
+/// Throws [FileSystemException] when `chmod` fails.
+Future<void> onlyYours(String mode, String path) async {
+  final made = await Process.run('chmod', [mode, path]);
+  if (made.exitCode != 0) {
+    throw FileSystemException('chmod $mode: ${made.stderr}', path);
   }
 }

@@ -15,9 +15,10 @@ import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/terminal_event_kind.dart' as _i5t9o106;
 
 /// The live terminal's stream's one envelope (SPEC §12.1; S142, shell.md,
-/// The agent's live terminal; agents.terminal and agents.sizedTerminal):
-/// its size first, then its output from its current screen on, a new size
-/// before the output drawn at it, and its end last when its program ends.
+/// The agent's live terminal; agents.terminal and agents.sizedTerminal),
+/// and a new subscription's sign-in's (S351; machine.signIn): its size
+/// first, then its output from its current screen on, a new size before
+/// the output drawn at it, and its end last when its program ends.
 abstract class TerminalEvent
     implements _is.SerializableModel, _is.ProtocolSerialization {
   TerminalEvent._({
