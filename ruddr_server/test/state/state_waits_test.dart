@@ -242,10 +242,10 @@ void main() {
           });
 
           group(
-            'when the server restarts, the state starting before the decisions, and the app watches its chat again in between,',
+            'when the server restarts, the state starting before the decisions, and the app watches its chat again in between, and once more after,',
             () {
               late StateBlockView? watched;
-              late StateBlockView fresh;
+              late StateBlockView? fresh;
 
               setUpAll(() async {
                 late List<StateEvent> events;
@@ -254,18 +254,24 @@ void main() {
                     events = await world.watching(coordinator.chatId);
                   },
                 );
-                fresh = await world.viewOf(coordinator, 'batch');
+                // Each holds the wait once it's told (S349): a read never
+                // waits for it.
+                final again = await world.watching(coordinator.chatId);
                 await until(
-                  () => StateWorld.lastViewOf(events, 'batch')?.waits != null,
+                  () => [events, again].every(
+                    (told) =>
+                        StateWorld.lastViewOf(told, 'batch')?.waits != null,
+                  ),
                 ).catchError((Object _) {});
                 watched = StateWorld.lastViewOf(events, 'batch');
+                fresh = StateWorld.lastViewOf(again, 'batch');
               });
 
               test(
                 'then the app\'s watch from before the decisions shows batch waiting on sync/p1, as a new watch does.',
                 () {
                   expect(
-                    [watched?.waits?.decision, fresh.waits?.decision],
+                    [watched?.waits?.decision, fresh?.waits?.decision],
                     ['sync/p1', 'sync/p1'],
                   );
                 },

@@ -45,6 +45,15 @@ import '../transcripts/adapter.dart' show typedNote;
 /// `fact` or `flag` puts it back. Nothing goes into the project's
 /// repository.
 ///
+/// A chat's state is read in its own time, never in turn with the writes
+/// or another chat's read (S349): in one step it takes the chat's rows, its
+/// mark, each row's wait and how many changes were told, then reads the
+/// versions those rows point at, which no write changes. Each write reads
+/// what it tells first, then changes what it keeps and tells it in one
+/// step, so a read falls between two changes told, and holds those told
+/// before it and none after. A folder goes only once the reads of its row
+/// under way are done.
+///
 /// What changed on an item since you read it is worked out here, so the
 /// agent writes no summary (design page 8, What's new): you read an item
 /// up to the version the app showed you (`state.read`: ✓ on its row, a
@@ -187,12 +196,19 @@ final class StateService {
   /// The decisions as each changes, as [decisions] tells them.
   StreamSubscription<Decision>? _decisionChanges;
 
-  /// The wait each row's view showed last, by the row's id: a decision's
-  /// change tells the items whose wait it changes.
+  /// The wait each row's changes told last, by the row's id, from the
+  /// start's: what a read outside the writes shows (S349), so it holds the
+  /// waits the changes told before it and none after. The decisions' read
+  /// and each decision's change are told, in turn with the writes, of the
+  /// items whose wait they change.
   final _toldWaits = <int, StateWait?>{};
 
   /// The writes, one at a time, in the order the server took them.
   final _writes = Serial();
+
+  /// The reads of each row's versions under way, outside the writes, by
+  /// the row's id (S349): its folder goes once they're done.
+  final _reads = <int, Set<Future<void>>>{};
 
   /// Whether the rows kept were read: every call waits for it.
   final _read = Completer<void>();
@@ -219,6 +235,7 @@ final class StateService {
       await _catchUp();
       for (final row in _rows.values) {
         _threads[row.id!] = await _readThread(row);
+        _toldWaits[row.id!] = _waitOf(row);
         if (row.block == headline) {
           _headlines[row.chatId] = StateLine(
             version: row.latestVersion,
@@ -250,7 +267,8 @@ final class StateService {
       );
       // The state starts before the decisions (`run`), so a watch till
       // they're read shows no wait: once they are, whatever the order, the
-      // items' waits are read again and each watch told them.
+      // items' waits are read again and each watch told them, every read
+      // showing them once they're told.
       if (decisions case final decisions?) {
         unawaited(
           decisions.loaded.then((_) => _write(_waitsRead)).catchError((
@@ -1062,12 +1080,15 @@ final class StateService {
   /// `fact: <id> · <label> · <value>`, none for one out of the panel. Each
   /// latest version's detail goes under its line. `no state` for none.
   ///
+  /// Read in its own time, as [stateOf] is (S349).
+  ///
   /// Throws [AgentException]: as [set] for the caller.
   Future<String> show(String token) async {
     final caller = await _callerOf(token);
-    return _write(() async {
-      final rows = _rowsOf(caller.chat.id!);
-      if (rows.isEmpty) return 'no state';
+    final rows = _rowsOf(caller.chat.id!);
+    if (rows.isEmpty) return 'no state';
+    final waits = {for (final row in rows) row.id!: _waitOf(row)};
+    return _reading(rows, () async {
       final now = <String>[];
       final open = <String>[];
       final next = <String>[];
@@ -1102,7 +1123,7 @@ final class StateService {
               if (row.kind == StateItemKind.feature) 'feature',
               if (row.members.isNotEmpty)
                 row.members.map((member) => member.name).join(', '),
-              if (_waitOf(row) case final wait?) 'waits on ${wait.decision}',
+              if (waits[row.id] case final wait?) 'waits on ${wait.decision}',
               line,
             ].join(' · '),
             ?detail,
@@ -1125,9 +1146,10 @@ final class StateService {
   /// and of the seen mark; then each block changed, a new one included,
   /// each one gone, and the mark each time it moves. Each block as its
   /// frame carries it ([_viewOf]), as the chat's model does (S193): the
-  /// State panel reads one whole with [blockOf]. Taken between two writes,
-  /// so the snapshot and the changes after it miss nothing and repeat
-  /// nothing.
+  /// State panel reads one whole with [blockOf]. Read in its own time, as
+  /// [stateOf] is: the changes told after it was taken follow it, so the
+  /// snapshot and the changes after it miss nothing and repeat nothing,
+  /// but a unit saved as it was read, which comes again whole.
   Stream<StateEvent> watch(int chatId) {
     StreamSubscription<StateEvent>? changes;
     var cancelled = false;
@@ -1135,24 +1157,50 @@ final class StateService {
     controller = StreamController<StateEvent>(
       onListen: () async {
         try {
-          await _write(() async {
-            await _read.future;
-            final snapshot = StateEvent(
-              kind: StateEventKind.snapshot,
-              blocks: [
-                for (final row in _rowsOf(chatId)) await _viewOf(row),
-              ],
-              seenAt: _seen[chatId]?.seenAt,
-              units: await _unitsOf(chatId),
-            );
-            if (cancelled) return;
-            controller.add(snapshot);
-            changes = _changes.stream
-                .where((told) => told.chatId == chatId)
-                .map((told) => told.event)
-                .listen(controller.add, onDone: controller.close);
-          });
+          await _read.future;
+          if (cancelled) return;
+          final shown = _showing(_rowsOf(chatId));
+          final seenAt = _seen[chatId]?.seenAt;
+          // The changes told from now on, kept till the snapshot goes.
+          List<StateEvent>? after = [];
+          var ended = false;
+          changes = _changes.stream
+              .where((told) => told.chatId == chatId)
+              .map((told) => told.event)
+              .listen(
+                (event) {
+                  if (after case final kept?) {
+                    kept.add(event);
+                  } else {
+                    controller.add(event);
+                  }
+                },
+                onDone: () {
+                  if (after == null) {
+                    unawaited(controller.close());
+                  } else {
+                    ended = true;
+                  }
+                },
+              );
+          final snapshot = StateEvent(
+            kind: StateEventKind.snapshot,
+            blocks: await _reading(
+              [for (final one in shown) one.row],
+              () => _viewsOf(shown),
+            ),
+            seenAt: seenAt,
+            units: await _unitsOf(chatId),
+          );
+          if (cancelled) return;
+          controller.add(snapshot);
+          final kept = after;
+          after = null;
+          kept.forEach(controller.add);
+          if (ended) await controller.close();
         } on Object catch (error, stack) {
+          await changes?.cancel();
+          if (cancelled) return;
           controller.addError(error, stack);
           await controller.close();
         }
@@ -1167,25 +1215,31 @@ final class StateService {
 
   /// Chat [chatId]'s state as its model holds it (S154): [watch]'s
   /// snapshot, its blocks as their first frame draws them ([_viewOf]),
-  /// the seen mark and its team's units whole, with their steps; taken
-  /// between two writes as that snapshot is.
+  /// the seen mark and its team's units whole, with their steps.
   ///
-  /// With how many changes [changes] told before it: those numbered after
-  /// are what it may not hold.
-  Future<({ChatState state, int told})> stateOf(int chatId) => _write(() async {
+  /// Read in its own time (S349), never in turn with the writes or another
+  /// chat's read: its rows, its mark and their waits are taken in one step
+  /// with how many changes [changes] told then, and the versions they
+  /// point at read after. Those numbered after are what it doesn't hold,
+  /// but a unit saved as it was read, which it holds and which comes again
+  /// whole.
+  Future<({ChatState state, int told})> stateOf(int chatId) async {
     await _read.future;
     final told = _told;
+    final shown = _showing(_rowsOf(chatId));
+    final seenAt = _seen[chatId]?.seenAt;
     return (
       state: ChatState(
-        blocks: [
-          for (final row in _rowsOf(chatId)) await _viewOf(row),
-        ],
-        seenAt: _seen[chatId]?.seenAt,
+        blocks: await _reading(
+          [for (final one in shown) one.row],
+          () => _viewsOf(shown),
+        ),
+        seenAt: seenAt,
         units: await _unitsOf(chatId),
       ),
       told: told,
     );
-  });
+  }
 
   /// How many changes [changes] told.
   var _told = 0;
@@ -1208,14 +1262,15 @@ final class StateService {
 
   /// Chat [chatId]'s block [block] whole: every line, the newest first,
   /// read from its folder as the State panel opens it (S154, S193), and
-  /// its thread. Null for no such block.
-  Future<StateBlockView?> blockOf(int chatId, String block) => _write(() async {
+  /// its thread. Null for no such block. Read in its own time, as
+  /// [stateOf] is (S349).
+  Future<StateBlockView?> blockOf(int chatId, String block) async {
     await _read.future;
-    for (final row in _rowsOf(chatId)) {
-      if (row.block == block) return _viewOf(row, whole: true);
-    }
-    return null;
-  });
+    final row = _rowOf(chatId, block);
+    if (row == null) return null;
+    final [shown] = _showing([row]);
+    return _reading([row], () => _viewOf(shown, whole: true));
+  }
 
   /// How long a landed or dropped unit stays on its coordinator's Today and
   /// Next (S102): a week, for the wheel to scroll back through.
@@ -1351,7 +1406,7 @@ final class StateService {
     if (kept != null && !mark.isAfter(kept.seenAt)) return 0;
     final readBefore = {
       for (final row in _rowsOf(chatId))
-        if (_carriesNews(row)) row.id!: await _readOf(row),
+        if (_carriesNews(row)) row.id!: await _readOf(_shownOf(row)),
     };
     final saved = await withSession(
       (session) => kept == null
@@ -1365,20 +1420,27 @@ final class StateService {
               columns: (t) => [t.seenAt],
             ),
     );
-    _seen[chatId] = saved;
-    _tell(chatId, StateEvent(kind: StateEventKind.seen, seenAt: mark));
-    var read = 0;
-    for (final row in _rowsOf(chatId)) {
-      final before = readBefore[row.id];
-      if (before != null && await _readOf(row) != before) {
-        read++;
-        _tell(
-          chatId,
-          StateEvent(kind: StateEventKind.changed, block: await _viewOf(row)),
-        );
+    // The items it reads, read as the mark leaves them before it's kept, so
+    // it's kept and told with them in one step (S349); kept whatever their
+    // reads did, as its row is, with those read.
+    final read = <({_Shown shown, StateBlockView view})>[];
+    try {
+      for (final row in _rowsOf(chatId)) {
+        final before = readBefore[row.id];
+        if (before == null) continue;
+        final shown = _shownAt(row, mark);
+        if (await _readOf(shown) != before) {
+          read.add((shown: shown, view: await _viewOf(shown)));
+        }
+      }
+    } finally {
+      _seen[chatId] = saved;
+      _tell(chatId, StateEvent(kind: StateEventKind.seen, seenAt: mark));
+      for (final (:shown, :view) in read) {
+        _tellChanged(shown, view);
       }
     }
-    return read;
+    return read.length;
   }
 
   /// How soon after an open of a chat's state a second counts as the same
@@ -1554,7 +1616,7 @@ final class StateService {
       throw _notFound('$block has no v$version');
     }
     if (version <= row.readVersion) return;
-    final before = await _readOf(row);
+    final before = await _readOf(_shownOf(row));
     final saved = await withSession(
       (session) => StateBlock.db.updateRow(
         session,
@@ -1562,12 +1624,17 @@ final class StateService {
         columns: (t) => [t.readVersion],
       ),
     );
-    _rows[saved.id!] = saved;
-    if (await _readOf(saved) != before) {
-      _tell(
-        chatId,
-        StateEvent(kind: StateEventKind.changed, block: await _viewOf(saved)),
-      );
+    // Read as it's kept before it is, so it's kept and told in one step
+    // (S349); kept whatever the read did, as the row is.
+    final shown = _shownOf(saved);
+    StateBlockView? view;
+    try {
+      if (await _readOf(shown) != before) view = await _viewOf(shown);
+    } finally {
+      _rows[saved.id!] = saved;
+    }
+    if (view != null) {
+      _tellChanged(shown, view);
       await _countRead(chatId, 1);
     }
   });
@@ -1584,8 +1651,9 @@ final class StateService {
   });
 
   /// Forgets the states of [chatIds], deleted (S101; agents.md, Delete):
-  /// their blocks' rows and folders, their seen marks, and what's kept of
-  /// them here. The times you opened them stay, counts with no text, for
+  /// their blocks' rows, then their folders, each once the reads of it
+  /// under way are done (S349), their seen marks, and what's kept of them
+  /// here. The times you opened them stay, counts with no text, for
   /// `ruddr savings`.
   Future<void> forgetChats(Iterable<int> chatIds) {
     final ids = chatIds.toSet();
@@ -1605,12 +1673,15 @@ final class StateService {
           where: (t) => t.chatId.inSet(ids),
         );
       });
-      final chats = <String>{};
       for (final row in rows) {
         _rows.remove(row.id);
         _threads.remove(row.id);
         _toldWaits.remove(row.id);
         _neverGiven.removeWhere((question) => question.$1 == row.id);
+      }
+      final chats = <String>{};
+      for (final row in rows) {
+        await _readsDone(row);
         final folder = Directory('$directory/${row.folder}');
         chats.add(folder.parent.path);
         try {
@@ -1735,7 +1806,8 @@ final class StateService {
   }
 
   /// Keeps [saved], the row of its block, written at [version],
-  /// [markdown], at [at], and tells the watchers.
+  /// [markdown], at [at], and tells the watchers: its view read first, so
+  /// it's kept and told in one step (S349).
   Future<StateBlock> _kept(
     StateBlock saved,
     String markdown, {
@@ -1743,12 +1815,17 @@ final class StateService {
     required DateTime at,
   }) async {
     final block = saved.block;
-    _rows[saved.id!] = saved;
-    _threads[saved.id!] ??= const [];
-    _tell(
-      saved.chatId,
-      StateEvent(kind: StateEventKind.changed, block: await _viewOf(saved)),
-    );
+    final shown = _shownOf(saved);
+    final StateBlockView view;
+    try {
+      view = await _viewOf(shown);
+    } finally {
+      // Kept whatever its view's read did, as its row is: the next write
+      // of its block takes it.
+      _rows[saved.id!] = saved;
+      _threads[saved.id!] ??= const [];
+    }
+    _tellChanged(shown, view);
     if (block == headline) {
       _headlines[saved.chatId] = StateLine(
         version: version,
@@ -1805,11 +1882,16 @@ final class StateService {
       this.images?.dropIds(row.chatId, kept);
       rethrow;
     }
-    _threads[row.id!] = [...thread, entry];
-    _tell(
-      row.chatId,
-      StateEvent(kind: StateEventKind.changed, block: await _viewOf(row)),
-    );
+    // Its view read first, so the entry's kept and told in one step (S349);
+    // kept whatever the read did, as its file is.
+    final shown = _shownOf(row);
+    final StateBlockView view;
+    try {
+      view = await _viewOf(shown);
+    } finally {
+      _threads[row.id!] = [...thread, entry];
+    }
+    _tellChanged(shown, view);
     return entry;
   }
 
@@ -2180,8 +2262,9 @@ final class StateService {
     );
   }
 
-  /// Removes [row], done, as Clear all does: its row, then its folder, and
-  /// tells the watchers; then the images of your questions on it that
+  /// Removes [row], done, as Clear all does: its row, which the watchers
+  /// are told, then its folder, once the reads of it under way are done
+  /// (S349); then the images of your questions on it that
   /// never reached its agent ([_neverGiven]), which nothing names any
   /// more (S192). Those that did, or may have, stay with the chat's, as
   /// the line its agent got names them. A stop between leaves the folder,
@@ -2199,6 +2282,7 @@ final class StateService {
     _threads.remove(row.id);
     _toldWaits.remove(row.id);
     _tell(row.chatId, StateEvent(kind: StateEventKind.gone, gone: row.block));
+    await _readsDone(row);
     await _removeFolder(row.folder);
     images?.dropIds(row.chatId, unsent);
   }
@@ -2213,17 +2297,17 @@ final class StateService {
     await (await source.rename(aside.path)).delete(recursive: true);
   }
 
-  /// [row] as the app shows it, with the decision it waits on while that
-  /// decision waits, and what changed on it since you read it. As a
+  /// [shown]'s row as the app shows it, with the decision it waits on while
+  /// that decision waits, and what changed on it since you read it, as
+  /// [shown] holds them, read from the versions its row points at. As a
   /// chat's model holds it (S154), what the strip and the State panel draw
   /// in their first frame: its newest line alone, with no thread; a fact
   /// titled `Released…` its lines of the last [releasesKept], for Today,
   /// else its newest. [whole], as the State panel opens it ([blockOf]):
   /// every line, the newest first, and its thread. Only the versions it
-  /// shows are read, from its folder, each once (S193). The wait shown is
-  /// kept, so a decision's change tells only what it changed.
-  Future<StateBlockView> _viewOf(StateBlock row, {bool whole = false}) async {
-    final wait = _toldWaits[row.id!] = _waitOf(row);
+  /// shows are read, from its folder, each once (S193).
+  Future<StateBlockView> _viewOf(_Shown shown, {bool whole = false}) async {
+    final row = shown.row;
     final versions = await _versionsOf(row);
     final read = <int, Future<StateLine?>>{};
     Future<StateLine?> lineOf(int version) =>
@@ -2252,13 +2336,78 @@ final class StateService {
       lines: lines,
       changedAt: row.changedAt,
       droppedAt: row.droppedAt,
-      thread: whole ? _threads[row.id] ?? const [] : const [],
+      thread: whole ? shown.thread : const [],
       kind: kind,
       upNext: row.upNext,
-      waits: wait,
+      waits: shown.wait,
       version: row.latestVersion,
-      news: _carriesNews(row) ? await _newsOf(row, versions, lineOf) : null,
+      news: _carriesNews(row) ? await _newsOf(shown, versions, lineOf) : null,
     );
+  }
+
+  /// [shown]'s views, each in turn.
+  Future<List<StateBlockView>> _viewsOf(List<_Shown> shown) async => [
+    for (final one in shown) await _viewOf(one),
+  ];
+
+  /// What a view of [row] a write tells shows besides its versions, as the
+  /// state holds it now: the decision it waits on, as the decisions read
+  /// it, the mark of its chat and its thread.
+  _Shown _shownOf(StateBlock row) => _shownAt(row, _seen[row.chatId]?.seenAt);
+
+  /// [_shownOf], its chat's mark at [mark].
+  _Shown _shownAt(StateBlock row, DateTime? mark) => (
+    row: row,
+    wait: _waitOf(row),
+    mark: mark,
+    thread: _threads[row.id] ?? const [],
+  );
+
+  /// What views of [rows] read outside the writes show besides their
+  /// versions, as the changes told them so far (S349): each one's wait as
+  /// its changes told it, its chat's mark and its thread.
+  List<_Shown> _showing(List<StateBlock> rows) => [
+    for (final row in rows)
+      (
+        row: row,
+        wait: _toldWaits[row.id],
+        mark: _seen[row.chatId]?.seenAt,
+        thread: _threads[row.id] ?? const [],
+      ),
+  ];
+
+  /// Runs [read], a read of [rows]' versions outside the writes (S349):
+  /// their folders stay till it's done.
+  Future<T> _reading<T>(List<StateBlock> rows, Future<T> Function() read) {
+    final result = read();
+    final done = result.then<void>((_) {}, onError: (Object _) {});
+    for (final row in rows) {
+      (_reads[row.id!] ??= {}).add(done);
+    }
+    unawaited(
+      done.then((_) {
+        for (final row in rows) {
+          final reads = _reads[row.id!];
+          if (reads == null) continue;
+          reads.remove(done);
+          if (reads.isEmpty) _reads.remove(row.id);
+        }
+      }),
+    );
+    return result;
+  }
+
+  /// Waits for the reads of [row]'s versions under way, before its folder
+  /// goes: a read taken before the row went reads it whole.
+  Future<void> _readsDone(StateBlock row) async {
+    final reads = _reads[row.id];
+    if (reads == null || reads.isEmpty) return;
+    _log(
+      'chat ${row.chatId}\'s ${row.block}: its folder goes once the '
+      '${reads.length == 1 ? 'read' : '${reads.length} reads'} of it '
+      'under way ${reads.length == 1 ? 'is' : 'are'} done',
+    );
+    await Future.wait([...reads]);
   }
 
   /// Whether [row] can carry news: an item of the work, in progress, up
@@ -2270,15 +2419,17 @@ final class StateService {
       (_isWork(row.kind) ||
           (row.kind == StateItemKind.flag && row.droppedAt == null));
 
-  /// What changed on [row] since you read it, its [versions] the oldest
-  /// first, each version's line given by [lineOf]: the lines after the
-  /// one you read, the newest first; null for nothing.
+  /// What changed on [shown]'s row since you read it, as [shown]'s mark
+  /// has it, its [versions] the oldest first, each version's line given by
+  /// [lineOf]: the lines after the one you read, the newest first; null
+  /// for nothing.
   Future<StateNews?> _newsOf(
-    StateBlock row,
+    _Shown shown,
     List<int> versions,
     Future<StateLine?> Function(int version) lineOf,
   ) async {
-    final read = await _readIn(row, () async => versions, lineOf);
+    final row = shown.row;
+    final read = await _readIn(shown, () async => versions, lineOf);
     if (read >= row.latestVersion) return null;
     final lines = <StateLine>[];
     for (final version in versions.reversed) {
@@ -2292,21 +2443,25 @@ final class StateService {
     );
   }
 
-  /// The newest of [row]'s versions you read: the one `state.read` kept,
-  /// or the newest up to the chat's mark, whichever is later.
-  Future<int> _readOf(StateBlock row) =>
-      _readIn(row, () => _versionsOf(row), (version) => _lineIn(row, version));
+  /// The newest of [shown]'s row's versions you read: the one `state.read`
+  /// kept, or the newest up to [shown]'s mark, whichever is later.
+  Future<int> _readOf(_Shown shown) => _readIn(
+    shown,
+    () => _versionsOf(shown.row),
+    (version) => _lineIn(shown.row, version),
+  );
 
-  /// [_readOf], with [row]'s [versions] the oldest first, listed only
-  /// when the mark needs them, each version's line given by [lineOf]: only
-  /// those after the one `state.read` kept are read, the newest first,
-  /// down to the newest at the mark.
+  /// [_readOf], with [shown]'s row's [versions] the oldest first, listed
+  /// only when the mark needs them, each version's line given by [lineOf]:
+  /// only those after the one `state.read` kept are read, the newest
+  /// first, down to the newest at the mark.
   Future<int> _readIn(
-    StateBlock row,
+    _Shown shown,
     Future<List<int>> Function() versions,
     Future<StateLine?> Function(int version) lineOf,
   ) async {
-    final mark = _seen[row.chatId]?.seenAt;
+    final row = shown.row;
+    final mark = shown.mark;
     if (mark == null) return row.readVersion;
     if (!row.changedAt.isAfter(mark)) return row.latestVersion;
     for (final version in (await versions()).reversed) {
@@ -2353,37 +2508,36 @@ final class StateService {
   }
 
   /// Tells the watchers of each item that waits on [decision] when its
-  /// change changed the wait the item's view showed: shown while it waits,
-  /// none once it's settled, with no write.
+  /// change changed the wait the item's changes told: shown while it
+  /// waits, none once it's settled, with no write.
   Future<void> _waitChanged(Decision decision) async {
     final id = '${decision.topic}/${decision.code}';
     for (final row in [..._rows.values]) {
       if (row.waits != id || _projectOf(row) != decision.projectId) continue;
-      final told = _toldWaits[row.id!];
-      final wait = _waitOf(row);
-      if (told?.decisionId == wait?.decisionId &&
-          told?.question == wait?.question) {
-        continue;
-      }
-      _tell(
-        row.chatId,
-        StateEvent(kind: StateEventKind.changed, block: await _viewOf(row)),
-      );
+      await _tellWaitOf(row);
     }
   }
 
-  /// Tells the watchers each item that waits on a decision and was shown
-  /// again, its wait as the decisions read it now: a view made before they
-  /// were read showed none, and one made since may show it, so each watcher
-  /// is told, whatever it saw, with no write.
+  /// Tells the watchers each item that waits on a decision whose wait the
+  /// decisions, read now, change: the state starts before them, so the
+  /// waits its changes told till then were none.
   Future<void> _waitsRead() async {
     for (final row in [..._rows.values]) {
-      if (row.waits == null || !_toldWaits.containsKey(row.id)) continue;
-      _tell(
-        row.chatId,
-        StateEvent(kind: StateEventKind.changed, block: await _viewOf(row)),
-      );
+      if (row.waits != null) await _tellWaitOf(row);
     }
+  }
+
+  /// Whether [a] and [b] are the same wait: on the same decision, asking
+  /// the same.
+  static bool _sameWait(StateWait? a, StateWait? b) =>
+      a?.decisionId == b?.decisionId && a?.question == b?.question;
+
+  /// Tells [row] changed when the wait the decisions give it now isn't the
+  /// one its changes told last.
+  Future<void> _tellWaitOf(StateBlock row) async {
+    final shown = _shownOf(row);
+    if (_sameWait(_toldWaits[row.id], shown.wait)) return;
+    _tellChanged(shown, await _viewOf(shown));
   }
 
   /// The project [row]'s chat is in, as its folder names it.
@@ -2415,6 +2569,16 @@ final class StateService {
                 'progress'
           : '${row.block} is out of the panel: state ${row.kind.name} '
                 '${row.block} puts it back',
+    );
+  }
+
+  /// Tells [shown]'s row changed, [view] its view, its wait kept as the
+  /// one told.
+  void _tellChanged(_Shown shown, StateBlockView view) {
+    _toldWaits[shown.row.id!] = shown.wait;
+    _tell(
+      shown.row.chatId,
+      StateEvent(kind: StateEventKind.changed, block: view),
     );
   }
 
@@ -2542,6 +2706,16 @@ typedef _Version = ({
 /// What an item is and where it stands, as a version has it: its kind,
 /// whether it's up next, and the decision it waits on, as `sync/p3`.
 typedef _Item = ({StateItemKind kind, bool upNext, String? waits});
+
+/// What a view of a block shows besides the versions its [row] points at,
+/// taken in one step with it (S349): the decision it waits on, [wait], its
+/// chat's mark, [mark], and its [thread].
+typedef _Shown = ({
+  StateBlock row,
+  StateWait? wait,
+  DateTime? mark,
+  List<StateEntry> thread,
+});
 
 /// The item a unit shows, as its unit writes it (S79): its [block], its
 /// new [line], its members [who] when given, and where it stands from its
