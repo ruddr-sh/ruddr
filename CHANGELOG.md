@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.214.0
+<!-- at 6646c505 -->
+
+- feat: Lists each of Grok's own models with the efforts it takes, read from `grok models` and its model cache, and names its default from its `config.toml`. <!-- 20261206043640-S318.md -->
+- feat: Shows Grok's month of usage, from `grok usage --json`, on Providers and the status bar. <!-- 20261206043640-S318.md -->
+- feat: Lists Grok's skills and built-in commands in a Grok chat's box, a file going to it as `@path`. <!-- 20261206043640-S318.md -->
+- feat: Opens "Log Grok in" when Grok stops on its sign-in, and relaunches each Grok chat it stopped once `grok whoami` says it's logged in again. <!-- 20261206043640-S318.md -->
+
 ## 0.213.0
 <!-- at 61572d76 -->
 
