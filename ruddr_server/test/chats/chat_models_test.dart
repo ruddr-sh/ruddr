@@ -384,7 +384,7 @@ void main() {
         setUpAll(() async {
           world = await ModelWorld.start(
             sessionBuilder,
-            recordedLinesWait: () async {
+            recordedLinesWait: (_) async {
               if (!holding) return;
               if (!reading.isCompleted) reading.complete();
               await release.future;

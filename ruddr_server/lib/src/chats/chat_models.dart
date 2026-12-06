@@ -4,6 +4,7 @@ import '../agents/agent_service.dart';
 import '../approvals/approval_lines.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
+import '../serial.dart';
 import '../state/state_service.dart';
 import '../threads/thread_service.dart';
 import '../timing/call_times.dart';
@@ -228,11 +229,13 @@ final class ChatModels {
 
   /// Every chat not archived as it stands, then what changes, as
   /// `chats.watchModels` streams it: `listed` first, the chats the most
-  /// recently active first; then each one's model whole, in that order;
-  /// then each change, in the order it happens. No event of a chat comes
-  /// before its model, and none of it after it went (`gone`). While the
-  /// server starts, the stream waits for the chats' rows; if the server
-  /// stops first, it ends with no error, for the app to open it again.
+  /// recently active first; then each one's model whole, each begun in that
+  /// order and told once it's built, none waiting for another chat's
+  /// (S347); then each change of a chat, in the order it happens. No event
+  /// of a chat comes before its model, and none of it after it went
+  /// (`gone`). While the server starts, the stream waits for the chats'
+  /// rows; if the server stops first, it ends with no error, for the app to
+  /// open it again.
   /// [view], the device's largest view of a chat, joins the views each
   /// chat's fill fills while the stream is open (A170; [ChatViews]).
   Stream<ChatModelEvent> watch({ChatView? view}) {
@@ -983,8 +986,11 @@ final class _Client {
 
   StreamSubscription<_Fact>? _facts;
 
-  /// The steps of what it tells, one at a time, in the order they came.
-  var _steps = Future<void>.value();
+  /// The steps of what it tells of each chat, by the chat, one at a time,
+  /// in the order they came (S347): its model's build, then what came for
+  /// it, then its going. A chat's steps never wait for another's, so each
+  /// model is told once it's built, whatever another's build costs.
+  final _steps = KeyedSerial<int>();
   var _ended = false;
 
   bool holdsDecision(int decisionId) =>
@@ -993,10 +999,10 @@ final class _Client {
   bool holdsPage(int pageId) =>
       told.values.any((chat) => chat.holdsPage(pageId));
 
-  /// Tells the chats listed now, then builds each one's model, the most
-  /// recently active first, following what moves from now on; [ready],
-  /// what the stream waited for the server before, is each one's first
-  /// part (S342).
+  /// Tells the chats listed now, then begins each one's model, the most
+  /// recently active first, each in its chat's steps, following what moves
+  /// from now on; [ready], what the stream waited for the server before, is
+  /// each one's first part (S342).
   void begin({Duration ready = Duration.zero}) {
     models._clients.add(this);
     _facts = models._facts.stream.listen(_onFact, onDone: _close);
@@ -1014,7 +1020,7 @@ final class _Client {
     }
   }
 
-  /// Builds chat [chatId]'s model in its turn, once its live tail follows
+  /// Builds chat [chatId]'s model in its steps, once its live tail follows
   /// its transcript or settles not to (S301; startup.md, *What the app shows
   /// stays until the server has it whole again*): one whose tail is
   /// opening waits for it, never holding up the others' models, and the
@@ -1030,7 +1036,7 @@ final class _Client {
     }
     chat.deferred = false;
     clock.queued();
-    _step(() => _build(chatId));
+    _step(chatId, () => _build(chatId));
   }
 
   /// Ends the stream's following: a step under way is let go, never
@@ -1053,16 +1059,17 @@ final class _Client {
     if (!_ended && !controller.isClosed) controller.add(event);
   }
 
-  void _step(Future<void> Function() step) {
-    _steps = _steps.then((_) async {
+  /// Runs [step] of chat [chatId]'s after its steps before it.
+  void _step(int chatId, Future<void> Function() step) => unawaited(
+    _steps.run(chatId, () async {
       if (_ended) return;
       try {
         await step();
       } on Object catch (error) {
         models._log('could not tell a chat\'s model: $error');
       }
-    });
-  }
+    }),
+  );
 
   /// Builds chat [chatId]'s model and tells it, its time kept with its
   /// parts' (S342), then what came for it meanwhile; one that went
@@ -1118,7 +1125,7 @@ final class _Client {
           told[chatId] = _Told();
           _buildOnce(chatId);
         } else if (told.remove(chatId) != null) {
-          _step(() async {
+          _step(chatId, () async {
             if (told.containsKey(chatId)) return;
             _add(ChatModelEvent(kind: ChatModelEventKind.gone, chatId: chatId));
           });
@@ -1167,7 +1174,7 @@ final class _Client {
       chat.waiting.add(fact);
       return;
     }
-    _step(() async {
+    _step(chatId, () async {
       if (identical(told[chatId], chat)) await _apply(chatId, chat, fact);
     });
   }
@@ -1596,8 +1603,9 @@ final class _PageMoved extends _Fact {
 /// The clock of one chat's model built for a device's stream (S342), from
 /// when its stream wanted it to its model told: its stream's wait for the
 /// server as it opened, if it was built then ([ready]), its wait for its
-/// live tail to open, if it waited, then its wait in its stream's queue,
-/// then each read in turn, each part ending where the one before it ended.
+/// live tail to open, if it waited, then its wait behind its chat's steps
+/// before it in its stream, then each read in turn, each part ending where
+/// the one before it ended.
 final class _BuildClock {
   _BuildClock({this.ready = Duration.zero});
 
@@ -1621,14 +1629,14 @@ final class _BuildClock {
   /// ended, as it was wanted.
   void waitsForTail() => _waitsForTail = true;
 
-  /// Queued in its stream: its wait for its tail ends, if it waited, and
-  /// its wait in the queue begins.
+  /// Its build comes in its chat's steps: its wait for its tail ends, if
+  /// it waited, and its wait behind those steps begins.
   void queued() {
     if (_waitsForTail) _add(BuildPart.tail, _lap());
     _waitsForTail = false;
   }
 
-  /// Its build begins: its wait in the queue ends.
+  /// Its build begins: its wait behind its chat's steps ends.
   void begins() => _add(BuildPart.queue, _lap());
 
   /// [read], its [part], run so that the recorded lines it reads count as

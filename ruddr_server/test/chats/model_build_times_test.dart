@@ -95,7 +95,7 @@ void main() {
     CallTimes times, {
     int? minItems,
     DateTime Function()? now,
-    Future<void> Function()? recordedLinesWait,
+    Future<void> Function(int chatId)? recordedLinesWait,
   }) => ModelWorld.start(
     builder,
     now: now,
@@ -345,7 +345,7 @@ void main() {
 
     group(
       'Given the live chat "ada", the most recently active, '
-      'and a server whose reads of a chat\'s recorded lines wait while a gate is shut, '
+      'and a server whose reads of ada\'s recorded lines wait while a gate is shut, '
       'and keeping its models\' build times in a scratch folder,',
       () {
         late String folder;
@@ -362,9 +362,11 @@ void main() {
           world = await worldKeeping(
             builder,
             times,
-            recordedLinesWait: () {
+            recordedLinesWait: (chatId) {
               final shut = gate;
-              if (shut == null || shut.isCompleted) return Future.value();
+              if (shut == null || shut.isCompleted || chatId != ada.chatId) {
+                return Future.value();
+              }
               if (!reached.isCompleted) reached.complete();
               return shut.future;
             },
@@ -430,7 +432,7 @@ void main() {
           world = await worldKeeping(
             builder,
             CallTimes(folder: (await scratchFolder()).path),
-            recordedLinesWait: () {
+            recordedLinesWait: (_) {
               if (gate.isCompleted) return Future.value();
               if (!reached.isCompleted) reached.complete();
               return gate.future;
@@ -512,11 +514,11 @@ void main() {
             });
 
             test(
-              'then ada\'s line counts a wait in the queue longer than the build of bea\'s, the most recently active, after bea\'s own waits.',
+              'then ada\'s line counts a wait in the queue shorter than the build of bea\'s, the most recently active, after bea\'s own waits.',
               () {
                 expect(
                   partOf(adas.single, 'queue'),
-                  greaterThan(builtOf(beas.single)),
+                  lessThan(builtOf(beas.single)),
                 );
               },
             );

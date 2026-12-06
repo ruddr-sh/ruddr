@@ -85,8 +85,8 @@ final class DecisionWorld {
   /// [ChatWorld.start]'s does, and [waitsForHc] as its own. On [core] and
   /// its [terminals], with the data
   /// [directory] a first one left, it is a server started again (S154).
-  /// Each read of a chat's recorded lines waits for [recordedLinesWait]
-  /// first, when given.
+  /// Each read of a chat's recorded lines waits for [recordedLinesWait],
+  /// given that chat's id, first, when given.
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
@@ -112,7 +112,7 @@ final class DecisionWorld {
     FakeHcCore? core,
     FakeTerminals? terminals,
     String? directory,
-    Future<void> Function()? recordedLinesWait,
+    Future<void> Function(int chatId)? recordedLinesWait,
     LanguageServer Function(Language language, String root)? serve,
     String? wslDistro,
     Future<void>? Function(int chatId)? tailPace,
@@ -143,7 +143,7 @@ final class DecisionWorld {
       tailPace: tailPace,
       reads: reads,
       recordedLines: (chatId) async {
-        await recordedLinesWait?.call();
+        await recordedLinesWait?.call(chatId);
         return [
           ...world.chats.agents.pauseLinesOf(chatId),
           ...await world.decisions.chatLinesOf(chatId),

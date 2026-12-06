@@ -35,22 +35,24 @@ final class ModelWorld {
   /// Starts the services, their decisions' clock [now] and their state's
   /// [stateNow] when given, the chats' pages read by what [pager] makes
   /// when given, each read of a chat's recorded lines waiting for
-  /// [recordedLinesWait] first when given, its team's [roles] when given,
-  /// its chats' maps kept by [maps] when given, each model a device's
-  /// stream builds keeping its time in [times] when given (S342); after
-  /// [after], stopped, as a server started again on the hc, the rows and
-  /// the data it left.
+  /// [recordedLinesWait], given that chat's id, first when given, its
+  /// team's [roles] when given, its chats' maps kept by [maps] when given,
+  /// each model a device's stream builds keeping its time in [times] when
+  /// given (S342), a read of an agent's screen waiting up to [screenWait];
+  /// after [after], stopped, as a server started again on the hc, the rows
+  /// and the data it left.
   static Future<ModelWorld> start(
     TestSessionBuilder sessionBuilder, {
     ModelWorld? after,
     DateTime Function()? now,
     DateTime Function()? stateNow,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
-    Future<void> Function()? recordedLinesWait,
+    Future<void> Function(int chatId)? recordedLinesWait,
     Roles? roles,
     MapKeeper? maps,
     Future<void>? Function(int chatId)? tailPace,
     CallTimes? times,
+    Duration screenWait = const Duration(seconds: 2),
   }) async {
     final threadsFolder = after?._threadsFolder ?? (await scratchFolder()).path;
     late final ThreadService threads;
@@ -102,6 +104,7 @@ final class ModelWorld {
       state: state,
       views: views,
       times: times,
+      screenWait: screenWait,
     )..start();
     final started = ModelWorld._(world, threads, state, models, threadsFolder);
     addTearDown(started.close);

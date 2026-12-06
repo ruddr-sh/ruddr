@@ -90,6 +90,10 @@ final class PagePosition {
 /// null at the chat's start.
 typedef TranscriptPage = ({List<ChatItem> items, PagePosition? before});
 
+/// The record of the commands its agent left running in the transcript at
+/// a path, read to its end (S336; [CommandLedger]); null for none.
+typedef LedgerOf = Future<CommandLedger?> Function(String path);
+
 /// How a read on before a page ended ([TranscriptPager.readOn]).
 enum ReadOn {
   /// What it read was enough.
@@ -143,13 +147,15 @@ final class TranscriptPager {
   final int lookAhead;
 
   /// The page ending at [before], or the newest page. Each transcript's
-  /// record of the commands its agent left running, in [ledgers] by its
-  /// path, read to its end, marks the page's records and polls and tells
-  /// which of its calls stand (S336; [CommandLedger]).
+  /// record of the commands its agent left running, read to its end, marks
+  /// the page's records and polls and tells which of its calls stand
+  /// (S336; [CommandLedger]): [ledgerOf] gives it by the transcript's path,
+  /// asked as the read reaches that transcript, so a page waits for none
+  /// it doesn't read (S347). None without it.
   Future<TranscriptPage> page(
     List<TranscriptFile> files, {
     PagePosition? before,
-    Map<String, CommandLedger> ledgers = const {},
+    LedgerOf? ledgerOf,
   }) async {
     var index = before?.index ?? files.length - 1;
     var end = before?.offset;
@@ -179,6 +185,7 @@ final class TranscriptPager {
 
     while (index >= 0) {
       final file = files[index];
+      final ledger = await ledgerOf?.call(file.path);
       final read = await _readBackwards(
         file,
         end: end,
@@ -197,7 +204,7 @@ final class TranscriptPager {
           if (context.open case final id?) waiting = (chunk: chunk, id: id);
         },
         newestAt: () => chunks.expand((c) => c).firstOrNull?.at,
-        ledger: ledgers[file.path],
+        ledger: ledger,
       );
       if (read > file.from) return done(PagePosition(index, read));
       index--;
@@ -214,11 +221,13 @@ final class TranscriptPager {
   /// does once it has scanned [maxScan] bytes (§9.2). Its first window in
   /// each transcript is [firstWindow] bytes, each next one twice the last,
   /// up to [window]: what it needs is most often just before the page.
+  /// Each transcript's record of the commands left running comes from
+  /// [ledgerOf] as the read reaches it, as [page]'s.
   Future<ReadOn> readOn(
     List<TranscriptFile> files,
     PagePosition position,
     bool Function(List<ChatItem> items) take, {
-    Map<String, CommandLedger> ledgers = const {},
+    LedgerOf? ledgerOf,
   }) async {
     var index = position.index;
     var end = position.offset;
@@ -226,6 +235,7 @@ final class TranscriptPager {
     var enough = false;
     DateTime? oldest;
     while (index >= 0) {
+      final ledger = await ledgerOf?.call(files[index].path);
       final read = await _readBackwards(
         files[index],
         end: end,
@@ -238,7 +248,7 @@ final class TranscriptPager {
         },
         newestAt: () => oldest,
         firstWindow: firstWindow,
-        ledger: ledgers[files[index].path],
+        ledger: ledger,
       );
       if (enough) return ReadOn.enough;
       if (read > files[index].from) return ReadOn.spent;

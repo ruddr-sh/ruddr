@@ -470,16 +470,12 @@ final class TranscriptService {
     }
   }
 
-  /// The records of the commands [chat]'s agent left running in the
-  /// transcripts of [files], by path (S336; [_ledgerAt]): what a page marks
-  /// its records and polls by, and tells its calls that stand by.
-  Future<Map<String, CommandLedger>> _ledgersOf(
-    Chat chat,
-    List<TranscriptFile> files,
-  ) async => {
-    for (final path in {for (final file in files) file.path})
-      path: ?await _ledgerAt(chat, path),
-  };
+  /// The record of the commands [chat]'s agent left running in a
+  /// transcript, by its path (S336; [_ledgerAt]): what a page marks its
+  /// records and polls by, and tells its calls that stand by, asked as a
+  /// read reaches that transcript (S347).
+  LedgerOf _ledgerOf(Chat chat) =>
+      (path) => _ledgerAt(chat, path);
 
   /// The page of [chatId]'s history ending at the cursor [before], or its
   /// newest page (§9.2).
@@ -956,7 +952,7 @@ final class TranscriptService {
           windows.add(items);
           return false;
         },
-        ledgers: await _ledgersOf(chat, bounded),
+        ledgerOf: _ledgerOf(chat),
       );
       if (read == ReadOn.spent) return null;
       for (final window in windows.reversed) {
@@ -1256,7 +1252,7 @@ final class TranscriptService {
     final pager = _pager(_adapterOf(chat));
     final page = await pager.page(
       files,
-      ledgers: await _ledgersOf(chat, files),
+      ledgerOf: _ledgerOf(chat),
       before: cursor != null
           ? PagePosition(files.length - 1, cursor.offset)
           : newestTo != null && files.isNotEmpty
@@ -2119,8 +2115,8 @@ final class TranscriptService {
       final top = at;
       final pager = _pager(_adapterOf(chat));
       minItems = pager.minItems;
-      final ledgers = await _ledgersOf(chat, files);
-      final page = await pager.page(files, before: top, ledgers: ledgers);
+      final ledgerOf = _ledgerOf(chat);
+      final page = await pager.page(files, before: top, ledgerOf: ledgerOf);
       final row = parts[top.index];
       var ofCurrent = row == current ? page.items.length : 0;
       // A page that went on into older transcripts holds the current
@@ -2132,7 +2128,7 @@ final class TranscriptService {
         final own = await _pager(_adapterOf(chat)).page(
           [files[top.index]],
           before: PagePosition(0, top.offset),
-          ledgers: ledgers,
+          ledgerOf: ledgerOf,
         );
         ofCurrent = own.items.length;
       }
@@ -2569,7 +2565,7 @@ final class TranscriptService {
             before: cursor == null
                 ? null
                 : PagePosition(cursor.index, cursor.offset),
-            ledgers: await _ledgersOf(chat, files),
+            ledgerOf: _ledgerOf(chat),
           );
     final from = page.before == null
         ? null
@@ -2800,7 +2796,7 @@ final class TranscriptService {
     final read = await _pager(adapterFor(chat.agentKind)).readOn(
       files,
       before,
-      ledgers: await _ledgersOf(chat, files),
+      ledgerOf: _ledgerOf(chat),
       (read) {
         // As its pages draw them, its tries' lines left out (S244).
         for (final item in withoutTries(read, lines).reversed) {

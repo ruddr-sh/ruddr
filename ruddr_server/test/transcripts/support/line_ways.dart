@@ -159,7 +159,7 @@ Future<Ways> waysOf(
   final ledger = await CodexCommands(backPath).ledger();
   final page = await TranscriptPager(adapter: adapter).page(
     [TranscriptFile(key: 'codex', path: backPath)],
-    ledgers: {backPath: ?ledger},
+    ledgerOf: (path) async => path == backPath ? ledger : null,
   );
   final fromPage = await namedFromPage(
     backPath,
@@ -273,7 +273,7 @@ Future<List<ChatItem>> pageAt(
   );
   final page = await pager.page(
     [TranscriptFile(key: 'codex', path: path, from: from, to: to)],
-    ledgers: {path: ?ledger},
+    ledgerOf: (read) async => read == path ? ledger : null,
   );
   return page.items;
 }

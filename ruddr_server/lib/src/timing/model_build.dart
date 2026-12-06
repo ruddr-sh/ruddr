@@ -14,8 +14,8 @@ enum BuildPart {
   /// back (S301): none for a chat whose tail was open, or that has none.
   tail,
 
-  /// Its wait in its stream's queue, behind the models and changes before
-  /// it.
+  /// Its wait in its stream behind its chat's steps before it, the changes
+  /// told of it then: never another chat's model (S347).
   queue,
 
   /// Its turn's read, but the recorded lines its pages take ([records]).
