@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.209.3
+<!-- at a5e9ec28 -->
+
+- fix: Ends a lost connection's line at its turn's own end, and as it ended, back or interrupted, when the server reads that end late, as after a restart, no longer at the moment the server read it or for a reason unknown. <!-- 20261206005016-S346.md -->
+- fix: Ends a lost connection's line at the time of the failure that took it over, a usage limit, the login or one Ruddr doesn't resume, no longer when the server read it. <!-- 20261206005016-S346.md -->
+- fix: Keeps trying a lost connection whose try failed again during a server restart, once the server reads that failure, where it closed the line as back. <!-- 20261206005016-S346.md -->
+
 ## 0.209.2
 <!-- at 943628af -->
 
