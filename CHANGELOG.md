@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.215.1
+<!-- at 3ed81910 -->
+
+- fix: Keeps a review's ask waiting on you until you look at the review, so a chat's preview, or the review's card in its chat, no longer clears it. <!-- 20261202045318-A199.md -->
+- fix: A skill of Ruddr's that changes reaches each agent running an older copy of it at its next rest, while its background tasks run too, and again after a compaction puts the older copy back, until it loads the new one. <!-- 20261206163433-L348.md -->
+
 ## 0.215.0
 <!-- at 5f48f6fa -->
 
