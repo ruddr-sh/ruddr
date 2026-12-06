@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.214.1
+<!-- at bbcca7b3 -->
+
+- fix: A note's link in the chat opens its thread as its row in a review's Threads does, the list folding away to show its card, in an open review and a closed one. <!-- 20261206084652-L347.md -->
+- fix: Moves each unit on its coordinator's Today and Next as it steps, where they kept showing it as it was until the app connected again. <!-- 20261206094815-S350.md -->
+
 ## 0.214.0
 <!-- at 6646c505 -->
 
