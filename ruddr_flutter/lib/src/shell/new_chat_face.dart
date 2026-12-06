@@ -12,6 +12,7 @@ import '../widgets/unselected.dart';
 import 'agent_card.dart';
 import 'chat_avatar.dart';
 import 'new_chat.dart';
+import 'role_menu.dart' show teamsToStartProvider;
 
 /// A new chat's avatar in its header, until its first message goes: the
 /// door to its card, as a running chat's is (picker.md, *It lives with the
@@ -59,6 +60,12 @@ class _NewChatFaceState extends ConsumerState<NewChatFace> {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final tip = newChatTip(ref, draft);
+    // The team templates its card's Role offers on the desktop, in a
+    // project, read while its avatar shows, so that the card opens with
+    // them whole, as a running chat's roles are (L215): kept, not drawn.
+    if (draft.project case final project? when !phone) {
+      ref.listen(teamsToStartProvider(project.id), (_, _) {});
+    }
     return _CornerStack(
       children: [
         MouseRegion(

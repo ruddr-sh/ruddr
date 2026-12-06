@@ -32,6 +32,7 @@ import 'find_field.dart';
 import 'kept_asks.dart';
 import 'machine_state.dart' show machineProvider;
 import 'new_chat.dart';
+import 'new_team.dart' show NewTeamPopover, newTeamProvider;
 import 'role_menu.dart';
 import 'roles_view.dart' show rolesViewProvider;
 import 'time.dart' show clockProvider, tryLabel;
@@ -465,20 +466,26 @@ class AgentCard extends ConsumerWidget {
 /// What a card's Role row offers ([RunsOnCard]): [roles], as the server
 /// listed those its chat can take, null while it hasn't; [chosen] marked,
 /// by its name, null for none; a pick tells [onChosen] the role's name, or
-/// null for No role; and Roles and teams…, [onRolesAndTeams], which opens
-/// it at the project whose roles they are.
+/// null for No role; a new chat's [teams] under them, then Empty, a pick
+/// telling [onTeam] the template, null for Empty, and the item it was
+/// picked from; and Roles and teams…, [onRolesAndTeams], which opens it at
+/// the project whose roles they are.
 @immutable
 class RoleChoice {
   const RoleChoice({
     required this.roles,
     required this.chosen,
     required this.onChosen,
+    this.teams,
+    this.onTeam,
     required this.onRolesAndTeams,
   });
 
   final List<Role>? roles;
   final String? chosen;
   final ValueChanged<String?> onChosen;
+  final List<TeamTemplate>? teams;
+  final void Function(TeamTemplate? team, BuildContext from)? onTeam;
   final VoidCallback onRolesAndTeams;
 }
 
@@ -1260,9 +1267,10 @@ class _AgentValueState extends ConsumerState<AgentValue> {
 
 /// A card's Role row (`.val`, page 28's pin 3): the role's name, or Add a
 /// role with none, which opens the roles as a dropdown ([RoleMenuPanel]):
-/// No role, then the project's roles and yours, then Roles and teams…,
-/// which the phone leaves out until it has Roles and teams. A pick closes
-/// the dropdown, and the card stays open.
+/// No role, then the project's roles and yours, then a new chat's team
+/// templates, then Roles and teams…, which the phone leaves out until it
+/// has Roles and teams. A pick closes the dropdown, and the card stays
+/// open.
 class RoleValue extends ConsumerStatefulWidget {
   const RoleValue({super.key, required this.role});
 
@@ -1298,6 +1306,11 @@ class _RoleValueState extends ConsumerState<RoleValue> {
           onChosen: (picked) {
             close();
             if (picked != chosen) role.onChosen(picked);
+          },
+          teams: role.teams,
+          onTeam: (team, from) {
+            close();
+            role.onTeam?.call(team, from);
           },
           // The phone has no Roles and teams yet, so its dropdown leaves
           // it out (shell.md, *Only what the app can do*).
@@ -1459,7 +1472,12 @@ String newChatTip(WidgetRef ref, NewChat draft) {
 /// choosing another agent redraws the rows with its models and efforts,
 /// its role, its models and its efforts; its foot says whose they are, the
 /// role's or the agent's own, and that they count from your first message.
-/// It reads what it shows itself, and keeps it while it goes with the chat
+/// On the desktop, in a project, its Role offers your team templates under
+/// the roles once both are read, then Empty, even with none, and one
+/// picked opens New team's sheet on it, in the chat's project, growing
+/// from it (navigation.md, *One + per page*; the coordinator's ruling on
+/// A234). It
+/// reads what it shows itself, and keeps it while it goes with the chat
 /// that started.
 class NewChatCard extends ConsumerStatefulWidget {
   const NewChatCard({super.key});
@@ -1471,6 +1489,15 @@ class NewChatCard extends ConsumerStatefulWidget {
 class _NewChatCardState extends ConsumerState<NewChatCard> {
   NewChat? _draft;
 
+  /// Asks New team's sheet open, from the team picked in Role.
+  final _team = PopoverAsks();
+
+  @override
+  void dispose() {
+    _team.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final draft = _draft = ref.watch(newChatProvider) ?? _draft;
@@ -1479,14 +1506,34 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
     final kind = _standsOn(ref, draft);
     final lists = _listsOf(ref, kind);
     final chat = draft.chat;
-    return RunsOnCard(
+    final roles = draft.roles;
+    final project = draft.project;
+    // Your team templates in its project, under the roles once they're
+    // read too; none in no project, as a team runs in a project
+    // (agents.md, *Chats with no project*), and none on the phone until it
+    // has New team (doors/p2 A).
+    final teams =
+        roles == null ||
+            project == null ||
+            FormFactor.of(context) == FormFactor.phone
+        ? null
+        : ref.watch(teamsToStartProvider(project.id)).value;
+    final card = RunsOnCard(
       kind: kind,
       onKind: notifier.runOn,
       title: (name: chat.name, chat: chat),
       role: RoleChoice(
-        roles: draft.roles,
+        roles: roles,
         chosen: draft.role,
         onChosen: notifier.chooseRole,
+        teams: teams,
+        onTeam: (team, from) {
+          if (project == null) return;
+          ref
+              .read(newTeamProvider.notifier)
+              .openOn(team, project: project, folder: draft.folder);
+          _team.ask(from: from);
+        },
         // At the project its chip chose, whose roles these are.
         onRolesAndTeams: () =>
             ref.read(rolesViewProvider.notifier).openAt(draft.project),
@@ -1504,6 +1551,14 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
       },
       onEffort: notifier.pickEffort,
       foot: _whose(draft, ref.watch(agentProvider(kind)), Palette.of(context)),
+    );
+    // New team's sheet stands in the card, so that it closes no more than
+    // itself, and takes no room in it.
+    return Stack(
+      children: [
+        card,
+        Positioned(left: 0, top: 0, child: NewTeamPopover(asks: _team)),
+      ],
     );
   }
 

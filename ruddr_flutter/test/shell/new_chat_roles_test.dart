@@ -516,7 +516,7 @@ void main() {
 
     testWidgets(
       'when you open a new chat from Search and the roles on its card, '
-      'then it offers No role, checked, and the server\'s roles.',
+      'then it offers No role, checked, the server\'s roles, and Empty for a team.',
       (tester) async {
         final backend = FakeBackend(
           chats: ChatState.atRest,
@@ -537,6 +537,7 @@ void main() {
           'No role',
           'Implementer',
           'Reviewer',
+          'Empty',
           'Roles and teams…',
         ]);
         expect(checkOn('No role'), findsOneWidget);
@@ -707,7 +708,7 @@ void main() {
 
       testWidgets(
         'when they come, '
-        'then within motion.md\'s limit the roles offer Coordinator, No role, checked, and the server\'s other roles.',
+        'then within motion.md\'s limit the roles offer Coordinator, No role, checked, the server\'s other roles, and Empty for a team.',
         (tester) async {
           final backend = HeldRoles(
             chats: ChatState.atRest,
@@ -730,6 +731,7 @@ void main() {
             'Coordinator',
             'Implementer',
             'Reviewer',
+            'Empty',
             'Roles and teams…',
           ]);
           expect(checkOn('No role'), findsOneWidget);
@@ -766,7 +768,7 @@ void main() {
 
       testWidgets(
         'when they come, '
-        'then within motion.md\'s limit the roles offer No role, checked, and the server\'s roles.',
+        'then within motion.md\'s limit the roles offer No role, checked, the server\'s roles, and Empty for a team.',
         (tester) async {
           final backend = HeldRoles(
             chats: ChatState.atRest,
@@ -791,6 +793,7 @@ void main() {
             'No role',
             'Implementer',
             'Reviewer',
+            'Empty',
             'Roles and teams…',
           ]);
           expect(checkOn('No role'), findsOneWidget);
@@ -1067,44 +1070,48 @@ void main() {
     });
   });
 
-  testWidgets("Given a server with its shipped roles and herdr's own planner, "
-      'when you open a new chat from Search, move it to herdr by its project chip and open the roles on its card, '
-      "then it offers herdr's planner before yours.", (tester) async {
-    final backend = FakeBackend(
-      chats: ChatState.atRest,
-      roleFiles: FakeBackend.shippedRoles,
-      projectRoles: {
-        Projects.herdr.id: const [
-          Role(
-            name: 'planner',
-            agent: AgentKind.claude,
-            place: TemplatePlace.project,
-          ),
-        ],
-      },
-    );
-    await pumpApp(tester, backend: backend, seeds: () => 'as56');
-    await fresh.showChat(tester, ChatState.search.id);
-    await tapPlus(tester);
-    await tester.pump(motionLimit);
-    await tester.pump();
+  testWidgets(
+    "Given a server with its shipped roles and herdr's own planner, "
+    'when you open a new chat from Search, move it to herdr by its project chip and open the roles on its card, '
+    "then it offers herdr's planner before yours, and Empty for a team after them.",
+    (tester) async {
+      final backend = FakeBackend(
+        chats: ChatState.atRest,
+        roleFiles: FakeBackend.shippedRoles,
+        projectRoles: {
+          Projects.herdr.id: const [
+            Role(
+              name: 'planner',
+              agent: AgentKind.claude,
+              place: TemplatePlace.project,
+            ),
+          ],
+        },
+      );
+      await pumpApp(tester, backend: backend, seeds: () => 'as56');
+      await fresh.showChat(tester, ChatState.search.id);
+      await tapPlus(tester);
+      await tester.pump(motionLimit);
+      await tester.pump();
 
-    await tester.tap(fresh.chip('Larch'));
-    await tester.pump();
-    await tester.pump(motionLimit);
-    await tester.tap(fresh.item('herdr'));
-    await settle(tester);
-    await openRoles(tester);
+      await tester.tap(fresh.chip('Larch'));
+      await tester.pump();
+      await tester.pump(motionLimit);
+      await tester.tap(fresh.item('herdr'));
+      await settle(tester);
+      await openRoles(tester);
 
-    expect(menuItems(tester), [
-      'No role',
-      'Planner',
-      'Coordinator',
-      'Implementer',
-      'Reviewer',
-      'Roles and teams…',
-    ]);
-  });
+      expect(menuItems(tester), [
+        'No role',
+        'Planner',
+        'Coordinator',
+        'Implementer',
+        'Reviewer',
+        'Empty',
+        'Roles and teams…',
+      ]);
+    },
+  );
 
   testWidgets(
     "Given a server with its shipped roles and herdr's own planner, "

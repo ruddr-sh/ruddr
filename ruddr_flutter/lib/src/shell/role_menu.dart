@@ -4,8 +4,12 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/project.dart' show ProjectId;
 import '../model/role.dart';
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
 import '../widgets/glide_column.dart';
+import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import 'new_team.dart' show templatesToStart;
 import 'roles_view.dart';
 
 // The roles a chat picks its role from (the shell page, new, note 5; A119;
@@ -23,6 +27,25 @@ final rolesToTakeProvider = FutureProvider.autoDispose
       try {
         await landed;
         return rolesToTake(await backend.roles(project: project));
+      } catch (_) {
+        return const [];
+      }
+    }, retry: (_, _) => null);
+
+/// The team templates a new chat's Role offers under the roles, in
+/// [project] (navigation.md, *One + per page*): those New team starts from
+/// there ([templatesToStart]), read once what Roles and teams wrote has
+/// landed, as the roles a card offers are ([rolesToTakeProvider]), and
+/// again as a template is written ([templateWritesProvider]); none while
+/// the server can't be reached.
+final teamsToStartProvider = FutureProvider.autoDispose
+    .family<List<TeamTemplate>, ProjectId>((ref, project) async {
+      final backend = ref.watch(backendProvider);
+      ref.watch(templateWritesProvider);
+      final landed = ref.read(rolesViewProvider.notifier).landed;
+      try {
+        await landed;
+        return templatesToStart(await backend.teams(project: project));
       } catch (_) {
         return const [];
       }
@@ -47,10 +70,15 @@ String roleLabelOf(String? name) =>
 /// The roles an agent's card's Role row opens as its dropdown (design page
 /// 28's `.ddm`): No role, then the project's roles and yours
 /// ([rolesToGive]), each by its label, [chosen] checked, a pick telling
-/// [onChosen] the role's name, or null for No role; then, under a line,
-/// Roles and teams…, which opens it ([onRolesAndTeams]), none without it.
-/// A role that comes opens in at its place, one that goes folds away, and
-/// one that moves, as Coordinator once they're read, glides there.
+/// [onChosen] the role's name, or null for No role; then, under a line, a
+/// new chat's [teams], each with how many agents it starts, and Empty
+/// after them, its coordinator alone, even with no template, a pick
+/// telling [onTeam] the template, null for Empty, and the item it was
+/// picked from (design page 63, rule 7; the coordinator's ruling on A234);
+/// then, under a line, Roles and teams…, which opens it
+/// ([onRolesAndTeams]), none without it. A role or a team that comes opens
+/// in at its place, one that goes folds away, and one that moves, as
+/// Coordinator once they're read, glides there.
 class RoleMenuPanel extends StatelessWidget {
   const RoleMenuPanel({
     super.key,
@@ -58,6 +86,8 @@ class RoleMenuPanel extends StatelessWidget {
     required this.roles,
     required this.chosen,
     required this.onChosen,
+    this.teams,
+    this.onTeam,
     required this.onRolesAndTeams,
   });
 
@@ -72,6 +102,15 @@ class RoleMenuPanel extends StatelessWidget {
   final String? chosen;
 
   final ValueChanged<String?> onChosen;
+
+  /// The team templates it offers under the roles, in their order, Empty
+  /// after them; none, nor Empty, while null.
+  final List<TeamTemplate>? teams;
+
+  /// Told the team picked, null for Empty, and the item it was picked
+  /// from, which New team's sheet grows from.
+  final void Function(TeamTemplate? team, BuildContext from)? onTeam;
+
   final VoidCallback? onRolesAndTeams;
 
   /// How wide it is at the least.
@@ -80,6 +119,7 @@ class RoleMenuPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rolesAndTeams = onRolesAndTeams;
+    final teams = this.teams;
     return MenuPanel(
       width: width,
       children: [
@@ -92,6 +132,31 @@ class RoleMenuPanel extends StatelessWidget {
                 chosen: chosen == role,
                 onTap: () => onChosen(role),
               ),
+            // The line over the teams opens in with them and folds away
+            // with them.
+            if (teams != null) ...[
+              const MenuDivider(key: ValueKey(#teams)),
+              for (final team in teams)
+                Builder(
+                  key: ValueKey((team.placed, team.name)),
+                  builder: (item) => MenuItem(
+                    glyph: Glyphs.team,
+                    label: team.label,
+                    trailing: _Starts(team.size),
+                    onTap: () => onTeam?.call(team, item),
+                  ),
+                ),
+              // As New team's From offers it.
+              Builder(
+                key: const ValueKey(#empty),
+                builder: (item) => MenuItem(
+                  glyph: Glyphs.team,
+                  label: 'Empty',
+                  detail: 'Its coordinator, adding each member',
+                  onTap: () => onTeam?.call(null, item),
+                ),
+              ),
+            ],
           ],
         ),
         if (rolesAndTeams != null) ...[
@@ -101,4 +166,21 @@ class RoleMenuPanel extends StatelessWidget {
       ],
     );
   }
+}
+
+/// How many agents a team starts, beside its name where a key's name
+/// stands (`.menu.roles .menu-i .k`).
+class _Starts extends StatelessWidget {
+  const _Starts(this.count);
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 12),
+    child: Text(
+      '$count ${count == 1 ? 'agent' : 'agents'}',
+      style: TextStyle(fontSize: FontSizes.xs, color: Palette.of(context).ink3),
+    ),
+  );
 }

@@ -143,6 +143,22 @@ final rolesViewProvider = NotifierProvider<RolesView, RolesAndTeams?>(
   RolesView.new,
 );
 
+/// How many writes of the roles and the team templates have landed, from
+/// Roles and teams, or as a chat's Save as template: a reading of them kept
+/// elsewhere, as a new chat's Role keeps its team templates, reads them
+/// again as it changes (A234).
+final templateWritesProvider = NotifierProvider<TemplateWrites, int>(
+  TemplateWrites.new,
+);
+
+class TemplateWrites extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  /// A write landed.
+  void landed() => state++;
+}
+
 /// What a reading of [RolesView]'s is for: the roles and teams listed, or
 /// the picked role's file.
 enum _RolesRead { lists, file }
@@ -211,6 +227,11 @@ class RolesView extends Notifier<RolesAndTeams?> {
     _writing++;
     _changes++;
     final written = _writes.then((_) => write()).whenComplete(() => _writing--);
+    unawaited(
+      written.then<void>((_) {
+        if (ref.mounted) ref.read(templateWritesProvider.notifier).landed();
+      }, onError: (Object _) {}),
+    );
     _writes = written.then<void>((_) {}, onError: (Object _) {});
     return written;
   }
@@ -259,9 +280,11 @@ class RolesView extends Notifier<RolesAndTeams?> {
     state = null;
   }
 
-  /// Reads the roles and teams again while it shows, as when a team saved
-  /// as a template from its chat's menu has come.
+  /// A team saved as a template from its chat's menu has come: reads the
+  /// roles and teams again while it shows, and has what keeps a reading of
+  /// them elsewhere read them again ([templateWritesProvider]).
   void reread() {
+    ref.read(templateWritesProvider.notifier).landed();
     if (state != null) unawaited(_read());
   }
 

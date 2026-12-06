@@ -847,7 +847,7 @@ void main() {
 
     testWidgets(
       'when you open the roles on its card, '
-      'then they offer No role, checked, Coordinator and the server\'s other roles, then Roles and teams….',
+      'then they offer No role, checked, Coordinator and the server\'s other roles, Empty for a team, then Roles and teams….',
       (tester) async {
         final backend = FakeBackend(chats: ChatState.atRest);
         await pumpApp(tester, backend: backend, seeds: () => 'as56');
@@ -868,6 +868,7 @@ void main() {
             'Coordinator',
             'Implementer',
             'Reviewer',
+            'Empty',
             'Roles and teams…',
           ],
         );

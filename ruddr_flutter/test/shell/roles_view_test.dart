@@ -566,7 +566,7 @@ void main() {
 
       testWidgets(
         'when you give a new role planner by + by Roles and then choose New chat in + and the roles on its card, '
-        "then they offer herdr's planner and reviewer before yours herdr's don't replace.",
+        "then they offer herdr's planner and reviewer before yours herdr's don't replace, the team templates and Empty under them.",
         (tester) async {
           await show(tester);
           await openRolesAndTeams(tester);
@@ -591,6 +591,9 @@ void main() {
             'Coordinator',
             'Implementer',
             'Navigator',
+            'Build team',
+            'Small team',
+            'Empty',
             'Roles and teams…',
           ]);
         },
@@ -828,7 +831,7 @@ void main() {
 
       testWidgets(
         'when you give a new role planner by + by Roles with its save held, choose New chat in +, let the save land and open the roles on its card, '
-        "then they offer herdr's planner and reviewer before yours herdr's don't replace.",
+        "then they offer herdr's planner and reviewer before yours herdr's don't replace, the team templates and Empty under them.",
         (tester) async {
           final held = Completer<void>();
           await show(tester);
@@ -857,6 +860,9 @@ void main() {
             'Coordinator',
             'Implementer',
             'Navigator',
+            'Build team',
+            'Small team',
+            'Empty',
             'Roles and teams…',
           ]);
         },

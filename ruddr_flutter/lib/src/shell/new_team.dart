@@ -200,7 +200,9 @@ class NewTeam {
   /// Whether you chose [from], which the templates coming leave as it is.
   final bool chosen;
 
-  /// Its agents, its coordinator first.
+  /// Its agents, its coordinator first: none until its [roles] come, as
+  /// each row is drawn from its role, so that nothing stands, changes or
+  /// starts before them (A234).
   final List<TeamRow> rows;
 
   /// Why its roles and templates couldn't be read, while they couldn't;
@@ -252,19 +254,31 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
     return null;
   }
 
-  /// Opens it in the project New chat would take, its coordinator alone
-  /// until the server's templates come; the first of them then, the
-  /// project's own first.
+  /// Opens it in the project New chat would take, its rows those of the
+  /// first of the server's templates, the project's own first, once its
+  /// roles and they come.
   void open() {
     final (:project, :from) = startsIn(
       ref,
       viewing: ref.read(rolesViewProvider)?.project,
     );
-    final team = NewTeam(
-      project: project,
-      folder: project?.folder ?? from?.folder,
-      rows: _rowsOf(null, const []),
-    );
+    _show(NewTeam(project: project, folder: project?.folder ?? from?.folder));
+  }
+
+  /// Opens it on [template], or Empty with none, picked in a new chat's
+  /// Role (navigation.md, *One + per page*): in that chat's [project] and
+  /// [folder], its rows the template's once its roles come, read for
+  /// [project] itself.
+  void openOn(
+    TeamTemplate? template, {
+    required Project project,
+    required String? folder,
+  }) => _show(
+    NewTeam(project: project, folder: folder, from: template, chosen: true),
+  );
+
+  /// Shows [team], reading its project's roles and templates again.
+  void _show(NewTeam team) {
     state = team;
     ref.invalidate(agentModelsProvider);
     unawaited(_read(team.project?.id));
@@ -288,7 +302,9 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
   /// Reads [project]'s roles and templates, once what Roles and teams
   /// wrote has landed, so that they're never older
   /// than a change made there; one that fails says why in From's place,
-  /// its rows taking members meanwhile.
+  /// its rows waiting meanwhile. Its rows are made as its roles first come,
+  /// from the template you chose or it opened on, else from their first;
+  /// a later reading leaves them as they are.
   Future<void> _read(ProjectId? project) async {
     final read = _reads.begin(#lists);
     final backend = ref.read(backendProvider);
@@ -310,25 +326,29 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
     final now = state;
     if (!ref.mounted || !read.lands || now == null) return;
     final templates = templatesToStart(teams);
-    final first = templates.firstOrNull;
-    state = now.chosen
-        ? now.copyWith(roles: roles, templates: templates)
-        : now.copyWith(
-            roles: roles,
-            templates: templates,
-            from: first,
-            rows: _rowsOf(first, roles),
-          );
+    if (now.roles != null) {
+      state = now.copyWith(roles: roles, templates: templates);
+      return;
+    }
+    final from = now.chosen ? now.from : templates.firstOrNull;
+    state = now.copyWith(
+      roles: roles,
+      templates: templates,
+      from: from,
+      rows: _rowsOf(from, roles),
+    );
   }
 
-  /// Starts from [template] instead, or empty with none.
+  /// Starts from [template] instead, or empty with none: its rows at once,
+  /// or as its roles come.
   void startFrom(TeamTemplate? template) {
     final team = state;
     if (team == null) return;
+    final roles = team.roles;
     state = team.copyWith(
       from: template,
       chosen: true,
-      rows: _rowsOf(template, team.roles ?? const []),
+      rows: roles == null ? null : _rowsOf(template, roles),
     );
   }
 
@@ -492,16 +512,20 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
 }
 
 /// New team's sheet over the window, opening as [asked] changes from where
-/// it stands, which takes no room: from +.
+/// it stands, which takes no room: from +; or as [asks] asks, from the
+/// control that asked: a team in a new chat's Role (navigation.md, *One +
+/// per page*).
 class NewTeamPopover extends ConsumerWidget {
-  const NewTeamPopover({super.key, required this.asked});
+  const NewTeamPopover({super.key, this.asked, this.asks});
 
-  final int asked;
+  final int? asked;
+  final PopoverAsks? asks;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Popover(
     sheetWidth: NewTeamSheet.width,
     openOn: asked,
+    asks: asks,
     onOpen: (open) {
       if (!open) ref.read(newTeamProvider.notifier).leave();
     },
@@ -531,7 +555,8 @@ class NewTeamSheet extends ConsumerWidget {
     final notifier = ref.read(newTeamProvider.notifier);
     final roles = team.roles ?? const <Role>[];
     final from = team.from;
-    final count = team.rows.length;
+    // How many it starts: the template's own until its rows come.
+    final count = team.roles == null ? from?.size ?? 1 : team.rows.length;
     return SheetPanel(
       width: width,
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
@@ -642,7 +667,9 @@ class NewTeamSheet extends ConsumerWidget {
                 Button(
                   label: 'Start the team',
                   look: ButtonLook.ink,
-                  onPressed: team.folder == null
+                  // It waits for the roles, which its rows' agents come
+                  // from (A234).
+                  onPressed: team.folder == null || team.roles == null
                       ? null
                       : () {
                           notifier.start();
