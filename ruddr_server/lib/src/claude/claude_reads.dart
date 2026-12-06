@@ -156,8 +156,9 @@ Future<String?> pluginSkillNameOf(String folder) async {
 /// command, is a meta user line whose text is the skill's
 /// ([heldSkillOf]), and a compaction puts the copies it holds back in an
 /// `invoked_skills` attachment, each skill's `content` that same text. The
-/// newest of each skill's, by its folder, is the one it holds, held since
-/// the line it first came in; a subagent's is its own. And so do the
+/// newest of each skill's, by its folder, is the one it holds, in its
+/// context since the newest line that put it there, its load or a
+/// compaction's put back (L348); a subagent's is its own. And so do the
 /// lines that told it a skill changed since it loaded it (TaughtSkills
 /// .changedLine): the server's typed note's, as Claude took it, at rest
 /// or mid-turn, its paste marks put back as sent (sentText).
@@ -178,7 +179,8 @@ final class _TaskScan extends TranscriptScan {
   final _stops = <String>{};
 
   /// The skills the session holds, by their folders: each one's hash,
-  /// and the place of the line it came to hold that copy at.
+  /// and the place of the newest line that put that copy in its context,
+  /// its load or a compaction's put back (L348).
   final _skills = <String, ({String hash, int at})>{};
 
   /// The skills the server's typed notes told the session changed, by
@@ -324,11 +326,10 @@ final class _TaskScan extends TranscriptScan {
     };
     for (final text in texts) {
       if (heldSkillOf(text) case (:final folder, :final hash)) {
-        final place = _place++;
-        // A compaction's put back of the copy it holds is that copy still.
-        if (_skills[folder]?.hash != hash) {
-          _skills[folder] = (hash: hash, at: place);
-        }
+        // A compaction's put back of the copy it holds is that copy again
+        // in its context, where what told it the skill changed is no more
+        // (L348).
+        _skills[folder] = (hash: hash, at: _place++);
       }
     }
   }

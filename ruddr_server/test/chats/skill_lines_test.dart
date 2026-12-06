@@ -9,10 +9,13 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/compaction_world.dart'
     show
+        claudeBackgroundCall,
+        claudeCompaction,
         claudePrompt,
         claudeReply,
         claudeSkillLoad,
         claudeSkillsPutBack,
+        claudeTaskStarted,
         claudeTurnEnd;
 import 'support/pause_world.dart';
 import 'support/relaunch_fixtures.dart';
@@ -749,6 +752,337 @@ void main() {
           );
         },
       );
+      group(
+        'Given a working chat on Claude, launched by a server whose hooks\' quiet skill reads "Work quietly, as now.", '
+        'and whose session loaded the quiet skill as it reads now,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+          late String quiet;
+          late List<({String text, String state})> sent;
+
+          setUpAll(() async {
+            final hooks = await _scratch('hooks.');
+            quiet = await _skillIn(
+              hooks,
+              plugin: 'ruddr-quiet',
+              skill: 'quiet',
+              body: 'Work quietly, as now.',
+            );
+            world = await PauseWorld.start(
+              builder,
+              hooksDirectory: hooks,
+              relaunching: true,
+              decisions: true,
+            );
+            agent = await claudeIn(
+              world,
+              session: 'l348-changes',
+              state: 'working',
+              lines: [
+                claudeSkillLoad(
+                  'load-quiet',
+                  DateTime.now(),
+                  folder: quiet,
+                  body: 'Work quietly, as now.',
+                ),
+              ],
+            );
+            sent = _sendsTo(world, agent);
+          });
+
+          test(
+            'when the quiet skill changes to "Work quietly, as next.", and its turn ends, '
+            'then the quiet skill\'s line is typed into it once, at its rest.',
+            () async {
+              await File(
+                '$quiet/SKILL.md',
+              ).writeAsString(_skillFile('quiet', 'Work quietly, as next.'));
+              await world.status(agent.id, 'done');
+              await until(
+                () => sent.isNotEmpty,
+                what: 'chat ${agent.chatId}\'s line to be typed in',
+              );
+
+              expect(sent, [
+                (
+                  text:
+                      '<ruddr-watch>\n'
+                      'Ruddr\'s `ruddr-quiet:quiet` skill changed since you '
+                      'loaded it: load it again with the Skill tool.\n'
+                      '</ruddr-watch>',
+                  state: 'done',
+                ),
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a resting chat on Claude, launched by a server whose hooks\' quiet skill reads "Work quietly, as now.", '
+        'and whose session loaded the quiet skill when it read "Work quietly, as before.", '
+        'and took the quiet skill\'s line in a turn that loaded no skill,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+          late String quiet;
+
+          setUpAll(() async {
+            final hooks = await _scratch('hooks.');
+            quiet = await _skillIn(
+              hooks,
+              plugin: 'ruddr-quiet',
+              skill: 'quiet',
+              body: 'Work quietly, as now.',
+            );
+            world = await PauseWorld.start(
+              builder,
+              hooksDirectory: hooks,
+              relaunching: true,
+              decisions: true,
+            );
+            agent = await claudeIn(
+              world,
+              session: 'l348-put-back',
+              state: 'working',
+              lines: [
+                claudeSkillLoad(
+                  'load-quiet',
+                  DateTime.now(),
+                  folder: quiet,
+                  body: 'Work quietly, as before.',
+                ),
+              ],
+            );
+            await world.status(agent.id, 'done');
+            await until(
+              () => world.typedInto(agent.id).isNotEmpty,
+              what: 'chat ${agent.chatId}\'s first line to be typed in',
+            );
+            await _turnTaking(world, agent, world.typedInto(agent.id).single);
+          });
+
+          test(
+            'when a turn of its compacts it, the compaction putting back the quiet skill as it read "Work quietly, as before.", '
+            'then the quiet skill\'s line is typed into it again.',
+            () async {
+              await _turnWith(world, agent, [
+                claudeCompaction(
+                  'compact-l348',
+                  DateTime.now(),
+                  trigger: 'auto',
+                  before: 160000,
+                  after: 20000,
+                ),
+                claudeSkillsPutBack('put-back-l348', DateTime.now(), [
+                  (
+                    name: 'ruddr-quiet:quiet',
+                    folder: quiet,
+                    body: 'Work quietly, as before.',
+                  ),
+                ]),
+              ]);
+              await until(
+                () => world.typedInto(agent.id).length > 1,
+                what: 'chat ${agent.chatId}\'s next line to be typed in',
+              );
+
+              expect(world.typedInto(agent.id), [
+                '<ruddr-watch>\n'
+                    'Ruddr\'s `ruddr-quiet:quiet` skill changed since you '
+                    'loaded it: load it again with the Skill tool.\n'
+                    '</ruddr-watch>',
+                '<ruddr-watch>\n'
+                    'Ruddr\'s `ruddr-quiet:quiet` skill changed since you '
+                    'loaded it: load it again with the Skill tool.\n'
+                    '</ruddr-watch>',
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a resting chat on Claude, launched by a server whose hooks\' quiet skill reads "Work quietly, as now." and ruddr skill "Work through Ruddr, as now.", '
+        'and whose session loaded the quiet skill when it read "Work quietly, as before.", and the ruddr skill as it reads now, '
+        'and took the quiet skill\'s line in a turn that loaded no skill,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+          late String quiet;
+          late String ruddr;
+          late List<String> typedBefore;
+
+          setUpAll(() async {
+            final hooks = await _scratch('hooks.');
+            quiet = await _skillIn(
+              hooks,
+              plugin: 'ruddr-quiet',
+              skill: 'quiet',
+              body: 'Work quietly, as now.',
+            );
+            ruddr = await _skillIn(
+              hooks,
+              plugin: 'ruddr',
+              skill: 'ruddr',
+              body: 'Work through Ruddr, as now.',
+            );
+            world = await PauseWorld.start(
+              builder,
+              hooksDirectory: hooks,
+              relaunching: true,
+              decisions: true,
+            );
+            agent = await claudeIn(
+              world,
+              session: 'l348-loads-new',
+              state: 'working',
+              lines: [
+                claudeSkillLoad(
+                  'load-quiet',
+                  DateTime.now(),
+                  folder: quiet,
+                  body: 'Work quietly, as before.',
+                ),
+                claudeSkillLoad(
+                  'load-ruddr',
+                  DateTime.now(),
+                  folder: ruddr,
+                  body: 'Work through Ruddr, as now.',
+                ),
+              ],
+            );
+            await world.status(agent.id, 'done');
+            await until(
+              () => world.typedInto(agent.id).isNotEmpty,
+              what: 'chat ${agent.chatId}\'s first line to be typed in',
+            );
+            await _turnTaking(world, agent, world.typedInto(agent.id).single);
+            typedBefore = world.typedInto(agent.id);
+          });
+
+          test(
+            'when a turn of its compacts it, the compaction putting back the quiet skill as it read "Work quietly, as before.", and loads the quiet skill as it reads now, '
+            'and the ruddr skill changes to "Work through Ruddr, as next.", and another turn of its ends, '
+            'then the ruddr skill\'s line alone is typed into it after the quiet skill\'s.',
+            () async {
+              await _turnWith(world, agent, [
+                claudeCompaction(
+                  'compact-l348',
+                  DateTime.now(),
+                  trigger: 'auto',
+                  before: 160000,
+                  after: 20000,
+                ),
+                claudeSkillsPutBack('put-back-l348', DateTime.now(), [
+                  (
+                    name: 'ruddr-quiet:quiet',
+                    folder: quiet,
+                    body: 'Work quietly, as before.',
+                  ),
+                  (
+                    name: 'ruddr:ruddr',
+                    folder: ruddr,
+                    body: 'Work through Ruddr, as now.',
+                  ),
+                ]),
+                claudeSkillLoad(
+                  'load-quiet-again',
+                  DateTime.now(),
+                  folder: quiet,
+                  body: 'Work quietly, as now.',
+                ),
+              ]);
+              await File(
+                '$ruddr/SKILL.md',
+              ).writeAsString(
+                _skillFile('ruddr', 'Work through Ruddr, as next.'),
+              );
+              await _turnWith(world, agent, const []);
+              await until(
+                () => world.typedInto(agent.id).length > typedBefore.length,
+                what: 'chat ${agent.chatId}\'s next line to be typed in',
+              );
+
+              expect(world.typedInto(agent.id).sublist(typedBefore.length), [
+                '<ruddr-watch>\n'
+                    'Ruddr\'s `ruddr:ruddr` skill changed since you loaded it: '
+                    'load it again with the Skill tool.\n'
+                    '</ruddr-watch>',
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a working chat on Claude, launched by a server whose hooks\' quiet skill reads "Work quietly, as now.", '
+        'and whose session loaded the quiet skill when it read "Work quietly, as before.", then left a task running in the background,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUpAll(() async {
+            final hooks = await _scratch('hooks.');
+            final quiet = await _skillIn(
+              hooks,
+              plugin: 'ruddr-quiet',
+              skill: 'quiet',
+              body: 'Work quietly, as now.',
+            );
+            world = await PauseWorld.start(
+              builder,
+              hooksDirectory: hooks,
+              relaunching: true,
+              decisions: true,
+            );
+            agent = await claudeIn(
+              world,
+              session: 'l348-background',
+              state: 'working',
+              lines: [
+                claudeSkillLoad(
+                  'load-quiet',
+                  DateTime.now(),
+                  folder: quiet,
+                  body: 'Work quietly, as before.',
+                ),
+              ],
+            );
+            // Its process's task, after its terminal was made, as its record
+            // holds it.
+            final at = DateTime.now();
+            await appendLines(transcriptOf(world, agent), [
+              claudeBackgroundCall('l348', 'sleep 600', at),
+              claudeTaskStarted('l348', at),
+            ]);
+            await until(
+              () => world.agents.backgroundRunning(agent.chatId).isNotEmpty,
+              what: 'chat ${agent.chatId}\'s task to be held running',
+            );
+          });
+
+          test(
+            'when its turn ends, its task still running, '
+            'then the quiet skill\'s line is typed into it.',
+            () async {
+              await world.status(agent.id, 'done');
+              await until(
+                () => world.typedInto(agent.id).isNotEmpty,
+                what: 'chat ${agent.chatId}\'s line to be typed in',
+              );
+
+              expect(world.typedInto(agent.id), [
+                '<ruddr-watch>\n'
+                    'Ruddr\'s `ruddr-quiet:quiet` skill changed since you '
+                    'loaded it: load it again with the Skill tool.\n'
+                    '</ruddr-watch>',
+              ]);
+            },
+          );
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );
@@ -784,6 +1118,23 @@ Future<void> _turnTaking(
     claudePrompt('prompt-$turn', prompt, at),
     claudeReply('reply-$turn', 'Noted.', at, tokens: 40000),
     claudeTurnEnd('end-$turn', at),
+  ]);
+  await world.status(agent.id, 'done');
+}
+
+/// A turn of [agent]'s session that writes [lines], then rests: hc says
+/// it works, its transcript holds the lines and the turn's end, and hc
+/// says it's done.
+Future<void> _turnWith(
+  PauseWorld world,
+  AgentView agent,
+  List<String> lines,
+) async {
+  await world.status(agent.id, 'working');
+  final at = DateTime.now();
+  await appendLines(transcriptOf(world, agent), [
+    ...lines,
+    claudeTurnEnd('end-${at.microsecondsSinceEpoch}', at),
   ]);
   await world.status(agent.id, 'done');
 }

@@ -324,16 +324,13 @@ final class Relaunches {
   }
 
   /// Looks at the skills chat [chatId]'s session holds ([skills], S289),
-  /// at its idle moment with nothing to relaunch: its turn ended, nothing
-  /// waits on it ([Compactor.settled]), and nothing it started still runs,
-  /// as its record holds it.
+  /// at its idle moment with nothing to relaunch: its turn ended, and
+  /// nothing waits on it ([Compactor.settled]). What it started may still
+  /// run: the line it's owed is typed in as your notes are, which leaves
+  /// its tasks running, as a relaunch would not (L348).
   Future<void> _lookAtSkills(int chatId) async {
     final skills = this.skills;
-    if (skills == null ||
-        !compactor.settled(chatId) ||
-        agents.backgroundRunning(chatId).isNotEmpty) {
-      return;
-    }
+    if (skills == null || !compactor.settled(chatId)) return;
     await skills.look(chatId);
   }
 

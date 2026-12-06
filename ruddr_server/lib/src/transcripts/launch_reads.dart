@@ -120,8 +120,9 @@ typedef BackgroundCommand = ({String? command, DateTime since});
 /// The skills an agent's session holds as it loaded them, and the lines
 /// that told it they changed since, as its transcript tells (S289):
 /// [held], each skill's folder, with the hash of its body
-/// (TaughtSkills.hashOf) and the place of the line where the session came
-/// to hold that copy; [told], each skill the server's typed note told it
+/// (TaughtSkills.hashOf) and the place of the newest line that put that
+/// copy in the session's context, its load or a compaction's put back
+/// (L348); [told], each skill the server's typed note told it
 /// changed (TaughtSkills.changedLine), by its name, with the place of the
 /// newest such line. A later line has a higher place.
 typedef SkillsHeld = ({

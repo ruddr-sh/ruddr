@@ -24,11 +24,13 @@ import '../transcripts/launch_reads.dart' show SkillsHeld;
 /// the newest copy the session came to hold through either is the one it
 /// holds.
 ///
-/// Once for each copy a session holds: a look after its line was owed
-/// owes none until the session holds another copy, and neither does a
-/// server started after it, once the session's transcript holds the line
-/// after the copy, as it does once the session took it. A session that
-/// never loaded the skill, or loaded the text it has now, is owed none.
+/// Once for each copy a session holds, each time a line puts it in its
+/// context: a look after its line was owed owes none until the session
+/// holds another copy, or a compaction puts the old one back, which leaves
+/// out the line that told it (L348); and neither does a server started
+/// after it, once the session's transcript holds the line after the copy,
+/// as it does once the session took it. A session that never loaded the
+/// skill, or loaded the text it has now, is owed none.
 final class SkillLines implements OwedLines {
   SkillLines({
     required this.hooksDirectory,
@@ -60,7 +62,8 @@ final class SkillLines implements OwedLines {
   final _lines = <int, ({int chatId, OwedLine line})>{};
 
   /// The copies a line was owed for since the server started: each one's
-  /// chat, real folder and hash.
+  /// chat, real folder, hash and the place of the line that put it in its
+  /// session's context.
   final _told = <String>{};
   var _ids = 0;
 
@@ -93,10 +96,10 @@ final class SkillLines implements OwedLines {
     for (final MapEntry(key: folder, value: (:hash, :at)) in copies.entries) {
       final now = await _skillAt(chatId, folder);
       if (now == null || now.hash == hash) continue;
-      // Told since it came to hold this copy, as its transcript has it:
-      // by a server before this one too.
+      // Told since this copy was last put in its context, as its
+      // transcript has it: by a server before this one too.
       if ((skills.told[now.name] ?? -1) > at) continue;
-      if (!_told.add([chatId, folder, hash].join('\n'))) continue;
+      if (!_told.add([chatId, folder, hash, at].join('\n'))) continue;
       final id = ++_ids;
       _lines[id] = (
         chatId: chatId,
