@@ -11,7 +11,8 @@ import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
 import '../machine/subscription_room.dart';
 import 'limit_rules.dart';
-import '../transcripts/adapter.dart' show isInterrupt, resumeNote;
+import '../transcripts/adapter.dart'
+    show TurnEndKind, TurnEnding, isInterrupt, resumeNote;
 import '../transcripts/chat_tail.dart';
 import '../transcripts/lost_connection_lines.dart';
 import '../transcripts/turn_failures.dart';
@@ -99,12 +100,18 @@ enum _Pressed { pressed, changed, not }
 ///   in and which it was. Its line stands for what each try draws, the
 ///   agent's error and Ruddr's resume ([heldForLostConnection] live), and
 ///   is told again in place as it changes. Ruddr's own actions end it
-///   first, as they're asked (AgentService); its transcript's turns end
-///   it next, each on the run it began in, as they're read ([_runHears]);
-///   its interruption's close ends one neither ended ([_endOf]). Each end
-///   names its run by its id, when its turn stopped, as its cause found
-///   it ([_runOf]), never the run that goes on once it comes in the
-///   queue.
+///   first, as they're asked (AgentService); a turn's end since its stop
+///   ends it next, at that turn's own time, its transcript's, as that turn
+///   ended, getting through or your interrupt, whichever reads it first
+///   ([_turnEnds]): its tail as the turn ends ([_runHears]), else its
+///   transcripts' read, as its interruption closes or a start finds it
+///   gone ([_turnEndRead]); a failure ends it at its own time once
+///   another cause takes it over ([_failed]), one its transcripts read
+///   back heard as its tail tells one ([_tryDue]); its interruption's
+///   close ends one with no turn's end read, at the clock's time
+///   ([_endOf]). Each end names its run by its id, when its turn stopped,
+///   as its cause found it ([_runOf]), never the run that goes on once it
+///   comes in the queue.
 ///
 /// [resumeNow] and [resumeAll] are yours, Resume and Resume all now: Resume
 /// tries a chat a limit holds at once too, as you may know better; Resume
@@ -311,9 +318,12 @@ final class AutoResume {
   /// ([_goesIn]).
   Future<void> _takeUp() async {
     // A restart's goes on with a turn its transcripts still read open,
-    // which its record learns once they're read (S233): they're read
-    // first, as the rows read them once.
-    if (agents.chats.values.any((chat) => _restartOf(chat.id) != null)) {
+    // which its record learns once they're read (S233), and a run whose
+    // interruption went ends at the turn's end they read (S346): they're
+    // read first, as the rows read them once.
+    if (agents.chats.values.any(
+      (chat) => _restartOf(chat.id) != null || _runLeft(chat.id!),
+    )) {
       await list.summarized;
     }
     final now = _now().toUtc();
@@ -326,21 +336,24 @@ final class AutoResume {
           final at = _tryOf(a.interruption).compareTo(_tryOf(b.interruption));
           return at != 0 ? at : _coordinatorsFirst(a.chat, b.chat);
         });
-    // A run whose interruption went while the server was away ended
-    // then, why unknown; an interruption with no run, as one kept from
-    // before runs were, has one from its stop (S244).
+    // A run whose interruption went while the server was away, or as it
+    // started, as hc said its agent rests, ended then: at the turn's end
+    // its transcripts read since its stop, as that turn ended (S346), else
+    // why unknown. An interruption with no run, as one kept from before
+    // runs were, has one from its stop (S244).
     for (final chat in agents.chats.values) {
-      final interruption = _interruptionOf(chat.id);
-      if (agents.lostConnectionOf(chat.id!) case final run?
-          when interruption == null ||
-              !triedCauses.contains(interruption.cause)) {
-        await _keepRun(
-          chat.id!,
-          null,
-          run: run.since,
-          endsFor: LostConnectionEnd.unknown,
-        );
+      final chatId = chat.id!;
+      if (!_runLeft(chatId)) continue;
+      if (_turnEndRead(chatId) case (:final at, :final why)?) {
+        await _turnEnds(chatId, why, at: at);
+        continue;
       }
+      await _keepRun(
+        chatId,
+        null,
+        run: agents.lostConnectionOf(chatId)!.since,
+        endsFor: LostConnectionEnd.unknown,
+      );
     }
     for (final (:chat, :interruption) in kept) {
       final chatId = chat.id!;
@@ -516,11 +529,13 @@ final class AutoResume {
   /// - **A turn begun while a run goes on** is that run's: Ruddr's try once
   ///   its resume is read in it, with what Claude takes into it from its
   ///   queue; else yours, which counts no try.
-  /// - **That turn's end ends its run:** getting through, back, on that
-  ///   try for a try's; your interrupt, as Escape in its terminal,
-  ///   interrupted. A try's turn begun before the server's restart is
-  ///   heard begin as the tail starts, Ruddr's resume in it read before
-  ///   then: it ends as one of yours, naming no try (rule 4).
+  /// - **A turn's end ends its run,** at its own time ([_turnEnds]):
+  ///   getting through, back, on that try for a try's; your interrupt, as
+  ///   Escape in its terminal, interrupted. One whose begin the tail never
+  ///   told, as a tail that opened on it late, ends it all the same,
+  ///   naming no try; so does a try's turn begun before the server's
+  ///   restart, heard begin as the tail starts, Ruddr's resume in it read
+  ///   before then (rule 4).
   /// - **A turn begun once its run ended** never touches it (rule 3).
   void _runHears(int chatId, TailEvent event) {
     switch (event) {
@@ -531,13 +546,15 @@ final class AutoResume {
           if (item.ruddrResume == true) {
             agents.turnInRunIsTry(chatId);
           } else if (isInterrupt(item)) {
-            _turnEnds(chatId, LostConnectionEnd.interrupted, at: item.at);
+            unawaited(
+              _turnEnds(chatId, LostConnectionEnd.interrupted, at: item.at),
+            );
           }
         }
       case TailTurnInterrupted(:final at):
-        _turnEnds(chatId, LostConnectionEnd.interrupted, at: at);
+        unawaited(_turnEnds(chatId, LostConnectionEnd.interrupted, at: at));
       case TailTurnFinished(failed: false, :final at):
-        _turnEnds(chatId, LostConnectionEnd.back, at: at);
+        unawaited(_turnEnds(chatId, LostConnectionEnd.back, at: at));
       case TailTurnFailed(:final failure):
         agents.turnEndedInRun(chatId);
         _runFails(chatId, failure);
@@ -545,14 +562,65 @@ final class AutoResume {
     }
   }
 
-  /// Chat [chatId]'s turn under way ended at [at], for [why]: one of its
-  /// run of tries ends that run so, by its id (S244; [_runHears]).
-  void _turnEnds(int chatId, LostConnectionEnd why, {required DateTime at}) {
-    if (agents.turnInRunOf(chatId) case (:final run, :final isTry)) {
-      unawaited(
-        agents.endLostConnection(chatId, why, run: run, at: at, onTry: isTry),
-      );
+  /// Chat [chatId]'s turn ended at [at], its transcript's own time, for
+  /// [why] (S244, S346): the run of tries that goes on ends so, by its id,
+  /// whichever path read that end first, its tail ([_runHears]) or its
+  /// transcripts' read as its interruption closes or a start finds it
+  /// gone ([_turnEndRead]); those after find it ended. Getting through names
+  /// its try when its tail heard that turn begin as Ruddr's
+  /// ([AgentService.turnInRunOf]), else none. An end at or before the
+  /// run's stop is an earlier turn's, and ends nothing.
+  Future<void> _turnEnds(
+    int chatId,
+    LostConnectionEnd why, {
+    required DateTime at,
+  }) {
+    final run = agents.lostConnectionOf(chatId);
+    if (run == null || !at.isAfter(run.since)) return Future<void>.value();
+    return agents.endLostConnection(
+      chatId,
+      why,
+      run: run.since,
+      at: at,
+      onTry: agents.turnInRunOf(chatId)?.isTry ?? false,
+    );
+  }
+
+  /// How chat [chatId]'s turn ended since its latest stop, and when, as
+  /// its transcripts told it, live or read back (S346;
+  /// [ChatList.lastTurnEndingOf]): once its newest ending is after the
+  /// stop of its record's latest interruption, still open or just closed,
+  /// getting through ends its run back, your interrupt interrupted. A
+  /// failure's ends none here: its run goes on, or another cause takes it
+  /// over, as its failure decides ([_failed]). Null for none, as while it
+  /// waits for its try.
+  ({DateTime at, LostConnectionEnd why})? _turnEndRead(int chatId) {
+    final ending = list.lastTurnEndingOf(chatId);
+    final stop = agents
+        .recordOf(chatId)
+        ?.interruptions
+        .lastOrNull
+        ?.interruption
+        .lastAt;
+    if (ending == null || stop == null || !ending.at.isAfter(stop)) {
+      return null;
     }
+    return switch (ending.kind) {
+      TurnEndKind.through => (at: ending.at, why: LostConnectionEnd.back),
+      TurnEndKind.interrupted => (
+        at: ending.at,
+        why: LostConnectionEnd.interrupted,
+      ),
+      TurnEndKind.failed => null,
+    };
+  }
+
+  /// Whether chat [chatId]'s run of tries goes on with its interruption
+  /// gone, or another cause's in its place, as a start finds it (S244).
+  bool _runLeft(int chatId) {
+    final interruption = _interruptionOf(chatId);
+    return agents.lostConnectionOf(chatId) != null &&
+        (interruption == null || !triedCauses.contains(interruption.cause));
   }
 
   /// Chat [chatId]'s turn ended short as [failure] tells, as it's read
@@ -624,7 +692,7 @@ final class AutoResume {
     if (cause == null) {
       agents.tellTurn(chatId, (terminal) => m.TurnEnded(terminal, at: at));
       if (_interruptionOf(chatId) != null) {
-        await _clear(chatId, why: LostConnectionEnd.failed, run: run);
+        await _clear(chatId, why: LostConnectionEnd.failed, run: run, at: at);
       }
       return;
     }
@@ -1240,8 +1308,10 @@ final class AutoResume {
 
   /// Chat [chatId]'s turn ended unfailed: its interruption goes, and a
   /// login that stopped its vendor's chats works again. Its run of tries
-  /// ended as that turn's end was read ([_runHears]): a run going on now
-  /// is a later failure's, which its interruption's close leaves alone.
+  /// ends at that turn's end, as its tail read it ([_runHears]), else as
+  /// its transcripts' read did, which its interruption's close finds
+  /// ([_onChat]): a run going on by then is a later failure's, which that
+  /// close leaves alone.
   Future<void> _through(int chatId) async {
     final chat = agents.chat(chatId);
     if (chat == null) return;
@@ -1356,9 +1426,10 @@ final class AutoResume {
     // on the clock for it.
     if (change.gone || _interruptionOf(chat.id) == null) {
       _timers.remove(chat.id)?.cancel();
-      // Its run ends with it, why as its chat stands (S244): the run that
-      // goes on as it went, by its id, unless a later failure's
-      // interruption is kept by then, whose run that one is.
+      // Its run ends with it (S244): at the turn's end its transcripts
+      // told since its stop, as that turn ended (S346), else why its chat
+      // stands; the run that goes on as it went, by its id, unless a later
+      // failure's interruption is kept by then, whose run that one is.
       if (!change.gone && agents.lostConnectionOf(chat.id!) != null) {
         final why = _endOf(chat);
         final run = _runOf(chat.id!);
@@ -1366,6 +1437,10 @@ final class AutoResume {
           _inTurn(() async {
             if (agents.chat(chat.id!) == null ||
                 _interruptionOf(chat.id) != null) {
+              return;
+            }
+            if (_turnEndRead(chat.id!) case (:final at, :final why)?) {
+              await _turnEnds(chat.id!, why, at: at);
               return;
             }
             await _keepRun(chat.id!, null, run: run, endsFor: why);
@@ -1399,9 +1474,10 @@ final class AutoResume {
   bool _dropsIt(Chat chat) => dropsInterruption(agents, chat);
 
   /// Why [chat]'s run of tries ends as its interruption goes, when neither
-  /// an action of Ruddr's nor its transcript ended it first (S244; rule
-  /// 4): as [dropsInterruption] reads its chat, else its agent ended, else
-  /// its record closed it as a turn got through: back, naming no try.
+  /// an action of Ruddr's nor a turn's end read since its stop ended it
+  /// first (S244, S346; rule 4), at the clock's time: as
+  /// [dropsInterruption] reads its chat, else its agent ended, else its
+  /// record closed it as a turn got through: back, naming no try.
   LostConnectionEnd _endOf(Chat chat) {
     final state = _stateOf(chat.id!);
     if (state.archivedAt != null) return LostConnectionEnd.archived;
@@ -1482,10 +1558,21 @@ final class AutoResume {
     }
     _due.add(chatId);
     // A turn since its stop, yours or one that got through, decides
-    // instead: its end clears it, or its failure times the next try.
+    // instead: its end clears it, or its failure times the next try. A
+    // failure its transcripts read back, as one its tail opened after,
+    // is heard as its tail tells one (S346): its run goes on, or another
+    // cause takes it over.
     final row = list.rowOf(chatId);
     final last = interruption.lastAt;
     bool since(DateTime? at) => at != null && last != null && at.isAfter(last);
+    if (list.lastTurnEndingOf(chatId) case TurnEnding(
+      kind: TurnEndKind.failed,
+      :final failure?,
+    ) when since(failure.at)) {
+      _due.remove(chatId);
+      _onTail(chatId, TailTurnFailed(failure));
+      return;
+    }
     if (row != null && since(row.lastTurnEndedAt)) {
       _due.remove(chatId);
       await _inTurn(() => _through(chatId));
@@ -1891,9 +1978,10 @@ final class AutoResume {
   ///   does, and when the latest went in. None starts here but one that
   ///   [opens]: your Resume past its 6 hours, and one kept from before
   ///   runs were. A failure starts its own as it's read ([_runFails]).
-  /// - **Any other, or none:** the run that goes on ends now, why
-  ///   [endsFor] says, else as [next] tells: 6 hours given up, from then,
-  ///   or a usage limit or the login taking over (rule 4).
+  /// - **Any other, or none:** the run that goes on ends, why [endsFor]
+  ///   says, at [endsAt], else as [next] tells: 6 hours given up, from
+  ///   then, or a usage limit or the login taking over, at the failure it
+  ///   took over on (S346); with none, at the clock's time (rule 4).
   ///
   /// It keeps the run that stopped at [run], by its id, alone: one that
   /// ended, or another going on now, takes nothing of it.
@@ -1902,6 +1990,7 @@ final class AutoResume {
     Interruption? next, {
     required DateTime? run,
     LostConnectionEnd? endsFor,
+    DateTime? endsAt,
     bool opens = false,
   }) {
     final going = agents.lostConnectionOf(chatId);
@@ -1924,7 +2013,7 @@ final class AutoResume {
         chatId,
         why,
         run: kept.since,
-        at: next?.waitsForYouSince,
+        at: endsAt ?? next?.waitsForYouSince ?? next?.lastAt,
       );
     }
     final tries = next.attempt ?? 0;
@@ -2013,12 +2102,14 @@ final class AutoResume {
   }
 
   /// Clears chat [chatId]'s interruption, its run of tries that stopped at
-  /// [run] ending [why] (S244), none for none, and settles its login's
-  /// check once no chat waits on it.
+  /// [run] ending [why] (S244), none for none, at [at], its turn's own
+  /// time, else the clock's (S346), and settles its login's check once no
+  /// chat waits on it.
   Future<void> _clear(
     int chatId, {
     required LostConnectionEnd why,
     required DateTime? run,
+    DateTime? at,
   }) async {
     _timers.remove(chatId)?.cancel();
     _due.remove(chatId);
@@ -2026,7 +2117,7 @@ final class AutoResume {
     _answerInMove.remove(chatId);
     final chat = agents.chat(chatId);
     final checkId = _interruptionOf(chatId)?.checkId;
-    await _keepRun(chatId, null, run: run, endsFor: why);
+    await _keepRun(chatId, null, run: run, endsFor: why, endsAt: at);
     await agents.setInterruption(chatId, null);
     if (chat == null || checkId == null) return;
     await _handOn(chat.agentKind, checkId);

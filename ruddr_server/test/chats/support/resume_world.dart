@@ -59,7 +59,9 @@ final class ResumeWorld {
   /// kept once the server's state is whole (S216). With [onWsl], it runs as a server in WSL does (S233).
   /// With `checks`, its chats start in [roles] when given, and with
   /// [calls] too, the calls run on its chats as `run` wires them, a
-  /// member's stop its coordinator's line (S55).
+  /// member's stop its coordinator's line (S55). With [tailPace], each
+  /// chat's tail opens once the future it gives for that chat completes,
+  /// and the world comes without waiting for its tails (S346).
   static Future<ResumeWorld> start(
     TestSessionBuilder sessionBuilder, {
     required FakeClock clock,
@@ -81,6 +83,7 @@ final class ResumeWorld {
     bool onWsl = false,
     Roles? roles,
     bool calls = false,
+    Future<void>? Function(int chatId)? tailPace,
   }) async {
     // The chats the scenarios before it left in the database are none of
     // its own: once its scenario is done, those it made go as a deletion
@@ -174,6 +177,7 @@ final class ResumeWorld {
         // starts it (S343): a tail tells the turn its transcript holds
         // open as it opens, to whoever follows it then.
         beforeRows: (world) async => startResume(world, null),
+        tailPace: tailPace,
       );
     }
     // With the decisions, made once the rows started (DecisionWorld),
@@ -186,16 +190,21 @@ final class ResumeWorld {
       // A server's start opens each live chat's tail after hc's first
       // snapshot, in the background: the world is given once each whose
       // terminal names a transcript follows it, so that what a scenario
-      // writes after, the tail tells, as a running server's does (S288).
+      // writes after, the tail tells, as a running server's does (S288);
+      // one whose tails wait on [tailPace], at once.
       final gateway = chats.agents.gateway;
       bool names(AgentView agent) =>
           gateway.terminals[agent.id]?.labels.containsKey('ruddr.transcript') ??
           false;
       await until(
-        () => chats.agents.agents.values.every(
-          (agent) =>
-              !agent.live || !names(agent) || chats.list.follows(agent.chatId),
-        ),
+        () =>
+            tailPace != null ||
+            chats.agents.agents.values.every(
+              (agent) =>
+                  !agent.live ||
+                  !names(agent) ||
+                  chats.list.follows(agent.chatId),
+            ),
         what: 'each live chat\'s tail following its transcript',
       );
     } else {

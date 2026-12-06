@@ -522,6 +522,11 @@ final class ChatList {
   /// [chatId]'s row now, or null.
   ChatListRow? rowOf(int chatId) => _rows[chatId];
 
+  /// When chat [chatId]'s newest turn ended, and how, as its transcripts
+  /// told it since the server started, live or read back (S346): its end,
+  /// unfailed or failed, a failure's line, or an interrupt; null for none.
+  TurnEnding? lastTurnEndingOf(int chatId) => _context[chatId]?.ending;
+
   /// Done once the rows know their agents, as hc's first snapshot has
   /// them, and each read its transcripts' end once, so that when each chat
   /// last wrote holds (S140); or once the list closes.
@@ -1215,7 +1220,7 @@ final class ChatList {
             );
           default:
         }
-        if (_turnEndOf(event) case final at?) {
+        if (_turnEndOf(event) case TurnEnding(:final at)) {
           agents.logUntakenBy(chatId, at);
           endedAt = at;
         }
@@ -1226,16 +1231,27 @@ final class ChatList {
     }
   }
 
-  /// When [event] ends its turn: its end, an interrupt's, Claude's line or
-  /// Codex's, or the failure that ends it, whose turn is AutoResume's to
-  /// tell (S146). Each is logged with the asks it leaves typed, read live
-  /// or back alike, after the lines before it (S225,
-  /// [AgentService.logUntakenBy]).
-  static DateTime? _turnEndOf(TailEvent event) => switch (event) {
-    TailTurnFinished(failed: false, :final at) ||
-    TailTurnInterrupted(:final at) => at,
-    TailTurnFailed(:final failure) => failure.at,
-    TailItems(:final items) => items.where(isInterrupt).lastOrNull?.at,
+  /// When [event] ends its turn, and how (S346; [endingOf]): its end, an
+  /// interrupt's, Claude's line or Codex's, or the failure that ends it,
+  /// whose turn is AutoResume's to tell (S146). Each is logged with the
+  /// asks it leaves typed, read live or back alike, after the lines before
+  /// it (S225, [AgentService.logUntakenBy]), and kept as its newest
+  /// ending ([lastTurnEndingOf]).
+  static TurnEnding? _turnEndOf(TailEvent event) => switch (event) {
+    TailTurnFinished(failed: false, :final at) => TurnEnding(
+      at,
+      TurnEndKind.through,
+    ),
+    TailTurnInterrupted(:final at) => TurnEnding(at, TurnEndKind.interrupted),
+    TailTurnFailed(:final failure) => TurnEnding(
+      failure.at,
+      TurnEndKind.failed,
+      failure: failure,
+    ),
+    TailItems(:final items) => switch (items.where(isInterrupt).lastOrNull) {
+      final line? => TurnEnding(line.at, TurnEndKind.interrupted),
+      null => null,
+    },
     _ => null,
   };
 
@@ -1268,6 +1284,11 @@ final class ChatList {
         default:
       }
       _keep(chatId);
+    }
+    // How its newest turn ended, kept before its followers hear it, for
+    // a run of tries that ends at it (S346; AutoResume).
+    if (_turnEndOf(event) case final ending?) {
+      (_context[chatId] ??= _Context()).endedAs(ending);
     }
     if (!_tailEvents.isClosed) {
       _tailEvents.add((chatId: chatId, event: event));
@@ -1504,7 +1525,9 @@ final class ChatList {
         agents.tellVersion(chatId, named.version, at: named.at);
       default:
     }
-    if (_turnEndOf(event) case final at?) agents.logUntakenBy(chatId, at);
+    if (_turnEndOf(event) case TurnEnding(:final at)) {
+      agents.logUntakenBy(chatId, at);
+    }
     if (transcripts.queueEmpty(chatId) case final empty?) {
       agents.tellQueue(chatId, queued: !empty);
     }
@@ -1805,6 +1828,7 @@ final class ChatList {
         );
       }
       if (summary.lastTurnEndedAt case final at?) context.ended(at);
+      if (summary.lastTurnEnding case final ending?) context.endedAs(ending);
       // A turn under way, as the tail tells only the lines after (S152).
       if (summary.latestItemAt case final at?) context.wrote(at);
       _update(
@@ -2257,6 +2281,16 @@ final class _Context {
   void ended(DateTime at) {
     final known = lastTurnEndedAt;
     if (known == null || at.isAfter(known)) lastTurnEndedAt = at;
+  }
+
+  /// The newest line its transcripts told that ends a turn, and how it
+  /// ended (S346): its end, unfailed or failed, a failure's line, or an
+  /// interrupt, which [lastTurnEndedAt] leaves out.
+  TurnEnding? ending;
+
+  void endedAs(TurnEnding ending) {
+    final known = this.ending;
+    if (known == null || !ending.at.isBefore(known.at)) this.ending = ending;
   }
 
   void wrote(DateTime at) {

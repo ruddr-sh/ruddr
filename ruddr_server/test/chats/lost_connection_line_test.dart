@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeNote;
@@ -127,6 +129,31 @@ void main() {
       await world.status(agent.agentId, 'working');
       await world.writes(agent.path, [
         claudePrompt('n1', resumeNote, DateTime.utc(2026, 11, 20, 17, 1)),
+      ]);
+      await until(
+        () =>
+            world.chats.agents.recordOf(agent.chatId)?.liveTerminal?.begunAt ==
+            DateTime.utc(2026, 11, 20, 17, 1),
+      );
+    }
+
+    /// [agent], Codex's, loses its connection at 17:00, as Codex ends a
+    /// turn that failed on it; then its first try goes in at 17:01, and its
+    /// transcript begins its turn there, as the agent works on it.
+    Future<void> codexFirstTryBegins(ResumeWorld world, _Agent agent) async {
+      await world.writes(agent.path, [
+        codexFailedEnd(
+          DateTime.utc(2026, 11, 20, 17),
+          'response_stream_disconnected',
+          message: 'stream disconnected before completion',
+        ),
+      ]);
+      await until(() => world.interruptionOf(agent.chatId) != null);
+      world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1));
+      await until(() => world.typedInto(agent.agentId).contains(resumeNote));
+      await world.status(agent.agentId, 'working');
+      await world.writes(agent.path, [
+        codexPrompt('n1', resumeNote, DateTime.utc(2026, 11, 20, 17, 1)),
       ]);
       await until(
         () =>
@@ -1568,6 +1595,688 @@ void main() {
 
         group(
           'when the try gets through at 17:01:20, its transcript read at 17:01:25,',
+          () {
+            late List<ChatItem> page;
+
+            setUpAll(() async {
+              world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1, 25));
+              await world.writes(agent.path, [
+                claudeReply(
+                  'passes',
+                  'The suite passes.',
+                  DateTime.utc(2026, 11, 20, 17, 1, 15),
+                  tokens: 2000,
+                ),
+                claudeTurnEnd('n1-end', DateTime.utc(2026, 11, 20, 17, 1, 20)),
+              ]);
+              await until(
+                () => world.chats.agents.lostConnectionOf(agent.chatId) == null,
+              );
+              page = (await world.chats.streams.page(agent.chatId)).items;
+            });
+
+            test(
+              'then its page\'s line ends at 17:01:20, back, of 1 try, naming none.',
+              () {
+                expect(
+                  [
+                    for (final line in linesIn(page))
+                      (
+                        line?.endedAt,
+                        line?.endedFor,
+                        line?.tries,
+                        line?.backAt,
+                        line?.backOn,
+                      ),
+                  ],
+                  [
+                    (
+                      DateTime.utc(2026, 11, 20, 17, 1, 20),
+                      LostConnectionEnd.back,
+                      1,
+                      null,
+                      null,
+                    ),
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Claude agent whose turn a lost connection stopped at 17:00, its first try begun at 17:01, and the server restarted at 17:01:10, its tail held from opening,',
+      () {
+        late ResumeWorld world;
+        late _Agent agent;
+        late Completer<void> opens;
+
+        setUpAll(() async {
+          opens = Completer<void>();
+          final first = await ResumeWorld.start(
+            builder,
+            clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
+          );
+          agent = await first.idleAgent('lost-restart-row-first');
+          await stopsAt1700(
+            first,
+            agent,
+            prompt: 'Run the server\'s suite.',
+            saying: 'Running the suite.',
+            words: 'API Error: Can\'t reach the API server (EAI_AGAIN)',
+            error: 'server_error',
+            apiError: 'connection_failed',
+          );
+          await firstTryBegins(first, agent);
+          first.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1, 10));
+          await first.close();
+          world = await ResumeWorld.start(
+            builder,
+            clock: first.clock,
+            core: first.chats.core,
+            terminals: first.chats.terminals,
+            tailPace: (_) => opens.future,
+          );
+        });
+
+        group(
+          'when the try gets through at 17:01:20, and its tail opens after it at 17:01:25, its row reading it then,',
+          () {
+            late List<ChatItem> page;
+
+            setUpAll(() async {
+              world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1, 25));
+              await world.writes(agent.path, [
+                claudeReply(
+                  'passes',
+                  'The suite passes.',
+                  DateTime.utc(2026, 11, 20, 17, 1, 15),
+                  tokens: 2000,
+                ),
+                claudeTurnEnd('n1-end', DateTime.utc(2026, 11, 20, 17, 1, 20)),
+              ]);
+              opens.complete();
+              await until(
+                () => world.chats.agents.lostConnectionOf(agent.chatId) == null,
+              );
+              page = (await world.chats.streams.page(agent.chatId)).items;
+            });
+
+            test(
+              'then its page\'s line ends at 17:01:20, back, of 1 try, naming none.',
+              () {
+                expect(
+                  [
+                    for (final line in linesIn(page))
+                      (
+                        line?.endedAt,
+                        line?.endedFor,
+                        line?.tries,
+                        line?.backAt,
+                        line?.backOn,
+                      ),
+                  ],
+                  [
+                    (
+                      DateTime.utc(2026, 11, 20, 17, 1, 20),
+                      LostConnectionEnd.back,
+                      1,
+                      null,
+                      null,
+                    ),
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Claude agent whose turn a lost connection stopped at 17:00, its first try begun at 17:01, and the server stopped at 17:01:10,',
+      () {
+        late ResumeWorld first;
+        late _Agent agent;
+
+        setUp(() async {
+          first = await ResumeWorld.start(
+            builder,
+            clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
+          );
+          agent = await first.idleAgent('lost-try-ends-while-down');
+          await stopsAt1700(
+            first,
+            agent,
+            prompt: 'Run the server\'s suite.',
+            saying: 'Running the suite.',
+            words: 'API Error: Can\'t reach the API server (EAI_AGAIN)',
+            error: 'server_error',
+            apiError: 'connection_failed',
+          );
+          await firstTryBegins(first, agent);
+          first.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1, 10));
+          await first.close();
+        });
+
+        test(
+          'when the try gets through at 17:01:20 while the server is down, hc saying its agent rests, and the server starts again at 17:01:25, '
+          'then its page\'s line ends at 17:01:20, back, of 1 try, naming none.',
+          () async {
+            await first.writes(agent.path, [
+              claudeReply(
+                'passes',
+                'The suite passes.',
+                DateTime.utc(2026, 11, 20, 17, 1, 15),
+                tokens: 2000,
+              ),
+              claudeTurnEnd('n1-end', DateTime.utc(2026, 11, 20, 17, 1, 20)),
+            ]);
+            first.chats.terminals.status(agent.agentId, 'idle');
+            first.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1, 25));
+            final world = await ResumeWorld.start(
+              builder,
+              clock: first.clock,
+              core: first.chats.core,
+              terminals: first.chats.terminals,
+            );
+            await until(
+              () => world.chats.agents.lostConnectionOf(agent.chatId) == null,
+            );
+            final page = (await world.chats.streams.page(agent.chatId)).items;
+
+            expect(
+              [
+                for (final line in linesIn(page))
+                  (
+                    line?.endedAt,
+                    line?.endedFor,
+                    line?.tries,
+                    line?.backAt,
+                    line?.backOn,
+                  ),
+              ],
+              [
+                (
+                  DateTime.utc(2026, 11, 20, 17, 1, 20),
+                  LostConnectionEnd.back,
+                  1,
+                  null,
+                  null,
+                ),
+              ],
+            );
+          },
+        );
+
+        test(
+          'when you press Escape on the try at 17:01:20 while the server is down, hc saying its agent rests, and the server starts again at 17:01:25, '
+          'then its page\'s line ends at 17:01:20, interrupted, of 1 try.',
+          () async {
+            await first.writes(agent.path, [
+              claudeInterrupt('esc', DateTime.utc(2026, 11, 20, 17, 1, 20)),
+            ]);
+            first.chats.terminals.status(agent.agentId, 'idle');
+            first.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1, 25));
+            final world = await ResumeWorld.start(
+              builder,
+              clock: first.clock,
+              core: first.chats.core,
+              terminals: first.chats.terminals,
+            );
+            await until(
+              () => world.chats.agents.lostConnectionOf(agent.chatId) == null,
+            );
+            final page = (await world.chats.streams.page(agent.chatId)).items;
+
+            expect(
+              [
+                for (final line in linesIn(page))
+                  (line?.endedAt, line?.endedFor, line?.tries),
+              ],
+              [
+                (
+                  DateTime.utc(2026, 11, 20, 17, 1, 20),
+                  LostConnectionEnd.interrupted,
+                  1,
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Codex agent whose turn a lost connection stopped at 17:00, its first try begun at 17:01, and the server stopped at 17:01:10,',
+      () {
+        late ResumeWorld first;
+        late _Agent agent;
+
+        setUp(() async {
+          first = await ResumeWorld.start(
+            builder,
+            clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
+          );
+          agent = await first.idleAgent(
+            'lost-codex-try-ends-while-down',
+            kind: AgentKind.codex,
+          );
+          await codexFirstTryBegins(first, agent);
+          first.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1, 10));
+          await first.close();
+        });
+
+        test(
+          'when you press Escape on the try at 17:01:20 while the server is down, hc saying its agent rests, and the server starts again at 17:01:25, '
+          'then its page\'s line ends at 17:01:20, interrupted, of 1 try.',
+          () async {
+            await first.writes(agent.path, [
+              codexTurnAborted(DateTime.utc(2026, 11, 20, 17, 1, 20)),
+            ]);
+            first.chats.terminals.status(agent.agentId, 'idle');
+            first.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1, 25));
+            final world = await ResumeWorld.start(
+              builder,
+              clock: first.clock,
+              core: first.chats.core,
+              terminals: first.chats.terminals,
+            );
+            await until(
+              () => world.chats.agents.lostConnectionOf(agent.chatId) == null,
+            );
+            final page = (await world.chats.streams.page(agent.chatId)).items;
+
+            expect(
+              [
+                for (final line in linesIn(page))
+                  (line?.endedAt, line?.endedFor, line?.tries),
+              ],
+              [
+                (
+                  DateTime.utc(2026, 11, 20, 17, 1, 20),
+                  LostConnectionEnd.interrupted,
+                  1,
+                ),
+              ],
+            );
+          },
+        );
+
+        test(
+          'when the try loses its connection again at 17:01:20 while the server is down, hc saying its agent rests, and the server starts again at 17:01:25, '
+          'then its page\'s line isn\'t closed as getting through.',
+          () async {
+            await first.writes(agent.path, [
+              codexFailedEnd(
+                DateTime.utc(2026, 11, 20, 17, 1, 20),
+                'response_stream_disconnected',
+                message: 'stream disconnected before completion',
+              ),
+            ]);
+            first.chats.terminals.status(agent.agentId, 'idle');
+            first.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1, 25));
+            final world = await ResumeWorld.start(
+              builder,
+              clock: first.clock,
+              core: first.chats.core,
+              terminals: first.chats.terminals,
+            );
+            final page = (await world.chats.streams.page(agent.chatId)).items;
+
+            expect(
+              [
+                for (final line in linesIn(page))
+                  (line?.tries, line?.endedFor == LostConnectionEnd.back),
+              ],
+              [(1, false)],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Codex agent whose turn a lost connection stopped at 17:00, its first try begun at 17:01, and the server restarted at 17:01:10, its tail held from opening,',
+      () {
+        late ResumeWorld world;
+        late _Agent agent;
+        late Completer<void> opens;
+
+        setUpAll(() async {
+          opens = Completer<void>();
+          final first = await ResumeWorld.start(
+            builder,
+            clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
+          );
+          agent = await first.idleAgent(
+            'lost-codex-try-fails-before-tail',
+            kind: AgentKind.codex,
+          );
+          await codexFirstTryBegins(first, agent);
+          first.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1, 10));
+          await first.close();
+          world = await ResumeWorld.start(
+            builder,
+            clock: first.clock,
+            core: first.chats.core,
+            terminals: first.chats.terminals,
+            tailPace: (_) => opens.future,
+          );
+        });
+
+        group(
+          'when the try loses its connection again at 17:01:20, and its tail opens after it at 17:01:25, its row reading it then,',
+          () {
+            late List<ChatItem> page;
+            late Interruption? interruption;
+
+            setUpAll(() async {
+              world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1, 25));
+              await world.writes(agent.path, [
+                codexFailedEnd(
+                  DateTime.utc(2026, 11, 20, 17, 1, 20),
+                  'response_stream_disconnected',
+                  message: 'stream disconnected before completion',
+                ),
+              ]);
+              opens.complete();
+              await until(
+                () =>
+                    world.interruptionOf(agent.chatId)?.lastAt ==
+                    DateTime.utc(2026, 11, 20, 17, 1, 20),
+              );
+              interruption = world.interruptionOf(agent.chatId);
+              page = (await world.chats.streams.page(agent.chatId)).items;
+            });
+
+            test('then its page\'s line goes on, of 1 try.', () {
+              expect(
+                [
+                  for (final line in linesIn(page))
+                    (line?.endedAt, line?.endedFor, line?.tries),
+                ],
+                [(null, null, 1)],
+              );
+            });
+
+            test(
+              'then its next try is due 2 minutes after that failure, at 17:03:20.',
+              () {
+                expect(
+                  interruption?.nextTryAt,
+                  DateTime.utc(2026, 11, 20, 17, 3, 20),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Claude agent whose turn a lost connection stopped at 17:00, and its first try begun at 17:01, hc saying it works,',
+      () {
+        late ResumeWorld world;
+        late _Agent agent;
+
+        setUp(() async {
+          world = await ResumeWorld.start(
+            builder,
+            clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
+          );
+          agent = await world.idleAgent('lost-try-fails-otherwise');
+          await stopsAt1700(
+            world,
+            agent,
+            prompt: 'Run the server\'s suite.',
+            saying: 'Running the suite.',
+            words: 'API Error: Can\'t reach the API server (EAI_AGAIN)',
+            error: 'server_error',
+            apiError: 'connection_failed',
+          );
+          await firstTryBegins(world, agent);
+        });
+
+        test(
+          'when the try hits its usage limit at 17:01:20, resetting at 19:30, its line read at 17:01:25, '
+          'then its page\'s line ends at 17:01:20, for the usage limit, of 1 try.',
+          () async {
+            world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1, 25));
+            await world.writes(agent.path, [
+              claudeApiError(
+                'limit',
+                'You\'ve hit your limit · resets 7:30pm',
+                DateTime.utc(2026, 11, 20, 17, 1, 20),
+                error: 'rate_limit',
+                apiError: 'usage_limit_reached',
+                resetsAt: DateTime.utc(2026, 11, 20, 19, 30),
+              ),
+            ]);
+            await world.status(agent.agentId, 'error');
+            await until(
+              () =>
+                  world.interruptionOf(agent.chatId)?.cause ==
+                      InterruptionCause.usageLimit &&
+                  world.chats.agents.lostConnectionOf(agent.chatId) == null,
+            );
+            final page = (await world.chats.streams.page(agent.chatId)).items;
+
+            expect(
+              [
+                for (final line in linesIn(page))
+                  (line?.endedAt, line?.endedFor, line?.tries),
+              ],
+              [
+                (
+                  DateTime.utc(2026, 11, 20, 17, 1, 20),
+                  LostConnectionEnd.usageLimit,
+                  1,
+                ),
+              ],
+            );
+          },
+        );
+
+        test(
+          'when the try fails at 17:01:20 on "Prompt is too long", which Ruddr doesn\'t resume, its line read at 17:01:25, '
+          'then its page\'s line ends at 17:01:20, failed, of 1 try.',
+          () async {
+            world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1, 25));
+            await world.writes(agent.path, [
+              claudeApiError(
+                'too-long',
+                'Prompt is too long',
+                DateTime.utc(2026, 11, 20, 17, 1, 20),
+                error: 'invalid_request',
+              ),
+            ]);
+            await world.status(agent.agentId, 'error');
+            await until(
+              () => world.chats.agents.lostConnectionOf(agent.chatId) == null,
+            );
+            final page = (await world.chats.streams.page(agent.chatId)).items;
+
+            expect(
+              [
+                for (final line in linesIn(page))
+                  (line?.endedAt, line?.endedFor, line?.tries),
+              ],
+              [
+                (
+                  DateTime.utc(2026, 11, 20, 17, 1, 20),
+                  LostConnectionEnd.failed,
+                  1,
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Claude agent whose turn a lost connection stopped at 17:00, its first try due at 17:01, your "Check only the parser." begun in it at 17:00:30, and the server restarted at 17:00:35, its tail held from opening,',
+      () {
+        late ResumeWorld world;
+        late _Agent agent;
+        late Completer<void> opens;
+
+        setUpAll(() async {
+          opens = Completer<void>();
+          final first = await ResumeWorld.start(
+            builder,
+            clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
+          );
+          agent = await first.idleAgent('lost-restart-yours-closes');
+          await stopsAt1700(
+            first,
+            agent,
+            prompt: 'Run the server\'s suite.',
+            saying: 'Running the suite.',
+            words: 'API Error: Can\'t reach the API server (EAI_AGAIN)',
+            error: 'server_error',
+            apiError: 'connection_failed',
+          );
+          first.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 0, 30));
+          await queues(first, agent, 'Check only the parser.');
+          await first.status(agent.agentId, 'working');
+          await first.writes(agent.path, [
+            claudePrompt(
+              'sent',
+              'Check only the parser.',
+              DateTime.utc(2026, 11, 20, 17, 0, 30),
+            ),
+          ]);
+          await until(
+            () =>
+                first.chats.agents
+                    .recordOf(agent.chatId)
+                    ?.liveTerminal
+                    ?.begunAt ==
+                DateTime.utc(2026, 11, 20, 17, 0, 30),
+          );
+          first.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 0, 35));
+          await first.close();
+          world = await ResumeWorld.start(
+            builder,
+            clock: first.clock,
+            core: first.chats.core,
+            terminals: first.chats.terminals,
+            tailPace: (_) => opens.future,
+          );
+        });
+
+        group(
+          'when your turn gets through at 17:00:40, and its tail opens after it at 17:00:45, its row reading it then,',
+          () {
+            late List<ChatItem> page;
+
+            setUpAll(() async {
+              world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 0, 45));
+              await world.writes(agent.path, [
+                claudeReply(
+                  'parser',
+                  'The parser passes.',
+                  DateTime.utc(2026, 11, 20, 17, 0, 38),
+                  tokens: 2000,
+                ),
+                claudeTurnEnd(
+                  'sent-end',
+                  DateTime.utc(2026, 11, 20, 17, 0, 40),
+                ),
+              ]);
+              opens.complete();
+              await until(
+                () => world.chats.agents.lostConnectionOf(agent.chatId) == null,
+              );
+              page = (await world.chats.streams.page(agent.chatId)).items;
+            });
+
+            test(
+              'then its page\'s line ends at 17:00:40, back, of no try, naming none.',
+              () {
+                expect(
+                  [
+                    for (final line in linesIn(page))
+                      (
+                        line?.endedAt,
+                        line?.endedFor,
+                        line?.tries,
+                        line?.backAt,
+                        line?.backOn,
+                      ),
+                  ],
+                  [
+                    (
+                      DateTime.utc(2026, 11, 20, 17, 0, 40),
+                      LostConnectionEnd.back,
+                      0,
+                      null,
+                      null,
+                    ),
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Claude agent whose turn a lost connection stopped at 17:00, its first try begun at 17:01, the server restarted at 17:01:10, its tail opening only once the restart read its transcript and the agent wrote "Running the tests." at 17:01:12, and its row reading that line as the tail opens,',
+      () {
+        late ResumeWorld world;
+        late _Agent agent;
+
+        setUpAll(() async {
+          final first = await ResumeWorld.start(
+            builder,
+            clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
+          );
+          agent = await first.idleAgent('lost-restart-tail-first');
+          await stopsAt1700(
+            first,
+            agent,
+            prompt: 'Run the server\'s suite.',
+            saying: 'Running the suite.',
+            words: 'API Error: Can\'t reach the API server (EAI_AGAIN)',
+            error: 'server_error',
+            apiError: 'connection_failed',
+          );
+          await firstTryBegins(first, agent);
+          first.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1, 10));
+          await first.close();
+          final opens = Completer<void>();
+          world = await ResumeWorld.start(
+            builder,
+            clock: first.clock,
+            core: first.chats.core,
+            terminals: first.chats.terminals,
+            tailPace: (_) => opens.future,
+          );
+          await world.chats.list.summarized;
+          await world.writes(agent.path, [
+            claudeReply(
+              'tests',
+              'Running the tests.',
+              DateTime.utc(2026, 11, 20, 17, 1, 12),
+              tokens: 2000,
+            ),
+          ]);
+          opens.complete();
+          await until(
+            () =>
+                world.chats.list.rowOf(agent.chatId)?.latestMessage ==
+                'Running the tests.',
+          );
+        });
+
+        group(
+          'when the try gets through at 17:01:20, its transcript read at 17:01:25 by its tail alone,',
           () {
             late List<ChatItem> page;
 

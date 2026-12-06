@@ -118,6 +118,56 @@ bool endsTurn(TranscriptEntry entry) => switch (entry) {
   _ => false,
 };
 
+/// How a turn ended, as the line that ends it tells ([endingOf]).
+enum TurnEndKind {
+  /// Its end, unfailed: it got through.
+  through,
+
+  /// Your interrupt: Claude's interrupt line, or Codex's abort.
+  interrupted,
+
+  /// A failure's line, or an end that tells its failure, as Codex's.
+  failed,
+}
+
+/// How a turn ended, and when, as the line that ends it tells (S346;
+/// [endingOf]).
+final class TurnEnding {
+  const TurnEnding(this.at, this.kind, {this.failure});
+
+  final DateTime at;
+  final TurnEndKind kind;
+
+  /// A failed one's failure, as its line tells it: its cause, its words
+  /// and a usage limit's reset, as the tail tells it ([TurnFailure]).
+  final TurnFailure? failure;
+}
+
+/// When [entry]'s line ends its agent's turn, and how, as [endsTurn]
+/// reads it (S346): its end ([turnEndIn]), unfailed or failed, a
+/// failure's line, or an interrupt. Null for a line that ends none, and
+/// for an abort that tells no time.
+TurnEnding? endingOf(TranscriptEntry entry) {
+  if (turnEndIn(entry) case TurnFinished(:final at, :final failure)) {
+    return failure == null
+        ? TurnEnding(at, TurnEndKind.through)
+        : TurnEnding(at, TurnEndKind.failed, failure: failure);
+  }
+  return switch (entry) {
+    ItemEntry(:final failure?) => TurnEnding(
+      failure.at,
+      TurnEndKind.failed,
+      failure: failure,
+    ),
+    TurnAborted(:final at?) => TurnEnding(at, TurnEndKind.interrupted),
+    ItemEntry(:final item) when isInterrupt(item) => TurnEnding(
+      item.at,
+      TurnEndKind.interrupted,
+    ),
+    _ => null,
+  };
+}
+
 /// Decodes [line] as a JSON object, or null.
 Map<String, Object?>? jsonObject(String line) {
   try {

@@ -44,6 +44,11 @@ final class TranscriptSummary {
   /// When the newest turn ended.
   DateTime? lastTurnEndedAt;
 
+  /// The newest line read that ends a turn, and how it ended (S346;
+  /// [endingOf]): its end, unfailed or failed, a failure's line, or an
+  /// interrupt, which [lastTurnEndedAt] leaves out.
+  TurnEnding? lastTurnEnding;
+
   /// Whether the session's transcript, read back from its end, ends at
   /// rest (S233; [summarize]'s `session`): its newest line that starts or
   /// ends a turn ([turnStartOf], [endsTurn]), by its place in the file,
@@ -187,6 +192,7 @@ Future<TranscriptSummary> summarize(
         if (turnEndIn(entry) case TurnFinished(:final at)) {
           summary.lastTurnEndedAt ??= at;
         }
+        summary.lastTurnEnding ??= endingOf(entry);
         switch (entry) {
           case TitleEntry(:final title) when titled:
             summary.title ??= title;
