@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/review_notes.dart' show reviewItselfPath;
 import 'package:positioned_sliver_list/positioned_sliver_list.dart'
     show ListController;
+import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
@@ -36,6 +37,7 @@ import 'files_state.dart' show FilesTree;
 import 'list_groups.dart' show ChangedLines;
 import 'margin.dart' show CardShift;
 import 'mentions.dart';
+import 'message_text.dart' show launchLinkProvider;
 import 'page_pane.dart';
 import 'pages_state.dart';
 import 'read_selection.dart';
@@ -144,8 +146,9 @@ const _phoneFootRoom = 42.0 + 12;
 
 /// Where a thread stands in the review (A213): under its row in Threads,
 /// at Conversation's top, a PR's on the review itself, in its file's pile,
-/// or under its lines.
-enum _Kind { underItsRow, conversation, pile, lines }
+/// or under its lines; or, the review closed, in the code's place, its
+/// lines as its note keeps them (S291; review/p7 A).
+enum _Kind { underItsRow, conversation, pile, lines, closed }
 
 /// A thread's place, one value (A213; the coordinator's ruling on round 3,
 /// 2026-12-02): its [kind], the [file] it stands in, and its [lines] as
@@ -184,7 +187,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// while that file is still at the base and head it was asked at (SPEC
   /// §12.5), as the code's reads do.
   late final _placesRead = KeyedReads<String>(
-    (path) => ref.read(reviewProvider(widget.page)).value?.endsOf(path),
+    (path) => ref.read(reviewShownProvider(widget.page)).value?.endsOf(path),
   );
 
   /// Each file's blame the cursor came onto (A153), by its path, at the
@@ -193,7 +196,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   final _blames =
       <String, ({({String base, String head}) ends, CodeBlame blame})>{};
   late final _blameReads = KeyedReads<String>(
-    (path) => ref.read(reviewProvider(widget.page)).value?.endsOf(path),
+    (path) => ref.read(reviewShownProvider(widget.page)).value?.endsOf(path),
   );
 
   CodeLayout _layoutOf() => CodeLayout();
@@ -385,7 +388,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       (colours: final String fold) => _opened[fold]?.lines,
       (lines: _, path: final String path) => (
         view: _view,
-        ends: ref.read(reviewProvider(widget.page)).value?.endsOf(path),
+        ends: ref.read(reviewShownProvider(widget.page)).value?.endsOf(path),
       ),
       _ => _view,
     },
@@ -487,7 +490,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final at = _cursor.at;
     final index = at == null ? null : _layout.indexOf(at.row);
     final row = index == null ? null : _layout.rows[index];
-    final review = ref.read(reviewProvider(widget.page)).value;
+    final review = ref.read(reviewShownProvider(widget.page)).value;
     if (at == null || row is! CodeLine || review == null) {
       return _placesGone();
     }
@@ -565,7 +568,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// nor before its blame is read. Its room is its words' at [scaler].
   CodeCursorEnd? _blameOf(CodeLine row, TextScaler scaler) {
     final number = row.line.newLine;
-    final review = ref.read(reviewProvider(widget.page)).value;
+    final review = ref.read(reviewShownProvider(widget.page)).value;
     final kept = _blames[row.file.path];
     if (number == null ||
         review == null ||
@@ -609,7 +612,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// [file]'s whole text at [side], once read; its read begun once its
   /// text came (S172).
   CodeText? _textOf(ReviewFile file, CodeSide side) {
-    final review = ref.read(reviewProvider(widget.page)).value;
+    final review = ref.read(reviewShownProvider(widget.page)).value;
     final lines = review?.linesAt(file, side);
     final blob = file.blobAt(side);
     if (lines == null || blob == null) return null;
@@ -620,7 +623,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// them (S198).
   List<CodeSymbol> _symbolsOf(ReviewFile file, CodeSide side) =>
       ref
-          .read(reviewProvider(widget.page))
+          .read(reviewShownProvider(widget.page))
           .value
           ?.code[file.path]
           ?.symbolsAt(side) ??
@@ -679,7 +682,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// of a file of the repository the review doesn't change, as Go to finds
   /// them (A155). None while the code shows no line.
   void _peekPlace(ReviewDefinition place, String name) {
-    final review = ref.read(reviewProvider(widget.page)).value;
+    final review = ref.read(reviewShownProvider(widget.page)).value;
     final from = _cursor.where.value;
     if (review == null || from == null) return;
     final fromLines = (
@@ -736,7 +739,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           place.text.substring(place.start, place.start + place.length),
         );
       case GoToFile(:final path):
-        final review = ref.read(reviewProvider(widget.page)).value;
+        final review = ref.read(reviewShownProvider(widget.page)).value;
         if (review?.files.any((file) => file.path == path) ?? false) {
           _codeFocus.requestFocus();
           places.showFile(path);
@@ -759,7 +762,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Opens Go to over the window, [typed] in its box: none for Ctrl K, ? for
   /// every key (A155).
   void _openGoTo(String typed) {
-    if (ref.read(reviewProvider(widget.page)).value == null) return;
+    if (ref.read(reviewShownProvider(widget.page)).value == null) return;
     if (_goToShown) return;
     _goToTyped = typed;
     _goToOpenings++;
@@ -900,7 +903,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         ref.read(pageViewProvider(widget.page)).hasValue &&
             _threadNamed(note) == null &&
             (!isGitHubThreadKey(note) ||
-                ref.read(reviewProvider(widget.page)).value?.github != null),
+                ref.read(reviewShownProvider(widget.page)).value?.github !=
+                    null),
       _ => false,
     };
     if (!gone()) return;
@@ -936,8 +940,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// which hold its file, keep one under lines; and one under its row in
   /// Threads stands whatever the code shows.
   bool _leavesCard(ReviewShows? shows) {
-    final review = ref.read(reviewProvider(widget.page)).value;
-    if (review == null) return false;
+    final review = ref.read(reviewShownProvider(widget.page)).value;
+    // A closed review's stands in the code's place, which shows nothing
+    // else (S291).
+    if (review == null || review.closed != null) return false;
     final CodeLines? lines;
     switch (_card) {
       case ReviewThreadCard(:final note):
@@ -981,7 +987,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// GitHub's on the whole file ([reviewThreadPileOf]), in the review last
   /// read; none on the phone, whose threads stand in its sheet.
   ReviewFile? _pileFileOf(String? note) =>
-      _pileFileIn(note, ref.read(reviewProvider(widget.page)).value);
+      _pileFileIn(note, ref.read(reviewShownProvider(widget.page)).value);
 
   /// The file whose foot the thread [note] names piles at in [review], as
   /// [_pileFileOf].
@@ -1109,7 +1115,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   bool _underItsRow(String note) => switch (_threadNamed(note)) {
     final found? => reviewThreadOpensUnderItsRow(
       found,
-      ref.read(reviewProvider(widget.page)).value,
+      ref.read(reviewShownProvider(widget.page)).value,
     ),
     null => false,
   };
@@ -1135,7 +1141,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final thread = reviewThreadNamed(threads, open);
     if (open != null && thread == null) return;
     // Where it opens waits for the review, whose source and files say it.
-    final review = ref.read(reviewProvider(widget.page)).value;
+    final review = ref.read(reviewShownProvider(widget.page)).value;
     if (thread != null && review == null) return;
     final place = thread == null ? null : _placeOf(thread, review);
     final shown = (open, widget.goes, place);
@@ -1163,13 +1169,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           _followCard(key, stoodAt);
         case _Kind.pile:
           _openPileOf(key);
-        case _Kind.lines:
+        case _Kind.lines || _Kind.closed:
       }
     });
   }
 
   /// Where [thread] stands in [review], one value ([_Place]).
   _Place _placeOf(ReviewThread thread, Review? review) {
+    if (review?.closed != null) {
+      return (kind: _Kind.closed, file: null, lines: null);
+    }
     if (reviewThreadOpensUnderItsRow(thread, review)) {
       return (kind: _Kind.underItsRow, file: null, lines: null);
     }
@@ -1258,7 +1267,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Whether the review is a PR's, whose threads on the review itself, and
   /// Note's box, stand at Conversation's top (S258; review.md, *Note*).
   bool get _ofPull =>
-      ref.read(reviewProvider(widget.page)).value?.ofPull ?? false;
+      ref.read(reviewShownProvider(widget.page)).value?.ofPull ?? false;
 
   /// Shows where the threads on the review itself stand: Conversation, a
   /// PR's, else the list on Threads.
@@ -1480,7 +1489,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || widget.shows != PageNoteShows(note)) return;
       final found = _threadNamed(note);
-      final review = ref.read(reviewProvider(widget.page)).value;
+      final review = ref.read(reviewShownProvider(widget.page)).value;
       final lines = found == null ? null : reviewThreadLinesOf(found, review);
       if (lines != null) _openAll(_foldingAway(lines));
     });
@@ -1595,10 +1604,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// the code going to it ([_goToShownNote]). One on the review itself, or
   /// one outdated whose file left the review, opens under its row, in the
   /// list; a PR's on the review itself at Conversation's top, which folds
-  /// the list as it shows; any other folds the list beside a chat.
+  /// the list as it shows; a closed review's in the code's place (S291);
+  /// any other folds the list beside a chat.
   void _pickThread(String note) {
     ref.read(sidePanelProvider.notifier).showOnPage(PageNoteShows(note));
-    if (!_underItsRow(note) && !_onItself(note)) _foldBesideChat();
+    if (ref.read(reviewClosedProvider(widget.page)) != null ||
+        (!_underItsRow(note) && !_onItself(note))) {
+      _foldBesideChat();
+    }
   }
 
   /// The file at [path]'s row under Waiting on you, clicked (A215): its
@@ -1609,7 +1622,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// goes on once it does. With none, its file opens, as any file's row
   /// opens it.
   void _openWaiting(String path) {
-    final review = ref.read(reviewProvider(widget.page)).value;
+    final review = ref.read(reviewShownProvider(widget.page)).value;
     final file = review?.fileAt(path);
     final waiting = review == null || file == null
         ? null
@@ -1635,10 +1648,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// file in the review's order holding a thread that does, at that thread,
   /// as its row under Waiting on you opens it ([_openWaiting]); else the
   /// first such thread on no file of the review, as one on the review
-  /// itself, as your pick of it ([_pickThread]). With none, as when its
-  /// agent asked you to check its work, it stays as it opened.
+  /// itself or any of a closed review's, which keeps no file (S291), as
+  /// your pick of it ([_pickThread]). With none, as when its agent asked
+  /// you to check its work, it stays as it opened.
   void _openFirstWaiting() {
-    final review = ref.read(reviewProvider(widget.page)).value;
+    final review = ref.read(reviewShownProvider(widget.page)).value;
     if (review == null) return;
     final threads = _threadsIn(review);
     final waiting = waitingOnYouIn(review, threads);
@@ -1738,7 +1752,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// The thread [key] names in the review last read: by its key, or the
   /// number of your note in it ([reviewThreadNamed]).
   ReviewThread? _threadNamed(String? key) =>
-      _namedIn(ref.read(reviewProvider(widget.page)).value, key);
+      _namedIn(ref.read(reviewShownProvider(widget.page)).value, key);
 
   /// The thread [key] names in [review], as [_threadNamed].
   ReviewThread? _namedIn(Review? review, String? key) =>
@@ -1818,7 +1832,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       asked: row.file.path,
       head:
           ref
-              .read(reviewProvider(widget.page))
+              .read(reviewShownProvider(widget.page))
               .value
               ?.endsOf(row.file.path)
               .head ??
@@ -1837,7 +1851,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// The review's file the definition at [place] is in; none for one
   /// outside its files.
   ReviewFile? _fileOf(ReviewDefinition place) => ref
-      .read(reviewProvider(widget.page))
+      .read(reviewShownProvider(widget.page))
       .value
       ?.files
       .where((file) => pathAt(file, place.side) == place.path)
@@ -1851,7 +1865,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     row.id,
     name.start,
     name.length,
-    ref.read(reviewProvider(widget.page)).value?.endsOf(row.file.path).head,
+    ref
+        .read(reviewShownProvider(widget.page))
+        .value
+        ?.endsOf(row.file.path)
+        .head,
     _shown,
   );
 
@@ -1903,7 +1921,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     ReviewDefinition place,
     PeekAsk ask,
   ) async {
-    final review = ref.read(reviewProvider(widget.page)).value;
+    final review = ref.read(reviewShownProvider(widget.page)).value;
     if (review == null || !ask.still) return null;
     final backend = ref.read(backendProvider);
     final file = review.files
@@ -2007,7 +2025,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Open in VS Code, for a definition the peek shows at the head, or one
   /// of the SDK's, in the folder the review reads (A136); none else.
   VoidCallback? _vsCodeOf(CodePeekRead? read) {
-    final review = ref.read(reviewProvider(widget.page)).value;
+    final review = ref.read(reviewShownProvider(widget.page)).value;
     if (review == null || read == null || read.uses != null) return null;
     final place = read.place;
     if (placeInRepository(place) && place.side != CodeSide.head) return null;
@@ -2066,7 +2084,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// focused, the margin coming in for it.
   void _startNote(CodeLines lines) {
     if (ref.read(agentPageProvider(widget.page))?.dropped ?? false) return;
-    final review = ref.read(reviewProvider(widget.page)).value;
+    final review = ref.read(reviewShownProvider(widget.page)).value;
     if (review == null) return;
     // What it's on stays as the draft began: its file's head, its folder's
     // in a chat's work.
@@ -2094,7 +2112,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   void _noteOnItself() {
     if (_composing && _newOnItself) return _closeComposer();
     if (ref.read(agentPageProvider(widget.page))?.dropped ?? false) return;
-    if (!ref.read(reviewProvider(widget.page)).hasValue) return;
+    if (!ref.read(reviewShownProvider(widget.page)).hasValue) return;
     // On the phone, the sheet's list goes to its top as the box opens in
     // there, and the box takes the focus once it's there.
     if (_phone) {
@@ -2128,7 +2146,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   bool _canSend() =>
       _composing &&
       (_new != null || _newOnItself) &&
-      ref.read(reviewProvider(widget.page)).hasValue;
+      ref.read(reviewShownProvider(widget.page)).hasValue;
 
   /// Sends [words], the new note's, with the [images] they carry, on the
   /// lines it takes at the commit it was written on, as the server keeps
@@ -2411,7 +2429,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         if (!mounted) return;
         final ids = {
           for (final each
-              in ref.read(reviewProvider(widget.page)).value?.files ??
+              in ref.read(reviewShownProvider(widget.page)).value?.files ??
                   const <ReviewFile>[])
             for (final change in each.changes) change.id,
         };
@@ -2571,7 +2589,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// as it's shown (S161), a folded file's only once this pane opened its
   /// fold, its lines read (S202).
   void _shownFile(String path) {
-    final file = ref.read(reviewProvider(widget.page)).value?.fileAt(path);
+    final file = ref.read(reviewShownProvider(widget.page)).value?.fileAt(path);
     final opened =
         file != null &&
         file.folded &&
@@ -2611,7 +2629,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// click while they're read waits for them with the first.
   Future<void> _openFold(CodeFold fold) async {
     final key = fold.key;
-    final review = ref.read(reviewProvider(widget.page)).value;
+    final review = ref.read(reviewShownProvider(widget.page)).value;
     final head = review?.endsOf(fold.file.path).head;
     if (_reading.contains(key) || head == null || _opened[key]?.head == head) {
       return;
@@ -2683,7 +2701,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       );
       // The view changed meanwhile: the fold stays as it was.
       if (!mounted || !reading.lands) return;
-      final review = ref.read(reviewProvider(widget.page)).value;
+      final review = ref.read(reviewShownProvider(widget.page)).value;
       setState(() {
         // What was read at an older head of its file no longer stands.
         _opened.removeWhere(
@@ -3059,15 +3077,21 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
   }
 
+  // A PR's one Post sheet in the pane, whichever Post review asks for it,
+  // so that a close, which takes them away, leaves it open (S291).
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ReviewPostSheetHost(page: widget.page, child: _paneOf(context));
+
+  /// The pane, given the window or docked, or on the phone.
+  Widget _paneOf(BuildContext context) {
     final palette = Palette.of(context);
     final page = ref.watch(agentPageProvider(widget.page));
     // Its chat, whose agent's face stands where what it reads is on its way
     // (loading.md): each wait watches it alone, so that what its agent
     // writes builds nothing here (A211).
     final ofChat = page?.chat;
-    final reviewRead = ref.watch(reviewProvider(widget.page));
+    final reviewRead = ref.watch(reviewShownProvider(widget.page));
     final review = reviewRead.value;
     // Its threads, its notes and a PR's of GitHub's (A197), made again as
     // its page's view or the review changes.
@@ -3078,7 +3102,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final expanded = widget.expanded;
     _showItsThread(threads);
     ref.listen<Set<String>?>(
-      reviewProvider(
+      reviewShownProvider(
         widget.page,
       ).select((review) => review.value?.state.marked),
       _marksCame,
@@ -3089,7 +3113,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // goes in (review/p5 D): each thread at its new place, folded, as a
     // folded thread stays whatever the commit, and the code where you are,
     // a thread's row in Threads taking you to it.
-    ref.listen(reviewProvider(widget.page), (_, _) {
+    ref.listen(reviewShownProvider(widget.page), (_, _) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _cursorMoved();
       });
@@ -3111,8 +3135,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // hidden, or a chat's link to one gone, closes as the notes read
     // (A213).
     _closeIfGone();
-    // The first look is seen as it shows (A101's answer 3).
+    // The first look is seen as it shows (A101's answer 3); a closed
+    // review's has no code to have seen (S291).
     if (review != null &&
+        review.closed == null &&
         review.state.seenHead == null &&
         widget.active &&
         !_sawFirst) {
@@ -3330,6 +3356,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final held = ref.watch(reviewHoldProvider(widget.page));
     final commitWaits =
         review != null && held != null && held != review.version;
+    // How it closed, docked, where its head isn't said (S291).
+    final closedDocked = expanded ? null : review?.closed;
     // The bar as the room has the list, which it's built in.
     PageBar barOf() => PageBar(
       page: page,
@@ -3357,24 +3385,34 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       toSend: toSend,
       title: review == null ? null : reviewTitleOf(review),
       // A commit held while a card is open says it waits (review/p5 D;
-      // A213), its head the one you read until none is.
-      detail: review == null
-          ? ''
-          : [
-              reviewHeadOf(review),
-              if (commitWaits) 'a commit waits',
-            ].join(' · '),
-      // A PR's Post review, last (S258; review.md, *Its head*).
-      post: review?.ofPull ?? false
-          ? PostReviewButton(page: widget.page)
+      // A213), its head the one you read until none is. A closed one says
+      // how it closed, merged or closed, its code kept no more (S291).
+      detail: switch (review) {
+        null => '',
+        Review(closed: final closed?) => closed.name,
+        final review => [
+          reviewHeadOf(review),
+          if (commitWaits) 'a commit waits',
+        ].join(' · '),
+      },
+      // A PR's Post review, last (S258; review.md, *Its head*); a closed
+      // review's Reopen in its place (S334).
+      post: review != null && (review.ofPull || review.closed != null)
+          ? ReviewPostPlace(page: widget.page)
           : null,
-      lens: since == null && landed.isEmpty && !(commitWaits && !expanded)
+      lens:
+          since == null &&
+              landed.isEmpty &&
+              !(commitWaits && !expanded) &&
+              closedDocked == null
           ? null
           : Row(
               mainAxisSize: MainAxisSize.min,
               spacing: 6,
               children: [
-                // Docked, where the head isn't said.
+                // Docked, where the head isn't said, how it closed (S291)
+                // or that a commit waits.
+                if (closedDocked case final how?) Text(how.name),
                 if (commitWaits && !expanded)
                   const Flexible(child: BarNews('A commit waits')),
                 if (landed.isNotEmpty)
@@ -3618,6 +3656,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                         ),
                         // History lists the commits in the code's place.
                         child: switch ((shows, review)) {
+                          // A closed review's thread, its lines as kept, in
+                          // place of the code it keeps no more (S291).
+                          (_, final review?) when review.closed != null =>
+                            _closedOf(review, threads),
                           (ReviewHistoryShows(:final commit), final review?) =>
                             _historyOf(review, commit),
                           // A PR's Conversation in the code's place (S258).
@@ -3703,7 +3745,17 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             onMark: (changes) => unawaited(_mark(changes, true)),
             // A thread's row opens it inline at its lines, the code going
             // there; on the phone in the page's sheet, as a tap on its lines.
-            openNote: _threadOpen,
+            // A closed review's first thread stands chosen, in the code's
+            // place, until you choose another (S291).
+            openNote:
+                _threadOpen ??
+                (review.closed == null
+                    ? null
+                    : reviewFirstThreadOf(
+                        review,
+                        threads,
+                        ref.read(agentPageProvider(widget.page)),
+                      )),
             opens: widget.goes,
             onThread: (note) {
               if (_phone) return _openThread(note);
@@ -3717,18 +3769,30 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             // A PR's threads on the review itself, and Note's box, stand at
             // Conversation's top (S258; review.md, *Note*), so that none of
             // them opens under its row ([opensUnderItsRow]).
-            cardOf: _phone ? null : _cardInList,
+            cardOf: _phone || review.closed != null ? null : _cardInList,
             newNote: !_phone && !review.ofPull && _composing && _newOnItself
                 ? _newOnItselfInList(agent)
                 : null,
             yourMarks: _yourMarks,
-            onConversation: () {
-              places.showConversation();
-              _foldBesideChat();
-            },
-            // Post review stands over the phone's list's foot.
-            footRoom: _phone && review.ofPull ? _phoneFootRoom : 0,
+            // A closed PR's Conversation stays on GitHub, a click away
+            // (review/p7 A).
+            onConversation: review.closed != null
+                ? () => _openOnGitHub(review)
+                : () {
+                    places.showConversation();
+                    _foldBesideChat();
+                  },
+            // Post review, or a closed review's Reopen, stands over the
+            // phone's list's foot.
+            footRoom: _phone && (review.ofPull || review.closed != null)
+                ? _phoneFootRoom
+                : 0,
           );
+    // Whether the code's place holds what you picked: a file's code, or a
+    // closed review's thread, which stands there in place of the code it
+    // keeps no more (S291).
+    final picked =
+        shows != null || (review?.closed != null && _threadOpen != null);
     // Laid out once the room is known ([_besideIn]), so that the list
     // stands as the room has it.
     final Widget body = LayoutBuilder(
@@ -3772,7 +3836,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                     fit: StackFit.expand,
                     children: [...previous, ?current],
                   ),
-                  child: !beside && (_listShown || shows == null)
+                  child: !beside && (_listShown || !picked)
                       ? KeyedSubtree(key: const ValueKey('list'), child: list)
                       : KeyedSubtree(
                           key: const ValueKey('code'),
@@ -3925,6 +3989,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       onNoting: page?.dropped ?? false ? null : _noteOnItself,
       onTitle: null,
       title: review == null ? null : reviewTitleOf(review),
+      // How it closed, merged or closed, whole after its project (S291).
+      kept: review?.closed?.name,
       // A commit held while the sheet shows a thread or a new note's box
       // says it waits (review/p5 D; A213).
       // No chat: a page's bar names it once (pages.md; page-bar/p1 A).
@@ -4069,8 +4135,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       child: shows == null
           ? KeyedSubtree(
               key: const ValueKey('list'),
-              // A PR's Post review over its foot (round 2's `pfoot`).
-              child: review?.ofPull ?? false
+              // A PR's Post review over its foot (round 2's `pfoot`), a
+              // closed review's Reopen in its place (S334).
+              child: review != null && (review.ofPull || review.closed != null)
                   ? Stack(
                       fit: StackFit.expand,
                       children: [
@@ -4079,10 +4146,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                           left: 12,
                           right: 12,
                           bottom: 12,
-                          child: PostReviewButton(
-                            page: widget.page,
-                            wide: true,
-                          ),
+                          child: ReviewPostPlace(page: widget.page, wide: true),
                         ),
                       ],
                     )
@@ -4239,7 +4303,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     bool pulses = false,
   }) {
     final found = _threadNamed(note);
-    final review = ref.read(reviewProvider(widget.page)).value;
+    final review = ref.read(reviewShownProvider(widget.page)).value;
+    // A closed review's stands in the code's place, which has no code to
+    // go to (S291).
+    if (review?.closed != null) return;
     // One outdated piles at its file's foot, which the code goes to, its
     // pile open (A196); on the phone, it opens in the sheet alone.
     if (_pileFileOf(note) case final file?) {
@@ -4310,7 +4377,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }) {
     _onceShown = null;
     _onceRead = null;
-    final review = ref.read(reviewProvider(widget.page)).value;
+    final review = ref.read(reviewShownProvider(widget.page)).value;
     if (review == null) return;
     final place = ref.read(reviewPlaceProvider(widget.page).notifier);
     // A line of them the code shows never leaves another folded away, as
@@ -4364,6 +4431,56 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
     place.showFile(file.path);
     _onceShown = (again: again, read: _reads.begin(#onceShown), file: true);
+  }
+
+  /// Opens [review]'s PR on GitHub, in the browser, where a closed PR's
+  /// Conversation stays (review/p7 A).
+  void _openOnGitHub(Review review) {
+    if (review.url case final url?) {
+      unawaited(
+        ref.read(launchLinkProvider)(
+          Uri.parse(url),
+          mode: LaunchMode.externalApplication,
+        ),
+      );
+    }
+  }
+
+  /// A closed review's code's place (S291; review/p7 A: "Opening it from
+  /// Reviewed shows its threads, each with the lines it kept, as an
+  /// outdated thread shows them"): the thread open, else its list's first
+  /// ([reviewFirstThreadOf]), its card whole, its lines as its note keeps
+  /// them at its top, at Conversation's width; nothing for one with none.
+  Widget _closedOf(Review review, List<ReviewThread> threads) {
+    final key =
+        _threadOpen ??
+        reviewFirstThreadOf(
+          review,
+          threads,
+          ref.read(agentPageProvider(widget.page)),
+        );
+    final thread = reviewThreadNamed(threads, key);
+    final palette = Palette.of(context);
+    return KeyedSubtree(
+      key: ValueKey(('closed', thread?.key)),
+      child: ColoredBox(
+        color: palette.page,
+        child: thread == null
+            ? const SizedBox.expand()
+            : SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(28, 14, 28, 28),
+                child: Align(
+                  alignment: AlignmentDirectional.topStart,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: conversationWidth,
+                    ),
+                    child: _cardOf(thread),
+                  ),
+                ),
+              ),
+      ),
+    );
   }
 
   /// A PR's Conversation in the code's place (S258; review.md, *The
@@ -4465,7 +4582,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       // its file's lines come once it shows (S224): before, its change's.
       onGoTo: (commit, path) {
         void go() {
-          final now = ref.read(reviewProvider(widget.page)).value;
+          final now = ref.read(reviewShownProvider(widget.page)).value;
           if (now == null) return;
           final lines = goToLinesOf(
             now,

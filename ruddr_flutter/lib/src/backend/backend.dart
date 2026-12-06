@@ -828,6 +828,11 @@ abstract interface class Backend {
   /// commits since your review start after it.
   Future<void> seeReview(PageId page);
 
+  /// Reopen: closed review [page] open again, as its agent's `ruddr review
+  /// open` brings it back (S334; review/p7 A: "Reopen brings its code back,
+  /// read live"): its coming back in its thread, then its code read again.
+  Future<void> reopenReview(PageId page);
+
   /// The changes of review [page]'s file at [path], with their lines and
   /// the commits that wrote them (S224's `reviews.changes`), as a folded
   /// file's fold opens ([ReviewFile.folded]), and as [showReviewFile] reads

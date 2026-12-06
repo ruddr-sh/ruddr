@@ -42,6 +42,7 @@ import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/line_box.dart';
 import '../widgets/folding_row.dart';
+import '../widgets/middle_cut.dart' show EndCut;
 import '../widgets/popover.dart'
     show
         MenuItem,

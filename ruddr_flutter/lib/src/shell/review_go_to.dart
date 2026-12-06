@@ -23,7 +23,7 @@ import 'find_field.dart' show FindField;
 import 'list_groups.dart' show Standing;
 import 'message_text.dart' show messageLineSpans;
 import 'pages_state.dart' show agentPageProvider, pageViewProvider;
-import 'review_state.dart' show reviewProvider;
+import 'review_state.dart' show reviewShownProvider;
 import 'review_threads.dart';
 import 'window_keys.dart' show Keys;
 
@@ -125,9 +125,11 @@ class ReviewGoTo extends HookConsumerWidget {
     required this.onPick,
   });
 
-  /// The review it opened on, which it reads as it stands from then on
-  /// ([reviewProvider]): a sheet over the window keeps the one its pane
-  /// gave it as it opened, and a new head finds in its new code (S209).
+  /// The review it opened on, which it reads as it's shown from then on
+  /// ([reviewShownProvider]): a sheet over the window keeps the one its
+  /// pane gave it as it opened, and a new head finds in its new code
+  /// (S209); one closed, its threads alone, as it keeps no code to find in
+  /// (S291; review/p7 A).
   final Review review;
   final String typed;
   final ValueChanged<GoToPick> onPick;
@@ -145,7 +147,7 @@ class ReviewGoTo extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final review =
-        ref.watch(reviewProvider(this.review.page)).value ?? this.review;
+        ref.watch(reviewShownProvider(this.review.page)).value ?? this.review;
     final typing = useState(typed);
     final focus = useFocusNode(debugLabel: 'Go to');
     final text = typing.value;
@@ -195,9 +197,10 @@ class ReviewGoTo extends HookConsumerWidget {
     var pending = false;
     switch (mode) {
       case _Mode.names:
-        // The symbols as you type. A read that failed, or was refused,
-        // finds none: your words' set is whole without them.
-        final read = words.isEmpty
+        // The symbols as you type, none of a closed review's. A read that
+        // failed, or was refused, finds none: your words' set is whole
+        // without them.
+        final read = words.isEmpty || review.closed != null
             ? null
             : ref.watch(_symbolsProvider((review.page, words)));
         var whole = read == null || read.hasValue || read.hasError;
@@ -656,9 +659,12 @@ class ReviewGoTo extends HookConsumerWidget {
 
 /// The review's folders Find looks in (S209), by their keys, each with its
 /// head, or what isn't committed over it: a chat's work's and a team's
-/// each; another's, its one, whose key is empty, at the review's head.
+/// each; another's, its one, whose key is empty, at the review's head; a
+/// closed one's none, as it keeps no code (S291; review/p7 A).
 List<({String key, String head})> _foldersOf(Review review) =>
-    review.folders.isEmpty
+    review.closed != null
+    ? const []
+    : review.folders.isEmpty
     ? [(key: '', head: review.head)]
     : [
         for (final folder in review.folders)

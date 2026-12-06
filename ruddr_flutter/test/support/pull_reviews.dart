@@ -31,6 +31,10 @@ Finder get postOnHead => find.descendant(
   matching: find.widgetWithText(Button, PostReviewSheet.title),
 );
 
+/// Post review at your review's foot in Conversation.
+Finder get postInConversation =>
+    inConversation(find.widgetWithText(Button, PostReviewSheet.title));
+
 /// Post's sheet, and what [finder] finds in it.
 Finder get postSheet => find.byType(PostReviewSheet);
 Finder inPostSheet(Finder finder) =>

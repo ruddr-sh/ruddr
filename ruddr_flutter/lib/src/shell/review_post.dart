@@ -28,11 +28,12 @@ import 'review_state.dart';
 
 /// Post review, on a PR's review (review.md, *Its head*): in ink with round
 /// ends, as Send (p4 A), counting the comments on lines and the replies it
-/// sends ([ReviewToPost]), faded while nothing waits. It opens Post's
-/// sheet ([PostReviewSheet]) over the window, the phone's sheet on the
-/// phone; as [wide] as its place at a phone's list's foot (round 2's
+/// sends ([ReviewToPost]), faded while nothing waits. It opens the review's
+/// one Post sheet ([ReviewPostSheetHost]) over the window, the phone's sheet
+/// on the phone; as [wide] as its place at a phone's list's foot (round 2's
 /// `pfoot`), [small] at your review's foot in Conversation (round 4's
-/// `.cnv-rf`). None for a review of no PR.
+/// `.cnv-rf`). None for a review of no PR, nor for one closed (S291;
+/// review/p7 A).
 class PostReviewButton extends ConsumerWidget {
   const PostReviewButton({
     super.key,
@@ -48,24 +49,154 @@ class PostReviewButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final review = ref.watch(reviewProvider(page)).value;
-    if (review == null || !review.ofPull) return const SizedBox.shrink();
+    if (review == null ||
+        !review.ofPull ||
+        ref.watch(reviewClosedProvider(page)) != null) {
+      return const SizedBox.shrink();
+    }
     final toPost = ReviewToPost.of(
       review,
       ref.watch(pageViewProvider(page)).value?.thread ?? const <PageEntry>[],
     );
-    return Popover(
-      sheetWidth: PostReviewSheet.width,
-      anchor: (context, toggle) => Button(
-        label: PostReviewSheet.title,
-        look: ButtonLook.ink,
-        small: small,
-        wide: wide,
-        count: toPost.count > 0 ? toPost.count : null,
-        onPressed: toPost.waits ? toggle : null,
-      ),
-      panel: (context, close) => PostReviewSheet(page: page, close: close),
+    return Button(
+      label: PostReviewSheet.title,
+      look: ButtonLook.ink,
+      small: small,
+      wide: wide,
+      count: toPost.count > 0 ? toPost.count : null,
+      // Its sheet grows from it, and folds back into it (motion.md).
+      onPressed: toPost.waits
+          ? () => _PostAsks.of(context)?.ask(from: context)
+          : null,
     );
   }
+}
+
+/// Review [page]'s one Post sheet in its pane, which [child] is
+/// ([PostReviewSheet]), whichever Post review in it asks for it, its
+/// head's, its phone list's foot's or your review's in Conversation
+/// ([PostReviewButton]): it stands while the pane does, never inside what
+/// holds the button, so that a close of the review, which takes every Post
+/// review away, Conversation's with it, leaves it open, where a Post shows
+/// the server's refusal, in its words (S291; review/p7 A). Nothing shows of
+/// it until it opens.
+class ReviewPostSheetHost extends StatefulWidget {
+  const ReviewPostSheetHost({
+    super.key,
+    required this.page,
+    required this.child,
+  });
+
+  final PageId page;
+  final Widget child;
+
+  @override
+  State<ReviewPostSheetHost> createState() => _ReviewPostSheetHostState();
+}
+
+class _ReviewPostSheetHostState extends State<ReviewPostSheetHost> {
+  final _asks = PopoverAsks();
+
+  @override
+  void dispose() {
+    _asks.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _PostAsks(
+    asks: _asks,
+    child: Stack(
+      fit: StackFit.passthrough,
+      children: [
+        widget.child,
+        Positioned(
+          top: 0,
+          left: 0,
+          child: Popover(
+            sheetWidth: PostReviewSheet.width,
+            asks: _asks,
+            anchor: (context, toggle) => const SizedBox.shrink(),
+            panel: (context, close) =>
+                PostReviewSheet(page: widget.page, close: close),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// What asks the pane's one Post sheet to open ([ReviewPostSheetHost]).
+class _PostAsks extends InheritedWidget {
+  const _PostAsks({required this.asks, required super.child});
+
+  final PopoverAsks asks;
+
+  /// What asks the Post sheet of the pane [context] is in, none outside
+  /// one.
+  static PopoverAsks? of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_PostAsks>()?.asks;
+
+  @override
+  bool updateShouldNotify(_PostAsks oldWidget) => asks != oldWidget.asks;
+}
+
+/// Reopen, on a closed review (S334; review/p7 A: "Reopen brings its code
+/// back, read live"): it opens the review again, its coming back in its
+/// thread, as its agent's `ruddr review open` does, its code read again; as
+/// [wide] as its place at a phone's list's foot. Faded while it goes.
+class ReopenReviewButton extends HookConsumerWidget {
+  const ReopenReviewButton({super.key, required this.page, this.wide = false});
+
+  final PageId page;
+  final bool wide;
+
+  /// Its words.
+  static const label = 'Reopen';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final going = useState(false);
+    return Button(
+      label: label,
+      wide: wide,
+      onPressed: going.value
+          ? null
+          : () async {
+              going.value = true;
+              try {
+                await ref.read(backendProvider).reopenReview(page);
+              } on Object catch (error, stack) {
+                FlutterError.reportError(
+                  FlutterErrorDetails(
+                    exception: error,
+                    stack: stack,
+                    library: 'ruddr',
+                    context: ErrorDescription('while reopening a review'),
+                  ),
+                );
+              } finally {
+                if (context.mounted) going.value = false;
+              }
+            },
+    );
+  }
+}
+
+/// Where Post review stands, a PR's review's, and where Reopen stands, a
+/// closed review's, in its place (S291; review/p7 A); as [wide] as its
+/// place at a phone's list's foot. Nothing for an open review of no PR.
+class ReviewPostPlace extends ConsumerWidget {
+  const ReviewPostPlace({super.key, required this.page, this.wide = false});
+
+  final PageId page;
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ref.watch(reviewClosedProvider(page)) != null
+      ? ReopenReviewButton(page: page, wide: wide)
+      : PostReviewButton(page: page, wide: wide);
 }
 
 /// Post's sheet for PR review [page] (github.md, *Post shows what leaves*:

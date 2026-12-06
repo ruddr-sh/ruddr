@@ -1167,6 +1167,8 @@ class _NoteBody extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final drafts = _holdsDraft(ref, page, note);
     final draft = drafts ? _draftIn(note) : null;
+    // A closed review's drafts stand, and it drafts no more (S291).
+    final drafting = drafts && !_closedReview(ref, page);
     return ThreadCardBody(
       padding: ThreadCardBody.notePadding,
       head: _NoteHead(page: page, note: note),
@@ -1179,7 +1181,7 @@ class _NoteBody extends HookConsumerWidget {
           note,
           unread: unread,
           onShowVersion: onShowVersion,
-          drafts: drafts,
+          drafts: drafting,
         ),
         if (draft != null)
           ThreadDraft(
@@ -1197,7 +1199,7 @@ class _NoteBody extends HookConsumerWidget {
               box: noteBoxOf(page, note),
               note: note.id,
               open: note.open,
-              drafts: drafts,
+              drafts: drafting,
               draft: draft?.id,
             )
           : null,
@@ -1205,15 +1207,30 @@ class _NoteBody extends HookConsumerWidget {
   }
 }
 
+/// Whether [page] is a review that closed (S291; review/p7 A): its drafts
+/// for GitHub stand in its threads, and it drafts none more, as Post sends
+/// none of it.
+bool _closedReview(WidgetRef ref, PageId page) =>
+    ref.watch(reviewClosedProvider(page)) != null;
+
 /// Whether [note]'s thread, on [page], holds a draft for GitHub (S258;
 /// A197): your note on a PR's review's lines, whose card has Draft comment
 /// under its box, as GitHub's threads' cards do ([GitHubThreadCard]);
-/// never one on the review itself.
+/// never one on the review itself. A closed review's note in one of
+/// GitHub's threads, and your review's summary's, hold theirs too, as
+/// their threads are all it keeps (S291; review/p7 A).
 bool _holdsDraft(WidgetRef ref, PageId page, PageNote note) =>
-    reviewDraftKindOf(note.first) == ReviewDraftKind.line &&
+    switch (reviewDraftKindOf(note.first)) {
+      ReviewDraftKind.line => true,
+      ReviewDraftKind.reply ||
+      ReviewDraftKind.summary => _closedReview(ref, page),
+      null => false,
+    } &&
     (ref.watch(agentPageProvider(page))?.review ?? false) &&
     ref.watch(
-      reviewProvider(page).select((review) => review.value?.ofPull ?? false),
+      reviewShownProvider(
+        page,
+      ).select((review) => review.value?.ofPull ?? false),
     );
 
 /// Whether [entry], in a note's thread, calls you, as an agent's message
@@ -1442,6 +1459,8 @@ class _CardThread extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final draft = drafts ? _draftIn(note) : null;
+    // A closed review's drafts stand, and it drafts no more (S291).
+    final drafting = drafts && !_closedReview(ref, page);
     return GlideColumn(
       gap: 8,
       children: [
@@ -1453,7 +1472,7 @@ class _CardThread extends HookConsumerWidget {
           note,
           unread: unread,
           onShowVersion: onShowVersion,
-          drafts: drafts,
+          drafts: drafting,
         ),
         if (draft != null)
           ThreadDraft(
@@ -1481,7 +1500,7 @@ _LinesAsTheyWere? _quoteOf(WidgetRef ref, PageId page, ReviewThread thread) {
   );
   if (!review) return null;
   final quote = ref.watch(
-    reviewProvider(
+    reviewShownProvider(
       page,
     ).select((review) => reviewThreadQuoteOf(thread, review.value)),
   );
@@ -1559,7 +1578,7 @@ List<Widget> _usePageEntries(
   final unit = !note.finding
       ? null
       : ref.watch(
-          reviewProvider(page).select(
+          reviewShownProvider(page).select(
             (review) =>
                 review.value?.unitOf(note.path.split('/').first)?.status,
           ),

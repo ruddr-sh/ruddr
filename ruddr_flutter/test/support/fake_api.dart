@@ -1714,6 +1714,12 @@ class FakeApi implements ServerApi {
   Future<void> seenReview(int pageId) async =>
       calls.add(['seenReview', pageId]);
 
+  @override
+  Future<void> reopenReview(int pageId) async {
+    calls.add(['reopenReview', pageId]);
+    if (reviewRefusal case final refusal?) throw refusal;
+  }
+
   /// The lines each file's end gives, by its review, its path and its side:
   /// those asked for, from 1; read at [reviewHead], with the tokens
   /// [reviewTokens] gives them.

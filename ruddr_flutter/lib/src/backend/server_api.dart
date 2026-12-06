@@ -454,6 +454,9 @@ abstract interface class ServerApi {
   /// `reviews.seen(pageId)`.
   Future<void> seenReview(int pageId);
 
+  /// `reviews.reopen(pageId)` (S334).
+  Future<void> reopenReview(int pageId);
+
   /// `reviews.changes(pageId, path)` (S224).
   Future<wire.ReviewChanges?> reviewChanges(int pageId, String path);
 
@@ -1479,6 +1482,11 @@ class ClientApi implements ServerApi {
 
   @override
   Future<void> seenReview(int pageId) => client.reviews.seen(pageId);
+
+  @override
+  Future<void> reopenReview(int pageId) async {
+    await client.reviews.reopen(pageId);
+  }
 
   @override
   Future<wire.ReviewChanges?> reviewChanges(int pageId, String path) =>

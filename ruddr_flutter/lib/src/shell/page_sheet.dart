@@ -691,7 +691,9 @@ class SheetThread extends HookConsumerWidget {
                 box: noteBoxOf(page, found),
                 note: found.id,
                 open: found.open,
-                drafts: drafts,
+                // A closed review's drafts stand, and it drafts no more
+                // (S291).
+                drafts: drafts && !_closedReview(ref, page),
                 draft: drafts ? _draftIn(found)?.id : null,
               ),
             ),

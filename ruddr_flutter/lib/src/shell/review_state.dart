@@ -10,6 +10,7 @@ import '../model/highlight.dart';
 import '../model/page.dart';
 import '../model/review.dart';
 import '../model/state.dart' show UnitStatus;
+import 'pages_state.dart' show pageViewProvider;
 import 'review_code.dart' show CodeLines;
 
 // What the window keeps of a review (S115; review.md, *Round 2: Ruddr's
@@ -162,6 +163,33 @@ final class ReviewNoteBox extends ReviewCard {
   bool get onItself => lines == null;
 }
 
+/// How review [page] stands closed (S291; review/p7 A), as its page's
+/// thread says ([reviewCloseIn]): merged or closed, or null while it's
+/// open, or before its thread comes.
+final reviewClosedProvider = Provider.autoDispose.family<ReviewClose?, PageId>(
+  (ref, page) => ref.watch(
+    pageViewProvider(
+      page,
+    ).select((view) => reviewCloseIn(view.value?.thread ?? const [])),
+  ),
+);
+
+/// Review [page] as its pane, its list and its threads draw it: as read
+/// ([reviewProvider]), or, once it closed ([reviewClosedProvider]), its
+/// threads alone ([Review.closedAs]), whatever it read of its code before,
+/// so that nothing asks the server for its code (S291; review/p7 A). Its
+/// hold learns from it whether it's closed ([ReviewHold]).
+final reviewShownProvider = Provider.autoDispose
+    .family<AsyncValue<Review>, PageId>((ref, page) {
+      final read = ref.watch(reviewProvider(page));
+      final closed = ref.watch(reviewClosedProvider(page));
+      ref.read(reviewHoldProvider(page).notifier)._closes(closed != null);
+      return switch (closed) {
+        null => read,
+        final how => read.whenData((review) => review.closedAs(how)),
+      };
+    });
+
 /// The card open in review [PageId], one or none (A213; review.md, *The
 /// thread you're in holds still*): a thread's, from your pick of it, or a
 /// new note's box, from your start of it, until your hand closes it or its
@@ -229,6 +257,11 @@ class ReviewHold extends Notifier<String?> {
   /// what the server sent of it.
   void Function(Review review, Review sent)? _letIn;
 
+  /// Whether the review is closed, as it's last shown
+  /// ([reviewShownProvider]): it shows none of its code, so none of it
+  /// holds still (S291; review/p7 A).
+  var _closed = false;
+
   @override
   String? build() {
     ref.listen(reviewCardProvider(page), (_, open) {
@@ -237,8 +270,19 @@ class ReviewHold extends Notifier<String?> {
     return null;
   }
 
-  /// Whether a card of the review is open, so that a new head waits.
-  bool get _holds => ref.read(reviewCardProvider(page)) != null;
+  /// Whether a card of the review is open, so that a new head waits; never
+  /// while it's closed, as it shows no code to hold still.
+  bool get _holds => !_closed && ref.read(reviewCardProvider(page)) != null;
+
+  /// The review closed, or came back (S334): no version of its code stands
+  /// shown from then on, so the first reading that comes goes in, whatever
+  /// card is open: once it's back, its code comes back as it reads now,
+  /// never the version it closed at.
+  void _closes(bool closed) {
+    if (_closed == closed) return;
+    _closed = closed;
+    _shown = null;
+  }
 
   /// What the review shows of [review], read now: [review] itself while no
   /// card is open, or one of the version shown, whatever waited cleared;
@@ -465,8 +509,11 @@ enum ReviewKey {
 }
 
 /// The keys [review]'s list has: a team's, Units first (round 3, A team's,
-/// by unit); then Files, Threads and Commits (round 4's *The list*).
-List<ReviewKey> reviewKeysOf(Review review) => review.ofTeam
+/// by unit); then Files, Threads and Commits (round 4's *The list*); one
+/// closed, Threads alone (S291; review/p7 A).
+List<ReviewKey> reviewKeysOf(Review review) => review.closed != null
+    ? const [ReviewKey.threads]
+    : review.ofTeam
     ? ReviewKey.values
     : const [ReviewKey.files, ReviewKey.threads, ReviewKey.commits];
 
@@ -669,9 +716,11 @@ class ReviewPlace {
   int get hashCode => Object.hash(key, shows, before, at, goes, view, waiting);
 
   /// The key [review]'s list stands on: the one you picked, else a team's
-  /// Units (S131), another's Files.
-  ReviewKey keyedIn(Review review) =>
-      key ?? (review.ofTeam ? ReviewKey.units : ReviewKey.files);
+  /// Units (S131), another's Files; one closed, Threads, its one key
+  /// ([reviewKeysOf]).
+  ReviewKey keyedIn(Review review) => review.closed != null
+      ? ReviewKey.threads
+      : key ?? (review.ofTeam ? ReviewKey.units : ReviewKey.files);
 }
 
 /// Where you stand in review [page], kept while the window runs.
@@ -844,8 +893,11 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
 /// (S131), else the first file of the list, as its groups order them; null
 /// for nothing, docked with nothing picked. Generated code never opens by
 /// itself (S160): a unit of it alone, or its file, is passed by, and a
-/// review of nothing else opens on its list.
+/// review of nothing else opens on its list. One closed shows no code,
+/// whatever was picked before it closed: its threads stand in the code's
+/// place (S291; review/p7 A).
 ReviewShows? shownOf(Review review, ReviewPlace place, {required bool whole}) {
+  if (review.closed != null) return null;
   if (place.shows case final shows?) return shows;
   if (!whole) return null;
   if (place.keyedIn(review) == ReviewKey.units) {

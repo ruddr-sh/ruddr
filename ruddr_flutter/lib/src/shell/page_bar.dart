@@ -981,6 +981,7 @@ class PagePhoneBar extends ConsumerWidget {
     required this.onTitle,
     this.title,
     this.detail,
+    this.kept,
     this.actions = const [],
     this.noting = false,
     this.onNoting,
@@ -1012,6 +1013,10 @@ class PagePhoneBar extends ConsumerWidget {
   /// its version and its chat.
   final String? title;
   final String? detail;
+
+  /// What its [detail] ends with, whole, the detail cut short before it
+  /// where both don't fit, as a closed review's close (S291).
+  final String? kept;
 
   /// The type size of the title (`.ab-t b`).
   static const _titleSize = 16.0;
@@ -1046,7 +1051,13 @@ class PagePhoneBar extends ConsumerWidget {
       color: palette.ink3,
     );
     final detail = this.detail;
+    final kept = this.kept;
     final Widget? under = switch (detail) {
+      final detail? when kept != null => EndCut(
+        detail,
+        kept: detail.isEmpty ? kept : ' · $kept',
+        style: underStyle,
+      ),
       final detail? when detail.isNotEmpty => Text(detail, style: underStyle),
       final _? => null,
       null when path == null && shown == null => null,

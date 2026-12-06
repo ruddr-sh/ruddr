@@ -446,7 +446,7 @@ List<Widget> _gitHubCommentsOf(
   final github = thread.github!;
   final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
   final of = ref.watch(
-    reviewProvider(page).select((review) => review.value?.github),
+    reviewShownProvider(page).select((review) => review.value?.github),
   );
   final now = useTime(ref.watch(clockProvider), (now) {
     DateTime? soonest;

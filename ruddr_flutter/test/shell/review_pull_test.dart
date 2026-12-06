@@ -326,6 +326,39 @@ void main() {
     });
 
     testWidgets(
+      'when Post review on its head is clicked and the first frame after draws, '
+      'then its sheet grows from it, its middle inside it.',
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        final post = tester.getRect(postOnHead);
+
+        await tester.tap(postOnHead);
+        await tester.pump();
+
+        expect(post.contains(tester.getCenter(postSheet)), isTrue);
+      },
+    );
+
+    testWidgets(
+      "when Conversation is clicked in its list, Post review at your review's foot is clicked and the first frame after draws, "
+      'then its sheet grows from that Post review, its middle inside it.',
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        await openConversation(tester);
+        await tester.ensureVisible(postInConversation);
+        await letPageSettle(tester);
+        final post = tester.getRect(postInConversation);
+
+        await tester.tap(postInConversation);
+        await tester.pump();
+
+        expect(post.contains(tester.getCenter(postSheet)), isTrue);
+      },
+    );
+
+    testWidgets(
       'when Post review on its head is clicked, '
       'then its sheet lists the comment on lines 12 to 13, the one on lines 42 to 43, then the reply, in that order.',
       (tester) async {

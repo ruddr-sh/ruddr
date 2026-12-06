@@ -464,6 +464,13 @@ void main() {
       expect(api.calls.single, ['seenReview', reviewPage]);
     });
 
+    test('when the review, closed, is reopened, '
+        'then the server is asked to reopen it (S334).', () async {
+      await backend.reopenReview(const PageId(reviewPage));
+
+      expect(api.calls.single, ['reopenReview', reviewPage]);
+    });
+
     test('when the server refuses a mark, '
         'then the refusal comes in its words.', () async {
       api.reviewRefusal = wire.AgentException(

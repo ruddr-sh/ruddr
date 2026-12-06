@@ -74,7 +74,7 @@ String? writerNameOf(WidgetRef ref, PageEntry entry) => switch (entry) {
 ) {
   if (ref.watch(agentPageProvider(page))?.review ?? false) {
     final (:changed, :now) = ref.watch(
-      reviewProvider(page).select(
+      reviewShownProvider(page).select(
         (review) => (
           changed: review.value?.state.changedSince(note.id) ?? false,
           now: review.value?.state.places[note.id]?.path,
@@ -425,7 +425,7 @@ sheetThreadsOf(WidgetRef ref, PageId page) {
   final view = ref.watch(pageViewProvider(page)).value;
   final row = ref.watch(agentPageProvider(page));
   final review = row?.review ?? false
-      ? ref.watch(reviewProvider(page)).value
+      ? ref.watch(reviewShownProvider(page)).value
       : null;
   final gitHub = [
     for (final thread in reviewThreadsOf(review, view?.notes ?? const []))

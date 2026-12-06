@@ -213,6 +213,26 @@ enum ReviewGroup {
 /// review that's done (`ruddr review close`).
 enum ReviewClose { merged, closed }
 
+/// How the review whose page's thread is [thread] stands closed (S291):
+/// its last close, as its `close` entry's labelled field names it, while
+/// no coming back followed it (S334), as the server's own `_droppedIn`
+/// reads them; null while it's open. A close of a word the app doesn't
+/// know yet stands closed.
+ReviewClose? reviewCloseIn(List<PageEntry> thread) {
+  final last = thread
+      .where(
+        (entry) =>
+            entry.kind == PageEntryKind.close ||
+            entry.kind == PageEntryKind.back,
+      )
+      .lastOrNull;
+  if (last == null || last.kind != PageEntryKind.close) return null;
+  return ReviewClose.values
+          .where((how) => how.name == last.words)
+          .firstOrNull ??
+      ReviewClose.closed;
+}
+
 /// A line of a review's change: its numbers at the base and the head, as
 /// the gutter shows them, its text, and the commit that wrote it, an added
 /// line's, or removed it, a removed line's.
@@ -1105,9 +1125,15 @@ class Review implements ReviewHead {
     this.linesFailed = const {},
     this.lensesFailed = const {},
     this.github,
+    this.closed,
   });
 
   final PageId page;
+
+  /// How it closed (S291; review/p7 A), as its page's thread says
+  /// ([reviewCloseIn]): it keeps its threads, not its code ([closedAs]);
+  /// null while it's open.
+  final ReviewClose? closed;
 
   /// A PR's own parts (S258): its Conversation, GitHub's threads on its
   /// lines and your review begun on GitHub, as gh last read them; none
@@ -1278,6 +1304,34 @@ class Review implements ReviewHead {
     linesFailed: linesFailed ?? this.linesFailed,
     lensesFailed: lensesFailed ?? this.lensesFailed,
     github: github ?? this.github,
+    closed: closed,
+  );
+
+  /// It closed as [how] says (S291; review/p7 A: "A closed review keeps its
+  /// threads, not its code"): its threads alone, as the server reads a
+  /// closed one, each note outdated, its lines as its note keeps them
+  /// (L294), whatever it read of its code before: no file, no commit, no
+  /// code, no unit and nothing since your review, so nothing reads its
+  /// code; nor its PR's own parts, which stay on GitHub.
+  Review closedAs(ReviewClose how) => Review(
+    page: page,
+    source: source,
+    url: url,
+    title: title,
+    branch: branch,
+    baseBranch: baseBranch,
+    base: base,
+    head: head,
+    state: ReviewState(
+      head: state.head,
+      seenHead: state.seenHead,
+      seenAt: state.seenAt,
+      places: Map.unmodifiable({
+        for (final MapEntry(key: note, value: place) in state.places.entries)
+          note: (path: null, side: place.side),
+      }),
+    ),
+    closed: how,
   );
 
   /// It where [state] stands, as a move of its state tells.
@@ -1562,7 +1616,8 @@ class Review implements ReviewHead {
       other.wslDistro == wslDistro &&
       setEquals(other.linesFailed.keys.toSet(), linesFailed.keys.toSet()) &&
       setEquals(other.lensesFailed.keys.toSet(), lensesFailed.keys.toSet()) &&
-      other.github == github;
+      other.github == github &&
+      other.closed == closed;
 
   @override
   int get hashCode => Object.hash(
@@ -1585,7 +1640,7 @@ class Review implements ReviewHead {
     wslDistro,
     Object.hashAllUnordered(linesFailed.keys),
     Object.hashAllUnordered(lensesFailed.keys),
-    github,
+    Object.hash(github, closed),
   );
 }
 

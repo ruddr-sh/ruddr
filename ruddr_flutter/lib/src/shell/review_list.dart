@@ -203,25 +203,7 @@ class ReviewList extends HookConsumerWidget {
     // last word.
     final threads = reviewThreadsOf(review, notes);
     final pageRow = ref.watch(agentPageProvider(review.page));
-    final standing = <Standing, List<_Held>>{};
-    for (final thread in threads) {
-      final lines = reviewThreadLinesOf(thread, review);
-      final outdated = reviewThreadOutdated(thread, review);
-      final itself = switch (thread) {
-        ReviewThread(github: null, :final note?) => onReviewItself(note.path),
-        _ => false,
-      };
-      if (lines != null || outdated || itself || thread.github != null) {
-        (standing[reviewThreadStandingOf(thread, pageRow, review.github)] ??=
-                [])
-            .add((
-              thread: thread,
-              lines: lines,
-              outdated: outdated,
-              under: reviewThreadOpensUnderItsRow(thread, review),
-            ));
-      }
-    }
+    final standing = reviewThreadsHeld(review, threads, pageRow);
     // A thread opened while it stands under Resolved, folded, opens
     // Resolved as it opens, so that its row shows, and its card under it
     // for one on the review itself; once for each time it's opened
@@ -684,7 +666,8 @@ class ReviewList extends HookConsumerWidget {
           GlideList(
             children: [
               // A PR's Conversation first (S258; round 4's `.lv`), how many
-              // comments and reviews it holds at its end.
+              // comments and reviews it holds at its end; a closed one's a
+              // link to its PR on GitHub, where it stays (review/p7 A).
               if (review.ofPull)
                 if (onConversation case final onConversation?)
                   _Row(
@@ -699,6 +682,27 @@ class ReviewList extends HookConsumerWidget {
                       color: palette.ink3,
                     ),
                     trailing: switch (review.github?.said) {
+                      _ when review.closed != null => Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 3,
+                        children: [
+                          Glyph(
+                            Glyphs.pullRequest,
+                            size: 11,
+                            color: palette.ink3,
+                          ),
+                          Text(
+                            switch (pullNumberOf(review.url)) {
+                              final number? => '#$number on GitHub',
+                              null => 'on GitHub',
+                            },
+                            style: TextStyle(
+                              fontSize: FontSizes.xs,
+                              color: palette.ink3,
+                            ),
+                          ),
+                        ],
+                      ),
                       final said? when said > 0 => Text(
                         '$said',
                         style: TextStyle(
@@ -820,6 +824,8 @@ class _ThreadRow extends StatelessWidget {
     };
     final at = switch (named) {
       null when github != null => 'The file',
+      // Your review's summary's, in a closed review's Threads (S291).
+      null when note != null && onReviewSummary(note.path) => 'Your review',
       null => 'The review',
       (final first, final last, _) when first == last => 'Line $first',
       (final first, final last, _) => 'Lines $first–$last',
@@ -932,12 +938,63 @@ class _ThreadRow extends StatelessWidget {
 /// review, none for one on the review itself, one [outdated], or GitHub's
 /// on the whole file, and whether it opens [under] its row
 /// ([reviewThreadOpensUnderItsRow]).
-typedef _Held = ({
+typedef ReviewThreadHeld = ({
   ReviewThread thread,
   CodeLines? lines,
   bool outdated,
   bool under,
 });
+
+/// [review]'s [threads] as its list's Threads holds them (round 4's
+/// *Threads*): each on its lines, outdated, on the review itself, or
+/// GitHub's, with the lines it's on, whether it's outdated and whether it
+/// opens under its row, by where it stands on [page], its row, by its last
+/// word for GitHub's (A197), in their order; a closed one's every thread,
+/// your review's summary's too, as its threads are all it keeps, its
+/// drafts in them (S291; review/p7 A).
+Map<Standing, List<ReviewThreadHeld>> reviewThreadsHeld(
+  Review review,
+  List<ReviewThread> threads,
+  AgentPage? page,
+) {
+  final standing = <Standing, List<ReviewThreadHeld>>{};
+  for (final thread in threads) {
+    final lines = reviewThreadLinesOf(thread, review);
+    final outdated = reviewThreadOutdated(thread, review);
+    final itself = switch (thread) {
+      ReviewThread(github: null, :final note?) => onReviewItself(note.path),
+      _ => false,
+    };
+    if (review.closed != null ||
+        lines != null ||
+        outdated ||
+        itself ||
+        thread.github != null) {
+      (standing[reviewThreadStandingOf(thread, page, review.github)] ??= [])
+          .add((
+            thread: thread,
+            lines: lines,
+            outdated: outdated,
+            under: reviewThreadOpensUnderItsRow(thread, review),
+          ));
+    }
+  }
+  return standing;
+}
+
+/// The key of [review]'s first thread as its list's Threads holds them
+/// ([reviewThreadsHeld]), Waiting on you's first, then Answered's, then
+/// Resolved's; none for a review with none.
+String? reviewFirstThreadOf(
+  Review review,
+  List<ReviewThread> threads,
+  AgentPage? page,
+) {
+  final standing = reviewThreadsHeld(review, threads, page);
+  return [
+    for (final group in Standing.values) ...?standing[group],
+  ].firstOrNull?.thread.key;
+}
 
 /// How tall a row of the review's tree stands, as the first design's (n20).
 const _treeRow = 28.0;

@@ -5494,6 +5494,27 @@ class FakeBackend implements Backend {
   /// Each review you said Seen to, in order.
   final reviewsSeen = <PageId>[];
 
+  /// Each closed review Reopen opened again, in order (S334).
+  final reviewsReopened = <PageId>[];
+
+  /// What each review reads once Reopen opens it again, its code read live
+  /// again, by its page (S334).
+  final reopensAs = <PageId, Review>{};
+
+  @override
+  Future<void> reopenReview(PageId page) async {
+    reviewsReopened.add(page);
+    // As the server does: its coming back in its thread, then its code
+    // read again.
+    if (pageViewOf(page) case final view?) {
+      tellPage(
+        page,
+        view.gained(PageEntry(kind: PageEntryKind.back, at: _clock.now())),
+      );
+    }
+    if (reopensAs[page] case final review?) tellReview(review);
+  }
+
   /// What the next opens of a chat's review wait for before the server
   /// answers them, in order, as from a slow server.
   final reviewOpensWait = <Future<void>>[];
@@ -7025,12 +7046,17 @@ class FakeBackend implements Backend {
     return _foundIn(worktree, words);
   }
 
+  /// Each find in a review's code, its files' names' or its lines', by the
+  /// words it looked for, in order.
+  final reviewFindsAsked = <String>[];
+
   @override
   Future<FilesNamesFound> reviewFindNames(
     PageId page,
     String folder,
     String words,
   ) async {
+    reviewFindsAsked.add(words);
     final found = _foundIn(_reviewTopOf(page, folder), words);
     return (names: found.names, more: found.moreNames);
   }
@@ -7041,6 +7067,7 @@ class FakeBackend implements Backend {
     String folder,
     String words,
   ) async {
+    reviewFindsAsked.add(words);
     final found = _foundIn(_reviewTopOf(page, folder), words);
     return (lines: found.lines, more: found.moreLines);
   }

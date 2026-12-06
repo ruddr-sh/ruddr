@@ -140,7 +140,10 @@ class Popover extends StatefulWidget {
   /// What opens it as it asks ([PopoverAsks.ask]): from outside a build, as
   /// a menu's item asks from its tap, at once, so that it stands whole the
   /// next frame under reduced motion, where [openOn] opens it after the
-  /// frame that asks; from a build, after that frame.
+  /// frame that asks; from a build, after that frame. A sheet over the
+  /// window asked from a control of its own grows from that control and
+  /// folds back into it, where it last stood once it's gone (motion.md:
+  /// "They grow from what opened them and fold back into it").
   final PopoverAsks? asks;
 
   /// Whether [context] is in a popover's sheet, as on the phone, whose panel
@@ -166,8 +169,16 @@ class Popover extends StatefulWidget {
 /// Asks a [Popover] to open, at once from outside a build
 /// ([Popover.asks]), as Role… in a chat's menu asks for its menu.
 class PopoverAsks extends ChangeNotifier {
-  /// Opens the popover that listens, unless it's open.
-  void ask() => notifyListeners();
+  /// The control that asked last, none for the popover's own.
+  BuildContext? _from;
+
+  /// Opens the popover that listens, unless it's open: a sheet over the
+  /// window grows [from] the control that asks, when given, else from the
+  /// popover's own ([Popover.asks]).
+  void ask({BuildContext? from}) {
+    _from = from;
+    notifyListeners();
+  }
 }
 
 class _PopoverState extends State<Popover> implements TickerProvider {
@@ -335,8 +346,10 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     overlay.insert(sheet);
   }
 
-  /// Puts what floats away.
+  /// Puts what floats away, and forgets what asked it open.
   void _sink() {
+    _from = null;
+    _fromAt = null;
     _sheetDue = false;
     if (_portal.isShowing) _portal.hide();
     final sheet = _windowSheet;
@@ -367,10 +380,18 @@ class _PopoverState extends State<Popover> implements TickerProvider {
     widget.asks?.addListener(_asked);
   }
 
+  /// The control the sheet over the window grows from and folds back into,
+  /// when [Popover.asks] gave one as it opened it, and where it last stood
+  /// in the window's overlay ([_controlIn]).
+  BuildContext? _from;
+  Offset? _fromAt;
+
   /// [Popover.asks] asked: it opens at once, or after this frame while the
   /// tree is being built, as a route can't be pushed then.
   void _asked() {
     if (!mounted || _open) return;
+    _from = widget.asks?._from;
+    _fromAt = null;
     if (SchedulerBinding.instance.schedulerPhase ==
         SchedulerPhase.persistentCallbacks) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -429,7 +450,12 @@ class _PopoverState extends State<Popover> implements TickerProvider {
       (_sheet?.open ?? false) ||
       _floats && _growth.status != AnimationStatus.reverse;
 
-  void _toggle() => _open ? _close() : _show();
+  void _toggle() {
+    if (_open) return _close();
+    // Its own control opens it.
+    _from = null;
+    _show();
+  }
 
   void _show() {
     _returnTo = FocusManager.instance.primaryFocus;
@@ -639,14 +665,23 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// Where the control's middle is in [overlay], as it was last laid out;
   /// the overlay's top left before it is.
   Offset _controlIn(RenderObject? overlay) {
-    final control = context.findRenderObject();
-    if (control is! RenderBox || !control.hasSize || overlay == null) {
-      return Offset.zero;
+    // The control that asked, where it stands, or last stood once it's
+    // gone ([Popover.asks]).
+    if (_from case final from?) {
+      if (from.mounted) _fromAt = _middleIn(from, overlay) ?? _fromAt;
+      if (_fromAt case final at?) return at;
     }
-    return control.localToGlobal(
-      control.size.center(Offset.zero),
-      ancestor: overlay,
-    );
+    return _middleIn(context, overlay) ?? Offset.zero;
+  }
+
+  /// The middle of what [control] draws, in [overlay]; none before it's
+  /// laid out.
+  Offset? _middleIn(BuildContext control, RenderObject? overlay) {
+    final box = control.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || !box.attached || overlay == null) {
+      return null;
+    }
+    return box.localToGlobal(box.size.center(Offset.zero), ancestor: overlay);
   }
 
   /// The sheet [width] wide across the middle of a [window] of that size,
