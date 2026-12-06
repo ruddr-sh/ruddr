@@ -40,7 +40,9 @@
 # and passes no session's variables to its agents (SPEC §9.1). When this shell
 # sets XDG_DATA_HOME, which systemd doesn't, the unit names it, so the two
 # find the same folder; and RUDDR_DART too, the Dart a review's language
-# server runs (S116), when this shell names one.
+# server runs (S116), when this shell names one. A shell that names neither,
+# as the app's own update runs in (S282), keeps what the installed unit
+# names: the service stays beside its database, its reviews on their Dart.
 #
 # The roles, roles/*.md, are yours to change (SPEC §19): one the bundle ships
 # that the data folder hasn't is copied in, and one you haven't edited since
@@ -50,7 +52,9 @@
 # update beside what the role was until the role has changed, so a role that
 # fails to copy, or an install cut short, leaves it for the next install to
 # take up, never for yours. The team's workflow,
-# team.yaml (S79), is copied in only when the data folder has none.
+# team.yaml (S79), is copied in only when the data folder has none. The
+# bundle's server copies both, by the rules the Mac app's server fills its
+# own data folder by (S282).
 #
 # The agents' CLI, ruddr (SPEC §20), goes on PATH as ~/.local/bin/ruddr, the
 # one file the install writes there.
@@ -92,23 +96,62 @@ if [ "${1:-}" = --recover ]; then recover_only=1; shift; fi
 from=${1:-$here}
 cli=ruddr
 bin_home=$HOME/.local/bin
+config_home=${XDG_CONFIG_HOME:-$HOME/.config}
+unit_dir=$config_home/systemd/user
+unit=ruddr-server.service
+
+# What unit_quoted quoted, as it was.
+unit_unquoted() {
+  awk '{
+    out = ""
+    for (i = 1; i <= length($0); i++) {
+      c = substr($0, i, 1)
+      d = substr($0, i + 1, 1)
+      if ((c == "%" && d == "%") || (c == "\\" && (d == "\\" || d == "\""))) {
+        out = out d
+        i++
+      } else {
+        out = out c
+      }
+    }
+    printf "%s", out
+  }'
+}
+
+# The value the installed unit gives the variable $1, as an earlier install
+# wrote it; empty with no unit, or none for it.
+installed_env() {
+  [ -f "$unit_dir/$unit" ] || return 0
+  sed -n "s/^Environment=\"$1=\\(.*\\)\"\$/\\1/p" "$unit_dir/$unit" |
+    sed -n 1p | unit_unquoted
+}
+
+# A shell that names no data folder or Dart keeps the installed unit's.
+case ${XDG_DATA_HOME:-} in
+  /*) ;;
+  *)
+    kept=$(installed_env XDG_DATA_HOME)
+    case $kept in /*) XDG_DATA_HOME=$kept && export XDG_DATA_HOME ;; esac
+    ;;
+esac
+if [ -z "${RUDDR_DART:-}" ]; then
+  kept=$(installed_env RUDDR_DART)
+  if [ -n "$kept" ]; then RUDDR_DART=$kept && export RUDDR_DART; fi
+fi
+
 case ${XDG_DATA_HOME:-} in
   /*) data_home=$XDG_DATA_HOME ;;
   *) data_home=$HOME/.local/share ;;
 esac
-config_home=${XDG_CONFIG_HOME:-$HOME/.config}
 service_dir=$data_home/ruddr
 stage=$service_dir/build.new
 old=$service_dir/build.old
 unpacked=$service_dir/archive.new
-record=$service_dir/roles.shipped
 parts="bundle config migrations hooks grok"
 # The parts an earlier release installed and this one doesn't ship: the swap
 # sets each aside in build.old/ with the rest, so it goes once the new server
 # starts, and comes back with them when it doesn't.
 retired="cursor"
-unit_dir=$config_home/systemd/user
-unit=ruddr-server.service
 systemctl=${SYSTEMCTL:-systemctl}
 loginctl=${LOGINCTL:-loginctl}
 system_root=${INSTALL_ROOT:-}
@@ -568,130 +611,19 @@ for script in uninstall.sh restore.sh; do
   fi
 done
 
-# What each shipped role was shipped as, by its file, as roles.shipped
-# records it; nothing for one it hasn't.
-hash_of() { sha256sum < "$1" | cut -d ' ' -f 1; }
-
-# The hashes roles.shipped records for the role $1, one a line: what it was
-# shipped as, and while an install updates it, what it's updated to as well.
-recorded() {
-  [ -f "$record" ] || return 0
-  awk -v name="$1" '$2 == name { print $1 }' "$record"
-}
-
-# Whether the hash $2 is one of the lines of $1.
-among() { [ -n "$2" ] && printf '%s\n' "$1" | grep -qxF -- "$2"; }
-
-# The hashes $1, one a line, for the role $2 in the record being written.
-note() {
-  printf '%s\n' "$1" | awk -v name="$2" 'NF { print $0 "  " name }' >> "$record.new"
-}
-
-# Writes the record being written in place of roles.shipped, whole.
-publish() { mv -f "$record.new" "$record"; }
-
-# The bundle's roles: each one the data folder hasn't, copied in; each one
-# unedited since it was shipped, updated; each one yours, left as it is. Each
-# goes in whole or not at all: copied beside under a name the server doesn't
-# read, then moved into place, so a failed copy leaves no part of it.
-#
-# The record never takes a role it ships for yours: before any role changes,
-# it records each update beside what the role was, so the role is unedited
-# whichever of the two it is when an install fails or is cut short; once
-# they've all been tried, it records each as it is. A record that can't be
-# written changes no role.
-copy_roles() {
-  set -- "$bundle"/roles/*.md
-  [ -e "$1" ] || return 0
-  mkdir -p "$service_dir/roles" && : > "$record.new" || return 1
-  for role in "$@"; do
-    name=${role##*/}
-    target=$service_dir/roles/$name
-    was=$(recorded "$name")
-    shipped=$(hash_of "$role")
-    if [ -L "$target" ]; then
-      note "$was" "$name"
-    elif [ ! -e "$target" ]; then
-      note "$shipped" "$name"
-    else
-      now=$(hash_of "$target")
-      if [ "$now" = "$shipped" ]; then
-        note "$shipped" "$name"
-      elif among "$was" "$now"; then
-        note "$was
-$shipped" "$name"
-      else
-        note "$was" "$name"
-      fi
-    fi || return 1
-  done
-  publish || return 1
-
-  failed=""
-  for role in "$@"; do
-    name=${role##*/}
-    target=$service_dir/roles/$name
-    part=$service_dir/roles/.$name.part
-    shipped=$(hash_of "$role")
-    if [ -L "$target" ]; then
-      continue
-    elif [ ! -e "$target" ]; then
-      if cp -p "$role" "$part" && mv -n "$part" "$target"; then
-        # Left only when one of yours took that name meanwhile: it stays.
-        rm -f "$part"
-      else
-        rm -f "$part"
-        failed=1
-      fi
-    else
-      now=$(hash_of "$target")
-      if [ "$now" != "$shipped" ] && among "$(recorded "$name")" "$now"; then
-        if ! { cp -p "$role" "$part" && mv -f "$part" "$target"; }; then
-          rm -f "$part"
-          failed=1
-        fi
-      fi
-    fi
-  done
-
-  # Each role is read once here: an edit of yours after that read leaves
-  # it recorded as it was read, so it stays yours.
-  : > "$record.new" || return 1
-  for role in "$@"; do
-    name=${role##*/}
-    target=$service_dir/roles/$name
-    kept=$(recorded "$name")
-    now=""
-    if [ -f "$target" ] && [ ! -L "$target" ]; then now=$(hash_of "$target"); fi
-    if among "$kept" "$now"; then
-      note "$now" "$name"
-    else
-      note "$kept" "$name"
-    fi || return 1
-  done
-  publish && [ -z "$failed" ]
-}
-if ! copy_roles; then
-  rm -f "$record.new"
+# The roles and the team's workflow, by the server's own rules (S282;
+# lib/src/machine/data_fill.dart, which the Mac app's server fills its data
+# folder by too): the bundle's server, run in the bundle's folder as its
+# check is, copies them in and names each it couldn't copy whole, roles or
+# team.yaml, saying why. A fill that fails names both.
+filled=$(cd "$bundle" && ./bundle/bin/main --fill-roles "$service_dir") ||
+  filled=$(printf 'roles\nteam.yaml')
+if printf '%s\n' "$filled" | grep -qx roles; then
   printf '%s\n' "install.sh: copying the roles into $service_dir/roles failed; the server runs without the missing ones. Run the install again to copy them." >&2
 fi
-
-# The bundle's team.yaml, the team's workflow (S79), when the service has
-# none: yours stays as it is. Whole or not at all, as a role.
-copy_team() {
-  [ -e "$bundle/team.yaml" ] || return 0
-  target=$service_dir/team.yaml
-  part=$service_dir/.team.yaml.part
-  if [ ! -e "$target" ] && [ ! -L "$target" ]; then
-    if ! { cp -p "$bundle/team.yaml" "$part" && mv -n "$part" "$target"; }; then
-      rm -f "$part"
-      return 1
-    fi
-    rm -f "$part"
-  fi
-}
-copy_team ||
+if printf '%s\n' "$filled" | grep -qx team.yaml; then
   printf '%s\n' "install.sh: copying team.yaml into $service_dir failed; the server runs on its fallback workflow. Run the install again to copy it." >&2
+fi
 rm -rf "$unpacked"
 
 # Lingering keeps the service running with no session of yours open, after a

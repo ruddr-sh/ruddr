@@ -18,7 +18,8 @@ import 'package:ruddr_flutter/src/shell/wsl.dart';
 /// each start asked, by its distro, none for the default. A start waits for
 /// [held] while it's set, stopped as late once its time runs out, as
 /// `wsl.exe` is, unless not [stopsLate], and throws [failure] while that is
-/// set; one that ends puts its distro among those running.
+/// set; one that ends puts its distro among those running. Each command run
+/// in it is kept in [execs] and answered by [answer].
 class FakeWsl implements Wsl {
   FakeWsl({
     Set<String> running = const {},
@@ -40,6 +41,15 @@ class FakeWsl implements Wsl {
   Completer<void>? held;
   WslFailed? failure;
 
+  /// Each command run in it, in order, with its distro, none for the
+  /// default.
+  final execs = <({String? distro, List<String> command})>[];
+
+  /// What a command run in it answers: ended well, having written nothing,
+  /// unless the test says otherwise; null for one that ran out of time.
+  CommandRun? Function(List<String> command) answer = (_) =>
+      (code: 0, out: '', err: '');
+
   @override
   Future<Set<String>> running() async => {...runningNow};
 
@@ -59,6 +69,16 @@ class FakeWsl implements Wsl {
     }
     if (failure case final failure?) throw failure;
     runningNow.add(distro ?? defaultName!);
+  }
+
+  @override
+  Future<CommandRun?> exec(
+    String? distro,
+    List<String> command, {
+    required Duration within,
+  }) async {
+    execs.add((distro: distro, command: command));
+    return answer(command);
   }
 }
 

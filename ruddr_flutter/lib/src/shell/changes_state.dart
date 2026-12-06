@@ -113,6 +113,7 @@ class KnownChanges {
     this.waiting = const [],
     this.answered = false,
     this.serverBuild = '',
+    this.serverBuildNumber,
     this.server = const [],
     this.newsHeard = 0,
   });
@@ -153,6 +154,10 @@ class KnownChanges {
   /// The build the server runs, as it said last; empty before it said, or
   /// for a server that can't.
   final String serverBuild;
+
+  /// The number of the build the server runs, as it said last (S282);
+  /// none before it said, or for a server from before it was baked.
+  final int? serverBuildNumber;
 
   /// The changes the server runs, as it said last, each the server's.
   final List<Change> server;
@@ -242,6 +247,7 @@ class KnownChanges {
   KnownChanges heard(ServerChanges said) {
     final listed = _with(
       serverBuild: said.build,
+      serverBuildNumber: (said.buildNumber,),
       server: said.changes,
       answered: true,
     );
@@ -296,6 +302,7 @@ class KnownChanges {
     List<String>? waiting,
     bool? answered,
     String? serverBuild,
+    (int?,)? serverBuildNumber,
     List<Change>? server,
     int? newsHeard,
   }) => KnownChanges(
@@ -307,6 +314,9 @@ class KnownChanges {
     waiting: waiting ?? this.waiting,
     answered: answered ?? this.answered,
     serverBuild: serverBuild ?? this.serverBuild,
+    serverBuildNumber: serverBuildNumber == null
+        ? this.serverBuildNumber
+        : serverBuildNumber.$1,
     server: server ?? this.server,
     newsHeard: newsHeard ?? this.newsHeard,
   );

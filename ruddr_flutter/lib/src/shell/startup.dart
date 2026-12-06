@@ -13,6 +13,7 @@ import 'machine_state.dart';
 import 'on_its_way.dart';
 import 'out_of_reach.dart';
 import 'pairing_state.dart';
+import 'server_setup.dart';
 import 'wsl.dart';
 
 // What isn't running, brought back from the window's foot (startup.md;
@@ -23,7 +24,9 @@ import 'wsl.dart';
 // words, which try again. With the server up and no core answering it, the
 // foot says so once, and starts it on a click. A Mac app whose server runs
 // another build than the one it carries asks it once to restart from its
-// own, and says so until it does (S309).
+// own, and says so until it does (S309). A Linux or Windows app that
+// carries its server sets it up with the install.sh it carries when systemd
+// has none, and updates one older than it, once a start (S282).
 
 /// A step of the way back, by what it waits for, with its words and how
 /// long it may take (startup.md's timeouts).
@@ -37,8 +40,14 @@ enum StartStep {
   /// hc's core starts, until the server says its core answers.
   core("Starting hc's core", Duration(seconds: 15)),
 
-  /// The server the Mac app carries restarts from the app's build, until
-  /// it says it runs that one (S309), in the server's time.
+  /// The server the app carries is set up by its install.sh, on Linux and
+  /// in WSL, where systemd had none (S282), within install.sh's own time;
+  /// its start is waited for after.
+  setup('Setting up the server', Duration(minutes: 2)),
+
+  /// The server runs the app's build: the Mac's restarts from it (S309),
+  /// and on Linux and in WSL install.sh installs it (S282), until the
+  /// server says it runs that one, in the server's time.
   update('Updating the server', Duration(seconds: 60));
 
   const StartStep(this.words, this.within);
@@ -94,6 +103,15 @@ final class StartupWslFailed extends Startup {
   final String why;
 }
 
+/// install.sh didn't set the server up, or, when [update], didn't update
+/// it: [why], in its own words (S282).
+final class StartupSetupFailed extends Startup {
+  const StartupSetupFailed(this.why, {required this.update});
+
+  final String why;
+  final bool update;
+}
+
 /// The server couldn't start hc's core: [why], in its words.
 final class StartupCoreRefused extends Startup {
   const StartupCoreRefused(this.why);
@@ -131,8 +149,21 @@ class StartupState extends Notifier<Startup> {
   ({bool? answers})? _readSinceLost;
 
   /// Whether this start asked the server to restart from the build the app
-  /// carries (S309): once at most.
+  /// carries (S309), or installed that build over it (S282): once at most.
   var _updateAsked = false;
+
+  /// Whether this start asked systemd whether it has the server, to set it
+  /// up where it has none (S282): once at most.
+  var _setUpAsked = false;
+
+  /// Whether the install.sh the app carries runs (S282): until it ends, it
+  /// alone ends its step, whatever the server does meanwhile, as an install
+  /// stops it, starts it, or puts the old one back.
+  var _installing = false;
+
+  /// The distro the server named in a reading of its machine since the
+  /// window started, which an update from Windows installs into (S282).
+  String? _serverDistro;
 
   @override
   Startup build() {
@@ -144,9 +175,11 @@ class StartupState extends Notifier<Startup> {
       if (machine case AsyncData(:final value)) {
         if (value.wslDistro case final distro?) {
           ref.read(wslDistroProvider.notifier).named(distro);
+          _serverDistro = distro;
         }
         _readSinceLost = (answers: value.coreAnswers);
         _answers ? _read(value.coreAnswers) : _reached();
+        _compareBuilds();
       }
     });
     ref.listen(
@@ -159,6 +192,11 @@ class StartupState extends Notifier<Startup> {
         ref.read(serverFoundAtStartProvider);
     if (!_answers && ref.read(wslProvider) != null) {
       _ask(++_course);
+      return const StartupChecking();
+    }
+    if (!_answers && ref.read(serverSetupProvider) != null) {
+      _setUpAsked = true;
+      unawaited(_setUpIfNone(++_course, otherwise: _idle));
       return const StartupChecking();
     }
     return const StartupIdle();
@@ -177,13 +215,38 @@ class StartupState extends Notifier<Startup> {
   void startWsl() {
     final wsl = ref.read(wslProvider);
     if (wsl == null) return;
-    _startWsl(wsl, _step(StartStep.wsl));
+    _startWsl(wsl, _step(StartStep.wsl, endsItself: true));
   }
 
   /// Starts hc's core, as "start it" asks, within the core's time from
   /// the click: the server says once its core answers, and in its words
   /// why it couldn't start one.
   void startCore() => _startCore(_step(StartStep.core));
+
+  /// Sets the server up again, as the words of a set-up that failed ask
+  /// (S282).
+  void setUp() => unawaited(
+    _install(
+      _step(StartStep.setup, endsItself: true),
+      update: false,
+      distro: ref.read(wslDistroProvider),
+    ),
+  );
+
+  /// Updates the server again, as the words of an update that failed ask
+  /// (S282), in the distro the server named: only a server still older
+  /// than the app's build, as the first update ([_compareBuilds]); one that
+  /// isn't any more, as one you installed meanwhile, is left as it runs.
+  void update() {
+    if (!_olderServer()) return _idle();
+    unawaited(
+      _install(
+        _step(StartStep.update, endsItself: true),
+        update: true,
+        distro: _serverDistro,
+      ),
+    );
+  }
 
   /// The server was lost: unless the way back is on it already, WSL is
   /// asked whether it runs.
@@ -206,9 +269,16 @@ class StartupState extends Notifier<Startup> {
   /// server starts it as it starts (startup/p1 B). With none yet, or one
   /// that doesn't know yet (S301), the steps you started wait for the core,
   /// and any other return waits, saying nothing, for the next reading.
+  /// While install.sh runs, which stops and starts the server, its end
+  /// decides instead (S282).
   void _reached() {
     if (_answers) return;
     _answers = true;
+    if (!_installing) _answered();
+  }
+
+  /// The server answers again, and no install runs: as [_reached] says.
+  void _answered() {
     if (_readSinceLost case (answers: final answers?)) {
       answers ? _idle() : _step(StartStep.core);
     } else if (state is StartupOnItsWay) {
@@ -239,26 +309,72 @@ class StartupState extends Notifier<Startup> {
   }
 
   /// The server said the build it runs, or this app's pairing moved
-  /// (S309; run-anywhere/p1 A). On a Mac whose app carries another build
-  /// than the server runs, the start asks the server once to restart from
-  /// the app's, and Updating the server… is on its way until the server
-  /// says it runs the app's; a server that won't, or an ask that fails,
-  /// ends it. The ask speaks for you, so it goes once the app is paired,
-  /// with its token: one sent while its claim is under way would be
-  /// refused. Either build unknown asks nothing.
+  /// (S309, S282; run-anywhere/p1 A). Updating the server… is on its way
+  /// until the server says it runs the app's build, once a start. Either
+  /// build unknown asks nothing.
+  ///
+  /// - **On a Mac** whose app carries another build than the server runs,
+  ///   the server is asked to restart from the app's; a server that won't,
+  ///   or an ask that fails, ends it. The ask speaks for you, so it goes
+  ///   once the app is paired, with its token: one sent while its claim is
+  ///   under way would be refused.
+  /// - **On Linux and Windows,** a server older than the app's, by its
+  ///   number, is installed over by the app's install.sh, so older code is
+  ///   never put over newer migrations; a server with no number is older,
+  ///   and an app's build with none updates nothing ([_olderServer]). From
+  ///   Windows, it goes once a reading of the server's machine named its
+  ///   distro, which it installs into. One that failed says so until the
+  ///   server isn't older, as after one you installed.
+  ///
+  /// While install.sh runs, its end alone ends the step.
   void _compareBuilds() {
-    final carried = ref.read(carriedServerBuildProvider) ?? '';
+    if (_installing) return;
+    final carried = ref.read(carriedServerProvider);
     final build = ref.read(changesProvider).serverBuild;
-    if (carried.isEmpty || build.isEmpty) return;
-    if (build == carried) {
+    if (carried == null || carried.build.isEmpty || build.isEmpty) return;
+    if (build == carried.build) {
       if (state case StartupOnItsWay(step: StartStep.update)) _idle();
+    }
+    if (carried.folder != null && !_olderServer()) {
+      // An update that failed is moot once the server isn't older, as
+      // after one you installed: its words, which try again, go.
+      if (state case StartupSetupFailed(update: true)) _idle();
       return;
     }
-    if (_updateAsked || ref.read(appPairingProvider) != AppPairing.paired) {
+    if (build == carried.build || _updateAsked) return;
+    if (carried.folder != null) {
+      if (ref.read(serverSetupProvider) == null) return;
+      final distro = _serverDistro;
+      if (ref.read(wslProvider) != null && distro == null) return;
+      _updateAsked = true;
+      unawaited(
+        _install(
+          _step(StartStep.update, endsItself: true),
+          update: true,
+          distro: distro,
+        ),
+      );
       return;
     }
+    if (ref.read(appPairingProvider) != AppPairing.paired) return;
     _updateAsked = true;
     unawaited(_update(_step(StartStep.update)));
+  }
+
+  /// Whether the server, as it said last, is older than the build the
+  /// Linux or Windows app carries, by their numbers (S282): one with no
+  /// number is older, and an app's build with none, or either build
+  /// unknown, makes none older.
+  bool _olderServer() {
+    final carried = ref.read(carriedServerProvider);
+    final known = ref.read(changesProvider);
+    if (carried == null || carried.build.isEmpty) return false;
+    if (known.serverBuild.isEmpty || known.serverBuild == carried.build) {
+      return false;
+    }
+    final ours = carried.buildNumber;
+    final theirs = known.serverBuildNumber;
+    return ours != null && (theirs == null || theirs < ours);
   }
 
   /// Asks the server to restart from the app's build; one that won't ends
@@ -271,6 +387,70 @@ class StartupState extends Notifier<Startup> {
       // Not restarting: the server keeps running what it runs.
     }
     if (!restarts && ref.mounted && course == _course) _idle();
+  }
+
+  /// Asks systemd whether it has the server, in the distro its server last
+  /// named, else WSL's default, where the app carries one to set up (S282):
+  /// where it has none, Setting up the server… is on its way; where it has
+  /// one, stopped or late, it goes on as [otherwise].
+  Future<void> _setUpIfNone(
+    int course, {
+    required void Function() otherwise,
+  }) async {
+    final setup = ref.read(serverSetupProvider)!;
+    final distro = ref.read(wslDistroProvider);
+    final there = await setup.installed(distro: distro);
+    if (!ref.mounted || course != _course) return;
+    if (there) return otherwise();
+    await _install(
+      _step(StartStep.setup, endsItself: true),
+      update: false,
+      distro: distro,
+    );
+  }
+
+  /// Runs the install.sh the app carries in [distro], else WSL's default,
+  /// as a set-up or, when [update], an update, within its step's time
+  /// (S282), which its end alone ends: the server stopped, started or put
+  /// back meanwhile changes nothing. One that fails says so in its own
+  /// words, which try again. A set-up then waits for the server's start,
+  /// and its core, as a return does; an update, in the server's time, for
+  /// the server to say it runs the app's build.
+  Future<void> _install(
+    int course, {
+    required bool update,
+    required String? distro,
+  }) async {
+    final setup = ref.read(serverSetupProvider);
+    if (setup == null) return;
+    String? why;
+    _installing = true;
+    try {
+      await setup.install(
+        distro: distro,
+        within: update ? StartStep.update.within : StartStep.setup.within,
+      );
+    } on SetupFailed catch (failed) {
+      why = failed.words;
+    } catch (error) {
+      why = '$error';
+    } finally {
+      _installing = false;
+    }
+    if (!ref.mounted || course != _course) return;
+    if (why != null) {
+      _limit?.cancel();
+      state = StartupSetupFailed(why, update: update);
+      return;
+    }
+    if (update) {
+      _step(StartStep.update);
+      _compareBuilds();
+      return;
+    }
+    if (_answers) return _answered();
+    _step(StartStep.server);
+    ref.read(serverReachProvider.notifier).tryNow();
   }
 
   /// Asks WSL whether it runs, where there's a WSL to ask.
@@ -297,7 +477,18 @@ class StartupState extends Notifier<Startup> {
       // Unknown: the server is out of reach, as it says.
     }
     if (!ref.mounted || course != _course) return;
+    if (!off && !_answers && _setsUp()) {
+      return _setUpIfNone(course, otherwise: _idle);
+    }
     state = off ? const StartupWslOff() : const StartupIdle();
+  }
+
+  /// Whether this start is yet to ask systemd whether it has the server,
+  /// where the app carries one to set up; it asks once (S282).
+  bool _setsUp() {
+    if (_setUpAsked || ref.read(serverSetupProvider) == null) return false;
+    _setUpAsked = true;
+    return true;
   }
 
   Future<void> _startWsl(Wsl wsl, int course) async {
@@ -322,6 +513,15 @@ class StartupState extends Notifier<Startup> {
       _step(StartStep.core);
       return;
     }
+    if (_setsUp()) {
+      return _setUpIfNone(
+        course,
+        otherwise: () {
+          _step(StartStep.server);
+          ref.read(serverReachProvider.notifier).tryNow();
+        },
+      );
+    }
     _step(StartStep.server);
     ref.read(serverReachProvider.notifier).tryNow();
   }
@@ -339,14 +539,15 @@ class StartupState extends Notifier<Startup> {
   }
 
   /// Puts [step] on its way, as a new course, which ends in its time with
-  /// the foot as the reach and the core say; WSL's start ends itself in
-  /// its own, stopping its `wsl.exe` ([Wsl.start]), as failed. Returns the
-  /// course.
-  int _step(StartStep step) {
+  /// the foot as the reach and the core say; one that [endsItself], as
+  /// WSL's start and install.sh's run do, ends in its own, stopping its
+  /// `wsl.exe` ([Wsl.start]) or install.sh ([ServerSetup.install]), as
+  /// failed. Returns the course.
+  int _step(StartStep step, {bool endsItself = false}) {
     final course = ++_course;
     _limit?.cancel();
     state = StartupOnItsWay(step);
-    if (step != StartStep.wsl) {
+    if (!endsItself) {
       _limit = Timer(step.within, () {
         if (course == _course) _idle();
       });
@@ -410,6 +611,18 @@ final class FootWslFailed extends FootLine {
   bool get painted => true;
 }
 
+/// install.sh didn't set the server up, or, when [update], didn't update
+/// it, and [why], in its own words: the words try again (S282).
+final class FootSetupFailed extends FootLine {
+  const FootSetupFailed(this.why, {required this.update});
+
+  final String why;
+  final bool update;
+
+  @override
+  bool get painted => true;
+}
+
 /// No core answers the server; [why] its start was refused, else none
 /// started yet: the words start it, the figures dimmed (design page 41,
 /// 6).
@@ -455,6 +668,10 @@ FootLine? useFootLine(WidgetRef ref) {
   return switch (startup) {
     StartupWslOff() => const FootWslOff(),
     StartupWslFailed(:final why) => FootWslFailed(why),
+    StartupSetupFailed(:final why, :final update) => FootSetupFailed(
+      why,
+      update: update,
+    ),
     StartupOnItsWay() => step == null ? null : FootOnItsWay(step),
     StartupChecking() =>
       asked != null && reach.lost ? FootUnreached(reach) : null,
@@ -511,6 +728,14 @@ class FootLineView extends ConsumerWidget {
         detail: why,
         tip: 'Try again',
         onTap: startup.startWsl,
+      ),
+      FootSetupFailed(:final why, :final update) => FootButton(
+        words: update
+            ? "Couldn't update the server"
+            : "Couldn't set up the server",
+        detail: why,
+        tip: 'Try again',
+        onTap: update ? startup.update : startup.setUp,
       ),
       FootCoreMissing(:final why) => FootButton(
         words: "hc's core isn't running",

@@ -126,3 +126,6 @@ if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
   install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endif()
+
+# The server the app carries, beside the executable in server/ (S282).
+include("${CMAKE_CURRENT_SOURCE_DIR}/../tool/carry_server.cmake")

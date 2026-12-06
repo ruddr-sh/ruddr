@@ -46,3 +46,8 @@ app.*.map.json
 
 # The app's changes, which the build bakes from changelog.d (design page 13).
 /assets/changes.json
+
+# The server the Linux and Windows builds carry, which tool/stage_server.sh
+# stages (S282).
+/server/
+/server.part/

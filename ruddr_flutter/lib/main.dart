@@ -15,6 +15,7 @@ import 'src/backend/token_keep.dart';
 import 'src/phone/push.dart';
 import 'src/shell/bar_windows.dart';
 import 'src/shell/carried_server.dart';
+import 'src/shell/server_setup.dart';
 import 'src/shell/changes_state.dart';
 import 'src/shell/decisions_state.dart';
 import 'src/shell/live_pages.dart';
@@ -97,12 +98,26 @@ Future<void> main(List<String> args) async {
           executable: Platform.resolvedExecutable,
         )
       : null;
-  // The build of the server the Mac app carries, which a server running
-  // another is asked, once a start, to restart from (S309); none where the
-  // app carries none.
-  final carriedBuild = defaultTargetPlatform == TargetPlatform.macOS
-      ? await carriedServerBuild(Platform.resolvedExecutable)
+  // The server the app carries, for this machine's server: on a Mac, a
+  // server running another build is asked, once a start, to restart from
+  // the app's (S309); on Linux and Windows, a first start whose systemd has
+  // none sets it up with the install.sh it carries, on Linux in place and
+  // from Windows inside WSL, and a server older than it is updated (S282).
+  // None for a build that names its server, or that carries none.
+  final carried = desktop && local != null
+      ? await carriedServerOf(
+          Platform.resolvedExecutable,
+          defaultTargetPlatform,
+        )
       : null;
+  final setup = switch ((carried?.folder, defaultTargetPlatform)) {
+    (final folder?, TargetPlatform.linux) => LinuxServerSetup(folder),
+    (final folder?, TargetPlatform.windows) => WslServerSetup(
+      folder,
+      wsl: const WslExe(),
+    ),
+    _ => null,
+  };
   final push = defaultTargetPlatform == TargetPlatform.android
       ? await FirebasePush.start()
       : null;
@@ -177,7 +192,8 @@ Future<void> main(List<String> args) async {
         wslFileProvider.overrideWithValue(wslFile),
         wslDistroAtStartProvider.overrideWithValue(wslDistro),
         signInStartProvider.overrideWithValue(signInStart),
-        carriedServerBuildProvider.overrideWithValue(carriedBuild),
+        carriedServerProvider.overrideWithValue(carried),
+        serverSetupProvider.overrideWithValue(setup),
         // Whether the look as the app started found its server, which asks
         // WSL at once when it didn't (startup.md).
         serverFoundAtStartProvider.overrideWithValue(local?.trusted ?? true),

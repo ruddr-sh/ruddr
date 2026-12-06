@@ -9,8 +9,8 @@
 #   bundle/      the server, compiled by `dart build cli`
 #   ruddr        the agents' CLI (SPEC §20), compiled
 #   config/      production.yaml; models.yaml, the models a chat's card lists;
-#                and changes.json, the build and its changes, baked from the
-#                checkout's git (S90)
+#                and changes.json, the build, its number and its changes,
+#                baked from the checkout's git (S90, S282)
 #   migrations/  the database's
 #   hooks/       the agents' hooks
 #   grok/        Grok's reader, with the SDK it runs on, which
@@ -75,20 +75,25 @@ cp -p "$source_dir/config/production.yaml" "$work/config/" ||
 cp -p "$source_dir/config/models.yaml" "$work/config/" ||
   fail "copying config/models.yaml failed"
 # The server's build and its changes (S90), baked from the checkout's own git
-# at the commit it builds, into config/changes.json: the commit, and the
-# entries of changelog.d that landed with the server or the client, as
-# tool/changelog.dart bake --for server gives them. Nothing is fetched. A
-# checkout that isn't a repository of its own bakes none: its server answers
-# with no build and no changes.
+# at the commit it builds, into config/changes.json: the commit; its number,
+# the commits in its history, as an install's build number counts them, so
+# a later build has a larger one, which an app carrying the server compares
+# (S282); and the entries of changelog.d that landed with the server or the
+# client, as tool/changelog.dart bake --for server gives them. Nothing is
+# fetched. A checkout that isn't a repository of its own bakes none: its
+# server answers with no build and no changes.
 repo_dir=$(dirname "$source_dir")
 if build=$(GIT_CEILING_DIRECTORIES=$(dirname "$repo_dir") \
   git -C "$repo_dir" rev-parse --verify --quiet HEAD 2>/dev/null); then
   printf '%s\n' "Baking the server's changes at $build"
+  number=$(GIT_CEILING_DIRECTORIES=$(dirname "$repo_dir") \
+    git -C "$repo_dir" rev-list --count HEAD) ||
+    fail "counting the commits of $build failed"
   (cd "$repo_dir" && "$dart" run tool/changelog.dart bake --for server \
     --out "$work/changes.part") || fail "baking the server's changes failed"
   {
-    printf '{"build": "%s", "changes": ' "$build" &&
-      cat "$work/changes.part" && printf '}\n'
+    printf '{"build": "%s", "buildNumber": %s, "changes": ' "$build" \
+      "$number" && cat "$work/changes.part" && printf '}\n'
   } > "$work/config/changes.json" || fail "writing config/changes.json failed"
   rm -f "$work/changes.part"
 fi

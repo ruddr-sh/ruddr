@@ -3,3 +3,8 @@ tags:
   # fake Claude: run them with `flutter test --tags server --run-skipped`.
   server:
     skip: 'starts the server over a scratch hc core; run with `flutter test --tags server --run-skipped`'
+  # Tests that build the server for production and install it as the app
+  # does, in a scratch home: run them with
+  # `flutter test --tags service --run-skipped`.
+  service:
+    skip: 'builds the server for production and installs it; run with `flutter test --tags service --run-skipped`'

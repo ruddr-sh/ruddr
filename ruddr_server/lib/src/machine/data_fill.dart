@@ -36,6 +36,11 @@ import '../changes/baked_changes.dart';
 /// at the next start, whichever build that is. A build that names none,
 /// built from a checkout that isn't a repository, fills at every start.
 /// Each copy goes in whole or not at all.
+///
+/// install.sh, on Linux and in WSL, swaps the build's parts and the agents'
+/// CLI in itself, around its stop and start of the service, and takes the
+/// roles and team.yaml from here ([fillRolesArgument]; [fillRoles]), so
+/// their rules live once (S282).
 final class DataFill {
   DataFill({
     required this.from,
@@ -95,8 +100,8 @@ final class DataFill {
       await _deleteIfThere('$to/fill.new');
       await _deleteIfThere('$to/fill.old');
       await _replaceCli();
-      final rolesWhole = await _copyRoles();
-      await _copyTeam();
+      final rolesWhole = await copyRoles();
+      await copyTeam();
       if (!rolesWhole) {
         _log(
           'copying the roles into $to/roles failed; the server runs without '
@@ -149,11 +154,11 @@ final class DataFill {
     await File(part).rename(cli);
   }
 
-  /// The build's roles, by install.sh's three passes: the record first, so
-  /// it never takes a role it ships for yours; then each role; then the
-  /// record as each role now is. Returns whether each role that should be
-  /// copied was. A record that can't be written changes no role.
-  Future<bool> _copyRoles() async {
+  /// The build's roles, in three passes: the record first, so it never
+  /// takes a role it ships for yours; then each role; then the record as
+  /// each role now is. Returns whether each role that should be copied
+  /// was. A record that can't be written changes no role.
+  Future<bool> copyRoles() async {
     final folder = Directory('$from/roles');
     if (!await folder.exists()) return true;
     final roles = [
@@ -236,7 +241,7 @@ final class DataFill {
 
   /// The build's team.yaml, when the data folder has none: yours stays as
   /// it is.
-  Future<void> _copyTeam() async {
+  Future<void> copyTeam() async {
     final source = File('$from/team.yaml');
     if (!await source.exists()) return;
     final target = '$to/team.yaml';
@@ -334,4 +339,36 @@ final class DataFill {
       }
     }
   }
+}
+
+/// The argument that runs the server's binary as install.sh's fill of the
+/// roles and team.yaml (S282): `bundle/bin/main --fill-roles <data folder>`,
+/// run in the build's folder, as the check is.
+const fillRolesArgument = '--fill-roles';
+
+/// Fills the data folder [to]'s roles and team.yaml from the build in
+/// [from], by [DataFill]'s rules, as install.sh asks once its new server
+/// runs. Returns what it couldn't copy whole, a line each for install.sh to
+/// say: `roles`, `team.yaml`; none when both went in. [log] says why.
+Future<List<String>> fillRoles({
+  required String from,
+  required String to,
+  void Function(String message)? log,
+}) async {
+  // The agents' CLI is install.sh's to put in: this copies none.
+  final fill = DataFill(from: from, to: to, cli: '', log: log);
+  final failed = <String>[];
+  try {
+    if (!await fill.copyRoles()) failed.add('roles');
+  } on FileSystemException catch (error) {
+    log?.call('the roles: ${error.message} (${error.path})');
+    failed.add('roles');
+  }
+  try {
+    await fill.copyTeam();
+  } on FileSystemException catch (error) {
+    log?.call('team.yaml: ${error.message} (${error.path})');
+    failed.add('team.yaml');
+  }
+  return failed;
 }

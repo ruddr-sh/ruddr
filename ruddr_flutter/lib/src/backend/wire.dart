@@ -2061,6 +2061,7 @@ wire.TeamTemplateAgent _wireTeamAgentOf(TeamAgent agent) =>
 /// gives them (S90).
 ServerChanges serverChangesOf(wire.ServerChanges server) => ServerChanges(
   build: server.build,
+  buildNumber: server.buildNumber,
   changes: List.unmodifiable([
     for (final change in server.changes)
       Change(

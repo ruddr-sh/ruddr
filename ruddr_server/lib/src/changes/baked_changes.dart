@@ -10,7 +10,9 @@ import '../generated/protocol.dart';
 /// checkout's git at the commit it builds, and `tool/install.sh` installs,
 /// read as [bakedChangesIn] reads it.
 ///
-/// `changes` is `tool/changelog.dart bake --for server`'s output as it
+/// `buildNumber`, the commits in the build's history, orders builds
+/// (S282); a file from before it was baked has none. `changes` is
+/// `tool/changelog.dart bake --for server`'s output as it
 /// prints it, the newest landing first. Read at each call, as the install
 /// replaces it whole. A missing file, as a bundle built without git or a
 /// development run from the checkout has, is no build and no changes; one
@@ -31,6 +33,7 @@ final class BakedChanges {
       final baked = bakedChangesIn(await file.readAsString());
       return ServerChanges(
         build: baked.build,
+        buildNumber: baked.buildNumber,
         changes: [for (final change in baked.changes) _changeOf(change)],
       );
     } on Object catch (error) {

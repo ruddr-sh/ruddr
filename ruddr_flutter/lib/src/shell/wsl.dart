@@ -8,11 +8,16 @@ import 'sign_in_start.dart';
 import 'window_place.dart';
 
 // WSL as the Windows app asks it (startup.md, *The app, on Windows*): which
-// distros run, which starts nothing, its default, and a start, through
-// `wsl.exe` with no window.
+// distros run, which starts nothing, its default, a start, and a command
+// run in it (S282), through `wsl.exe` with no window.
 
-/// WSL on this machine: which distros run, its default, and a start.
-/// Windows' runs `wsl.exe` ([WslExe]); a test answers one of its own.
+/// What a command run wrote, and how it ended: in WSL, or as the app sets
+/// its server up on Linux (S282).
+typedef CommandRun = ({int code, String out, String err});
+
+/// WSL on this machine: which distros run, its default, a start, and a
+/// command run in it. Windows' runs `wsl.exe` ([WslExe]); a test answers
+/// one of its own.
 abstract interface class Wsl {
   /// The names of the distros running now. It starts nothing.
   Future<Set<String>> running();
@@ -25,6 +30,16 @@ abstract interface class Wsl {
   /// [within] is stopped, so that a start after it begins afresh, and
   /// throws [WslFailed.late].
   Future<void> start(String? distro, {required Duration within});
+
+  /// Runs [command] in [distro], else WSL's default, from your home folder,
+  /// which starts it if it doesn't run, and returns what it wrote and how
+  /// it ended (S282); null for one still running [within], which is
+  /// stopped. A `wsl.exe` that can't run throws [WslFailed].
+  Future<CommandRun?> exec(
+    String? distro,
+    List<String> command, {
+    required Duration within,
+  });
 }
 
 /// Why WSL didn't start, in its own words: the first line it wrote.
@@ -70,7 +85,7 @@ final class WslExe implements Wsl {
   /// still running [within] is stopped, by its own process.
   @override
   Future<void> start(String? distro, {required Duration within}) async {
-    final ({int code, String out, String err}) ran;
+    final CommandRun ran;
     try {
       ran = await _run([
         if (distro != null) ...['-d', distro],
@@ -88,39 +103,78 @@ final class WslExe implements Wsl {
     );
   }
 
-  /// Runs [executable] with [arguments], stopped once it ran [within], when
-  /// given, which throws [WslFailed.late] once it ended.
-  Future<({int code, String out, String err})> _run(
-    List<String> arguments, {
-    Duration? within,
+  /// `wsl.exe --cd ~ --exec`, which runs [command] itself, never through a
+  /// shell of WSL's.
+  @override
+  Future<CommandRun?> exec(
+    String? distro,
+    List<String> command, {
+    required Duration within,
   }) async {
-    final process = await Process.start(
-      executable,
-      arguments,
-      environment: const {'WSL_UTF8': '1'},
-    );
-    final out = process.stdout.fold(
-      <int>[],
-      (all, bytes) => all..addAll(bytes),
-    );
-    final err = process.stderr.fold(
-      <int>[],
-      (all, bytes) => all..addAll(bytes),
-    );
-    final int code;
     try {
-      code = await (within == null
-          ? process.exitCode
-          : process.exitCode.timeout(within));
-    } on TimeoutException {
-      process.kill();
-      await process.exitCode;
-      out.ignore();
-      err.ignore();
-      throw WslFailed.late(within!);
+      return await runWithin(
+        executable,
+        [
+          if (distro != null) ...['-d', distro],
+          '--cd',
+          '~',
+          '--exec',
+          ...command,
+        ],
+        within: within,
+        environment: _utf8,
+      );
+    } on ProcessException catch (failed) {
+      throw WslFailed(firstLineOf(failed.message) ?? 'wsl.exe failed');
     }
-    return (code: code, out: wslText(await out), err: wslText(await err));
   }
+
+  /// Runs `wsl.exe` with [arguments], stopped once it ran [within], when
+  /// given, which throws [WslFailed.late] once it ended.
+  Future<CommandRun> _run(List<String> arguments, {Duration? within}) async =>
+      await runWithin(
+        executable,
+        arguments,
+        within: within,
+        environment: _utf8,
+      ) ??
+      (throw WslFailed.late(within!));
+
+  /// What `wsl.exe` is run with: its words in UTF-8.
+  static const _utf8 = {'WSL_UTF8': '1'};
+}
+
+/// Runs [executable] with [arguments], and [environment] beside the app's:
+/// what it wrote, read by [text], and how it ended. One still running
+/// [within], when given, is stopped, by its own process, and gives null
+/// once it ended. Throws [ProcessException] when it can't run.
+Future<CommandRun?> runWithin(
+  String executable,
+  List<String> arguments, {
+  Duration? within,
+  Map<String, String>? environment,
+  String Function(List<int> bytes) text = wslText,
+}) async {
+  final process = await Process.start(
+    executable,
+    arguments,
+    environment: environment,
+  );
+  final out = process.stdout.fold(<int>[], (all, bytes) => all..addAll(bytes));
+  final err = process.stderr.fold(<int>[], (all, bytes) => all..addAll(bytes));
+  final int code;
+  try {
+    code = await (within == null
+        ? process.exitCode
+        : process.exitCode.timeout(within));
+  } on TimeoutException {
+    process.kill();
+    await process.exitCode;
+    out.ignore();
+    err.ignore();
+    return null;
+  }
+  return (code: code, out: text(await out), err: text(await err));
 }
 
 /// What `wsl.exe` wrote, [bytes]: UTF-8, as `WSL_UTF8` asks, or UTF-16, as

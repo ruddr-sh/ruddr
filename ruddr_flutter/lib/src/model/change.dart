@@ -108,13 +108,20 @@ class Change {
 }
 
 /// The server's build and its changes (S90, `changes.list`): the commit it
-/// was installed from, empty for a bundle built without git, and its
-/// changes, the newest landing first, each the server's.
+/// was installed from, empty for a bundle built without git; its number,
+/// the commits in its history, which orders builds (S282), none for a
+/// server from before it was baked; and its changes, the newest landing
+/// first, each the server's.
 @immutable
 class ServerChanges {
-  const ServerChanges({required this.build, required this.changes});
+  const ServerChanges({
+    required this.build,
+    this.buildNumber,
+    required this.changes,
+  });
 
   final String build;
+  final int? buildNumber;
   final List<Change> changes;
 }
 

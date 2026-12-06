@@ -1,0 +1,72 @@
+#!/bin/sh
+# Stages the server the Linux and Windows apps carry (S282; platform.md, The
+# app sets up its own server at its first start), for their builds' install
+# step (tool/carry_server.cmake, which linux/CMakeLists.txt and
+# windows/CMakeLists.txt include) to copy beside the app's executable, in
+# server/:
+#
+#   ruddr.tar.gz  the server's bundle, as ruddr_server/tool/build_bundle.sh
+#                 archives it from this checkout
+#   install.sh    the install.sh the archive holds, which the app's first
+#                 start runs with the archive, on Linux in place and from
+#                 Windows inside WSL
+#   changes.json  the archive's config/changes.json: its build and its
+#                 number, which the app compares with its server's; none for
+#                 a checkout that isn't a repository of its own
+#
+#   ruddr_flutter/tool/stage_server.sh          stages it
+#   ruddr_flutter/tool/stage_server.sh --none   takes it away
+#
+# It goes in ruddr_flutter/server/, which git doesn't list, built beside it
+# as server.part/ and moved into place whole. A Debug build carries no
+# server, nor does one with nothing staged, and an app that carries none
+# sets none up. Run it in Linux or WSL, where the server's bundle builds:
+# DART names the Dart to build with, as build_bundle.sh takes it, and
+# STAGE_DIR another folder to stage in, for tests.
+set -eu
+
+app=$(cd "$(dirname "$0")/.." && pwd)
+repo=$(dirname "$app")
+staged=${STAGE_DIR:-$app/server}
+work=$staged.part
+
+case $# in
+  0) ;;
+  1)
+    if [ "$1" != --none ]; then
+      echo "usage: stage_server.sh [--none]" >&2
+      exit 2
+    fi
+    rm -rf "$staged" "$work"
+    exit 0
+    ;;
+  *)
+    echo "usage: stage_server.sh [--none]" >&2
+    exit 2
+    ;;
+esac
+
+# Gives up: drops what was built, leaves what was staged before.
+fail() {
+  rm -rf "$work"
+  printf 'stage_server.sh: %s; nothing was staged.\n' "$1" >&2
+  exit 1
+}
+
+rm -rf "$work"
+mkdir -p "$work" || fail "making $work failed"
+"$repo/ruddr_server/tool/build_bundle.sh" "$work/ruddr.tar.gz" ||
+  fail "building the server's bundle failed"
+tar -xzf "$work/ruddr.tar.gz" -C "$work" ruddr/install.sh ||
+  fail "the archive holds no install.sh"
+mv "$work/ruddr/install.sh" "$work/install.sh" || fail "moving install.sh failed"
+if tar -tzf "$work/ruddr.tar.gz" ruddr/config/changes.json > /dev/null 2>&1; then
+  tar -xzf "$work/ruddr.tar.gz" -C "$work" ruddr/config/changes.json ||
+    fail "taking config/changes.json from the archive failed"
+  mv "$work/ruddr/config/changes.json" "$work/changes.json" ||
+    fail "moving changes.json failed"
+fi
+rm -rf "$work/ruddr"
+rm -rf "$staged"
+mv "$work" "$staged" || fail "moving it to $staged failed"
+printf '%s\n' "The apps' builds carry the server staged in $staged"

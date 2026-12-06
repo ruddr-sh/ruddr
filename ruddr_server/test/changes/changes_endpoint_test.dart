@@ -32,14 +32,14 @@ void main() {
     ];
 
     group(
-      'Given a bundle baked at commit 68e26d5, with S88\'s fix landed there at 2026-11-12 19:25:52 UTC and S89\'s feature at 19:18:03,',
+      'Given a bundle baked at commit 68e26d5, its number 812, with S88\'s fix landed there at 2026-11-12 19:25:52 UTC and S89\'s feature at 19:18:03,',
       () {
         late List<String> logged;
 
         setUpAll(() async {
           final path = '${(await scratchFolder()).path}/changes.json';
           await File(path).writeAsString('''
-{"build": "68e26d5374e6f40842629b1f3e6bda8689ad6a65", "changes": [
+{"build": "68e26d5374e6f40842629b1f3e6bda8689ad6a65", "buildNumber": 812, "changes": [
   {
     "file": "20261112192552-S88.md",
     "unit": "S88",
@@ -74,6 +74,10 @@ void main() {
 
           test('then it answers with the build, commit 68e26d5.', () {
             expect(changes.build, '68e26d5374e6f40842629b1f3e6bda8689ad6a65');
+          });
+
+          test('then it answers with the build\'s number, 812.', () {
+            expect(changes.buildNumber, 812);
           });
 
           test(
@@ -138,6 +142,37 @@ void main() {
                 null,
               ),
             ]);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a bundle baked at commit 68e26d5 before its number was baked,',
+      () {
+        setUpAll(() async {
+          final path = '${(await scratchFolder()).path}/changes.json';
+          await File(path).writeAsString(
+            '{"build": "68e26d5374e6f40842629b1f3e6bda8689ad6a65", '
+            '"changes": []}\n',
+          );
+          RuddrServices.changes = BakedChanges(path: path);
+          addTearDown(() => RuddrServices.changes = null);
+        });
+
+        test(
+          'when the app asks for the server\'s changes, '
+          'then it answers with its build and no number.',
+          () async {
+            final changes = await endpoints.changes.list(sessionBuilder);
+
+            expect(
+              (changes.build, changes.buildNumber),
+              (
+                '68e26d5374e6f40842629b1f3e6bda8689ad6a65',
+                null,
+              ),
+            );
           },
         );
       },

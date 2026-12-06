@@ -29,9 +29,9 @@ import 'startup_test.dart' show loseServer, reachServer;
 // the foot says "Updating the server…" until it runs the app's, and then
 // nothing.
 
-/// What the app carries, as its window's start reads it.
+/// What the Mac app carries, as its window's start reads it.
 List<Override> carrying(String build) => [
-  carriedServerBuildProvider.overrideWithValue(build),
+  carriedServerProvider.overrideWithValue(CarriedServer(build: build)),
 ];
 
 void main() {
@@ -197,22 +197,31 @@ void main() {
       });
 
       test(
-        'when its start reads the build it carries, then it is b2.',
+        'when its start reads the server it carries, then it carries b2.',
         () async {
-          expect(await carriedServerBuild('$app/Contents/MacOS/Ruddr'), 'b2');
+          expect(
+            await carriedServerOf(
+              '$app/Contents/MacOS/Ruddr',
+              TargetPlatform.macOS,
+            ),
+            const CarriedServer(build: 'b2'),
+          );
         },
       );
     },
   );
 
   test('Given a Mac app that carries no server, '
-      'when its start reads the build it carries, '
+      'when its start reads the server it carries, '
       'then there is none.', () async {
     final folder = await Directory.systemTemp.createTemp('carried.');
     addTearDown(() => folder.delete(recursive: true));
 
     expect(
-      await carriedServerBuild('${folder.path}/Ruddr.app/Contents/MacOS/Ruddr'),
+      await carriedServerOf(
+        '${folder.path}/Ruddr.app/Contents/MacOS/Ruddr',
+        TargetPlatform.macOS,
+      ),
       isNull,
     );
   });

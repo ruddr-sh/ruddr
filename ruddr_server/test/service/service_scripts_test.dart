@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 
 import '../backups/support/backup_world.dart' show makeDatabase, rowsOf;
 import '../support/executables.dart' show copyExecutable, writeExecutable;
+import '../support/server_process.dart' show compiledServer;
 
 /// tool/build_bundle.sh, tool/install.sh and tool/uninstall.sh (S138), and
 /// tool/install_service.sh and tool/remove_service.sh, the developer's way
@@ -226,7 +227,7 @@ WantedBy=default.target
         );
 
         test(
-          'then the server\'s config holds its build, A1\'s commit it was installed at, and S1\'s entry alone, with its commit and time.',
+          'then the server\'s config holds its build, A1\'s commit it was installed at, its number, 3, the commits in its history, and S1\'s entry alone, with its commit and time.',
           () {
             expect(
               jsonDecode(
@@ -236,6 +237,7 @@ WantedBy=default.target
               ),
               {
                 'build': app,
+                'buildNumber': 3,
                 'changes': [
                   {
                     'file': '20261112100000-S1.md',
@@ -522,38 +524,45 @@ WantedBy=default.target
   );
 
   group(
-    'Given an install whose new role copy failed after writing part of it,',
+    'Given a checkout that ships the reviewer role, and a service folder where a folder stands at the reviewer\'s copy, roles/.reviewer.md.part,',
     () {
       late _Scripts scripts;
-      late ProcessResult first;
       const role = '---\nagent: claude\n---\nReview the requested change.\n';
 
-      setUpAll(() async {
-        scripts = await _Scripts.create(root, 'partial-role');
+      setUp(() async {
+        scripts = await _Scripts.create(root, 'partial-role ${made++}');
         scripts.shipRole('reviewer', role);
-        await scripts.failRoleCopyOnce(name: 'reviewer');
-        first = await scripts.run('install_service.sh');
+        await Directory(
+          '${scripts.serviceDir}/roles/.reviewer.md.part',
+        ).create(recursive: true);
       });
 
-      group('when installation is retried after copying recovers,', () {
-        late ProcessResult retried;
-        late String installed;
+      test(
+        'when the service is installed, '
+        'then the install ends well, saying copying the roles failed, and how to copy them.',
+        () async {
+          final installed = await scripts.run('install_service.sh');
 
-        setUpAll(() async {
-          retried = await scripts.run('install_service.sh');
-          installed = await File(
-            '${scripts.serviceDir}/roles/reviewer.md',
-          ).readAsString();
-        });
+          expect(installed.exitCode, 0, reason: '${installed.stderr}');
+          expect(
+            installed.stderr,
+            contains(
+              'install.sh: copying the roles into ${scripts.serviceDir}/roles failed; the server runs without the missing ones. Run the install again to copy them.\n',
+            ),
+          );
+        },
+      );
 
-        test('then the retry installs the whole missing role.', () {
-          expect(retried.exitCode, 0, reason: '${retried.stderr}');
-          expect(installed, role);
-        });
+      test('when the service is installed twice, '
+          'then the reviewer role is in, whole.', () async {
+        await scripts.run('install_service.sh');
 
-        test('then the first attempt reported the failed role copy.', () {
-          expect(first.stderr, contains('copying the roles'));
-        });
+        await scripts.run('install_service.sh');
+
+        expect(
+          File('${scripts.serviceDir}/roles/reviewer.md').readAsStringSync(),
+          role,
+        );
       });
     },
   );
@@ -1946,6 +1955,178 @@ exec /usr/bin/mv "$@"
   );
 
   group(
+    'Given a checkout that is a git repository of two commits, the second A1\'s,',
+    () {
+      late _Scripts scripts;
+      late String a1;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'stage');
+        await scripts.makeRepository();
+        a1 = await scripts.commit({
+          'ruddr_flutter/lib/a1.dart': '// A1\n',
+        }, at: '2026-11-12T11:00:00Z');
+      });
+
+      group('when the app\'s server is staged,', () {
+        late ProcessResult staged;
+
+        setUpAll(() async {
+          staged = await scripts.stage();
+        });
+
+        test('then the stage ends well.', () {
+          expect(staged.exitCode, 0, reason: '${staged.stderr}');
+        });
+
+        test(
+          'then the app\'s server/ holds the archive, its install.sh and its changes.json, and nothing half made.',
+          () {
+            expect(
+              [
+                scripts.stagedFiles(),
+                Directory('${scripts.staged}.part').existsSync(),
+              ],
+              [
+                ['changes.json', 'install.sh', 'ruddr.tar.gz'],
+                false,
+              ],
+            );
+          },
+        );
+
+        test(
+          'then its install.sh is the checkout\'s, as the archive holds it.',
+          () {
+            expect(
+              File('${scripts.staged}/install.sh').readAsStringSync(),
+              File('${scripts.source}/tool/install.sh').readAsStringSync(),
+            );
+          },
+        );
+
+        test('then its changes.json names A1\'s commit and its number, 2.', () {
+          final changes =
+              jsonDecode(
+                    File('${scripts.staged}/changes.json').readAsStringSync(),
+                  )
+                  as Map<String, Object?>;
+
+          expect([changes['build'], changes['buildNumber']], [a1, 2]);
+        });
+      });
+    },
+  );
+
+  group('Given the app\'s server staged from a checkout,', () {
+    late _Scripts scripts;
+
+    setUp(() async {
+      scripts = await _Scripts.create(root, 'staged ${made++}');
+      await scripts.stage();
+    });
+
+    test('when it\'s staged with --none, '
+        'then the app\'s server/ is gone.', () async {
+      final unstaged = await scripts.stage(['--none']);
+
+      expect(
+        [unstaged.exitCode, Directory(scripts.staged).existsSync()],
+        [0, false],
+      );
+    });
+
+    test(
+      'when it\'s staged again and the server\'s build fails, '
+      'then the stage fails, saying nothing was staged, and the server staged before stays, whole.',
+      () async {
+        final before = scripts.stagedFiles();
+        await File('${scripts.root}/fail-build').writeAsString('fail');
+
+        final again = await scripts.stage();
+
+        expect(
+          [
+            again.exitCode,
+            again.stderr,
+            scripts.stagedFiles(),
+            Directory('${scripts.staged}.part').existsSync(),
+          ],
+          [
+            1,
+            contains(
+              'stage_server.sh: building the server\'s bundle failed; nothing was staged.\n',
+            ),
+            before,
+            false,
+          ],
+        );
+      },
+    );
+  });
+
+  group(
+    'Given the app\'s server staged from a checkout that ships a coordinator role, and no service installed,',
+    () {
+      late _Scripts scripts;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'staged first start');
+        scripts.shipRole('coordinator', 'the checkout\'s coordinator');
+        await scripts.stage();
+        scripts.clearCalls();
+      });
+
+      group(
+        'when its install.sh installs its archive from a shell with no Dart, as the app\'s first start runs it,',
+        () {
+          late ProcessResult installed;
+
+          setUpAll(() async {
+            installed = await scripts.runAt(
+              '${scripts.staged}/install.sh',
+              arguments: ['${scripts.staged}/ruddr.tar.gz'],
+              withDart: false,
+            );
+          });
+
+          test('then it ends well, running no Dart.', () {
+            expect((installed.exitCode, installed.stderr), (0, ''));
+            expect(scripts.dartCalls(), isEmpty);
+          });
+
+          test(
+            'then the service\'s folder holds the server, its role and the record of it, with uninstall.sh and restore.sh.',
+            () {
+              expect(
+                scripts.serviceFiles(),
+                containsAll([
+                  'bundle/bin/main',
+                  'restore.sh',
+                  'roles.shipped',
+                  'roles/coordinator.md',
+                  'uninstall.sh',
+                ]),
+              );
+            },
+          );
+
+          test(
+            'then it reloaded systemd, enabled the unit and restarted it.',
+            () {
+              expect(scripts.systemctlCalls(), [
+                '--user daemon-reload',
+                '--user enable ruddr-server.service',
+                '--user restart ruddr-server.service',
+              ]);
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
     'Given a service installed from a bundle that ships coordinator 1 and reviewer 1, your coordinator edited since, and a newer bundle that ships coordinator 2 and reviewer 2,',
     () {
       late _Scripts scripts;
@@ -2066,229 +2247,6 @@ exec /usr/bin/mv "$@"
             File('${scripts.serviceDir}/roles/reviewer.md').readAsStringSync(),
             _yourReviewer,
           );
-        });
-      });
-    },
-  );
-
-  group(
-    'Given a service installed from a bundle that ships coordinator 1 and reviewer 1, then an install of coordinator 2 and reviewer 2 whose copy of the reviewer failed, and a bundle that ships coordinator 3 and reviewer 3,',
-    () {
-      late _Scripts scripts;
-
-      setUpAll(() async {
-        scripts = await _Scripts.create(root, 'roles-half-updated');
-        scripts.shipRole('coordinator', 'coordinator 1');
-        scripts.shipRole('reviewer', 'reviewer 1');
-        await scripts.run('install_service.sh');
-        scripts.shipRole('coordinator', 'coordinator 2');
-        scripts.shipRole('reviewer', 'reviewer 2');
-        await scripts.failRoleCopyOnce(name: 'reviewer');
-        await scripts.run('install_service.sh');
-        await File('${scripts.root}/bin/cp').delete();
-        scripts.shipRole('coordinator', 'coordinator 3');
-        scripts.shipRole('reviewer', 'reviewer 3');
-      });
-
-      group('when that bundle is installed,', () {
-        late ProcessResult installed;
-        late List<String> roles;
-
-        setUpAll(() async {
-          installed = await scripts.run('install_service.sh');
-          roles = [
-            for (final name in ['coordinator', 'reviewer'])
-              File('${scripts.serviceDir}/roles/$name.md').readAsStringSync(),
-          ];
-        });
-
-        test(
-          'then both are coordinator 3 and reviewer 3, as you edited neither.',
-          () {
-            expect(installed.exitCode, 0, reason: '${installed.stderr}');
-            expect(roles, ['coordinator 3', 'reviewer 3']);
-          },
-        );
-      });
-    },
-  );
-
-  group(
-    'Given a service installed from a bundle that ships coordinator 1, then an install of coordinator 2 whose writing of roles.shipped failed, and a bundle that ships coordinator 3,',
-    () {
-      late _Scripts scripts;
-      late ProcessResult failed;
-      late String afterFailed;
-
-      setUpAll(() async {
-        scripts = await _Scripts.create(root, 'roles-record-failed');
-        scripts.shipRole('coordinator', 'coordinator 1');
-        await scripts.run('install_service.sh');
-        scripts.shipRole('coordinator', 'coordinator 2');
-        await _Scripts._script('${scripts.root}/bin/mv', r'''
-#!/bin/sh
-case "$2" in
-  */roles.shipped.new) exit 28 ;;
-esac
-exec /usr/bin/mv "$@"
-''');
-        failed = await scripts.run('install_service.sh');
-        afterFailed = File(
-          '${scripts.serviceDir}/roles/coordinator.md',
-        ).readAsStringSync();
-        await File('${scripts.root}/bin/mv').delete();
-        scripts.shipRole('coordinator', 'coordinator 3');
-      });
-
-      group('when that bundle is installed,', () {
-        late ProcessResult installed;
-        late String coordinator;
-
-        setUpAll(() async {
-          installed = await scripts.run('install_service.sh');
-          coordinator = File(
-            '${scripts.serviceDir}/roles/coordinator.md',
-          ).readAsStringSync();
-        });
-
-        test(
-          'then the install of coordinator 2 before it had said its roles failed, and left coordinator 1, as its record came first.',
-          () {
-            expect(
-              (failed.exitCode, failed.stderr, afterFailed),
-              (
-                0,
-                'install.sh: copying the roles into '
-                    '${scripts.serviceDir}/roles failed; the server runs '
-                    'without the missing ones. Run the install again to '
-                    'copy them.\n',
-                'coordinator 1',
-              ),
-            );
-          },
-        );
-
-        test(
-          'then the coordinator is coordinator 3, as you never edited it.',
-          () {
-            expect(installed.exitCode, 0, reason: '${installed.stderr}');
-            expect(coordinator, 'coordinator 3');
-          },
-        );
-      });
-    },
-  );
-
-  group(
-    'Given a service installed from a bundle that ships coordinator 1, then an install of coordinator 2 killed once it moved coordinator 2 in, and a bundle that ships coordinator 3,',
-    () {
-      late _Scripts scripts;
-      late ProcessResult cut;
-      late String afterCut;
-
-      setUpAll(() async {
-        scripts = await _Scripts.create(root, 'roles-cut-short');
-        scripts.shipRole('coordinator', 'coordinator 1');
-        await scripts.run('install_service.sh');
-        scripts.shipRole('coordinator', 'coordinator 2');
-        await scripts.killInstallAfterMove(
-          from: '/roles/.coordinator.md.part',
-          to: '/roles/coordinator.md',
-        );
-        cut = await scripts.run('install_service.sh');
-        afterCut = File(
-          '${scripts.serviceDir}/roles/coordinator.md',
-        ).readAsStringSync();
-        await File('${scripts.root}/bin/mv').delete();
-        scripts.shipRole('coordinator', 'coordinator 3');
-      });
-
-      group('when that bundle is installed,', () {
-        late ProcessResult installed;
-        late String coordinator;
-
-        setUpAll(() async {
-          installed = await scripts.run('install_service.sh');
-          coordinator = File(
-            '${scripts.serviceDir}/roles/coordinator.md',
-          ).readAsStringSync();
-        });
-
-        test(
-          'then the install of coordinator 2 before it had been cut short, with coordinator 2 in place.',
-          () {
-            expect(cut.exitCode, isNot(0));
-            expect(afterCut, 'coordinator 2');
-          },
-        );
-
-        test(
-          'then the coordinator is coordinator 3, as you never edited it.',
-          () {
-            expect(installed.exitCode, 0, reason: '${installed.stderr}');
-            expect(coordinator, 'coordinator 3');
-          },
-        );
-      });
-    },
-  );
-
-  group(
-    'Given a service installed from a bundle that ships coordinator 1, then an install of coordinator 2 during which you write "your coordinator" over it just after the install reads coordinator 2 for its record, and a bundle that ships coordinator 3,',
-    () {
-      late _Scripts scripts;
-      late ProcessResult edited;
-      late String afterEdit;
-
-      setUpAll(() async {
-        scripts = await _Scripts.create(root, 'roles-edited-meanwhile');
-        scripts.shipRole('coordinator', 'coordinator 1');
-        await scripts.run('install_service.sh');
-        scripts.shipRole('coordinator', 'coordinator 2');
-        // Your write comes once the install has hashed coordinator 2 where
-        // it's installed, as its record reads it.
-        await _Scripts._script('${scripts.root}/bin/sha256sum', r'''
-#!/bin/sh
-value=$(cat)
-printf '%s' "$value" | /usr/bin/sha256sum
-role=$SERVICE_DIR/roles/coordinator.md
-if [ "$value" = 'coordinator 2' ] && [ "$(cat "$role")" = 'coordinator 2' ] &&
-  [ ! -e "$LOGS/edited" ]; then
-  printf '%s' 'your coordinator' > "$role.yours"
-  /usr/bin/mv "$role.yours" "$role"
-  : > "$LOGS/edited"
-fi
-''');
-        edited = await scripts.run('install_service.sh');
-        afterEdit = File(
-          '${scripts.serviceDir}/roles/coordinator.md',
-        ).readAsStringSync();
-        await File('${scripts.root}/bin/sha256sum').delete();
-        scripts.shipRole('coordinator', 'coordinator 3');
-      });
-
-      group('when that bundle is installed,', () {
-        late ProcessResult installed;
-        late String coordinator;
-
-        setUpAll(() async {
-          installed = await scripts.run('install_service.sh');
-          coordinator = File(
-            '${scripts.serviceDir}/roles/coordinator.md',
-          ).readAsStringSync();
-        });
-
-        test(
-          'then the install of coordinator 2 before it had ended with your write in place.',
-          () {
-            expect(edited.exitCode, 0, reason: '${edited.stderr}');
-            expect(afterEdit, 'your coordinator');
-          },
-        );
-
-        test('then your coordinator stays as you wrote it.', () {
-          expect(installed.exitCode, 0, reason: '${installed.stderr}');
-          expect(coordinator, 'your coordinator');
         });
       });
     },
@@ -2816,6 +2774,120 @@ fi
           },
         );
       });
+    },
+  );
+
+  group(
+    'Given a service installed from a bundle from a shell whose XDG_DATA_HOME names its data folder and whose RUDDR_DART names a Dart, its database with your note,',
+    () {
+      late _Scripts scripts;
+      late String dart;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'kept environment');
+        dart = '${scripts.root}/a dart "100%"';
+        final bundle = '${scripts.root}/bundle';
+        await scripts.buildBundle(bundle);
+        await scripts.install(bundle, environment: {'RUDDR_DART': dart});
+        makeDatabase('${scripts.serviceDir}/ruddr.db', const ['your note']);
+      });
+
+      group(
+        'when it\'s installed again from a shell that names neither, as the app runs it,',
+        () {
+          late ProcessResult updated;
+
+          setUpAll(() async {
+            updated = await scripts.install(
+              '${scripts.root}/bundle',
+              withDataHome: false,
+            );
+          });
+
+          test('then the update ends well.', () {
+            expect(updated.exitCode, 0, reason: '${updated.stderr}');
+          });
+
+          test(
+            'then the unit still names that data folder and that Dart.',
+            () {
+              expect(
+                scripts.unit
+                    .readAsLinesSync()
+                    .where((line) => line.startsWith('Environment='))
+                    .toList(),
+                [
+                  'Environment="RUDDR_DART=${dart.replaceAll('%', '%%').replaceAll('"', r'\"')}"',
+                  'Environment="XDG_DATA_HOME=${scripts.root.replaceAll('%', '%%')}/${scripts.dataFolder}"',
+                ],
+              );
+            },
+          );
+
+          test(
+            'then the service still runs from that data folder, beside your database.',
+            () {
+              expect(
+                [
+                  scripts.unit.readAsStringSync().contains(
+                    '\nWorkingDirectory=${scripts.serviceDir.replaceAll('%', '%%')}\n',
+                  ),
+                  rowsOf('${scripts.serviceDir}/ruddr.db', 'note', 'text'),
+                ],
+                [
+                  true,
+                  ['your note'],
+                ],
+              );
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a service installed from a bundle from a shell whose XDG_DATA_HOME names its data folder,',
+    () {
+      late _Scripts scripts;
+
+      setUpAll(() async {
+        scripts = await _Scripts.create(root, 'named environment');
+        final bundle = '${scripts.root}/bundle';
+        await scripts.buildBundle(bundle);
+        await scripts.install(bundle);
+      });
+
+      group(
+        'when it\'s installed again from a shell whose XDG_DATA_HOME names another folder, and whose RUDDR_DART names a Dart,',
+        () {
+          setUpAll(() async {
+            await scripts.install(
+              '${scripts.root}/bundle',
+              environment: {
+                'XDG_DATA_HOME': '${scripts.root}/another',
+                'RUDDR_DART': '${scripts.root}/another dart',
+              },
+            );
+          });
+
+          test(
+            'then the unit names that folder and that Dart, as the shell does.',
+            () {
+              expect(
+                scripts.unit
+                    .readAsLinesSync()
+                    .where((line) => line.startsWith('Environment='))
+                    .toList(),
+                [
+                  'Environment="RUDDR_DART=${scripts.root.replaceAll('%', '%%')}/another dart"',
+                  'Environment="XDG_DATA_HOME=${scripts.root.replaceAll('%', '%%')}/another"',
+                ],
+              );
+            },
+          );
+        },
+      );
     },
   );
 
@@ -3797,6 +3869,10 @@ Around it, for your agents:
 /// nothing.
 String _server(String name) => '#!/bin/sh\n# $name\n';
 
+/// The server from this checkout, compiled once, which the bundles' stand-in
+/// servers hand the install's fill of the roles and team.yaml to (S282).
+final Future<String> _realServer = compiledServer();
+
 /// Who runs the tests, as the install asks `loginctl` of: `id -un`.
 final String _user = (Process.runSync('id', ['-un']).stdout as String).trim();
 
@@ -3846,6 +3922,11 @@ final class _Scripts {
     ]) {
       copyExecutable('tool/$script', '$source/tool/$script');
     }
+    // The Linux and Windows apps' stage of the server they carry (S282).
+    copyExecutable(
+      '../ruddr_flutter/tool/stage_server.sh',
+      '${scripts.app}/tool/stage_server.sh',
+    );
     await File(
       'config/production.yaml',
     ).copy('$source/config/production.yaml');
@@ -3902,10 +3983,20 @@ while [ $# -gt 0 ]; do
   esac
 done
 mkdir -p "$out/bundle/bin" "$out/bundle/lib"
-printf '#!/bin/sh\nexit 0\n' > "$out/bundle/bin/main"
+# The bundle's server: the install's fill of the roles and team.yaml is
+# the real server's, from this checkout (S282); anything else is the
+# stand-in's, build-version's when there's one.
+{
+  printf '#!/bin/sh\n'
+  printf 'if [ "$1" = --fill-roles ]; then exec "$REAL_SERVER" "$@"; fi\n'
+  if [ -e "$LOGS/build-version" ]; then
+    tail -n +2 "$LOGS/build-version"
+  else
+    printf 'exit 0\n'
+  fi
+} > "$out/bundle/bin/main"
 chmod 755 "$out/bundle/bin/main"
 : > "$out/bundle/lib/libsqlite3.so"
-if [ -e "$LOGS/build-version" ]; then cat "$LOGS/build-version" > "$out/bundle/bin/main"; fi
 if [ -e "$LOGS/fail-build" ]; then exit 23; fi
 ''');
     // Each restart notes whether the agents' CLI was in ~/.local/bin as
@@ -3979,6 +4070,23 @@ esac
   Future<ProcessResult> run(String script, {bool withDataHome = true}) =>
       runAt('$source/tool/$script', withDataHome: withDataHome);
 
+  /// The checkout's ruddr_flutter folder.
+  String get app => '$root/check out %1/ruddr_flutter';
+
+  /// Where the app's stage puts the server its Linux and Windows builds
+  /// carry.
+  String get staged => '$app/server';
+
+  /// Runs the app's tool/stage_server.sh with [arguments], as you run it
+  /// before the Linux or Windows build.
+  Future<ProcessResult> stage([List<String> arguments = const []]) =>
+      runAt('$app/tool/stage_server.sh', arguments: arguments);
+
+  /// Each file in [staged], by its path there, sorted; none when it's not
+  /// there.
+  List<String> stagedFiles() =>
+      Directory(staged).existsSync() ? filesIn(staged) : const [];
+
   /// Builds the checkout's bundle into [out], a folder or a `.tar.gz`, with
   /// the checkout's tool/build_bundle.sh.
   Future<ProcessResult> buildBundle(String out) =>
@@ -3986,13 +4094,15 @@ esac
 
   /// Installs the bundle at [bundle], a folder or a `.tar.gz`, with the
   /// checkout's tool/install.sh, from a shell with no Dart, as on a machine
-  /// that has only the bundle, in [from] when given, and [environment]
+  /// that has only the bundle, in [from] when given, with XDG_DATA_HOME
+  /// naming [dataFolder] unless [withDataHome] is false, and [environment]
   /// besides. Its offers are answered with [answers], in turn; with none,
   /// there's no terminal to ask in.
   Future<ProcessResult> install(
     String bundle, {
     List<String>? answers,
     String? from,
+    bool withDataHome = true,
     Map<String, String> environment = const {},
   }) async {
     if (answers != null) {
@@ -4002,6 +4112,7 @@ esac
       '$source/tool/install.sh',
       arguments: [bundle],
       withDart: false,
+      withDataHome: withDataHome,
       workingDirectory: from,
       environment: {
         if (answers != null) 'ANSWERS': '$root/answers',
@@ -4015,7 +4126,8 @@ esac
   /// the fake Dart and the fake commands on PATH unless [withDart] is false,
   /// when only the fakes for systemd and logins are named. The machine's
   /// stand-ins ([standInMachine]) are on PATH first, its system's own files
-  /// are under [systemRoot], and [environment] comes last.
+  /// are under [systemRoot], `REAL_SERVER` names this checkout's server
+  /// ([_realServer]), and [environment] comes last.
   Future<ProcessResult> runAt(
     String executable, {
     List<String> arguments = const [],
@@ -4023,11 +4135,12 @@ esac
     bool withDart = true,
     String? workingDirectory,
     Map<String, String> environment = const {},
-  }) => Process.run(
+  }) async => Process.run(
     executable,
     arguments,
     workingDirectory: workingDirectory,
     environment: {
+      'REAL_SERVER': await _realServer,
       'HOME': '$root/home',
       'PATH': withDart
           ? '$root/fakes:$root/bin:/usr/bin:/bin'
@@ -4480,26 +4593,6 @@ case "$*" in
 esac
 exec /usr/bin/cp "$@"
 ''');
-
-  /// Makes the next copy of the role [name] into the service fail, once,
-  /// after writing part of it.
-  Future<void> failRoleCopyOnce({required String name}) async {
-    await File('$root/fail-role-copy').writeAsString('$name.md');
-    await _script('$root/bin/cp', r'''
-#!/bin/sh
-case "$2" in
-  */roles/*.md)
-    if [ -e "$LOGS/fail-role-copy" ] &&
-      [ "${2##*/}" = "$(cat "$LOGS/fail-role-copy")" ]; then
-      printf '%s' 'partial role' > "$3"
-      rm "$LOGS/fail-role-copy"
-      exit 24
-    fi
-    ;;
-esac
-exec /usr/bin/cp "$@"
-''');
-  }
 
   static List<String> _lines(String path) {
     final file = File(path);

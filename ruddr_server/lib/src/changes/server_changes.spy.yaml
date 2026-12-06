@@ -5,6 +5,11 @@ fields:
   ### The commit the server was installed from; empty for a bundle built
   ### without git.
   build: String
+  ### The build's number: the commits in its history, `git rev-list
+  ### --count`, as an install's build number counts them, so a later build
+  ### has a larger one (S282). Null for a bundle from before it was baked,
+  ### or built without git.
+  buildNumber: int?
   ### Its changes, the newest landing first, one not committed yet before
   ### them all.
   changes: List<ServerChange>

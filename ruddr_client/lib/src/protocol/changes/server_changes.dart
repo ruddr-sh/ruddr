@@ -20,17 +20,20 @@ abstract class ServerChanges
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
   ServerChanges._({
     required this.build,
+    this.buildNumber,
     required this.changes,
   });
 
   factory ServerChanges({
     required String build,
+    int? buildNumber,
     required List<_i43113yz.ServerChange> changes,
   }) = _ServerChangesImpl;
 
   factory ServerChanges.fromJson(Map<String, dynamic> jsonSerialization) {
     return ServerChanges(
       build: jsonSerialization['build'] as String,
+      buildNumber: jsonSerialization['buildNumber'] as int?,
       changes: _iiuo4gst.Protocol().deserialize<List<_i43113yz.ServerChange>>(
         jsonSerialization['changes'],
       ),
@@ -41,6 +44,12 @@ abstract class ServerChanges
   /// without git.
   String build;
 
+  /// The build's number: the commits in its history, `git rev-list
+  /// --count`, as an install's build number counts them, so a later build
+  /// has a larger one (S282). Null for a bundle from before it was baked,
+  /// or built without git.
+  int? buildNumber;
+
   /// Its changes, the newest landing first, one not committed yet before
   /// them all.
   List<_i43113yz.ServerChange> changes;
@@ -50,6 +59,7 @@ abstract class ServerChanges
   @_isc.useResult
   ServerChanges copyWith({
     String? build,
+    int? buildNumber,
     List<_i43113yz.ServerChange>? changes,
   });
   @override
@@ -57,6 +67,7 @@ abstract class ServerChanges
     return {
       '__className__': 'ServerChanges',
       'build': build,
+      if (buildNumber != null) 'buildNumber': buildNumber,
       'changes': changes.toJson(valueToJson: (v) => v.toJson()),
     };
   }
@@ -66,6 +77,7 @@ abstract class ServerChanges
     return {
       '__className__': 'ServerChanges',
       'build': build,
+      if (buildNumber != null) 'buildNumber': buildNumber,
       'changes': changes.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
@@ -76,12 +88,16 @@ abstract class ServerChanges
   }
 }
 
+class _Undefined {}
+
 class _ServerChangesImpl extends ServerChanges {
   _ServerChangesImpl({
     required String build,
+    int? buildNumber,
     required List<_i43113yz.ServerChange> changes,
   }) : super._(
          build: build,
+         buildNumber: buildNumber,
          changes: changes,
        );
 
@@ -91,10 +107,12 @@ class _ServerChangesImpl extends ServerChanges {
   @override
   ServerChanges copyWith({
     String? build,
+    Object? buildNumber = _Undefined,
     List<_i43113yz.ServerChange>? changes,
   }) {
     return ServerChanges(
       build: build ?? this.build,
+      buildNumber: buildNumber is int? ? buildNumber : this.buildNumber,
       changes: changes ?? this.changes.map((e0) => e0.copyWith()).toList(),
     );
   }
