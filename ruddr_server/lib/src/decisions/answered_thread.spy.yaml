@@ -1,0 +1,28 @@
+### A thread where a chat's agent answered words of yours, and you haven't
+### read its answer (S356; threads.md, A reply to your note says where it
+### is): a note's on its review or one of its pages, or a decision's. The
+### chat's row names the newest in its line until you read it, and a bar
+### over its box a chip each, which opens its answer where it stands. It
+### goes once you've read that answer, by the read that takes its dot: a
+### page's or a review's note's (pages.read), a decision's
+### (decisions.seen).
+class: AnsweredThread
+fields:
+  kind: AnsweredThreadKind
+  ### What your note is on, as your note's line in the chat names it: a
+  ### page's title, else its topic; a review's note's file and lines, as
+  ### the note keeps them, as `lib/src/sync_streams.dart:58-60`, or the
+  ### review's topic for one on the review itself; a decision's id, as
+  ### `shell/p8`.
+  title: String
+  ### When its agent's latest answer there came, in UTC.
+  at: DateTime
+  ### A page's or a review's: its row (Page.id); null for a decision's.
+  pageId: int?
+  ### A decision's: its row (Decision.id); null for a page's or a
+  ### review's.
+  decisionId: int?
+  ### The note whose thread it is, by its id there, as `n3`: a page's or a
+  ### review's note; on a decision, your note or answer its agent's latest
+  ### reply went to.
+  note: String

@@ -18,4 +18,7 @@ values:
   - historyExpiry
   ### Whether the server is caught up with the chat changed (S301).
   - caughtUp
+  ### The threads where the chat's agent answered words of yours, and you
+  ### haven't read its answer, changed (S356).
+  - answered
   - unknown

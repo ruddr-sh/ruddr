@@ -1,0 +1,12 @@
+### Where a thread its chat's agent answered you in is (S356).
+enum: AnsweredThreadKind
+serialized: byName
+default: unknown
+values:
+  ### A note's thread on a review its chat holds (S115).
+  - review
+  ### A note's thread on a page its chat holds.
+  - page
+  ### A decision's thread, whose agent its chat's is.
+  - decision
+  - unknown

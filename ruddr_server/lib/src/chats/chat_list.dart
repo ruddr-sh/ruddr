@@ -23,6 +23,7 @@ import 'chat_artifacts.dart';
 import 'row_reads.dart';
 import '../agents/agent_programs.dart';
 import '../agents/settings_file.dart';
+import '../decisions/decision_service.dart' show DecisionService;
 
 /// The rail's rows (SPEC §12.3; shell.md, One list by activity, Quiet
 /// marks): every chat with its agent's status, its latest message, when its
@@ -193,6 +194,11 @@ final class ChatList {
   /// Each chat's thread with its news (S94), as the threads told it.
   final _newsThreads = <int, ChatThread>{};
 
+  /// Each chat's threads where its agent answered words of yours, and you
+  /// haven't read its answer (S356), as the decisions told them; none for
+  /// a chat with none.
+  final _answeredThreads = <int, List<AnsweredThread>>{};
+
   /// Each chat's reads of when its session began (S95), by its id, one
   /// at a time: one under way as its transcript switched, or as the chat
   /// went, is dropped and writes none (S185; SPEC §12.5), and the new
@@ -234,6 +240,7 @@ final class ChatList {
   StreamSubscription<ChatChange>? _chatChanges;
   StreamSubscription<int>? _headlines;
   StreamSubscription<int>? _asked;
+  StreamSubscription<int>? _answers;
   StreamSubscription<AgentMovedEvent>? _moved;
 
   /// Each chat whose sends a start types again, as it starts and ends
@@ -466,6 +473,7 @@ final class ChatList {
     await _retypes?.cancel();
     await _headlines?.cancel();
     await _asked?.cancel();
+    await _answers?.cancel();
     for (final changes in _titleChanges) {
       await changes.cancel();
     }
@@ -753,6 +761,27 @@ final class ChatList {
     final row = _rows[chatId];
     if (row == null || row.newsThread == thread) return;
     _update(chatId, row.copyWith(newsThread: thread));
+  }
+
+  /// Follows [decisions]' threads where each chat's agent answered words
+  /// of yours, and you haven't read its answer (S356;
+  /// [DecisionService.answeredIn]), which its row names from then on, as
+  /// its thread's news's kin ([setNewsThread]), in place of those of any
+  /// decisions followed before. Call it before they start: their start
+  /// tells each chat's.
+  void followAnswers(DecisionService decisions) {
+    unawaited(_answers?.cancel());
+    _answers = decisions.answeredMoved.listen((chatId) {
+      final threads = decisions.answeredIn(chatId);
+      if (threads.isEmpty) {
+        _answeredThreads.remove(chatId);
+      } else {
+        _answeredThreads[chatId] = threads;
+      }
+      final row = _rows[chatId];
+      if (row == null) return;
+      _update(chatId, row.copyWith(answeredThreads: threads));
+    });
   }
 
   void _onHeadline(int chatId) {
@@ -2188,6 +2217,7 @@ final class ChatList {
         takesRole: _taken(columns.takesRole),
         pickStep: agents.pickStepOf(chat.id!),
         newsThread: _newsThreads[chat.id],
+        answeredThreads: _answeredThreads[chat.id] ?? const [],
         archivedAt: columns.archivedAt,
         interruption: columns.interruption,
         agentVersion: agents.recordOf(chat.id!)?.runningVersion,
@@ -2233,6 +2263,7 @@ final class ChatList {
       _sessions.remove(chatId);
       _context.remove(chatId);
       _newsThreads.remove(chatId);
+      _answeredThreads.remove(chatId);
       _commandReads.drop(chatId);
       _sessionReads.drop(chatId);
       await _tails.remove(chatId)?.close();

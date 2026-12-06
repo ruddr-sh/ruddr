@@ -17,6 +17,7 @@ import '../../chats/model/chat_decision.dart' as _i7j7082w;
 import '../../chats/model/chat_page_state.dart' as _i6yt8h2b;
 import '../../chats/model/chat_state.dart' as _iq53ikod;
 import '../../chats/model/chat_turn.dart' as _izwcsi8h;
+import '../../decisions/answered_thread.dart' as _i7v2in22;
 import '../../threads/chat_thread.dart' as _iz89nmit;
 import '../../transcripts/chat_map.dart' as _irtejz9b;
 
@@ -34,6 +35,7 @@ abstract class ChatModel
     required this.map,
     required this.state,
     required this.threads,
+    this.answeredThreads,
     this.screenText,
     this.historyExpiresAt,
     this.caughtUp,
@@ -48,6 +50,7 @@ abstract class ChatModel
     required _irtejz9b.ChatMap map,
     required _iq53ikod.ChatState state,
     required List<_iz89nmit.ChatThread> threads,
+    List<_i7v2in22.AnsweredThread>? answeredThreads,
     String? screenText,
     DateTime? historyExpiresAt,
     bool? caughtUp,
@@ -77,6 +80,11 @@ abstract class ChatModel
       threads: _i9eg9cwp.Protocol().deserialize<List<_iz89nmit.ChatThread>>(
         jsonSerialization['threads'],
       ),
+      answeredThreads: jsonSerialization['answeredThreads'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_i7v2in22.AnsweredThread>>(
+              jsonSerialization['answeredThreads'],
+            ),
       screenText: jsonSerialization['screenText'] as String?,
       historyExpiresAt: jsonSerialization['historyExpiresAt'] == null
           ? null
@@ -119,6 +127,11 @@ abstract class ChatModel
   /// snapshot).
   List<_iz89nmit.ChatThread> threads;
 
+  /// The threads where its agent answered words of yours, and you haven't
+  /// read its answer (S356), as its row has them (ChatListRow): the bar
+  /// over its box names each. Null from a server before it.
+  List<_i7v2in22.AnsweredThread>? answeredThreads;
+
   /// What its agent's screen shows while it blocks on what no card
   /// answers, or on Claude's own dialog; null otherwise.
   String? screenText;
@@ -146,6 +159,8 @@ abstract class ChatModel
     _irtejz9b.ChatMap? map,
     _iq53ikod.ChatState? state,
     List<_iz89nmit.ChatThread>? threads,
+    List<_i7v2in22.AnsweredThread>? answeredThreads =
+        const _is.$UndefinedList<_i7v2in22.AnsweredThread>(),
     String? screenText,
     DateTime? historyExpiresAt = const _is.$UndefinedDateTime(),
     bool? caughtUp,
@@ -162,6 +177,10 @@ abstract class ChatModel
       'map': map.toJson(),
       'state': state.toJson(),
       'threads': threads.toJson(valueToJson: (v) => v.toJson()),
+      if (answeredThreads != null)
+        'answeredThreads': answeredThreads?.toJson(
+          valueToJson: (v) => v.toJson(),
+        ),
       if (screenText != null) 'screenText': screenText,
       if (historyExpiresAt != null)
         'historyExpiresAt': historyExpiresAt?.toJson(),
@@ -181,6 +200,10 @@ abstract class ChatModel
       'map': map.toJsonForProtocol(),
       'state': state.toJsonForProtocol(),
       'threads': threads.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (answeredThreads != null)
+        'answeredThreads': answeredThreads?.toJson(
+          valueToJson: (v) => v.toJsonForProtocol(),
+        ),
       if (screenText != null) 'screenText': screenText,
       if (historyExpiresAt != null)
         'historyExpiresAt': historyExpiresAt?.toJson(),
@@ -206,6 +229,7 @@ class _ChatModelImpl extends ChatModel {
     required _irtejz9b.ChatMap map,
     required _iq53ikod.ChatState state,
     required List<_iz89nmit.ChatThread> threads,
+    List<_i7v2in22.AnsweredThread>? answeredThreads,
     String? screenText,
     DateTime? historyExpiresAt,
     bool? caughtUp,
@@ -218,6 +242,7 @@ class _ChatModelImpl extends ChatModel {
          map: map,
          state: state,
          threads: threads,
+         answeredThreads: answeredThreads,
          screenText: screenText,
          historyExpiresAt: historyExpiresAt,
          caughtUp: caughtUp,
@@ -236,6 +261,8 @@ class _ChatModelImpl extends ChatModel {
     _irtejz9b.ChatMap? map,
     _iq53ikod.ChatState? state,
     List<_iz89nmit.ChatThread>? threads,
+    List<_i7v2in22.AnsweredThread>? answeredThreads =
+        const _is.$UndefinedList<_i7v2in22.AnsweredThread>(),
     Object? screenText = _Undefined,
     DateTime? historyExpiresAt = const _is.$UndefinedDateTime(),
     Object? caughtUp = _Undefined,
@@ -250,6 +277,9 @@ class _ChatModelImpl extends ChatModel {
       map: map ?? this.map.copyWith(),
       state: state ?? this.state.copyWith(),
       threads: threads ?? this.threads.map((e0) => e0.copyWith()).toList(),
+      answeredThreads: answeredThreads is _is.UndefinedSentinel
+          ? this.answeredThreads?.map((e0) => e0.copyWith()).toList()
+          : answeredThreads,
       screenText: screenText is String? ? screenText : this.screenText,
       historyExpiresAt: historyExpiresAt is _is.UndefinedSentinel
           ? this.historyExpiresAt

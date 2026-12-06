@@ -157,6 +157,8 @@ import 'chats/pick_phase.dart' as _i1pnxl6t;
 import 'chats/staged_message.dart' as _iqgrgmcy;
 import 'chats/taken_role.dart' as _igyhimbz;
 import 'chats/transcript_mark.dart' as _ihldb9t7;
+import 'decisions/answered_thread.dart' as _i2wdaqwy;
+import 'decisions/answered_thread_kind.dart' as _ifofaywz;
 import 'decisions/check_answer.dart' as _ijr8bnqw;
 import 'decisions/decision.dart' as _ismbzuvx;
 import 'decisions/decision_block.dart' as _idadqy53;
@@ -465,6 +467,8 @@ export 'chats/pick_phase.dart';
 export 'chats/staged_message.dart';
 export 'chats/taken_role.dart';
 export 'chats/transcript_mark.dart';
+export 'decisions/answered_thread.dart';
+export 'decisions/answered_thread_kind.dart';
 export 'decisions/check_answer.dart';
 export 'decisions/decision.dart';
 export 'decisions/decision_block.dart';
@@ -787,6 +791,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iqgrgmcy.StagedMessage>,
           _is.getType<_igyhimbz.TakenRole>,
           _is.getType<_ihldb9t7.TranscriptMark>,
+          _is.getType<_i2wdaqwy.AnsweredThread>,
+          _is.getType<_ifofaywz.AnsweredThreadKind>,
           _is.getType<_ijr8bnqw.CheckAnswer>,
           _is.getType<_ismbzuvx.Decision>,
           _is.getType<_idadqy53.DecisionBlock>,
@@ -1095,6 +1101,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iqgrgmcy.StagedMessage?>,
           _is.getType<_igyhimbz.TakenRole?>,
           _is.getType<_ihldb9t7.TranscriptMark?>,
+          _is.getType<_i2wdaqwy.AnsweredThread?>,
+          _is.getType<_ifofaywz.AnsweredThreadKind?>,
           _is.getType<_ijr8bnqw.CheckAnswer?>,
           _is.getType<_ismbzuvx.Decision?>,
           _is.getType<_idadqy53.DecisionBlock?>,
@@ -1332,6 +1340,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_id8excqf.ChatListRow>?>,
           _is.getType<List<_i6x84fa7.TeamMember>>,
           _is.getType<List<_i6x84fa7.TeamMember>?>,
+          _is.getType<List<_i2wdaqwy.AnsweredThread>>,
+          _is.getType<List<_i2wdaqwy.AnsweredThread>?>,
           _is.getType<List<_ihldb9t7.TranscriptMark>>,
           _is.getType<List<_iir6lv4h.DecisionEntry>>,
           _is.getType<List<_i2qdaurv.ChatDecision>>,
@@ -1560,6 +1570,8 @@ class Protocol extends _is.DatabaseSerializationManager
           'StagedMessage',
           'TakenRole',
           'TranscriptMark',
+          'AnsweredThread',
+          'AnsweredThreadKind',
           'CheckAnswer',
           'Decision',
           'DecisionBlock',
@@ -6747,6 +6759,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ihldb9t7.TranscriptMark) {
       return _ihldb9t7.TranscriptMark.fromJson(data) as T;
     }
+    if (t == _i2wdaqwy.AnsweredThread) {
+      return _i2wdaqwy.AnsweredThread.fromJson(data) as T;
+    }
+    if (t == _ifofaywz.AnsweredThreadKind) {
+      return _ifofaywz.AnsweredThreadKind.fromJson(data) as T;
+    }
     if (t == _ijr8bnqw.CheckAnswer) {
       return _ijr8bnqw.CheckAnswer.fromJson(data) as T;
     }
@@ -7710,6 +7728,14 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null ? _ihldb9t7.TranscriptMark.fromJson(data) : null)
           as T;
     }
+    if (t == _is.getType<_i2wdaqwy.AnsweredThread?>()) {
+      return (data != null ? _i2wdaqwy.AnsweredThread.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ifofaywz.AnsweredThreadKind?>()) {
+      return (data != null ? _ifofaywz.AnsweredThreadKind.fromJson(data) : null)
+          as T;
+    }
     if (t == _is.getType<_ijr8bnqw.CheckAnswer?>()) {
       return (data != null ? _ijr8bnqw.CheckAnswer.fromJson(data) : null) as T;
     }
@@ -8632,6 +8658,20 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == List<_i2wdaqwy.AnsweredThread>) {
+      return (data as List)
+              .map((e) => deserialize<_i2wdaqwy.AnsweredThread>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_i2wdaqwy.AnsweredThread>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i2wdaqwy.AnsweredThread>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_ihldb9t7.TranscriptMark>) {
       return (data as List)
               .map((e) => deserialize<_ihldb9t7.TranscriptMark>(e))
@@ -9546,6 +9586,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _iqgrgmcy.StagedMessage => 'StagedMessage',
       _igyhimbz.TakenRole => 'TakenRole',
       _ihldb9t7.TranscriptMark => 'TranscriptMark',
+      _i2wdaqwy.AnsweredThread => 'AnsweredThread',
+      _ifofaywz.AnsweredThreadKind => 'AnsweredThreadKind',
       _ijr8bnqw.CheckAnswer => 'CheckAnswer',
       _ismbzuvx.Decision => 'Decision',
       _idadqy53.DecisionBlock => 'DecisionBlock',
@@ -9971,6 +10013,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'TakenRole';
       case _ihldb9t7.TranscriptMark():
         return 'TranscriptMark';
+      case _i2wdaqwy.AnsweredThread():
+        return 'AnsweredThread';
+      case _ifofaywz.AnsweredThreadKind():
+        return 'AnsweredThreadKind';
       case _ijr8bnqw.CheckAnswer():
         return 'CheckAnswer';
       case _ismbzuvx.Decision():
@@ -10703,6 +10749,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'TranscriptMark') {
       return deserialize<_ihldb9t7.TranscriptMark>(data['data']);
+    }
+    if (dataClassName == 'AnsweredThread') {
+      return deserialize<_i2wdaqwy.AnsweredThread>(data['data']);
+    }
+    if (dataClassName == 'AnsweredThreadKind') {
+      return deserialize<_ifofaywz.AnsweredThreadKind>(data['data']);
     }
     if (dataClassName == 'CheckAnswer') {
       return deserialize<_ijr8bnqw.CheckAnswer>(data['data']);

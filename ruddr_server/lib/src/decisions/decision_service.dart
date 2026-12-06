@@ -52,6 +52,7 @@ import '../keyed_reads.dart';
 import '../serial.dart';
 import '../timing/call_timing.dart';
 
+part 'answers.dart';
 part 'pages.dart';
 part 'pull_github.dart';
 part 'reviews.dart';
@@ -287,6 +288,10 @@ final class DecisionService {
   /// page's.
   late final reviews = ReviewService._(this);
 
+  /// The threads where each chat's agent answered words of yours, and you
+  /// haven't read its answer (S356).
+  late final _answers = _Answers(this);
+
   /// The latest of your notes and answers in each decision's thread, by its
   /// row's id: as 3 for n3.
   final _lastNoted = <int, int>{};
@@ -386,6 +391,7 @@ final class DecisionService {
         ]);
       for (final row in rows) {
         final thread = await _threadOf(row);
+        _answers.decisionRead(row.id!, thread);
         _rows[row.id!] = await _summed(
           await _withdrawnRecovered(
             await _sentRecovered(row, thread),
@@ -413,6 +419,8 @@ final class DecisionService {
       });
       _isRead = true;
       if (!_read.isCompleted) _read.complete();
+      // Each chat's threads where its agent answered you (S356).
+      _answers.moved();
       // Each review its chat holds follows its head again, which may have
       // moved meanwhile (S115).
       reviews._start();
@@ -443,6 +451,7 @@ final class DecisionService {
     await _chatLines.close();
     await _typingEnded.close();
     await _serverAnswers.close();
+    await _answers.close();
   }
 
   /// Opens a decision in [topic] of the caller's project, its version 1
@@ -1987,6 +1996,22 @@ final class DecisionService {
     });
   }
 
+  /// The threads where chat [chatId]'s agent answered words of yours, and
+  /// you haven't read its answer (S356; threads.md, *A reply to your note
+  /// says where it is*), the newest answer first: each note's on a page or
+  /// a review the chat holds, undropped, whose thread's latest words of its
+  /// agent's came after a note or a write of yours there, and which you
+  /// haven't read (pages.read); and each decision its agent replied in,
+  /// to your note or answer, that you haven't seen since
+  /// ([Decision.replyUnseen]; decisions.seen). None before the rows kept
+  /// were read.
+  List<AnsweredThread> answeredIn(int chatId) => _answers.of(chatId);
+
+  /// Each chat whose threads where its agent answered you ([answeredIn])
+  /// moved, by id, as they move (S356): its decisions' and pages' rows and
+  /// threads, and as the rows kept are read, each chat with one.
+  Stream<int> get answeredMoved => _answers.moves;
+
   /// Each decision whose [standing] may have moved, by id, as it moves
   /// (S154): its row told again, a new entry of its thread, its captures
   /// and its commits.
@@ -2885,7 +2910,8 @@ final class DecisionService {
     return _kept(summed);
   }
 
-  /// Keeps [summed], and tells the watchers of it.
+  /// Keeps [summed], and tells the watchers of it; its chat's threads
+  /// where its agent answered you are worked out again (S356).
   Future<Decision> _kept(Decision summed) async {
     _rows[summed.id!] = summed;
     if (!_changes.isClosed) {
@@ -2893,6 +2919,7 @@ final class DecisionService {
         DecisionEvent(kind: DecisionEventKind.changed, decision: summed),
       );
     }
+    _answers.moved();
     await _followMains();
     return summed;
   }
@@ -3124,6 +3151,12 @@ final class DecisionService {
       row,
       DecisionViewEvent(kind: DecisionViewEventKind.entry, entry: added),
     );
+    // Its agent's reply answers you there until you've seen it (S356).
+    if (added.kind == DecisionEntryKind.reply) {
+      _answers
+        ..replied(row.id!, added)
+        ..moved();
+    }
     // A note or an answer that waits comes into the chat only once it's
     // sent (S81, S136).
     final waits =

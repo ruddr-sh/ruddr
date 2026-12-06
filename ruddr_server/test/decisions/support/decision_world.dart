@@ -275,6 +275,9 @@ final class DecisionWorld {
     // A project's kept list sends its pages beside its artifacts, as `run`
     // wires it (S173).
     chats.list.artifacts.pages = decisions.projectPages;
+    // Each row names the threads where its agent answered you, as `run`
+    // wires it (S356).
+    chats.list.followAnswers(decisions);
     await decisions.start();
     addTearDown(decisions.close);
     return decisions;

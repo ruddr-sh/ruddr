@@ -25,6 +25,10 @@ fields:
   ### Its threads, in the order they were started (threads.watch's
   ### snapshot).
   threads: List<ChatThread>
+  ### The threads where its agent answered words of yours, and you haven't
+  ### read its answer (S356), as its row has them (ChatListRow): the bar
+  ### over its box names each. Null from a server before it.
+  answeredThreads: List<AnsweredThread>?
   ### What its agent's screen shows while it blocks on what no card
   ### answers, or on Claude's own dialog; null otherwise.
   screenText: String?

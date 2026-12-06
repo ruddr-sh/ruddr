@@ -128,6 +128,7 @@ final class PageService {
             );
       _rows[row.id!] = kept;
       _lastYours[row.id!] = _lastYoursIn(thread);
+      _decisions._answers.pageRead(kept, thread);
     }
     // Summed once every row is held: whether a review waits on you reads
     // which of its chat's reviews Work lists (A188).
@@ -2325,6 +2326,40 @@ final class PageService {
     ];
   }
 
+  /// The notes of [row]'s [thread] whose agent answered words of yours
+  /// there, and you haven't read that answer (S356; threads.md, *A reply to
+  /// your note says where it is*): of those with a reply you haven't read
+  /// ([_unreadIn]), each with a note or a write of yours before its
+  /// agent's latest words there ([_lastReplyIn]), those you deleted and
+  /// those that give it nothing ([_givesNothing]) aside; in the thread's
+  /// order, each with when those words came and the path its note keeps.
+  static List<_Answer> _answeredIn(
+    List<Map<String, Object?>> thread,
+    Page row,
+  ) {
+    final paths = {
+      for (final entry in thread)
+        if (entry case {'kind': 'note' || 'agentNote', 'id': final String id})
+          id: entry['path'] as String?,
+    };
+    return [
+      for (final note in _unreadIn(thread, row))
+        if ((
+              _lastReplyIn(thread, note),
+              ReviewService._answeredAt(thread, note),
+            )
+            case (final last, final at?)
+            when _lastYoursOn(
+                  thread,
+                  note,
+                  counts: (entry) =>
+                      _numberOf(entry['id']) < last && !_givesNothing(entry),
+                ) >
+                0)
+          (note: note, at: at, path: paths[note]),
+    ];
+  }
+
   /// The number of the latest reply in [note]'s thread, as 5 for n5, its
   /// agent's draft for GitHub one too (S258), and its own note that starts
   /// it (S333); 0 for none.
@@ -2793,6 +2828,11 @@ final class PageService {
         if (!waits) _decisions._noteCame(row.chatId);
       }
     }
+    // Whether its agent answered you in a note's thread, read again as it
+    // stands now (S356).
+    _decisions._answers
+      ..pageRead(_rows[row.id] ?? row, await _threadOf(row))
+      ..moved();
     // A review's groups and notes changed since read its thread (S115).
     if (row.kind == PageKind.review) {
       _decisions._inOrder.tell(
@@ -2857,13 +2897,15 @@ final class PageService {
   );
 
   /// Keeps [row] with its latest version's title ([_summed]), and tells
-  /// the watchers of it.
+  /// the watchers of it, and the chats whose threads where its agent
+  /// answered you it moved (S356): its title, its chat or its drop.
   Future<Page> _told(Page row) async {
     final summed = await _summed(row);
     _rows[summed.id!] = summed;
     if (!_changes.isClosed) {
       _changes.add(PageEvent(kind: PageEventKind.changed, page: summed));
     }
+    _decisions._answers.moved();
     return summed;
   }
 

@@ -61,6 +61,10 @@ fields:
   stateChange: StateEvent?
   ### threads: the chat's threads whole, as one changes or comes.
   threads: List<ChatThread>?
+  ### answered: the threads where the chat's agent answered words of
+  ### yours, and you haven't read its answer, whole, as they change (S356;
+  ### ChatModel.answeredThreads).
+  answeredThreads: List<AnsweredThread>?
   ### screen: what its agent's screen shows as it blocks on what no card
   ### answers, or on Claude's own dialog; null once neither holds.
   screenText: String?

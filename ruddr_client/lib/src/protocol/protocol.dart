@@ -147,6 +147,8 @@ import 'chats/model/chat_view.dart' as _iaxv24bf;
 import 'chats/pick_phase.dart' as _i1pnxl6t;
 import 'chats/staged_message.dart' as _iqgrgmcy;
 import 'chats/taken_role.dart' as _igyhimbz;
+import 'decisions/answered_thread.dart' as _i2wdaqwy;
+import 'decisions/answered_thread_kind.dart' as _ifofaywz;
 import 'decisions/check_answer.dart' as _ijr8bnqw;
 import 'decisions/decision.dart' as _ismbzuvx;
 import 'decisions/decision_block.dart' as _idadqy53;
@@ -428,6 +430,8 @@ export 'chats/model/chat_view.dart';
 export 'chats/pick_phase.dart';
 export 'chats/staged_message.dart';
 export 'chats/taken_role.dart';
+export 'decisions/answered_thread.dart';
+export 'decisions/answered_thread_kind.dart';
 export 'decisions/check_answer.dart';
 export 'decisions/decision.dart';
 export 'decisions/decision_block.dart';
@@ -724,6 +728,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i1pnxl6t.PickPhase>,
           _isc.getType<_iqgrgmcy.StagedMessage>,
           _isc.getType<_igyhimbz.TakenRole>,
+          _isc.getType<_i2wdaqwy.AnsweredThread>,
+          _isc.getType<_ifofaywz.AnsweredThreadKind>,
           _isc.getType<_ijr8bnqw.CheckAnswer>,
           _isc.getType<_ismbzuvx.Decision>,
           _isc.getType<_idadqy53.DecisionBlock>,
@@ -1005,6 +1011,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i1pnxl6t.PickPhase?>,
           _isc.getType<_iqgrgmcy.StagedMessage?>,
           _isc.getType<_igyhimbz.TakenRole?>,
+          _isc.getType<_i2wdaqwy.AnsweredThread?>,
+          _isc.getType<_ifofaywz.AnsweredThreadKind?>,
           _isc.getType<_ijr8bnqw.CheckAnswer?>,
           _isc.getType<_ismbzuvx.Decision?>,
           _isc.getType<_idadqy53.DecisionBlock?>,
@@ -1217,6 +1225,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_id8excqf.ChatListRow>?>,
           _isc.getType<List<_i6x84fa7.TeamMember>>,
           _isc.getType<List<_i6x84fa7.TeamMember>?>,
+          _isc.getType<List<_i2wdaqwy.AnsweredThread>>,
+          _isc.getType<List<_i2wdaqwy.AnsweredThread>?>,
           _isc.getType<List<_iir6lv4h.DecisionEntry>>,
           _isc.getType<List<_i2qdaurv.ChatDecision>>,
           _isc.getType<List<_itdwluik.ChatPageState>>,
@@ -1434,6 +1444,8 @@ class Protocol extends _isc.SerializationManager
           'PickPhase',
           'StagedMessage',
           'TakenRole',
+          'AnsweredThread',
+          'AnsweredThreadKind',
           'CheckAnswer',
           'Decision',
           'DecisionBlock',
@@ -1931,6 +1943,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _igyhimbz.TakenRole) {
       return _igyhimbz.TakenRole.fromJson(data) as T;
+    }
+    if (t == _i2wdaqwy.AnsweredThread) {
+      return _i2wdaqwy.AnsweredThread.fromJson(data) as T;
+    }
+    if (t == _ifofaywz.AnsweredThreadKind) {
+      return _ifofaywz.AnsweredThreadKind.fromJson(data) as T;
     }
     if (t == _ijr8bnqw.CheckAnswer) {
       return _ijr8bnqw.CheckAnswer.fromJson(data) as T;
@@ -2810,6 +2828,14 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_igyhimbz.TakenRole?>()) {
       return (data != null ? _igyhimbz.TakenRole.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_i2wdaqwy.AnsweredThread?>()) {
+      return (data != null ? _i2wdaqwy.AnsweredThread.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_ifofaywz.AnsweredThreadKind?>()) {
+      return (data != null ? _ifofaywz.AnsweredThreadKind.fromJson(data) : null)
+          as T;
+    }
     if (t == _isc.getType<_ijr8bnqw.CheckAnswer?>()) {
       return (data != null ? _ijr8bnqw.CheckAnswer.fromJson(data) : null) as T;
     }
@@ -3624,6 +3650,20 @@ class Protocol extends _isc.SerializationManager
       return (data != null
               ? (data as List)
                     .map((e) => deserialize<_i6x84fa7.TeamMember>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_i2wdaqwy.AnsweredThread>) {
+      return (data as List)
+              .map((e) => deserialize<_i2wdaqwy.AnsweredThread>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_i2wdaqwy.AnsweredThread>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_i2wdaqwy.AnsweredThread>(e))
                     .toList()
               : null)
           as T;
@@ -4499,6 +4539,8 @@ class Protocol extends _isc.SerializationManager
       _i1pnxl6t.PickPhase => 'PickPhase',
       _iqgrgmcy.StagedMessage => 'StagedMessage',
       _igyhimbz.TakenRole => 'TakenRole',
+      _i2wdaqwy.AnsweredThread => 'AnsweredThread',
+      _ifofaywz.AnsweredThreadKind => 'AnsweredThreadKind',
       _ijr8bnqw.CheckAnswer => 'CheckAnswer',
       _ismbzuvx.Decision => 'Decision',
       _idadqy53.DecisionBlock => 'DecisionBlock',
@@ -4889,6 +4931,10 @@ class Protocol extends _isc.SerializationManager
         return 'StagedMessage';
       case _igyhimbz.TakenRole():
         return 'TakenRole';
+      case _i2wdaqwy.AnsweredThread():
+        return 'AnsweredThread';
+      case _ifofaywz.AnsweredThreadKind():
+        return 'AnsweredThreadKind';
       case _ijr8bnqw.CheckAnswer():
         return 'CheckAnswer';
       case _ismbzuvx.Decision():
@@ -5555,6 +5601,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'TakenRole') {
       return deserialize<_igyhimbz.TakenRole>(data['data']);
+    }
+    if (dataClassName == 'AnsweredThread') {
+      return deserialize<_i2wdaqwy.AnsweredThread>(data['data']);
+    }
+    if (dataClassName == 'AnsweredThreadKind') {
+      return deserialize<_ifofaywz.AnsweredThreadKind>(data['data']);
     }
     if (dataClassName == 'CheckAnswer') {
       return deserialize<_ijr8bnqw.CheckAnswer>(data['data']);

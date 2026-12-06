@@ -177,7 +177,19 @@ final class ChatModels {
           ),
         )
         ..add(decisions.moved.listen(_onDecision))
-        ..add(decisions.pages.moved.listen(_onPage));
+        ..add(decisions.pages.moved.listen(_onPage))
+        // The threads where its agent answered you (S356).
+        ..add(
+          decisions.answeredMoved.listen((chatId) {
+            if (!_wanted(chatId)) return;
+            _part(
+              chatId,
+              _Kind.answered,
+              ++_seq,
+              decisions.answeredIn(chatId),
+            );
+          }),
+        );
     }
     if (threads case final threads?) {
       _subscriptions
@@ -496,6 +508,9 @@ final class ChatModels {
     told.seqs[_Kind.history] = expiry.seq;
     final draft = agents.draftOf(chatId);
     told.seqs[_Kind.draft] = ++_seq;
+    final answered =
+        this.decisions?.answeredIn(chatId) ?? const <AnsweredThread>[];
+    told.seqs[_Kind.answered] = ++_seq;
     return ChatModel(
       chatId: chatId,
       turn: turn.value.turn,
@@ -506,6 +521,7 @@ final class ChatModels {
       map: map.value.map,
       state: state.state,
       threads: threads.value,
+      answeredThreads: answered,
       screenText: screen.value,
       historyExpiresAt: expiry.value,
       caughtUp: list.caughtUp(chatId),
@@ -1298,6 +1314,11 @@ final class _Client {
             chatId: chatId,
             historyExpiresAt: value as DateTime?,
           ),
+          _Kind.answered => ChatModelEvent(
+            kind: ChatModelEventKind.answered,
+            chatId: chatId,
+            answeredThreads: value as List<AnsweredThread>?,
+          ),
           _Kind.turn || _Kind.map => throw StateError('told above'),
         });
       case _DecisionMoved(:final decisionId, :final seq, :final standing):
@@ -1546,8 +1567,8 @@ final class _Items extends _Fact {
 }
 
 /// What a chat's part reads now, the [seq]th read: its turn, with the
-/// number of the kept turn it is, its map, draft, state, threads, screen
-/// or history's date.
+/// number of the kept turn it is, its map, draft, state, threads, screen,
+/// history's date or the threads where its agent answered you (S356).
 final class _Part extends _Fact {
   const _Part(
     this.chatId,
@@ -1568,7 +1589,7 @@ final class _Part extends _Fact {
   final int? told;
 }
 
-enum _Kind { turn, map, draft, threads, screen, history }
+enum _Kind { turn, map, draft, threads, screen, history, answered }
 
 /// A change of a chat's state, as its stream tells it: a block with its
 /// newest line alone, one gone, the seen mark or a unit.

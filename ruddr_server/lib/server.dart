@@ -812,6 +812,9 @@ Future<Serverpod> run(List<String> args) async {
   pod.experimental.shutdownTasks.addTask('Chat rows', chatList.keepNow);
   // A project's kept list sends its pages beside its artifacts (S173).
   chatList.artifacts.pages = decisions.projectPages;
+  // Each row names the threads where its agent answered you (S356), as
+  // the decisions' start tells them, then as they move.
+  chatList.followAnswers(decisions);
   // Every chat but an archived one keeps its current turn (S151): as the
   // server starts, each one's and its map are built in the background, for
   // its model (S154).

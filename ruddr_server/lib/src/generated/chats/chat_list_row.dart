@@ -22,6 +22,7 @@ import '../chats/chat_step.dart' as _ig7xoirr;
 import '../chats/interruption.dart' as _ihnyul6m;
 import '../chats/pick_phase.dart' as _iv0m2jqd;
 import '../chats/taken_role.dart' as _ip9uheh9;
+import '../decisions/answered_thread.dart' as _iogibpsd;
 import '../team/team_member.dart' as _i293g6mk;
 import '../threads/chat_thread.dart' as _i9mwe651;
 
@@ -75,6 +76,7 @@ abstract class ChatListRow
     this.pick,
     this.takesRole,
     this.newsThread,
+    this.answeredThreads,
     this.comingIn,
     this.archivedAt,
     this.hasArtifacts,
@@ -136,6 +138,7 @@ abstract class ChatListRow
     _iqoq7scq.RunsOn? pick,
     _ip9uheh9.TakenRole? takesRole,
     _i9mwe651.ChatThread? newsThread,
+    List<_iogibpsd.AnsweredThread>? answeredThreads,
     _i9s76aw9.ComingIn? comingIn,
     DateTime? archivedAt,
     bool? hasArtifacts,
@@ -288,6 +291,11 @@ abstract class ChatListRow
           ? null
           : _i9eg9cwp.Protocol().deserialize<_i9mwe651.ChatThread>(
               jsonSerialization['newsThread'],
+            ),
+      answeredThreads: jsonSerialization['answeredThreads'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_iogibpsd.AnsweredThread>>(
+              jsonSerialization['answeredThreads'],
             ),
       comingIn: jsonSerialization['comingIn'] == null
           ? null
@@ -526,6 +534,14 @@ abstract class ChatListRow
   /// started; null for none.
   _i9mwe651.ChatThread? newsThread;
 
+  /// The threads where its agent answered words of yours, and you haven't
+  /// read its answer (S356; threads.md, A reply to your note says where it
+  /// is): a note's on its review or one of its pages, or a decision's, the
+  /// newest answer first, as [newsThread]'s kin. The row's line names the
+  /// newest until you read it. Empty for none; null from a server before
+  /// it.
+  List<_iogibpsd.AnsweredThread>? answeredThreads;
+
   /// How its session, brought in, is coming (S100; Chat.comingIn): it
   /// waits where it runs; null once it's in, and for every other chat.
   _i9s76aw9.ComingIn? comingIn;
@@ -666,6 +682,8 @@ abstract class ChatListRow
     _iqoq7scq.RunsOn? pick = const _UndefinedChatListRow$runsOn(),
     _ip9uheh9.TakenRole? takesRole = const _UndefinedChatListRow$takesRole(),
     _i9mwe651.ChatThread? newsThread = const _UndefinedChatListRow$newsThread(),
+    List<_iogibpsd.AnsweredThread>? answeredThreads =
+        const _is.$UndefinedList<_iogibpsd.AnsweredThread>(),
     _i9s76aw9.ComingIn? comingIn,
     DateTime? archivedAt = const _is.$UndefinedDateTime(),
     bool? hasArtifacts,
@@ -733,6 +751,10 @@ abstract class ChatListRow
       if (pick != null) 'pick': pick?.toJson(),
       if (takesRole != null) 'takesRole': takesRole?.toJson(),
       if (newsThread != null) 'newsThread': newsThread?.toJson(),
+      if (answeredThreads != null)
+        'answeredThreads': answeredThreads?.toJson(
+          valueToJson: (v) => v.toJson(),
+        ),
       if (comingIn != null) 'comingIn': comingIn?.toJson(),
       if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
       if (hasArtifacts != null) 'hasArtifacts': hasArtifacts,
@@ -801,6 +823,10 @@ abstract class ChatListRow
       if (pick != null) 'pick': pick?.toJsonForProtocol(),
       if (takesRole != null) 'takesRole': takesRole?.toJsonForProtocol(),
       if (newsThread != null) 'newsThread': newsThread?.toJsonForProtocol(),
+      if (answeredThreads != null)
+        'answeredThreads': answeredThreads?.toJson(
+          valueToJson: (v) => v.toJsonForProtocol(),
+        ),
       if (comingIn != null) 'comingIn': comingIn?.toJson(),
       if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
       if (hasArtifacts != null) 'hasArtifacts': hasArtifacts,
@@ -903,6 +929,7 @@ class _ChatListRowImpl extends ChatListRow {
     _iqoq7scq.RunsOn? pick,
     _ip9uheh9.TakenRole? takesRole,
     _i9mwe651.ChatThread? newsThread,
+    List<_iogibpsd.AnsweredThread>? answeredThreads,
     _i9s76aw9.ComingIn? comingIn,
     DateTime? archivedAt,
     bool? hasArtifacts,
@@ -962,6 +989,7 @@ class _ChatListRowImpl extends ChatListRow {
          pick: pick,
          takesRole: takesRole,
          newsThread: newsThread,
+         answeredThreads: answeredThreads,
          comingIn: comingIn,
          archivedAt: archivedAt,
          hasArtifacts: hasArtifacts,
@@ -1028,6 +1056,8 @@ class _ChatListRowImpl extends ChatListRow {
     _iqoq7scq.RunsOn? pick = const _UndefinedChatListRow$runsOn(),
     _ip9uheh9.TakenRole? takesRole = const _UndefinedChatListRow$takesRole(),
     _i9mwe651.ChatThread? newsThread = const _UndefinedChatListRow$newsThread(),
+    List<_iogibpsd.AnsweredThread>? answeredThreads =
+        const _is.$UndefinedList<_iogibpsd.AnsweredThread>(),
     Object? comingIn = _Undefined,
     DateTime? archivedAt = const _is.$UndefinedDateTime(),
     Object? hasArtifacts = _Undefined,
@@ -1127,6 +1157,9 @@ class _ChatListRowImpl extends ChatListRow {
       newsThread: newsThread is _is.UndefinedSentinel
           ? this.newsThread?.copyWith()
           : newsThread,
+      answeredThreads: answeredThreads is _is.UndefinedSentinel
+          ? this.answeredThreads?.map((e0) => e0.copyWith()).toList()
+          : answeredThreads,
       comingIn: comingIn is _i9s76aw9.ComingIn? ? comingIn : this.comingIn,
       archivedAt: archivedAt is _is.UndefinedSentinel
           ? this.archivedAt
