@@ -44,18 +44,21 @@ Future<AgentView> fleetShows(
   }
 }
 
-/// Sets [address]'s status to [state], as hc tells it on [terminals], and
-/// waits until [agents]'s fleet shows it, as [fleetShows] does. Returns the
-/// view that showed it.
+/// Sets [address]'s status to [state], as hc tells it on [terminals], with
+/// its words [msg] when given, and waits until [agents]'s fleet shows it,
+/// as [fleetShows] does. Returns the view that showed it.
 Future<AgentView> statusShown(
   AgentService agents,
   FakeTerminals terminals,
   String address,
-  String state,
-) => fleetShows(
+  String state, {
+  String? msg,
+}) => fleetShows(
   agents,
   address,
-  (view) => view.status?.state.name == state,
-  report: () => terminals.status(address, state),
+  (view) =>
+      view.status?.state.name == state &&
+      (msg == null || view.status?.message == msg),
+  report: () => terminals.status(address, state, msg: msg),
   what: 'the fleet to show $address $state',
 );

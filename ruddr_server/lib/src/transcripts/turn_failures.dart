@@ -11,6 +11,7 @@ final class TurnFailure {
   const TurnFailure({
     required this.at,
     this.cause,
+    this.since,
     this.resetsAt,
     this.window,
     this.line,
@@ -19,6 +20,12 @@ final class TurnFailure {
 
   final InterruptionCause? cause;
   final DateTime at;
+
+  /// When its turn first failed, for an agent that tries in its turn
+  /// itself before it stops, as Antigravity (S359): its first try's line,
+  /// from which its run's line stands for each of its tries, none of them
+  /// Ruddr's; its next try still counts from [at]. Null for [at].
+  final DateTime? since;
   final DateTime? resetsAt;
 
   /// A usage limit's window, as the agent's own line labels it (S219): its
@@ -39,9 +46,23 @@ final class TurnFailure {
   TurnFailure toldBy(String id, {String? words}) => TurnFailure(
     at: at,
     cause: cause,
+    since: since,
     resetsAt: resetsAt,
     window: window,
     line: id,
     words: words ?? this.words,
   );
 }
+
+/// What hc's `error` rest tells of a turn that failed, for an agent whose
+/// transcript writes no end of such a turn (S359; AgentProgram.stopAtError):
+/// when hc said it, [at]; hc's words then, [words], and its last words
+/// while that turn worked, [worked], null for none; and the lines of its
+/// own failures the turn drew since it began, in order, [tries], each
+/// marked with the cause its adapter read ([ChatItem.failureCause]).
+typedef ErrorRest = ({
+  DateTime at,
+  String? words,
+  String? worked,
+  List<ChatItem> tries,
+});

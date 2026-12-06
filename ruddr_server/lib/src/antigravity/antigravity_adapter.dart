@@ -5,6 +5,7 @@ import '../transcripts/entry.dart';
 import '../transcripts/launch_reads.dart' show VersionNamed;
 import '../transcripts/state_calls.dart';
 import '../transcripts/team_calls.dart';
+import 'antigravity_stops.dart';
 
 /// Antigravity's transcript (S259; SPEC §9.4), the steps its CLI writes for
 /// a conversation, `brain/<id>/.system_generated/logs/transcript_full.jsonl`,
@@ -31,6 +32,12 @@ import '../transcripts/team_calls.dart';
 ///   end: the next turn's end ends it in a page, and agy's rest on the
 ///   chat's row ([AgentProgram.transcriptEndsEveryCall]).
 /// - `CHECKPOINT` is a compaction, which marks no trigger.
+/// - `ERROR_MESSAGE` is one of its own tries that failed, in its turn
+///   (S359; [antigravityCauseOf]): agy's words of it, a notice of its own,
+///   never its words to you, marked with the cause they tell, so a lost
+///   connection's or capacity's line stands for each (S244). It ends no
+///   turn, nor is it a failure each: agy tries again itself, and hc's
+///   error ends its turn ([antigravityStopAt]).
 ///
 /// Its `SYSTEM_MESSAGE` steps, what agy tells its model, draw nothing; nor
 /// does its `thinking`, as no reader takes a step's items after its words.
@@ -94,6 +101,17 @@ final class AntigravityAdapter implements TranscriptAdapter {
       'CHECKPOINT' => ItemEntry(
         chatItem(id: id, kind: ChatItemKind.compaction, at: at),
       ),
+      'ERROR_MESSAGE' => switch (stringOf(json['error'])) {
+        final error? when error.trim().isNotEmpty => ItemEntry(
+          chatItem(
+            id: id,
+            kind: ChatItemKind.notice,
+            at: at,
+            text: error,
+          ).copyWith(failureCause: antigravityCauseOf(error)),
+        ),
+        _ => const Skipped(),
+      },
       _ => const Skipped(),
     };
   }

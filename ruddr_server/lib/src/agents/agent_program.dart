@@ -11,6 +11,7 @@ import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
 import '../transcripts/session_titles.dart';
 import '../transcripts/transcript_mirror.dart';
+import '../transcripts/turn_failures.dart';
 import 'left_out.dart';
 import 'limit_questions.dart';
 import 'outside_sessions.dart';
@@ -333,6 +334,17 @@ abstract base class AgentProgram {
   /// Its own app's place as FoundAgent.place says it, from before `where`
   /// named it for any agent (S180): Codex's codexDesktop.
   FoundPlace get appPlace => FoundPlace.desktop;
+
+  /// Why its turn stopped, for an agent whose transcript writes no end of a
+  /// turn that failed (S359; agents.md, Auto resume; other-agents.md, How
+  /// it stops), as Antigravity's and Grok's: each tries again in its turn
+  /// itself, then hc says `error`, in its words, and that rest ends the
+  /// turn. Read from [rest], hc's words and the lines of its own failures
+  /// the turn drew, by its own words alone; a failure of no cause, one
+  /// Ruddr doesn't resume, waits for you. Null for an agent whose
+  /// transcript tells its turn's failure itself, as Claude's and Codex's
+  /// do: hc's error waits for that line (ChatList).
+  TurnFailure? stopAtError(ErrorRest rest) => null;
 
   // 5. Its asks, and whether its limit asks a question.
 

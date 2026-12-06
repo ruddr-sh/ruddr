@@ -39,8 +39,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are sixty-seven of them.', () {
-      expect(fixtures.length, 67);
+        'then there are sixty-eight of them.', () {
+      expect(fixtures.length, 68);
     });
 
     test(
@@ -235,9 +235,10 @@ void main() {
           'payload.item.arguments.*',
           'payload.item.changes{}.type',
         };
-        // Antigravity's steps (S259): its words, its calls and what its
-        // request read; none of a call's result, which is what a command
-        // printed, nor a compaction's summary.
+        // Antigravity's steps (S259): its words, its calls, what its
+        // request read, and its own failed tries' words (S359); none of a
+        // call's result, which is what a command printed, nor a
+        // compaction's summary.
         const antigravity = {
           'step_index',
           'source',
@@ -251,6 +252,7 @@ void main() {
           'tool_calls[].name',
           'tool_calls[].args.*',
           'content',
+          'error',
         };
         // Grok's (S317): its reader's lines, from its store, what draws
         // them, its words, its calls and its title, none of a call's

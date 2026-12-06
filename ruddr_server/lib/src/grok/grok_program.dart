@@ -13,6 +13,7 @@ import '../transcripts/adapter.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
 import '../transcripts/transcript_mirror.dart';
+import '../transcripts/turn_failures.dart';
 import 'grok_adapter.dart';
 import 'grok_dialog.dart';
 import 'grok_mirror.dart';
@@ -21,6 +22,7 @@ import 'grok_reads.dart';
 import 'grok_sessions.dart';
 import 'grok_shortcuts.dart';
 import 'grok_slash_commands.dart';
+import 'grok_stops.dart';
 import 'grok_usage.dart';
 
 /// Grok behind the agents' contract (S317; other-agents.md, What each agent
@@ -225,6 +227,11 @@ final class GrokProgram extends AgentProgram {
     int? userId,
     void Function(String message)? log,
   }) => null;
+
+  /// A turn that failed ends at hc's error, in its words (S359;
+  /// [grokStopAt]).
+  @override
+  TurnFailure? stopAtError(ErrorRest rest) => grokStopAt(rest);
 
   // 5. Its asks, and whether its limit asks a question.
 

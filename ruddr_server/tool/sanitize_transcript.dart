@@ -214,7 +214,8 @@ const codexRunsOn = {
 };
 
 /// The fields the Antigravity adapter reads to draw a step (S259;
-/// AntigravityAdapter): its words, its calls and what its request read.
+/// AntigravityAdapter): its words, its calls, what its request read, and
+/// its own failed tries' words (S359).
 const antigravityDrawn = {
   'step_index',
   'source',
@@ -228,6 +229,7 @@ const antigravityDrawn = {
   'tool_calls[].name',
   'tool_calls[].args.*',
   'content',
+  'error',
 };
 
 /// The fields the Antigravity adapter reads of a step it draws nothing

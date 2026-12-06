@@ -166,6 +166,11 @@ final class ChatList {
   /// shows open (S244; [_readToError]), by the error it waits with.
   final _toTurnEnd = <int, (String, int)>{};
 
+  /// The lines of its agent's own failures each chat's turn drew since it
+  /// began, in order, as its adapter marks them ([ChatItem.failureCause]),
+  /// which its program reads at hc's error (S359; [_stopAtError]).
+  final _tries = <int, List<ChatItem>>{};
+
   /// The coordinators whose pause was asked while their team's starts
   /// close, before their records take it ([pauseAsked]).
   final _pausesAsked = <int>{};
@@ -1071,7 +1076,21 @@ final class ChatList {
           _tailEvents.add((chatId: chatId, event: told));
         }
       }
-      if (_lastTurn[chatId] case TailTurnFailed(
+      // An agent whose transcript writes no end of a turn that failed:
+      // each error of hc's ends its turn, its program reading why (S359),
+      // whatever its tail told before, as a try of Ruddr's that fails
+      // again writes nothing either. Told as its tail tells a failure,
+      // unless its interruption took that same failure already, as a
+      // restart reads it again.
+      if (_stopAtError(chatId, live) case final stop?) {
+        final held = agents.recordOf(chatId)?.interruption?.lastAt;
+        if (held != null && held.isAtSameMomentAs(stop.at)) {
+          _lastTurn[chatId] = TailTurnFailed(stop);
+        } else {
+          _onTail(chatId, TailTurnFailed(stop));
+        }
+        if (stop.cause != null) return;
+      } else if (_lastTurn[chatId] case TailTurnFailed(
         :final failure,
       ) when failure.cause != null) {
         return;
@@ -1083,6 +1102,25 @@ final class ChatList {
       }
       agents.errorRead(chatId);
     }());
+  }
+
+  /// Why chat [chatId]'s turn stopped at hc's error on [live], its live
+  /// terminal, as its agent's program reads it (S359;
+  /// AgentProgram.stopAtError): from hc's words at it, while it still says
+  /// so, its words while that turn worked, and the lines of its own
+  /// failures its turn drew. Null for an agent whose transcript tells its
+  /// turn's failure itself.
+  TurnFailure? _stopAtError(int chatId, m.TerminalRec live) {
+    final at = live.errorAt;
+    final kind = agents.chat(chatId)?.agentKind;
+    if (at == null || kind == null) return null;
+    final status = agents.gateway.terminals[live.address]?.status;
+    return programOf(kind)?.stopAtError((
+      at: at,
+      words: status?.state == 'error' ? status?.msg : null,
+      worked: agents.workedWordsOf(live.address),
+      tries: _tries[chatId] ?? const [],
+    ));
   }
 
   /// The failure chat [chatId]'s newest turn ended on, as its transcripts
@@ -1310,6 +1348,8 @@ final class ChatList {
       if (!failedEnd || _lastTurn[chatId] is! TailTurnFailed) {
         _lastTurn[chatId] = event;
       }
+      // Its turn's tries are that turn's alone (S359).
+      _tries.remove(chatId);
       // How its session's transcript ends, as its read would tell, kept
       // with its row's read (S301).
       final session = agents.chat(chatId)?.sessionId;
@@ -1353,6 +1393,11 @@ final class ChatList {
         // What the server held for the agent goes once its transcript
         // holds it (§21).
         agents.transcriptHolds(chatId, items);
+        for (final item in items) {
+          if (item.failureCause != null) {
+            (_tries[chatId] ??= []).add(item);
+          }
+        }
         // What Up pulled back from Claude's queue brings no line (L103).
         if (pulledIds.isNotEmpty) agents.queueLeft(chatId, ids: pulledIds);
         var next = row;
@@ -2254,6 +2299,7 @@ final class ChatList {
       _marks.remove(chatId);
       _atRest.remove(chatId);
       _failedAt.remove(chatId);
+      _tries.remove(chatId);
       _sinceOf.remove(chatId);
       _kept.remove(chatId);
       _keeping.remove(chatId)?.cancel();

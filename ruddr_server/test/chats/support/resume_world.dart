@@ -287,14 +287,16 @@ final class ResumeWorld {
     return (agentId: agent.id, chatId: agent.chatId, path: path);
   }
 
-  /// Sets [agentId]'s status to [state], as hc tells it, and waits for the
-  /// fleet to show it, even for a moment, as [statusShown] does (L230).
-  Future<void> status(String agentId, String state) async {
+  /// Sets [agentId]'s status to [state], as hc tells it, with its words
+  /// [msg] when given, and waits for the fleet to show it, even for a
+  /// moment, as [statusShown] does (L230).
+  Future<void> status(String agentId, String state, {String? msg}) async {
     final shown = await statusShown(
       chats.agents,
       chats.terminals,
       agentId,
       state,
+      msg: msg,
     );
     // Its record takes hc's word after the fleet shows it (S168), when the
     // terminal is its record's.

@@ -10357,9 +10357,11 @@ final class AgentService {
         }
       case HcAdded(:final terminal):
         _update(terminal);
+        _keepWorked(terminal);
         _reportTerminal(terminal);
       case HcChanged(:final terminal, :final type):
         _update(terminal);
+        _keepWorked(terminal);
         _reportTerminal(terminal, status: type == 'status');
       case HcRemoved(:final terminal):
         _drop(terminal.address);
@@ -10370,6 +10372,25 @@ final class AgentService {
         _reportTerminal(terminal, removed: true);
     }
   }
+
+  /// hc's words on each terminal while its turn last worked, as its agent
+  /// told them (S359; [workedWordsOf]).
+  final _worked = <String, String?>{};
+
+  void _keepWorked(HcTerminal terminal) {
+    if (_views.containsKey(terminal.address) &&
+        terminal.live &&
+        terminal.status?.state == 'working') {
+      _worked[terminal.address] = terminal.status?.msg;
+    }
+  }
+
+  /// hc's words on terminal [address] while its turn last worked, as its
+  /// agent told them (S359; AgentProgram.stopAtError): what Grok says as it
+  /// tries a request again, "Rate limited | Retrying (1/15)", before the
+  /// words of its error. Null for none, or once the terminal left the
+  /// fleet; kept while the server runs.
+  String? workedWordsOf(String address) => _worked[address];
 
   /// hc's word on each terminal its chat's record has, as last told it:
   /// its status, whether something asks you, whether its turn's
@@ -12137,6 +12158,7 @@ final class AgentService {
   /// Takes [address] out of the fleet, telling the apps if it was in it.
   void _drop(String address) {
     _readiness.remove(address)?.cancel();
+    _worked.remove(address);
     _dialogs.remove(address)?.timer.cancel();
     // Back in its chat, as labelled back to it, hc's word is told again:
     // a ready of its own (A5).

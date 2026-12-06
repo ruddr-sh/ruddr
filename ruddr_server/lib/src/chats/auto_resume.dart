@@ -676,7 +676,7 @@ final class AutoResume {
         ChatLostConnection(
           chatId: chatId,
           cause: cause,
-          since: at,
+          since: failure.since?.toUtc() ?? at,
           tries: goesOn ? before.attempt ?? 0 : 0,
           words: words,
           wordsAt: words == null ? null : at,
@@ -701,6 +701,8 @@ final class AutoResume {
     final before = _goingOn(chatId);
     final cause = failure.cause;
     final at = failure.at.toUtc();
+    // Its turn's first failure, its agent's own tries before it (S359).
+    final first = failure.since?.toUtc() ?? at;
     // A failure Ruddr doesn't resume waits for you, as before: its turn
     // ended, as its record hears, dated by its line, which proves the
     // turn of each ask taken before it over (S207).
@@ -716,7 +718,7 @@ final class AutoResume {
     if (_dropsIt(chat)) {
       await agents.turnFailed(
         chatId,
-        Interruption(cause: cause, since: at, lastAt: at, attempt: 0),
+        Interruption(cause: cause, since: first, lastAt: at, attempt: 0),
       );
       return;
     }
@@ -736,7 +738,7 @@ final class AutoResume {
                 triedCauses.contains(cause)));
     var next = Interruption(
       cause: cause,
-      since: goesOn ? before.since ?? at : at,
+      since: goesOn ? before.since ?? first : first,
       lastAt: at,
       attempt: goesOn ? before.attempt ?? 0 : 0,
       checkId: cause == InterruptionCause.login ? before?.checkId : null,

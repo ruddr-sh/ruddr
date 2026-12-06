@@ -14,12 +14,14 @@ import '../transcripts/adapter.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
 import '../transcripts/session_titles.dart';
+import '../transcripts/turn_failures.dart';
 import 'antigravity_adapter.dart';
 import 'antigravity_dialog.dart';
 import 'antigravity_reads.dart';
 import 'antigravity_sessions.dart';
 import 'antigravity_settings.dart';
 import 'antigravity_shortcuts.dart';
+import 'antigravity_stops.dart';
 import 'antigravity_titles.dart';
 import 'antigravity_usage.dart';
 import 'antigravity_models.dart';
@@ -219,6 +221,11 @@ final class AntigravityProgram extends AgentProgram {
     int? userId,
     void Function(String message)? log,
   }) => null;
+
+  /// A turn that failed ends at hc's error, its tries in it its
+  /// transcript's (S359; [antigravityStopAt]).
+  @override
+  TurnFailure? stopAtError(ErrorRest rest) => antigravityStopAt(rest);
 
   // 5. Its asks, and whether its limit asks a question.
 
