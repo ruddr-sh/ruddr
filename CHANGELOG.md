@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.212.0
+<!-- at 15f18da7 -->
+
+- feat: Opens a closed review on its threads alone, your review's summary among them, each with the drafts it held, the chosen thread's card standing where its code stood with its lines as its note kept them, its head saying merged or closed, and reads nothing of its code. <!-- 20261204184007-A218.md -->
+- feat: Adds Reopen to a closed review, in Post review's place, which opens it again and reads its code anew. <!-- 20261204184007-A218.md -->
+- feat: Links a closed PR's Conversation to the PR on GitHub, and offers no Post review or new draft on it, a Post sheet left open saying why the server refuses. <!-- 20261204184007-A218.md -->
+- perf: Shows each chat's history as soon as its own model is built after a start, no longer behind another chat's slow one. <!-- 20261206064740-S347.md -->
+- perf: Reads only the transcripts a Codex chat's page reaches for the commands its agent left running, no longer all of the chat's on every page, which took a chat of many sessions tens of seconds per page. <!-- 20261206064740-S347.md -->
+
 ## 0.211.0
 <!-- at d80897ba -->
 
