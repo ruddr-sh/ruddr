@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.208.2
+<!-- at d0195f7e -->
+
+- fix: A note you resolve without opening its answer waits on you no more, nor again after Ruddr restarts <!-- 20261205021659-L338.md -->
+
 ## 0.208.1
 <!-- at 1bad2977 -->
 
