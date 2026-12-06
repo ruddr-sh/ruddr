@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.217.0
+<!-- at f6508a92 -->
+
+- feat: Resumes an Antigravity or Grok chat by itself after a lost connection, a full service or a spent limit, as Claude's and Codex's chats resume. <!-- 20261206200704-S359.md -->
+
 ## 0.216.0
 <!-- at 032a9d71 -->
 
