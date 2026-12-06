@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.209.2
+<!-- at 943628af -->
+
+- fix: Resumes a paused member when a unit comes to wait on it, as a message to it does, and gives it the unit once it's back. <!-- 20261205171726-S344.md -->
+- fix: Names a paused member `paused` in `ruddr agent ls`, where it read `starting`. <!-- 20261205171726-S344.md -->
+
 ## 0.209.1
 <!-- at 1408fb42 -->
 
