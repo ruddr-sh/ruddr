@@ -1093,14 +1093,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     ];
   }
 
-  /// Whether the thread [note] names is on the review itself, on no lines
-  /// (S206): one of your notes alone can be.
-  bool _onItself(String note) => switch (_threadNamed(note)) {
-    final found? => _onItselfIn(found),
-    null => false,
-  };
-
-  /// Whether [thread] is on the review itself, as [_onItself].
+  /// Whether [thread] is on the review itself, on no lines (S206): one of
+  /// your notes alone can be.
   static bool _onItselfIn(ReviewThread thread) => switch (thread) {
     ReviewThread(github: null, note: final found?) => onReviewItself(
       found.path,
@@ -1135,7 +1129,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// One outdated stands in its file's pile, open around it, in each pane
   /// that shows it, as the one it opened in (A213); placed anew while it's
   /// open, as its places read at the head it opened at, it shows where it
-  /// stands now. Your note's or GitHub's (A197).
+  /// stands now. Your note's or GitHub's (A197). Your pick of one whose
+  /// card stands in the code, at its lines, in its file's pile or, a closed
+  /// review's, in the code's place, folds the list beside a chat, however
+  /// you picked it: its row in Threads, a file's under Waiting on you, its
+  /// line in the chat or a review's in Conversation (L347).
   void _showItsThread(List<ReviewThread> threads) {
     final open = _threadOpen;
     final thread = reviewThreadNamed(threads, open);
@@ -1153,6 +1151,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       (final was, final goes, _?) => was == open && goes == widget.goes,
       _ => false,
     };
+    // A pick of where the page goes, which opened it.
+    final picked = _threadShown?.$2 != widget.goes;
     _threadShown = shown;
     if (thread == null || place == null) return;
     final key = thread.key;
@@ -1168,8 +1168,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         case _Kind.pile || _Kind.lines when placed:
           _followCard(key, stoodAt);
         case _Kind.pile:
+          if (picked) _foldBesideChat();
           _openPileOf(key);
         case _Kind.lines || _Kind.closed:
+          if (picked) _foldBesideChat();
       }
     });
   }
@@ -1600,19 +1602,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }
 
   /// Your pick of the thread [note] names from the list, as its row in
-  /// Threads is on the desktop: the panel shows it, its card opening and
-  /// the code going to it ([_goToShownNote]). One on the review itself, or
-  /// one outdated whose file left the review, opens under its row, in the
-  /// list; a PR's on the review itself at Conversation's top, which folds
-  /// the list as it shows; a closed review's in the code's place (S291);
-  /// any other folds the list beside a chat.
-  void _pickThread(String note) {
-    ref.read(sidePanelProvider.notifier).showOnPage(PageNoteShows(note));
-    if (ref.read(reviewClosedProvider(widget.page)) != null ||
-        (!_underItsRow(note) && !_onItself(note))) {
-      _foldBesideChat();
-    }
-  }
+  /// Threads is on the desktop, and as its line in the chat is anywhere
+  /// (L347): the panel shows it, its card opening and the code going to it
+  /// ([_goToShownNote]), where it stands ([_showItsThread]). One on the
+  /// review itself, or one outdated whose file left the review, opens under
+  /// its row, in the list; a PR's on the review itself at Conversation's
+  /// top, which folds the list as it shows; a closed review's in the code's
+  /// place (S291); any other folds the list beside a chat.
+  void _pickThread(String note) =>
+      ref.read(sidePanelProvider.notifier).showOnPage(PageNoteShows(note));
 
   /// The file at [path]'s row under Waiting on you, clicked (A215): its
   /// first thread that waits on you ([firstWaitingOf]), as your pick of it
@@ -4562,8 +4560,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       }
       return _openThread(key);
     }
-    ref.read(sidePanelProvider.notifier).showOnPage(PageNoteShows(key));
-    if (!_underItsRow(key)) _foldBesideChat();
+    _pickThread(key);
   }
 
   /// History in the code's place (A154), [commit] open in it, by its id
