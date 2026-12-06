@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.215.0
+<!-- at 5f48f6fa -->
+
+- feat: Draws a Grok chat's context against the window its session runs with, as its model's context setting names it, such as 272k; a model with none shows its count alone. <!-- 20261206065300-S348.md -->
+
 ## 0.214.2
 <!-- at 1a8cd748 -->
 
